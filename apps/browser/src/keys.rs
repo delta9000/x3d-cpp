@@ -10,6 +10,10 @@ const WORLD: &[(&str, &str)] = &[
         "Double click",
         "Go to an object, or show the whole world beside it",
     ),
+    (
+        "Shift+click",
+        "Go nearer and turn about that point, in Explore",
+    ),
     ("Arrows, W A S D", "Move"),
     ("Home, End", "First and last viewpoint"),
     ("Page Up, Page Down", "Previous and next viewpoint"),

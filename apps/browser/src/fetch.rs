@@ -393,7 +393,11 @@ impl World {
         if let Ok(data) = data_url::DataUrl::process(text) {
             return match data.decode_to_vec() {
                 Ok((bytes, _)) => Answer::ready(bytes),
-                Err(_) => Answer::Failed,
+                Err(_) => {
+                    let start: String = text.chars().take(60).collect();
+                    self.report(format!("{start}…: damaged data"));
+                    Answer::Failed
+                }
             };
         }
         let Ok(mut url) = Url::parse(text) else {

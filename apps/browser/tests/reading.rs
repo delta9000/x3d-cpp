@@ -27,12 +27,12 @@ fn messages_are_filtered_copied_and_cleared() {
     let mut window = open("talk.x3d");
     wait(&mut window, "the world", |r| title(r) == "Talk");
     let from = Instant::now();
-    while window.state().tab().messages.len() < 4 {
+    while window.state().tab().messages.len() < 3 {
         assert!(from.elapsed() < Duration::from_secs(20));
         redraw(&mut window);
     }
-    assert!(window.query_by_label("Errors only").is_none());
-    window.get_by_label_contains(" errors)").click();
+    assert!(window.query_by_label("Problems only").is_none());
+    window.get_by_label_contains("Messages: ").click();
     window.run_steps(3);
     let all = copied(&mut window);
     assert!(
@@ -40,7 +40,7 @@ fn messages_are_filtered_copied_and_cleared() {
         "{all}"
     );
 
-    press(&mut window, "Errors only");
+    press(&mut window, "Problems only");
     save_picture(&mut window, "messages.png");
     assert!(window.query_by_label_contains("Talker: hello").is_none());
     let errors = copied(&mut window);
@@ -54,6 +54,48 @@ fn messages_are_filtered_copied_and_cleared() {
     assert!(window.state().tab().messages.is_empty());
     press(&mut window, "Close the panel");
     assert!(window.query_by_label("Copy").is_none());
+}
+
+#[test]
+fn problems_are_counted_for_the_world_that_has_them() {
+    let mut window = open("mistakes.x3d");
+    // Before its first picture.
+    window.get_by_label("Opening mistakes.x3d");
+    save_picture(&mut window, "opening.png");
+    wait(&mut window, "the world", |r| title(r) == "Mistakes");
+    let from = Instant::now();
+    while window
+        .query_by_label("Messages: 1 error, 2 warnings")
+        .is_none()
+    {
+        let messages = &window.state().tab().messages;
+        assert!(from.elapsed().as_secs() < 20, "{messages:?}");
+        redraw(&mut window);
+    }
+    assert!(window.query_by_label("Opening mistakes.x3d").is_none());
+    save_picture(&mut window, "problems.png");
+
+    window.state_mut().tab_mut().open(world("fly.x3d"));
+    wait(&mut window, "the next world", |r| title(r) == "Fly room");
+    window.run_steps(3);
+    let messages = &window.state().tab().messages;
+    assert!(messages.is_empty(), "{messages:?}");
+}
+
+#[test]
+fn an_error_in_the_status_row_goes_away() {
+    let mut window = open("next.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Next room");
+    window.state().tab().engine.report().error = Some("a passing error".into());
+    window.run_steps(3);
+    window.get_by_label("a passing error");
+    let from = Instant::now();
+    while window.query_by_label("a passing error").is_some() {
+        assert!(from.elapsed().as_secs() < 30);
+        window.step();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(from.elapsed().as_secs() >= 8);
 }
 
 #[test]

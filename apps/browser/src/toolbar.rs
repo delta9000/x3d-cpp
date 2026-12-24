@@ -3,6 +3,7 @@ use crate::{
     app::App,
     location,
     panel::Panel,
+    remote,
     save::{ENCODINGS, Format, bytes},
 };
 use eframe::egui::{self, Align, Button, Key, Layout, RichText, Role, Ui, WidgetInfo, vec2};
@@ -111,6 +112,9 @@ impl App {
         }
         if item(ui, world, "Scene", "Ctrl+I") {
             self.toggle_panel(Panel::Scene);
+        }
+        if remote::available() && item(ui, world, "Remote control…", "") {
+            self.show_remote = true;
         }
         if item(ui, true, "Full screen", "F11") {
             full_screen(ui);

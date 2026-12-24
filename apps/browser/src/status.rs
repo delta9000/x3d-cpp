@@ -3,13 +3,14 @@ use crate::{
     app::App,
     engine::Command,
     location,
-    panel::Panel,
+    panel::{self, Panel},
     view::{self, Controls},
 };
 use eframe::egui::{
     self, Align, Layout, PopupCloseBehavior, Slider, Ui,
     containers::menu::{MenuButton, MenuConfig},
 };
+use std::time::Duration;
 use x3d::{NavMode, Viewpoint, ViewpointStep};
 
 fn mode_name(mode: NavMode) -> &'static str {
@@ -40,19 +41,19 @@ impl App {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 self.sound(ui);
                 self.controls(ui);
-                let messages = &self.tab().messages;
-                let errors = messages.iter().filter(|m| m.error).count();
+                let (text, kind) = panel::summary(&self.tab().messages);
                 let shown = self.panel == Some(Panel::Messages);
-                let mut text = egui::RichText::new(match errors {
-                    0 => format!("Messages ({})", messages.len()),
-                    1 => "Messages (1 error)".into(),
-                    _ => format!("Messages ({errors} errors)"),
-                });
-                if errors > 0 && !shown {
-                    text = text.color(ui.visuals().error_fg_color);
+                let mut text = egui::RichText::new(text);
+                if let Some(colour) = kind.colour(ui).filter(|_| !shown) {
+                    text = text.color(colour);
                 }
                 if ui.selectable_label(shown, text).clicked() {
                     self.toggle_panel(Panel::Messages);
+                }
+                let served = self.tab().engine.report().remote.is_some();
+                let hint = "Other programs can change this world";
+                if served && ui.button("Remote").on_hover_text(hint).clicked() {
+                    self.show_remote = true;
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.state(ui));
             });
@@ -84,6 +85,8 @@ impl App {
         } else if let Some(error) = &report.error {
             let error = egui::RichText::new(error).color(ui.visuals().error_fg_color);
             ui.add(egui::Label::new(error).truncate());
+            // It goes away by itself.
+            ui.ctx().request_repaint_after(Duration::from_secs(1));
         } else if report.pending > 0 {
             ui.spinner();
             ui.label(format!("{} files on their way", report.pending));

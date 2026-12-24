@@ -70,7 +70,8 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Bookmark, Ctrl+D | Keeps the address, or forgets it |
 | Scene, Ctrl+I | The [nodes of the world](#scene-panel) and their fields |
 | Save a copy, Ctrl+S | Saves the world as [files of its own](#saving-a-copy) |
-| Menu | A picture or a copy of the world, its source, its nodes, full screen, the keys and the settings |
+| Remote control…, in the Menu | Lets [other programs](#remote-control) see and change the world |
+| Menu | A picture or a copy of the world, its source, its nodes, remote control, full screen, the keys and the settings |
 | F1 | Lists the keys |
 | F11 | Full screen |
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for pictures |
@@ -78,7 +79,7 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it |
 | View | A menu with the headlight, collision with walls, the speed at 0.1 to 10 times the world's own, and a copy of where the user is as a Viewpoint |
 | Pause | Stops the world's time and sound |
-| Messages | What the world printed, and what is wrong in its files, with a filter for errors. The button counts the errors, and a repeated message shows once with its count |
+| Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. "Problems only" leaves out what Scripts print. Another world starts with none |
 | Source, Ctrl+U | The text of the world's file, up to 4 MiB, to read and copy |
 | Window title | The world's title, or the description a Script sets |
 
@@ -95,6 +96,9 @@ and next viewpoint (ISO/IEC 19775-1 §G.2).
 | Gamepad, right stick | Turns the head in WALK and FLY, else goes round the world |
 | Gamepad, shoulder buttons | Previous and next viewpoint |
 | Gamepad, top button (Y or triangle) | Shows the whole world |
+
+An error of the window itself, such as an address that cannot be read, stays in the status
+row for 10 seconds. Until a tab has its first picture, it says which world is opening.
 
 A world that does not open leaves a page with the address, the reason, a button to try
 again and one to go back to the world before it, which keeps running.
@@ -149,6 +153,23 @@ what its Scripts changed, is not in it. A tileset cannot be saved.
 Only the file named in the dialog is replaced. Where a file that differs is in the way of
 another, nothing is saved and the status line names it. A file whose address does not make a
 plain file name stays on the web. In the world's own folder only the world's file is written.
+
+## Remote control
+
+The world in a tab can be served to other programs on the same computer over
+[X3DRC](x3drc.md), for a script, an editor or an AI agent. The dialog shows the address and a
+token, which a program sends to be let in:
+
+```sh
+python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
+```
+
+| Rule | Behaviour |
+|---|---|
+| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene and writes `inputOutput` fields, except urls and what belongs to Scripts and shaders |
+| Address | On the loopback interface only, at a free port |
+| Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
+| Sign | "Remote" in the status line |
 
 ## Text
 
@@ -248,6 +269,7 @@ program ends. The program can always be closed.
 | `src/toolbar.rs`, `src/status.rs`, `src/panel.rs`, `src/start.rs` | The rows above and below the world, the messages and the source, and the page of an empty tab |
 | `src/input.rs`, `src/pad.rs` | Pointer, keys, fingers and gamepad for the world |
 | `src/view.rs`, `src/watch.rs` | Keeping the view, and noticing a changed file |
+| `src/remote.rs` | Serving the world to other programs |
 | `src/store.rs` | The files kept between runs |
 | `src/source.rs`, `src/shot.rs`, `src/save.rs` | The text of a world's file, the saved picture and the saved copy |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |

@@ -3,7 +3,7 @@ use crate::{
     engine::{Command, Engine, Link, Setup},
     location,
     pad::Pad,
-    panel::{Message, Panel},
+    panel::{self, Message, Panel},
     save::{Copy, ENCODINGS, Format, Saved},
     shot,
     source::Source,
@@ -67,7 +67,7 @@ pub struct App {
     pub(crate) reveal: bool,
     pub(crate) to_address: bool,
     pub(crate) panel: Option<Panel>,
-    pub(crate) errors_only: bool,
+    pub(crate) problems_only: bool,
     // The text in the panel, split into lines.
     pub(crate) source: Option<Source>,
     pub(crate) notice: Option<(String, Instant)>,
@@ -76,6 +76,7 @@ pub struct App {
     pub(crate) copy: Option<Copy>,
     pub(crate) show_settings: bool,
     pub(crate) show_keys: bool,
+    pub(crate) show_remote: bool,
     // What the tabs play at.
     volume: f32,
     store: Store,
@@ -116,13 +117,14 @@ impl App {
             reveal: false,
             to_address: false,
             panel: None,
-            errors_only: false,
+            problems_only: false,
             source: None,
             notice: None,
             saved: mpsc::channel(),
             copy: None,
             show_settings: false,
             show_keys: false,
+            show_remote: false,
             volume: settings.loudness(),
             bookmarks: read(Item::Bookmarks),
             recent: read(Item::Recent),
@@ -163,7 +165,7 @@ impl App {
             tab.renew(&self.setup);
         }
         let text = "the graphics device was lost and is replaced";
-        self.tab_mut().messages.push(Message::problem(text));
+        panel::add(&mut self.tab_mut().messages, Message::problem(text));
         Ok(())
     }
 
@@ -469,8 +471,9 @@ impl App {
                     text.push_str(", but not all of the world: see Messages");
                     let name = path.file_name().unwrap_or_default().display().to_string();
                     let omitted = omitted.iter().map(|o| format!("warning: {name}: {o}"));
-                    let messages = &mut self.tab_mut().messages;
-                    messages.extend(omitted.map(|o| Message::problem(&o)));
+                    for text in omitted {
+                        panel::add(&mut self.tab_mut().messages, Message::problem(&text));
+                    }
                 }
                 self.notice = Some((text, Instant::now()));
                 self.ctx.request_repaint_after(NOTICE);
@@ -510,6 +513,8 @@ impl eframe::App for App {
             self.ask_copy(ui.ctx());
         } else if self.show_keys {
             self.keys(ui.ctx());
+        } else if self.show_remote {
+            self.remote(ui.ctx());
         } else {
             self.shortcuts(ui);
         }

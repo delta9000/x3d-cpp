@@ -7,9 +7,10 @@ use crate::{
     fetch::{Load, World},
     inspect::{Inspect, Inspector, Tree},
     location,
+    remote::Remote,
     save::Original,
     sound::Sound,
-    text,
+    source, text,
     tiles::Tiles,
     view::{Controls, View},
     watch::Watch,
@@ -30,7 +31,8 @@ use std::{
 use url::Url;
 use x3d::{
     Event, Key, NavKey, Navigation, Pointer, RenderingProperties, Request, StringKey, Target,
-    Viewpoint, ViewpointStep, sys::x3d_camera_data,
+    Viewpoint, ViewpointStep,
+    sys::{X3D_RESOURCE_REASON_UNRESOLVED, x3d_camera_data},
 };
 use x3d_wgpu::{
     cave::Mode,
@@ -52,6 +54,8 @@ pub enum Command {
         tree: bool,
     },
     Inspect(Inspect),
+    /// Lets other programs control the world, or no longer.
+    Serve(bool),
     Pointer(Pointer),
     Zoom(f32),
     /// By a distance in pixels, right and down.
@@ -164,10 +168,15 @@ pub struct Report {
     pub target: Target,
     /// While it is asked for with each [`Command::Draw`].
     pub tree: Option<Arc<Tree>>,
+    /// While other programs may control the world.
+    pub remote: Option<Remote>,
     /// Resources on their way.
     pub pending: usize,
     /// The loudest sample since the last tick, from 0 to 1.
     pub loudness: f32,
+    /// Another world is here since the window last looked. What was said before
+    /// is not about it.
+    pub fresh: bool,
     /// Taken by the window.
     pub messages: Vec<String>,
     /// What the world's Scripts printed. Taken by the window too.
@@ -558,6 +567,15 @@ impl State {
             Command::ViewAll => world.view_all()?,
             Command::ViewObject => world.view_object()?,
             Command::ResetView => world.reset_view()?,
+            Command::Serve(on) => {
+                self.outlet.report().remote = match on {
+                    true => Some(Remote::start(&mut world, None)?),
+                    false => {
+                        world.stop_serving()?;
+                        None
+                    }
+                };
+            }
             Command::Inspect(command) => running.inspector.apply(&world, command)?,
             _ => {}
         }
@@ -601,13 +619,14 @@ impl State {
         let (mut messages, mut source, mut original) = (Vec::new(), None, None);
         let result = opened.and_then(|opened| {
             (messages, source, original) = (opened.problems, opened.source, opened.original);
-            let (mut view, mut inspected) = (None, None);
+            let (mut view, mut inspected, mut remote) = (None, None, None);
             if let Some(running) = &self.running
                 && again
             {
                 let world = running.view.session().world.borrow();
                 view = Some(View::of(&world, running.frame_all, running.controls)?);
                 inspected = Some(running.inspector.paths(&world));
+                remote = self.outlet.report().remote.clone();
             }
             self.show(opened.session, opened.assets, &opened.url, view)?;
             if let Some(running) = &mut self.running {
@@ -616,6 +635,11 @@ impl State {
                 if let Some(inspected) = inspected {
                     let world = running.view.session().world.borrow();
                     running.inspector = Inspector::at(&world, inspected);
+                }
+                if let Some(remote) = remote {
+                    let mut world = running.view.session().world.borrow_mut();
+                    let remote = Remote::start(&mut world, Some(remote.token))?;
+                    self.outlet.report().remote = Some(remote);
                 }
             }
             Ok((opened.url, opened.title))
@@ -630,6 +654,8 @@ impl State {
                 report.original = original;
                 report.tree = None;
                 report.messages = messages;
+                report.printed.clear();
+                report.fresh = true;
                 drop(report);
                 // The window may still wait for a picture of a world that ended.
                 self.advance(true, false);
@@ -637,6 +663,7 @@ impl State {
             Err(error) => {
                 let error = Some(format!("{error:#}"));
                 if again {
+                    report.messages.extend(error.clone());
                     report.error = error;
                 } else {
                     report.failed = error;
@@ -663,7 +690,11 @@ impl State {
         }
         // The old world ends before the new one makes its first sound.
         self.running = None;
-        self.outlet.report().running = Some(assets.load.clone());
+        {
+            let mut report = self.outlet.report();
+            report.running = Some(assets.load.clone());
+            report.remote = None;
+        }
         self.sound_at = None;
         assets.fonts.draw_on(&self.gpu.queue, &self.gpu.glyphs);
         let now = Instant::now();
@@ -713,6 +744,7 @@ impl State {
         report.world = None;
         report.running = None;
         report.tree = None;
+        report.remote = None;
     }
 
     // A device that goes away, or was never there, is tried again now and then.
@@ -781,11 +813,25 @@ impl State {
                 _ => 0.,
             };
             let mut messages = running.assets.take_problems();
+            if !messages.is_empty()
+                && let Some(source) = self.outlet.report().source.clone()
+            {
+                // Each looks through the whole text.
+                for message in messages.iter_mut().take(32) {
+                    source::locate(&source, message);
+                }
+            }
             messages.append(&mut failures);
             let log = world.take_script_log()?;
             for p in world.take_load_problems()? {
-                let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
-                messages.push(format!("{}: {}: {}", place.trim(), p.url, p.detail));
+                // The fetch that failed has told why.
+                let told = p.detail.starts_with("could not load '");
+                if p.reason != X3D_RESOURCE_REASON_UNRESOLVED || !told {
+                    let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
+                    let parts = [place.trim(), &p.url, &p.detail];
+                    let parts: Vec<_> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+                    messages.push(parts.join(": "));
+                }
             }
             let tree = match inspect {
                 true => running.inspector.look(&world)?,

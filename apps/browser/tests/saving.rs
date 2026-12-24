@@ -144,7 +144,7 @@ fn a_world_from_the_web_is_kept_with_its_files() {
     });
     redraw(&mut window);
     let problems = &window.state().tab().messages;
-    assert!(problems.iter().all(|m| !m.error), "{problems:?}");
+    assert!(problems.is_empty(), "{problems:?}");
     assert!(find(&mut window, GREEN).0 > 5000);
 
     // Again is no trouble, but another file is not written over.
@@ -191,6 +191,12 @@ fn a_copy_takes_another_format_and_leaves_files_behind() {
             fs::read(folder.0.join(name)).unwrap().starts_with(start),
             "{name}"
         );
+        if name == "d.wrl" {
+            // VRML97 has no place for the title.
+            let messages = &window.state().tab().messages;
+            let told = messages.iter().any(|m| m.text.contains("d.wrl: omitted"));
+            assert!(told, "{messages:?}");
+        }
         window
             .state_mut()
             .tab_mut()
@@ -203,11 +209,6 @@ fn a_copy_takes_another_format_and_leaves_files_behind() {
         redraw(&mut window);
         assert!(find(&mut window, [255, 0, 255]).0 > 5000, "{name}");
     }
-
-    // VRML97 has no place for the title.
-    let messages = &window.state().tab().messages;
-    let told = messages.iter().any(|m| m.text.contains("d.wrl: omitted"));
-    assert!(told, "{messages:?}");
 
     // Without an extension the copy keeps the format.
     menu(&mut window);

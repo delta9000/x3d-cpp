@@ -9,6 +9,7 @@ mod keys;
 pub mod location;
 mod pad;
 mod panel;
+mod remote;
 mod save;
 pub mod shell;
 mod shot;
