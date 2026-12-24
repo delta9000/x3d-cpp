@@ -153,8 +153,8 @@ struct World {
   Node makeInstance() {
     static const char *const bodies[] = {
         "<Transform translation='0 1 0'><Shape><Box/></Shape></Transform>",
-        "<Transform DEF='T'><Shape><Cone/></Shape></Transform><TimeSensor DEF='C' loop='true'/><PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 1 0 0'/>"
-        "<ROUTE fromNode='C' fromField='fraction_changed' toNode='P' toField='set_fraction'/><ROUTE fromNode='P' fromField='value_changed' toNode='T' toField='translation'/>",
+        ("<Transform DEF='T'><Shape><Cone/></Shape></Transform><TimeSensor DEF='C' loop='true'/><PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 1 0 0'/>"
+         "<ROUTE fromNode='C' fromField='fraction_changed' toNode='P' toField='set_fraction'/><ROUTE fromNode='P' fromField='value_changed' toNode='T' toField='translation'/>"),
         "<Group><Shape><Sphere/></Shape></Group><Group><PointLight/><Shape><Box/></Shape></Group>",
         "<Group DEF='G'><PointLight/></Group><Script DEF='S'><field name='group' type='SFNode' accessType='inputOutput'><Group USE='G'/></field></Script>"};
     const auto node = session->createNodes("<ProtoDeclare name='P'><ProtoInterface/><ProtoBody>" +

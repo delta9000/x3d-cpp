@@ -648,7 +648,7 @@ typedef enum x3d_replacement_reason {
   X3D_REPLACEMENT_NONE = 0,                /* the delta lists only what changed */
   X3D_REPLACEMENT_VIEW_CHANGE = 1,         /* another view was asked for */
   X3D_REPLACEMENT_MISSED_TICK = 2,         /* a tick with changes was never read */
-  X3D_REPLACEMENT_NODE_EDIT = 3,           /* a node field, visible or layer order write */
+  X3D_REPLACEMENT_NODE_EDIT = 3,           /* a node field, visible or layer order write, or edits of several child lists */
   X3D_REPLACEMENT_STRUCTURE_EDIT = 4,      /* an arriving or leaving subtree failed a scoped check */
   X3D_REPLACEMENT_DESCRIPTOR_SOURCE = 5,   /* a source of a clip plane, LocalFog or other item state */
   X3D_REPLACEMENT_ZERO_SCALE = 6,          /* a scale became zero or stopped being zero */

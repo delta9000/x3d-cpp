@@ -222,7 +222,7 @@ and is empty otherwise, including for the first delta. C hosts read
 |---|---|
 | `ViewChange` | `delta()` was asked for another view than the last one. |
 | `MissedTick` | A tick that changed the scene was cleared before any delta read it. |
-| `NodeEdit` | An SFNode write, an MFNode write that is not a scoped child edit, a `visible` change or a `LayerSet.order` edit. |
+| `NodeEdit` | An SFNode write, an MFNode write that is not a scoped child edit, a `visible` change a `LayerSet.order` edit, or edits of several child lists in one tick. |
 | `StructureEdit` | An Inline edit, child edit or other topology change that fails a [scoped check](#scoped-structural-deltas). |
 | `DescriptorSource` | A source of a clip plane, LocalFog, shadow flag or humanoid configuration changed. |
 | `ZeroScale` | A Transform's scale became zero or stopped being zero. |
