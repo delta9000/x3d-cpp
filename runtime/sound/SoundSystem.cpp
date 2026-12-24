@@ -137,16 +137,16 @@ void SoundSystem::detach(X3DNode *node, X3DExecutionContext &ctx) {
     }
   }
   std::erase_if(audibleEmitters_, [node](const auto &emitter) { return emitter.node == node; });
-  const auto removed = [node](const auto &entry) { return entry.source == node; };
-  std::erase_if(pendingMovies_, removed);
   fallbackPitch_.erase(dynamic_cast<x3d::nodes::AudioClip *>(node));
-  fallbackSpeed_.erase(dynamic_cast<x3d::nodes::MovieTexture *>(node));
+  if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
+    fallbackSpeed_.erase(movie);
+    movieTracks_.erase(movie);
+  }
   if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
     fallbackRate_.erase(bas);
     authoredBuffers_.erase(bas);
   }
   urlBuffers_.erase(node);
-  mediaGeneration_.erase(node);
   std::erase(sceneListeners_, node);
   if (hostListener_ == node) hostListener_ = nullptr;
   defaultListener_ = sceneListenerForLayer(nullptr, ctx);
@@ -158,12 +158,12 @@ void SoundSystem::detach(X3DNode *node, X3DExecutionContext &ctx) {
     spatialMotion_.erase(m->second);
     streamInputs_.erase(m->second);
     tapInputs_.erase(m->second);
-    releaseHandle(m->second);
+    backend_->removeNode(m->second);
     map_.erase(m);
     std::erase(nodeOrder_, node);
   }
   if (const auto it = auxiliary_.find(node); it != auxiliary_.end()) {
-    for (NodeHandle h : it->second) releaseHandle(h);
+    for (NodeHandle h : it->second) backend_->removeNode(h);
     auxiliary_.erase(it);
   }
 }
@@ -227,8 +227,6 @@ void SoundSystem::update(double now, X3DExecutionContext &ctx) {
   if (!backend_) return;
   ctx_ = &ctx;
   defaultListener_ = sceneListenerForLayer(nullptr, ctx);
-  retryPending(pendingMovies_, &SoundSystem::loadMovieAudio);
-  refreshMedia();
   refreshBufferSources();
   rewireChanged();
   for (X3DNode *node : nodeOrder_) pushParams(node, map_.at(node), now, ctx);
@@ -376,7 +374,7 @@ void SoundSystem::releasePorts(X3DNode *node) {
   if (it == ports_.end()) return;
   for (NodeHandle port : it->second) {
     for (auto &[receiver, taps] : tapInputs_) std::erase(taps, port);
-    releaseHandle(port);
+    backend_->removeNode(port);
   }
   ports_.erase(it);
   std::erase_if(tapInputs_, [](const auto &entry) { return entry.second.empty(); });
@@ -403,7 +401,6 @@ void SoundSystem::rewire(X3DNode *node) {
   const NodeHandle handle = inputHandle(node);
   if (handle == kInvalidNodeHandle) return;
   releasePorts(node);
-  forgetPendingParent(handle);
   backend_->clearInputs(handle);
   wireInputs(node, handle);
 }
@@ -418,12 +415,6 @@ NodeHandle SoundSystem::inputHandle(X3DNode *node) const {
   for (const auto &emitter : audibleEmitters_)
     if (emitter.node == node) return emitter.panner;
   return kInvalidNodeHandle;
-}
-
-void SoundSystem::releaseHandle(NodeHandle handle) {
-  // A backend may recycle this handle while a child asset is still loading.
-  forgetPendingParent(handle);
-  backend_->removeNode(handle);
 }
 
 } // namespace x3d::runtime

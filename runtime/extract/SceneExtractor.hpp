@@ -52,6 +52,15 @@ struct GeoMetadataDesc {
   bool appliesToScene() const;
 };
 
+/// A MovieTexture (§18.4.6) for the host's decoder. Borrows the node.
+struct MovieDesc {
+  nodes::MovieTexture *node = nullptr;
+  std::vector<std::string> urls; ///< In preference order; empty while load is FALSE.
+  std::string baseUrl;
+  std::uint64_t refreshGeneration = 0; ///< Changes when autoRefresh asks for the url again.
+  double time = 0.0;                   ///< MediaTimeSystem::movieFrameTime().
+};
+
 // §10.3.1 bboxDisplay: one placement of a bounded node (X3DBoundedObject or
 // Shape) whose bboxDisplay is TRUE. The box is in the node's own coordinate
 // system (inside a Transform's transform); `world` maps it to world space.
@@ -360,6 +369,10 @@ public:
   // consumer's font backend loads them; call invalidateText() when the fonts it
   // serves change.
   std::vector<FontLibraryDesc> fontLibraries() const;
+
+  /// Every MovieTexture in the scene, drawn or not, as of the last tick, in the
+  /// order they joined it. Empty without a MediaTimeSystem.
+  std::vector<MovieDesc> movies() const;
 
   /// Discover GeoMetadata independently of the rendered placements.
   std::vector<GeoMetadataDesc> geoMetadata() const;

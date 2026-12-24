@@ -11,6 +11,7 @@ set(_x3d_c_sources
     "${CMAKE_CURRENT_LIST_DIR}/hanim.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/items.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/materials.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/movies.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/navigation.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/nodes.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/physics.cpp"

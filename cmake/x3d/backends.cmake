@@ -478,13 +478,14 @@ option(X3D_CPP_BUILD_PLMPEG "Build pl_mpeg MovieDecoder backend (OFF default)" O
 # this backend whenever the PoC is on, not only on explicit opt-in.
 if(X3D_CPP_BUILD_PLMPEG OR X3D_CPP_BUILD_POC)
     add_library(x3d_plmpeg STATIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/plmpeg/PlMpegMovie.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/plmpeg/PlMpegMovieDecoder.cpp")
     target_link_libraries(x3d_plmpeg PUBLIC x3d_cpp::x3d_cpp)
     target_include_directories(x3d_plmpeg PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/plmpeg")
-    # pl_mpeg.h is PRIVATE: only PlMpegMovieDecoder.cpp needs it; the factory
-    # returns a std::function exchanging std types (decoder-free header). The
-    # patch bounds its reads and writes on corrupt streams.
+    # pl_mpeg.h is PRIVATE: only PlMpegMovie.cpp needs it. The patch bounds its
+    # reads and writes on corrupt streams and stops it moving the whole file for
+    # every picture.
     x3d_patched_header(_x3d_plmpeg_dir "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/plmpeg/vendor"
         pl_mpeg.h pl_mpeg-bounds.patch)
     target_include_directories(x3d_plmpeg PRIVATE "${_x3d_plmpeg_dir}")

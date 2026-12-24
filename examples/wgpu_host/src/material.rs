@@ -201,11 +201,11 @@ impl Material {
                 // The session scopes URLs to its content root.
                 let mut key = (s.raw as usize).to_le_bytes().to_vec();
                 key.extend([mip, volume, cube].map(u8::from));
-                identify(&mut key, &t);
+                identify(s, &mut key, &t);
                 if composed_cube || composed_volume {
                     for j in 0..t.stage_count {
                         if let Ok(x) = sized(|p, n| x3d_material_texture_stage_at(m, i, j, p, n)) {
-                            identify(&mut key, &x);
+                            identify(s, &mut key, &x);
                         } else {
                             key.push(0);
                         }
@@ -324,7 +324,7 @@ impl Material {
                 let o = k * TEX_BYTES / 4;
                 put(&mut data, o, &s.words);
                 let target = images.get(&s.target);
-                let bound = target.or(s.texture.as_ref().map(|t| &t.texture));
+                let bound = target.or(s.texture.as_ref().map(|t| &*t.texture));
                 texture = bound.unwrap_or(&g.white);
                 put(&mut data, o, &[texture.width() as _, texture.height() as _]);
                 uint(

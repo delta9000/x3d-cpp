@@ -1,9 +1,7 @@
 #include "c_api_internal.hpp"
 
-#include "MediaTimeSystem.hpp"
 #include "Texture3D.hpp"
 #include "TextureOutputs.hpp"
-#include "x3d/nodes/MovieTexture.hpp"
 
 #include <climits>
 #include <cmath>
@@ -89,7 +87,10 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     }
     break;
   }
-  case Ref::Source::Movie: t.source = X3D_TEXTURE_MOVIE; break;
+  case Ref::Source::Movie:
+    t.source = X3D_TEXTURE_MOVIE;
+    t.movie = reinterpret_cast<std::uintptr_t>(ref.sourceNode.lock().get());
+    break;
   case Ref::Source::Multi: t.source = X3D_TEXTURE_MULTI; copyStages(ref.multiStages); break;
   case Ref::Source::Cube:
     if (ref.generatedCube.node) {
@@ -154,6 +155,7 @@ x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   out.height = t.height;
   out.depth = t.depth;
   out.target = t.target;
+  out.movie = t.movie;
   out.stage_count = t.stages.size();
   out.multi_mode = t.multiMode.c_str();
   const auto &sm = t.sampler;
@@ -310,30 +312,6 @@ x3d_status x3d_material_texture_node(const x3d_material *pointer, const x3d_sess
     require(node && s.runtime->context().sceneNodeRef(node.get()) == node, X3D_ERR_NOT_FOUND,
             "the texture has no node in this session's scene");
     result = handleFor(s, node);
-  });
-}
-
-x3d_status x3d_session_report_movie(x3d_session *pointer, const x3d_node *handle,
-                                    const x3d_movie_report *report) {
-  return boundary([&] {
-    auto &session = checkedSession(pointer);
-    const auto node = checkedNode(session, handle);
-    const auto r = given(&required(report));
-    auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node.get());
-    require(movie, X3D_ERR_TYPE, "the node is not a MovieTexture");
-    require(r.components <= 4, X3D_ERR_ARGUMENT, "components must be 0 to 4");
-    require(r.width <= INT32_MAX && r.height <= INT32_MAX, X3D_ERR_ARGUMENT,
-            "frame size exceeds SFInt32");
-    require(std::isfinite(r.duration) && (r.duration > 0 || r.duration == 0 || r.duration == -1),
-            X3D_ERR_ARGUMENT, "duration must be positive, 0 or -1");
-    auto &ctx = session.runtime->context();
-    if (r.width && r.height)
-      runtime::extract::reportTextureLoaded(
-          ctx, *movie,
-          {static_cast<int>(r.width), static_cast<int>(r.height),
-           static_cast<int>(r.components ? r.components : 3), 0});
-    if (r.duration > 0) runtime::reportMovieDuration(ctx, *movie, r.duration);
-    runtime::extract::reportMovieHasSound(ctx, *movie, r.has_sound != 0);
   });
 }
 

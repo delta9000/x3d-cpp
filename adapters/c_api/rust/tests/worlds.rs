@@ -329,3 +329,48 @@ fn imports_report_bad_bytes() {
         .tick(0.)
         .unwrap();
 }
+
+#[test]
+fn a_movie_decodes_apart_from_its_world() {
+    if !has_feature(sys::X3D_FEATURE_MOVIES) {
+        assert_eq!(Movie::open(b"").err().unwrap().status, Status::Unsupported);
+        return;
+    }
+    assert_eq!(
+        Movie::open(b"no movie").err().unwrap().status,
+        Status::Parse
+    );
+    let bytes = include_bytes!("../../../../runtime/io/plmpeg/tests/fixtures/gop_stereo.mpg");
+    let mut s = world(
+        "<Sound><MovieTexture DEF='M' containerField='source' loop='true' url='\"a.mpg\" \"b.mpg\"'/></Sound>\
+         <Shape><Appearance><MovieTexture url='\"c.mpg\"' load='false'/></Appearance><Box/></Shape>",
+    )
+    .start(SessionOptions { audio: true, ..Default::default() })
+    .unwrap();
+    s.tick(1.).unwrap();
+    let list = s.movies().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].urls, ["a.mpg", "b.mpg"]);
+    assert!(list[1].urls.is_empty() && list[0].key != list[1].key);
+
+    let mut movie = std::thread::spawn(move || Movie::open(bytes).unwrap())
+        .join()
+        .unwrap();
+    let info = movie.info();
+    assert_eq!((info.size, info.sound_channels), ([48, 32], 2));
+    let first = movie.frame(0.).unwrap().rgba.to_vec();
+    assert_eq!(first.len(), 48 * 32 * 4);
+    let last = movie.frame(f64::INFINITY).unwrap();
+    assert!((last.time - 1.96).abs() < 1e-9 && last.rgba != first);
+
+    s.set_movie(&list[0], Some(&movie.source())).unwrap();
+    drop(movie);
+    s.tick(1.5).unwrap();
+    assert!(s.movies().unwrap()[0].same_source(&list[0]));
+    let mut samples = [0.; 2 * 512];
+    s.render_audio(&mut samples, 2, 32000.).unwrap();
+    assert!(samples.iter().any(|x| x.abs() > 0.01));
+    s.set_movie(&list[0], None).unwrap();
+    s.render_audio(&mut samples, 2, 32000.).unwrap();
+    assert_eq!(samples, [0.; 2 * 512]);
+}

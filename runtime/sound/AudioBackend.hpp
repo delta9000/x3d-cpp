@@ -6,6 +6,8 @@
 #ifndef X3D_RUNTIME_AUDIO_BACKEND_HPP
 #define X3D_RUNTIME_AUDIO_BACKEND_HPP
 
+#include "PcmTrack.hpp"
+
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -209,6 +211,8 @@ struct NodeParams {
   // Buffer source fields (NodeKind::Buffer). The samples cross once, here. ─
   /** @brief PCM in consecutive channel planes with the same frame count. */
   std::vector<float> samples;
+  /** @brief Sound read while it plays, in place of `samples`, when set. */
+  PcmTrack track;
   /** @brief The samples' own rate in hertz. */
   float sampleRate = 44100.0f;
   /** @brief Loop region (BufferAudioSource): with `loop`, playback wraps from
@@ -395,9 +399,10 @@ public:
   /** @brief Set a WaveShaper's transfer curve. An empty curve bypasses shaping. */
   virtual void setWaveShaperCurve(NodeHandle, const std::vector<float> &);
 
-  /** @brief Supply the current elapsed scene time of an active decoded clip.
-   * @details A backend can align the next block to this clock after skipped
-   *          pulls. Repeating the same scene time leaves continuous pulls alone. */
+  /** @brief Supply the elapsed scene time of an active clip or movie.
+   * @details A backend moves the Buffer to this clock when it starts and after
+   *          skipped pulls. A host pulls in device-sized blocks a little ahead
+   *          of the scene, so a small difference is not a skip. */
   virtual void setBufferClock(NodeHandle, double);
 
   /** @brief Replace a Stream source's live input (null = silent). */

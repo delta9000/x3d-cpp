@@ -9,8 +9,8 @@
 // Buffer creation; Pending fetches retry each tick. See ADR-0050.
 // Playback follows the AudioClip lifecycle and pitch through MediaTimeSystem.
 // BufferAudioSource (§16.4.5) preserves planar PCM channels, honors looping,
-// and captures playbackRate x detune at activation. MovieTexture uses an
-// injected movie-audio decoder and the same Buffer lifecycle path.
+// and captures playbackRate x detune at activation. The host opens a
+// MovieTexture and supplies its sound as a PcmTrack, which a Buffer reads.
 // StreamAudioSource and MicrophoneSource pull live PCM from a host opener;
 // StreamAudioDestination graphs render to a host sink (AudioStreams.hpp).
 #ifndef X3D_RUNTIME_SOUND_SYSTEM_HPP
@@ -21,6 +21,7 @@
 #include "AudioDecoder.hpp"
 #include "AudioStreams.hpp"
 #include "CoreTypes.hpp"
+#include "PcmTrack.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 
@@ -121,8 +122,13 @@ public:
   void setAssetResolver(extract::AssetResolver r);
   /** @brief AudioClip decoder (null / default -> clips stay silent). */
   void setAudioDecoder(AudioDecoder d);
-  /** @brief MovieTexture audio decoder (null / default -> movies stay silent). */
-  void setMovieAudioDecoder(AudioDecoder d);
+  /**
+   * @brief The sound of `movie`, which the host opened; an empty track silences it.
+   * @details The track plays from the movie's current position and should be as
+   *          long as its pictures, so that both loop together. It is dropped
+   *          when the movie leaves the scene.
+   */
+  void setMovieTrack(x3d::nodes::MovieTexture &movie, PcmTrack track);
 
   /**
    * @brief Live input opener for StreamAudioSource and MicrophoneSource
@@ -247,8 +253,6 @@ private:
   std::uint64_t refreshGeneration(const X3DNode *node) const;
   void rememberNode(X3DNode *node, NodeHandle handle);
   static bool loadsFromUrl(const x3d::nodes::BufferAudioSource &node);
-  void noteLoaded(X3DNode *node);
-  void refreshMedia();
   void replaceMediaBuffer(X3DNode *node, NodeHandle fresh);
   NodeHandle inputHandle(X3DNode *node) const;
 
@@ -344,11 +348,6 @@ private:
   void rankVoices(double now, X3DExecutionContext &ctx,
                   const std::optional<std::vector<X3DExecutionContext::SoundInstance>> &instances);
 
-  template<class Media>
-  struct PendingSource {
-    Media *source;
-    std::vector<NodeHandle> parents;
-  };
   enum class ClipLoad { Ready, Pending, Failed };
 
   static float bufferAudioRate(x3d::nodes::BufferAudioSource *bas);
@@ -363,9 +362,7 @@ private:
   void refreshBufferSources();
   NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples,
                           float rate, int sourceChannels);
-  ClipLoad decodeAudioUrls(const MFString &urls, extract::AssetKind kind,
-                           const AudioDecoder &decoder, DecodedAudio &audio,
-                           std::string *selected = nullptr);
+  ClipLoad decodeAudioUrls(const MFString &urls, DecodedAudio &audio, std::string &selected);
 
   struct UrlBuffer {
     MFString urls;
@@ -380,16 +377,8 @@ private:
   NodeHandle createUrlBuffer(x3d::nodes::BufferAudioSource *source, DecodedAudio audio);
   float audioClipRate(x3d::nodes::AudioClip *clip) const;
   NodeHandle createUrlBuffer(x3d::nodes::AudioClip *clip, DecodedAudio audio);
-  ClipLoad loadMovieAudio(x3d::nodes::MovieTexture *movie, NodeHandle &out);
+  NodeHandle createMovieBuffer(const x3d::nodes::MovieTexture &movie);
 
-  template<class Media, class Load>
-  ClipLoad attachMedia(Media *source, NodeHandle parent, NodeHandle &handle,
-                       std::vector<PendingSource<Media>> &pending, Load load);
-  void releaseHandle(NodeHandle handle);
-  void forgetPendingParent(NodeHandle handle);
-
-  template<class Media, class Load>
-  void retryPending(std::vector<PendingSource<Media>> &pending, Load load);
   static NodeParams soundPannerParams(x3d::nodes::Sound *snd, X3DExecutionContext &ctx,
                                      const X3DExecutionContext::SoundPlacement *placement = nullptr,
                                      const x3d::nodes::ListenerPointSource *listener = nullptr);
@@ -399,9 +388,9 @@ private:
   std::uint64_t audibleMixTopology_ = 0;
   std::size_t maxVoices_ = 0;
   std::vector<SoundVoice> voices_;
-  std::vector<PendingSource<x3d::nodes::MovieTexture>> pendingMovies_;
   std::unordered_map<x3d::nodes::AudioClip *, float> fallbackPitch_;
   std::unordered_map<x3d::nodes::MovieTexture *, float> fallbackSpeed_;
+  std::unordered_map<const x3d::nodes::MovieTexture *, PcmTrack> movieTracks_;
   std::unordered_map<x3d::nodes::BufferAudioSource *, float> fallbackRate_;
   std::unordered_map<x3d::nodes::BufferAudioSource *, AuthoredBuffer> authoredBuffers_;
   std::unordered_map<X3DNode *, UrlBuffer> urlBuffers_;
@@ -416,7 +405,6 @@ private:
   std::unordered_map<NodeHandle, Motion> spatialMotion_;
   extract::AssetResolver resolver_;
   AudioDecoder decoder_;
-  AudioDecoder movieAudioDecoder_;
   AudioInputOpener inputOpener_;
   std::shared_ptr<AudioOutputSink> outputSink_;
   // Stream source handle -> the request its current input was opened for.
@@ -446,8 +434,6 @@ private:
   std::unordered_map<X3DNode *, std::vector<NodeHandle>> ports_;
   // Receiver handle -> the splitter taps that feed it.
   std::unordered_map<NodeHandle, std::vector<NodeHandle>> tapInputs_;
-  // url-loaded media -> the UrlRefreshSystem generation of its Buffer's content.
-  std::unordered_map<X3DNode *, std::uint64_t> mediaGeneration_;
   // The routing lists each node was last wired from.
   std::unordered_map<X3DNode *, Routing> routing_;
   std::vector<NodeHandle> destinations_;

@@ -1,6 +1,6 @@
 // The feed supplies bottom-up RGBA or URL candidates. Confine external
 // reads to the content root, including after symlink resolution.
-use crate::{feed::*, ffi::*, gpu::*};
+use crate::{feed::*, ffi::*, gpu::*, movies::Player};
 use anyhow::{Result, ensure};
 use std::{
     cell::RefCell,
@@ -22,6 +22,16 @@ pub struct Image {
     /// The source image has an alpha channel.
     pub channel: bool,
     pub components: u32,
+    /// The movie it is a picture of, and the picture's time.
+    pub(crate) movie: Option<(Arc<Player>, f64)>,
+}
+impl Image {
+    /// Has a texture that was given this picture show the ones after it.
+    pub(crate) fn keep_playing(&self, g: &Gpu, texture: &Arc<Texture>, origin: [u32; 3]) {
+        if let Some((movie, time)) = &self.movie {
+            movie.follow(g, texture, origin, *time);
+        }
+    }
 }
 
 fn translucent(rgba: &[u8]) -> bool {
@@ -52,6 +62,7 @@ fn decode(bytes: &[u8], limit: u32) -> Option<Image> {
         channel,
         data: im.into_raw(),
         components: 4,
+        movie: None,
     })
 }
 
@@ -94,6 +105,7 @@ fn dds_cube(bytes: &[u8], limit: u32) -> Option<Image> {
         alpha: false,
         channel: false,
         components: 4,
+        movie: None,
     })
 }
 fn flip(data: &mut [u8], w: u32, h: u32) {
@@ -137,7 +149,11 @@ pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Ima
             alpha,
             channel: matches!(t.components, 2 | 4),
             components: if t.components == 0 { 4 } else { t.components },
+            movie: None,
         });
+    }
+    if t.movie != 0 {
+        return s.movies.image(t.movie, limit);
     }
     let base = unsafe { string(t.base_url) };
     for url in unsafe { slice(t, t.urls, t.url_count) } {
@@ -164,7 +180,7 @@ pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Ima
 /// A decoded material image on one device. Every material that names the
 /// same image shares it, and it is freed with the last of them.
 pub struct Shared {
-    pub texture: Texture,
+    pub texture: Arc<Texture>,
     /// Some pixel is not opaque.
     pub alpha: bool,
     /// The source image has an alpha channel.
@@ -209,11 +225,14 @@ pub fn field(key: &mut Vec<u8>, bytes: &[u8]) {
 }
 
 /// Append what identifies the pixels of `t`: inline pixels by content,
-/// files by URL and the node's reload count (§9.3.2), without reading them.
+/// files by URL and the node's reload count (§9.3.2), without reading them, and
+/// a movie by the one that is open.
 // SAFETY: as `image`.
-pub unsafe fn identify(key: &mut Vec<u8>, t: &x3d_texture_data) {
+pub unsafe fn identify(s: &Session, key: &mut Vec<u8>, t: &x3d_texture_data) {
     field(key, &t.source.to_le_bytes());
-    if !t.rgba.is_null() && t.width != 0 && t.height != 0 {
+    if t.movie != 0 {
+        field(key, &s.movies.identity(t.movie).to_le_bytes());
+    } else if !t.rgba.is_null() && t.width != 0 && t.height != 0 {
         let size = [t.width, t.height, t.depth.max(1), t.components];
         for n in size {
             key.extend_from_slice(&n.to_le_bytes());
@@ -244,7 +263,7 @@ pub fn mipmaps(g: &Gpu, enc: &mut CommandEncoder, tex: &Texture) {
         );
     }
 }
-pub fn upload(g: &Gpu, im: &Image, mip: bool, volume: bool) -> Result<Texture> {
+pub fn upload(g: &Gpu, im: &Image, mip: bool, volume: bool) -> Result<Arc<Texture>> {
     let (w, h, d) = if volume {
         (im.w, im.h * im.d, 1)
     } else {
@@ -256,7 +275,8 @@ pub fn upload(g: &Gpu, im: &Image, mip: bool, volume: bool) -> Result<Texture> {
         "texture exceeds device limits"
     );
     let levels = if mip { w.max(h).ilog2() + 1 } else { 1 };
-    let t = texture(&g.device, [w, h, d], COLOR, 1, levels);
+    let t = Arc::new(texture(&g.device, [w, h, d], COLOR, 1, levels));
+    im.keep_playing(g, &t, [0; 3]);
     write(&g.queue, &t, [0; 3], [w, h, d], &im.data);
     if levels > 1 {
         let mut enc = g.device.create_command_encoder(&Default::default());
@@ -265,23 +285,24 @@ pub fn upload(g: &Gpu, im: &Image, mip: bool, volume: bool) -> Result<Texture> {
     }
     Ok(t)
 }
-pub fn atlas(g: &Gpu, images: &[Option<Image>]) -> Result<(Texture, Vec<[f32; 4]>)> {
+pub fn atlas(g: &Gpu, images: &[Option<Image>]) -> Result<(Arc<Texture>, Vec<[f32; 4]>)> {
     let width = images.iter().flatten().map(|im| im.w).max().unwrap_or(1);
     let height = images.iter().flatten().map(|im| im.h as u64).sum::<u64>();
     ensure!(
         height <= g.device.limits().max_texture_dimension_2d as u64,
         "texture atlas too tall"
     );
-    let tex = if height > 0 {
+    let tex = Arc::new(if height > 0 {
         texture(&g.device, [width, height as u32, 1], COLOR, 1, 1)
     } else {
         g.white.clone()
-    };
+    });
     let mut row = 0;
     let mut rects = Vec::new();
     for im in images {
         if let Some(im) = im {
             write(&g.queue, &tex, [0, row, 0], [im.w, im.h, 1], &im.data);
+            im.keep_playing(g, &tex, [0, row, 0]);
             rects.push([row as f32, im.w as f32, im.h as f32, 1.]);
             row += im.h;
         } else {
@@ -314,5 +335,6 @@ pub fn stacked(slices: &[Option<Image>], limit: u32) -> Option<Image> {
         alpha: false,
         channel: false,
         components: 4,
+        movie: None,
     })
 }

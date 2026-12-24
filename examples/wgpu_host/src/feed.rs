@@ -6,6 +6,7 @@ use crate::{
     lighting::{Environment, Lights},
     material::{Material, Requests},
     mesh::Mesh,
+    movies::Movies,
     splats::{Lod, Splats},
     volume::Volume,
 };
@@ -88,15 +89,16 @@ pub fn use_builtins(options: &mut x3d_session_options) {
     options.shader_stage_compiler = Some(crate::program::validate_stage);
 }
 
-/// The image files a world names, for the renderer to decode.
-pub trait Assets {
+/// The image and movie files a world names, for the renderer to decode. Movies
+/// are read on threads of their own.
+pub trait Assets: Send + Sync {
     /// `url` is as the world wrote it, relative to `base`.
     fn read(&self, base: &str, url: &str) -> Asset;
 }
 pub enum Asset {
     Ready(Vec<u8>),
     /// Still fetching. The renderer draws without the image and
-    /// [`Session::awaits_images`] turns true.
+    /// [`Session::awaits_images`] turns true. It asks for a movie again by itself.
     Pending,
     Failed,
 }
@@ -204,6 +206,7 @@ pub struct Session {
     pub world: RefCell<x3d::Session>,
     assets: Arc<dyn Assets>,
     awaits_images: Cell<bool>,
+    pub(crate) movies: Movies,
     pub fit: Cell<bool>,
     /// Draw every layer through the camera the world gives it, in each of its
     /// viewports' shape. Eyes then give only the size of the image.
@@ -317,6 +320,8 @@ pub struct Scene {
     pub rendered: Vec<Rendered>,
     pub cubes: Vec<Cube>,
     pub(crate) has_captures: bool,
+    /// [`Movies::epoch`] when the scene was read.
+    pub(crate) movies: u64,
 }
 impl Session {
     /// Everything there is to draw, whatever the last delta held.
@@ -361,6 +366,7 @@ impl Session {
         Rc::new(Self {
             raw: world.as_ptr(),
             world: RefCell::new(world),
+            movies: Movies::new(assets.clone()),
             assets,
             awaits_images: Cell::default(),
             fit: Cell::default(),
@@ -387,6 +393,17 @@ impl Session {
     /// Take a new snapshot when it has arrived.
     pub fn awaits_images(&self) -> bool {
         self.awaits_images.get()
+    }
+
+    /// Opens the movies of the last tick and gives the world their duration and
+    /// sound. Drawing does this too: call it when there is a tick and no frame.
+    pub fn update_movies(&self) -> Result<()> {
+        self.movies.step(&self.world, false)?;
+        Ok(())
+    }
+    /// The movies that did not open since the last call, and why.
+    pub fn take_movie_problems(&self) -> Vec<String> {
+        self.movies.take_problems()
     }
 
     pub fn load(path: &Path, w: u32, h: u32) -> Result<Rc<Self>> {
@@ -576,6 +593,10 @@ impl Session {
         g.splats.borrow_mut().begin_frame();
         unsafe {
             check(x3d_session_tick(s, time))?;
+            if self.movies.settle(&self.world)? {
+                check(x3d_session_tick(s, time))?;
+                self.movies.settle(&self.world)?;
+            }
             let delta = Owned(
                 out(|p| {
                     let view = if indexed { 0 } else { X3D_VIEW_NONE };
@@ -603,6 +624,8 @@ impl Session {
     pub fn snapshot(self: &Rc<Self>, g: &Gpu, delta: &Owned<x3d_delta>) -> Result<Scene> {
         let s = self.raw;
         self.awaits_images.set(false);
+        self.update_movies()?;
+        let movies = self.movies.epoch();
         unsafe {
             let changes = sized(|p, n| x3d_delta_view(delta.0, p, n))?;
             ensure!(changes.truncated == 0, "truncated snapshot");
@@ -648,6 +671,7 @@ impl Session {
                 rendered,
                 cubes,
                 has_captures,
+                movies,
             })
         }
     }

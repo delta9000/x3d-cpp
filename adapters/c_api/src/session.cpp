@@ -232,6 +232,9 @@ x3d_status x3d_get_build_info(x3d_build_info *out, size_t size) {
 #if defined(X3D_C_X3DRC)
     info.features |= X3D_FEATURE_X3DRC;
 #endif
+#if defined(X3D_HAVE_PLMPEG)
+    info.features |= X3D_FEATURE_MOVIES;
+#endif
   });
 }
 
