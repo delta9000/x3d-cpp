@@ -27,6 +27,35 @@ Fedora). Running it needs a Vulkan driver that blends into RGBA32Float. The
 program ends up in `build-browser/cargo/release/x3d-browser` and takes an
 address or a file.
 
+## Install
+
+Nightly and manual runs of the [CI workflow](https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml)
+on `main` keep the packages as the artifact `x3d-browser-linux-x86_64`, which GitHub gives to
+signed-in users. `mise run browser-package` builds the same two files in
+`build-browser/package/`, and needs `dpkg-dev` for it. They run on x86_64 with glibc 2.39
+or later: Ubuntu 24.04, Debian 13, Fedora 40.
+
+| Package | Install |
+|---|---|
+| `x3d-browser_0.1.0_amd64.deb` | `sudo apt install ./x3d-browser_0.1.0_amd64.deb` |
+| `x3d-browser-0.1.0-linux-x86_64.tar.gz` | Unpack it anywhere and run `bin/x3d-browser` |
+
+The archive holds one relocatable directory. To have its menu entry and file types too,
+unpack it into `~/.local`, with `~/.local/bin` on the `PATH`:
+
+```sh
+tar -xzf x3d-browser-0.1.0-linux-x86_64.tar.gz --strip-components=1 --no-overwrite-dir -C ~/.local
+update-mime-database ~/.local/share/mime
+update-desktop-database ~/.local/share/applications
+```
+
+It uses the system's Vulkan loader and driver, ALSA, `libxkbcommon`, `libxkbcommon-x11`, and the
+Wayland client or X11 libraries (`libX11`, `libX11-xcb`, `libxcb`, `libXcursor`, `libXi`). The `.deb` declares them.
+
+The desktop opens `.x3d`, `.x3dv`, `.x3dj` and `.wrl` files and their compressed forms with the
+browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs they had.
+`share/doc/x3d-browser/third-party.txt` has the licences of what is linked in.
+
 ## Window
 
 | Control | Effect |
@@ -67,7 +96,7 @@ driver resets it.
 - Text beyond ASCII, which draws as question marks: the renderer has one built-in font.
 - `Browser.setDescription`, frames, and the `parameter` field of an Anchor.
 - Bookmarks, tabs, downloads and a cache between runs.
-- Windows and macOS.
+- Windows and macOS, packages for other processors, and releases.
 
 ## Structure
 
@@ -78,7 +107,10 @@ driver resets it.
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
 | `src/fetch.rs` | Files and web addresses, on six threads for each world |
 | `src/sound.rs` | A tenth of a second of sound, rendered ahead |
+| `package/` | The `.deb` and `.tar.gz`, their desktop entry, icon and file types, and a test that opens a world from each |
 | `egui/` | A patch that moves egui 0.38 from wgpu 30 to the renderer's 31, and the script that applies it |
 
 `mise run browser-check` runs the format check, clippy and the tests. The
 tests drive the whole window on Mesa's lavapipe without a display.
+`mise run browser-package-check` unpacks the packages into a scratch directory and opens a
+world from each under Xvfb.
