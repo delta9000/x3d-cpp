@@ -173,7 +173,7 @@ pub fn run(g: &Gpu, path: &Path, seconds: u32, size: [u32; 2]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{cave::live_error, gpu::validation_errors};
+    use crate::{cave::live_error, feed::Content, gpu::validation_errors};
 
     // Columns and rows from the first to the last pixel of a colour.
     fn extent(image: &[u8], width: usize, channel: usize) -> [usize; 2] {
@@ -228,8 +228,17 @@ mod tests {
     #[test]
     #[ignore = "requires Vulkan"]
     fn window_views() -> Result<()> {
+        views(&["window", "overlay", "backdrop", "live", "programs"])
+    }
+    // Thin, wide, patterned, coloured and see-through lines.
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn line_views() -> Result<()> {
+        views(&["lines"])
+    }
+    fn views(names: &[&str]) -> Result<()> {
         let g = Gpu::new()?;
-        for name in ["window", "overlay", "backdrop", "live", "programs"] {
+        for &name in names {
             let path = format!("tests/{name}.x3d");
             let open = || -> Result<_> {
                 let session = Session::load(Path::new(&path), 640, 320)?;
@@ -272,6 +281,105 @@ mod tests {
                 }
             }
         }
+        assert_eq!(validation_errors(), 0);
+        Ok(())
+    }
+
+    // A shape the device cannot draw leaves the others alone.
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn undrawable_shapes() -> Result<()> {
+        let path = std::env::temp_dir().join(format!("x3d-undrawable-{}.x3d", std::process::id()));
+        let values: String = (0..20000)
+            .map(|i| format!("{} ", i as f32 / 20000.))
+            .collect();
+        std::fs::write(
+            &path,
+            format!(
+                "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape>
+                <IsoSurfaceVolumeData dimensions='1 1 1' surfaceValues='{values}'>
+                  <PixelTexture3D containerField='voxels' image='1 2 2 2 0 255 0 255 0 255 0 255'/>
+                </IsoSurfaceVolumeData></Scene></X3D>"
+            ),
+        )?;
+        let g = Gpu::request(wgpu::Features::empty(), |limits| {
+            limits.max_storage_buffer_binding_size = 128 << 10;
+        })?;
+        let session = Session::load(&path, 64, 64)?;
+        let scene = session.snapshot(&g, &session.full()?)?;
+        std::fs::remove_file(&path)?;
+        assert_eq!(scene.items.len(), 1);
+        let problems = session.take_problems();
+        assert!(
+            matches!(&problems[..], [p] if p.contains("volume tables")),
+            "{problems:?}"
+        );
+        assert!(session.take_problems().is_empty());
+        Ok(())
+    }
+
+    // A device that binds 256 KB at a time draws meshes of over a megabyte as one
+    // that can bind them whole does.
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn oversized_meshes() -> Result<()> {
+        let wave = |i: usize| (i as f32 * 0.07).sin();
+        let list =
+            |n: usize, each: &dyn Fn(usize) -> String| -> String { (0..n).map(each).collect() };
+        let heights = list(120 * 120, &|i| format!("{} ", wave(i) * 0.05));
+        let points = list(12000, &|i| {
+            let x = (i % 400) as f32 / 100. - 2.;
+            format!("{x} {} 0 ", 1. + (i / 400) as f32 / 40.)
+        });
+        let line = list(12000, &|i| {
+            format!("{} {} 0 ", i as f32 / 3000. - 2., wave(i) * 0.3 - 1.2)
+        });
+        let scene = format!(
+            "<X3D profile='Full' version='4.0'><Scene><Viewpoint position='0 0 5'/>
+            <DirectionalLight direction='0.3 0 -1'/>
+            <Transform translation='-2 0.6 0' rotation='1 0 0 1'><Shape>
+              <Appearance><Material/></Appearance>
+              <ElevationGrid xDimension='120' zDimension='120' xSpacing='0.034' zSpacing='0.01'
+                solid='false' creaseAngle='3' height='{heights}'/>
+            </Shape></Transform>
+            <Shape><PointSet><Coordinate point='{points}'/></PointSet></Shape>
+            <Shape><LineSet vertexCount='12000'><Coordinate point='{line}'/></LineSet></Shape>
+            </Scene></X3D>"
+        );
+        let folder = std::env::temp_dir().join(format!("x3d-oversized-{}", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let path = folder.join("scene.x3d");
+        std::fs::write(&path, scene)?;
+        let mut images = Vec::new();
+        for most in [u64::MAX, 256 << 10] {
+            let g = Gpu::request(wgpu::Features::empty(), |limits| {
+                let bound = &mut limits.max_storage_buffer_binding_size;
+                *bound = (*bound).min(most);
+            })?;
+            let session = Session::load(&path, 320, 320)?;
+            session.fit.set(false);
+            let scene = session.snapshot(&g, &session.full()?)?;
+            let parts = scene.items.iter().filter_map(|it| match &it.content {
+                Content::Surface(surface) => Some(surface.0.parts.len()),
+                _ => None,
+            });
+            let parts: Vec<_> = parts.collect();
+            assert_eq!(parts.len(), 3);
+            assert!(
+                parts.iter().all(|&n| (n > 1) == (most != u64::MAX)),
+                "{parts:?}"
+            );
+            let full = scene.pixels(&g, 320, 320, 1, None, &mut Default::default(), None)?;
+            let session = Session::load(&path, 320, 320)?;
+            session.fit.set(false);
+            let mut view = WorldView::new(session, Mode::Smooth);
+            let color = texture(&g.device, [320, 320, 1], COLOR, 1, 1);
+            view.draw(&g, &level(&color, 0, 0), &mut Times::default())?;
+            let encoder = g.device.create_command_encoder(&Default::default());
+            images.push((full, Scene::readback(&g, encoder, &color)?));
+        }
+        std::fs::remove_dir_all(&folder)?;
+        assert!(images[0] == images[1]);
         assert_eq!(validation_errors(), 0);
         Ok(())
     }

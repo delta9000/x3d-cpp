@@ -117,7 +117,7 @@ one up, and a movie that is still opening leaves the texture out.
 A single render and `Session::tick` wait for every movie's picture at that time. A
 session's movies hold at most 1 GiB, files and pictures together.
 `Session::update_movies` keeps their sound and duration going when there is a tick but
-no frame, and `Session::take_movie_problems` says why one did not open.
+no frame, and `Session::take_problems` says why one did not open.
 `movies_play_in_place` compares updated frames with fresh ones over a jump and a loop.
 
 ### Author shader programs
@@ -262,6 +262,11 @@ lets the GPU clip directional casters.
 | Exact (default) | `vsCapture` and `fsCapture`, with the snapshot renderer's clipping and 1/16-pixel coverage | RGBA32Float, encoded to RGBA8 after the layer | Source-over in float, rounded to bytes before each later transparent draw |
 | Live (`--live`) | `vs` and `fs` from vertex and index buffers, hardware clipping and coverage | RGBA8Unorm | Source-over into bytes, sorted back to front without intermediate passes |
 
+A mesh larger than the device's storage binding or buffer limit is drawn in several parts,
+each with whole triangles, segments or points. An author shader program draws it from one
+pair of buffers, and the shape's own material does if they do not fit. A shape or volume
+that still cannot be read is left out, and `Session::take_problems` says why.
+
 Small edits stay incremental. Each mesh upload carries a fingerprint of its
 packed vertices and indices, taken once when it is read. The cache groups
 instance runs by fingerprint and compares the full data only on a hit, so a
@@ -293,8 +298,8 @@ The [embedding contract](#drawing-into-host-targets) describes when
 `cave::frame` takes a replacement snapshot.
 
 Live drawing keeps the capture entry points for triangles with
-EnvironmentLight, image cube textures, back materials or hatching. Lines and
-points use the same entry points in both modes. Instanced live draws select a
+EnvironmentLight, image cube textures, back materials or hatching. Points use
+the same entry points in both modes. Instanced live draws select a
 placement per instance and pass its slot to the fragment stage as a flat
 varying. Transparent live draws premultiply in the shader and blend with
 `one, one-minus-src-alpha`. Without this, the byte target would clamp a lit
@@ -436,6 +441,12 @@ updates their transform table. `surface-instanced` is browser only.
 takes its share of four samples. The other modes match the CPU rasterizer, which keeps or
 drops whole pixels.
 
+`Mode::Live` and `Mode::Smooth` draw each line segment as one polygon with `vsSegment`
+(`LINE_QUADS`), so its cost does not depend on its length on screen. Exact mode draws the
+steps of the CPU rasterizer, with a vertex for each pixel of the target's longer side. A
+transparent wide line takes its opacity once; the steps of exact mode blend over each other.
+A line pattern starts again every 512 segments.
+
 Live triangle pipelines set the constants `classicSurface` for simple Phong or
 unlit materials and `fullCoverage` when no fragment can discard. Both keep
 shadow lookups.
@@ -497,6 +508,10 @@ device draws over its kept surfaces and the other with the full renderer.
 splats, a RenderedTexture, a generated cube map, two layers and a shadowed
 SpotLight, and compares retained eyes with the full renderer: equal bytes in
 exact mode, the live bound in live mode.
+`line_views` compares thin, wide, patterned and coloured lines of `tests/lines.x3d` the way
+`window_views` does. `oversized_meshes` draws triangles, points and lines on a device that
+binds 256 KB at a time and requires the image of a device without that limit.
+`undrawable_shapes` checks that a shape the device cannot hold leaves the others drawn.
 `dependent_cave_views` draws `tests/projectors.x3d` (two shadowed projectors),
 `tests/environment.x3d` (generated cube maps lighting the scene) and
 `tests/backdrop.x3d` (an orthographic first layer behind the active one). It

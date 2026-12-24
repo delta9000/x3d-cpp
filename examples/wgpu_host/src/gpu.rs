@@ -47,7 +47,10 @@ pub enum Shape {
         // Glyph quads whose ink is tested for each of a pixel's four samples.
         smooth_text: bool,
     },
+    /// Every pixel step of a segment, as the CPU rasterizer draws it.
     Lines(bool),
+    /// One polygon for each segment.
+    Segments(bool),
     Points,
     Shadow,
     Depth,
@@ -139,10 +142,10 @@ pub fn validation_errors() -> usize {
 
 impl Gpu {
     pub fn new() -> Result<Self> {
-        Self::request(Features::empty())
+        Self::request(Features::empty(), |_| {})
     }
 
-    pub(crate) fn request(optional: Features) -> Result<Self> {
+    pub(crate) fn request(optional: Features, lower: impl Fn(&mut Limits)) -> Result<Self> {
         let validate = std::env::var_os("X3D_VULKAN_VALIDATION").is_some();
         let mut flags = InstanceFlags::default();
         if validate {
@@ -166,8 +169,10 @@ impl Gpu {
                 "expected Mesa lavapipe"
             );
         }
+        let mut required_limits = adapter.limits();
+        lower(&mut required_limits);
         let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
-            required_limits: adapter.limits(),
+            required_limits,
             required_features: Self::FEATURES | (optional & adapter.features()),
             ..Default::default()
         }))?;
@@ -441,7 +446,7 @@ impl Gpu {
                 if shape != Depth {
                     groups.push(Some(&self.material));
                 }
-                if matches!(shape, Capture | Lines(_) | Points) {
+                if matches!(shape, Capture | Lines(_) | Segments(_) | Points) {
                     groups.push(Some(&self.prim));
                 }
                 let bytes = matches!(
@@ -490,6 +495,12 @@ impl Gpu {
                             primitive.topology = PrimitiveTopology::PointList;
                         }
                         constants.push(("wideLine", wide as u8 as f64));
+                    }
+                    Segments(wide) => {
+                        vert = "vsSegment";
+                        frag = "fsSegment";
+                        constants.push(("wideLine", wide as u8 as f64));
+                        constants.push(("boundedPattern", 1.));
                     }
                     Points => {
                         vert = "vsPoint";

@@ -546,7 +546,7 @@ mod tests {
             assert!(last.is_empty() || t == 0.32 || changed.over > 500, "at {t}");
             last = actual;
         }
-        assert_eq!(session.take_movie_problems(), Vec::<String>::new());
+        assert_eq!(session.take_problems(), Vec::<String>::new());
         assert_eq!(validation_errors(), 0);
         fs::remove_dir_all(&folder)?;
         Ok(())

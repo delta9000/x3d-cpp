@@ -677,6 +677,9 @@ impl Author {
         if mesh.glyph && !has(Stage::GlyphVertex) {
             return Ok(None);
         }
+        if mesh.whole(g).is_none() {
+            return Ok(None);
+        }
         let squares = mesh.topology == X3D_POINTS && has(Stage::PointVertex);
         let state = State {
             streams: self.program.streams(mesh),
@@ -780,7 +783,8 @@ impl Author {
 }
 
 impl Prepared {
-    pub(crate) fn draw(&self, pass: &mut RenderPass, mesh: &Mesh) {
+    pub(crate) fn draw(&self, g: &Gpu, pass: &mut RenderPass, mesh: &Mesh) {
+        let Some(whole) = mesh.whole(g) else { return };
         pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, &self.uniforms, &[]);
         pass.set_bind_group(1, &self.textures, &[]);
@@ -789,7 +793,7 @@ impl Prepared {
         }
         let zeros = &self.common.zeros;
         let named = mesh.attributes.as_ref().map_or(zeros, |a| &a.buffer);
-        for (slot, buffer) in (0..).zip([&mesh.vb, named, zeros]) {
+        for (slot, buffer) in (0..).zip([&whole.vb, named, zeros]) {
             pass.set_vertex_buffer(slot, buffer.slice(..));
         }
         if self.squares {
@@ -797,7 +801,7 @@ impl Prepared {
             for run in mesh.indices.chunk_by(|a, b| a.checked_add(1) == Some(*b)) {
                 pass.draw(0..4, run[0]..run[0] + run.len() as u32);
             }
-        } else if let Some(ib) = &mesh.ib {
+        } else if let Some(ib) = &whole.ib {
             pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
             pass.draw_indexed(0..mesh.count(), 0, 0..1);
         } else {

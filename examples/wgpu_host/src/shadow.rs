@@ -251,7 +251,7 @@ impl Lights {
             }
             let scoped = draws
                 .iter()
-                .filter(|d| d.mesh.ib.is_some() && d.it.lights.contains(&(i as u32)))
+                .filter(|d| d.mesh.indexed() && d.it.lights.contains(&(i as u32)))
                 .collect::<Vec<_>>();
             let casters = scoped
                 .iter()

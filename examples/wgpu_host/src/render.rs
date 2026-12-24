@@ -141,7 +141,7 @@ pub fn item_data(
             },
             it.projectors,
             mesh.glyph as _,
-            mesh.ib.is_some() as _,
+            mesh.indexed() as _,
         ],
     );
     put(&mut f, 80, &it.info.clip_planes);
@@ -239,7 +239,7 @@ impl View<'_> {
                     let mesh = particles.get(&it.id).unwrap_or(base);
                     if mesh.count() == 0
                         || ((it.info.kind == X3D_ITEM_PARTICLES || mesh.topology != X3D_TRIANGLES)
-                            && mesh.ib.is_none())
+                            && !mesh.indexed())
                     {
                         continue;
                     }
@@ -422,7 +422,7 @@ impl View<'_> {
             blended |= d.blend || d.author.is_some();
             r.set(clip, &mut pass, self.height);
             if let Some(author) = &d.author {
-                author.draw(&mut pass, mesh);
+                author.draw(g, &mut pass, mesh);
                 continue;
             }
             let per_sample = mesh.topology == X3D_TRIANGLES;
@@ -454,8 +454,10 @@ impl View<'_> {
             pass.set_bind_group(0, &*frame, &[]);
             pass.set_bind_group(1, &d.item, &[]);
             pass.set_bind_group(2, &d.textures, &[]);
-            pass.set_bind_group(3, &mesh.primitive(g, &m), &[]);
-            shape.draw(&mut pass, mesh.count(), r, n);
+            for part in mesh.parts.iter() {
+                pass.set_bind_group(3, &part.primitive(g, mesh, &m), &[]);
+                shape.draw(&mut pass, part.count, r, n);
+            }
         }
         for (it, vol) in volumes {
             drop(pass);
@@ -571,6 +573,13 @@ impl Scene {
 
     /// The camera of a layer that is not active, which no host eye replaces.
     pub(crate) fn own_camera(&self, g: &Gpu, layer: &Layer, size: [u32; 2]) -> Result<Camera> {
+        // Only a camera fitted to the items has to look at them.
+        let camera = Camera::from(layer.camera);
+        let fitted = self.fit && self.layers.len() == 1 && layer.data.ordinal == 0;
+        let region = Rect::full(size[0], size[1]).region(layer.data.viewport, false);
+        if !fitted && (camera.far_limited || !camera.ortho) && region.valid() {
+            return Ok(camera);
+        }
         let view = self.layer_view(g, layer, size, 1, None)?;
         Ok(view.context("the layer has an empty viewport")?.camera)
     }

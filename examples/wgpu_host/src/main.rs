@@ -59,6 +59,9 @@ fn render(
     };
     let scene = session.tick(g, 0., host.is_some())?;
     let pixels = scene.pixels(g, w, h, n, host, &mut material::Captures::new(), None)?;
+    for problem in session.take_problems() {
+        eprintln!("{path}: {problem}");
+    }
     let mut file = File::create(output)?;
     write!(file, "P6\n{w} {h}\n255\n")?;
     file.write_all(&pixels)?;
