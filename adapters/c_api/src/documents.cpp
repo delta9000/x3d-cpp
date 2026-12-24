@@ -132,11 +132,12 @@ sdk::Encoding parseEncoding(x3d_encoding encoding) {
   }
 }
 
-std::string serialize(const sdk::X3DDocument &doc, x3d_encoding encoding) {
+std::string serialize(const sdk::X3DDocument &doc, x3d_encoding encoding,
+                      const sdk::WriterOptions &options = {}) {
   switch (encoding) {
-  case X3D_ENCODING_XML: return sdk::XmlWriter{}.writeDocument(doc);
-  case X3D_ENCODING_CLASSIC: return sdk::VrmlWriter{}.writeDocument(doc);
-  case X3D_ENCODING_JSON: return sdk::JsonWriter{}.writeDocument(doc);
+  case X3D_ENCODING_XML: return sdk::XmlWriter{options}.writeDocument(doc);
+  case X3D_ENCODING_CLASSIC: return sdk::VrmlWriter{options}.writeDocument(doc);
+  case X3D_ENCODING_JSON: return sdk::JsonWriter{options}.writeDocument(doc);
   default: throw Error{X3D_ERR_ARGUMENT, "output requires XML, ClassicVRML, or JSON"};
   }
 }
@@ -303,6 +304,37 @@ x3d_status x3d_doc_write(const x3d_doc *doc, x3d_encoding encoding, x3d_buffer *
     auto &result = output(out);
     const auto text = serialize(required(doc).doc(), encoding);
     result = ownedBuffer(text);
+  });
+}
+
+x3d_status x3d_doc_write_with(const x3d_doc *doc, const x3d_write_options *options_in, x3d_buffer *out,
+                              x3d_diagnostics **omitted) {
+  if (omitted) *omitted = nullptr;
+  return boundary([&] {
+    auto &result = output(out);
+    auto list = std::make_unique<x3d_diagnostics>();
+    const auto &document = required(doc).doc();
+    const auto opts = given(options_in);
+    require(opts.significant_digits <= 17, X3D_ERR_ARGUMENT, "significant_digits is over 17");
+    sdk::WriterOptions options;
+    if (opts.significant_digits) options.significantDigits = static_cast<int>(opts.significant_digits);
+    if (opts.url_handler)
+      options.mapUrl = [&opts](const std::string &url) -> std::optional<std::string> {
+        // A C string would show the host only the start.
+        if (url.find('\0') != std::string::npos) return std::nullopt;
+        const char *mapped = opts.url_handler(opts.url_user, url.c_str());
+        return mapped ? std::optional<std::string>(mapped) : std::nullopt;
+      };
+    if (opts.encoding != X3D_ENCODING_VRML97) {
+      result = ownedBuffer(serialize(document, opts.encoding, options));
+    } else {
+      sdk::Vrml97Writer writer{options};
+      const auto text = writer.writeDocument(document);
+      for (const auto &warning : writer.warnings())
+        list->entries.push_back({X3D_DIAGNOSTIC_OMITTED, X3D_DIAGNOSTIC_WARNING, warning.message});
+      result = ownedBuffer(text);
+    }
+    if (omitted) *omitted = list.release();
   });
 }
 

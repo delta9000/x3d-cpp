@@ -54,6 +54,22 @@ fn a_world_loads_validates_and_writes() {
         Status::Argument
     );
 
+    let vrml = |text: &str| {
+        let doc = Document::parse(text.as_bytes(), NoResolver, LoadOptions::default()).unwrap();
+        let map = |url: &str| (url != "#B").then(|| format!("a/{url}"));
+        let (bytes, omitted) = doc.write_with(Encoding::Vrml97, map).unwrap();
+        (String::from_utf8(bytes).unwrap(), omitted)
+    };
+    let anchor = vrml("<X3D><Scene><Anchor url='\"#B\" \"\u{e9}.wrl\"'/></Scene></X3D>").0;
+    assert!(anchor.starts_with("#VRML V2.0 utf8"), "{anchor}");
+    assert!(
+        anchor.contains("\"#B\"") && anchor.contains("\"a/\u{e9}.wrl\""),
+        "{anchor}"
+    );
+    let (_, omitted) = vrml("<X3D><Scene><Shape><Arc2D/></Shape></Scene></X3D>");
+    let named = |d: &x3d::Diagnostic| d.message.contains("Arc2D");
+    assert!(omitted.iter().any(named), "{omitted:?}");
+
     let bad = Document::parse(b"<X3D><Scene>", NoResolver, LoadOptions::default());
     let error = bad.err().unwrap();
     assert_eq!(error.status, Status::Parse);

@@ -1,6 +1,7 @@
 //! Opens an address as a running world.
 use crate::{
     fetch::{self, Fetched, Load, World},
+    save::{Format, Original},
     tiles::{self, Tiles},
     watch::Watch,
 };
@@ -32,6 +33,8 @@ pub struct Opened {
     /// The file, where it is text.
     pub source: Option<Arc<str>>,
     pub watch: Option<Watch>,
+    /// What a copy is made of. None for a tileset, which loads by the view.
+    pub original: Option<Original>,
     /// What the file does wrong. It runs all the same.
     pub problems: Vec<String>,
 }
@@ -55,11 +58,13 @@ pub fn open(
         move |request: ResourceRequest| assets.resolve(request)
     };
     let is = |extension: &str| url.path().to_ascii_lowercase().ends_with(extension);
+    let mut model = true;
     let (doc, notes) = if bytes.starts_with(b"glTF") || is(".gltf") {
         Document::import_gltf(&bytes, &name, base.as_str(), resolver(&assets))?
     } else if is(".spz") || is(".ply") {
         Document::import_splats(&bytes, &name)?
     } else {
+        model = false;
         let start = bytes[..bytes.len().min(512)].to_ascii_lowercase();
         if start.windows(5).any(|w| w == b"<html") {
             bail!("a web page, not an X3D world");
@@ -95,6 +100,12 @@ pub fn open(
         format!("{kind}: {}", note.message)
     });
     let problems = problems.collect();
+    let original = tiles.is_none().then(|| Original {
+        format: Format::of(&url, &bytes, model),
+        bytes: (url.scheme() != "file").then(|| bytes.clone()),
+        world: Arc::downgrade(&assets),
+        url: url.clone(),
+    });
     let session = start(doc, &url, surface, drawn, &assets)?;
     Ok(Opened {
         url,
@@ -104,6 +115,7 @@ pub fn open(
         tiles,
         source: crate::source::text(&bytes),
         watch,
+        original,
         problems,
     })
 }

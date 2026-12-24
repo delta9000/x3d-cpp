@@ -60,7 +60,7 @@ pub fn take(
 }
 
 // A world chooses its title, so only letters and digits get through.
-fn file_name(title: &str) -> String {
+pub fn file_name(title: &str) -> String {
     let plain = |c: char| if c.is_alphanumeric() { c } else { ' ' };
     let title: String = title.chars().take(60).map(plain).collect();
     let words: Vec<_> = title.split_whitespace().collect();

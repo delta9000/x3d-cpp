@@ -6,6 +6,7 @@
 #include "FieldValueIO.hpp"
 #include "InlineSource.hpp"
 #include "ProtoNameMaps.hpp"
+#include "UrlLists.hpp"
 #include "VersionHeader.hpp"
 #include "X3DProtoFieldOrder.hpp"
 #include "X3DProto.hpp"
@@ -258,6 +259,10 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
       value = std::move(*authored);
       text = policy_.formatValue(f.type, value);
     }
+    if (policy_.options.mapUrl && !f.isEnum() && isUrlListField(f.x3dName)) {
+      value = mappedUrls(policy_.options, f.type, std::move(value), [] { return true; });
+      text = policy_.formatValue(f.type, value);
+    }
     if (policy_.options.significantDigits && !f.isEnum())
       text = formatValue(f.type, value, policy_.options);
     // An empty SF/MFString that is also the default-empty is already skipped;
@@ -365,7 +370,9 @@ void XmlGraphBuilder::writeAuthorFields(xml::Element &el, const X3DNode &node) {
             if (auto child = writeNodeElement(n, ""))
               fe->children.push_back(std::move(child));
       } else if (v.has_value()) {
-        fe->setAttr("value", formatEmittedValue(f.type, v));
+        fe->setAttr("value", formatEmittedValue(f.type, mappedUrls(policy_.options, f.type, v, [&] {
+                      return isUrlListField(f.x3dName);
+                    })));
       }
     }
   }
@@ -420,7 +427,9 @@ std::unique_ptr<xml::Element> XmlGraphBuilder::writeProtoInstanceElement(
       }
     } else if (fv.value.has_value()) {
       if (const runtime::ProtoField *pf = src.interfaceField(fv.name))
-        fe->setAttr("value", formatEmittedValue(pf->type, typedFieldValue(pf->type, fv.value)));
+        fe->setAttr("value", formatEmittedValue(pf->type, mappedUrls(
+            policy_.options, pf->type, typedFieldValue(pf->type, fv.value),
+            [&] { return isUrlListField(src, fv.name); })));
       else if (const auto *text = std::any_cast<std::string>(&fv.value))
         fe->setAttr("value", *text); // undeclared: the authored text as read
     }
@@ -437,7 +446,8 @@ std::unique_ptr<xml::Element> XmlGraphBuilder::writeProtoInstanceElement(
 }
 
 std::unique_ptr<xml::Element>
-XmlGraphBuilder::writeProtoFieldElement(const runtime::ProtoField &f) {
+XmlGraphBuilder::writeProtoFieldElement(const runtime::ProtoField &f,
+                                        const runtime::ProtoDeclaration *owner) {
   auto fe = std::make_unique<xml::Element>();
   fe->name = "field";
   fe->setAttr("name", f.name);
@@ -455,7 +465,9 @@ XmlGraphBuilder::writeProtoFieldElement(const runtime::ProtoField &f) {
     }
   } else if (f.value.has_value() && (f.access == AccessType::InitializeOnly ||
                                      f.access == AccessType::InputOutput)) {
-    fe->setAttr("value", formatEmittedValue(f.type, f.value));
+    fe->setAttr("value", formatEmittedValue(f.type, mappedUrls(policy_.options, f.type, f.value, [&] {
+                  return owner ? isUrlListField(*owner, f.name) : isUrlListField(f.name);
+                })));
   }
   return fe;
 }
@@ -482,7 +494,7 @@ XmlGraphBuilder::writeProtoDeclareElement(const runtime::ProtoDeclaration &d) {
   bodyWriter.bodyIsc_ = &d.body.isConnections;
   bodyWriter.bodyOrder_ = &d.body;
   for (const auto &f : d.interface)
-    iface->children.push_back(bodyWriter.writeProtoFieldElement(f));
+    iface->children.push_back(bodyWriter.writeProtoFieldElement(f, &d));
   if (!iface->children.empty())
     el->children.push_back(std::move(iface));
 
@@ -543,7 +555,7 @@ std::unique_ptr<xml::Element> XmlGraphBuilder::writeExternProtoDeclareElement(
   if (!d.documentation.empty())
     el->setAttr("documentation", d.documentation);
   if (!d.url.empty())
-    el->setAttr("url", fmtMFString(d.url));
+    el->setAttr("url", fmtMFString(mappedUrls(policy_.options, d.url)));
   for (const auto &f : d.interface)
     el->children.push_back(writeProtoFieldElement(f));
   return el;

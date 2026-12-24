@@ -4,6 +4,7 @@ use crate::{
     location,
     pad::Pad,
     panel::{self, Message, Panel},
+    save::{Copy, ENCODINGS, Format, Saved},
     shot,
     source::Source,
     store::{self, Item, Place, Session, Settings, Store},
@@ -30,7 +31,7 @@ pub const TABS: usize = 32;
 /// How often the size and the tabs are written while they change.
 const SAVE: Duration = Duration::from_secs(2);
 
-/// How long the status row tells of a saved picture.
+/// How long the status row tells of a saved file.
 const NOTICE: Duration = Duration::from_secs(6);
 
 /// The window's device, with what the world renderer needs.
@@ -70,10 +71,9 @@ pub struct App {
     // The text in the panel, split into lines.
     pub(crate) source: Option<Source>,
     pub(crate) notice: Option<(String, Instant)>,
-    saved: (
-        mpsc::Sender<Result<PathBuf>>,
-        mpsc::Receiver<Result<PathBuf>>,
-    ),
+    saved: (mpsc::Sender<Result<Saved>>, mpsc::Receiver<Result<Saved>>),
+    /// The copy the user is asked about.
+    pub(crate) copy: Option<Copy>,
     pub(crate) show_settings: bool,
     pub(crate) show_keys: bool,
     pub(crate) show_remote: bool,
@@ -121,6 +121,7 @@ impl App {
             source: None,
             notice: None,
             saved: mpsc::channel(),
+            copy: None,
             show_settings: false,
             show_keys: false,
             show_remote: false,
@@ -344,6 +345,9 @@ impl App {
         if pressed(CTRL, Key::O) {
             self.pick_file();
         }
+        if pressed(CTRL, Key::S) {
+            self.start_copy();
+        }
         if pressed(CTRL, Key::U) {
             self.toggle_panel(Panel::Source);
         }
@@ -408,18 +412,73 @@ impl App {
         let (folder, title) = (folder.to_owned(), self.tab().title());
         let (saved, ctx) = (self.saved.0.clone(), self.ctx.clone());
         thread::spawn(move || {
-            let _ = saved.send(write(&folder, &title));
+            let picture = write(&folder, &title).map(|path| Saved {
+                path,
+                omitted: Vec::new(),
+            });
+            let _ = saved.send(picture.context("no picture was saved"));
             ctx.request_repaint();
         });
     }
-    fn receive_picture(&mut self) {
+
+    pub(crate) fn can_copy(&self) -> bool {
+        let report = self.tab().engine.report();
+        report.world.is_some() && report.original.is_some()
+    }
+    /// Asks how to save a copy of the world.
+    pub(crate) fn start_copy(&mut self) {
+        let title = self.tab().title();
+        let original = self.tab().engine.report().original.clone();
+        self.copy = original
+            .filter(|_| self.can_copy())
+            .map(|original| Copy::new(original, title));
+    }
+    /// Asks where the copy goes, and writes it there.
+    pub(crate) fn pick_copy(&mut self) {
+        let Some(copy) = self.copy.take() else { return };
+        let dialog = rfd::FileDialog::new().set_file_name(copy.name());
+        let extension = copy.format.extension().to_owned();
+        let dialog = match &copy.format {
+            Format::Model(_) => dialog.add_filter("Model", &[&*extension]),
+            Format::X3d(chosen, _) => {
+                let chosen = ENCODINGS.iter().find(|(encoding, ..)| encoding == chosen);
+                dialog.add_filter(chosen.map_or("X3D", |(_, name, _)| name), &[&*extension])
+            }
+        };
+        self.write_copy(copy, move || dialog.save_file());
+    }
+    /// Writes the copy the user is asked about, without a file dialog.
+    pub fn copy_to(&mut self, path: PathBuf) {
+        if let Some(copy) = self.copy.take() {
+            self.write_copy(copy, || Some(path));
+        }
+    }
+    fn write_copy(&self, copy: Copy, path: impl FnOnce() -> Option<PathBuf> + Send + 'static) {
+        let (saved, ctx) = (self.saved.0.clone(), self.ctx.clone());
+        thread::spawn(move || {
+            if let Some(path) = path() {
+                let _ = saved.send(copy.write(&path));
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    fn receive_saved(&mut self) {
         match self.saved.1.try_recv() {
-            Ok(Ok(path)) => {
-                let text = format!("Saved {}", path.display());
+            Ok(Ok(Saved { path, omitted })) => {
+                let mut text = format!("Saved {}", path.display());
+                if !omitted.is_empty() {
+                    text.push_str(", but not all of the world: see Messages");
+                    let name = path.file_name().unwrap_or_default().display().to_string();
+                    let omitted = omitted.iter().map(|o| format!("warning: {name}: {o}"));
+                    for text in omitted {
+                        panel::add(&mut self.tab_mut().messages, Message::problem(&text));
+                    }
+                }
                 self.notice = Some((text, Instant::now()));
                 self.ctx.request_repaint_after(NOTICE);
             }
-            Ok(Err(error)) => self.tell(Err(error.context("no picture was saved"))),
+            Ok(Err(error)) => self.tell(Err(error)),
             Err(_) => {}
         }
         if (self.notice.as_ref()).is_some_and(|(_, at)| at.elapsed() >= NOTICE) {
@@ -447,9 +506,11 @@ impl eframe::App for App {
             }
         }
         self.receive_file(ui);
-        self.receive_picture();
+        self.receive_saved();
         if self.show_settings {
             self.settings(ui.ctx());
+        } else if self.copy.is_some() {
+            self.ask_copy(ui.ctx());
         } else if self.show_keys {
             self.keys(ui.ctx());
         } else if self.show_remote {

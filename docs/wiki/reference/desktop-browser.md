@@ -69,8 +69,9 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Tabs, Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab | A new tab, closing one, the next and the previous one. Closing the last tab closes the window |
 | Bookmark, Ctrl+D | Keeps the address, or forgets it |
 | Scene, Ctrl+I | The [nodes of the world](#scene-panel) and their fields |
+| Save a copy, Ctrl+S | Saves the world as [files of its own](#saving-a-copy) |
 | Remote control…, in the Menu | Lets [other programs](#remote-control) see and change the world |
-| Menu | A picture of the world, its source, its nodes, remote control, full screen, the keys and the settings |
+| Menu | A picture or a copy of the world, its source, its nodes, remote control, full screen, the keys and the settings |
 | F1 | Lists the keys |
 | F11 | Full screen |
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for pictures |
@@ -131,6 +132,28 @@ values that follow the world four times a second.
 | Fields | Every field that can be read, except those of nodes. A PROTO instance shows its interface, and a Script the fields it declares. The type shows under the pointer. At most 100 elements and 1,000 bytes of a value |
 | Changing a value | `inputOutput` fields take another value: Enter sets it and Esc leaves it. The panel says why a value was refused. A ROUTE can overwrite it at once. Not for images, DEF names and values longer than the panel shows. The file stays as it is, so loading it again undoes the changes |
 | A changed file | What was open stays open, up to 200 nodes |
+
+## Saving a copy
+
+The copy is the world as its file has it. What has happened in the world since, such as
+what its Scripts changed, is not in it. A tileset cannot be saved.
+
+| Choice | Effect |
+|---|---|
+| Format | X3D as XML, ClassicVRML or JSON, or VRML97. The extension of the name in the file dialog decides, so `.x3dz`, `.x3dvz`, `.wrz` or a final `.gz` saves a compressed file. A glTF model or splat capture keeps its format |
+| With the files it uses | Every Inline, EXTERNPROTO, image, sound, movie, font, shader and Script the world has loaded so far goes with it |
+
+| Part of the copy | What it is |
+|---|---|
+| The world's file | The same bytes, unless the format or a url changes. Then it is written anew, without its comments and layout |
+| A file below the world's own folder | Goes to the same place below the copy's folder |
+| A file from elsewhere | Goes to a folder with the name of its server, and the urls that lead to it change |
+| A url that leads to no saved file | Becomes a whole address in a world from the web, and stays as it is in a world from a file. The code of a Script and the urls inside a glTF model stay as they are |
+| VRML97 | Has no place for much of X3D. Messages lists what was left out |
+
+Only the file named in the dialog is replaced. Where a file that differs is in the way of
+another, nothing is saved and the status line names it. A file whose address does not make a
+plain file name stays on the web. In the world's own folder only the world's file is written.
 
 ## Remote control
 
@@ -235,7 +258,7 @@ program ends. The program can always be closed.
 - Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).
 - Colour fonts. Emoji are drawn in the Text's colour, from another font.
 - Frames, and what an Anchor's `parameter` field says besides `target`.
-- Downloads and a cache between runs.
+- A cache between runs.
 - Windows and macOS, packages for other processors, and releases.
 
 ## Structure
@@ -249,7 +272,7 @@ program ends. The program can always be closed.
 | `src/view.rs`, `src/watch.rs` | Keeping the view, and noticing a changed file |
 | `src/remote.rs` | Serving the world to other programs |
 | `src/store.rs` | The files kept between runs |
-| `src/source.rs`, `src/shot.rs` | The text of a world's file, and the saved picture |
+| `src/source.rs`, `src/shot.rs`, `src/save.rs` | The text of a world's file, the saved picture and the saved copy |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
 | `src/inspect.rs`, `src/tree.rs` | What the scene panel knows of the world, and how it is shown |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |

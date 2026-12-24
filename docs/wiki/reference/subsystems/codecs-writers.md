@@ -89,6 +89,7 @@ constructor. The type is available through `x3d/sdk.hpp` and `x3d/authoring.hpp`
 | Option | Default | Applies to | Not applied to |
 |---|---|---|---|
 | `significantDigits` (`x3d convert --precision N`) | Unset, shortest round-trip formatting | SF and MF forms of Float, Double, Vec2f/3f/4f, Vec2d/3d/4d, Rotation, Color, ColorRGBA, Matrix3f/4f, and Matrix3d/4d. An integer from 1 to 17 caps the significant digits in each component. Values already within the cap keep their spelling. | Time, integers, booleans, strings, enums, images, quaternions, UNIT conversion factors, and all canonical XML output. |
+| `mapUrl` | Unset | Each entry of every MFString field named `url` or ending in `Url`, on nodes, in author fields, PROTO interface defaults and PROTO instances, and of EXTERNPROTO urls. An interface field with another name counts when IS leads to such a field. The function gets the entry as the document has it, and what it returns is written instead. | Fields of unknown nodes, the code of a Script, and canonical XML output. |
 
 Nonfinite numbers (infinity, NaN) have no literal in the VRML97 grammar, in
 JSON, or in canonical XML. `Vrml97Writer`, `JsonWriter` and `CanonicalXmlWriter`
@@ -134,6 +135,7 @@ throw `std::runtime_error` naming the field type when a value holds one.
 | `runtime/codecs/JsonString.hpp` | Shared JSON string escaping for JsonWriter and the two metadata strings in ClassicVRML comments; control characters never create extra comment lines |
 | `runtime/codecs/ProtoNameMaps.hpp` | `fieldTypeName()` and `accessTypeName()` — enum → string helpers shared by the writers; `fieldTypeFromName()` inverts `fieldTypeName()` for the XML, ClassicVRML and JSON readers; `accessTypeFromName()` accepts canonical names and VRML97 aliases |
 | `runtime/codecs/FromChars.hpp` / `.cpp` | `codec::fromChars`: `std::from_chars`, with a `strtod` conversion for `float` and `double` where the C++ library has none (libc++ before LLVM 20, macOS before 26). Readers and importers call it for every floating-point number |
+| `runtime/codecs/UrlLists.hpp` / `.cpp` | Which fields are url lists, and applying `WriterOptions::mapUrl` to them |
 | `runtime/codecs/Utf8.hpp` / `.cpp` | UTF-8 well-formedness (RFC 3629): the JSON, XML, canonical XML and glTF escapers write U+FFFD for each malformed byte, and `parseDocument` records a `value` reader warning for input that is not UTF-8 |
 | `runtime/codecs/XmlLite.hpp` | Lightweight hand-written XML element tree and renderer used by `XmlWriter`, `CanonicalXmlWriter`, and `XmlReader`. `parse` can report the malformed text it read anyway (`xml::Recovery`); `XmlReader` records those as reader warnings. |
 | `runtime/codecs/XmlReader.hpp` | X3D-XML → runtime model (counterpart reader; out of scope for this page — see [Codec Readers](parse-readers.md)) |

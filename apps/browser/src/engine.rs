@@ -8,6 +8,7 @@ use crate::{
     inspect::{Inspect, Inspector, Tree},
     location,
     remote::Remote,
+    save::Original,
     sound::Sound,
     source, text,
     tiles::Tiles,
@@ -156,6 +157,8 @@ pub struct Report {
     pub world: Option<(Url, String)>,
     /// The world's file, where it is text.
     pub source: Option<Arc<str>>,
+    /// What a copy of the world is made of.
+    pub(crate) original: Option<Original>,
     pub viewpoints: Vec<Viewpoint>,
     pub navigation: Option<Navigation>,
     pub controls: Controls,
@@ -613,9 +616,9 @@ impl State {
 
     fn opened(&mut self, opened: Result<Opened>) {
         let again = self.opening.take().is_some_and(|o| o.again);
-        let (mut messages, mut source) = (Vec::new(), None);
+        let (mut messages, mut source, mut original) = (Vec::new(), None, None);
         let result = opened.and_then(|opened| {
-            (messages, source) = (opened.problems, opened.source);
+            (messages, source, original) = (opened.problems, opened.source, opened.original);
             let (mut view, mut inspected, mut remote) = (None, None, None);
             if let Some(running) = &self.running
                 && again
@@ -648,6 +651,7 @@ impl State {
             Ok(world) => {
                 report.world = Some(world);
                 report.source = source;
+                report.original = original;
                 report.tree = None;
                 report.messages = messages;
                 report.printed.clear();
@@ -965,8 +969,11 @@ impl State {
         let Some(running) = &self.running else {
             return;
         };
-        let base = Url::parse(&request.base).unwrap_or_else(|_| running.url.clone());
-        let mut found = request.urls.iter().filter_map(|url| base.join(url).ok());
+        let base = match Url::parse(&request.base) {
+            Ok(_) => &request.base,
+            Err(_) => running.url.as_str(),
+        };
+        let mut found = (request.urls.iter()).filter_map(|url| location::resolve(base, url).ok());
         match found.find(|url| location::may_open(&running.url, url)) {
             Some(url) => {
                 let mut report = self.outlet.report();
