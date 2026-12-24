@@ -48,7 +48,7 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1\|4] [--camera FILE] [--splat-lod PX COUNT]`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and this renderer at 96 × 96 and gates the differences against `webgpu/suite_baseline.json` ([suite gate](#suite-gate)) |
 | `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on |
-| `webgpu/scenes/` | Comparison scenes for textured Text, shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion and reverse Z at 5 km, 10 km and 50 km |
+| `webgpu/scenes/` | Comparison scenes for textured and lit Text, shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion and reverse Z at 5 km, 10 km and 50 km |
 
 ## Shader options
 

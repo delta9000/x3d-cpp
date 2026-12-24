@@ -56,14 +56,14 @@ struct Item {
   uint shading; uint hasColors; uint lightStart; uint hasNormals;
   float3 fogColor; float fogType;  // the item's fog: its LocalFog, else the bound Fog
   float fogRange; uint clipCount; uint alphaMode; float alphaCutoff;
-  uint hasTc3; uint projectorMask; uint glyph; uint glyphTextured;
+  uint hasTc3; uint projectorMask; uint glyph; uint indexed;
   float4 clip[6];  // world planes; visible where dot(plane, (p, 1)) >= 0
-  float4 ink;  // a glyph quad's colour (MaterialDesc::toRGBA)
   float3 hatchColor; int hatchStyle;
   uint filled; uint hatched; uint hasBack; int framebufferHeight;
   float3 pointAttenuation; float lineWidth;
   float pointScale; float pointMin; float pointMax; uint pointSprite;
-  uint primitiveBlend; uint envStart; uint envCount; uint indexed;
+  uint primitiveBlend; uint envStart; uint envCount;
+  uint4 padding;  // to 512 bytes: a uniform's dynamic offset is a multiple of 256
 };
 [[vk::binding(0, 0)]] ConstantBuffer<Frame> F;
 [[vk::binding(1, 0)]] Texture2D<float4> projectorAtlas;

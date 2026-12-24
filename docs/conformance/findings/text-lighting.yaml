@@ -1,0 +1,7 @@
+- id: TEXT-UNLIT-IN-RENDERERS
+  nodes: [Text, Material]
+  clause: "15.4.2, 17.2.2"
+  severity: major
+  status: fixed
+  summary: "Untextured Text took the flat diffuse colour in the CPU, WebGPU and wgpu renderers, so emissiveColor, lights, specular, fog and backMaterial had no effect on it."
+  note: "Glyph quads now shade as any surface does, with the atlas deciding only where there is ink. Tests: text_render_test.cpp (emissive, lit and turned letters) and examples/web/webgpu/scenes/lit-text.x3d, which the WebGPU and wgpu suites compare with cpu_raster."

@@ -12,6 +12,8 @@
 #include "cpuraster/Framebuffer.hpp"
 #include "cpuraster/SceneRender.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 
@@ -101,6 +103,41 @@ int main() {
   CHECK(ratioFont < 0.55);      // letters leave gaps...
   CHECK(ratioFont < ratioBar - 0.2); // ...markedly sparser than the solid bar.
   CHECK(inkFont < inkBar);      // letters use less ink than filled cells.
+
+  // §17.2: Text is lit as any surface is. Red glows, green faces the light and
+  // blue turns away from it.
+  {
+    x3d::runtime::X3DDocument lit = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+      <NavigationInfo headlight='false'/><DirectionalLight direction='0 0 -1'/><Viewpoint position='0 0 6'/>
+      <Transform translation='-2 1 0'><Shape>
+        <Appearance><Material diffuseColor='0 0 0' emissiveColor='1 0 0'/></Appearance><Text string='MM'/>
+      </Shape></Transform>
+      <Transform translation='-2 0 0'><Shape>
+        <Appearance><Material diffuseColor='0 1 0'/></Appearance><Text string='MM'/>
+      </Shape></Transform>
+      <Transform translation='-2 -1 0' rotation='0 1 0 1.0472'><Shape>
+        <Appearance><Material diffuseColor='0 0 1'/></Appearance><Text string='MM'/>
+      </Shape></Transform>
+    </Scene></X3D>)");
+    x3d::runtime::X3DExecutionContext litCtx;
+    litCtx.buildSceneGraph(lit.getScene());
+    litCtx.buildFrom(lit.getScene());
+    litCtx.tick(0.0);
+    ex::SceneExtractor litExtractor(litCtx, lit.getScene(), opts);
+    litExtractor.fullSnapshot();
+    const cr::Framebuffer fb = cr::renderScene(litCtx, litExtractor, withFont);
+    float most[3] = {0, 0, 0};
+    for (int y = 0; y < fb.height(); ++y)
+      for (int x = 0; x < fb.width(); ++x) {
+        const g::vec4 c = fb.colorAt(x, y);
+        most[0] = std::max(most[0], c.x);
+        most[1] = std::max(most[1], c.y);
+        most[2] = std::max(most[2], c.z);
+      }
+    CHECK(most[0] > 0.99f);
+    CHECK(most[1] > 0.99f);
+    CHECK(std::abs(most[2] - 0.5f) < 0.01f);
+  }
 
   if (failures) { std::fprintf(stderr, "text_render_test: %d failure(s)\n", failures); return 1; }
   std::printf("text_render_test: OK\n");
