@@ -10,24 +10,17 @@ fn host_driven_frame() -> Result<()> {
     let size = [192, 112];
     let [w, h] = size;
     let path = Path::new("tests/host.x3d");
-    let session = unsafe {
-        let doc = Document::parse(
-            path,
-            LoadOptions {
-                strict_urls: true,
-                ..Default::default()
-            },
-        )?;
-        let s = doc.start(
-            size,
-            x3d_session_options {
-                interaction: X3D_INTERACTION_ALL,
-                ..Default::default()
-            },
-        )?;
-        check(x3d_session_set_nav_mode(s.raw, X3D_NAV_NONE))?;
-        s
+    let options = LoadOptions {
+        strict_urls: true,
+        ..Default::default()
     };
+    let session = Document::parse(path, options)?.start(x3d::SessionOptions {
+        size,
+        pixels_per_point: 1.,
+        ..Default::default()
+    })?;
+    let mode = Some(x3d::NavMode::None);
+    session.world.borrow_mut().set_navigation(mode)?;
     let reference = Session::load(path, w, h)?;
     let eyes = [-0.08, 0.08].map(|x| {
         let view = Mat4::from_translation(Vec3::new(-x, 0., -5.));

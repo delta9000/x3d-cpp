@@ -40,6 +40,16 @@ def test_scene_shapes() -> None:
         assert 50 <= shapes <= 200
 
 
+def test_gpu_scenes() -> None:
+    assert text(gen.shadows()).count("<Shape>") == 901
+    points = re.search(r"point='([^']*)'", text(gen.lines(3, 50)))
+    assert points and len(points[1].split()) == 3 * 3 * 50
+    arrays = dict(re.findall(r"(\w+)='([^']*)'", text(gen.splats(20))))
+    for name, width in (("positions", 3), ("orientations", 4), ("scales", 3), ("opacities", 1),
+                        ("sphericalHarmonicsDegree0Coef0", 3)):
+        assert len(arrays[name].split()) == 20 * width
+
+
 def test_cad_meshes() -> None:
     cad = text(gen.cad(n=6, min_tris=200, max_tris=400))
     assert cad.count("<Shape>") == 6

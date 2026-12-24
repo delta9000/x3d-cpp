@@ -119,11 +119,11 @@ SEAM_PATTERNS = {
     ),
     # The native wgpu host against cpu_raster: the host, the shaders and page
     # modules it embeds from the web renderer, the generated bindings and font,
-    # the reference renderer, the C ABI, the scene shader translator and the
-    # gate's own files.
+    # the reference renderer, the C ABI, its Rust crate, the scene shader
+    # translator and the gate's own files.
     "wgpu": (
         r"^examples/wgpu_host/",
-        r"^adapters/c_api/(?:include|src)/",
+        r"^adapters/c_api/(?:include|src|rust)/",
         r"^examples/web/web/(?:webgpu/|x3d-webgpu\.js$|builtin-font\.js$)",
         r"^examples/web/(?:shaders/|(?:gen_bindings|gen_font8x8|gen_shaders)\.py$)",
         r"^examples/web/webgpu/off_axis\.py$",

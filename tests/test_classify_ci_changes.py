@@ -55,6 +55,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["adapters/c_api/src/x3d_c.cpp"], {"cpp", "webgpu", "wgpu", "wasm"}),
         (["adapters/c_api/CMakeLists.txt"], {"cpp", "wasm"}),
         (["adapters/c_api/python/x3d_c/abi.py", "adapters/c_api/abi/x3d_c_layout.json"], {"cpp"}),
+        (["adapters/c_api/rust/src/session.rs"], {"cpp", "wgpu"}),
         (["runtime/import/tiles/TileTree.cpp"], {"cpp", "wasm"}),
         (["include/x3d/tiles.hpp"], {"cpp", "wasm", "webgpu"}),
         (["examples/web/CMakeLists.txt"], {"cpp", "examples", "wasm", "webgpu"}),

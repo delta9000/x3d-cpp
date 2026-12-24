@@ -1404,11 +1404,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "x3d"
+version = "0.1.0"
+dependencies = [
+ "bindgen",
+]
+
+[[package]]
 name = "x3d-wgpu"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "bindgen",
  "bytemuck",
  "data-url",
  "dds",
@@ -1419,6 +1425,7 @@ dependencies = [
  "naga",
  "pollster",
  "wgpu",
+ "x3d",
 ]
 
 [[package]]

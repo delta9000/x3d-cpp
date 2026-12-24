@@ -9,34 +9,28 @@ use crate::{
     splats::{Lod, Splats},
     volume::Volume,
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
 use std::{
-    cell::Cell,
-    ffi::{CStr, CString, c_void},
+    cell::{Cell, RefCell},
+    ffi::c_void,
     fs,
     io::Read,
     path::{Path, PathBuf},
     ptr,
     rc::Rc,
+    sync::Arc,
 };
 
 pub fn check(s: x3d_status) -> Result<()> {
-    ensure!(
-        s == 0,
-        "x3d ({s}): {}",
-        unsafe { CStr::from_ptr(x3d_last_error()) }.to_string_lossy()
-    );
-    Ok(())
+    Ok(x3d::check(s)?)
 }
 pub fn out<T: Default>(call: impl FnOnce(*mut T) -> x3d_status) -> Result<T> {
-    let mut value = T::default();
-    check(call(&mut value))?;
-    Ok(value)
+    Ok(x3d::out(call)?)
 }
 /// Reads a struct whose size the call takes after the pointer.
 pub fn sized<T: Default>(call: impl FnOnce(*mut T, usize) -> x3d_status) -> Result<T> {
-    out(|p| call(p, size_of::<T>()))
+    Ok(x3d::sized(call)?)
 }
 pub struct Owned<T>(pub *mut T, pub unsafe extern "C" fn(*mut T));
 impl<T> Drop for Owned<T> {
@@ -85,8 +79,30 @@ unsafe extern "C" fn glyph(
     m.v1 = m.v0 + 1. / 8.;
     X3D_GLYPH_READY
 }
+/// Draws Text with the renderer's built-in glyphs and checks author shader
+/// programs with naga. Call it on the options of a session made for
+/// [`Session::attach`].
+pub fn use_builtins(options: &mut x3d_session_options) {
+    options.glyph_handler = Some(glyph);
+    options.shader_validator = Some(crate::program::validate);
+    options.shader_stage_compiler = Some(crate::program::validate_stage);
+}
+
+/// The image files a world names, for the renderer to decode.
+pub trait Assets {
+    /// `url` is as the world wrote it, relative to `base`.
+    fn read(&self, base: &str, url: &str) -> Asset;
+}
+pub enum Asset {
+    Ready(Vec<u8>),
+    /// Still fetching. The renderer draws without the image and
+    /// [`Session::awaits_images`] turns true.
+    Pending,
+    Failed,
+}
+
 /// Rewrites the bytes of one document before it is parsed. See [`LoadOptions::adapt`].
-pub type Adapt = Box<dyn Fn(&str, Vec<u8>) -> Result<Vec<u8>>>;
+pub type Adapt = Box<dyn Fn(&str, Vec<u8>) -> Result<Vec<u8>> + Send + Sync>;
 
 // A session can request Inline, EXTERNPROTO, glTF and Script bytes while
 // loading or ticking.
@@ -96,7 +112,7 @@ pub struct LoadOptions<'a> {
     pub root: Option<&'a Path>,
     pub strict_urls: bool,
     pub allow_script_resources: bool,
-    pub cancel: *const x3d_cancel,
+    pub cancel: Option<x3d::Cancel>,
     /// Load the SDK's extension nodes: ExternalGeometry and the room and
     /// device sensors. The library must have X3D_FEATURE_EXTENSIONS.
     pub extensions: bool,
@@ -151,60 +167,49 @@ impl Resources {
         read_file(&path).ok()
     }
 }
-unsafe extern "C" fn resource(
-    user: *mut c_void,
-    url: *const std::ffi::c_char,
-    kind: u32,
-    reply: *mut x3d_resource_reply,
-) -> u32 {
-    let resources = unsafe { &*user.cast::<Resources>() };
-    if kind == X3D_RESOURCE_SCRIPT && !resources.allow_script_resources {
-        return X3D_RESOURCE_FAILED;
+impl Assets for Resources {
+    fn read(&self, base: &str, url: &str) -> Asset {
+        Resources::read(self, Path::new(base), url).map_or(Asset::Failed, Asset::Ready)
     }
-    let Ok(url) = unsafe { CStr::from_ptr(url) }.to_str() else {
-        return X3D_RESOURCE_FAILED;
-    };
-    let Some(mut bytes) = resources.read(Path::new(""), url) else {
-        return X3D_RESOURCE_FAILED;
-    };
-    if let Some(adapt) = &resources.adapt
-        && matches!(kind, X3D_RESOURCE_INLINE | X3D_RESOURCE_EXTERNPROTO)
-    {
-        bytes = match adapt(url, bytes) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                eprintln!("{url}: {error:#}");
-                return X3D_RESOURCE_FAILED;
-            }
+}
+impl Resources {
+    fn resolve(&self, url: &str, kind: x3d::ResourceKind) -> x3d::Answer {
+        use x3d::{Answer, ResourceKind::*};
+        if kind == Script && !self.allow_script_resources {
+            return Answer::Failed;
+        }
+        let Some(bytes) = Resources::read(self, Path::new(""), url) else {
+            return Answer::Failed;
         };
+        match &self.adapt {
+            Some(adapt) if matches!(kind, Inline | ExternProto) => match adapt(url, bytes) {
+                Ok(bytes) => Answer::ready(bytes),
+                Err(error) => {
+                    eprintln!("{url}: {error:#}");
+                    Answer::Failed
+                }
+            },
+            _ => Answer::ready(bytes),
+        }
     }
-    // The reply copies the bytes.
-    if unsafe { x3d_resource_reply_data(reply, bytes.as_ptr(), bytes.len()) } != 0 {
-        return X3D_RESOURCE_FAILED;
-    }
-    X3D_RESOURCE_READY
 }
 fn mean(points: impl ExactSizeIterator<Item = Vec3>) -> Vec3 {
     let n = points.len().max(1) as f32;
     points.fold(Vec3::ZERO, |sum, p| sum + p) / n
 }
-pub fn has_feature(feature: impl Into<x3d_feature>) -> Result<bool> {
-    let info = sized(|p, n| unsafe { x3d_get_build_info(p, n) })?;
-    Ok(info.features & feature.into() != 0)
-}
+/// A running world and how to draw it.
 pub struct Session {
+    /// `world`'s handle, for the render feed.
     pub raw: *mut x3d_session,
-    pub resources: Box<Resources>,
+    pub world: RefCell<x3d::Session>,
+    assets: Arc<dyn Assets>,
+    awaits_images: Cell<bool>,
     pub fit: Cell<bool>,
+    /// Draw every layer through the camera the world gives it, in each of its
+    /// viewports' shape. Eyes then give only the size of the image.
+    pub own_cameras: Cell<bool>,
     /// Draw Gaussian splats with a level of detail. None draws every splat.
     pub splat_lod: Cell<Option<Lod>>,
-}
-impl Drop for Session {
-    fn drop(&mut self) {
-        unsafe {
-            x3d_session_destroy(self.raw);
-        }
-    }
 }
 
 pub enum Content {
@@ -314,6 +319,12 @@ pub struct Scene {
     pub(crate) has_captures: bool,
 }
 impl Session {
+    /// Everything there is to draw, whatever the last delta held.
+    pub(crate) fn full(&self) -> Result<Owned<x3d_delta>> {
+        let delta = out(|p| unsafe { x3d_session_snapshot(self.raw, X3D_VIEW_NONE, p) })?;
+        Ok(Owned(delta, x3d_delta_free))
+    }
+
     pub fn visibility(&self, views: &[Mat4], w: u32, h: u32) -> Result<Vec<u16>> {
         let views: Vec<_> = views
             .iter()
@@ -345,48 +356,67 @@ impl Session {
         }
     }
 
-    pub fn load(path: &Path, w: u32, h: u32) -> Result<Rc<Self>> {
-        Self::load_with_input(path, w, h, 0)
+    /// Draws a world the host loaded itself.
+    pub fn attach(world: x3d::Session, assets: Arc<dyn Assets>) -> Rc<Self> {
+        Rc::new(Self {
+            raw: world.as_ptr(),
+            world: RefCell::new(world),
+            assets,
+            awaits_images: Cell::default(),
+            fit: Cell::default(),
+            own_cameras: Cell::default(),
+            splat_lod: Cell::default(),
+        })
     }
 
-    pub fn load_with_input(
-        path: &Path,
-        w: u32,
-        h: u32,
-        interaction: x3d_interaction,
-    ) -> Result<Rc<Self>> {
-        unsafe {
-            let doc = Document::parse(
-                path,
-                LoadOptions {
-                    allow_script_resources: true,
-                    ..Default::default()
-                },
-            )?;
-            let options = x3d_session_options {
-                interaction,
-                scripts: has_feature(X3D_FEATURE_SCRIPT_ENGINE)?.into(),
-                ..Default::default()
-            };
-            doc.start([w, h], options)
+    pub(crate) fn host_camera(&self, eye: &crate::cave::Eye) -> Option<(Mat4, Mat4)> {
+        (!self.own_cameras.get()).then(|| eye.camera())
+    }
+
+    pub(crate) fn asset(&self, base: &str, url: &str) -> Option<Vec<u8>> {
+        match self.assets.read(base, url) {
+            Asset::Ready(bytes) => Some(bytes),
+            Asset::Pending => {
+                self.awaits_images.set(true);
+                None
+            }
+            Asset::Failed => None,
         }
+    }
+    /// The last snapshot or delta wanted an image that is [`Asset::Pending`].
+    /// Take a new snapshot when it has arrived.
+    pub fn awaits_images(&self) -> bool {
+        self.awaits_images.get()
+    }
+
+    pub fn load(path: &Path, w: u32, h: u32) -> Result<Rc<Self>> {
+        Self::load_with_input(path, w, h, false)
+    }
+
+    pub fn load_with_input(path: &Path, w: u32, h: u32, interactive: bool) -> Result<Rc<Self>> {
+        let options = LoadOptions {
+            allow_script_resources: true,
+            ..Default::default()
+        };
+        Document::parse(path, options)?.start(x3d::SessionOptions {
+            size: [w, h],
+            pixels_per_point: 1.,
+            interactive,
+            ..Default::default()
+        })
     }
 }
 
-/// Parsed candidate. Inspect it with the C ABI before consuming it or dropping it.
+/// A parsed scene file. Inspect it with the C ABI before starting it.
 pub struct Document {
-    raw: Owned<x3d_doc>,
-    resources: Box<Resources>,
-    url: CString,
-    cancel: *const x3d_cancel,
+    doc: x3d::Document,
+    resources: Arc<Resources>,
+    url: String,
     fit: bool,
 }
 
 impl Document {
-    /// # Safety
-    /// A non-null cancel token must remain live through the document and
-    /// the last reference to the session started from it.
-    pub unsafe fn parse(path: &Path, options: LoadOptions<'_>) -> Result<Self> {
+    pub fn parse(path: &Path, options: LoadOptions<'_>) -> Result<Self> {
         let path = fs::canonicalize(path)?;
         let directory = path
             .parent()
@@ -401,86 +431,73 @@ impl Document {
         if let Some(adapt) = &options.adapt {
             bytes = adapt(&path.to_string_lossy(), bytes)?;
         }
-        let base = CString::new(directory.as_os_str().as_encoded_bytes())?;
-        let url = CString::new(path.as_os_str().as_encoded_bytes())?;
+        let utf8 = |path: &Path| {
+            path.to_str()
+                .map(str::to_owned)
+                .context("path is not UTF-8")
+        };
+        let (base, url) = (utf8(&directory)?, utf8(&path)?);
         let fit = !bytes
             .split(|c| !c.is_ascii_alphanumeric() && *c != b'_')
             .any(|s| s == b"LayerSet");
-        let resources = Box::new(Resources {
+        let resources = Arc::new(Resources {
             root,
             directory,
             strict_urls: options.strict_urls,
             allow_script_resources: options.allow_script_resources,
             adapt: options.adapt,
         });
-        unsafe {
-            ensure!(
-                x3d_abi_version() == X3D_C_API_VERSION,
-                "C ABI version mismatch"
-            );
-            let load = x3d_load_options {
-                struct_size: size_of::<x3d_load_options>() as _,
-                encoding: X3D_ENCODING_AUTO,
-                base_dir: base.as_ptr(),
-                resource_handler: Some(resource),
-                resource_user: ptr::from_ref(&*resources).cast_mut().cast(),
+        let files = resources.clone();
+        let doc = x3d::Document::parse(
+            &bytes,
+            move |url: &str, kind| files.resolve(url, kind),
+            x3d::LoadOptions {
+                base,
                 cancel: options.cancel,
-                extensions: options.extensions.into(),
+                extensions: options.extensions,
                 ..Default::default()
-            };
-            let doc = out(|p| x3d_doc_load_memory(bytes.as_ptr(), bytes.len(), &load, p))?;
-            Ok(Self {
-                raw: Owned(doc, x3d_doc_free),
-                resources,
-                url,
-                cancel: options.cancel,
-                fit,
-            })
-        }
+            },
+        )?;
+        Ok(Self {
+            doc,
+            resources,
+            url,
+            fit,
+        })
     }
 
     pub fn as_ptr(&self) -> *const x3d_doc {
-        self.raw.0
+        self.doc.as_ptr()
     }
 
-    /// Start once, preserving the load resolver and cancel token. A null
-    /// world URL, glyph callback or shader check selects the file URL, the
-    /// built-in glyphs or naga.
+    /// Start once, preserving the load resolver and cancel flag. An empty
+    /// world URL selects the file's.
+    pub fn start(self, options: x3d::SessionOptions) -> Result<Rc<Session>> {
+        // SAFETY: nothing is changed.
+        unsafe { self.start_with(options, |_| {}) }
+    }
+
+    /// As [`Document::start`], after `adjust` has changed the C options.
     ///
     /// # Safety
-    /// Follow the C ABI lifetime and callback contracts for all pointers in
-    /// options. Callback state must outlive the last session reference.
-    pub unsafe fn start(
-        mut self,
-        [w, h]: [u32; 2],
-        mut options: x3d_session_options,
+    /// As [`x3d::Document::start_with`].
+    pub unsafe fn start_with(
+        self,
+        mut options: x3d::SessionOptions,
+        adjust: impl FnOnce(&mut x3d_session_options),
     ) -> Result<Rc<Session>> {
-        options.struct_size = size_of::<x3d_session_options>() as _;
-        options.resource_handler = Some(resource);
-        options.resource_user = ptr::from_ref(&*self.resources).cast_mut().cast();
-        options.cancel = self.cancel;
-        if options.world_url.is_null() {
-            options.world_url = self.url.as_ptr();
+        if options.url.is_empty() {
+            options.url = self.url;
         }
-        if options.glyph_handler.is_none() {
-            options.glyph_handler = Some(glyph);
-        }
-        if options.shader_validator.is_none() {
-            options.shader_validator = Some(crate::program::validate);
-        }
-        if options.shader_stage_compiler.is_none() {
-            options.shader_stage_compiler = Some(crate::program::validate_stage);
-        }
-        unsafe {
-            let this = Session {
-                raw: out(|p| x3d_session_create(&mut self.raw.0, &options, p))?,
-                resources: self.resources,
-                fit: Cell::new(self.fit),
-                splat_lod: Cell::default(),
-            };
-            check(x3d_session_set_surface(this.raw, w, h, 1.))?;
-            Ok(Rc::new(this))
-        }
+        let world = unsafe {
+            self.doc.start_with(options, |raw| {
+                use_builtins(raw);
+                adjust(raw);
+            })?
+        };
+        let session = Session::attach(world, self.resources);
+        session.fit.set(self.fit);
+        Ok(session)
     }
 }
 
@@ -585,6 +602,7 @@ impl Session {
     /// consuming the session feed. Share the same snapshot across devices.
     pub fn snapshot(self: &Rc<Self>, g: &Gpu, delta: &Owned<x3d_delta>) -> Result<Scene> {
         let s = self.raw;
+        self.awaits_images.set(false);
         unsafe {
             let changes = sized(|p, n| x3d_delta_view(delta.0, p, n))?;
             ensure!(changes.truncated == 0, "truncated snapshot");
@@ -709,7 +727,7 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use std::{ffi::CStr, sync::Mutex};
 
     #[test]
     fn content_root_and_script_policy() -> Result<()> {
@@ -719,9 +737,9 @@ mod tests {
             strict_urls: true,
             ..Default::default()
         };
-        let doc = unsafe { Document::parse(path, options)? };
+        let doc = Document::parse(path, options)?;
         let r = &doc.resources;
-        let read = |url| r.read(Path::new(""), url);
+        let read = |url| Resources::read(r, Path::new(""), url);
         assert!(read("swap-box.x3d#Box").is_some());
         assert!(read("../Cargo.toml").is_some());
         assert!(read("../../web/gen_bindings.py").is_none());
@@ -730,17 +748,12 @@ mod tests {
             assert!(read(url).is_none());
         }
         let default = Session::load(path, 64, 32)?;
-        assert!(
-            default
-                .resources
-                .read(Path::new(""), "../Cargo.toml")
-                .is_none()
-        );
+        assert!(default.asset("", "../Cargo.toml").is_none());
         let options = LoadOptions {
             root: Some(Path::new("src")),
             ..Default::default()
         };
-        assert!(unsafe { Document::parse(path, options) }.is_err());
+        assert!(Document::parse(path, options).is_err());
         Ok(())
     }
 
@@ -756,14 +769,11 @@ mod tests {
                         ..Default::default()
                     },
                 )?;
-                let session = doc.start(
-                    [64, 32],
-                    x3d_session_options {
-                        scripts: scripts.into(),
-                        ..Default::default()
-                    },
-                );
-                if scripts && !has_feature(X3D_FEATURE_SCRIPT_ENGINE)? {
+                let session = doc.start(x3d::SessionOptions {
+                    scripts,
+                    ..Default::default()
+                });
+                if scripts && !x3d::has_feature(X3D_FEATURE_SCRIPT_ENGINE) {
                     assert!(session.is_err());
                     continue;
                 }
@@ -795,13 +805,13 @@ mod tests {
 
     #[test]
     fn adapts_every_document() -> Result<()> {
-        let seen = Rc::new(RefCell::new(Vec::new()));
+        let seen = Arc::new(Mutex::new(Vec::new()));
         let load = |refuse: &'static str| -> Result<Rc<Session>> {
             let seen = seen.clone();
-            seen.borrow_mut().clear();
+            seen.lock().unwrap().clear();
             let adapt = move |url: &str, bytes: Vec<u8>| {
                 let name = url.rsplit('/').next().unwrap().to_owned();
-                seen.borrow_mut().push(name.clone());
+                seen.lock().unwrap().push(name.clone());
                 ensure!(name != refuse, "refused");
                 Ok(String::from_utf8(bytes)?
                     .replace("<Scene>", "<Scene><Group DEF='Added'/>")
@@ -813,7 +823,7 @@ mod tests {
             };
             unsafe {
                 let session = Document::parse(Path::new("tests/swap.x3d"), options)?
-                    .start([64, 32], Default::default())?;
+                    .start(Default::default())?;
                 check(x3d_session_tick(session.raw, 0.))?;
                 out(|p| x3d_session_find_def(session.raw, c"Added".as_ptr(), p))?;
                 Ok(session)
@@ -821,8 +831,13 @@ mod tests {
         };
         let bounds = |s: &Session| out(|p| unsafe { x3d_session_visible_bounds(s.raw, p) });
         let all = load("")?;
-        assert_eq!(seen.borrow()[0], "swap.x3d");
-        assert!(seen.borrow().iter().any(|name| name == "swap-box.x3d"));
+        assert_eq!(seen.lock().unwrap()[0], "swap.x3d");
+        assert!(
+            seen.lock()
+                .unwrap()
+                .iter()
+                .any(|name| name == "swap-box.x3d")
+        );
         assert_eq!(bounds(&all)?.min[0], -1.);
         // A refused Inline is a failed load, not a failed scene: the cone stays.
         assert_eq!(bounds(&*load("swap-box.x3d")?)?.min[0], 0.5);
@@ -842,7 +857,7 @@ mod tests {
                     },
                 )
             };
-            if !has_feature(X3D_FEATURE_EXTENSIONS)? {
+            if !x3d::has_feature(X3D_FEATURE_EXTENSIONS) {
                 assert!(parse(true).is_err());
                 return Ok(());
             }
@@ -860,7 +875,7 @@ mod tests {
                 device_count: 1,
             };
             for extensions in [false, true] {
-                let s = parse(extensions)?.start([64, 32], Default::default())?;
+                let s = parse(extensions)?.start(Default::default())?;
                 assert_eq!(
                     x3d_session_submit_room_frame(s.raw, &frame) == X3D_OK as x3d_status,
                     extensions
@@ -887,19 +902,19 @@ mod tests {
             X3D_RESOURCE_READY
         }
         unsafe {
-            let cancel = Owned(out(|p| x3d_cancel_create(p))?, x3d_cancel_free);
+            let cancel = x3d::Cancel::new()?;
             let parse = || {
                 Document::parse(
                     Path::new("tests/swap-box.x3d"),
                     LoadOptions {
-                        cancel: cancel.0,
+                        cancel: Some(cancel.clone()),
                         ..Default::default()
                     },
                 )
             };
-            x3d_cancel_request(cancel.0);
+            cancel.request();
             assert!(parse().is_err());
-            x3d_cancel_reset(cancel.0);
+            cancel.reset();
             let next = parse()?;
             let mut state = Candidate {
                 source: ptr::null_mut(),
@@ -907,15 +922,10 @@ mod tests {
                 status: None,
             };
             let current = Document::parse(Path::new("tests/host.x3d"), Default::default())?;
-            let source = current.start(
-                [64, 32],
-                x3d_session_options {
-                    interaction: X3D_INTERACTION_ALL,
-                    anchor_handler: Some(accept),
-                    anchor_user: ptr::from_mut(&mut state).cast(),
-                    ..Default::default()
-                },
-            )?;
+            let source = current.start_with(Default::default(), |options| {
+                options.anchor_handler = Some(accept);
+                options.anchor_user = ptr::from_mut(&mut state).cast();
+            })?;
             state.source = source.raw;
             check(x3d_session_tick(source.raw, 0.))?;
             for (t, button) in [(0.1, 1), (0.2, 0)] {
@@ -932,8 +942,8 @@ mod tests {
             }
             assert_eq!(state.status, Some(0));
             drop(source);
-            let started = next.start([64, 32], Default::default())?;
-            x3d_cancel_request(cancel.0);
+            let started = next.start(Default::default())?;
+            cancel.request();
             assert_eq!(
                 x3d_session_tick(started.raw, 0.),
                 X3D_ERR_CANCELLED as x3d_status

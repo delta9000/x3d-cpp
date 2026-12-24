@@ -34,7 +34,7 @@ adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
 `runtime/geometry/`, shader and texture extraction in `runtime/events/`, the
 placement traversal and scene edges in `runtime/scene/`, the public headers, the
 suite scenes and the pixel models, and `wgpu` for the
-native wgpu host, the shaders and page modules it embeds and `x3d_cpu_raster`. The
+native wgpu host, the shaders and page modules it embeds, the `x3d` Rust crate and `x3d_cpu_raster`. The
 C ABI's header and sources select `cpp`, `wasm`, `webgpu` and `wgpu`; its tests
 and Python binding, and the CMake files that only register tests, select `cpp`
 alone. The other build files, and paths that no pattern knows, select every

@@ -1,8 +1,7 @@
 use crate::cave::{Eye, Times, cpu};
 use crate::{
     camera::*, feed::*, ffi::*, gpu::*, images::mipmaps, lighting::Illumination, material::*,
-    mesh::Mesh, program,
-    splats::LodView,
+    mesh::Mesh, program, splats::LodView,
 };
 use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
@@ -689,13 +688,13 @@ impl Scene {
         enc: &mut CommandEncoder,
         images: &mut Captures,
         illum: &Illumination,
-        host: (Mat4, Mat4),
+        host: Option<(Mat4, Mat4)>,
         size: [u32; 2],
         wanted: &Requests,
     ) -> Result<bool> {
         let mut layers = Vec::new();
         for layer in &self.layers {
-            layers.extend(self.layer_view(g, layer, size, 1, Some(host))?);
+            layers.extend(self.layer_view(g, layer, size, 1, host)?);
         }
         self.captures_into(g, enc, images, illum, &layers, Some(wanted))
     }
@@ -708,13 +707,14 @@ impl Scene {
         enc: &mut CommandEncoder,
         images: &Captures,
         illum: &Illumination,
-        host: (Mat4, Mat4),
+        host: Option<(Mat4, Mat4)>,
         targets: (&TextureView, &TextureView),
         times: &mut Times,
     ) -> Result<()> {
         let size = [targets.0.texture().width(), targets.0.texture().height()];
+        let samples = targets.0.texture().sample_count();
         for (i, layer) in self.layers.iter().enumerate() {
-            let Some(mut view) = self.layer_view(g, layer, size, 1, Some(host))? else {
+            let Some(mut view) = self.layer_view(g, layer, size, samples, host)? else {
                 continue;
             };
             if i == 0 {
@@ -758,8 +758,9 @@ impl Scene {
         Self::readback(g, enc, &output)
     }
 
-    /// Full-renderer fallback for a single-sampled host eye. May query the
-    /// session. Volumes and splats also sample the supplied depth texture.
+    /// Full-renderer fallback for a host eye, with the depth texture's 1 or 4
+    /// samples per pixel. May query the session. Volumes and splats also
+    /// sample the supplied depth texture.
     pub fn draw_into(
         &self,
         g: &Gpu,
@@ -769,12 +770,15 @@ impl Scene {
         output: &TextureView,
         depth: &TextureView,
     ) -> Result<wgpu::SubmissionIndex> {
-        validate_targets(eye.size, output.texture().format(), output, depth)?;
+        let samples = depth.texture().sample_count();
+        ensure!(matches!(samples, 1 | 4), "expected 1 or 4 samples");
+        validate_targets(eye.size, output.texture().format(), output, samples, depth)?;
         ensure!(
             g.device.features().contains(Gpu::FEATURES),
             "full rendering needs blendable float targets"
         );
-        let enc = self.record(g, 1, Some(eye.camera()), images, Some(times), output, depth)?;
+        let host = self.session.host_camera(eye);
+        let enc = self.record(g, samples, host, images, Some(times), output, depth)?;
         Self::submit(g, enc, times)
     }
 

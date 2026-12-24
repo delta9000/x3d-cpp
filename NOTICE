@@ -156,7 +156,6 @@ binaries you distribute that link it.
     bindgen         github.com/rust-lang/rust-bindgen         BSD-3-Clause
   Native wgpu host (examples/wgpu_host, crates.io, versions in Cargo.lock)
     wgpu, naga      github.com/gfx-rs/wgpu                    MIT OR Apache-2.0
-    bindgen         github.com/rust-lang/rust-bindgen         BSD-3-Clause
     anyhow          github.com/dtolnay/anyhow                 MIT OR Apache-2.0
     bytemuck        github.com/Lokathor/bytemuck              Zlib OR Apache-2.0 OR MIT
     data-url        github.com/servo/rust-url                 MIT OR Apache-2.0

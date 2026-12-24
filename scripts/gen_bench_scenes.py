@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the runtime benchmark scenes for x3d_cave_bench.
+"""Write the benchmark scenes for x3d_cave_bench and the wgpu host.
 
 Every scene is a pure function of its name and seed: the same arguments write
 byte-identical files. See docs/wiki/reference/benchmarks.md.
@@ -25,6 +25,10 @@ Scenes (all by default):
   deep6x5     six Transform levels, five branches per level, 15,625 Boxes
   inline80    80 Inlines over 20 child files (inline80/child_NN.x3d), each
               child 50-200 Shapes, Viewpoints and an animated ROUTE
+  shadows     900 primitive Shapes on a floor, lit by a DirectionalLight that
+              casts their shadows
+  lines       one LineSet of 300 polylines with 1,000 points each
+  splats      200,000 Gaussian splats in one set
 """
 
 from __future__ import annotations
@@ -248,6 +252,57 @@ def deep6x5() -> Iterator[str]:
     yield TAIL
 
 
+def shadows(n: int = 30, seed: int = 30) -> Iterator[str]:
+    rng = random.Random(seed)
+    yield HEAD
+    yield (f"<Viewpoint position='{f(1.5 * n)} 20 40' orientation='1 0 0 -0.35'/>\n"
+           "<NavigationInfo headlight='false'/>\n"
+           "<DirectionalLight direction='-0.5 -1 -0.4' ambientIntensity='0.3' shadows='true'/>\n"
+           f"<Transform translation='{f(1.5 * n)} -0.05 {f(-1.5 * n)}'><Shape><Appearance><Material/></Appearance>"
+           f"<Box size='{4 * n} 0.1 {4 * n}'/></Shape></Transform>\n")
+    for k in range(n * n):
+        h = 1 + 3 * rng.random()
+        yield (f"<Transform translation='{3 * (k % n)} {f(h / 2)} {-3 * (k // n)}' scale='1 {f(h)} 1'>"
+               f"<Shape><Appearance><Material diffuseColor='{colour(rng)}'/></Appearance>"
+               f"{PRIMITIVES[k % 4]}</Shape></Transform>\n")
+    yield TAIL
+
+
+def lines(count: int = 300, points: int = 1000, seed: int = 12) -> Iterator[str]:
+    rng = random.Random(seed)
+    yield HEAD
+    yield "<Viewpoint position='0 0 60'/>\n<Shape><Appearance><Material emissiveColor='0.4 0.8 1'/></Appearance>"
+    yield f"<LineSet vertexCount='{' '.join([str(points)] * count)}'><Coordinate point='"
+    for _ in range(count):
+        a, b, c = (rng.uniform(0, 6.3) for _ in range(3))
+        r = rng.uniform(5, 20)
+        for k in range(points):
+            t = k * 0.02
+            yield f"{f(r * math.cos(t + a), 2)} {f(r * math.sin(1.3 * t + b), 2)} {f(r * math.sin(0.7 * t + c), 2)} "
+    yield "'/></LineSet></Shape>\n" + TAIL
+
+
+def splats(n: int = 200_000, seed: int = 13) -> Iterator[str]:
+    rng = random.Random(seed)
+    yield HEAD.replace("version='4.0'", "version='4.1'")
+    yield "<Viewpoint position='0 0 30'/>\n<Shape><GaussianSplats positions='"
+    for _ in range(n):
+        yield " ".join(f(rng.gauss(0, 4), 2) for _ in range(3)) + " "
+    yield "' orientations='"
+    for _ in range(n):
+        yield f"0 0 1 {f(rng.uniform(0, 3.14), 2)} "
+    yield "' scales='"
+    for _ in range(n):
+        yield " ".join(f(rng.uniform(0.02, 0.12), 3) for _ in range(3)) + " "
+    yield "' opacities='"
+    for _ in range(n):
+        yield f(rng.uniform(0.2, 0.9), 2) + " "
+    yield "' sphericalHarmonicsDegree0Coef0='"
+    for _ in range(n):
+        yield " ".join(f(rng.uniform(-1.5, 1.5), 2) for _ in range(3)) + " "
+    yield "'/></Shape>\n" + TAIL
+
+
 def write(path: Path, chunks: Iterator[str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as out:
@@ -270,6 +325,9 @@ SCENES: dict[str, Callable[[Path], None]] = {
     "cad300": lambda out: write(out / "cad300.x3d", cad()),
     "deep6x5": lambda out: write(out / "deep6x5.x3d", deep6x5()),
     "inline80": write_inline80,
+    "shadows": lambda out: write(out / "shadows.x3d", shadows()),
+    "lines": lambda out: write(out / "lines.x3d", lines()),
+    "splats": lambda out: write(out / "splats.x3d", splats()),
 }
 
 

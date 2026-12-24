@@ -3,7 +3,8 @@
 // Exact mode reproduces the snapshot renderer pixel for pixel: capture entry
 // points, float intermediates and rounding before every blend. Live mode draws
 // eligible triangles with the browser's vs and fs from vertex buffers and
-// blends straight into an 8-bit target.
+// blends straight into an 8-bit target. Smooth mode is live mode with four
+// samples per pixel.
 //
 // What cannot be kept is drawn by the full renderer over the kept surfaces,
 // sharing their depth: particles and consumers of captured images join the
@@ -41,6 +42,14 @@ use wgpu::{
 pub enum Mode {
     Exact,
     Live,
+    /// Live, with four samples per pixel.
+    Smooth,
+}
+impl Mode {
+    /// Samples per pixel of the depth target.
+    pub fn samples(self) -> u32 {
+        if self == Self::Smooth { 4 } else { 1 }
+    }
 }
 
 struct Frame {
@@ -254,8 +263,9 @@ pub struct Cache {
     // Casters of the shadowed projectors in the space of the current eye.
     casters: Buffer,
     caster_nodes: Vec<[f32; 4]>,
-    // An inactive first layer: its camera and masks for one room frame.
-    inactive: bool,
+    // The first layer draws through its own camera: it is not active, or every
+    // layer does. `own` is that camera and its masks for one frame.
+    own_camera: bool,
     own: Option<(Visibility, Camera, Visibility)>,
     background: Option<Background>,
     quantize: Option<Quantize>,
@@ -298,10 +308,10 @@ impl Cache {
             "output must be Rgba8Unorm or Bgra8Unorm"
         );
         anyhow::ensure!(
-            mode == Mode::Live || g.device.features().contains(Gpu::FEATURES),
+            mode != Mode::Exact || g.device.features().contains(Gpu::FEATURES),
             "exact mode needs blendable float targets"
         );
-        let format = if mode == Mode::Live { output } else { TARGET };
+        let format = if mode == Mode::Exact { TARGET } else { output };
         let Some(layer) = s.layers.first() else {
             return Ok(None);
         };
@@ -329,7 +339,7 @@ impl Cache {
             .background_data(Camera::from(layer.camera), r, false)
             .is_some()
         {
-            let pipeline = g.pipeline_for(Kind::Background, 1, format);
+            let pipeline = g.pipeline_for(Kind::Background, mode.samples(), format);
             let uniform = g.writable(BG_BYTES as _, Usage::UNIFORM);
             let group = layer
                 .env
@@ -345,7 +355,7 @@ impl Cache {
         };
         // Borrowed live draws allocate neither attachment. Only exact
         // rendering needs a private floating-point colour intermediate.
-        let (color, encode) = if mode == Mode::Live {
+        let (color, encode) = if mode != Mode::Exact {
             (None, None)
         } else {
             let color = level(&texture(&g.device, [width, height, 1], format, 1, 1), 0, 0);
@@ -357,7 +367,7 @@ impl Cache {
             (Some(color), Some((encode, resolve)))
         };
         let capacity = s.items.len().next_power_of_two() as u64;
-        if capacity * STRIDE_BYTES > g.device.limits().max_storage_buffer_binding_size as u64 {
+        if capacity * STRIDE_BYTES > g.device.limits().max_storage_buffer_binding_size {
             return Ok(None);
         }
         let updates = Updates::new(g, capacity as usize);
@@ -394,7 +404,7 @@ impl Cache {
             shadows: ShadowMaps::new(g),
             casters: g.empty.clone(),
             caster_nodes: Vec::new(),
-            inactive: layer.data.active == 0,
+            own_camera: layer.data.active == 0 || s.session.own_cameras.get(),
             own: None,
             background,
             quantize: None,
@@ -412,7 +422,7 @@ impl Cache {
             color,
             outputs: None,
             encode,
-            clear: g.pipeline_for(Kind::Clear, 1, format),
+            clear: g.pipeline_for(Kind::Clear, mode.samples(), format),
         };
         for it in &s.items {
             if !cache.insert(g, s, it, images) {
@@ -496,11 +506,11 @@ impl Cache {
         }
     }
     /// Draws part of the scene with the full renderer, which takes `&Scene`,
-    /// or needs the session for the camera of an inactive first layer.
+    /// or needs the session for the first layer's own camera.
     pub fn needs_scene(&self) -> bool {
         self.later_layers
             || !self.requested.is_empty()
-            || self.inactive
+            || self.own_camera
             || !self.dynamic.is_empty()
             || !self.overlaid.is_empty()
     }
@@ -539,9 +549,14 @@ impl Cache {
         let clip = rect.intersect(r.region(it.info.clip, true));
         let triangles = mesh.topology == X3D_TRIANGLES;
         let viewport = self.viewport(g, s, rect, triangles);
+        let shape = self.shape(it, mesh, mat);
         // Particles face each eye, captured images are redrawn each frame, and
         // an author's program takes its uniforms from the session for each eye.
-        if it.info.kind != X3D_ITEM_MESH || mat.captured() || mat.program.is_some()
+        // Exact triangles take an instance for every sample.
+        if it.info.kind != X3D_ITEM_MESH
+            || mat.captured()
+            || mat.program.is_some()
+            || (shape == Shape::Capture && self.mode == Mode::Smooth)
         {
             if self.drop_placement(it.id) {
                 self.reindex();
@@ -556,7 +571,6 @@ impl Cache {
         if blend && self.mode == Mode::Exact {
             self.ensure_quantize(g);
         }
-        let shape = self.shape(it, mesh, mat);
         let primitive = mesh.primitive(g, &mat.front);
         let slot = match self.index(it.id) {
             Some(i) => self.placements[i].slot,
@@ -604,7 +618,7 @@ impl Cache {
                     blend,
                     env: it.env_range[1] > 0,
                 },
-                1,
+                self.mode.samples(),
                 self.format,
             )
         });
@@ -658,7 +672,7 @@ impl Cache {
     }
     fn shape(&self, it: &Item, mesh: &crate::mesh::Mesh, mat: &crate::material::Material) -> Shape {
         let shape = mesh.shape(&mat.front);
-        if self.mode == Mode::Live && shape == Shape::Capture && it.env_range[1] == 0 && mat.live()
+        if self.mode != Mode::Exact && shape == Shape::Capture && it.env_range[1] == 0 && mat.live()
         {
             Shape::Triangles {
                 classic: mat.classic && it.projectors == 0,
@@ -897,7 +911,7 @@ impl Cache {
 
     // Viewport sizes whose visibility the room must query for this cache.
     pub fn sizes(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
-        self.viewports().filter(|_| !self.inactive)
+        self.viewports().filter(|_| !self.own_camera)
     }
     fn viewports(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
         self.frames
@@ -906,8 +920,8 @@ impl Cache {
             .map(|f| (f.rect.w, f.rect.h))
     }
 
-    // The camera and visibility of an inactive first layer. Every eye of a
-    // room frame shares them.
+    // The first layer's own camera and visibility. Every eye of a room frame
+    // shares them.
     fn own_view(&mut self, g: &Gpu, s: &Scene, room: &Visibility) -> Result<(Camera, Visibility)> {
         if let Some((previous, camera, own)) = &self.own
             && previous.same_frame(room)
@@ -1019,14 +1033,11 @@ impl Cache {
 
     fn outputs(&mut self, g: &Gpu) -> &(TextureView, TextureView) {
         self.outputs.get_or_insert_with(|| {
-            let view = |format| {
-                level(
-                    &texture(&g.device, [self.full.w, self.full.h, 1], format, 1, 1),
-                    0,
-                    0,
-                )
+            let view = |format, samples| {
+                let size = [self.full.w, self.full.h, 1];
+                level(&texture(&g.device, size, format, samples, 1), 0, 0)
             };
-            (view(self.output), view(DEPTH))
+            (view(self.output, 1), view(DEPTH, self.mode.samples()))
         })
     }
 
@@ -1050,7 +1061,7 @@ impl Cache {
     // Draw one room eye into host targets on the cache's device: a colour
     // view in the cache's output format and a Depth32Float view cleared to
     // zero, nearer surfaces greater (reverse Z). Both must match the cache size
-    // and single-sampled. Exact mode still shades into its own float target
+    // and `color` is single-sampled. `depth_view` has the mode's samples. Exact mode still shades into its own float target
     // and encodes into `color`. Wait for the returned submission before a
     // consumer on another API samples the images, and do not pass them here
     // again until that consumer has finished with them.
@@ -1069,22 +1080,31 @@ impl Cache {
             eye.size == [self.full.w, self.full.h],
             "eye and cache size differ"
         );
-        validate_targets(eye.size, self.output, output, depth_view)?;
+        validate_targets(
+            eye.size,
+            self.output,
+            output,
+            self.mode.samples(),
+            depth_view,
+        )?;
+        let samples = self.mode.samples();
         let (s, scene) = s.parts();
         let mixed = self.needs_scene();
         ensure!(
             scene.is_some() || !mixed,
             "this cache draws part of the scene in full: pass &Scene"
         );
-        let host = eye.camera();
+        let host = scene.map_or(Some(eye.camera()), |s| s.session.host_camera(eye));
         let layer = s.layer;
         let mut camera = Camera::from(layer.camera);
-        camera.view = host.0;
-        camera.host_projection = Some(host.1);
-        camera.ortho = host.1.w_axis.w != 0.;
+        if let Some((view, projection)) = host {
+            camera.view = view;
+            camera.host_projection = Some(projection);
+            camera.ortho = projection.w_axis.w != 0.;
+        }
         let own;
         let (index, visibility) = match scene {
-            Some(scene) if self.inactive => {
+            Some(scene) if self.own_camera => {
                 (camera, own) = self.own_view(g, scene, visibility)?;
                 (0, &own)
             }
@@ -1180,7 +1200,7 @@ impl Cache {
                         height: h,
                         headlight: head.is_some(),
                         format: self.format,
-                        samples: 1,
+                        samples: self.mode.samples(),
                         blend,
                     },
                 )?,
@@ -1198,7 +1218,7 @@ impl Cache {
                         blend,
                         env: it.env_range[1] > 0,
                     },
-                    1,
+                    samples,
                     self.format,
                 ),
                 primitive: mesh.primitive(g, &mat.front),
@@ -1219,7 +1239,7 @@ impl Cache {
             && (new_frame
                 || self.dirty
                 || !draws.is_empty()
-                || (!self.inactive
+                || (!self.own_camera
                     && s.lights
                         .shadow_lights()
                         .any(|(_, l)| l.type_ == X3D_LIGHT_DIRECTIONAL)))
@@ -1232,16 +1252,16 @@ impl Cache {
         self.select(g, s, visibility, index / 16);
         // Volumes, splats and later layers are drawn into a float target.
         let over = self.later_layers || !self.overlaid.is_empty();
-        if over && self.mode == Mode::Live {
+        let target = |format| level(&texture(&g.device, [w, h, 1], format, samples, 1), 0, 0);
+        if self.live_color.is_none() && (samples > 1 || (over && self.mode == Mode::Live)) {
+            self.live_color = Some(target(self.output));
+        }
+        if over && self.mode != Mode::Exact {
             ensure!(
                 g.device.features().contains(Gpu::FEATURES),
                 "volumes, splats and layers need blendable float targets"
             );
-            let target = |format| level(&texture(&g.device, [w, h, 1], format, 1, 1), 0, 0);
-            if self.live_color.is_none() {
-                self.live_color = Some(target(self.output));
-                self.float_color = Some(target(TARGET));
-            }
+            self.float_color.get_or_insert_with(|| target(TARGET));
         }
         self.transparent.clear();
         for &i in &self.blended {
@@ -1304,7 +1324,7 @@ impl Cache {
             self.ensure_quantize(g);
         }
         let color_view = match &self.live_color {
-            Some(view) if over => view,
+            Some(view) if over || samples > 1 => view,
             _ => self.color.as_ref().unwrap_or(output),
         };
         times.groups += cpu() - start;
@@ -1314,8 +1334,12 @@ impl Cache {
         times.drawn += kept;
 
         {
+            let resolve = (samples > 1 && !over).then_some(output);
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
-                color_attachments: &[Some(color(color_view, Some(SKY)))],
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    resolve_target: resolve,
+                    ..color(color_view, Some(SKY))
+                })],
                 depth_stencil_attachment: Some(depth(depth_view, Some(0.), false)),
                 ..Default::default()
             });
@@ -1365,7 +1389,8 @@ impl Cache {
                     pass.set_bind_group(1, &d.item, &[]);
                     pass.set_bind_group(2, &d.textures, &[]);
                     pass.set_bind_group(3, &e.primitive, &[]);
-                    d.mesh.shape(&d.mat.front).draw(pass, d.mesh.count(), r, 1);
+                    let shape = d.mesh.shape(&d.mat.front);
+                    shape.draw(pass, d.mesh.count(), r, samples);
                 }
                 times.prepared += 1;
                 times.drawn += 1;
@@ -1446,10 +1471,14 @@ impl Cache {
                 (float, depth_view),
                 times,
             )?;
-            if self.mode == Mode::Live {
+            if self.mode != Mode::Exact {
                 g.fullscreen(
                     &mut enc,
-                    Kind::Encode,
+                    if samples > 1 {
+                        Kind::Resolve
+                    } else {
+                        Kind::Encode
+                    },
                     output,
                     &[BindingResource::TextureView(float)],
                 );
@@ -1707,26 +1736,27 @@ fn retained_cave_views() -> Result<()> {
 // 3 x 3 neighbours. `over` counts the largest channel difference above
 // `tolerance`; `mean` averages the centre pixel's largest difference.
 #[cfg(test)]
-pub(super) struct Error {
+pub(crate) struct Error {
     pub foreground: usize,
     pub over: usize,
     pub mean: f64,
 }
 #[cfg(test)]
-pub(super) fn live_error(actual: &[u8], expected: &[u8], side: usize, tolerance: u8) -> Error {
+pub(crate) fn live_error(actual: &[u8], expected: &[u8], width: usize, tolerance: u8) -> Error {
+    let height = expected.len() / 3 / width;
     let mut counts = HashMap::new();
     for px in expected.chunks_exact(3) {
         *counts.entry(px).or_insert(0usize) += 1;
     }
     let background = counts.into_iter().max_by_key(|&(_, n)| n).map(|(px, _)| px);
     let at = |image: &[u8], x: usize, y: usize| -> [u8; 3] {
-        let o = (y * side + x) * 3;
+        let o = (y * width + x) * 3;
         [image[o], image[o + 1], image[o + 2]]
     };
     let diff = |a: [u8; 3], b: [u8; 3]| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap();
     let (mut foreground, mut over, mut sum) = (0, 0, 0u64);
-    for y in 0..side {
-        for x in 0..side {
+    for y in 0..height {
+        for x in 0..width {
             let (a, b) = (at(actual, x, y), at(expected, x, y));
             if Some(&a[..]) == background && Some(&b[..]) == background {
                 continue;
@@ -1734,8 +1764,8 @@ pub(super) fn live_error(actual: &[u8], expected: &[u8], side: usize, tolerance:
             foreground += 1;
             sum += diff(a, b) as u64;
             let mut best = u8::MAX;
-            for ny in y.saturating_sub(1)..(y + 2).min(side) {
-                for nx in x.saturating_sub(1)..(x + 2).min(side) {
+            for ny in y.saturating_sub(1)..(y + 2).min(height) {
+                for nx in x.saturating_sub(1)..(x + 2).min(width) {
                     best = best.min(diff(a, at(expected, nx, ny)));
                 }
             }

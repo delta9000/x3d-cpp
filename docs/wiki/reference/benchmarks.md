@@ -100,7 +100,7 @@ latency are outside this measurement.
 
 ## Generated scenes
 
-`scripts/gen_bench_scenes.py` writes seven scenes deterministically: the same
+`scripts/gen_bench_scenes.py` writes its scenes deterministically: the same
 arguments give byte-identical files, so timings from two revisions on the same
 files compare directly. They measure loading and steady ticking, not a late
 Inline mount or a structural edit.
@@ -114,3 +114,7 @@ Inline mount or a structural edit.
 | `cad300` | 300 IndexedFaceSets of 20k-60k triangles, creaseAngle 0.5, half with per-vertex colour indices, every third a USE, Groups six deep; about 240 MB | `--frames 60 --no-wand --no-pick` |
 | `deep6x5` | Six Transform levels with five branches each, alternating X and Y offsets, 15,625 Box leaves | `--frames 600 --cave` |
 | `inline80` | 80 Inlines over 20 child files of 50-200 Shapes, each child with Viewpoints and an animated ROUTE | `--frames 600 --no-wand --no-pick` |
+
+`shadows` (900 Shapes under a DirectionalLight with shadows), `lines` (one
+LineSet of 300,000 points) and `splats` (200,000 Gaussian splats) load the
+GPU, for the [window timing](examples/wgpu-host.md#window-timing) of the wgpu host.
