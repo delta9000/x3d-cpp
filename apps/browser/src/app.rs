@@ -8,6 +8,7 @@ use crate::{
     save::{Copy, ENCODINGS, Format, Saved},
     shot,
     source::Source,
+    status,
     store::{self, Item, Place, Session, Settings, Store},
     style,
     tab::Tab,
@@ -41,7 +42,7 @@ pub fn wgpu_setup() -> WgpuSetup {
     let mut setup = WgpuSetupCreateNew::without_display_handle();
     setup.instance_descriptor.backends = wgpu::Backends::VULKAN;
     setup.device_descriptor = Arc::new(|adapter| wgpu::DeviceDescriptor {
-        required_features: Gpu::FEATURES,
+        required_features: Gpu::FEATURES | (Gpu::OUTLINES & adapter.features()),
         required_limits: adapter.limits(),
         ..Default::default()
     });
@@ -54,13 +55,19 @@ fn setup(render: &RenderState, ctx: &egui::Context) -> Setup {
     Setup::new(device, queue, move || ctx.request_repaint())
 }
 
+/// What a thread of the window has written.
+enum Done {
+    File(Saved),
+    Pictures(usize, PathBuf),
+}
+
 pub struct App {
     // Never empty.
     pub(crate) tabs: Vec<Tab>,
     pub(crate) front: usize,
     opened: u64,
     ctx: egui::Context,
-    render: RenderState,
+    pub(crate) render: RenderState,
     // All tabs draw on the window's device.
     setup: Setup,
     pad: Pad,
@@ -68,12 +75,14 @@ pub struct App {
     // Brings the front tab's button and the address field into play.
     pub(crate) reveal: bool,
     pub(crate) to_address: bool,
+    // The address field has just taken the keys.
+    pub(crate) new_focus: bool,
     pub(crate) panel: Option<Panel>,
     pub(crate) problems_only: bool,
     // The text in the panel, split into lines.
     pub(crate) source: Option<Source>,
     pub(crate) notice: Option<(String, Instant)>,
-    saved: (mpsc::Sender<Result<Saved>>, mpsc::Receiver<Result<Saved>>),
+    saved: (mpsc::Sender<Result<Done>>, mpsc::Receiver<Result<Done>>),
     /// The copy the user is asked about.
     pub(crate) copy: Option<Copy>,
     pub(crate) show_settings: bool,
@@ -120,6 +129,7 @@ impl App {
             title: String::new(),
             reveal: false,
             to_address: false,
+            new_focus: false,
             panel: None,
             problems_only: false,
             source: None,
@@ -418,11 +428,44 @@ impl App {
         let (folder, title) = (folder.to_owned(), self.tab().title());
         let (saved, ctx) = (self.saved.0.clone(), self.ctx.clone());
         thread::spawn(move || {
-            let picture = write(&folder, &title).map(|path| Saved {
-                path,
-                omitted: Vec::new(),
+            let picture = write(&folder, &title).map(|path| {
+                Done::File(Saved {
+                    path,
+                    omitted: Vec::new(),
+                })
             });
             let _ = saved.send(picture.context("no picture was saved"));
+            ctx.request_repaint();
+        });
+    }
+    /// Goes through the viewpoints and saves the world from each.
+    pub(crate) fn save_viewpoints(&mut self) {
+        let Some(folder) = self.store.pictures().map(ToOwned::to_owned) else {
+            return;
+        };
+        // A file name has room for a part of each.
+        let title: String = self.tab().title().chars().take(30).collect();
+        let viewpoints = self.tab().engine.report().viewpoints.clone();
+        let (device, queue) = (self.render.device.clone(), self.render.queue.clone());
+        let (saved, ctx) = (self.saved.0.clone(), self.ctx.clone());
+        // It ends when the engine lets go of the sender.
+        let (sender, taken) = mpsc::channel::<Box<dyn FnOnce() -> Result<PathBuf> + Send>>();
+        let to = folder.clone();
+        let take = move |picture: &wgpu::TextureView, i: usize| {
+            let write = shot::take(&device, &queue, picture);
+            let name = viewpoints
+                .get(i)
+                .map_or_else(|| (i + 1).to_string(), |v| status::viewpoint_name(i, v));
+            let (to, title) = (to.clone(), format!("{title} {name}"));
+            let _ = sender.send(Box::new(move || write(&to, &title)));
+        };
+        self.tab().engine.send(Command::Tour(Box::new(take)));
+        thread::spawn(move || {
+            let written = (taken.iter()).try_fold(0, |n, write| write().map(|_| n + 1));
+            if !matches!(written, Ok(0)) {
+                let written = written.context("no picture was saved");
+                let _ = saved.send(written.map(|n| Done::Pictures(n, folder)));
+            }
             ctx.request_repaint();
         });
     }
@@ -463,7 +506,7 @@ impl App {
         let (saved, ctx) = (self.saved.0.clone(), self.ctx.clone());
         thread::spawn(move || {
             if let Some(path) = path() {
-                let _ = saved.send(copy.write(&path));
+                let _ = saved.send(copy.write(&path).map(Done::File));
                 ctx.request_repaint();
             }
         });
@@ -471,7 +514,13 @@ impl App {
 
     fn receive_saved(&mut self) {
         match self.saved.1.try_recv() {
-            Ok(Ok(Saved { path, omitted })) => {
+            Ok(Ok(Done::Pictures(count, folder))) => {
+                let many = if count == 1 { "" } else { "s" };
+                let text = format!("Saved {count} picture{many} in {}", folder.display());
+                self.notice = Some((text, Instant::now()));
+                self.ctx.request_repaint_after(NOTICE);
+            }
+            Ok(Ok(Done::File(Saved { path, omitted }))) => {
                 let mut text = format!("Saved {}", path.display());
                 if !omitted.is_empty() {
                     text.push_str(", but not all of the world: see Messages");
@@ -554,13 +603,16 @@ impl eframe::App for App {
                 let tab = &mut self.tabs[self.front];
                 let failed = tab.engine.report().failed.clone();
                 if let Some(reason) = failed {
-                    tab.failure(ui, &reason);
+                    if tab.failure(ui, &reason) {
+                        self.panel = Some(Panel::Source);
+                    }
                 } else if tab.url().is_some() {
                     tab.draw(ui, &self.render, self.panel == Some(Panel::Scene));
                     self.pad.update(ui, &tab.engine);
                 } else {
                     self.start_page(ui);
                 }
+                self.statistics(ui, world);
                 self.bubble(ui, world);
             });
         self.keep(ui);

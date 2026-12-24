@@ -8,6 +8,7 @@ use std::time::Duration;
 use x3d::ViewpointStep;
 use x3d_browser::{
     engine::{Command, Report},
+    location,
     view::Controls,
 };
 
@@ -134,6 +135,42 @@ fn a_failed_world_says_so_and_leads_back() {
 }
 
 #[test]
+fn a_new_address_takes_the_place_of_the_old() {
+    let mut window = open("next.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Next room");
+    let address = |window: &Window| window.get_by_label("Address").value().unwrap();
+    let old = address(&window);
+    let type_ = |window: &mut Window, text: &str| {
+        keys(window, egui::Modifiers::COMMAND, egui::Key::L);
+        window.get_by_label("Address").type_text(text);
+        window.run_steps(2);
+    };
+    type_(&mut window, "nowhere");
+    assert_eq!(address(&window), "nowhere");
+    window.key_press(egui::Key::Escape);
+    window.run_steps(3);
+    assert_eq!(address(&window), old);
+
+    // The same with the pointer.
+    window.get_by_label("Address").click();
+    window.run_steps(3);
+    let new = location::shown(&world("fly.x3d"));
+    window.get_by_label("Address").type_text(&new);
+    window.key_press(egui::Key::Enter);
+    wait(&mut window, "the typed world", |r| title(r) == "Fly room");
+}
+
+#[test]
+fn a_damaged_file_opens_at_the_line() {
+    let mut window = open("damaged.x3d");
+    wait_past_errors(&mut window, "the failure", |r| r.failed.is_some());
+    window.run_steps(3);
+    press(&mut window, "Show line 5 of the source");
+    window.get_by_label("    <Shape><Box></Shape>");
+    save_picture(&mut window, "damaged.png");
+}
+
+#[test]
 fn controls_step_through_the_viewpoints() {
     let mut window = open("fly.x3d");
     wait(&mut window, "the world", |r| r.viewpoints.len() > 1);
@@ -186,6 +223,58 @@ fn a_script_titles_the_window_and_steps_reach_the_world() {
     engine.send(Command::ViewpointStep(ViewpointStep::Previous));
     engine.send(Command::Look([1., 0.]));
     wait(&mut window, "the second", |r| bound(r) == Some(1));
+}
+
+#[test]
+fn the_view_menu_shows_how_a_world_is_made() {
+    const RED: [u8; 3] = [255, 0, 0];
+    let mut window = open("look.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Dark room");
+    redraw(&mut window);
+    let (filled, _) = find(&mut window, RED);
+    let marks = |window: &Window| {
+        let report = window.state().tab().engine.report();
+        report.picture.as_ref().unwrap().marks.clone()
+    };
+    assert!(marks(&window).is_none());
+
+    press(&mut window, "View");
+    press(&mut window, "Show");
+    press(&mut window, "Wireframe");
+    press(&mut window, "Bounding boxes");
+    press(&mut window, "Viewpoints");
+    press(&mut window, "Statistics");
+    // The numbers of the second half second have a rate.
+    wait(&mut window, "a frame rate", |r| {
+        r.statistics.as_ref().is_some_and(|s| s.frames > 0.)
+    });
+    redraw(&mut window);
+    window.get_by_label("Frames a second");
+    let (drawn, _) = find(&mut window, RED);
+    assert!(drawn > 0 && drawn < filled / 2, "{drawn} of {filled}");
+    let shown = marks(&window).unwrap();
+    assert_eq!(shown.boxes.len(), 24);
+    // The user stands where the only viewpoint is.
+    assert!(shown.viewpoints.is_empty());
+    {
+        let report = window.state().tab().engine.report();
+        let statistics = report.statistics.as_ref().unwrap();
+        assert_eq!((statistics.objects, statistics.seen), (2, 2));
+        assert!(statistics.triangles > 12);
+    }
+
+    window.state().tab().engine.send(Command::Zoom(-3.));
+    wait(&mut window, "the viewpoint's mark", |r| {
+        let marks = r.picture.as_ref().and_then(|p| p.marks.as_ref());
+        marks.is_some_and(|m| m.viewpoints.iter().any(|v| v.name == "Door"))
+    });
+    redraw(&mut window);
+    save_picture(&mut window, "made.png");
+
+    press(&mut window, "Surfaces");
+    press(&mut window, "Points");
+    redraw(&mut window);
+    save_picture(&mut window, "points.png");
 }
 
 #[test]
@@ -331,6 +420,37 @@ fn the_nodes_of_a_world_are_shown_and_found() {
     // Another world starts with its root nodes.
     window.state_mut().tab_mut().reload();
     wait(&mut window, "the root nodes again", rows(7));
+}
+
+#[test]
+fn objects_are_hidden_and_shown() {
+    const RED: [u8; 3] = [255, 0, 0];
+    const GREEN: [u8; 3] = [0, 255, 0];
+    let mut window = open("room.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Test room");
+    redraw(&mut window);
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
+    wait(&mut window, "the nodes", |r| r.tree.is_some());
+    redraw(&mut window);
+    press(&mut window, "Find");
+    let on_box = find(&mut window, RED).1;
+    click(&mut window, on_box);
+    let hidden = |n: usize| move |r: &Report| r.tree.as_ref().is_some_and(|t| t.hidden.len() == n);
+    wait(&mut window, "the shape", |r| {
+        r.tree.as_ref().is_some_and(|t| t.selected.is_some())
+    });
+    let mut after = |button: &str, count| {
+        redraw(&mut window);
+        press(&mut window, button);
+        wait(&mut window, button, hidden(count));
+        redraw(&mut window);
+        save_picture(&mut window, &format!("{button}.png"));
+        [RED, GREEN].map(|colour| find(&mut window, colour).0 > 1000)
+    };
+    assert_eq!(after("Hide", 1), [false, true]);
+    assert_eq!(after("Show", 0), [true, true]);
+    assert_eq!(after("Show only", 1), [true, false]);
+    assert_eq!(after("Show all", 0), [true, true]);
 }
 
 #[test]

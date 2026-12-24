@@ -37,17 +37,34 @@ const WINDOW: &[(&str, &str)] = &[
 impl App {
     pub(crate) fn keys(&mut self, ctx: &egui::Context) {
         let dialog = Modal::new(Id::unique("keys")).show(ctx, |ui| {
-            for (title, keys) in [("In the world", WORLD), ("In the window", WINDOW)] {
-                ui.heading(title);
-                Grid::new(title).num_columns(2).show(ui, |ui| {
-                    for (key, effect) in keys {
-                        ui.label(RichText::new(*key).strong());
-                        ui.label(*effect);
-                        ui.end_row();
-                    }
+            // A small window scrolls, with the button in sight.
+            let room = ui.ctx().content_rect().height() - 90.;
+            egui::ScrollArea::vertical()
+                .max_height(room)
+                .show(ui, |ui| {
+                    // Beside the scroll bar.
+                    egui::Frame::new()
+                        .inner_margin(egui::Margin {
+                            right: 12,
+                            ..Default::default()
+                        })
+                        .show(ui, |ui| {
+                            for (title, keys) in
+                                [("In the world", WORLD), ("In the window", WINDOW)]
+                            {
+                                ui.heading(title);
+                                Grid::new(title).num_columns(2).show(ui, |ui| {
+                                    for (key, effect) in keys {
+                                        ui.label(RichText::new(*key).strong());
+                                        ui.label(*effect);
+                                        ui.end_row();
+                                    }
+                                });
+                                ui.add_space(8.);
+                            }
+                        });
                 });
-                ui.add_space(8.);
-            }
+            ui.add_space(4.);
             ui.button("Close").clicked()
         });
         if dialog.inner || dialog.should_close() {

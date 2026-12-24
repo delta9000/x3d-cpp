@@ -6,7 +6,12 @@ use crate::{
     remote,
     save::{ENCODINGS, Format, bytes},
 };
-use eframe::egui::{self, Align, Button, Key, Layout, Role, Ui, WidgetInfo, vec2};
+use eframe::egui::{
+    self, Align, Button, Key, Layout, Role, Ui, WidgetInfo,
+    text::{CCursor, CCursorRange},
+    text_edit::TextEditState,
+    vec2,
+};
 use x3d::Encoding;
 
 pub fn full_screen(ui: &Ui) {
@@ -110,10 +115,20 @@ impl App {
         if item(ui, world, "Save a picture", "F12") {
             self.save_picture();
         }
+        let viewpoints = (self.tab().engine.report().viewpoints.iter()).any(|v| v.listed);
+        if item(
+            ui,
+            world && viewpoints,
+            "Save a picture from each viewpoint",
+            "",
+        ) {
+            self.save_viewpoints();
+        }
         if item(ui, self.can_copy(), "Save a copy…", "Ctrl+S") {
             self.start_copy();
         }
-        if item(ui, world, "Source", "Ctrl+U") {
+        let source = self.tab().engine.report().text().is_some();
+        if item(ui, source, "Source", "Ctrl+U") {
             self.toggle_panel(Panel::Source);
         }
         if item(ui, world, "Scene", "Ctrl+I") {
@@ -224,6 +239,23 @@ impl App {
         let field = ui.add(field).accessible_name("Address");
         if std::mem::take(&mut self.to_address) {
             field.request_focus();
+        }
+        // The whole address is taken up, unless the pointer marks a part of it.
+        self.new_focus |= field.gained_focus();
+        if self.new_focus && !ui.input(|i| i.pointer.any_down()) {
+            self.new_focus = false;
+            let marked = TextEditState::load(ui.ctx(), field.id);
+            let mut state = marked.unwrap_or_default();
+            let part = (state.cursor.char_range()).is_some_and(|range| !range.is_empty());
+            if !(part && ui.input(|i| i.pointer.any_released())) {
+                let all =
+                    CCursorRange::two(CCursor::new(0), CCursor::new(tab.address.chars().count()));
+                state.cursor.set_char_range(Some(all));
+                state.store(ui.ctx(), field.id);
+            }
+        }
+        if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
+            tab.address = tab.url().map(location::shown).unwrap_or_default();
         }
         if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             match location::typed(&tab.address) {

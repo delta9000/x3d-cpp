@@ -33,6 +33,26 @@ impl Controls {
     }
 }
 
+/// How the surfaces of the world are drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Surfaces {
+    #[default]
+    Filled,
+    Wireframe,
+    Points,
+}
+
+/// What is shown of how the world is made.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shown {
+    pub surfaces: Surfaces,
+    /// A box around each object.
+    pub boxes: bool,
+    /// A mark where each viewpoint is.
+    pub viewpoints: bool,
+    pub statistics: bool,
+}
+
 /// The camera as a node to paste at the top of the world's file, in XML or in
 /// the ClassicVRML and VRML97 encodings.
 pub fn viewpoint(camera: &x3d_camera_data, classic: bool) -> String {

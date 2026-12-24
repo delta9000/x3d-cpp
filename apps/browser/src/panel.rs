@@ -51,6 +51,10 @@ impl Message {
         let warning = text.starts_with("warning: ");
         Self::new(text, if warning { Kind::Warning } else { Kind::Error })
     }
+    /// The line of the world's file it is about, from 1.
+    pub fn line(&self) -> Option<usize> {
+        line_in(&self.text).filter(|_| self.kind != Kind::Printed)
+    }
     fn new(text: &str, kind: Kind) -> Self {
         Self {
             text: start(text, Self::LONGEST).to_owned(),
@@ -58,6 +62,14 @@ impl Message {
             count: 1,
         }
     }
+}
+
+/// The last line number a text names.
+pub fn line_in(text: &str) -> Option<usize> {
+    let (_, rest) = text.rsplit_once("line ")?;
+    let digits = rest.find(|c: char| !c.is_ascii_digit());
+    let digits = &rest[..digits.unwrap_or(rest.len())];
+    digits.parse().ok().filter(|&n| n > 0)
 }
 
 /// Adds a message to the ones there are, or counts it again.
@@ -97,21 +109,26 @@ fn start(text: &str, bytes: usize) -> &str {
     &text[..text.floor_char_boundary(bytes)]
 }
 
-fn rows(ui: &mut Ui, end: bool, count: usize, line: impl Fn(usize) -> (String, Kind)) {
+/// Lines of one height, drawn while they are in sight. `to` scrolls to one.
+fn rows(ui: &mut Ui, count: usize, to: Option<usize>, mut line: impl FnMut(&mut Ui, usize)) {
     let height = ui.text_style_height(&TextStyle::Monospace);
-    egui::ScrollArea::both()
-        .auto_shrink(false)
-        .stick_to_bottom(end)
-        .show_rows(ui, height, count, |ui, rows| {
-            for row in rows {
-                let (text, kind) = line(row);
-                let mut text = egui::RichText::new(text).monospace();
-                if let Some(colour) = kind.colour(ui) {
-                    text = text.color(colour);
-                }
-                ui.add(egui::Label::new(text).extend());
-            }
-        });
+    let mut area = egui::ScrollArea::both().auto_shrink(false);
+    if let Some(row) = to {
+        let step = height + ui.spacing().item_spacing.y;
+        let middle = ui.available_height() / 2.;
+        area = area.vertical_scroll_offset((row as f32 * step - middle).max(0.));
+    }
+    area.show_rows(ui, height, count, |ui, rows| {
+        ui.spacing_mut().interact_size.y = height;
+        for row in rows {
+            line(ui, row);
+        }
+    });
+}
+
+// Too long for the window, it scrolls.
+fn line(text: egui::RichText) -> egui::Label {
+    egui::Label::new(text.monospace()).extend()
 }
 
 impl App {
@@ -144,21 +161,49 @@ impl App {
         });
         // Each tab keeps its place.
         ui.push_id((self.tab().number, panel), |ui| match panel {
-            Panel::Messages => {
-                let messages: Vec<_> = self.listed().collect();
-                rows(ui, true, messages.len(), |i| {
-                    let message = messages[i];
-                    let mut text =
-                        start(message.text.lines().next().unwrap_or(""), LINE).to_owned();
-                    if message.count > 1 {
-                        text += &format!("  ({} times)", message.count);
-                    }
-                    (text, message.kind)
-                });
-            }
+            Panel::Messages => self.messages(ui),
             Panel::Source => self.source(ui),
             Panel::Scene => self.scene(ui),
         });
+    }
+
+    fn messages(&mut self, ui: &mut Ui) {
+        let source = self.tab().engine.report().text().is_some();
+        let messages: Vec<_> = self.listed().collect();
+        let mut to = None;
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .stick_to_bottom(true)
+            .show(ui, |ui| {
+                if messages.is_empty() {
+                    ui.weak("Nothing to tell.");
+                }
+                for message in messages {
+                    let mut text = start(&message.text, LINE).to_owned();
+                    if message.count > 1 {
+                        text += &format!("  ({} times)", message.count);
+                    }
+                    let mut text = egui::RichText::new(text).monospace();
+                    if let Some(colour) = message.kind.colour(ui) {
+                        text = text.color(colour);
+                    }
+                    let label = egui::Label::new(text).wrap();
+                    match message.line().filter(|_| source) {
+                        Some(line) => {
+                            let label = ui.add(label.sense(egui::Sense::click()));
+                            let label = label.on_hover_cursor(egui::CursorIcon::PointingHand);
+                            if label.on_hover_text(format!("Show line {line}")).clicked() {
+                                to = Some(line);
+                            }
+                        }
+                        None => _ = ui.add(label),
+                    }
+                }
+            });
+        if let Some(line) = to {
+            self.panel = Some(Panel::Source);
+            self.tab_mut().line = Some((line, true));
+        }
     }
 
     fn listed(&self) -> impl Iterator<Item = &Message> {
@@ -170,8 +215,10 @@ impl App {
         let text = match panel {
             Panel::Messages => self.listed().map(|m| m.text.clone() + "\n").collect(),
             Panel::Source => {
-                let source = &self.tab().engine.report().source;
-                source.as_deref().unwrap_or_default().to_owned()
+                let report = self.tab().engine.report();
+                report
+                    .text()
+                    .map_or_else(String::new, |text| text.to_string())
             }
             Panel::Scene => return,
         };
@@ -181,11 +228,14 @@ impl App {
     fn source(&mut self, ui: &mut Ui) {
         let (text, world) = {
             let report = self.tab().engine.report();
-            (report.source.clone(), report.world.is_some())
+            (
+                report.text().cloned(),
+                report.world.is_some() || report.failed.is_some(),
+            )
         };
         let Some(text) = text else {
             let reason = if world {
-                "This world's file is not text."
+                "There is no text to show."
             } else {
                 "There is no world here."
             };
@@ -197,9 +247,23 @@ impl App {
             Some(source) if Arc::ptr_eq(&source.text, &text) => source,
             _ => Source::new(text),
         };
-        rows(ui, false, source.lines.len(), |i| {
-            let line = &source.text[source.lines[i].clone()];
-            (start(line, LINE).to_owned(), Kind::Printed)
+        // Asked for by a message, and scrolled to once.
+        let marked = self.tab().line.map(|(line, _)| line - 1);
+        let to = (self.tab_mut().line.as_mut()).is_some_and(|line| std::mem::take(&mut line.1));
+        let to = marked.filter(|_| to).map(|row| row.min(source.lines.len()));
+        let digits = source.lines.len().to_string().len();
+        rows(ui, source.lines.len(), to, |ui, i| {
+            let text = start(&source.text[source.lines[i].clone()], LINE);
+            let mut text = egui::RichText::new(text);
+            if marked == Some(i) {
+                text = text.background_color(ui.visuals().selection.bg_fill);
+            }
+            ui.horizontal(|ui| {
+                ui.add(line(
+                    egui::RichText::new(format!("{:digits$}", i + 1)).weak(),
+                ));
+                ui.add(line(text));
+            });
         });
         self.source = Some(source);
     }
@@ -208,6 +272,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_problem_names_its_line() {
+        let line = |text| Message::problem(text).line();
+        assert_eq!(
+            line("warning: XML: no field x at line 12, column 3"),
+            Some(12)
+        );
+        assert_eq!(line("file:///a/gone.x3d: not found (line 7)"), Some(7));
+        assert_eq!(line("file:///a/gone.x3d: not found"), None);
+        assert_eq!(line("a line of text"), None);
+        assert_eq!(Message::printed("line 3").line(), None);
+    }
 
     #[test]
     fn problems_are_told_once_and_apart_from_what_is_printed() {
