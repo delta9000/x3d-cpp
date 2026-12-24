@@ -54,6 +54,11 @@ impl App {
                 if ui.selectable_label(shown, text).clicked() {
                     self.toggle_panel(Panel::Messages);
                 }
+                let served = self.tab().engine.report().remote.is_some();
+                let hint = "Other programs can change this world";
+                if served && ui.button("Remote").on_hover_text(hint).clicked() {
+                    self.show_remote = true;
+                }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.state(ui));
             });
         });

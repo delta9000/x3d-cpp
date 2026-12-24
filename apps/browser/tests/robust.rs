@@ -152,7 +152,12 @@ fn a_changed_file_loads_again() {
     assert!(size.abs_diff(size_after) < size / 50, "{size} {size_after}");
     assert!((place - place_after).length() < 2., "{place} {place_after}");
 
-    // The open nodes stay open, and the selected one selected.
+    // The open nodes stay open, the selected one selected, and a program that
+    // was let in may come back.
+    window.state().tab().engine.send(Command::Serve(true));
+    let token = |r: &Report| r.remote.as_ref().map(|remote| remote.token.clone());
+    wait(&mut window, "the listener", |r| token(r).is_some());
+    let let_in = token(&window.state().tab().engine.report());
     keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
     let tree = |r: &Report| r.tree.clone();
     wait(&mut window, "the nodes", |r| tree(r).is_some());
@@ -169,7 +174,9 @@ fn a_changed_file_loads_again() {
     wait(&mut window, "the last world", |r| title(r) == "Last room");
     wait(&mut window, "its nodes", |r| tree(r).is_some());
     let last = tree(&window.state().tab().engine.report()).unwrap();
+    let still = token(&window.state().tab().engine.report());
     std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(still, let_in);
     assert!(last.rows.len() >= open && last.selected.is_some_and(|node| node != parent));
 }
 
