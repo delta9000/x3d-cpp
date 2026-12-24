@@ -556,6 +556,8 @@ export class X3DBrowser extends EventTarget {
   /** Turn the view (FLY, WALK) or orbit (EXAMINE, EXPLORE) by a stick in [-1, 1] right and up, until the next call. */
   look(right, up) { this._check(this.b.fn.x3d_session_nav_look(this.session, right, up)); }
   viewAll() { this._check(this.b.fn.x3d_session_nav_view_all(this.session)); }
+  /** To the object under the pointer, or viewAll where there is none. */
+  viewObject() { this._check(this.b.fn.x3d_session_nav_view_object(this.session)); }
   resetView() { this._check(this.b.fn.x3d_session_nav_reset(this.session)); }
   /** The user's offset from the bound viewpoint (16 floats, column-major) as of the last tick. */
   viewOffset() {

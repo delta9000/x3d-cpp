@@ -136,6 +136,8 @@ Before each tick, pass the input that arrived since the last one:
 | Wheel | `x3d_session_nav_zoom` |
 | Secondary-button drag | `x3d_session_nav_pan` |
 | View All and Home commands | `x3d_session_nav_view_all` and `x3d_session_nav_reset` |
+| Double click | `x3d_session_nav_view_object` |
+| Speed and collision settings | `x3d_session_set_nav_speed` and `x3d_session_set_nav_collision` |
 | Next, previous, first and last viewpoint | `x3d_session_change_viewpoint` |
 | Gamepad stick that turns the view | `x3d_session_nav_look` |
 

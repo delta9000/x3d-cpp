@@ -172,6 +172,7 @@ X3D_C_7 {
     x3d_session_nav_pan;
     x3d_session_nav_reset;
     x3d_session_nav_view_all;
+    x3d_session_nav_view_object;
     x3d_session_nav_zoom;
     x3d_session_navigation;
     x3d_session_node_path;
@@ -201,8 +202,10 @@ X3D_C_7 {
     x3d_session_set_field;
     x3d_session_set_layer_rays;
     x3d_session_set_movie;
+    x3d_session_set_nav_collision;
     x3d_session_set_nav_key;
     x3d_session_set_nav_mode;
+    x3d_session_set_nav_speed;
     x3d_session_set_pointer;
     x3d_session_set_rendering_properties;
     x3d_session_set_surface;

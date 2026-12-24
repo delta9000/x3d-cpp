@@ -190,6 +190,9 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
   CHECK(x3d_session_set_pointer(plain, &idle) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_nav_zoom(plain, 1) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_nav_look(plain, 1, 0) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_nav_view_object(plain) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_set_nav_speed(plain, 2) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_set_nav_collision(plain, 0) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_destroy(plain) == X3D_OK);
 
   AnchorLog log;

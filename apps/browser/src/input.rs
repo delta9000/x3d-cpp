@@ -168,7 +168,11 @@ impl Input {
             }
         }
         if area.double_clicked() {
-            engine.send(Command::ViewAll);
+            // Two clicks on a sensor are for the world.
+            let target = engine.report().target.clone();
+            if !(target.sensor || target.anchor) {
+                engine.send(Command::ViewObject);
+            }
         }
     }
 

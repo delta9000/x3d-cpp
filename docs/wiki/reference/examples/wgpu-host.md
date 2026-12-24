@@ -321,6 +321,7 @@ view.draw(&gpu, &color, &mut Times::default())?;
 | `assets` | A `feed::Assets`, which reads the image and movie files the world names, movies on other threads. An answer of `Asset::Pending` draws without the image and sets `Session::awaits_images`. `Asset::Old` holds the bytes from before an `autoRefresh`, to show meanwhile. Call `WorldView::reload_images` when the image has arrived. |
 | `color` | A single-sampled `Rgba8Unorm` or `Bgra8Unorm` view of a whole texture. Its size can change between frames. |
 | Mode | `Live`, or `Smooth` for four samples per pixel. |
+| `set_headlight` | Draws every layer with this `feed::Headlight` instead of its NavigationInfo's. A RenderedTexture keeps its own. |
 
 `Session::own_cameras` gives a `Cache` the same cameras without a `WorldView`.
 `window_views` compares both modes with the snapshot renderer over a resize, and

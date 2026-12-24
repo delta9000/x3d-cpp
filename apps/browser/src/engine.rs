@@ -8,7 +8,7 @@ use crate::{
     location,
     sound::Sound,
     text,
-    view::View,
+    view::{Controls, View},
     watch::Watch,
     world::{self, Opened, Surface},
 };
@@ -26,12 +26,12 @@ use std::{
 };
 use url::Url;
 use x3d::{
-    Event, Key, NavKey, NavMode, Navigation, Pointer, RenderingProperties, Request, StringKey,
-    Target, Viewpoint, ViewpointStep,
+    Event, Key, NavKey, Navigation, Pointer, RenderingProperties, Request, StringKey, Target,
+    Viewpoint, ViewpointStep, sys::x3d_camera_data,
 };
 use x3d_wgpu::{
     cave::Mode,
-    feed::Session,
+    feed::{Headlight, Session},
     gpu::{self, Gpu},
     world_view::WorldView,
 };
@@ -58,8 +58,10 @@ pub enum Command {
     Viewpoint(usize),
     /// To the active layer's first, last, next or previous viewpoint.
     ViewpointStep(ViewpointStep),
-    Navigation(Option<NavMode>),
+    Controls(Controls),
     ViewAll,
+    /// Goes to the object under the pointer, or shows the whole world.
+    ViewObject,
     ResetView,
     Pause(bool),
     Volume(f32),
@@ -145,6 +147,10 @@ pub struct Report {
     pub source: Option<Arc<str>>,
     pub viewpoints: Vec<Viewpoint>,
     pub navigation: Option<Navigation>,
+    pub controls: Controls,
+    /// Whether the world is drawn with a headlight.
+    pub headlight: bool,
+    pub camera: Option<x3d_camera_data>,
     pub target: Target,
     /// Resources on their way.
     pub pending: usize,
@@ -382,8 +388,7 @@ struct Running {
     // Without a Viewpoint the whole world is shown until the user moves.
     frame_all: bool,
     listed: Option<Instant>,
-    /// The user's choice of navigation type.
-    mode: Option<NavMode>,
+    controls: Controls,
     /// The last Travel or Look.
     steered: Option<Instant>,
 }
@@ -531,12 +536,13 @@ impl State {
                 world.change_viewpoint(step, None)?;
                 running.listed = None;
             }
-            Command::Navigation(mode) => {
-                world.set_navigation(mode)?;
-                running.mode = mode;
+            Command::Controls(controls) => {
+                controls.apply(&mut world)?;
+                running.controls = controls;
                 running.listed = None;
             }
             Command::ViewAll => world.view_all()?,
+            Command::ViewObject => world.view_object()?,
             Command::ResetView => world.reset_view()?,
             _ => {}
         }
@@ -584,7 +590,7 @@ impl State {
                 Some(running) if again => Some(View::of(
                     &running.view.session().world.borrow(),
                     running.frame_all,
-                    running.mode,
+                    running.controls,
                 )?),
                 _ => None,
             };
@@ -627,11 +633,11 @@ impl State {
         view: Option<View>,
     ) -> Result<()> {
         let mut frame_all = world.viewpoints()?.is_empty();
-        let mut mode = None;
+        let mut controls = Controls::default();
         if let Some(view) = view {
             view.apply(&mut world)?;
             frame_all &= view.frame_all;
-            mode = view.mode;
+            controls = view.controls;
         }
         // The old world ends before the new one makes its first sound.
         self.running = None;
@@ -651,7 +657,7 @@ impl State {
             images_at: now,
             frame_all,
             listed: None,
-            mode,
+            controls,
             steered: None,
         });
         Ok(())
@@ -761,6 +767,9 @@ impl State {
             report.loudness = loudness;
             report.pending = running.assets.pending();
             report.target = world.target()?;
+            report.camera = Some(world.camera()?);
+            report.controls = running.controls;
+            report.headlight = running.view.headlight();
             if (running.listed).is_none_or(|at| at.elapsed() > Duration::from_millis(250)) {
                 running.listed = Some(Instant::now());
                 report.viewpoints = world.viewpoints()?;
@@ -829,6 +838,13 @@ impl State {
             running.images_at = Instant::now();
             running.view.reload_images();
         }
+        running
+            .view
+            .set_headlight(match running.controls.headlight {
+                None => Headlight::Scene,
+                Some(true) => Headlight::On,
+                Some(false) => Headlight::Off,
+            });
         running.view.draw(gpu, color, &mut Default::default())?;
         let mut world = running.view.session().world.borrow_mut();
         running.assets.fonts.load(&mut world, &running.assets)?;

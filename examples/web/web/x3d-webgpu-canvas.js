@@ -195,7 +195,10 @@ export class WebGPUCanvas {
       const px = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
       this._wheel -= px * (ev.ctrlKey ? 0.01 : 0.0015);
     }, { passive: false });
-    cv.addEventListener('dblclick', () => br.session && br.viewAll());
+    cv.addEventListener('dblclick', () => {
+      const t = br.session && br.pointerTarget();
+      if (t && !t.sensor && !t.anchor) br.viewObject(); // two clicks on a sensor are for the world
+    });
     // Held keys by code, each with what releases it: the character a key-up reports can differ from
     // its key-down's (Shift changed in between), and a canvas that loses focus gets no key-up at all.
     const held = new Map();

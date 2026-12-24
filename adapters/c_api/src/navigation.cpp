@@ -191,6 +191,23 @@ x3d_status x3d_session_nav_view_all(x3d_session *pointer) {
   return boundary([&] { navigationOf(checkedSession(pointer)).viewAll(); });
 }
 
+x3d_status x3d_session_nav_view_object(x3d_session *pointer) {
+  return boundary([&] { navigationOf(checkedSession(pointer)).viewObject(); });
+}
+
+x3d_status x3d_session_set_nav_speed(x3d_session *pointer, float scale) {
+  return boundary([&] {
+    auto &nav = navigationOf(checkedSession(pointer));
+    require(std::isfinite(scale) && scale > 0, X3D_ERR_ARGUMENT,
+            "speed scale must be positive and finite");
+    nav.setSpeedScale(scale);
+  });
+}
+
+x3d_status x3d_session_set_nav_collision(x3d_session *pointer, uint8_t on) {
+  return boundary([&] { navigationOf(checkedSession(pointer)).setCollision(on != 0); });
+}
+
 x3d_status x3d_session_nav_reset(x3d_session *pointer) {
   return boundary([&] { navigationOf(checkedSession(pointer)).resetView(); });
 }

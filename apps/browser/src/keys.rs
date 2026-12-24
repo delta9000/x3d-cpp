@@ -6,7 +6,10 @@ const WORLD: &[(&str, &str)] = &[
     ("Drag", "Move, turn or use what is under the pointer"),
     ("Right drag", "Pan"),
     ("Wheel, pinch", "Zoom"),
-    ("Double click", "Show the whole world"),
+    (
+        "Double click",
+        "Go to an object, or show the whole world beside it",
+    ),
     ("Arrows, W A S D", "Move"),
     ("Home, End", "First and last viewpoint"),
     ("Page Up, Page Down", "Previous and next viewpoint"),

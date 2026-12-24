@@ -1,7 +1,7 @@
 //! A running world in a window: every layer through its own camera.
 use crate::{
     cave::{Cache, Eye, Mode, Target, Times, Visibility, replace, update},
-    feed::{Scene, Session},
+    feed::{Headlight, Scene, Session},
     gpu::{COLOR, DEPTH, Gpu, level, texture},
     material::Captures,
 };
@@ -24,6 +24,7 @@ pub struct WorldView {
     // Images the full renderer drew, for RenderedTexture and generated cubes.
     images: Captures,
     stale: bool,
+    headlight: Headlight,
 }
 
 impl WorldView {
@@ -37,11 +38,26 @@ impl WorldView {
             depth: None,
             images: Captures::new(),
             stale: false,
+            headlight: Headlight::Scene,
         }
     }
 
     pub fn session(&self) -> &Rc<Session> {
         &self.session
+    }
+
+    /// Draws with this headlight instead of the world's from the next draw on.
+    /// A RenderedTexture keeps its own.
+    pub fn set_headlight(&mut self, headlight: Headlight) {
+        self.headlight = headlight;
+    }
+    /// Whether the last draw had a headlight in the layer the user moves in.
+    pub fn headlight(&self) -> bool {
+        let mut layers = self.scene.iter().flat_map(|scene| &scene.layers);
+        match self.headlight {
+            Headlight::Scene => layers.any(|l| l.data.active != 0 && l.data.headlight != 0),
+            set => set != Headlight::Off,
+        }
     }
 
     /// Reads every image again at the next draw. Call it when images that
@@ -77,6 +93,9 @@ impl WorldView {
         }
         self.stale = false;
         let scene = self.scene.as_mut().context("no scene")?;
+        for layer in &mut scene.layers {
+            layer.lighting = self.headlight;
+        }
         if (self.target.first()).is_none_or(|t| t.size != size || t.format != format) {
             self.target = vec![Target {
                 size,

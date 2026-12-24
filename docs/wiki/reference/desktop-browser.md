@@ -74,14 +74,15 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for pictures |
 | Sound, volume | For every tab |
 | Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it |
+| View | A menu with the headlight, collision with walls, the speed at 0.1 to 10 times the world's own, and a copy of where the user is as a Viewpoint |
 | Pause | Stops the world's time and sound |
 | Messages | What the world printed, and what is wrong in its files, with a filter for errors. The button counts the errors, and a repeated message shows once with its count |
 | Source, Ctrl+U | The text of the world's file, up to 4 MiB, to read and copy |
 | Window title | The world's title, or the description a Script sets |
 
 In the world the primary button drags and clicks, the other buttons pan, and
-the wheel zooms. A double click shows the whole world. The arrow keys and
-W, A, S and D move. Home, End, Page Up and Page Down go to the first, last, previous
+the wheel zooms. A double click goes to the object under the pointer, and shows the
+whole world beside its objects. The arrow keys and W, A, S and D move. Home, End, Page Up and Page Down go to the first, last, previous
 and next viewpoint (ISO/IEC 19775-1 §G.2).
 
 | Input | Effect |
@@ -95,6 +96,11 @@ and next viewpoint (ISO/IEC 19775-1 §G.2).
 
 A world that does not open leaves a page with the address, the reason, a button to try
 again and one to go back to the world before it, which keeps running.
+
+What the View menu sets lasts until another world opens in the tab. Without collision
+WALK still stands on the ground. The copied Viewpoint, or OrthoViewpoint, has the
+position in the world's coordinates, so it belongs at the top of the scene. It is in
+ClassicVRML where the world's file is in ClassicVRML or VRML97, and in XML otherwise.
 
 A file opened from disk loads again when it changes, and the view stays. Only the
 world's own file is watched, not its Inlines, images or scripts.

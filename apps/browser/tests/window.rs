@@ -6,7 +6,10 @@ use eframe::egui;
 use egui_kittest::kittest::Queryable;
 use std::time::Duration;
 use x3d::ViewpointStep;
-use x3d_browser::engine::{Command, Report};
+use x3d_browser::{
+    engine::{Command, Report},
+    view::Controls,
+};
 
 #[test]
 fn a_world_is_seen_clicked_and_left() {
@@ -173,4 +176,52 @@ fn a_script_titles_the_window_and_steps_reach_the_world() {
     engine.send(Command::ViewpointStep(ViewpointStep::Previous));
     engine.send(Command::Look([1., 0.]));
     wait(&mut window, "the second", |r| bound(r) == Some(1));
+}
+
+#[test]
+fn the_user_lights_and_crosses_a_world_their_own_way() {
+    const GREEN: [u8; 3] = [0, 255, 0];
+    const RED: [u8; 3] = [255, 0, 0];
+    let mut window = open("look.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Dark room");
+    redraw(&mut window);
+    assert_eq!(find(&mut window, GREEN).0, 0);
+    let (far, ball) = find(&mut window, RED);
+    assert!(far > 0);
+
+    press(&mut window, "View");
+    press(&mut window, "Headlight");
+    wait(&mut window, "the light", |r| r.headlight);
+    redraw(&mut window);
+    assert!(find(&mut window, GREEN).0 > 0);
+    save_picture(&mut window, "view.png");
+    press(&mut window, "Collision");
+    wait(&mut window, "no collision", |r| !r.controls.collision);
+    press(&mut window, "Reset to the world's");
+    wait(&mut window, "the world's own light", |r| {
+        !r.headlight && r.controls == Controls::default()
+    });
+    redraw(&mut window);
+    assert_eq!(find(&mut window, GREEN).0, 0);
+
+    window.get_by_label("Copy as a Viewpoint").click();
+    let copied = (0..3).find_map(|_| {
+        window.step();
+        let commands = &window.output().platform_output.commands;
+        commands.iter().find_map(|command| match command {
+            egui::OutputCommand::CopyText(text) => Some(text.clone()),
+            _ => None,
+        })
+    });
+    assert!(copied.unwrap().contains("position='0 0 12'"));
+
+    // Two clicks on the ball go to it, and two beside it show both again.
+    clicks(&mut window, ball, 2);
+    let (near, middle) = find(&mut window, RED);
+    assert!(near > far * 2, "{far} {near}");
+    let field = window.get_by_label("World").rect();
+    assert!((middle - field.center()).length() < 4., "{middle}");
+    clicks(&mut window, field.left_top() + egui::vec2(20., 20.), 2);
+    let (both, _) = find(&mut window, RED);
+    assert!(both < near / 2, "{near} {both}");
 }
