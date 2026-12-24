@@ -1,0 +1,43 @@
+//! Load, run and edit X3D worlds from Rust.
+//!
+//! A [`Document`] is a parsed world and a [`Session`] runs it. Both can move
+//! between threads and are used by one at a time. The bytes a world asks for
+//! come from the [`Resolver`] it was loaded with.
+//!
+//! Calls without a method here, such as the render feed, are in [`sys`]: pass
+//! [`Session::as_ptr`] and turn the status into a [`Result`] with [`check`],
+//! [`out`] or [`sized`].
+
+/// The C ABI as bindgen reads it. `x3d_c.h` documents every call.
+#[allow(
+    dead_code,
+    missing_docs,
+    non_camel_case_types,
+    non_upper_case_globals,
+    non_snake_case,
+    unsafe_op_in_unsafe_fn,
+    clippy::all
+)]
+pub mod sys {
+    include!(concat!(env!("OUT_DIR"), "/sys.rs"));
+}
+
+mod document;
+mod error;
+mod input;
+mod resource;
+mod session;
+
+pub use document::{Cancel, Diagnostic, Document, Encoding, LoadOptions, Severity};
+pub use error::{Error, Result, Status, check, out, sized};
+pub use input::{Key, Modifiers, NavKey, Pointer, StringKey, Target};
+pub use resource::{Answer, NoResolver, Resolver, ResourceKind};
+pub use session::{
+    Event, LoadProblem, NavMode, Navigation, Request, Session, SessionOptions, Viewpoint,
+};
+
+/// Whether the linked library has a part, one of `sys::X3D_FEATURE_*`.
+pub fn has_feature(feature: u32) -> bool {
+    sized(|p, n| unsafe { sys::x3d_get_build_info(p, n) })
+        .is_ok_and(|info| info.features & sys::x3d_feature::from(feature) != 0)
+}

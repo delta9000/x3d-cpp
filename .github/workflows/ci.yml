@@ -131,7 +131,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache + libcurl
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml g++ mold libcurl4-openssl-dev
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml g++ mold libcurl4-openssl-dev libclang-dev
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -168,6 +168,9 @@ jobs:
       - name: Test compile contracts
         if: ${{ !cancelled() }}
         run: ctest --preset ci -L compile-contract --output-on-failure -j "$(nproc)"
+      - name: Rust crate over the C ABI (format, clippy, tests)
+        if: ${{ !cancelled() }}
+        run: bash adapters/c_api/rust/check.sh build-ci/adapters/c_api
       - name: Backend tests (stb_image vs wuffs; Duktape vs QuickJS; libcurl; stbtt; open-dis + asio; pl_mpeg)
         if: ${{ !cancelled() }}
         run: ctest --preset ci --output-on-failure -j "$(nproc)" -R 'x3d_texture|x3d_quickjs(_backend|_swap)|x3d_assetresolver(_backend|_swap)|x3d_http_address_guard|x3d_text_|x3d_dis_udp|x3d_movie_tests'

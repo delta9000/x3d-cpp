@@ -1,0 +1,43 @@
+use std::{env, path::PathBuf};
+
+fn main() {
+    let header = "../include/x3d/x3d_c.h";
+    println!("cargo:rerun-if-changed={header}");
+    println!("cargo:rerun-if-env-changed=X3D_C_LIB_DIR");
+    println!("cargo:rerun-if-env-changed=X3D_C_LIB_NAME");
+    let lib = env::var_os("X3D_C_LIB_DIR").expect(
+        "set X3D_C_LIB_DIR to the directory of the built x3d_c library \
+         (cmake -DX3D_CPP_BUILD_C_API=ON, target x3d_c)",
+    );
+    let lib = PathBuf::from(lib)
+        .canonicalize()
+        .expect("X3D_C_LIB_DIR is not a directory");
+    let name = env::var("X3D_C_LIB_NAME").unwrap_or_else(|_| "x3d_c".into());
+    assert!(
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b)),
+        "X3D_C_LIB_NAME is not a library name"
+    );
+    println!("cargo:rustc-link-search=native={}", lib.display());
+    println!("cargo:rustc-link-lib=dylib={name}");
+    // A dependent's build script reads this as DEP_X3D_C_LIB_DIR: Cargo does not
+    // pass a library's run path on to the programs that use it.
+    println!("cargo:lib_dir={}", lib.display());
+    if env::var("CARGO_CFG_TARGET_FAMILY").as_deref() == Ok("unix") {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{}", lib.display());
+    }
+    bindgen::Builder::default()
+        .header(header)
+        .rust_edition(bindgen::RustEdition::Edition2024)
+        .allowlist_function("x3d_.*")
+        .allowlist_type("x3d_.*")
+        .allowlist_var("X3D_.*")
+        .derive_default(true)
+        .layout_tests(false)
+        .generate()
+        .expect("bindgen could not read x3d_c.h")
+        .write_to_file(PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("sys.rs"))
+        .unwrap();
+}

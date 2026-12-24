@@ -246,6 +246,7 @@ nav:
               - Font metrics: reference/subsystems/system-font-metrics.md
               - SDK facade: reference/subsystems/sdk-facade.md
               - Python C API binding: reference/subsystems/python-c-api.md
+              - Rust crate: reference/subsystems/rust-crate.md
               - Validation: reference/subsystems/validation.md
               - X3DRC server: reference/subsystems/x3drc-server.md
               - CLI suite: reference/subsystems/cli-suite.md
