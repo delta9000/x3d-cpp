@@ -690,12 +690,14 @@ TEST_CASE("a slow handler costs one budget and the host comes back") {
   holdReplies = false;
   w.engine->setCallBudget(kGenerousBudget);
   double time = 2.0;
-  REQUIRE(waitUntil([&] {
+  const auto step = [&] {
     time += 1.0;
     w.set("Source", SFVec3f{3, float(time), 0});
     w.rt->tick(time);
     return w.logged("late reply");
-  }));
+  };
+  REQUIRE(waitUntil(step));
+  step(); // the reply can arrive after its tick has dropped the event
   CHECK(w.engine->hostAlive());
   CHECK(near(w.translation("Sink"), float(time), 0, 0));
   CHECK(w.engine->stats().restarts == 0);
