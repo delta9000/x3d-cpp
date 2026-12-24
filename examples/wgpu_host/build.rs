@@ -13,6 +13,9 @@ fn validate(name: &str, code: &str) {
 
 fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    // A file kept from an earlier build would hide a step that no longer writes it.
+    fs::remove_dir_all(&out).unwrap();
+    fs::create_dir(&out).unwrap();
     let header = "../../adapters/c_api/include/x3d/x3d_c.h";
     for path in [
         header,
