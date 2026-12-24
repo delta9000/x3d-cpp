@@ -1,6 +1,7 @@
 #ifndef X3D_RUNTIME_EXECUTION_CONTEXT_DETAIL_HPP
 #define X3D_RUNTIME_EXECUTION_CONTEXT_DETAIL_HPP
 
+#include "BrowserState.hpp"
 #include "FieldListeners.hpp"
 #include "HostViews.hpp"
 #include "ParentIndex.hpp"
@@ -72,6 +73,14 @@ struct X3DExecutionContext::State {
   std::unordered_map<const X3DNode *, std::unique_ptr<X3DNode>> defaultViewpoints_;
   std::unordered_map<const X3DNode *, ViewpointOffset> offsets_; // per-viewpoint user offset
   ViewpointMarks viewpointMarks_;
+  // The last posted viewpoint selection per layer, until the cascade has bound it.
+  struct Step {
+    NodeId to;
+    const X3DNode *bound;
+    std::uint64_t tick;
+  };
+  std::unordered_map<const X3DNode *, Step> steps_;
+  BrowserState browser_;
   bool pointerConsumedBySensor_ = false; // per-tick nav/sensor arbitration flag
 
   layering::LayerIndex layers_;

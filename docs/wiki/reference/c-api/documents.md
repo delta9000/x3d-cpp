@@ -2,7 +2,7 @@
 title: "C API: documents"
 summary: "Load, validate, edit, import and write documents through the C ABI, bound the work of a load, and supply resource bytes."
 tags: [reference, c-api, sdk]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - index.md
   - ../subsystems/validation.md
@@ -132,7 +132,7 @@ in the main document before a memory load and in fetched documents before
 returning their bytes.
 
 `x3d_resource_handler(user, url, kind, reply)` supplies bytes for a
-URL the runtime needs, through the two calls below. `url` is fragment-free and resolved against the
+URL the runtime needs, through the first two calls below. `url` is fragment-free and resolved against the
 requesting document's base, which may be a URL. `kind` is
 `X3D_RESOURCE_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
 `_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY`, `_SCRIPT`, or `_METADATA`.
@@ -144,6 +144,7 @@ receives a truncated URL and the next candidate can still be tried.
 |---|---|
 | `x3d_resource_reply_data(reply, data, size)` | Copies the bytes before it returns; NULL with size 0 is an empty resource, and a second call replaces the first. More bytes than the request allows return `X3D_ERR_LIMIT` and fail the request: a document load then stops with `X3D_ERR_LIMIT`, and a tileset records a content error. |
 | `x3d_resource_reply_url(reply, final_url)` | Names the URL the bytes came from when it differs from the request, such as the end of a redirect chain. The relative URLs of the X3D, glTF or 3D Tiles document in the bytes resolve against it. |
+| `x3d_resource_reply_refresh(reply, &number)` | 0, or for a request made by an [autoRefresh](../subsystems/system-asset-io.md#autorefresh) a number that is larger for a later refresh. A handler that caches fetches the url again when it is above the number of its cached answer (minor 10). |
 
 The reply is valid until the handler returns.
 

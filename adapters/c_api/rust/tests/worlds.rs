@@ -88,8 +88,8 @@ fn a_pending_inline_arrives_on_another_thread() {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let resolver = {
         let (ready, seen) = (ready.clone(), seen.clone());
-        move |url: &str, kind| {
-            seen.lock().unwrap().push((url.to_owned(), kind));
+        move |r: ResourceRequest| {
+            seen.lock().unwrap().push((r.url.to_owned(), r.kind));
             if !*ready.lock().unwrap() {
                 return Answer::Pending;
             }
@@ -328,4 +328,94 @@ fn imports_report_bad_bytes() {
     start(Document::import_gltf(gltf, "m", "", NoResolver).unwrap().0)
         .tick(0.)
         .unwrap();
+}
+
+#[test]
+fn a_refresh_asks_for_new_bytes() {
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let mut s = start(parse(
+        "<Inline url='\"cam.x3d\"' autoRefresh='1'/>",
+        move |r: ResourceRequest| {
+            log.lock().unwrap().push(r.refresh);
+            Answer::ready(b"<X3D><Scene><Group/></Scene></X3D>".as_slice())
+        },
+    ));
+    for time in [0., 0.5, 1., 2.] {
+        s.tick(time).unwrap();
+    }
+    let mut seen = seen.lock().unwrap();
+    assert_eq!(seen[0], 0, "{seen:?}");
+    seen.dedup();
+    assert_eq!(seen.len(), 3, "{seen:?}");
+    assert!(seen.is_sorted(), "{seen:?}");
+}
+
+#[test]
+fn scripts_and_the_program_share_the_browser() {
+    if !has_feature(sys::X3D_FEATURE_SCRIPT_ENGINE) {
+        return;
+    }
+    let scene = "<Script><![CDATA[ecmascript:
+        function initialize() {
+            Browser.setBrowserOption('TextureQuality', 'low');
+            Browser.setDescription(Browser.renderingProperties.MaxTextureSize + ' ' +
+                Browser.getBrowserOption('TextureQuality') + Browser.setBrowserOption('Shading', 'Flat'));
+        }]]></Script>";
+    let options = SessionOptions {
+        browser_options: vec![("TextureQuality".into(), "High".into())],
+        rendering: Some(RenderingProperties {
+            max_texture_size: [4096, 2048],
+            ..Default::default()
+        }),
+        script_tick_budget: Some(std::time::Duration::from_millis(100)),
+        ..Default::default()
+    };
+    let mut s = world(scene).start(options).unwrap();
+    s.tick(0.).unwrap();
+    assert_eq!(s.description().unwrap(), "4096x2048 Lowfalse");
+    assert_eq!(s.browser_option("TextureQuality").unwrap(), "Low");
+    let missing = s.browser_option("Shading").unwrap_err();
+    assert_eq!(missing.status, Status::NotFound);
+    s.set_browser_option("Shading", "Gouraud").unwrap();
+    assert_eq!(s.browser_option("Shading").unwrap(), "Gouraud");
+    let bad = s.set_browser_option("Shading", "Nice").unwrap_err();
+    assert_eq!(bad.status, Status::Argument);
+    s.set_description("mine").unwrap();
+    assert_eq!(s.description().unwrap(), "mine");
+}
+
+#[test]
+fn viewpoint_steps_and_a_held_look_move_the_view() {
+    let views: String = (0..3)
+        .map(|n| format!("<Viewpoint description='{n}' position='{n} 0 10'/>"))
+        .collect();
+    let mut s = start(world(&format!("<NavigationInfo type='\"FLY\"'/>{views}")));
+    s.tick(0.).unwrap();
+    let bound = |s: &Session| s.navigation().unwrap().viewpoint;
+    let mut time = 0.;
+    for (steps, index) in [
+        (vec![ViewpointStep::Last], 2),
+        (vec![ViewpointStep::Next], 0),
+        (vec![ViewpointStep::Previous, ViewpointStep::Previous], 1),
+        (vec![ViewpointStep::First], 0),
+    ] {
+        for step in steps {
+            s.change_viewpoint(step, None).unwrap();
+        }
+        time += 1.;
+        s.tick(time).unwrap();
+        assert_eq!(bound(&s), Some(index));
+    }
+    let bad = s
+        .change_viewpoint(ViewpointStep::Next, Some(3))
+        .unwrap_err();
+    assert_eq!(bad.status, Status::NotFound);
+
+    s.look(1., 0.).unwrap();
+    s.tick(time + 0.25).unwrap();
+    let view = s.camera().unwrap().view;
+    // The third row holds the backward axis: half a radian to the right.
+    assert!((view[2] + 0.5f32.sin()).abs() < 1e-3, "{view:?}");
+    assert!(s.look(f32::NAN, 0.).is_err());
 }

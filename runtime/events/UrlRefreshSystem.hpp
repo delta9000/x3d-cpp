@@ -100,6 +100,9 @@ public:
   /// Refreshes of `node` so far (0 = never, or not a url node). A loader that
   /// recorded the generation it loaded reloads when this moves.
   std::uint64_t generation(const X3DNode *node) const;
+  /// The tick of the refresh `node` is loading for, for extract::RefreshScope.
+  /// 0 before its first refresh and after a url change.
+  std::uint64_t refreshTick(const X3DNode *node) const;
   /// Refreshes of all nodes so far; a cheap "anything refreshed?" check.
   std::uint64_t revision() const { return revision_; }
 
@@ -119,11 +122,15 @@ private:
     std::string selectedTextureUrl;
     bool texturePending = false;
     std::uint64_t generation = 0;
+    std::uint64_t tick = 0; ///< X3DExecutionContext::tickGeneration() of the last refresh
   };
   OrderedNodeMap<const X3DNode, Entry> nodes_;
   std::uint64_t revision_ = 0;
   bool textureDecodeFeedback_ = false;
 };
+
+/// UrlRefreshSystem::refreshTick, 0 when `ctx` refreshes nothing.
+std::uint64_t refreshTickOf(const X3DExecutionContext &ctx, const X3DNode *node);
 
 } // namespace x3d::runtime
 

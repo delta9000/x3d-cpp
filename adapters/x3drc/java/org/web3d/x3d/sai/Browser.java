@@ -73,11 +73,11 @@ public interface Browser {
    */
   void loadURL(String[] url, Map<String, Object> parameters);
 
-  /** {@return the description this Script set, or an empty string} */
+  /** {@return the description of the running world, or an empty string} */
   String getDescription();
 
   /**
-   * Sets the description that getDescription returns to this Script.
+   * Describes the running world. The host application and every Script read the same text.
    *
    * @param desc the description
    */
@@ -150,6 +150,7 @@ public interface Browser {
    * Binds the viewpoint after the bound one in a layer.
    *
    * @param layer the layer's id
+   * @throws InvalidOperationTimingException if there is no such layer
    */
   void nextViewpoint(int layer);
 
@@ -160,6 +161,7 @@ public interface Browser {
    * Binds the viewpoint before the bound one in a layer.
    *
    * @param layer the layer's id
+   * @throws InvalidOperationTimingException if there is no such layer
    */
   void previousViewpoint(int layer);
 
@@ -170,6 +172,7 @@ public interface Browser {
    * Binds the first viewpoint in a layer.
    *
    * @param layer the layer's id
+   * @throws InvalidOperationTimingException if there is no such layer
    */
   void firstViewpoint(int layer);
 
@@ -180,10 +183,14 @@ public interface Browser {
    * Binds the last viewpoint in a layer.
    *
    * @param layer the layer's id
+   * @throws InvalidOperationTimingException if there is no such layer
    */
   void lastViewpoint(int layer);
 
-  /** {@return an empty map: the runtime does not render} */
+  /**
+   * {@return the rendering properties of ISO/IEC 19775-2, by name; empty when the host application
+   * reports none}
+   */
   Map<String, Object> getRenderingProperties();
 
   /** {@return the browser properties of ISO/IEC 19775-2, by name} */

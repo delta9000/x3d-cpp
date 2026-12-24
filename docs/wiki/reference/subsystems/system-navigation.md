@@ -2,7 +2,7 @@
 title: Navigation
 summary: EXAMINE, EXPLORE, FLY, WALK, LOOKAT and NONE navigation, zoom/pan/analog-move gestures, viewAll and reset, avatar collision (Collision node) and terrain following, plus head-pose integration for the CAVE consumer.
 tags: [subsystem, navigation, examine, explore, fly, walk, lookat, collision, head-pose, viewall]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../../explanation/architecture.md
   - system-viewpointbind.md
@@ -23,7 +23,7 @@ The Navigation System drives the bound Viewpoint from the consumer-supplied inpu
   following and gravity, LOOKAT framing, and NONE.
 - FLY and WALK use collision checks; EXAMINE, EXPLORE and LOOKAT do not.
 - Besides the pointer drag and the arrow keys, the host can send zoom, pan and
-  analog-move gestures, frame the whole scene (`viewAll`) and return to the
+  analog move and look gestures, frame the whole scene (`viewAll`) and return to the
   bound viewpoint (`resetView`). See [Gestures](#gestures-viewall-and-reset).
 
 The system also provides the `HeadPose` seam through which a CAVE consumer can inject a per-wall head-tracking pose that is composed onto the effective view after the navigation offset.
@@ -85,6 +85,7 @@ Gesture calls accumulate until the next `update`. When the active layer has an e
 | `zoom(amount)` | Distance to the point of rotation shrinks by `exp(-amount)`; a zoom-out past float range leaves the eye in place | `amount × 10` seconds of forward travel at `speed` | Same as FLY, on the ground |
 | `pan(dx, dy)` | Eye and pivot slide across the view, grabbing the world (normalized screen units) | Strafe and rise | Strafe and move forward |
 | `setMove(f, r, u)` | Forward zooms, right/up orbit (held until changed) | Travel in three axes, clamped with the keys | Horizontal travel; `u` ignored |
+| `setLook(right, up)` | Orbit the eye right and up, 2 radians per second at 1 (held until changed); nothing in LOOKAT | Turn the view right and up at the same rate | Same as FLY |
 | `viewAll()` | Frame the scene (below) | Same | Same |
 | `resetView()` | Clear the user offset, pan pivot and LOOKAT transition | Same, plus the held fly orientation | Same |
 | `setViewOffset(m)` | Replace the user offset (the bound viewpoint's local `ViewpointOffset`) on the next update and end any LOOKAT transition; `viewOffset()` reads it as of the last update | Same | Same |
@@ -197,7 +198,7 @@ Without host projections the Viewpoint supplies the extents.
 
 FLY and WALK moves are collision-checked; EXAMINE orbits and LOOKAT transitions are not. `NavigationInfo.avatarSize` gives the collision radius, the eye height above the terrain and the step height (defaults 0.25, 1.6, 0.75); like `speed`, it is scaled by the bound Viewpoint's transform hierarchy.
 
-- Blocking. The user's movement sweeps the avatar along the motion direction, including the lower body above the step plane in WALK. It stops at the first surface that touches the avatar radius, short of it by the rounding of the coordinates (about 2 micrometres near the origin, 2 millimetres 1 km away), so the next move starts in front of the surface.
+- Blocking. The user's movement sweeps the avatar along the motion direction, including the lower body above the step plane in WALK. It stops at the first surface that touches the avatar radius and then slides: the part of the move along the surface continues, itself checked for collision, over at most four surfaces in one tick. In a corner it follows the line where two surfaces meet, or stops. WALK slides level. A move straight into a surface ends there. The avatar stays short of a surface by the rounding of the coordinates (about 2 micrometres near the origin, 2 millimetres 1 km away), so the next move starts in front of the surface.
 - Scene motion. A viewpoint moved by the scene, through its own fields or an ancestor Transform, passes through geometry in every mode; the eye stays where the scene puts it. Contact is still sampled where it arrives.
 - Viewpoint destinations. The initial bind, an instantaneous jump, and the completion of an animated bind check the avatar at the destination in WALK and FLY (§7.2.2: as if the user had navigated there). The other modes let the user pass through geometry, so they keep the authored pose. An overlap moves the eye to surface clearance through the viewpoint's user offset and reports contact there. Jumps skip obstacles between their endpoints (§23.3.1).
 - What collides. `PickSystem::castCollidable` applies the Collision rules: all geometry collides except line and point geometry; a Collision with `enabled` FALSE removes its whole subtree, nested Collision nodes included; a Collision with a `proxy` collides only through the proxy; a Switch contributes its chosen child and an LOD the level displayed to the canonical viewer. Billboards collide unrotated. A ParticleSystem collides by its live QUAD, TRIANGLE or GEOMETRY particles ([Particle systems](particles.md)). A pick sensor's `pickTarget` and `pickedGeometry` are not placements.

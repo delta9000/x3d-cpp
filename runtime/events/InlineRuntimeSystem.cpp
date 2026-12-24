@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <any>
 #include <iterator>
+#include <map>
 #include <utility>
 
 namespace x3d::runtime {
@@ -195,13 +196,20 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
   const auto expanded = [&](X3DNode *parent, const SFNode &node) {
     expansions.push_back({parent, node});
   };
+  std::map<std::uint64_t, std::unordered_set<const X3DNode *>> byRefresh;
+  for (const X3DNode *n : due) byRefresh[refresh ? refresh->refreshTick(n) : 0].insert(n);
   const auto single = due.size() == 1 ? ctx.sceneNodeRef(*due.begin()) : nullptr;
   if (single && ctx.canEditInlineGraph(scene_) && ctx.inlineDepth(single.get()) &&
-      !scene_.expandedInlineScenes.contains(single))
+      !scene_.expandedInlineScenes.contains(single)) {
+    const extract::RefreshScope refreshing(byRefresh.begin()->first);
     expandSite(single, expanded);
-  else
-    expandInlines(scene_, resolver_, baseUrl_, scene_.pendingInlineWarnings, expanded,
-                  [&](const X3DNode *n) { return due.count(n) > 0; });
+  } else {
+    for (const auto &group : byRefresh) {
+      const extract::RefreshScope refreshing(group.first);
+      expandInlines(scene_, resolver_, baseUrl_, scene_.pendingInlineWarnings, expanded,
+                    [&](const X3DNode *n) { return group.second.contains(n); });
+    }
+  }
   if (expansions.empty()) return;
 
   wireInlineImports(scene_);

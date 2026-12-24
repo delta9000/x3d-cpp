@@ -38,6 +38,7 @@ address or a file.
 | Viewpoints, navigation types | Lists of what the world offers |
 | Pause | Stops the world's time and sound |
 | Messages | What the world printed, and what is wrong in its files |
+| Window title | The world's title, or the description a Script sets |
 
 In the world the primary button drags and clicks, the other buttons pan, and
 the wheel zooms. A double click shows the whole world. The arrow keys and
@@ -57,7 +58,8 @@ after the user agrees. A hidden window's world keeps running.
 | A server on this machine or the local network | None | Every `http` and `https` address |
 
 A document or resource is at most 256 MiB. The runtime's
-[parse limits](subsystems/parse-readers.md) and Script limits apply. Shader programs run on
+[parse limits](subsystems/parse-readers.md) and Script limits apply, and all Scripts together
+get 100 ms of a frame. Shader programs run on
 the GPU without a time limit, so a hostile one can stall the display until the
 driver resets it.
 
@@ -65,7 +67,7 @@ driver resets it.
 
 - Movies, a microphone, DIS, gamepads and 3D Tiles.
 - Text beyond ASCII, which draws as question marks: the renderer has one built-in font.
-- `Browser.setDescription`, frames, and the `parameter` field of an Anchor.
+- Frames, and the `parameter` field of an Anchor.
 - Bookmarks, tabs, downloads and a cache between runs.
 - Windows and macOS.
 
@@ -76,7 +78,7 @@ driver resets it.
 | `src/app.rs`, `src/input.rs` | The window, and its pointer and keys for the world |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Two pictures take turns, so a slow world does not hold up the window |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
-| `src/fetch.rs` | Files and web addresses, on six threads for each world |
+| `src/fetch.rs` | Files and web addresses, on six threads for each world. An `autoRefresh` fetches again and shows the old image meanwhile |
 | `src/sound.rs` | A tenth of a second of sound, rendered ahead |
 | `egui/` | A patch that moves egui 0.38 from wgpu 30 to the renderer's 31, and the script that applies it |
 

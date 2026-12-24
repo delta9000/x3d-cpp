@@ -342,6 +342,12 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     World w(scene + script("B", "java:Browsing", fields, true) + route("Source", "translation_changed", "B", "set_in"),
             {}, kGenerousBudget, base);
     const std::size_t roots = w.rt->scene().rootNodes.size();
+    w.rt->context().browser().setDescription("from the host");
+    runtime::RenderingProperties drawn;
+    drawn.maxTextureWidth = drawn.maxTextureHeight = 1024;
+    drawn.textureUnits = 7;
+    drawn.antialiased = true;
+    w.rt->context().browser().setRenderingProperties(drawn);
     w.set("Source", SFVec3f{1, 0, 0});
     w.rt->tick(1.0);
     auto r = entries(w.scriptField<SFString>("B", "report"));
@@ -354,7 +360,10 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["component"] == "<component name='Grouping' level='1'/>");
     CHECK(r["componentTooHigh"] == "!NotSupportedException");
     CHECK(r["properties"] == "true");
-    CHECK(r["rendering"] == "0");
+    CHECK(r["external"] == "false");
+    CHECK(r["rendering"] == "1024x1024|8|true");
+    CHECK(r["description"] == "from the host|from Java");
+    CHECK(w.rt->context().browser().description() == "from Java");
     CHECK(r["profile"] == "Full");
     CHECK(r["version"] == "4.0");
     CHECK(r["named"].find("Probe") != std::string::npos);
@@ -399,6 +408,7 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["nodeType"] == "!NotSupportedException");
     CHECK(r["metadata"] == "null");
     CHECK(r["disposed"] == "!InvalidNodeException");
+    CHECK(r["missingLayer"] == "!InvalidOperationTimingException");
     CHECK(r["nextViewpoint"] == "ok");
 
     // The scene saw the changes.

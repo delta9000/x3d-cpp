@@ -19,7 +19,8 @@ use std::{
 };
 use url::Url;
 use x3d::{
-    Event, Key, NavKey, NavMode, Navigation, Pointer, Request, StringKey, Target, Viewpoint,
+    Event, Key, NavKey, NavMode, Navigation, Pointer, RenderingProperties, Request, StringKey,
+    Target, Viewpoint, ViewpointStep,
 };
 use x3d_wgpu::{
     cave::Mode,
@@ -40,7 +41,11 @@ pub enum Command {
     NavKey(NavKey, bool),
     Key(Key, bool),
     StringKey(StringKey),
+    /// Analog turning in [-1, 1] right and up, until the next one.
+    Look([f32; 2]),
     Viewpoint(usize),
+    /// To the active layer's first, last, next or previous viewpoint.
+    ViewpointStep(ViewpointStep),
     Navigation(Option<NavMode>),
     ViewAll,
     ResetView,
@@ -70,7 +75,8 @@ pub struct Report {
     pub picture: Option<Picture>,
     pub loading: Option<Url>,
     pub error: Option<String>,
-    /// The address and title of the running world.
+    /// The address of the running world, and its title or the description a
+    /// Script gave it.
     pub world: Option<(Url, String)>,
     pub viewpoints: Vec<Viewpoint>,
     pub navigation: Option<Navigation>,
@@ -220,6 +226,19 @@ impl State<'_> {
         }
     }
 
+    fn drawing(&self) -> RenderingProperties {
+        let limits = self.gpu.device.limits();
+        let side = limits.max_texture_dimension_2d;
+        RenderingProperties {
+            max_texture_size: [side, side],
+            texture_units: limits.max_sampled_textures_per_shader_stage,
+            // Rgba8Unorm, four samples a pixel.
+            color_depth: 32,
+            antialiased: true,
+            ..Default::default()
+        }
+    }
+
     fn message(&self, text: String) {
         let mut report = lock(&self.report);
         if report.messages.len() < 1000 {
@@ -231,14 +250,14 @@ impl State<'_> {
         match command {
             Command::Open(url) => {
                 self.generation += 1;
-                let (generation, surface) = (self.generation, self.surface);
+                let (generation, surface, drawn) = (self.generation, self.surface, self.drawing());
                 let commands = self.commands.clone();
                 let mut report = lock(&self.report);
                 report.loading = Some(url.clone());
                 report.error = None;
                 // A world that is no longer wanted is dropped when it is ready.
                 thread::spawn(move || {
-                    let opened = Box::new(world::open(&url, surface));
+                    let opened = Box::new(world::open(&url, surface, drawn));
                     let _ = commands.send(Command::Opened(generation, opened));
                 });
                 return Ok(());
@@ -259,7 +278,11 @@ impl State<'_> {
         let mut world = running.view.session().world.borrow_mut();
         if matches!(
             command,
-            Command::Zoom(_) | Command::Pan(_) | Command::NavKey(..) | Command::ResetView
+            Command::Zoom(_)
+                | Command::Pan(_)
+                | Command::NavKey(..)
+                | Command::Look(_)
+                | Command::ResetView
         ) || matches!(command, Command::Pointer(p) if p.button)
         {
             running.frame_all = false;
@@ -275,6 +298,11 @@ impl State<'_> {
                 world.bind_viewpoint(index)?;
                 running.listed = None;
             }
+            Command::ViewpointStep(step) => {
+                world.change_viewpoint(step, None)?;
+                running.listed = None;
+            }
+            Command::Look([right, up]) => world.look(right, up)?,
             Command::Navigation(mode) => {
                 world.set_navigation(mode)?;
                 running.listed = None;
@@ -374,7 +402,13 @@ impl State<'_> {
                 let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
                 messages.push(format!("{}: {}: {}", place.trim(), p.url, p.detail));
             }
+            let description = world.description()?;
             let mut report = lock(&self.report);
+            if !description.is_empty()
+                && let Some((_, title)) = &mut report.world
+            {
+                *title = description;
+            }
             report.loudness = loudness;
             report.pending = running.assets.pending();
             report.target = world.target()?;
@@ -444,7 +478,7 @@ impl State<'_> {
                         continue;
                     };
                     let (url, assets) = (running.url.clone(), running.assets.clone());
-                    let world = world::start(doc, &url, self.surface)?;
+                    let world = world::start(doc, &url, self.surface, self.drawing())?;
                     self.show(world, assets, &url)?;
                 }
             }

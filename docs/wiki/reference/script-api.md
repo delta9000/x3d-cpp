@@ -2,7 +2,7 @@
 title: Script ECMAScript API
 summary: What ECMAScript code in a Script node can use — the Browser object, currentScene, world requests, field-type objects, node handles and field access, scene creation, the clock and output events.
 tags: [reference, script, ecmascript]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - subsystems/system-script.md
   - ../explanation/decisions/0107-directoutput-writes-are-input-events.md
@@ -25,6 +25,13 @@ side of these calls, and their limits, are in
 | `currentSpeed`, `getCurrentSpeed()` | Bound viewpoint travel over the last tick interval, in m/s |
 | `getWorldURL()` | `ScriptOptions::worldUrl` (C ABI `world_url`); empty when unset |
 | `print(text)`, `println(text)` | Append to the script's captured log; `println` is an alias of `print` |
+| `description`, `getDescription()`, `setDescription(text)` | One text for the running world, shared by its Scripts and the host, which can show it as the window's title. Empty at first; at most 64 KiB |
+| `changeViewpoint(action[, layer])` | `action` is `FIRST`, `LAST`, `NEXT` or `PREVIOUS`, in any case. Goes to that usable viewpoint in the layer's list (0 is the base layer, 1 on are the LayerSet's; without `layer`, the active layer). Next and previous wrap around. The viewpoint it leaves is not kept on the binding stack. Another layer throws INVALID_OPERATION_TIMING |
+| `firstViewpoint([layer])`, `lastViewpoint`, `nextViewpoint`, `previousViewpoint` | `changeViewpoint` with that action |
+| `renderingProperties`, `getRenderingProperties()`, `getRenderingProperty(name)` | What the host says it draws with (ISO/IEC 19775-2 Table 6.5): `Shading`, `MaxTextureSize` (`"4096x4096"`), `TextureUnits`, `AntiAliased`, `ColorDepth`, `TextureMemory`. An empty object when the host tells nothing. `getRenderingProperty` returns one as a string, or `undefined` |
+| `browserProperties`, `getBrowserProperties()`, `getBrowserProperty(name)` | What the browser supports (Table 6.6), such as `PROTOTYPE_CREATE` and `XML_ENCODING`, as booleans |
+| `setBrowserOption(name, value)` | Changes an option of ISO/IEC 19775-1 Table 9.2 and returns `true`, or returns `false` for a value the table lacks and for an option the host does not honour. `EnableInlineViewpoints` always works |
+| `getBrowserOption(name)` | The option's value: a boolean, or a string as the table spells it. `undefined` for an option the host does not honour |
 | `addRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`; validated like a document ROUTE. A missing or null node throws (INVALID_NODE). Returns an X3DRoute: `sourceNode`, `sourceField`, `destinationNode`, `destinationField` |
 | `deleteRoute(route)`, `deleteRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`. `route` comes from `addRoute` or `currentScene.routes` |
 | `createX3DFromString(text)`, `createVrmlFromString(text)` | See [Scene creation](#scene-creation) |
@@ -55,13 +62,14 @@ name. Scripts can construct them too (`new InvalidURLException(message)`).
 | `createX3DFromURL(url)` when no url loads, or one is still loading | `URLUnavailableException` | `SAI_URL_UNAVAILABLE` |
 | An unknown field on a node handle | `InvalidFieldException` | `SAI_INVALID_FIELD` |
 | A write to an initializeOnly or outputOnly field of another node | `InvalidFieldException` | `SAI_INVALID_ACCESS_TYPE` |
-| A profile or component level the browser lacks (`getProfile`, `getComponent`) | `InvalidInsufficientCapabilityException` | `SAI_INSUFFICIENT_CAPABILITY` |
+| A layer the scene lacks (`changeViewpoint` and the four viewpoint functions) | `InvalidOperationTimingException` | `SAI_INVALID_OPERATION_TIMING` |
+| A profile or component level the browser lacks (`getProfile`, `getComponent`), an unknown `changeViewpoint` action | `InvalidInsufficientCapabilityException` | `SAI_INSUFFICIENT_CAPABILITY` |
 
 `InvalidEventInException` and `InvalidEventOutException` derive from
 `InvalidFieldException`. The other objects (`NoSuchBrowserException`,
 `ConnectionException`, `InvalidBrowserException`, `InvalidImportedNodeException`,
 `InvalidDocumentException`, `InvalidExecutionContextException`,
-`InvalidOperationTimingException`, `InvalidURLException`,
+`InvalidURLException`,
 `NodeUnavailableException`, `NodeInUseException`, `BrowserNotSharedException`) exist for scripts; no service raises them. A
 `directOutput` refusal, a host without a scene or document, and an argument of
 the wrong JavaScript type stay `TypeError` or `Error`.

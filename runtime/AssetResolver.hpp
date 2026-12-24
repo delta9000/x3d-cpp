@@ -76,6 +76,27 @@ struct AssetResult {
 using AssetResolver =
     std::function<AssetResult(const std::string &url, AssetKind kind)>;
 
+/**
+ * @brief Marks the asset requests made while it lives as an autoRefresh (§9.3.2).
+ * @details A host that caches by url reads current() in its resolver: 0 for an
+ *          ordinary request, else a number that is larger for a later refresh
+ *          and the same while one refresh waits for its bytes. It fetches the
+ *          url again when the number is above the one it last fetched for. The
+ *          runtime sets it; each thread has its own.
+ */
+class RefreshScope {
+public:
+  explicit RefreshScope(std::uint64_t refresh);
+  ~RefreshScope();
+  RefreshScope(const RefreshScope &) = delete;
+  RefreshScope &operator=(const RefreshScope &) = delete;
+
+  static std::uint64_t current();
+
+private:
+  std::uint64_t outer_;
+};
+
 // Contextual render-time variant, currently used by LoadSensor. Authored URL,
 // intent, and the watched node's source directory; the host owns resolution.
 // Parse-time loaders already pass resolved URLs to the legacy AssetResolver.

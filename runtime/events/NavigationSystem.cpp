@@ -61,6 +61,11 @@ void NavigationSystem::setMove(float forward, float right, float up) {
   moveU_ = std::clamp(up, -1.f, 1.f);
 }
 
+void NavigationSystem::setLook(float right, float up) {
+  lookR_ = std::clamp(right, -1.f, 1.f);
+  lookU_ = std::clamp(up, -1.f, 1.f);
+}
+
 void NavigationSystem::viewAll() { viewAllRequested_ = true; }
 
 void NavigationSystem::resetView() { resetRequested_ = true; }
@@ -216,7 +221,11 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     const float fwd = zoomIn * kZoomTravel + (walk ? -panYIn * kPanTravel : 0.0f);
     const float right = -panXIn * kPanTravel;
     const float up = walk ? 0.0f : -panYIn * kPanTravel;
-    flyUpdate(ctx, vp, nav, dx, dy, dragging, dt, walk, SFVec3f{right, up, fwd});
+    if (dt > 0.0) { // held look turns the view as a drag does
+      dx += lookR_ * kLookRate * static_cast<float>(dt) / kRotScale;
+      dy -= lookU_ * kLookRate * static_cast<float>(dt) / kRotScale;
+    }
+    flyUpdate(ctx, vp, nav, dx, dy, dt, walk, SFVec3f{right, up, fwd});
     updateRestingContacts(now, ctx, vp, nav, walk);
     buttonWasDown_ = ps.buttonDown;
     return;
@@ -523,9 +532,10 @@ void NavigationSystem::examineGestures(X3DExecutionContext &ctx, X3DNode *vp, fl
   const float t = static_cast<float>(dt);
   if (fwd != 0.0f) examineZoom(ctx, vp, fwd * kKeyZoomRate * t * speed);
   // Orbit as a drag would: right turns the eye rightward around the pivot.
-  if (right != 0.0f || up != 0.0f)
-    examineOrbit(ctx, vp, -right * kKeyOrbitRate * t / kRotScale,
-                 -up * kKeyOrbitRate * t / kRotScale);
+  const float around = right * kKeyOrbitRate + lookR_ * kLookRate;
+  const float over = up * kKeyOrbitRate + lookU_ * kLookRate;
+  if (around != 0.0f || over != 0.0f)
+    examineOrbit(ctx, vp, -around * t / kRotScale, -over * t / kRotScale);
 }
 
 // Pivot written as centerOfRotation in the viewpoint's own frame (SFVec3d
@@ -627,14 +637,14 @@ bool NavigationSystem::frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
 // `impulse` is a one-off move (right, up, forward) in seconds of travel at
 // speed, from the zoom and pan gestures.
 void NavigationSystem::flyUpdate(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
-                                 float dx, float dy, bool dragging, double dt, bool walk,
+                                 float dx, float dy, double dt, bool walk,
                                  const SFVec3f &impulse) {
   const SFVec3f up{0,1,0};
   Quat q = quatFromRotation(effOri(ctx, vp));
   SFVec3f P = effPos(ctx, vp);
   bool changed = false;
 
-  if (dragging && (dx != 0.0f || dy != 0.0f)) {
+  if (dx != 0.0f || dy != 0.0f) {
     // Each drag increment starts from the live effective orientation.
     // An authored rotation or another viewer control can change it between
     // increments without a new Viewpoint binding.
@@ -777,21 +787,44 @@ void NavigationSystem::touch(const std::vector<X3DNode *> &groups) {
       touched_.push_back(g);
 }
 
-// Clamp travel at the first surface touched by the avatar's radius.
-// WALK also tests the lower body above the climbable step height.
+// Travel up to the first surface the avatar's radius touches, then along it:
+// what is left of the move goes on in the surface's plane, and in a corner
+// along the line where two surfaces meet. WALK stays level and also tests the
+// lower body above the climbable step height.
 SFVec3f NavigationSystem::resolveMove(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
                                       const SFVec3f &fromL, const SFVec3f &toL, bool walk) {
   const Frame f = frameOf(ctx, vp);
   const Avatar a = avatarOf(nav, f.scale, geoAvatarFactor_);
   const SFVec3f from = f.world.transformPoint(fromL);
   const SFVec3f to = f.world.transformPoint(toL);
-  const SFVec3f stop = stopAtCollision(ctx, f, a, from, to, walk);
-  if (stop == to) return toL;
-  return stop == from ? fromL : f.world.inverse().transformPoint(stop);
+  SFVec3f at = from, move = vec3::sub(to, from);
+  std::optional<SFVec3f> last;
+  for (int surface = 0; surface < kMaxSlides; ++surface) {
+    std::optional<SFVec3f> normal;
+    const SFVec3f stop = stopAtCollision(ctx, f, a, at, vec3::add(at, move), walk, normal);
+    if (!normal && surface == 0) return stop == from ? fromL : toL;
+    const SFVec3f rest = vec3::sub(move, vec3::sub(stop, at));
+    at = stop;
+    if (!normal) break;
+    SFVec3f n = *normal;
+    if (walk) n = vec3::normalizeOrZero(vec3::sub(n, vec3::scale(f.up, vec3::dot(n, f.up))));
+    if (n == SFVec3f{}) break;
+    move = vec3::sub(rest, vec3::scale(n, std::min(0.0f, vec3::dot(rest, n))));
+    if (last && vec3::dot(move, *last) < 0.0f) {
+      const SFVec3f crease = vec3::normalizeOrZero(vec3::cross(*last, n));
+      move = vec3::scale(crease, vec3::dot(rest, crease));
+      if (walk) move = vec3::sub(move, vec3::scale(f.up, vec3::dot(move, f.up)));
+    }
+    // Straight into a surface the avatar stops; rounding would creep along it.
+    if (!(vec3::length(move) > kMinSlide * vec3::length(rest))) break;
+    last = n;
+  }
+  return at == from ? fromL : f.world.inverse().transformPoint(at);
 }
 
 SFVec3f NavigationSystem::stopAtCollision(X3DExecutionContext &ctx, const Frame &f, const Avatar &a,
-                                          const SFVec3f &from, const SFVec3f &to, bool walk) {
+                                          const SFVec3f &from, const SFVec3f &to, bool walk,
+                                          std::optional<SFVec3f> &normal) {
   const SFVec3f mv = vec3::sub(to, from);
   const float d = std::hypot(mv.x, mv.y, mv.z);
   if (!std::isfinite(d)) return from;
@@ -813,6 +846,8 @@ SFVec3f NavigationSystem::stopAtCollision(X3DExecutionContext &ctx, const Frame 
     const float facing = std::clamp(std::fabs(vec3::dot(dir, across)), 0.01f, 1.0f);
     const float stop = std::max(0.0f, hit.distance - gap / facing);
     if (stop >= d) continue;
+    if (!normal || stop < allowed)
+      normal = vec3::dot(dir, across) > 0.0f ? vec3::scale(across, -1.0f) : across;
     allowed = std::min(allowed, stop);
     touch(groups);
   }

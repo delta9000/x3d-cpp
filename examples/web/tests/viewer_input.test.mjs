@@ -47,6 +47,39 @@ test('Ctrl, Alt and Command combinations stay with the browser', async () => {
   } finally { done(); }
 });
 
+test('Home, End, Page Up and Page Down go to the first, last, previous and next viewpoint', async () => {
+  const { browser, fire, step, done } = await running(['a', 'b', 'c'].map(d => `<Viewpoint description='${d}'/>`).join(''));
+  try {
+    step();
+    const bound = () => browser.viewpoints().find(v => v.bound)?.description;
+    for (const [key, expected] of [['End', 'c'], ['PageDown', 'a'], ['PageUp', 'c'], ['PageUp', 'b'], ['Home', 'a']]) {
+      assert.ok(fire('keydown', { key, code: key }).prevented);
+      fire('keyup', { key, code: key });
+      step();
+      assert.equal(bound(), expected, key);
+    }
+  } finally { done(); }
+});
+
+test('an autoRefresh fetches its file again and keeps the old one when that fails', async () => {
+  const browser = runtime.createBrowser(), fetched = globalThis.fetch;
+  const answers = ['<Group DEF="One"/>', '<Group DEF="Two"/>', null];
+  let count = 0;
+  globalThis.fetch = async () => {
+    const body = answers[count++];
+    return body ? new Response(world(body)) : new Response('', { status: 503 });
+  };
+  try {
+    await browser.loadString(world(`<Inline url='"cam.x3d"' autoRefresh='1'/><Inline url='"cam.x3d"'/>`), BASE, `${BASE}world.x3d`);
+    for (const [time, requests] of [[0, 1], [0.1, 1], [0.5, 1], [1.2, 2], [1.3, 2], [2.5, 3], [2.6, 3]]) {
+      browser.tick(time);
+      await browser.resourcesSettled();
+      assert.equal(count, requests, `at ${time} s`);
+    }
+    assert.equal(browser.resources()[0].state, 'ready');
+  } finally { globalThis.fetch = fetched; browser.dispose(); }
+});
+
 test('a canvas that loses focus releases the keys it held', async () => {
   const { browser, fire, step, done } = await running(`<KeySensor DEF='K'/>`);
   try {

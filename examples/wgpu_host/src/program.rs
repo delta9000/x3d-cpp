@@ -872,7 +872,7 @@ fn load(
         write(&g.queue, &texture, [0; 3], size, &im.data);
         texture
     };
-    g.images.get(key, || {
+    g.images.get(s, key, || {
         let mut enc = g.device.create_command_encoder(&Default::default());
         let texture = match kind {
             X3D_SHADER_SAMPLER_3D => {

@@ -65,6 +65,7 @@ void UrlRefreshSystem::update(double now, X3DExecutionContext &ctx) {
       e.timer.close();
       e.selectedTextureUrl.clear();
       e.texturePending = false;
+      e.tick = 0;
     }
     e.url = url->getUrl();
     if (!load) continue;
@@ -77,6 +78,7 @@ void UrlRefreshSystem::update(double now, X3DExecutionContext &ctx) {
     if (!e.timer.due(now, url->getAutoRefresh(), url->getAutoRefreshTimeLimit())) continue;
     e.texturePending = useFeedback; // Wait for extraction to attempt this refresh.
     ++e.generation;
+    e.tick = ctx.tickGeneration();
     ++revision_;
     ctx.markContentRefreshed(node);
   }
@@ -133,6 +135,16 @@ std::string UrlRefreshSystem::currentTextureUrl(const X3DNode *node) const {
 std::uint64_t UrlRefreshSystem::generation(const X3DNode *node) const {
   const auto it = nodes_.find(node);
   return it == nodes_.end() ? 0 : it->second.generation;
+}
+
+std::uint64_t UrlRefreshSystem::refreshTick(const X3DNode *node) const {
+  const auto it = nodes_.find(node);
+  return it == nodes_.end() ? 0 : it->second.tick;
+}
+
+std::uint64_t refreshTickOf(const X3DExecutionContext &ctx, const X3DNode *node) {
+  const auto *refresh = ctx.findSystem<UrlRefreshSystem>();
+  return refresh ? refresh->refreshTick(node) : 0;
 }
 
 } // namespace x3d::runtime

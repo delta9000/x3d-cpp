@@ -80,10 +80,9 @@ inline const SaiError *saiErrorFor(std::string_view message) {
 }
 
 /// ECMAScript (ES5.1) evaluated once per script after the Browser object
-/// exists. Defines X3DException and the 6.4 exception objects. Adds the
-/// name/version/currentSpeed properties, getWorldURL,
-/// getCurrentSpeed, getCurrentFrameRate, createX3DFromURL, createVrmlFromURL,
-/// loadURL, replaceWorld, currentScene and X3DConstants.
+/// exists. Defines X3DException, the 6.4 exception objects and X3DConstants, and
+/// adds every Browser member that docs/wiki/reference/script-api.md lists but
+/// the engines do not define themselves.
 extern const char *const kBrowserPrelude;
 
 } // namespace x3d::runtime::browser

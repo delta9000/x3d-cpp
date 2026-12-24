@@ -41,6 +41,7 @@ void SceneTextures::applyRefresh(std::vector<TextureRef> &refs, const X3DExecuti
     const auto node = ref.sourceNode.lock();
     if (!node) continue;
     ref.refreshGeneration = refresh->generation(node.get());
+    ref.refresh = refresh->refreshTick(node.get());
     if (ref.refreshGeneration == 0) {
       refreshSeen_.erase(node.get());
       continue;

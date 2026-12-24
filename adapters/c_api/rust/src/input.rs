@@ -32,6 +32,7 @@ pub struct Target {
     pub point: Option<[f32; 3]>,
     pub sensor: bool,
     pub anchor: bool,
+    /// The sensor's, or the Anchor's.
     pub description: String,
 }
 
@@ -216,6 +217,11 @@ impl Session {
     /// Analog travel in [-1, 1] on each axis, held until the next call.
     pub fn travel(&mut self, forward: f32, right: f32, up: f32) -> Result<()> {
         check(unsafe { x3d_session_nav_move(self.as_ptr(), forward, right, up) })
+    }
+    /// Analog turning in [-1, 1] right and up, held until the next call. FLY and
+    /// WALK turn the view, EXAMINE and EXPLORE orbit: 2 radians per second at 1.
+    pub fn look(&mut self, right: f32, up: f32) -> Result<()> {
+        check(unsafe { x3d_session_nav_look(self.as_ptr(), right, up) })
     }
     /// Presses or releases a direction key.
     pub fn nav_key(&mut self, key: NavKey, down: bool) -> Result<()> {

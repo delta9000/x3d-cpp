@@ -2,7 +2,7 @@
 title: "C API: physics, H-Anim, audio and Scripts"
 summary: "Enable and query rigid-body physics, H-Anim tables, mass and IK, pull audio, and run Scripts on the linked engine or an embedder's host through the C ABI."
 tags: [reference, c-api, sdk]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - index.md
   - ../subsystems/physics.md
@@ -111,6 +111,7 @@ directory without a handler. Without an engine, `scripts` makes
 | `x3d_session_options` member | Default | Meaning |
 |---|---|---|
 | `script_call_budget_ms` | 2000 | Wall-clock time of one call into script code. A call past it is interrupted and logged as a script error |
+| `script_tick_budget_ms` | None | Time of all Scripts together in one tick (minor 10). The rest of their work [waits for the next tick](../subsystems/system-script.md#time-of-one-tick). Also applies to a `script_host` |
 | `script_memory_bytes` | 256 MiB | Heap of one Script |
 | `script_total_memory_bytes` | 1 GiB | Heaps of all Scripts together |
 | `browser_name`, `browser_version` | `x3d-cpp`, `4.1` | `Browser.getName()` and `getVersion()` |
@@ -125,6 +126,23 @@ programs raised while loading or handling events, one `NAME: line` per line,
 line of its own. Each Script logs at most 1 MiB over its lifetime. Reading does not make
 room, and output past the bound is dropped. The buffer is empty when nothing was written; free it
 with `x3d_buffer_free`.
+
+### The Browser object
+
+A session and its Scripts share these values (minor 10). What a Script sees is in the
+[Script API](../script-api.md#browser-object).
+
+| Function | Behavior |
+|---|---|
+| `x3d_session_description`, `x3d_session_set_description` | The world's description, for a window title. Either side sets it; over 64 KiB is `X3D_ERR_LIMIT` |
+| `x3d_session_set_rendering_properties` | Replaces what `Browser.getRenderingProperties` returns. `x3d_session_options.rendering_properties` sets it before the Scripts start |
+| `x3d_session_set_browser_option` | Declares that the host honours an option of ISO/IEC 19775-1 Table 9.2, and sets it. Scripts can change only such options. `x3d_session_options.browser_options` declares them before the Scripts start. `X3D_ERR_ARGUMENT` for a name or value the table lacks |
+| `x3d_session_browser_option` | The value now, which a Script may have changed. `X3D_ERR_NOT_FOUND` for an option the host has not declared |
+
+The runtime itself honours `EnableInlineViewpoints`: with `FALSE` the viewpoint
+list leaves out the viewpoints of Inlines.
+
+### Script hosts
 
 With `scripts` set and `script_host` non-NULL, the session runs Scripts on an
 ECMAScript host the embedder reaches instead of the linked engine: the

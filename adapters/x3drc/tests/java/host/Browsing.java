@@ -48,7 +48,17 @@ public class Browsing extends Base {
     check("component", () -> browser.getComponentInfo("Grouping", 1).toX3DString());
     check("componentTooHigh", () -> browser.getComponentInfo("Grouping", 99));
     check("properties", () -> browser.getBrowserProperties().get("DOM_IMPORT"));
-    check("rendering", () -> browser.getRenderingProperties().size());
+    check("external", () -> browser.getBrowserProperties().get("EXTERNAL_INTERACTIONS"));
+    check("rendering", () -> {
+      Map<String, Object> p = browser.getRenderingProperties();
+      return p.isEmpty() ? "none" : p.get("MaxTextureSize") + "|" + ((Integer) p.get("TextureUnits") + 1) + "|"
+          + p.get("AntiAliased").equals(true);
+    });
+    check("description", () -> {
+      String before = browser.getDescription();
+      browser.setDescription("from Java");
+      return before + "|" + browser.getDescription();
+    });
     check("profile", () -> scene.getProfile().getName());
     check("version", () -> scene.getSpecificationVersion());
     check("components", () -> scene.getComponents().length);
@@ -242,6 +252,10 @@ public class Browsing extends Base {
       X3DNode p = scene.getNamedNode("Probe");
       p.dispose();
       return p.getField("translation");
+    });
+    check("missingLayer", () -> {
+      browser.nextViewpoint(9);
+      return "ok";
     });
     check("nextViewpoint", () -> {
       browser.nextViewpoint();

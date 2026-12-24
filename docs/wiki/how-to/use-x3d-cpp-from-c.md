@@ -2,7 +2,7 @@
 title: Use x3d-cpp from C
 summary: Link a C99 program to the C adapter, extract a mesh from an in-memory scene, and edit and save a document.
 tags: [how-to, c-api, sdk]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../reference/c-api/index.md
   - ../tutorials/first-scene-c.md
@@ -136,6 +136,8 @@ Before each tick, pass the input that arrived since the last one:
 | Wheel | `x3d_session_nav_zoom` |
 | Secondary-button drag | `x3d_session_nav_pan` |
 | View All and Home commands | `x3d_session_nav_view_all` and `x3d_session_nav_reset` |
+| Next, previous, first and last viewpoint | `x3d_session_change_viewpoint` |
+| Gamepad stick that turns the view | `x3d_session_nav_look` |
 
 After each tick, read the camera from `x3d_session_camera`, and the clip and
 mode details from `x3d_session_navigation`.

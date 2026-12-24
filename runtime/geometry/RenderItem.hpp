@@ -234,6 +234,9 @@ struct TextureRef {
   // url texture itself; a host that decodes a MovieTexture, or caches a
   // texture by url, loads the url again when this changes.
   std::uint64_t refreshGeneration = 0;
+  // The refresh the url is loaded for: extract::RefreshScope::current() of a
+  // host's own request for it. 0 before the first refresh and after a url change.
+  std::uint64_t refresh = 0;
 
   // Every member, with sourceNode compared by ownership and resolvedPixels by
   // status plus shared surface. Detects a record whose re-emitted descriptor
