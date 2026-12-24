@@ -150,6 +150,7 @@ struct State {
     ccw: bool,
     blend: bool,
     glyph: bool,
+    polygons: PolygonMode,
 }
 /// The compiled form of one program on one device.
 struct Program {
@@ -449,6 +450,15 @@ impl Program {
             bind_group_layouts: &groups,
             ..Default::default()
         });
+        let mut primitive = PrimitiveState {
+            topology: s.topology,
+            cull_mode: s.cull.then_some(Face::Back),
+            front_face: if s.ccw { FrontFace::Ccw } else { FrontFace::Cw },
+            ..Default::default()
+        };
+        if s.topology == PrimitiveTopology::TriangleList && !s.glyph {
+            g.outline(&mut primitive);
+        }
         record_creation();
         Ok(g.device.create_render_pipeline(&RenderPipelineDescriptor {
             label: Some("author"),
@@ -469,12 +479,7 @@ impl Program {
                     write_mask: ColorWrites::ALL,
                 })],
             }),
-            primitive: PrimitiveState {
-                topology: s.topology,
-                cull_mode: s.cull.then_some(Face::Back),
-                front_face: if s.ccw { FrontFace::Ccw } else { FrontFace::Cw },
-                ..Default::default()
-            },
+            primitive,
             depth_stencil: Some(DepthStencilState {
                 format: DEPTH,
                 depth_write_enabled: Some(!s.blend),
@@ -696,6 +701,7 @@ impl Author {
             ccw: !triangles || (mesh.ccw != (it.model.determinant() < 0.)),
             blend: pass.blend,
             glyph: mesh.glyph,
+            polygons: g.polygons.get(),
         };
         let Some(pipeline) = self.program.pipeline(g, &self.common, state) else {
             return Ok(None);

@@ -46,6 +46,19 @@ pub struct Opened {
     pub problems: Vec<String>,
 }
 
+/// A file that is no world, with its text.
+#[derive(Debug)]
+pub struct Rejected {
+    reason: x3d::Error,
+    pub source: Option<Arc<str>>,
+}
+impl std::fmt::Display for Rejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.reason.fmt(f)
+    }
+}
+impl std::error::Error for Rejected {}
+
 pub fn open(
     address: &Url,
     surface: Surface,
@@ -103,7 +116,11 @@ pub fn open(
             cancel: Some(load.cancel.clone()),
             ..Default::default()
         };
-        let doc = Document::parse(&text, resolver(&assets), options)?;
+        let doc = Document::parse(&text, resolver(&assets), options);
+        let doc = doc.map_err(|reason| Rejected {
+            reason,
+            source: crate::source::text(&bytes),
+        })?;
         let notes = doc.validate()?;
         (doc, notes)
     };
