@@ -30,7 +30,7 @@ curl and `patch`, and what the system adds:
 |---|---|---|
 | Linux | The ALSA and udev headers (`libasound2-dev` and `libudev-dev` on Debian, `alsa-lib-devel` and `systemd-devel` on Fedora) | A Vulkan driver that blends into RGBA32Float |
 | macOS 13.3 or later | Xcode's command line tools | Metal |
-| Windows 10 1809 or later | Git Bash at a Visual Studio 2022 developer prompt for x64, and LLVM for bindgen | Direct3D 12. Without a graphics card Windows draws with the processor. The first picture can take half a minute then, and that renderer of Windows crashes now and then (seen in `d3d10warp.dll` 10.0.26100.33648) |
+| Windows 10 1809 or later | Git Bash at a Visual Studio 2022 developer prompt for x64, and LLVM for bindgen | Direct3D 12. Without a graphics card Windows draws with the processor. The first picture can take half a minute then |
 
 The program ends up in `build-browser/cargo/release/` and takes an address or a file.
 
@@ -341,7 +341,8 @@ program ends. The program can always be closed.
 
 `mise run browser-check` runs the format check, clippy and the tests. The
 tests drive the whole window without a display, on Linux with Mesa's lavapipe.
-On Windows `X3D_BROWSER_WARP` names a `d3d10warp.dll` to test with, such as that of Microsoft's test package.
+On Windows `X3D_BROWSER_WARP` names a `d3d10warp.dll` to test with, such as that of Microsoft's test package:
+the one in Windows (10.0.26100.33648) crashes in about one of ten test runs, where several devices draw at once.
 `mise run browser-package-check` opens a world from each package and looks for it on the screen. On Linux it
 unpacks them into a scratch directory and uses Xvfb. On macOS and Windows it also opens the world by its
 file type, for which it installs the program, so it is meant for CI.

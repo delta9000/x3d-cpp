@@ -813,8 +813,8 @@ jobs:
           else
             slangc=$(find "$(mise where conda:shader-slang)" -name slangc.exe | head -1)
             echo "SLANGC=$(cygpath -m "$slangc")" >> "$GITHUB_ENV"
-            # The Direct3D software renderer that Windows has crashes now and
-            # then. Microsoft has a newer one for tests, not to be shipped.
+            # The Direct3D software renderer in Windows can crash when several
+            # tests draw at once. Microsoft has a newer one, for tests only.
             package=https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.21/microsoft.direct3d.warp.1.0.21.nupkg
             cd "$(cygpath "$RUNNER_TEMP")"
             curl -sSfL --retry 3 -o warp.zip "$package"
