@@ -156,6 +156,20 @@ int main() {
     CHECK(near(h.center(), 1, 1, 0.75f));
   }
 
+  // Texture fields are sampled as stored (0x80 reads 128/255), and row i of an
+  // SFMatrix value is column i of the GLSL matrix.
+  {
+    const std::string frag =
+        "uniform sampler2D uTex; uniform mat3 uMat;"
+        "void main(){ FragColor = vec4(texture(uTex, vec2(0.5)).r, uMat[1][0], uMat[0][1], 1.0); }";
+    Host h(composed("Raw", frag,
+                    "<field name='uTex' type='SFNode' accessType='inputOutput'>"
+                    "<PixelTexture image='1 1 3 0x800000'/></field>"
+                    "<field name='uMat' type='SFMatrix3f' accessType='inputOutput'"
+                    " value='1 0.25 0 0.75 1 0 0 0 1'/>"));
+    CHECK(near(h.center(), 128 / 255.f, 0.75f, 0.25f));
+  }
+
   // A GeneratedCubeMapTexture used only by a shader field is still rendered
   // (from the Shape, without it): the red wall lies along -Z.
   {
@@ -166,7 +180,7 @@ int main() {
     Host h(composed("G", frag,
                     "<field name='uCube' type='SFNode' accessType='inputOutput'>"
                     "<GeneratedCubeMapTexture update='ALWAYS' size='8'/></field>"),
-           "<Transform translation='0 0 -20'><Shape><Appearance>"
+           "<Background skyColor='0 0 0'/><Transform translation='0 0 -20'><Shape><Appearance>"
            "<Material emissiveColor='1 0 0' diffuseColor='0 0 0'/></Appearance>"
            "<Box size='30 30 1'/></Shape></Transform>");
     CHECK(near(h.center(), 1, 0, 0));

@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 8
+X3D_C_API_MINOR = 9
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -247,6 +247,21 @@ X3D_SHADER_FRAGMENT = 2
 X3D_SHADER_GEOMETRY = 3
 X3D_SHADER_TESS_CONTROL = 4
 X3D_SHADER_TESS_EVALUATION = 5
+X3D_SHADER_STREAM_NONE = 0
+X3D_SHADER_STREAM_POSITION = 1
+X3D_SHADER_STREAM_NORMAL = 2
+X3D_SHADER_STREAM_COLOR = 3
+X3D_SHADER_STREAM_TEXCOORD = 4
+X3D_SHADER_STREAM_FOG_DEPTH = 5
+X3D_SHADER_FLOAT = 1
+X3D_SHADER_INT = 2
+X3D_SHADER_UINT = 3
+X3D_SHADER_SAMPLER_2D = 1
+X3D_SHADER_SAMPLER_3D = 2
+X3D_SHADER_SAMPLER_CUBE = 3
+X3D_SHADER_INVALID = 0
+X3D_SHADER_VALID = 1
+X3D_SHADER_PENDING = 2
 X3D_RESOURCE_REASON_UNRESOLVED = 1
 X3D_RESOURCE_REASON_PENDING = 2
 X3D_RESOURCE_REASON_MALFORMED = 3
@@ -1097,6 +1112,68 @@ class x3d_shader_field_data(C.Structure):
 _verify(x3d_shader_field_data, 48, 8, (0, 8, 12, 16, 40))
 
 
+class x3d_shader_translation_data(C.Structure):
+    _fields_ = [
+        ("vertex", x3d_string),
+        ("fragment", x3d_string),
+        ("point_vertex", x3d_string),
+        ("glyph_vertex", x3d_string),
+        ("glyph_fragment", x3d_string),
+        ("glyph_location", C.c_uint32),
+        ("uniform_bytes", C.c_size_t),
+        ("attribute_count", C.c_size_t),
+        ("sampler_count", C.c_size_t),
+    ]
+
+_verify(x3d_shader_translation_data, 112, 8, (0, 16, 32, 48, 64, 80, 88, 96, 104))
+
+
+class x3d_shader_attribute_data(C.Structure):
+    _fields_ = [
+        ("name", C.c_char_p),
+        ("location", C.c_uint32),
+        ("scalar", C.c_uint32),
+        ("columns", C.c_uint32),
+        ("rows", C.c_uint32),
+        ("stream", C.c_uint32),
+        ("texcoord_set", C.c_uint32),
+    ]
+
+_verify(x3d_shader_attribute_data, 32, 8, (0, 8, 12, 16, 20, 24, 28))
+
+
+class x3d_shader_sampler_data(C.Structure):
+    _fields_ = [
+        ("name", C.c_char_p),
+        ("kind", C.c_uint32),
+        ("has_texture", C.c_uint8),
+        ("from_field", C.c_uint8),
+    ]
+
+_verify(x3d_shader_sampler_data, 16, 8, (0, 8, 12, 13))
+
+
+class x3d_shader_frame(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("view", C.c_float * 16),
+        ("projection", C.c_float * 16),
+        ("model", C.c_float * 16),
+        ("depth_scale", C.c_float),
+        ("depth_offset", C.c_float),
+        ("viewport", C.c_float * 4),
+        ("target_height", C.c_float),
+        ("near_plane", C.c_float),
+        ("far_plane", C.c_float),
+        ("headlight", C.c_uint8),
+        ("fog_color", C.c_float * 3),
+        ("fog_type", C.c_uint32),
+        ("fog_visibility_range", C.c_float),
+    ]
+
+_verify(x3d_shader_frame, 256, 4, (0, 4, 68, 132, 196, 200, 204, 220, 224, 228, 232, 236, 248, 252))
+
+
 x3d_shader_validator = C.CFUNCTYPE(C.c_uint8, C.c_void_p, C.c_void_p, C.POINTER(C.c_char_p))
 
 
@@ -1847,6 +1924,16 @@ FUNCTIONS = {
     "x3d_shader_field_texture_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(x3d_texture_data), C.c_size_t]),
     "x3d_shader_field_texture_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.c_size_t, C.POINTER(x3d_texture_data), C.c_size_t]),
     "x3d_shader_free": (None, [C.c_void_p]),
+    "x3d_shader_translate": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
+    "x3d_shader_stage_translate": (C.c_int32, [C.POINTER(x3d_shader_stage_data), C.POINTER(C.c_void_p)]),
+    "x3d_shader_translation_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_shader_translation_data), C.c_size_t]),
+    "x3d_shader_translation_attribute_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_shader_attribute_data), C.c_size_t]),
+    "x3d_shader_translation_sampler_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_shader_sampler_data), C.c_size_t]),
+    "x3d_shader_translation_texture": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_texture_data), C.c_size_t]),
+    "x3d_shader_translation_texture_stage": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(x3d_texture_data), C.c_size_t]),
+    "x3d_shader_translation_free": (None, [C.c_void_p]),
+    "x3d_session_shader_uniforms": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_void_p, C.POINTER(x3d_shader_frame), C.c_void_p, C.c_size_t]),
+    "x3d_session_revalidate_shaders": (C.c_int32, [C.c_void_p]),
     "x3d_session_check_anchor_world": (C.c_int32, [C.c_void_p, C.c_void_p]),
     "x3d_session_inline_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t), C.POINTER(C.c_void_p)]),
     "x3d_session_anchor_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),

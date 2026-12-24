@@ -380,4 +380,184 @@ TEST_CASE("C feed: string, vector, colour and matrix shader fields") {
   x3d_shader_free(shader);
 }
 
+TEST_CASE("C feed: a translated program with its uniform buffer") {
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <DirectionalLight color='0 1 0'/>
+    <Shape><Appearance><Material diffuseColor='1 0.5 0'/>
+      <ComposedShader language='GLSL'>
+        <field name='gain' type='SFFloat' accessType='inputOutput' value='0.25'/>
+        <field name='image' type='SFNode' accessType='inputOutput'><PixelTexture image='1 1 1 0x80'/></field>
+        <field name='around' type='SFNode' accessType='inputOutput'><ComposedCubeMapTexture>
+          <PixelTexture containerField='frontTexture' image='1 1 1 0x10'/>
+          <PixelTexture containerField='bottomTexture' image='1 1 1 0x60'/></ComposedCubeMapTexture></field>
+        <ShaderPart type='VERTEX'><![CDATA[
+          attribute vec3 position; attribute float mine; uniform mat4 modelViewProjectionMatrix; varying float v;
+          void main() { v = mine; gl_Position = modelViewProjectionMatrix * vec4(position, 1.0); }]]></ShaderPart>
+        <ShaderPart type='FRAGMENT'><![CDATA[
+          uniform vec3 diffuseColor, lightColor[2]; uniform float gain; uniform int numLights;
+          uniform sampler2D image, other; uniform samplerCube around; varying float v;
+          void main() { gl_FragColor = vec4(diffuseColor * gain * v, 1.0) + texture2D(image, vec2(v))
+            + texture2D(other, vec2(v)) + textureCube(around, vec3(v)) + vec4(lightColor[numLights - 1], 0.0); }]]></ShaderPart>
+      </ComposedShader></Appearance><Box/></Shape>
+  </Scene></X3D>)";
+  Session s(xml);
+  REQUIRE(s.items.size() == 1);
+  x3d_shader *shader = nullptr;
+  REQUIRE(x3d_session_item_shader(s.session, s.items[0], &shader) == X3D_OK);
+  x3d_shader_translation *text = nullptr;
+  REQUIRE(x3d_shader_translate(shader, &text) == X3D_OK);
+  x3d_shader_free(shader); // the translation stands alone
+  x3d_shader_translation_data d{};
+  REQUIRE(x3d_shader_translation_view(text, &d, sizeof d) == X3D_OK);
+  CHECK(shaderField(d.vertex).starts_with("#version 450"));
+  CHECK(shaderField(d.fragment).starts_with("#version 450"));
+  CHECK(d.point_vertex.size == 0);
+  CHECK(shaderField(d.glyph_vertex).starts_with("#version 450"));
+  CHECK(shaderField(d.glyph_fragment).starts_with("#version 450"));
+  CHECK(d.glyph_location == 2); // after the two attributes
+  // host (32), modelViewProjectionMatrix, diffuseColor, lightColor[2], gain, numLights
+  REQUIRE(d.uniform_bytes == 160);
+  REQUIRE(d.attribute_count == 2);
+  x3d_shader_attribute_data a{};
+  REQUIRE(x3d_shader_translation_attribute_at(text, 0, &a, sizeof a) == X3D_OK);
+  CHECK(std::string(a.name) == "position");
+  CHECK(a.stream == X3D_SHADER_STREAM_POSITION);
+  CHECK(a.scalar == X3D_SHADER_FLOAT);
+  CHECK(a.rows == 3);
+  REQUIRE(x3d_shader_translation_attribute_at(text, 1, &a, sizeof a) == X3D_OK);
+  CHECK(a.stream == X3D_SHADER_STREAM_NONE);
+  CHECK(a.location == 1);
+  CHECK(x3d_shader_translation_attribute_at(text, 2, &a, sizeof a) == X3D_ERR_NOT_FOUND);
+  REQUIRE(d.sampler_count == 3);
+  x3d_shader_sampler_data sampler{};
+  REQUIRE(x3d_shader_translation_sampler_at(text, 0, &sampler, sizeof sampler) == X3D_OK);
+  CHECK(std::string(sampler.name) == "image");
+  CHECK(sampler.kind == X3D_SHADER_SAMPLER_2D);
+  CHECK(sampler.from_field == 1);
+  REQUIRE(sampler.has_texture == 1);
+  x3d_texture_data t{};
+  REQUIRE(x3d_shader_translation_texture(text, 0, &t, sizeof t) == X3D_OK);
+  CHECK(t.source == X3D_TEXTURE_PIXELS);
+  REQUIRE(x3d_shader_translation_sampler_at(text, 1, &sampler, sizeof sampler) == X3D_OK);
+  CHECK(sampler.has_texture == 0);
+  CHECK(x3d_shader_translation_texture(text, 1, &t, sizeof t) == X3D_ERR_NOT_FOUND);
+  REQUIRE(x3d_shader_translation_sampler_at(text, 2, &sampler, sizeof sampler) == X3D_OK);
+  CHECK(sampler.kind == X3D_SHADER_SAMPLER_CUBE);
+  REQUIRE(x3d_shader_translation_texture(text, 2, &t, sizeof t) == X3D_OK);
+  REQUIRE(t.stage_count == 6);
+  REQUIRE(x3d_shader_translation_texture_stage(text, 2, 5, &t, sizeof t) == X3D_OK);
+  CHECK(t.rgba[0] == 0x60);
+  CHECK(x3d_shader_translation_texture_stage(text, 2, 6, &t, sizeof t) == X3D_ERR_NOT_FOUND);
+
+  x3d_shader_frame frame{};
+  frame.struct_size = sizeof frame;
+  for (int i = 0; i < 16; i += 5) frame.view[i] = frame.projection[i] = frame.model[i] = 1;
+  std::vector<float> values(d.uniform_bytes / 4);
+  REQUIRE(x3d_session_shader_uniforms(s.session, s.items[0], text, &frame, values.data(), d.uniform_bytes) == X3D_OK);
+  CHECK(values[0] == -0.5f); // the default depth is x3d_reverse_projection's
+  CHECK(values[1] == 0.5f);
+  CHECK(values[24] == 1.0f);
+  CHECK(values[25] == 0.5f);
+  CHECK(values[29] == 1.0f);
+  CHECK(values[36] == 0.25f);
+  int32_t lights = 0;
+  std::memcpy(&lights, &values[37], sizeof lights);
+  CHECK(lights == 1);
+  CHECK(x3d_session_shader_uniforms(s.session, s.items[0], text, &frame, values.data(), d.uniform_bytes - 1) ==
+        X3D_ERR_ARGUMENT);
+  x3d_shader_translation_free(text);
+  x3d_shader_translation_free(nullptr);
+
+  const std::string broken = "uniform B { float a; }; void main() {}";
+  const x3d_shader_stage_data stage{X3D_SHADER_FRAGMENT, {broken.data(), broken.size()}, "main"};
+  CHECK(x3d_shader_stage_translate(&stage, &text) == X3D_ERR_UNSUPPORTED);
+  CHECK(std::string(x3d_last_error()).find("uniform blocks") != std::string::npos);
+  CHECK(text == nullptr);
+  const x3d_shader_stage_data good{X3D_SHADER_FRAGMENT, {kShaderFrag, std::strlen(kShaderFrag)}, "main"};
+  REQUIRE(x3d_shader_stage_translate(&good, &text) == X3D_OK);
+  REQUIRE(x3d_shader_translation_view(text, &d, sizeof d) == X3D_OK);
+  CHECK(d.vertex.size == 0);
+  CHECK(d.fragment.size > 0);
+  x3d_shader_translation_free(text);
+}
+
+TEST_CASE("C feed: a pending verdict is asked for again, and revalidation drops a refused program") {
+  struct Host {
+    uint8_t verdict = X3D_SHADER_VALID;
+    int calls = 0;
+  } host;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.shader_user = &host;
+  options.shader_validator = [](void *user, const x3d_shader *, const char **) -> uint8_t {
+    ++static_cast<Host *>(user)->calls;
+    return static_cast<Host *>(user)->verdict;
+  };
+  const std::string xml = std::string(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><Material/><ComposedShader DEF='S' language='GLSL'><ShaderPart type='VERTEX'><![CDATA[)") +
+      kShaderVert + "]]></ShaderPart><ShaderPart type='FRAGMENT'><![CDATA[" + kShaderFrag +
+      "]]></ShaderPart></ComposedShader></Appearance><Box/></Shape></Scene></X3D>";
+  Session s(xml, &options);
+  const x3d_node *node = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "S", &node) == X3D_OK);
+  double now = 0;
+  const auto tick = [&] { REQUIRE(x3d_session_tick(s.session, now += 0.1) == X3D_OK); };
+  const auto flag = [&](const char *name) {
+    x3d_field_value *field = nullptr;
+    REQUIRE(x3d_session_get_field(s.session, node, name, &field) == X3D_OK);
+    x3d_value view{};
+    REQUIRE(x3d_field_value_view(field, &view) == X3D_OK);
+    const bool value = *static_cast<const uint8_t *>(view.data) != 0;
+    x3d_field_value_free(field);
+    return value;
+  };
+  const auto drawn = [&] {
+    x3d_shader *shader = nullptr;
+    const auto status = x3d_session_item_shader(s.session, s.items.at(0), &shader);
+    x3d_shader_free(shader);
+    return status == X3D_OK;
+  };
+  // Selected and valid from the first tick.
+  tick();
+  s.snapshot();
+  CHECK(flag("isValid"));
+  CHECK(drawn());
+  const int calls = host.calls;
+  tick();
+  CHECK(host.calls == calls);
+
+  // While the new compiler has no verdict the program stays as it was.
+  host.verdict = X3D_SHADER_PENDING;
+  REQUIRE(x3d_session_revalidate_shaders(s.session) == X3D_OK);
+  tick();
+  tick();
+  CHECK(host.calls >= calls + 2);
+  s.snapshot();
+  CHECK(flag("isValid"));
+  CHECK(flag("isSelected"));
+  CHECK(drawn());
+
+  host.verdict = X3D_SHADER_INVALID;
+  tick();
+  s.snapshot();
+  CHECK_FALSE(flag("isValid"));
+  CHECK_FALSE(flag("isSelected"));
+  CHECK_FALSE(drawn());
+
+  // Pending from the start reports nothing until the verdict.
+  Host slow{X3D_SHADER_PENDING, 0};
+  options.shader_user = &slow;
+  Session late(xml, &options);
+  REQUIRE(x3d_session_find_def(late.session, "S", &node) == X3D_OK);
+  REQUIRE(x3d_session_tick(late.session, 0.1) == X3D_OK);
+  late.snapshot();
+  x3d_shader *shader = nullptr;
+  CHECK(x3d_session_item_shader(late.session, late.items.at(0), &shader) == X3D_ERR_NOT_FOUND);
+  slow.verdict = X3D_SHADER_VALID;
+  REQUIRE(x3d_session_tick(late.session, 0.2) == X3D_OK);
+  late.snapshot();
+  CHECK(x3d_session_item_shader(late.session, late.items.at(0), &shader) == X3D_OK);
+  x3d_shader_free(shader);
+}
+
 TEST_SUITE_END();

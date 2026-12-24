@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 8,
+ "minor": 9,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -179,6 +179,7 @@
   "x3d_session_rendered_texture_count",
   "x3d_session_rendered_texture_environment",
   "x3d_session_report_movie",
+  "x3d_session_revalidate_shaders",
   "x3d_session_room_diagnostics",
   "x3d_session_route_report",
   "x3d_session_script_log",
@@ -191,6 +192,7 @@
   "x3d_session_set_view_offset",
   "x3d_session_set_viewer_pose",
   "x3d_session_set_views",
+  "x3d_session_shader_uniforms",
   "x3d_session_snapshot",
   "x3d_session_string_key",
   "x3d_session_submit_room_frame",
@@ -211,6 +213,14 @@
   "x3d_shader_field_texture_stage_at",
   "x3d_shader_free",
   "x3d_shader_stage_at",
+  "x3d_shader_stage_translate",
+  "x3d_shader_translate",
+  "x3d_shader_translation_attribute_at",
+  "x3d_shader_translation_free",
+  "x3d_shader_translation_sampler_at",
+  "x3d_shader_translation_texture",
+  "x3d_shader_translation_texture_stage",
+  "x3d_shader_translation_view",
   "x3d_shader_view",
   "x3d_shortfalls_at",
   "x3d_shortfalls_count",
@@ -2323,6 +2333,170 @@
     [
      "texture_count",
      40
+    ]
+   ]
+  },
+  "x3d_shader_translation_data": {
+   "growth": "size_argument",
+   "size": 112,
+   "align": 8,
+   "members": [
+    [
+     "vertex",
+     0
+    ],
+    [
+     "fragment",
+     16
+    ],
+    [
+     "point_vertex",
+     32
+    ],
+    [
+     "glyph_vertex",
+     48
+    ],
+    [
+     "glyph_fragment",
+     64
+    ],
+    [
+     "glyph_location",
+     80
+    ],
+    [
+     "uniform_bytes",
+     88
+    ],
+    [
+     "attribute_count",
+     96
+    ],
+    [
+     "sampler_count",
+     104
+    ]
+   ]
+  },
+  "x3d_shader_attribute_data": {
+   "growth": "size_argument",
+   "size": 32,
+   "align": 8,
+   "members": [
+    [
+     "name",
+     0
+    ],
+    [
+     "location",
+     8
+    ],
+    [
+     "scalar",
+     12
+    ],
+    [
+     "columns",
+     16
+    ],
+    [
+     "rows",
+     20
+    ],
+    [
+     "stream",
+     24
+    ],
+    [
+     "texcoord_set",
+     28
+    ]
+   ]
+  },
+  "x3d_shader_sampler_data": {
+   "growth": "size_argument",
+   "size": 16,
+   "align": 8,
+   "members": [
+    [
+     "name",
+     0
+    ],
+    [
+     "kind",
+     8
+    ],
+    [
+     "has_texture",
+     12
+    ],
+    [
+     "from_field",
+     13
+    ]
+   ]
+  },
+  "x3d_shader_frame": {
+   "growth": "struct_size",
+   "size": 256,
+   "align": 4,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "view",
+     4
+    ],
+    [
+     "projection",
+     68
+    ],
+    [
+     "model",
+     132
+    ],
+    [
+     "depth_scale",
+     196
+    ],
+    [
+     "depth_offset",
+     200
+    ],
+    [
+     "viewport",
+     204
+    ],
+    [
+     "target_height",
+     220
+    ],
+    [
+     "near_plane",
+     224
+    ],
+    [
+     "far_plane",
+     228
+    ],
+    [
+     "headlight",
+     232
+    ],
+    [
+     "fog_color",
+     236
+    ],
+    [
+     "fog_type",
+     248
+    ],
+    [
+     "fog_visibility_range",
+     252
     ]
    ]
   },

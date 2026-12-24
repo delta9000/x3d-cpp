@@ -92,11 +92,17 @@ setInterval(() => {
 let validation = null, loadError = null;
 let scriptLines = [];   // what the world's Scripts printed or raised since it loaded, the last 50 lines
 let missing = [];       // files the world asked for that did not load
-browser.addEventListener('unload', () => { scriptLines = []; missing = []; });
+let shaders = [];       // why each unusable shader program was rejected
+browser.addEventListener('unload', () => { scriptLines = []; missing = []; shaders = []; });
 browser.addEventListener('error', ev => { loadError = ev.detail.error; showReport(); });
 browser.addEventListener('resource', ({ detail: r }) => {
   if (r.state !== 'failed' || missing.some(m => m.url === r.url)) return;
   missing.push(r);
+  showReport();
+});
+browser.addEventListener('shader', ({ detail: { error } }) => {
+  if (shaders.includes(error)) return;
+  shaders.push(error);
   showReport();
 });
 function drainScriptLog() {
@@ -117,6 +123,7 @@ function showReport() {
   if (loadError) list.push({ severity: 'error', category: 'load', message: String(loadError.message || loadError) });
   for (const r of missing)
     list.push({ severity: 'warning', category: r.kind, message: `${r.url.replace(`${location.origin}/scene/`, '')} did not load: ${r.error}` });
+  for (const error of shaders) list.push({ severity: 'warning', category: 'shader', message: `a shader was not used: ${error}` });
   const problems = list.map(d => d.message).join('\n');
   for (const line of scriptLines)
     list.push({ severity: / error: /.test(line) ? 'error' : 'info', category: 'script', message: line });

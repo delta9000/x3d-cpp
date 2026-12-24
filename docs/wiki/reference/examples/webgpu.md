@@ -2,7 +2,7 @@
 title: WebGPU renderer
 summary: The browser renderer of the render feed, its view options, what it draws as the CPU rasterizer does, and the pixel-model and scene-suite gates that compare it with that reference.
 tags: [reference, examples, rendering, webgpu, wasm]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - web.md
   - cpu-raster.md
@@ -14,6 +14,7 @@ related:
   - ../../explanation/decisions/0120-linear-splat-blending.md
   - ../../explanation/decisions/0121-splat-lod.md
   - ../../explanation/decisions/0133-slang-shaders.md
+  - ../../explanation/decisions/0134-scene-glsl-through-naga.md
 ---
 
 # WebGPU renderer
@@ -40,6 +41,7 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 | `shaders/` | The [Slang](https://shader-slang.org) source: `surface`, `volume` and `splats/` with the parts they include, small passes, and `shared/`, functions without bindings that any shader can import |
 | `shaders/modules.json` | The compiled modules: source, [options](#shader-options) and entry points, for every host and per host |
 | `gen_shaders.py` | Compiles the modules of one host to WGSL with `slangc`, as `webgpu/shaders.js` for the site or one `.wgsl` per module. A `.slang` file in no module is an error |
+| `glsl/` | The Rust crate behind `webgpu/glsl.wasm`: naga's GLSL reader and WGSL writer ([author shader programs](#author-shader-programs)). `build.sh OUT.wasm` builds it |
 | `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, at most two frames queued on the GPU, pointer, touch, wheel and key input; `startWebGPUCanvas` starts one on a new device and reports a missing WebGPU, a failed start or a lost device as a "WebGPU required." message; `dispose()` stops it |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes |
 | `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
@@ -179,7 +181,7 @@ also compares off-axis views against the CPU renderer.
 | Geometry | Triangle meshes, indexed lines and points. Applied LineProperties set the square stamp width and carry linetype 1–5 along each chain. PointProperties scale and clamp point size by eye distance. Authored normals light lines and points. Each placement’s skin pose supplies positions and normals for colour, with or without shadow lights: a compute pass skins them into the placement’s own vertex buffer from `x3d_session_item_skin` and `x3d_session_item_skin_pose`, and the posed source positions give the pose bounds and shadow fits. Shadow depth uses the same pose. The feed includes morphs from coordinate changes and HAnim displacers. | Authored texture-coordinate streams on lines and non-sprite points. Neither renderer samples these streams. |
 | Point sprites | The material’s `point_sprite` flag selects PointSet sprites even at the default point size. Each 2D texture stage applies its TextureTransform to the pixel-centre coordinates and their derivatives. The material’s alpha mode controls coverage and blending. | |
 | Particle systems | Each layer expands the live particles with the camera’s world right and up axes. Blended systems sort by the eye depth of their local origin. | |
-| Materials | Material (Phong), PhysicalMaterial (GGX), UnlitMaterial, no material; compatible `backMaterial` on non-solid meshes; FillProperties hatching (styles 1–6); Color and ColorRGBA; `alphaMode` OPAQUE, MASK, BLEND and AUTO (blends for transparency, ColorRGBA, or a colour texture with a pixel alpha below 255: 2 or 4 components, a grey+alpha or RGBA PNG, a PNG `tRNS` chunk, or any other decoded image with a pixel alpha below 255) | Author shader programs |
+| Materials | Material (Phong), PhysicalMaterial (GGX), UnlitMaterial, no material; compatible `backMaterial` on non-solid meshes; FillProperties hatching (styles 1–6); Color and ColorRGBA; `alphaMode` OPAQUE, MASK, BLEND and AUTO (blends for transparency, ColorRGBA, or a colour texture with a pixel alpha below 255: 2 or 4 components, a grey+alpha or RGBA PNG, a PNG `tRNS` chunk, or any other decoded image with a pixel alpha below 255) | FillProperties on a shape with an author shader program |
 | Textures | Every material slot uses texel-exact sampling (wrap, border, filters, mipmaps, anisotropy). Textures include PixelTexture, ImageTexture (decoded by the browser), MultiTexture modes, TextureTransform, TextureCoordinateGenerator, ComposedCubeMapTexture, ImageCubeMapTexture (DDS cube URLs), 3D textures, TextureProjector and TextureProjectorParallel (first 4) | One set of 3D texture coordinates per mesh; ImageTexture3D volume files are not decoded |
 | Render targets | RenderedTexture draws nested targets first and stores 1–4 colour channels or linear depth. Without a Background it clears to transparent black. GeneratedCubeMapTexture draws six world-axis views from the EnvironmentLight origin or the first material user’s origin and excludes the map’s material users. It takes the first drawn layer whose EnvironmentLight selects the cube, then falls back to the first material user’s layer or the first drawn layer. Both targets capture at 1 sample, clamp each dimension to 1–4096 pixels and retain the last image between updates. A one-shot capture (`NEXT_FRAME_ONLY`, or a RenderedTexture's first draw) stays requested from the sync that sees it until a `render()` draws it, so a host that ticks and syncs twice before its first frame (`WebGPUCanvas` loads with a tick and a sync) still draws it. `render.html` draws one-shot captures before advancing to the next resource-loading tick. | |
 | Lights and fog | Directional, point and spot lights in scope, the headlight, Fog, LocalFog, FogCoordinate, ClipPlane. Positional lights measure distance and cone angle in the light’s falloff frame. | |
@@ -188,6 +190,29 @@ also compares off-axis views against the CPU renderer.
 | Environment | Background sky and ground gradients, panoramas and transparency, per layer | |
 | Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
 | Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort). VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style, including opacity and blend weight transfer functions from image URLs. | |
+
+### Author shader programs
+
+A shape whose Appearance has a usable ComposedShader or ProgramShader is drawn by
+that program (`web/webgpu/programs.js`), on triangles, lines, points, particles
+and Text. The runtime [translates the GLSL](../subsystems/shaders.md#translation-for-webgpu-wgpu-and-vulkan),
+and naga, compiled to WebAssembly (`webgpu/glsl.wasm`, 0.28 MB after gzip), turns it into WGSL. The page
+downloads that file when the first world with a shader needs it.
+
+| | |
+|---|---|
+| Selection | `X3DWebGPUView` is the browser's shader compiler (`X3DBrowser.setShaderCompiler`). Compiling is asynchronous, so the material draws for the first frames |
+| A program that fails | The next shader in `Appearance.shaders` draws, else the material. `X3DBrowser` dispatches a `shader` event whose `detail.error` has the compiler's message |
+| Alpha | The program's alpha is written as it is. Blending is on when the material is transparent |
+| Points | Squares of `gl_PointSize` pixels with `gl_PointCoord`; one pixel without either |
+| Text | The glyph atlas cuts the letters out of the quads: a fragment with less than half coverage is discarded |
+| Clip planes | Passed in `clipPlane[]`. The program clips |
+| Shadows cast | From the shape's own geometry, not from positions the program moves |
+| CLAMP_TO_BOUNDARY | Clamps to the edge. WebGPU samplers have no border colour |
+| Vertex attributes | Up to 2,048 bytes per vertex. Streams past that read zeros |
+
+`render()` keeps a one-shot capture requested while programs compile, so a
+RenderedTexture shows its shapes with their programs.
 
 ### Projectors and cube maps
 
@@ -365,8 +390,7 @@ with a cut that the budget ends and one that the threshold ends. Up to four
 pixels may differ there by one byte step, the rounding of sums of translucent
 splats that also occurs without LOD.
 
-ShaderProgramSources fails: it checks author GLSL shaders, which the CPU
-rasterizer interprets and this renderer does not run. These results hold for
+These results hold for
 SwiftShader; no hardware adapter has been checked.
 
 ## Suite gate

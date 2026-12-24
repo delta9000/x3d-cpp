@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- Author programs among kept surfaces: an opaque one that swells with a
+       field, a blended one in front, sprites and text. -->
+  <Scene>
+    <Viewpoint position="0 0 6"/>
+    <Background skyColor="0.1 0.1 0.2"/>
+    <TimeSensor DEF="Clock" cycleInterval="4" loop="true"/>
+    <PositionInterpolator DEF="Path" key="0 0.5 1" keyValue="-1 0 0 1 0 0 -1 0 0"/>
+    <Shape><Appearance><Material diffuseColor="0.8 0.6 0.2"/></Appearance><Box size="5 1 0.5"/></Shape>
+    <Transform DEF="Mover">
+      <Shape>
+        <Appearance>
+          <ComposedShader DEF="Swell" language="GLSL">
+            <field name="fraction" type="SFFloat" accessType="inputOutput" value="0"/>
+            <field name="tint" type="SFColor" accessType="inputOutput" value="0.2 0.6 1"/>
+            <field name="grid" type="SFNode" accessType="inputOutput">
+              <PixelTexture DEF="Grid" image="2 2 3 0xffffff 0x808080 0x808080 0xffffff">
+                <TextureProperties minificationFilter="NEAREST_PIXEL" magnificationFilter="NEAREST_PIXEL"/>
+              </PixelTexture>
+            </field>
+            <ShaderPart type="VERTEX"><![CDATA[
+uniform mat4 x3d_ModelViewMatrix; uniform mat4 x3d_ProjectionMatrix; uniform mat3 x3d_NormalMatrix;
+uniform float fraction;
+in vec4 x3d_Vertex; in vec3 x3d_Normal; in vec4 x3d_TexCoord0;
+out vec3 normal; out vec2 uv;
+void main() {
+  normal = x3d_NormalMatrix * x3d_Normal;
+  uv = x3d_TexCoord0.st;
+  vec3 at = x3d_Vertex.xyz * (1.0 + 0.4 * fraction);
+  gl_Position = x3d_ProjectionMatrix * x3d_ModelViewMatrix * vec4(at, 1.0);
+}]]></ShaderPart>
+            <ShaderPart type="FRAGMENT"><![CDATA[
+uniform sampler2D grid; uniform vec3 tint;
+in vec3 normal; in vec2 uv;
+out vec4 color;
+void main() { color = vec4(tint * texture(grid, uv * 4.0).rgb * (0.3 + 0.7 * normalize(normal).z), 1.0); }]]></ShaderPart>
+          </ComposedShader>
+        </Appearance>
+        <Sphere radius="0.7"/>
+      </Shape>
+    </Transform>
+    <Transform translation="0 -0.4 1.5">
+      <Shape>
+        <Appearance>
+          <Material transparency="0.5"/>
+          <ComposedShader language="GLSL">
+            <ShaderPart type="VERTEX"><![CDATA[
+uniform mat4 x3d_ModelViewMatrix; uniform mat4 x3d_ProjectionMatrix;
+in vec4 x3d_Vertex;
+void main() { gl_Position = x3d_ProjectionMatrix * x3d_ModelViewMatrix * x3d_Vertex; }]]></ShaderPart>
+            <ShaderPart type="FRAGMENT"><![CDATA[
+out vec4 color;
+void main() { color = vec4(1.0, 0.2, 0.3, 0.4); }]]></ShaderPart>
+          </ComposedShader>
+        </Appearance>
+        <Box size="1.5 1 0.1"/>
+      </Shape>
+    </Transform>
+    <Shape>
+      <Appearance>
+        <ComposedShader language="GLSL">
+          <ShaderPart type="VERTEX"><![CDATA[
+uniform mat4 x3d_ModelViewMatrix; uniform mat4 x3d_ProjectionMatrix;
+in vec4 x3d_Vertex;
+void main() {
+  gl_PointSize = 20.0;
+  gl_Position = x3d_ProjectionMatrix * x3d_ModelViewMatrix * x3d_Vertex;
+}]]></ShaderPart>
+          <ShaderPart type="FRAGMENT"><![CDATA[
+out vec4 color;
+void main() {
+  if (distance(gl_PointCoord, vec2(0.5)) > 0.5) discard;
+  color = vec4(gl_PointCoord, 0.5, 1.0);
+}]]></ShaderPart>
+        </ComposedShader>
+      </Appearance>
+      <PointSet><Coordinate point="-1.5 1.2 0 -0.5 1.2 0 0.5 1.2 0 1.5 1.2 0"/></PointSet>
+    </Shape>
+    <Transform translation="0 -1.6 0">
+      <Shape>
+        <Appearance>
+          <ComposedShader language="GLSL">
+            <ShaderPart type="VERTEX"><![CDATA[
+uniform mat4 x3d_ModelViewMatrix; uniform mat4 x3d_ProjectionMatrix;
+in vec4 x3d_Vertex;
+out vec2 at;
+void main() {
+  at = x3d_Vertex.xy;
+  gl_Position = x3d_ProjectionMatrix * x3d_ModelViewMatrix * x3d_Vertex;
+}]]></ShaderPart>
+            <ShaderPart type="FRAGMENT"><![CDATA[
+in vec2 at;
+out vec4 color;
+void main() { color = vec4(0.5 + 0.5 * sin(at * 4.0), 1.0, 1.0); }]]></ShaderPart>
+          </ComposedShader>
+        </Appearance>
+        <Text string='"Shaders"'><FontStyle justify='"MIDDLE" "MIDDLE"' size="0.6"/></Text>
+      </Shape>
+    </Transform>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+    <ROUTE fromNode="Path" fromField="value_changed" toNode="Mover" toField="set_translation"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Swell" toField="fraction"/>
+  </Scene>
+</X3D>

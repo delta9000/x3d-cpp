@@ -34,6 +34,9 @@ export const captureMethods = {
     // A one-shot capture (RenderedTexture update NEXT_FRAME_ONLY, GeneratedCubeMapTexture
     // NEXT_FRAME_ONLY) asks for a draw during one tick only. A host that ticks and syncs twice
     // before drawing still draws it: the request stays pending until render() consumes it.
+    // While scene shaders compile, their items draw another shader or the material, so render()
+    // leaves the requests in place and the first sync after the last verdict draws them again.
+    this.capturesFinal = !this.compiling.size;
     const pending = br.session === this.captureSession ? this.pendingCaptures : new Set();
     this.pendingCaptures = new Set();
     const keep = t => {

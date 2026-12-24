@@ -1,5 +1,6 @@
 import { C } from '../x3d_c.js';
 import { STRIDE } from './layout.js';
+import { indexRuns, packAttributes } from './programs.js';
 import { f32, mul } from './math.js';
 
 // Sharing equal meshes keeps a CPU copy of each distinct one to compare against.
@@ -45,11 +46,13 @@ export const meshMethods = {
     return { key, bytes, data: data.map(a => a && a.slice()) };
   },
 
+  _destroyMesh(g) { g.vb.destroy(); g.ib?.destroy(); g.ab?.destroy(); this._releaseSkin(g.skin); },
+
   // Free the uploads no item draws.
   _sweepMeshes() {
     const live = new Set(Array.from(this.items.values(), it => it.mesh));
     for (const [key, g] of this.meshes) if (!live.has(g)) {
-      g.vb.destroy(); g.ib?.destroy(); this._releaseSkin(g.skin); this.meshes.delete(key);
+      this._destroyMesh(g); this.meshes.delete(key);
       if (!g.identity) continue;
       const { key: identity, bytes } = g.identity, rest = this.sharedMeshes.get(identity).filter(other => other !== g);
       this.sharedMeshBytes -= bytes;
@@ -94,7 +97,12 @@ export const meshMethods = {
         const T3 = b.fn.x3d_mesh_texcoord_set3_at(mp, 0, o3) === C.X3D_OK ? b.u32(o3) : 0;
         const tc3 = T3 ? M.HEAPF32.subarray(T3 >> 2, (T3 >> 2) + n * 3) : null;
         const indices = m.index_count ? M.HEAPU32.subarray(m.indices >> 2, (m.indices >> 2) + m.index_count) : null;
-        const identity = atRest ? this._meshIdentity([P, N, Cc, FD, atlasUv, tc3, indices, ...sets],
+        // The program's §31.4.2 inputs. Meshes with any are not compared for sharing.
+        const named = Array.from({ length: m.vertex_attribute_count }, (_, k) => {
+          const v = br._read('x3d_vertex_attribute_data', b.fn.x3d_mesh_vertex_attribute_at, mp, k);
+          return { name: b.str(v.name), components: v.components, values: f32(v.values, v.components) };
+        });
+        const identity = atRest && !named.length ? this._meshIdentity([P, N, Cc, FD, atlasUv, tc3, indices, ...sets],
           [m.topology, !!m.ccw, !!m.solid, !!m.glyph_mesh, !!m.color_alpha]) : null;
         if (identity?.equal) return identity;
         const S = STRIDE, v = new Float32Array(n * S);
@@ -117,7 +125,7 @@ export const meshMethods = {
           else { v[i * S + 19] = (P[i * 3] - blo[0]) * binv[0]; v[i * S + 20] = (P[i * 3 + 1] - blo[1]) * binv[1]; v[i * S + 21] = (bhi[2] - P[i * 3 + 2]) * binv[2]; }
         }
         const idx = indices && indices.slice();
-        return { vertices: v, identity, atRest, poseBounds: atRest ? null : { lo: blo, hi: bhi },
+        return { vertices: v, ...packAttributes(named, n), hasFogDepths: !!FD, hasTexcoords: !!sets.length, identity, atRest, poseBounds: atRest ? null : { lo: blo, hi: bhi },
           positions: this.fitShadows ? P?.slice() : null,
           indices: idx, count: idx ? idx.length : n, topology: m.topology,
           ccw: !!m.ccw, solid: !!m.solid && !m.glyph_mesh, glyph: !!m.glyph_mesh, hasNormals: !!N, hasTc3: !!tc3, hasColors: Cc ? (m.color_alpha ? 2 : 1) : 0 };
@@ -188,7 +196,14 @@ export const meshMethods = {
     const ib = m.indices ? upload(m.indices, GPUBufferUsage.INDEX, previous?.ib) : null;
     const primGroup = m.topology !== C.X3D_TRIANGLES && ib ? this._primGroup(vb, ib) : null;
     const lines = m.topology === C.X3D_LINES;
-    return { ...m, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup,
+    if (!m.attributes) previous?.ab?.destroy();
+    const ab = m.attributes ? upload(m.attributeData, GPUBufferUsage.VERTEX, previous?.ab) : null;
+    const streams = new Set([C.X3D_SHADER_STREAM_POSITION, ...m.hasNormals ? [C.X3D_SHADER_STREAM_NORMAL] : [],
+      ...m.hasColors ? [C.X3D_SHADER_STREAM_COLOR] : [], ...m.hasFogDepths ? [C.X3D_SHADER_STREAM_FOG_DEPTH] : []]);
+    // What a program's vertex state depends on.
+    const vertexLayout = [...streams, m.glyph, m.hasTc3, m.attributeStride,
+      ...Array.from(m.attributes ?? [], ([name, { offset, components }]) => `${name}:${offset}:${components}`)].join();
+    return { ...m, attributeData: null, ab, streams, vertexLayout, runs: m.topology === C.X3D_POINTS && m.indices ? indexRuns(m.indices) : null, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup,
       triangleOrder: previous?.triangleOrder };
   },
 

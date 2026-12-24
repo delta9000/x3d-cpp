@@ -182,6 +182,53 @@ export class X3DBrowser extends EventTarget {
     // that returns x3d_glyph_metrics fields, 'pending', or null when the font lacks the glyph.
     this.glyphs = null;
     this._glyphFn = this.M.addFunction((user, req, out) => this._onGlyph(req, out), 'iiii');
+    // What checks §31 shader programs for the renderer: see setShaderCompiler.
+    this.shaderCompiler = null;
+    this._shaderError = 0;
+    this._shaderFn = this.M.addFunction((user, shader, error) => this._onShader(shader, error), 'iiii');
+    this._stageFn = this.M.addFunction((user, stage, error) => this._onShaderStage(stage, error), 'iiii');
+  }
+  /** Let a renderer decide which shader programs are usable (§31.2.2.3); X3DWebGPUView does this for
+   *  itself. `compiler` has checkProgram(translation) and checkStage(translation), which take an
+   *  x3d_shader_translation* and return {state: 'pending' | 'valid' | 'invalid', error}. A pending
+   *  answer is asked for again on the next tick. A world already loaded is checked again. Without a
+   *  compiler (null) a program with one VERTEX and one FRAGMENT part counts as usable.
+   *
+   *  A rejected program raises a 'shader' event whose detail.error has the reason. */
+  setShaderCompiler(compiler) {
+    this.shaderCompiler = compiler;
+    if (compiler && this.session) this._check(this.b.fn.x3d_session_revalidate_shaders(this.session));
+  }
+  _onShader(shader, error) {
+    const { b } = this;
+    if (this.shaderCompiler)
+      return this._shaderVerdict(error, out => b.fn.x3d_shader_translate(shader, out), t => this.shaderCompiler.checkProgram(t));
+    const { stage_count } = this._read('x3d_shader_data', b.fn.x3d_shader_view, shader);
+    const stages = Array.from({ length: stage_count }, (_, i) => this._read('x3d_shader_stage_data', b.fn.x3d_shader_stage_at, shader, i).stage);
+    return stages.sort().join() === `${C.X3D_SHADER_VERTEX},${C.X3D_SHADER_FRAGMENT}` ? C.X3D_SHADER_VALID : C.X3D_SHADER_INVALID;
+  }
+  _onShaderStage(stage, error) {
+    if (!this.shaderCompiler) return C.X3D_SHADER_VALID;
+    return this._shaderVerdict(error, out => this.b.fn.x3d_shader_stage_translate(stage, out), t => this.shaderCompiler.checkStage(t));
+  }
+  _shaderVerdict(errorOut, translate, check) {
+    const { b, M } = this;
+    const verdict = b.scoped(a => {
+      const out = a.out();
+      if (translate(out) !== C.X3D_OK) return { state: 'invalid', error: b.str(M._x3d_last_error()) };
+      try { return check(b.u32(out)); }
+      finally { b.fn.x3d_shader_translation_free(b.u32(out)); }
+    });
+    if (verdict.state === 'pending') return C.X3D_SHADER_PENDING;
+    if (verdict.state === 'valid') return C.X3D_SHADER_VALID;
+    const { error } = verdict, bytes = M.lengthBytesUTF8(error) + 1;
+    // The runtime copies the message when this returns.
+    M._free(this._shaderError);
+    this._shaderError = M._malloc(bytes);
+    M.stringToUTF8(error, this._shaderError, bytes);
+    M.HEAPU32[errorOut >> 2] = this._shaderError;
+    queueMicrotask(() => this.dispatchEvent(new CustomEvent('shader', { detail: { state: 'failed', error } })));
+    return C.X3D_SHADER_INVALID;
   }
   _onGlyph(reqPtr, out) {
     const b = this.b, r = b.read('x3d_glyph_request', reqPtr);
@@ -350,7 +397,8 @@ export class X3DBrowser extends EventTarget {
     ++this._loads;
     this.unload();
     this._freeResources();
-    for (const f of [this._anchorFn, this._browserFn, this._listenFn, this._resourceFn, this._glyphFn]) this.M.removeFunction(f);
+    for (const f of [this._anchorFn, this._browserFn, this._listenFn, this._resourceFn, this._glyphFn, this._shaderFn, this._stageFn]) this.M.removeFunction(f);
+    this.M._free(this._shaderError);
   }
 
   // Make the session from `doc` (consumed, even on failure).
@@ -363,7 +411,8 @@ export class X3DBrowser extends EventTarget {
         interaction: this.interactive === false ? 0 : C.X3D_INTERACTION_ALL, anchor_handler: this._anchorFn,
         resource_handler: this._resourceFn, scripts: this.scriptEngine ? 1 : 0,
         script_host: this.scriptHost ? this.scriptHost.ptr : 0,
-        browser_handler: this._browserFn, world_url: a.str(worldURL), glyph_handler: this.glyphs ? this._glyphFn : 0 });
+        browser_handler: this._browserFn, world_url: a.str(worldURL), glyph_handler: this.glyphs ? this._glyphFn : 0,
+        shader_validator: this._shaderFn, shader_stage_compiler: this._stageFn });
       try {
         this._check(b.fn.x3d_session_create(docOut, opts, sessOut));
         return b.u32(sessOut);

@@ -343,10 +343,9 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
             const auto shader = copyShader(program);
             const char *error = nullptr;
             const bool outer = std::exchange(state->inHook, true);
-            const bool valid = validator(user, shader.get(), &error) != 0;
+            const uint8_t verdict = validator(user, shader.get(), &error);
             state->inHook = outer;
-            return runtime::extract::ShaderValidation{
-                valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
+            return shaderVerdict(verdict, error);
           };
     if (opts.glyph_handler)
       options.meshOptions.fontMetrics = glyphMetricsFor(opts.glyph_handler, opts.glyph_user, session.get());
@@ -357,10 +356,9 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
             const auto view = shaderStageView(stage);
             const char *error = nullptr;
             const bool outer = std::exchange(state->inHook, true);
-            const bool valid = compiler(user, &view, &error) != 0;
+            const uint8_t verdict = compiler(user, &view, &error);
             state->inHook = outer;
-            return runtime::extract::ShaderValidation{
-                valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
+            return shaderVerdict(verdict, error);
           };
     }
     if (opts.texture_decoder)

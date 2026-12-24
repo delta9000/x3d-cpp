@@ -926,7 +926,7 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
               // an X3DTexture3DNode to sampler3D and an
               // X3DEnvironmentTextureNode to samplerCube; SFNode gives one
               // sampler, MFNode an array. One texture unit each
-              // (sRGB-decoded, like the CPU host), white while a texture
+              // (sampled as stored, like the CPU host), white while a texture
               // is unresolved or of another kind than the sampler. Units
               // left over are skipped.
               const auto ut = uniformTypes.find(loc);
@@ -942,14 +942,14 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
                     layers = ref.generatedCube.node
                                  ? cubes.generatedCubeTex(ref.generatedCube.node)
                                  : resolveCubeTex(ref, texCache, assetResolver,
-                                                  /*srgb=*/true);
+                                                  /*srgb=*/false);
                   const GLuint tex = cubeMaps.fromLayers(
                       layers, ref.generatedCube.node != nullptr, frameNo);
                   glBindTexture(GL_TEXTURE_CUBE_MAP, tex ? tex : cubeMaps.white());
                 } else if (samplerType == GL_SAMPLER_3D) {
                   const GLuint tex =
                       ref.source == ex::TextureRef::Source::Tex3D
-                          ? resolveVolumeTex(ref, texCache, /*srgb=*/true) : 0;
+                          ? resolveVolumeTex(ref, texCache, /*srgb=*/false) : 0;
                   if (tex) bindVolumeTex(tex, ref, unit);
                   else glBindTexture(GL_TEXTURE_3D, whiteVolumeTex());
                 } else {
@@ -958,7 +958,7 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
                               ref.source == ex::TextureRef::Source::Tex3D
                           ? 0
                           : resolveTexRef(&ref, texCache, assetResolver,
-                                          /*srgb=*/true, &movieState);
+                                          /*srgb=*/false, &movieState);
                   glBindTexture(GL_TEXTURE_2D, tex ? tex : whiteTex);
                 }
                 units.push_back(unit);
@@ -983,8 +983,8 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
               else if constexpr (std::is_same_v<T, SFVec2f>) glUniform2f(loc, x.x, x.y);
               else if constexpr (std::is_same_v<T, SFVec3f>) glUniform3f(loc, x.x, x.y, x.z);
               else if constexpr (std::is_same_v<T, SFVec4f>) glUniform4f(loc, x.x, x.y, x.z, x.w);
-              else if constexpr (std::is_same_v<T, SFMatrix3f>) glUniformMatrix3fv(loc, 1, GL_TRUE, &x.matrix[0][0]);
-              else if constexpr (std::is_same_v<T, SFMatrix4f>) glUniformMatrix4fv(loc, 1, GL_TRUE, &x.matrix[0][0]);
+              else if constexpr (std::is_same_v<T, SFMatrix3f>) glUniformMatrix3fv(loc, 1, GL_FALSE, &x.matrix[0][0]);
+              else if constexpr (std::is_same_v<T, SFMatrix4f>) glUniformMatrix4fv(loc, 1, GL_FALSE, &x.matrix[0][0]);
             }, f.value.value);
             break;
           }

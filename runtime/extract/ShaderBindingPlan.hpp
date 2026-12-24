@@ -3,8 +3,8 @@
 //
 // buildBindingPlan() classifies each uniform name declared in a ComposedShader
 // into one of three categories:
-//   1. Vocab match    — name is in kVocabulary; source is the semantic enum.
-//   2. Author field   — name matches a <field> declared on ShaderProgramDesc.
+//   1. Author field   — name matches a <field> declared on ShaderProgramDesc.
+//   2. Vocab match    — findUniform() knows the name; source is the semantic enum.
 //   3. Unrecognized   — neither; a nearest-vocab suggestion is computed via
 //                       Levenshtein edit distance and a diagnostic is emitted.
 //
@@ -24,6 +24,7 @@ namespace x3d::runtime::extract {
 struct BindingEntry {
   std::string declaredName;
   vocab::UniformSource source = vocab::UniformSource::Unrecognized;
+  std::uint32_t index = 0; // the array element the name selects
   int location = -1;
   bool isAuthorField = false;
   bool unrecognized = false;
@@ -80,20 +81,10 @@ inline ShaderBindingPlan buildBindingPlan(
     e.declaredName = name;
     e.location = loc;
 
-        for (const auto &v : vocab::kVocabulary) {
-      if (name == v.name) {
-        e.source = v.source;
-        break;
-      }
-    }
-    if (e.source != vocab::UniformSource::Unrecognized) {
-      plan.entries.push_back(e);
-      continue;
-    }
-
-    // 2. Check author <field> declarations on the shader. A uniform array is
-    // reported as `name[0]` (glGetActiveUniform); it matches the field `name`
-    // and the entry carries the field name.
+    // 1. The author <field> of that name (§31.2.2.5), which also covers a
+    // vocabulary name the scene feeds itself. A uniform array is reported as
+    // `name[0]` (glGetActiveUniform); it matches the field `name` and the entry
+    // carries the field name.
     std::string fieldName = name;
     if (fieldName.size() > 3 && fieldName.compare(fieldName.size() - 3, 3, "[0]") == 0)
       fieldName.resize(fieldName.size() - 3);
@@ -105,6 +96,15 @@ inline ShaderBindingPlan buildBindingPlan(
       }
     }
     if (e.isAuthorField) {
+      plan.entries.push_back(e);
+      continue;
+    }
+
+    // 2. A vocabulary name or alias.
+    const vocab::NamedUniform named = vocab::findUniform(name);
+    e.source = named.source;
+    e.index = named.index;
+    if (e.source != vocab::UniformSource::Unrecognized) {
       plan.entries.push_back(e);
       continue;
     }

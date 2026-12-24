@@ -62,10 +62,10 @@ export class WebGPUCanvas {
     this.browser.tick(0);
     this.view = new X3DWebGPUView(this.device, this.browser, this.format, { fitCamera: false, glyphAtlas: this.glyphAtlas, samples: 4 });
     this.view.sync(true);
-    // Hold the first frame until the world's images have decoded (their GPU readback waits on the queue).
+    // Hold the first frame until the world's shaders have compiled and its images have decoded (their GPU readback waits on the queue).
     const view = this.view;
     this.waiting = true;
-    this.ready = view.texturesReady().finally(() => { if (this.view === view) this.waiting = false; });
+    this.ready = Promise.all([view.programsReady(), view.texturesReady()]).finally(() => { if (this.view === view) this.waiting = false; });
   }
   _resize() {
     const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.max(1, this.canvas.clientWidth), ch = Math.max(1, this.canvas.clientHeight);

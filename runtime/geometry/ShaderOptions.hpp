@@ -17,6 +17,10 @@ namespace x3d::runtime::extract {
 struct ShaderValidation {
   bool valid = false;
   std::string error; // compiler/linker log when !valid
+  /// No verdict yet (`valid` is ignored): a compiler still loading or running
+  /// on another thread. The scene hears nothing and the check is made again
+  /// on the next tick.
+  bool pending = false;
 };
 using ShaderValidator = std::function<ShaderValidation(const ShaderProgramDesc &)>;
 using ShaderStageCompiler = std::function<ShaderValidation(const ShaderStageDesc &)>;

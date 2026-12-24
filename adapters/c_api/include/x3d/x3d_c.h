@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 8u
+#define X3D_C_API_MINOR 9u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -1885,22 +1885,155 @@ X3D_C_API x3d_status x3d_shader_field_texture_stage_at(const x3d_shader *shader,
                                                        x3d_texture_data *out, size_t out_size);
 X3D_C_API void x3d_shader_free(x3d_shader *shader);
 
+/* A program rewritten for a host without OpenGL's GLSL: WebGPU, wgpu, Vulkan.
+ * Authors write GLSL 1.x to 3.x or GLSL ES; the rewritten stages are GLSL 4.50
+ * in the Vulkan form, which naga, glslang and Slang compile. All of it is
+ * derived from the x3d_shader, with no graphics API involved. */
+typedef struct x3d_shader_translation x3d_shader_translation;
+
+typedef struct x3d_shader_translation_data {
+  x3d_string vertex;           /* Entry point main; empty for a program without the stage. */
+  x3d_string fragment;         /* Writes the colour, clamped to 0..1, to location 0. */
+  /* For points: the vertex stage that draws each one as a square of
+   * gl_PointSize pixels. Draw 4 vertices as a triangle strip per point, with the
+   * attributes stepped per instance. Empty when the program uses neither
+   * gl_PointSize nor gl_PointCoord: draw one-pixel points with `vertex`. */
+  x3d_string point_vertex;
+  /* For Text's glyph quads: both stages with a vec2 of atlas coordinates
+   * (x3d_mesh_data.texcoords) at location glyph_location, and the glyph atlas at
+   * set 2 binding 0 with a linear, clamped sampler at binding 1. A fragment with
+   * less than half the atlas's alpha is discarded. Empty when the program's
+   * interface is full: draw the material instead. */
+  x3d_string glyph_vertex, glyph_fragment;
+  uint32_t glyph_location;
+  size_t uniform_bytes;        /* Set 0 binding 0: a read-only storage buffer. */
+  size_t attribute_count;
+  size_t sampler_count;
+} x3d_shader_translation_data;
+
+typedef uint32_t x3d_shader_stream;
+enum {
+  X3D_SHADER_STREAM_NONE = 0, X3D_SHADER_STREAM_POSITION = 1, X3D_SHADER_STREAM_NORMAL = 2,
+  X3D_SHADER_STREAM_COLOR = 3, X3D_SHADER_STREAM_TEXCOORD = 4, X3D_SHADER_STREAM_FOG_DEPTH = 5
+};
+typedef uint32_t x3d_shader_scalar;
+enum { X3D_SHADER_FLOAT = 1, X3D_SHADER_INT = 2, X3D_SHADER_UINT = 3 };
+
+/* A vertex input. It reads the mesh's x3d_mesh_vertex_attribute_at stream of
+ * its name when there is one, else `stream`, else zeros. */
+typedef struct x3d_shader_attribute_data {
+  const char *name;
+  uint32_t location;           /* A matrix takes one location per column. */
+  x3d_shader_scalar scalar;
+  uint32_t columns, rows;      /* columns is 1 for a scalar or vector of `rows`. */
+  x3d_shader_stream stream;
+  uint32_t texcoord_set;       /* For X3D_SHADER_STREAM_TEXCOORD. */
+} x3d_shader_attribute_data;
+
+typedef uint32_t x3d_shader_sampler_kind;
+enum { X3D_SHADER_SAMPLER_2D = 1, X3D_SHADER_SAMPLER_3D = 2, X3D_SHADER_SAMPLER_CUBE = 3 };
+
+/* Sampler k: its texture is set 1 binding 2k and its sampler binding 2k + 1. */
+typedef struct x3d_shader_sampler_data {
+  const char *name;            /* An array element is "name[2]". */
+  x3d_shader_sampler_kind kind;
+  /* 1: x3d_shader_translation_texture gives the texture. 0: nothing in the scene
+   * feeds it, or a texture of another kind does; bind white. */
+  uint8_t has_texture;
+  /* 1: a shader field's texture, sampled as stored. 0: a texture of the
+   * material, decoded as the host does for the material itself. */
+  uint8_t from_field;
+} x3d_shader_sampler_data;
+
+/* X3D_ERR_UNSUPPORTED, with the reason in x3d_last_error, for source that does
+ * not parse or a program with no rewritten form (GEOMETRY and tessellation
+ * parts, uniform blocks, shadow and integer samplers). A compiler can still
+ * reject the text it gives. The result depends on the stage sources and the
+ * field names alone, except for its textures. */
+X3D_C_API x3d_status x3d_shader_translate(const x3d_shader *shader, x3d_shader_translation **out);
+/* One stage on its own, for an x3d_shader_stage_compiler. */
+X3D_C_API x3d_status x3d_shader_stage_translate(const x3d_shader_stage_data *stage,
+                                                x3d_shader_translation **out);
+/* Views remain valid until x3d_shader_translation_free. */
+X3D_C_API x3d_status x3d_shader_translation_view(const x3d_shader_translation *translation,
+                                                 x3d_shader_translation_data *out, size_t out_size);
+X3D_C_API x3d_status x3d_shader_translation_attribute_at(const x3d_shader_translation *translation,
+                                                         size_t index,
+                                                         x3d_shader_attribute_data *out,
+                                                         size_t out_size);
+X3D_C_API x3d_status x3d_shader_translation_sampler_at(const x3d_shader_translation *translation,
+                                                       size_t index, x3d_shader_sampler_data *out,
+                                                       size_t out_size);
+/* The texture sampler `index` reads, as the scene had it when the x3d_shader
+ * was copied. X3D_ERR_NOT_FOUND when has_texture is 0. */
+X3D_C_API x3d_status x3d_shader_translation_texture(const x3d_shader_translation *translation,
+                                                    size_t index, x3d_texture_data *out,
+                                                    size_t out_size);
+/* Stage `stage` of that texture (see x3d_texture_data.stage_count). */
+X3D_C_API x3d_status x3d_shader_translation_texture_stage(const x3d_shader_translation *translation,
+                                                          size_t index, size_t stage,
+                                                          x3d_texture_data *out, size_t out_size);
+X3D_C_API void x3d_shader_translation_free(x3d_shader_translation *translation);
+
+/* The view a translated program draws in. */
+typedef struct x3d_shader_frame {
+  uint32_t struct_size;
+  float view[16];
+  /* In the host's own clip space. The program gets it with the depth taken back
+   * to OpenGL's -w..w. */
+  float projection[16];
+  /* The placement's world matrix: x3d_session_item_transform's, or the host's
+   * own for a Billboard drawn for several eyes. */
+  float model[16];
+  /* The host's clip z in terms of OpenGL's: depth_scale * z + depth_offset * w.
+   * 0.5 and 0.5 for a depth of 0..1, -0.5 and 0.5 for x3d_reverse_projection.
+   * Both zero selects the latter. */
+  float depth_scale, depth_offset;
+  float viewport[4];           /* x, y from the bottom, width, height in pixels. */
+  float target_height;         /* Rows of the colour target. */
+  float near_plane, far_plane;
+  uint8_t headlight;           /* Adds the viewer's headlight after the scene's lights. */
+  /* The fog of the layer, x3d_session_environment's. A placement in a LocalFog
+   * gets that one instead. */
+  float fog_color[3];
+  x3d_fog_type fog_type;
+  float fog_visibility_range;
+} x3d_shader_frame;
+
+/* Write the uniform buffer of placement `id`, uniform_bytes long: the values of
+ * the shader's fields, and what the scene gives the names in the uniform
+ * vocabulary and X_ITE's and Castle's names, as of the last extraction. The
+ * time uniforms hold the last tick's time. */
+X3D_C_API x3d_status x3d_session_shader_uniforms(const x3d_session *session, uint32_t id,
+                                                 const x3d_shader_translation *translation,
+                                                 const x3d_shader_frame *frame, void *out,
+                                                 size_t capacity);
+
+/* Results of the two callbacks below. */
+enum { X3D_SHADER_INVALID = 0, X3D_SHADER_VALID = 1, X3D_SHADER_PENDING = 2 };
+
 /* A host compile and link check, called on the ticking thread while a program
  * is selected (during ticks and extraction). `shader` is borrowed for the call;
- * the x3d_shader_* reads work on it. Return 1 if the program is usable, else 0
- * and optionally point *error at a NUL-terminated message, copied before the
- * call returns. Session calls made from it return X3D_ERR_BUSY. */
+ * the x3d_shader_* reads work on it. Return X3D_SHADER_VALID if the program is
+ * usable, else X3D_SHADER_INVALID and optionally point *error at a
+ * NUL-terminated message, copied before the call returns. X3D_SHADER_PENDING
+ * says there is no verdict yet: the next tick asks again. Session calls made
+ * from it return X3D_ERR_BUSY. */
 typedef uint8_t (*x3d_shader_validator)(void *user, const x3d_shader *shader,
                                          const char **error);
 
 /* Compile one GLSL stage without linking or changing the active program.
- * The stage and its strings are borrowed for the call. Return 1 only after
- * successful compilation. On failure, *error may point to a diagnostic
- * string, copied immediately after the callback returns. Session calls from
- * the callback return X3D_ERR_BUSY. */
+ * The stage and its strings are borrowed for the call. Return X3D_SHADER_VALID
+ * only after successful compilation. On X3D_SHADER_INVALID, *error may point to
+ * a diagnostic string, copied immediately after the callback returns.
+ * X3D_SHADER_PENDING asks again on the next tick. Session calls from the
+ * callback return X3D_ERR_BUSY. */
 typedef uint8_t (*x3d_shader_stage_compiler)(void *user,
                                              const x3d_shader_stage_data *stage,
                                              const char **error);
+/* Check every shader again on the next tick, after the host's compiler became
+ * available or changed. A ComposedShader keeps its program until the verdict. */
+X3D_C_API x3d_status x3d_session_revalidate_shaders(x3d_session *session);
 
 /* ---- Interaction: pointer, keys, navigation, viewpoints, Anchors ---- */
 

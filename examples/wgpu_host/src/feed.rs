@@ -444,7 +444,8 @@ impl Document {
     }
 
     /// Start once, preserving the load resolver and cancel token. A null
-    /// world URL or glyph callback selects the file URL or built-in glyphs.
+    /// world URL, glyph callback or shader check selects the file URL, the
+    /// built-in glyphs or naga.
     ///
     /// # Safety
     /// Follow the C ABI lifetime and callback contracts for all pointers in
@@ -463,6 +464,12 @@ impl Document {
         }
         if options.glyph_handler.is_none() {
             options.glyph_handler = Some(glyph);
+        }
+        if options.shader_validator.is_none() {
+            options.shader_validator = Some(crate::program::validate);
+        }
+        if options.shader_stage_compiler.is_none() {
+            options.shader_stage_compiler = Some(crate::program::validate_stage);
         }
         unsafe {
             let this = Session {

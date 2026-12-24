@@ -3,6 +3,7 @@
 The x3d-cpp C ABI compiled to WebAssembly, drawn with WebGPU.
 
 ```sh
+rustup target add wasm32-unknown-unknown
 source emsdk_env.sh && mise run web    # stages build-web/site/
 ```
 

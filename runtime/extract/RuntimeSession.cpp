@@ -7,6 +7,7 @@
 #include "InlineRuntimeSystem.hpp"
 #include "LoadSensorSystem.hpp"
 #include "ProfileFit.hpp"
+#include "ShaderSystem.hpp"
 #include "GeometryBounds.hpp"
 #include "NavigationMode.hpp"
 #include "X3DProtoExpand.hpp"
@@ -345,6 +346,10 @@ PickHits RuntimeSession::collectPicks(std::optional<Ray> ray, std::size_t capaci
     }
   }
   return result;
+}
+
+void RuntimeSession::revalidateShaders() {
+  if (const auto shaders = ctx_.findSystem<ShaderSystem>()) shaders->revalidate();
 }
 
 std::span<const InlineWarning> RuntimeSession::newInlineWarnings(std::size_t &cursor) const {

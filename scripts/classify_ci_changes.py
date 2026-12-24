@@ -114,12 +114,13 @@ SEAM_PATTERNS = {
         r"^include/x3d/",
         r"^tests/scenes/",
         r"^tests/spec_models/(?:pixels|lighting|texturing|layout|shadows|splats|curved_shading|volume_pixels|pbr"
-        r"|texture_descriptors)\.py$",
+        r"|texture_descriptors|shader_programs)\.py$",
         r"^scripts/spec_oracle\.py$",
     ),
     # The native wgpu host against cpu_raster: the host, the shaders and page
     # modules it embeds from the web renderer, the generated bindings and font,
-    # the reference renderer, the C ABI and the gate's own files.
+    # the reference renderer, the C ABI, the scene shader translator and the
+    # gate's own files.
     "wgpu": (
         r"^examples/wgpu_host/",
         r"^adapters/c_api/(?:include|src)/",
@@ -127,6 +128,8 @@ SEAM_PATTERNS = {
         r"^examples/web/(?:shaders/|(?:gen_bindings|gen_font8x8|gen_shaders)\.py$)",
         r"^examples/web/webgpu/off_axis\.py$",
         r"^examples/cpu_raster/",
+        r"^runtime/extract/(?:Glsl|Shader)[^/]*$",
+        r"^tests/spec_models/shader_programs\.py$",
         r"^scripts/(?:spec_oracle|gen_bench_scenes)\.py$",
     ),
     # The wasm viewers compile the C ABI adapter with the importer (glTF,
@@ -137,7 +140,7 @@ SEAM_PATTERNS = {
         r"^runtime/import/",
         r"^include/x3d/(?:x3d_c|tiles)\.h(?:pp)?$",
         r"^examples/web/(?:CMakeLists\.txt|gen_bindings\.py)$",
-        r"^examples/web/(?:web/[^/]+\.js|shaders/|gen_shaders\.py$|tests/)",
+        r"^examples/web/(?:web/[^/]+\.js|web/webgpu/(?:glsl|programs)\.js$|glsl/|shaders/|gen_shaders\.py$|tests/)",
         r"^docs/wiki/tutorials/learn-x3d/scenes/",
     ),
     "physics": (

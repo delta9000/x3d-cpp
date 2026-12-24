@@ -1,13 +1,14 @@
 ---
 title: Shaders
-summary: "§31 shaders end to end: selectShader picks each Appearance's first valid GLSL ComposedShader/ProgramShader and SceneExtractor puts it on RenderItem::shaderProgram; ShaderSystem emits isSelected/isValid and handles activate; ShaderUniformVocabulary + buildBindingPlan classify uniforms; cpu_raster and the GL PoC run the program."
+summary: "§31 shaders end to end: selectShader picks each Appearance's first valid GLSL ComposedShader/ProgramShader and SceneExtractor puts it on RenderItem::shaderProgram; ShaderSystem emits isSelected/isValid and handles activate; ShaderUniformVocabulary + buildBindingPlan classify uniforms; ShaderTranslate rewrites the GLSL for WebGPU, wgpu and Vulkan; all four example renderers run the program."
 tags: [subsystem, shaders, extract, composedshader, vocab, binding-plan]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../../explanation/architecture.md
   - materials.md
   - extract-textures.md
   - ../../explanation/decisions/0021-material-shader-design.md
+  - ../../explanation/decisions/0134-scene-glsl-through-naga.md
 ---
 
 # Shaders
@@ -35,7 +36,9 @@ This subsystem carries §31 programmable shaders from the scene graph to a rende
    part and at most one part of each other type (GEOMETRY, TESS_CONTROL,
    TESS_EVALUATION). The SDK cannot compile GLSL, so a host that can should
    supply its own, and a host that cannot run a stage should report the program
-   invalid so selection moves on.
+   invalid so selection moves on. A host whose compiler answers later returns
+   `pending`. Selection then passes over the candidate and `ShaderSystem` asks
+   again on each tick.
 
 The result lists the candidates it evaluated (with each host error) and, when
 one wins, the assembled `ShaderProgramDesc`. With no winner the item keeps the
@@ -52,16 +55,20 @@ the same role share a fixed list of field names. Each listener tracks
 its own node. The system re-runs selection after a write to
 `Appearance.shaders`, a shader's `parts`/`programs`,
 or a part's `url`/`load`/`sourceCode`/`type`, after `activate` TRUE, after an
-[autoRefresh](system-asset-io.md#autorefresh), and each tick while a url is
-Pending. It emits:
+[autoRefresh](system-asset-io.md#autorefresh), and each tick while a url or a
+compile verdict is Pending. `RuntimeSession::revalidateShaders()` checks every
+program again, for a host whose compiler became available after the first tick.
+It emits:
 
 - `isValid` for each evaluated candidate when first evaluated, when its validity
-  changes and after every `activate` TRUE (nothing while its url is Pending);
+  changes and after every `activate` TRUE (nothing while its url or verdict is
+  Pending);
 - `isSelected` TRUE when the shader becomes the selection of at least one
   Appearance and FALSE when it stops being selected anywhere.
 
-- Edits take effect immediately; `activate` TRUE additionally re-resolves urls
-  and re-runs the validator (an interpretation recorded in the [requirements
+- A `ShaderPart` edit compiles the part at once. A `ComposedShader` keeps
+  drawing its linked program until `activate` TRUE links the parts again (an
+  interpretation recorded in the [requirements
   audit](../x3d4-requirements-audit.md#shader-selection-and-execution-2026-10-10)).
 - On the extraction side, shaders, parts and programs are appearance-subtree
   nodes.
@@ -95,6 +102,9 @@ Pending. It emits:
 | `runtime/geometry/RenderItem.hpp` | Defines `ShaderFieldBinding` and `TextureRef`. Include it to construct a program or access its field bindings. |
 | `runtime/geometry/X3DFieldValue.hpp` | `X3DFieldValue` variant covering all non-node SF types — `float`, `int`, `bool`, `SFColor`, `SFColorRGBA`, `SFVec2f/3f/4f`, `SFMatrix3f/4f`, `SFString` |
 | `runtime/extract/ShaderUniformVocabulary.hpp` | `kVocabulary[]` constexpr table + `UniformSource` enum — the typed portability surface |
+| `runtime/extract/ShaderTranslate.hpp` | `translateShader()`: a program as GLSL 4.50 for hosts without OpenGL ([below](#translation-for-webgpu-wgpu-and-vulkan)) |
+| `runtime/extract/GlslPreprocessor.hpp` | Tokens of a GLSL stage after its directives and macros, within fixed bounds |
+| `runtime/extract/ShaderUniformData.hpp` | `shaderUniformData()`: the uniform buffer of a translated program for one placement and view |
 | `runtime/extract/ShaderBindingPlan.hpp` | `buildBindingPlan()` — classifies uniforms; `BindingEntry`, `ShaderBindingPlan`, `nearestVocabSuggestion()` |
 
 ## Extraction descriptors
@@ -157,6 +167,11 @@ A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind th
   field `name`.
 - Author fields, node-valued ones included, are read from every encoding
   (XML, Classic VRML, JSON) and written back by every writer.
+- The n-th row of an SFMatrix3f or SFMatrix4f field is the n-th column of the
+  GLSL matrix, so the translation of an SFMatrix4f lands where GLSL expects it.
+- A RenderedTexture held only by a shader field is not drawn and samples white.
+  `USE` one that the scene also holds elsewhere
+  (finding SHADER-FIELD-RENDERED-TEXTURE).
 - Both reference hosts bind all of these; the stages each host runs are under
   the PoC consumer and the CPU host below.
 
@@ -178,7 +193,9 @@ A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind th
 | Clip planes | `numClipPlanes`, `clipPlane[]` (eye space; bound by the PoC for author programs, which clip themselves) |
 | Per-frame | `time`, `viewportSize`, `nearFar` |
 
-The vocabulary is intentionally a superset of what the PoC consumer binds today.  New names are added here first; consumers pick up semantics without SDK changes.
+The vocabulary is a superset of what the PoC consumer binds. New names are added here first.
+
+`kAliases[]` adds the names that scenes written for other browsers use: X_ITE's `x3d_*` uniforms and structs (`x3d_ModelViewMatrix`, `x3d_LightSource[]`, `x3d_Material`, `x3d_Texture2D[]`, ...), Castle Model Viewer's `castle_*` matrices, X3DOM's `viewProjectionMatrix`, `viewMatrixInverse` and `eyePosition`, and OpenGL 2's `gl_ModelViewMatrix` family. `findUniform(name)` resolves a name of either table. The binding plan uses it, so the hosts that ask the driver for uniforms see the aliases too; the GL PoC uploads those whose value it already has.
 
 ## buildBindingPlan
 
@@ -196,6 +213,48 @@ ShaderBindingPlan buildBindingPlan(
 3. Unrecognized — neither; `unrecognized = true`; `nearestVocabMatch` is computed via Levenshtein edit-distance (threshold: `len/3 + 1`, catches typos and camelCase drift); a diagnostic string is appended to `ShaderBindingPlan::diagnostics`.
 
 The result `ShaderBindingPlan::entries` is a classified, ordered list parallel to `declaredUniforms`.
+
+## Translation for WebGPU, wgpu and Vulkan
+
+Authors write GLSL for OpenGL and WebGL: versions 1.x to 3.x or GLSL ES, loose
+uniforms, samplers bound by name and OpenGL's clip space. Shader compilers for
+newer APIs reject all of these. `translateShader(program)` rewrites a program
+with one VERTEX and one FRAGMENT stage as GLSL 4.50 in the Vulkan form, which
+naga, glslang and Slang read:
+
+| Author's text | Rewritten |
+|---|---|
+| Directives and macros | Run by the translator. `GL_ES` and the usual extension macros are defined |
+| `attribute`, `varying`, `gl_FragColor`, `gl_FragData[0]`, `texture2D`, `gl_Vertex`, ... | Inputs and outputs with a location, and `texture()` |
+| Uniforms of both stages | One std430 read-only buffer at set 0, binding 0. `ShaderTranslation::uniforms` lists the offset, type and source of each |
+| `sampler2D`, `sampler3D`, `samplerCube` | Set 1: the texture at binding 2k, its sampler at 2k + 1. Functions with sampler parameters are repeated per sampler |
+| `gl_Position`, `gl_FragCoord`, `gl_FragDepth`, `dFdy` | Converted between OpenGL's conventions and a target whose first row is the top, with a forward or reversed depth range |
+| `gl_PointSize`, `gl_PointCoord` | A second vertex stage that draws each point as a square |
+| `switch` fall-through, `modf`, `outerProduct`, `matrixCompMult`, `isnan`, `isinf` | Equivalent code. naga's front end has none of these |
+
+A vertex input reads the mesh's named vertex attribute stream, else the stream
+its name stands for (`aPos`, `position`, `x3d_Vertex`, `castle_Vertex`, `gl_Vertex` and the
+like), else zeros. `shaderUniformData()` fills the buffer: author fields first,
+then vocabulary names and aliases, then the initial value in the source, then
+zeros. The lights are the ones in scope of the placement, at most eight, with
+the headlight last.
+
+Not supported: GEOMETRY and tessellation stages, uniform blocks, shadow, integer
+and array samplers, and author structs that contain a `mat2`. A program with one
+of these is refused with a message, and selection moves to the next shader.
+Uniforms for EnvironmentLights stay at zero, integer vertex inputs read zeros, and
+`gl_InstanceID` is 0, also for particles.
+
+Source text is untrusted. The translator bounds source size, tokens after macro
+expansion, nesting, expression length, and the interface: 16 vertex input
+locations, 16 varyings, 16 textures and 1 MiB of uniforms. These are WebGPU's default
+limits. `x3d_shader_fuzz` ([gates](../build-and-tasks.md#sanitizer-and-fuzz-gates-bld-2)) feeds it
+arbitrary text.
+
+The [WebGPU](../examples/webgpu.md#author-shader-programs) and
+[native wgpu](../examples/wgpu-host.md#author-shader-programs) renderers compile the result
+with naga ([ADR-0134](../../explanation/decisions/0134-scene-glsl-through-naga.md)). C hosts reach it
+through [`x3d_shader_translate`](../c-api/render-feed.md#translated-programs).
 
 ## PoC consumer dispatch (Phase 5)
 
@@ -217,7 +276,8 @@ texture, `sampler3D` to the GL_TEXTURE_3D built for a §33 texture (with its
 repeatS/T/R), and `samplerCube` to a GL_TEXTURE_CUBE_MAP converted on the GPU
 from the PoC's six-layer cube (each GL face texel takes the Figure 34.1 face
 texel its direction pierces), so `texture(samplerCube, d)` and the built-in
-cube lookup agree. A GeneratedCubeMapTexture used only by a shader field is
+cube lookup agree. A texture field is sampled as stored, without sRGB decoding,
+in every host. A GeneratedCubeMapTexture used only by a shader field is
 rendered like one in a material, and its cube map is converted again each
 frame. A texture of another kind than the sampler, or an unresolved one,
 samples white.

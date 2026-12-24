@@ -26,10 +26,11 @@ window.renderScene = async (text, baseURL, w, h, samples = 1, matrices = null, s
       await browser.resourcesSettled();
       browser.tick(0);
       view.sync(true);
-      // Draw scheduled captures before a resource-loading tick can reset them.
+      // Draw scheduled captures before a resource-loading or shader-compiling tick can reset them.
       // The same view retains their images as Inline and texture bytes arrive.
-      const pending = browser.resources().some(r => r.state === 'pending');
+      const pending = browser.resources().some(r => r.state === 'pending') || view.compiling.size > 0;
       await view.texturesReady();
+      await view.programsReady();
       px = await renderToPixels(view, w, h);
       if (!pending) break;
     }

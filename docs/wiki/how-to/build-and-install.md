@@ -120,7 +120,7 @@ needs `sudo`. The prefix can be moved after installing.
 
 - Rigid-body physics is left out. Add it with
   `cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON`, which downloads Jolt.
-- `x3d view` needs the browser viewer. Run `mise run web` (needs emsdk) before
+- `x3d view` needs the browser viewer. Run `mise run web` (needs emsdk and Rust) before
   `cmake --install`, or run both again later: the install picks up
   `build-web/site/` when it is there and says so when it is not
   ([View a scene while you edit it](view-a-scene-live.md)).

@@ -251,7 +251,8 @@ export const frameMethods = {
     this.retiredCaptures.length = 0;
     for (const r of this.frameResources) r.destroy();
     this.frameResources.length = 0;
-    const used = { lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, slots: 0, textures: 0, params: 0 };
+    const used = { lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, slots: 0, textures: 0, params: 0, programs: 0 };
+    this._sweepCubes();
     const items = [...this.items.values(), ...this._attachedItems()], main = items.filter(it => !it.target);
     this._writeLightIndices(items);
     const layers = [];
@@ -313,7 +314,7 @@ export const frameMethods = {
       // Nested RenderedTextures appear first. Other cubes sample last frame's faces.
       if (cube) cubes.push([desc.target, target]);
       else this.images.set(desc.target, target.output);
-      this.pendingCaptures.delete(desc.target);
+      if (this.capturesFinal) this.pendingCaptures.delete(desc.target);
     }
     for (const [key, t] of cubes) {
       this.images.set(key, t.output);
@@ -454,7 +455,7 @@ export const frameMethods = {
         const slot = this._itemSlot(L.slotPass ?? 0, it);
         if (this._writeItem(slot, it, h, blend)) changed.push(slot);
         draws.push({ index: i, it, blend, slot, texGroup, ccw: frontCCW(it), region: inView ? r : null, frame: null, scissor: null,
-          captureCoordinates: false, instanced: false, prim: null });
+          captureCoordinates: false, instanced: false, prim: null, author: null });
       }
       // Upload each contiguous run of changed slots in one queue operation.
       changed.sort((a, b) => a - b);
@@ -499,7 +500,8 @@ export const frameMethods = {
         draw.scissor = scissor;
         draw.frame = g;
         draw.captureCoordinates = splatDepth || capture || captures(it);
-        draw.instanced = !draw.blend && instanced(it, draw.captureCoordinates);
+        if (it.program) draw.author = this._programDraw(encoder, it, r, h, L.headlight, used);
+        draw.instanced = !draw.blend && !draw.author && instanced(it, draw.captureCoordinates);
         if (!draw.blend) opaqueCount++;
         draw.prim = this._dashGroup(it, view, r, used.dashes++);
         step.draws.push(draw);
@@ -507,7 +509,7 @@ export const frameMethods = {
       const culled = i => {
         const it = opaque[i], r = itemRegion(it.viewport, w, h), scissor = !it.particles && r.width && r.height && scissorOf(it, r);
         return scissor && { it, slot: this._itemSlot(L.slotPass ?? 0, it), texGroup: it.tex.texGroup, ccw: frontCCW(it), region: r, scissor,
-          instanced: instanced(it, captures(it)) };
+          instanced: it.program?.program.state !== 'valid' && instanced(it, captures(it)) };
       };
       this._batch(step, L.ordinal, opaqueCount, groups.values(), opaque, culled, cameraToWorld.subarray(12, 15), used);
       plan.push(step);
@@ -556,6 +558,11 @@ export const frameMethods = {
         if (scissor.x !== clip.x || scissor.y !== clip.y || scissor.width !== clip.width || scissor.height !== clip.height) {
           pass.setScissorRect(...flip(scissor));
           clip = scissor;
+        }
+        if (draw.author) {
+          this._drawProgram(pass, draw, blend, format, n);
+          lastFrame = lastPipeline = lastTexture = lastMesh = undefined; itemsBound = false;
+          continue;
         }
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
         const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0);

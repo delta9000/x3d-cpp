@@ -1,6 +1,7 @@
 # cmake/x3d/fuzz.cmake — libFuzzer harnesses (X3D_CPP_FUZZ, Clang only).
 #
 #   x3d_parse_fuzz   parseDocument over every encoding
+#   x3d_shader_fuzz  GLSL of scene shaders through the translator for WebGPU hosts
 #   x3d_script_fuzz  Script-driven scene edits on Duktape (needs the Script backend)
 #   x3d_decode_fuzz  DDS/NRRD/DICOM/.vol/WAV decoders and the glTF/BVH/splat importers
 #   x3d_ktx2_fuzz    KTX2 texture decoding (needs the Basis Universal backend)
@@ -24,6 +25,11 @@ if(X3D_CPP_FUZZ)
 
     x3d_add_fuzzer(x3d_parse_fuzz runtime/parse/tests/parse_fuzz.cpp)
     target_link_libraries(x3d_parse_fuzz PRIVATE x3d_cpp::sdk)
+
+    x3d_add_fuzzer(x3d_shader_fuzz runtime/extract/tests/shader_fuzz.cpp)
+    target_link_libraries(x3d_shader_fuzz PRIVATE x3d_cpp::sdk)
+    target_include_directories(x3d_shader_fuzz PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract")
 
     if(TARGET x3d_quickjs)
         x3d_add_fuzzer(x3d_script_fuzz runtime/script/tests/script_ops_fuzz.cpp)

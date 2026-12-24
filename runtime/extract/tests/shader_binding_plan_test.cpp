@@ -54,3 +54,23 @@ TEST_CASE("shader binding plan: uniforms bind by vocabulary, author field or sug
     CHECK((hasDiagnostic));
   }
 }
+
+TEST_CASE("shader binding plan: array elements and the names of other browsers resolve") {
+  ShaderProgramDesc prog;
+  ShaderFieldBinding own;
+  own.name = "time";
+  prog.fields.push_back(own);
+  const ShaderBindingPlan plan = buildBindingPlan({{"lightColor[0]", 0},
+                                                   {"x3d_LightSource[3].direction", 1},
+                                                   {"castle_NormalMatrix", 2},
+                                                   {"time", 3}},
+                                                  prog);
+  REQUIRE(plan.entries.size() == 4);
+  CHECK(plan.entries[0].source == UniformSource::LightColor);
+  CHECK(plan.entries[1].source == UniformSource::LightDirection);
+  CHECK(plan.entries[1].index == 3);
+  CHECK(plan.entries[2].source == UniformSource::NormalMatrix);
+  CHECK(plan.entries[3].isAuthorField); // the scene's own value wins
+  CHECK(findUniform("lightColor[99999999999]").source == UniformSource::Unrecognized);
+  CHECK(findUniform("modelViewMatrix[0]").source == UniformSource::Unrecognized);
+}
