@@ -529,7 +529,7 @@ export class X3DBrowser extends EventTarget {
       const n = b.u32(out), list = [];
       for (let i = 0; i < n; i++) {
         const v = this._read('x3d_viewpoint_data', b.fn.x3d_session_viewpoint_at, this.session, i);
-        list.push({ index: i, description: b.str(v.description), type: b.xstr(v.type), bound: !!v.bound, node: this._nodeFor(v.node) });
+        list.push({ index: i, description: b.str(v.description), type: b.xstr(v.type), bound: !!v.bound, node: this._nodeFor(v.node), def: b.xstr(v.def) });
       }
       return list;
     });
@@ -558,6 +558,8 @@ export class X3DBrowser extends EventTarget {
   viewAll() { this._check(this.b.fn.x3d_session_nav_view_all(this.session)); }
   /** To the object under the pointer, or viewAll where there is none. */
   viewObject() { this._check(this.b.fn.x3d_session_nav_view_object(this.session)); }
+  /** To the horizon, where the eye is. */
+  levelView() { this._check(this.b.fn.x3d_session_nav_level(this.session)); }
   resetView() { this._check(this.b.fn.x3d_session_nav_reset(this.session)); }
   /** The user's offset from the bound viewpoint (16 floats, column-major) as of the last tick. */
   viewOffset() {

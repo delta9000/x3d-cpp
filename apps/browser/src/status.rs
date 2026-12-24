@@ -29,10 +29,10 @@ fn mode_name(mode: NavMode) -> &'static str {
 fn viewpoint_name(i: usize, viewpoint: &Viewpoint) -> String {
     let mut parts = viewpoint.groups.clone();
     parts.retain(|group| !group.is_empty());
-    parts.push(if viewpoint.description.is_empty() {
-        format!("Viewpoint {}", i + 1)
-    } else {
-        viewpoint.description.clone()
+    parts.push(match (&*viewpoint.description, &*viewpoint.def) {
+        ("", "") => format!("Viewpoint {}", i + 1),
+        ("", def) => def.into(),
+        (description, _) => description.into(),
     });
     parts.join(" / ")
 }
@@ -281,6 +281,18 @@ impl App {
         }
         let menu = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
         MenuButton::new("View").config(menu).ui(ui, |ui| {
+            let hint = "Undo your moves since the viewpoint";
+            let back = ui.button("Back to the viewpoint").on_hover_text(hint);
+            if back.clicked() {
+                tab.engine.send(Command::ResetView);
+                ui.close();
+            }
+            let hint = "Look at the horizon from where you are";
+            if ui.button("Level the view").on_hover_text(hint).clicked() {
+                tab.engine.send(Command::Level);
+                ui.close();
+            }
+            ui.separator();
             let mut now = controls;
             let mut lit = headlight;
             let hint = "A light that shines where you look";

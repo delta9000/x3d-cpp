@@ -65,6 +65,8 @@ fn run(window: &mut Window, what: &str, errors: bool, done: impl Fn(&Report) -> 
         window.step();
         std::thread::sleep(Duration::from_millis(5));
     }
+    // The window shows what was waited for.
+    window.step();
 }
 // Runs until a picture asked for from now on is shown.
 pub fn redraw(window: &mut Window) {
