@@ -173,12 +173,18 @@ binaries you distribute that link it.
                      emoji-icon-font (MIT))
     cpal            github.com/RustAudio/cpal                 Apache-2.0
     flate2          github.com/rust-lang/flate2-rs            MIT OR Apache-2.0
+    fontique        github.com/linebender/parley              MIT OR Apache-2.0
     gilrs           gitlab.com/gilrs-project/gilrs            MIT OR Apache-2.0
+    harfrust        github.com/harfbuzz/harfrust              MIT
     image           github.com/image-rs/image                 MIT OR Apache-2.0
     rfd             github.com/PolyMeilex/rfd                 MIT
     rtrb            github.com/mgeier/rtrb                    MIT OR Apache-2.0
     serde, serde_json  github.com/serde-rs                    MIT OR Apache-2.0
+    skrifa          github.com/googlefonts/fontations         MIT OR Apache-2.0
+    unicode-bidi    github.com/servo/unicode-bidi             MIT OR Apache-2.0
+    unicode-script, unicode-segmentation  github.com/unicode-rs  MIT OR Apache-2.0
     ureq            github.com/algesten/ureq                  MIT OR Apache-2.0
+    wuff            github.com/nicoburns/wuff                 MIT
     url, data-url   github.com/servo/rust-url                 MIT OR Apache-2.0
     webbrowser      github.com/amodm/webbrowser-rs            MIT OR Apache-2.0
   open-dis-cpp      github.com/open-dis/open-dis-cpp        BSD-2-Clause (-DX3D_CPP_BUILD_DIS=ON)

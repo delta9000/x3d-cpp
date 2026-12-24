@@ -168,6 +168,12 @@ struct x3d_session {
     std::string baseUrl;
   };
   mutable std::unordered_map<std::size_t, RenderedTextureUrls> renderedTextureUrls;
+  // What x3d_session_font_library_count found.
+  struct FontLibraryText {
+    runtime::extract::FontLibraryDesc desc;
+    std::vector<x3d_string> urls;
+  };
+  mutable std::vector<FontLibraryText> fontLibraries;
   // The movies as x3d_session_movie_at lists them, until the next tick or edit.
   struct MovieEntry {
     runtime::extract::MovieDesc desc;
@@ -352,6 +358,7 @@ template <class Session> Session &checkedSession(Session *pointer) {
 inline void dropBorrowedText(x3d_session &session) {
   session.text.transients.clear();
   session.renderedTextureUrls.clear();
+  session.fontLibraries.clear();
   session.movies.reset();
 }
 

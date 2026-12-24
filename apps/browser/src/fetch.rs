@@ -2,6 +2,7 @@
 //!
 //! Files are read at once. Web addresses go to a few worker threads, and the
 //! world sees them as pending until they arrive.
+use crate::text::WorldFonts;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::{
     collections::HashMap,
@@ -184,12 +185,15 @@ fn names_local(url: &Url) -> bool {
     }
 }
 
-fn read(path: &Path) -> Result<Arc<[u8]>> {
-    let meta = path.metadata().map_err(|error| match error.kind() {
+fn plainly(error: std::io::Error) -> anyhow::Error {
+    match error.kind() {
         ErrorKind::NotFound => anyhow!("there is no such file"),
         ErrorKind::PermissionDenied => anyhow!("this user may not read the file"),
         _ => error.into(),
-    })?;
+    }
+}
+fn read(path: &Path) -> Result<Arc<[u8]>> {
+    let meta = path.metadata().map_err(plainly)?;
     ensure!(meta.is_file(), "not a file");
     ensure!(meta.len() <= LIMIT, "larger than 256 MiB");
     let mut bytes = Vec::with_capacity(meta.len() as usize);
@@ -242,6 +246,7 @@ pub struct World {
     kept: AtomicU64,
     full: AtomicBool,
     pub load: Arc<Load>,
+    pub fonts: WorldFonts,
     /// The only directory a world from a file may read.
     folder: Option<PathBuf>,
     jobs: mpsc::Sender<Url>,
@@ -278,6 +283,7 @@ impl World {
             kept: AtomicU64::new(0),
             full: AtomicBool::new(false),
             load: load.clone(),
+            fonts: WorldFonts::default(),
             folder,
             jobs,
         });
@@ -337,7 +343,7 @@ impl World {
             .is_ok()
     }
 
-    fn report(&self, problem: String) {
+    pub fn report(&self, problem: String) {
         let mut problems = lock(&self.problems);
         if problems.len() < 1000 {
             problems.push(problem);
@@ -361,7 +367,7 @@ impl World {
         let folder = self.folder.as_ref();
         let folder = folder.context("a world from the web cannot read files")?;
         let path = url.to_file_path().ok().context("not a file address")?;
-        let path = path.canonicalize()?;
+        let path = path.canonicalize().map_err(plainly)?;
         ensure!(
             path.starts_with(folder),
             "outside the world's folder {}",
@@ -445,6 +451,11 @@ impl World {
             _ => None,
         }
     }
+    /// What an address leads to from a directory.
+    pub fn relative(&self, base: &str, url: &str, refresh: u64) -> Answer {
+        let joined = Url::parse(base).and_then(|base| base.join(url));
+        self.fetch(joined.as_ref().map_or(url, |u| u.as_str()), refresh)
+    }
 }
 
 impl Drop for World {
@@ -455,11 +466,11 @@ impl Drop for World {
 
 impl Assets for World {
     fn read(&self, base: &str, url: &str, refresh: u64) -> Asset {
-        let joined = Url::parse(base).and_then(|base| base.join(url));
-        match self.fetch(joined.as_ref().map_or(url, |u| u.as_str()), refresh) {
+        match self.relative(base, url, refresh) {
             Answer::Ready { bytes, .. } => Asset::Ready(bytes.to_vec()),
             Answer::Pending => {
-                let old = joined
+                let old = Url::parse(base)
+                    .and_then(|base| base.join(url))
                     .or_else(|_| Url::parse(url))
                     .ok()
                     .and_then(|mut url| {

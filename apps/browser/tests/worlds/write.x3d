@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head><meta name="title" content="Writing"/></head>
+  <Scene>
+    <Background skyColor="1 1 1"/>
+    <Viewpoint position="0 0 12"/>
+    <Transform translation="-5 3.6 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0 0 0"/></Appearance>
+        <Text string='"AVATAR fi, Čeština" "Ελληνικά, Русский" "العربية: السلام 123" "עברית A שלום" "हिन्दी: कि क्षत्रिय" "日本語、汉字 ☀ ♥"'><FontStyle family='"SANS"' size="0.9"/></Text>
+      </Shape>
+    </Transform>
+    <Transform translation="4.6 3.6 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0.8 0 0"/></Appearance>
+        <Text string='"縦書き" "Down"'><FontStyle horizontal="false" leftToRight="false" size="0.8"/></Text>
+      </Shape>
+    </Transform>
+    <Transform translation="5 -2.6 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0 0 0.8"/></Appearance>
+        <Text string='"السلام عليكم" "Serif Bold Italic"'><FontStyle justify='"END"' style="BOLDITALIC" size="0.7"/></Text>
+      </Shape>
+    </Transform>
+    <Transform translation="-5 -3.4 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0 0.4 0"/></Appearance>
+        <Text string='"Small text, and typewriter iiii mmmm 0123456789"'><FontStyle family='"TYPEWRITER"' size="0.25"/></Text>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

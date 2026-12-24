@@ -204,6 +204,47 @@ runtime::extract::FontMetrics glyphMetricsFor(x3d_glyph_handler handler, void *u
   };
 }
 
+// The host's x3d_text_handler as the SDK's FontShaper, which checks the line.
+runtime::extract::FontShaper fontShaperFor(x3d_text_handler handler, void *user, x3d_session *state) {
+  return [handler, user, state](const runtime::extract::TextShapingRequest &line)
+             -> std::optional<runtime::extract::ShapedTextLine> {
+    using namespace runtime::extract;
+    ShapedTextLine shaped;
+    x3d_text_line out{};
+    out.struct_size = sizeof out;
+    out.ascent = shaped.ascentEm;
+    out.descent = shaped.descentEm;
+    const std::string family(line.family), style(line.style), language(line.language);
+    const x3d_text_request request{viewOf(line.text), family.c_str(), style.c_str(), language.c_str(),
+                                   line.horizontal, line.leftToRight, line.topToBottom};
+    const bool outer = std::exchange(state->inHook, true);
+    const bool handled = handler(user, &request, &out) != 0;
+    state->inHook = outer;
+    if (!handled) return std::nullopt;
+    shaped.advanceEm = out.advance_em;
+    shaped.ascentEm = out.ascent;
+    shaped.descentEm = out.descent;
+    shaped.pending = out.pending != 0;
+    if (out.quads) {
+      shaped.glyphs.reserve(out.quad_count);
+      for (const x3d_text_quad &quad : std::span(out.quads, out.quad_count)) {
+        GlyphMetrics glyph;
+        glyph.hasGlyphBox = glyph.hasAtlasUv = true;
+        glyph.sizeX = quad.width;
+        glyph.sizeY = quad.height;
+        glyph.top = 0;
+        glyph.u0 = quad.u0;
+        glyph.v0 = quad.v0;
+        glyph.u1 = quad.u1;
+        glyph.v1 = quad.v1;
+        glyph.atlas = out.atlas;
+        shaped.glyphs.push_back({quad.left, quad.top, GlyphResult::makeReady(glyph)});
+      }
+    }
+    return shaped;
+  };
+}
+
 } // namespace
 
 extern "C" {
@@ -358,6 +399,8 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
           };
     if (opts.glyph_handler)
       options.meshOptions.fontMetrics = glyphMetricsFor(opts.glyph_handler, opts.glyph_user, session.get());
+    if (opts.text_handler)
+      options.meshOptions.fontShaper = fontShaperFor(opts.text_handler, opts.text_user, session.get());
     if (opts.shader_stage_compiler) {
       options.meshOptions.shaders.compiler =
           [compiler = opts.shader_stage_compiler, user = opts.shader_stage_user,
@@ -395,6 +438,35 @@ x3d_status x3d_session_invalidate_text(x3d_session *pointer) {
     auto &session = checkedSession(pointer);
     requireIdle(session);
     session.runtime->extractor().invalidateText();
+  });
+}
+
+x3d_status x3d_session_font_library_count(const x3d_session *pointer, size_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    auto &libraries = session.fontLibraries;
+    libraries.clear();
+    for (auto &desc : session.runtime->extractor().fontLibraries()) {
+      auto &library = libraries.emplace_back();
+      library.desc = std::move(desc);
+      for (const auto &url : library.desc.urls) library.urls.push_back(viewOf(url));
+    }
+    result = libraries.size();
+  });
+}
+
+x3d_status x3d_session_font_library_at(const x3d_session *pointer, size_t index,
+                                       x3d_font_library_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
+    auto &session = checkedSession(pointer);
+    require(index < session.fontLibraries.size(), X3D_ERR_NOT_FOUND,
+            "font library index is out of range");
+    const auto &[desc, urls] = session.fontLibraries[index];
+    const auto node = session.runtime->context().sceneNodeRef(desc.node);
+    require(node != nullptr, X3D_ERR_INTERNAL, "font library is not in the scene");
+    result = {handleFor(session, node), viewOf(desc.family), urls.empty() ? nullptr : urls.data(),
+              urls.size(), viewOf(desc.baseUrl), desc.refreshGeneration};
   });
 }
 

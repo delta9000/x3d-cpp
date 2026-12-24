@@ -66,7 +66,7 @@ linked=$(cd "$work" && dpkg-shlibdeps -O "-l$deb/usr/lib/x3d-browser" \
 # What it opens by name: winit the X11, xkbcommon and Wayland client libraries,
 # wgpu the Vulkan loader. It runs without the recommended ones: a driver may come
 # from elsewhere, rfd's file dialog is zenity or, over D-Bus, the desktop's
-# portal, egui finds more fonts with fontconfig, and web pages open with xdg-open.
+# portal, the fonts of Text come from fontconfig, and web pages open with xdg-open.
 cat > "$deb/DEBIAN/control" <<EOF
 Package: x3d-browser
 Version: $version

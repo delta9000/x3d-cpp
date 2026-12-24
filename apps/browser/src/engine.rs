@@ -7,6 +7,7 @@ use crate::{
     fetch::{Load, World},
     location,
     sound::Sound,
+    text,
     view::View,
     watch::Watch,
     world::{self, Opened, Surface},
@@ -80,6 +81,11 @@ pub struct Setup {
     pub lost: Arc<AtomicBool>,
 }
 impl Setup {
+    fn gpu(&self) -> Result<Gpu> {
+        let mut gpu = Gpu::from_device(self.device.clone(), self.queue.clone())?;
+        gpu.glyphs = text::texture(&self.device);
+        Ok(gpu)
+    }
     /// A device tells one listener of its loss, so all engines on it share a
     /// setup.
     pub fn new(
@@ -263,8 +269,9 @@ impl Worker {
         };
         let (sender, on) = (commands.clone(), setup.clone());
         let run = move || {
+            let gpu = on.gpu();
             let (wake, lost) = (on.wake, on.lost);
-            match Gpu::from_device(on.device, on.queue) {
+            match gpu {
                 Ok(gpu) => {
                     let drawn = outlet.report().drawn;
                     let state = State {
@@ -630,6 +637,7 @@ impl State {
         self.running = None;
         self.outlet.report().running = Some(assets.load.clone());
         self.sound_at = None;
+        assets.fonts.draw_on(&self.gpu.queue, &self.gpu.glyphs);
         let now = Instant::now();
         self.running = Some(Running {
             url: url.clone(),
@@ -651,15 +659,17 @@ impl State {
 
     // The world and its time go on. Everything on the old device is made again.
     fn renew(&mut self, setup: Setup) -> Result<()> {
+        let gpu = setup.gpu();
         self.wake = setup.wake;
         self.lost = setup.lost;
         self.pictures = [None, None];
         self.outlet.report().picture = None;
-        self.gpu = Gpu::from_device(setup.device, setup.queue)?;
+        self.gpu = gpu?;
         let again = self.renewed.replace(Instant::now());
         if again.is_some_and(|at| at.elapsed() < LOST_AGAIN) {
             self.end("the graphics device was lost twice, so the world is closed".into());
         } else if let Some(running) = &mut self.running {
+            (running.assets.fonts).draw_on(&self.gpu.queue, &self.gpu.glyphs);
             running.view = WorldView::new(running.view.session().clone(), Mode::Smooth);
             self.advance(true);
         }
@@ -820,6 +830,9 @@ impl State {
             running.view.reload_images();
         }
         running.view.draw(gpu, color, &mut Default::default())?;
+        let mut world = running.view.session().world.borrow_mut();
+        running.assets.fonts.load(&mut world, &running.assets)?;
+        drop(world);
         self.drawn += 1;
         let mut report = self.outlet.report();
         report.drawn = self.drawn;
@@ -843,8 +856,7 @@ impl State {
                         continue;
                     };
                     let (url, assets) = (running.url.clone(), running.assets.clone());
-                    let world =
-                        world::start(doc, &url, self.surface, self.drawing(), &assets.load)?;
+                    let world = world::start(doc, &url, self.surface, self.drawing(), &assets)?;
                     self.show(world, assets, &url, None)?;
                 }
             }

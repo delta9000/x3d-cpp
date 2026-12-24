@@ -397,7 +397,7 @@ Only reuse them after every consumer, including any frame replay, finishes.
   the last session reference. Script execution and external Script resources
   are independent. `Session::load` permits external scripts and enables
   scripts when an engine is available. A custom glyph handler needs a
-  matching `Gpu::glyphs` atlas on each device before importing materials.
+  matching `Gpu::glyphs` atlas, RGBA or one channel, on each device before importing materials.
 - Set `Layer::lighting` to `feed::Headlight::Scene` (default), `Off`, `On`
   or `Ambient(intensity)`. For host eyes set `scene.lights.head` to a
   world-space forward vector, for example `Some(layer.forward())` each
@@ -430,6 +430,10 @@ updates their transform table. `surface-instanced` is browser only.
 | `FOLDS_CONSTANT_PRODUCTS` | Mesa folds the renderer’s split division by 255 to a single rounded reciprocal, which moves some texels across a half-byte boundary. An integer shift preserves the high part. |
 | `SPLIT_PRODUCTS` | Vulkan permits fusing a multiply and an add, and Mesa fuses them. Every product passes through an integer OR with a uniform zero, and the point transform and squared length sum in the CPU skinner's order, so on lavapipe the skinned positions and normals equal `x3d_session_item_deformed_mesh` bit for bit (`skinned_poses`). |
 | `FLOAT_TARGET`, `SHADER_BLEND` | A float target keeps the source colour through blending. The native pass clamps lit colour at byte storage and rounds half steps up before another transparent draw and at readback. The four-sample resolve averages the four rounded bytes. |
+
+`Mode::Smooth` draws Text with `fsText` (`SMOOTH_TEXT`), so a pixel at a letter's edge
+takes its share of four samples. The other modes match the CPU rasterizer, which keeps or
+drops whole pixels.
 
 Live triangle pipelines set the constants `classicSurface` for simple Phong or
 unlit materials and `fullCoverage` when no fragment can discard. Both keep

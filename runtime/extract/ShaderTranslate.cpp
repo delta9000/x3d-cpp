@@ -1720,7 +1720,8 @@ private:
       out += "layout(set = 2, binding = 0) uniform texture2D x3dv_glyphs_t;\n"
              "layout(set = 2, binding = 1) uniform sampler x3dv_glyphs_s;\n"
              "layout(location = " + std::to_string(glyphVarying()) + ") in vec2 x3di_glyphUv;\n";
-      builtinPrologue_ += "if (textureLod(sampler2D(x3dv_glyphs_t, x3dv_glyphs_s), x3di_glyphUv, 0.0).a < 0.5) discard;\n";
+      builtinPrologue_ += "vec4 x3di_ink = textureLod(sampler2D(x3dv_glyphs_t, x3dv_glyphs_s), x3di_glyphUv, 0.0);\n"
+                          "if (min(x3di_ink.r, x3di_ink.a) < 0.5) discard;\n";
     }
     out += "layout(location = 0) out vec4 x3di_color;\n";
     std::string color = "vec4(0.0)";

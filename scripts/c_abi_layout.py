@@ -45,8 +45,8 @@ RECORD = ROOT / "adapters/c_api/abi/x3d_c_layout.json"
 
 FROZEN = {"x3d_string", "x3d_buffer", "x3d_value", "x3d_image", "x3d_item_ids", "x3d_bounds",
           "x3d_view_eye", "x3d_ray", "x3d_pick_step", "x3d_packed_attribute",
-          "x3d_browser_option"}
-CALLBACK = {"x3d_anchor_activation", "x3d_browser_request", "x3d_glyph_request",
+          "x3d_browser_option", "x3d_text_quad"}
+CALLBACK = {"x3d_anchor_activation", "x3d_browser_request", "x3d_glyph_request", "x3d_text_request",
             "x3d_external_geometry_request"}
 
 

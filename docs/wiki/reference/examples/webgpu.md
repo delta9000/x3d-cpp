@@ -69,6 +69,7 @@ modules of a host. A new host adds an entry under `hosts` and picks from these.
 | `LINE_PATTERN_WALK` | `vsLine` sums a line pattern's offset over the preceding segments, instead of reading it from the host | `vulkan` |
 | `PER_SAMPLE_CAPTURE` | `fsCapture` runs per sample and discards the others, instead of writing a sample mask | `vulkan` |
 | `LATE_DISCARD` | Clip-plane and glyph tests run after shading | `vulkan` |
+| `SMOOTH_TEXT` | `surface` gains `fsText`, which tests the glyph atlas for each of four samples | `vulkan` |
 | `SPLIT_PRODUCTS` | `skin` keeps the compiler from fusing products with sums | `vulkan` |
 | `FOLDS_CONSTANT_PRODUCTS` | Byte normalization survives a compiler that folds constant products | `vulkan` |
 
@@ -89,7 +90,7 @@ come from a texture with `TEXTURE_BINDING` usage, because volumes read it.
 | `hostCamera: { view, projection, width, height }` | Draw with the host's matrices; see [Host camera](#host-camera) |
 | `fitCamera` (default true) | Without a bound Viewpoint, frame the scene as `fitCamera(bounds, fov, (0.45, 0.35, 1), 1.25)`; a finite visibility limit still applies. `render.html` turns it off for a scene with a LayerSet, as the CPU rasterizer does |
 | `clearColor` (default 0.10 0.12 0.18) | The clear colour without a Background |
-| `glyphAtlas: { width, height, rgba }` | The atlas the browser's glyph handler indexes |
+| `glyphAtlas: { width, height, rgba }` | The atlas the browser's glyph handler indexes. The smaller of red and alpha is the coverage |
 | `splatLod: { pixels, budget }` | [Splat LOD](#gaussian-splats) |
 | `splatSort: 'cpu'` | Sort splats on the CPU ([Gaussian splats](#gaussian-splats)) |
 

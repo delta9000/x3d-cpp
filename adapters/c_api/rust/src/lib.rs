@@ -35,8 +35,8 @@ pub use input::{Key, Modifiers, NavKey, Pointer, StringKey, Target};
 pub use movie::{Movie, MovieFrame, MovieInfo, MovieSource, MovieTexture};
 pub use resource::{Answer, NoResolver, Resolver, ResourceKind, ResourceRequest};
 pub use session::{
-    Event, LoadProblem, NavMode, Navigation, RenderingProperties, Request, Session, SessionOptions,
-    Shading, Viewpoint, ViewpointStep,
+    Event, FontLibrary, LoadProblem, NavMode, Navigation, RenderingProperties, Request, Session,
+    SessionOptions, Shading, Viewpoint, ViewpointStep,
 };
 
 /// Whether the linked library has a part, one of `sys::X3D_FEATURE_*`.

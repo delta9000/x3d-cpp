@@ -176,6 +176,18 @@ pub struct Viewpoint {
     pub listed: bool,
 }
 
+/// A font a world brings along, for the host to load (X3D 4.1 FontLibrary).
+#[derive(Clone, Debug, PartialEq)]
+pub struct FontLibrary {
+    /// A second name for the file's font.
+    pub family: String,
+    pub urls: Vec<String>,
+    /// The directory the urls start from.
+    pub base: String,
+    /// Grows when the file is to be read again.
+    pub refresh: u64,
+}
+
 /// A resource a world could not load.
 #[derive(Clone, Debug)]
 pub struct LoadProblem {
@@ -499,6 +511,27 @@ impl Session {
                 })
             })
             .collect()
+    }
+    /// The fonts the world brought along at the last snapshot or delta.
+    pub fn font_libraries(&self) -> Result<Vec<FontLibrary>> {
+        let count = out(|p| unsafe { x3d_session_font_library_count(self.raw, p) })?;
+        (0..count)
+            .map(|i| unsafe {
+                let f = sized::<x3d_font_library_data>(|p, n| {
+                    x3d_session_font_library_at(self.raw, i, p, n)
+                })?;
+                Ok(FontLibrary {
+                    family: view_text(f.family),
+                    urls: strings(f.urls, f.url_count),
+                    base: view_text(f.base_url),
+                    refresh: f.refresh_generation,
+                })
+            })
+            .collect()
+    }
+    /// The host has other fonts now: every Text is laid out again.
+    pub fn invalidate_text(&mut self) -> Result<()> {
+        check(unsafe { x3d_session_invalidate_text(self.raw) })
     }
     /// Goes to a viewpoint on the next tick.
     pub fn bind_viewpoint(&mut self, index: usize) -> Result<()> {

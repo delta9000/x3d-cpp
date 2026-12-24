@@ -108,6 +108,22 @@ keeps running, with its sound. There are at most 32 tabs.
 An empty tab lists the bookmarks and the recent worlds. The Tab key reaches every
 control, and each has a name for screen readers.
 
+## Text
+
+Text is drawn in the system's fonts, with its edges smoothed.
+
+| Part | Behaviour |
+|---|---|
+| Family | `SERIF`, `SANS` and `TYPEWRITER` are the system's default fonts. Any other name is that of an installed font. A character that the font lacks comes from one for its script |
+| Scripts | HarfBuzz rules place the letters: kerning, ligatures, letters that join or change places, and lines of mixed direction. `language` picks the forms of a language |
+| Fonts of the world | A FontLibrary's TrueType, OpenType, WOFF or WOFF2 file, under its own family names and `family`. It comes before the system's fonts, also as `SERIF`, `SANS` or `TYPEWRITER`. A world has at most 64, each of 64 MiB unpacked |
+| Style | A font without a bold or an italic face is thickened or slanted |
+| Vertical text | One upright character to an em |
+| No fonts installed | The fonts in the program have Latin, Greek and Cyrillic letters and some symbols |
+
+A world has room for some 4,000 different letters, in a texture of 4096 by 4096 texels.
+What no longer fits is left out. A line is cut off after 64 KiB.
+
 ## What it keeps
 
 | File | Content |
@@ -159,7 +175,7 @@ program ends. The program can always be closed.
 - Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
 - A microphone, DIS and 3D Tiles.
 - Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).
-- Text beyond ASCII, which draws as question marks: the renderer has one built-in font.
+- Colour fonts. Emoji are drawn in the Text's colour, from another font.
 - Frames, and what an Anchor's `parameter` field says besides `target`.
 - Downloads and a cache between runs.
 - Windows and macOS, packages for other processors, and releases.
@@ -178,6 +194,7 @@ program ends. The program can always be closed.
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
 | `src/fetch.rs` | Files and web addresses, on six threads for each world. An `autoRefresh` fetches again and shows the old image meanwhile |
+| `src/text/` | The system's fonts: which has a character, the shaping of a line, and the texture with the glyphs |
 | `src/sound.rs` | A tenth of a second of sound, rendered ahead |
 | `package/` | The `.deb` and `.tar.gz`, their desktop entry, icon and file types, and a test that opens a world from each |
 | `egui/` | A patch that moves egui 0.38 from wgpu 30 to the renderer's 31, and the script that applies it |

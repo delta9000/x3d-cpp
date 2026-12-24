@@ -16,7 +16,7 @@ bool cutAway(VOut v) {
   for (uint k = 0u; k < I.clipCount; k++) {
     if (dot(I.clip[k], float4(v.posWorld, 1.0)) < 0.0) { return true; }
   }
-  return I.glyph != 0u && glyphCoverage(v.uv23.zw) < 0.5;
+  return !smoothText && I.glyph != 0u && glyphCoverage(v.uv23.zw) < 0.5;
 }
 float4 shade(VOut v, bool front, bool sprite) {
 #ifdef LATE_DISCARD

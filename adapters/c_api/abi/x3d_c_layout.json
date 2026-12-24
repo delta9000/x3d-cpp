@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 11,
+ "minor": 12,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -127,6 +127,8 @@
   "x3d_session_find_def",
   "x3d_session_find_field",
   "x3d_session_find_path",
+  "x3d_session_font_library_at",
+  "x3d_session_font_library_count",
   "x3d_session_generated_cube_maps",
   "x3d_session_get_field",
   "x3d_session_hanim_ik",
@@ -2815,6 +2817,119 @@
     ]
    ]
   },
+  "x3d_text_request": {
+   "growth": "callback",
+   "size": 48,
+   "align": 8,
+   "members": [
+    [
+     "text",
+     0
+    ],
+    [
+     "family",
+     16
+    ],
+    [
+     "style",
+     24
+    ],
+    [
+     "language",
+     32
+    ],
+    [
+     "horizontal",
+     40
+    ],
+    [
+     "left_to_right",
+     41
+    ],
+    [
+     "top_to_bottom",
+     42
+    ]
+   ]
+  },
+  "x3d_text_quad": {
+   "growth": "frozen",
+   "size": 32,
+   "align": 4,
+   "members": [
+    [
+     "left",
+     0
+    ],
+    [
+     "top",
+     4
+    ],
+    [
+     "width",
+     8
+    ],
+    [
+     "height",
+     12
+    ],
+    [
+     "u0",
+     16
+    ],
+    [
+     "v0",
+     20
+    ],
+    [
+     "u1",
+     24
+    ],
+    [
+     "v1",
+     28
+    ]
+   ]
+  },
+  "x3d_text_line": {
+   "growth": "struct_size",
+   "size": 48,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "advance_em",
+     4
+    ],
+    [
+     "ascent",
+     8
+    ],
+    [
+     "descent",
+     12
+    ],
+    [
+     "quads",
+     16
+    ],
+    [
+     "quad_count",
+     24
+    ],
+    [
+     "atlas",
+     32
+    ],
+    [
+     "pending",
+     40
+    ]
+   ]
+  },
   "x3d_script_host": {
    "growth": "struct_size",
    "size": 56,
@@ -3058,7 +3173,7 @@
   },
   "x3d_session_options": {
    "growth": "struct_size",
-   "size": 320,
+   "size": 336,
    "align": 8,
    "members": [
     [
@@ -3244,6 +3359,14 @@
     [
      "rendering_properties",
      312
+    ],
+    [
+     "text_handler",
+     320
+    ],
+    [
+     "text_user",
+     328
     ]
    ]
   },
@@ -3313,6 +3436,37 @@
     [
      "awake",
      52
+    ]
+   ]
+  },
+  "x3d_font_library_data": {
+   "growth": "size_argument",
+   "size": 64,
+   "align": 8,
+   "members": [
+    [
+     "node",
+     0
+    ],
+    [
+     "family",
+     8
+    ],
+    [
+     "urls",
+     24
+    ],
+    [
+     "url_count",
+     32
+    ],
+    [
+     "base_url",
+     40
+    ],
+    [
+     "refresh_generation",
+     56
     ]
    ]
   },

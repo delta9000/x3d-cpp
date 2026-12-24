@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 11u
+#define X3D_C_API_MINOR 12u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -40,8 +40,8 @@ extern "C" {
  *    callback writes only members that fit.
  *  - One passed to a callback to read may grow at its end.
  *  - The rest never change: x3d_string, x3d_buffer, x3d_value, x3d_image,
- *    x3d_item_ids, x3d_bounds, x3d_view_eye, x3d_ray, x3d_pick_step and
- *    x3d_packed_attribute.
+ *    x3d_item_ids, x3d_bounds, x3d_view_eye, x3d_ray, x3d_pick_step,
+ *    x3d_packed_attribute and x3d_text_quad.
  * A call x3d_foo_at reads entry `index` of a counted list, and x3d_foo_view
  * reads the contents of an owned object.
  *
@@ -1979,7 +1979,8 @@ typedef struct x3d_shader_translation_data {
   /* For Text's glyph quads: both stages with a vec2 of atlas coordinates
    * (x3d_mesh_data.texcoords) at location glyph_location, and the glyph atlas at
    * set 2 binding 0 with a linear, clamped sampler at binding 1. A fragment with
-   * less than half the atlas's alpha is discarded. Empty when the program's
+   * less than half the atlas's coverage (the smaller of its red and alpha) is
+   * discarded. Empty when the program's
    * interface is full: draw the material instead. */
   x3d_string glyph_vertex, glyph_fragment;
   uint32_t glyph_location;
@@ -2240,6 +2241,40 @@ typedef uint32_t x3d_glyph_status;
 enum { X3D_GLYPH_READY = 1, X3D_GLYPH_PENDING = 2, X3D_GLYPH_FAILED = 3 };
 typedef x3d_glyph_status (*x3d_glyph_handler)(void *user, const x3d_glyph_request *request,
                                               x3d_glyph_metrics *out);
+
+/* One line of Text for a host that shapes: kerning, ligatures, scripts whose
+ * letters join or change places, and lines of mixed direction. Added in minor
+ * 10. Strings are valid for the call. */
+typedef struct x3d_text_request {
+  x3d_string text;             /* Valid UTF-8; may hold NULs. */
+  const char *family;          /* As in x3d_glyph_request. */
+  const char *style;
+  const char *language;
+  uint8_t horizontal, left_to_right, top_to_bottom; /* FontStyle. */
+} x3d_text_request;
+/* A glyph's rectangle in em units from the start of the line, y up, and where
+ * `atlas` holds it (as in x3d_glyph_metrics). The line runs along +x, or -x
+ * when it is not left_to_right; along -y, or +y when a vertical line is not
+ * top_to_bottom. */
+typedef struct x3d_text_quad {
+  float left, top, width, height;
+  float u0, v0, u1, v1;
+} x3d_text_quad;
+typedef struct x3d_text_line {
+  uint32_t struct_size;        /* Set by the library: fill only members that fit. */
+  float advance_em;            /* Length of the line, >= 0. */
+  /* How far the line reaches to either side: above and below the baseline, or
+   * right and left of a vertical line's axis. Default 0.8 and -0.2. */
+  float ascent, descent;
+  const x3d_text_quad *quads;  /* Copied when the handler returns. */
+  size_t quad_count;
+  uint64_t atlas;              /* The one atlas of all the quads. */
+  uint8_t pending;             /* 1: the line is asked for again on a later tick. */
+} x3d_text_line;
+/* Nonzero: `out` is the line. 0: the glyph handler lays it out one code point
+ * at a time. Called as x3d_glyph_handler is, which still chooses the family. */
+typedef uint8_t (*x3d_text_handler)(void *user, const x3d_text_request *request,
+                                    x3d_text_line *out);
 
 /* A Script host outside the library: Script programs run elsewhere (a
  * browser Worker, another process) and talk to the session over the X3DRC
@@ -2525,6 +2560,11 @@ typedef struct x3d_session_options {
   size_t browser_option_count;
   /* NULL: Scripts see none until x3d_session_set_rendering_properties. */
   const x3d_rendering_properties *rendering_properties;
+
+  /* Added in minor 12. Shapes whole lines of Text. NULL: glyph_handler lays
+   * them out one code point at a time. */
+  x3d_text_handler text_handler;
+  void *text_user;
 } x3d_session_options;
 /* A session that runs the document. NULL options keep every default.
  *
@@ -2627,6 +2667,23 @@ X3D_C_API x3d_status x3d_session_invalidate_glyphs(x3d_session *session, uint64_
  * and lays out every Text, including one that drew no glyph before. Added in
  * minor 2. */
 X3D_C_API x3d_status x3d_session_invalidate_text(x3d_session *session);
+/* A FontLibrary whose `load` is TRUE (X3D 4.1): a font the scene brings along,
+ * which the host loads. Its text is valid until the next tick, live edit or
+ * x3d_session_font_library_count. Added in minor 12. */
+typedef struct x3d_font_library_data {
+  const x3d_node *node;        /* Valid until the session is destroyed. */
+  x3d_string family;           /* A second name for the file's font; may be empty. */
+  const x3d_string *urls;      /* Candidates in order, resolved against base_url. */
+  size_t url_count;
+  x3d_string base_url;         /* Directory of the document that holds the node. */
+  uint64_t refresh_generation; /* Grows when autoRefresh wants the file again. */
+} x3d_font_library_data;
+/* Takes the list as of the last snapshot or delta, which x3d_session_font_library_at
+ * reads. The first library with a font for a family and style provides it. When
+ * the fonts the host has change, call x3d_session_invalidate_text. */
+X3D_C_API x3d_status x3d_session_font_library_count(const x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_font_library_at(const x3d_session *session, size_t index,
+                                                 x3d_font_library_data *out, size_t out_size);
 
 typedef uint32_t x3d_modifiers;
 enum { X3D_MODIFIER_SHIFT = 1, X3D_MODIFIER_CTRL = 2, X3D_MODIFIER_ALT = 4 };

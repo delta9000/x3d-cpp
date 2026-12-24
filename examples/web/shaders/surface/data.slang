@@ -98,16 +98,27 @@ struct ProjectorNode { float3 a; uint skip; float3 b; float3 c; };
 // fullCoverage: filled, with no clip plane, glyph or alpha cutoff.
 [SpecializationConstant] const bool classicSurface = false;
 [SpecializationConstant] const bool fullCoverage = false;
+#ifdef SMOOTH_TEXT
+// The glyphs are drawn by fsText, which discards samples instead of whole pixels.
+[SpecializationConstant] const bool smoothText = false;
+#else
+static const bool smoothText = false;
+#endif
 #ifdef FLOAT_TARGET
 [SpecializationConstant] const bool premultiply = false;
 #endif
+// The ink of an atlas texel: its red in an atlas of one channel, else its alpha.
+float ink(int2 at) {
+  let texel = glyphAtlas.Load(int3(clamp(at, int2(0), size(glyphAtlas) - 1), 0));
+  return min(texel.x, texel.w);
+}
 // Text glyph coverage (SceneRender glyph path): the atlas bilinear and clamped to its edge.
 float glyphCoverage(float2 uv) {
   let n = size(glyphAtlas);
   let p = clamp(uv, float2(0.5) / float2(n), float2(1.0) - float2(0.5) / float2(n)) * float2(n) - float2(0.5);
   let i0 = int2(floor(p)); let t = p - floor(p);
-  let a = lerp(glyphAtlas.Load(int3(clamp(i0, int2(0), n - 1), 0)).w, glyphAtlas.Load(int3(clamp(i0 + int2(1, 0), int2(0), n - 1), 0)).w, t.x);
-  let b = lerp(glyphAtlas.Load(int3(clamp(i0 + int2(0, 1), int2(0), n - 1), 0)).w, glyphAtlas.Load(int3(clamp(i0 + int2(1, 1), int2(0), n - 1), 0)).w, t.x);
+  let a = lerp(ink(i0), ink(i0 + int2(1, 0)), t.x);
+  let b = lerp(ink(i0 + int2(0, 1)), ink(i0 + int2(1, 1)), t.x);
   return lerp(a, b, t.y);
 }
 #ifdef INSTANCED

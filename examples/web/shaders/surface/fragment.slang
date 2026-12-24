@@ -31,6 +31,24 @@ float4 fs(VOut v, bool front : SV_IsFrontFace) : SV_Target {
 #endif
   return primColor(triangleColor(v, front));
 }
+#ifdef SMOOTH_TEXT
+// A glyph quad on a target of four samples: each sample tests the ink where it lies.
+[shader("fragment")]
+float4 fsText(VOut v, bool front : SV_IsFrontFace, uint k : SV_SampleIndex) : SV_Target {
+#ifdef INSTANCED
+  placement = v.slot;
+#endif
+  static const float2 samples[4] = {
+    float2(-0.125, -0.375), float2(0.375, -0.125), float2(-0.375, 0.125), float2(0.125, 0.375)
+  };
+  let at = samples[k & 3u];
+  let uv = v.uv23.zw + ddx_fine(v.uv23.zw) * at.x + ddy_fine(v.uv23.zw) * at.y;
+  // Discard after shading, as shade does for LATE_DISCARD.
+  let color = primColor(triangleColor(v, front));
+  if (glyphCoverage(uv) < 0.5) { discard; }
+  return color;
+}
+#endif
 [shader("fragment")]
 void fsShadow(VOut v, bool front : SV_IsFrontFace) {
 #ifdef INSTANCED

@@ -134,6 +134,8 @@ X3D_C_7 {
     x3d_session_inline_diagnostics;
     x3d_session_insert;
     x3d_session_invalidate_glyphs;
+    x3d_session_font_library_at;
+    x3d_session_font_library_count;
     x3d_session_invalidate_text;
     x3d_session_item_count;
     x3d_session_item_deformed_mesh;
