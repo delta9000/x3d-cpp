@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=X3D Browser
+GenericName=3D World Browser
+Comment=Open X3D and VRML worlds from files and the web
+Exec=x3d-browser %u
+Icon=x3d-browser
+Terminal=false
+Categories=Graphics;Viewer;3DGraphics;
+Keywords=X3D;VRML;3D;world;scene;
+MimeType=model/x3d+xml;model/x3d+vrml;model/x3d+json;model/vrml;
+StartupWMClass=x3d-browser
