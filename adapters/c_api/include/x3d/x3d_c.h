@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 21u
+#define X3D_C_API_MINOR 22u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -318,7 +318,7 @@ typedef void (*x3d_url_list_handler)(void *user, const x3d_string *urls, size_t 
 /* Calls `handler` for each url list the document loads something from now or
  * later, such as an Inline's whose load is FALSE. They are the lists that
  * x3d_url_handler gets the entries of, without the empty ones and the ones an
- * Anchor opens. What is behind the urls is not read. Added in minor 21. */
+ * Anchor opens. What is behind the urls is not read. Added in minor 22. */
 X3D_C_API x3d_status x3d_doc_resource_urls(const x3d_doc *doc, x3d_url_list_handler handler,
                                            void *user);
 /* x3d_doc_write with options. VRML97 has no place for much of X3D: `omitted`,
@@ -1920,7 +1920,7 @@ X3D_C_API void x3d_outline_free(x3d_outline *outline);
  * Text with more than `capacity` root nodes is ERR_LIMIT and creates
  * nothing. ERR_PARSE for text that does not parse, has no nodes or exceeds
  * the scene's profile. A created node's handle is ERR_DETACHED to every call
- * but x3d_session_insert until it is placed; nodes that are never placed, and
+ * but x3d_session_insert and x3d_session_edit until it is placed; nodes that are never placed, and
  * all handles, stay allocated until the session is destroyed. */
 X3D_C_API x3d_status x3d_session_create_nodes(x3d_session *session, const char *text,
                                              const x3d_node **out, size_t capacity,
@@ -1943,7 +1943,7 @@ X3D_C_API x3d_status x3d_session_insert(x3d_session *session, const x3d_node *pa
                                        const char *field, size_t index, const x3d_node *child);
 /* A node left with no placement leaves the scene with its subtree: their
  * handles report ERR_DETACHED from then on and their ROUTEs are deleted. To
- * move a node, insert it at its new place before removing the old one.
+ * move a node, use x3d_session_edit.
  * ERR_NOT_FOUND when there is no node at index. */
 X3D_C_API x3d_status x3d_session_remove(x3d_session *session, const x3d_node *parent,
                                        const char *field, size_t index);
@@ -1958,6 +1958,49 @@ X3D_C_API x3d_status x3d_session_add_route(x3d_session *session, const x3d_node 
 X3D_C_API x3d_status x3d_session_remove_route(x3d_session *session, const x3d_node *from,
                                              const char *from_field, const x3d_node *to,
                                              const char *to_field);
+
+typedef uint32_t x3d_scene_edit_kind;
+enum {
+  X3D_SCENE_EDIT_INSERT = 1,     /* place node; one in the scene already is then shared */
+  X3D_SCENE_EDIT_MOVE = 2,       /* take node out of one place and put it in another */
+  X3D_SCENE_EDIT_REMOVE = 3,     /* take node out of one place */
+  X3D_SCENE_EDIT_REMOVE_ALL = 4, /* take node out of every place */
+  X3D_SCENE_EDIT_ADD_ROUTE = 5,
+  X3D_SCENE_EDIT_REMOVE_ROUTE = 6
+};
+
+/* One edit of x3d_session_edit. Members its kind does not name are ignored. */
+typedef struct x3d_scene_edit {
+  uint32_t struct_size;
+  x3d_scene_edit_kind kind;
+  const x3d_node *node;        /* The node to place or take out; a ROUTE's source. */
+  const char *field;           /* INSERT, MOVE: the new parent's field, NULL or empty
+                                * for the node's containerField. A ROUTE: the
+                                * source field. */
+  const x3d_node *into;        /* INSERT, MOVE: the new parent. NULL: the parent of
+                                * before, else the root nodes. */
+  const x3d_node *before;      /* INSERT, MOVE: the sibling to stand in front of.
+                                * NULL: at the end. */
+  uint8_t has_from;            /* MOVE, REMOVE: the from_ members name the place to
+                                * leave, needed when the node has several. */
+  const x3d_node *from_parent; /* NULL: the root nodes. */
+  const char *from_field;      /* NULL or empty: any field of from_parent. */
+  size_t from_index;           /* SIZE_MAX: any index. */
+  const x3d_node *to;          /* A ROUTE's destination and its field. */
+  const char *to_field;
+} x3d_scene_edit;
+
+/* Make `count` edits, all of one struct_size, as one change of the scene, or
+ * none of them. Each is checked against the scene that the ones before it
+ * leave, so an edit can place nodes in a created node that an earlier one
+ * placed. ROUTEs are bound last and need both ends in the scene. A node that
+ * moves never leaves the scene: its clocks run on, a bound viewpoint stays
+ * bound, and its handle, ROUTEs and values last. A refused edit has the status
+ * that x3d_session_insert, _remove or _add_route give it, ERR_ARGUMENT too for a
+ * node or sibling with several places where one is needed; its index goes to
+ * *failed, which may be NULL and is otherwise `count`. Since 7.21. */
+X3D_C_API x3d_status x3d_session_edit(x3d_session *session, const x3d_scene_edit *edits, size_t count,
+                                      size_t *failed);
 
 /* ---- Render feed: §31 programmable shaders ---- */
 

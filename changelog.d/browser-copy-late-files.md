@@ -6,6 +6,6 @@
 
 ### Added
 
-- `x3d_doc_resource_urls` (C ABI minor 21) lists the urls a document loads something from,
+- `x3d_doc_resource_urls` (C ABI minor 22) lists the urls a document loads something from,
   now or later. In C++ it is `WriterOptions::seeResourceUrls`, in the `x3d` crate
   `Document::resource_urls`.

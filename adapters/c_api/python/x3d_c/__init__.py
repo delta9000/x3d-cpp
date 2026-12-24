@@ -32,7 +32,7 @@ __all__ = [
     "Library", "Document", "Session", "Node", "Metadata", "Listener", "Cancel",
     "Tileset", "TileSelection", "TileContent", "TileLimits", "TileView", "OriginFrame",
     "RenderChanges", "Mesh", "Material", "Texture", "ItemInfo", "Bounds", "Light", "Camera",
-    "Layer", "Environment", "View", "ViewEye", "PickHit", "PointerTarget", "Navigation",
+    "Layer", "Environment", "SceneEdit", "View", "ViewEye", "PickHit", "PointerTarget", "Navigation",
     "Viewpoint", "Field", "FieldType", "Image", "Diagnostic", "Meta", "BuildInfo",
     "X3DError", "Status", "ResourceKind", "ResourceStatus", "PENDING", "X3D_C_API_VERSION", "abi",
 ]
@@ -43,12 +43,18 @@ Options = Mapping[str, Any]
 SIZE_MAX = C.c_size_t(-1).value
 ENCODINGS = {"xml": abi.X3D_ENCODING_XML, "classic": abi.X3D_ENCODING_CLASSIC,
              "json": abi.X3D_ENCODING_JSON}
+_EDIT_KINDS = {"insert": abi.X3D_SCENE_EDIT_INSERT, "move": abi.X3D_SCENE_EDIT_MOVE,
+               "remove": abi.X3D_SCENE_EDIT_REMOVE, "remove_all": abi.X3D_SCENE_EDIT_REMOVE_ALL,
+               "add_route": abi.X3D_SCENE_EDIT_ADD_ROUTE,
+               "remove_route": abi.X3D_SCENE_EDIT_REMOVE_ROUTE}
 
 
 class X3DError(RuntimeError):
-    """A native call failed. `status` is its Status, `message` the library's own text."""
+    """A native call failed. `status` is its Status, `message` the library's own text.
+    `edit` is the index of the refused edit of Session.edit(), otherwise None."""
 
     def __init__(self, status: int, message: str):
+        self.edit: int | None = None
         super().__init__(status, message)
         try:
             self.status = Status(status)
@@ -168,6 +174,26 @@ class View:
     eye: ViewEye | None = None
     pixels: tuple[int, int] | None = None
     zero_to_one: bool = False
+
+
+@dataclass(frozen=True)
+class SceneEdit:
+    """One edit of Session.edit(). `kind` is "insert", "move", "remove", "remove_all",
+    "add_route" or "remove_route".
+
+    An insert or move puts `node` in `field` of `into`, before the sibling `before` or at the
+    end; without `into`, beside `before` or among the root nodes. A move or remove of a node
+    with several places names the one to leave in `leave`: a parent (None for the root nodes), a
+    field and an index, where None stands for any field or index. A ROUTE goes from `field` of
+    `node` to `to_field` of `to`."""
+    kind: str
+    node: str | Node
+    field: str | None = None
+    into: str | Node | None = None
+    before: str | Node | None = None
+    leave: tuple[str | Node | None, str | None, int | None] | None = None
+    to: str | Node | None = None
+    to_field: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1157,6 +1183,34 @@ class Session(_Handle):
     def remove_route(self, source: str | Node, output: str, target: str | Node, input: str):
         """Take out a ROUTE of the scene or of add_route()."""
         self._route(self._lib.x3d_session_remove_route, source, output, target, input)
+
+    def edit(self, edits: Sequence[SceneEdit]):
+        """Make several edits as one change of the scene, or none of them. A node that moves
+        never leaves the scene. An X3DError has the index of the refused edit in `edit`."""
+        native = (abi.x3d_scene_edit * len(edits))()
+        optional = lambda node: None if node is None else self._node(node)
+        for src, dst in zip(edits, native):
+            if src.kind not in _EDIT_KINDS:
+                raise ValueError(f"unknown edit kind {src.kind!r}")
+            dst.struct_size = C.sizeof(dst)
+            dst.kind = _EDIT_KINDS[src.kind]
+            dst.node = self._node(src.node)
+            dst.field = _optional(src.field)
+            dst.into, dst.before, dst.to = optional(src.into), optional(src.before), optional(src.to)
+            dst.to_field = _optional(src.to_field)
+            if src.leave is not None:
+                parent, field, index = src.leave
+                dst.has_from = 1
+                dst.from_parent = optional(parent)
+                dst.from_field = _optional(field)
+                dst.from_index = SIZE_MAX if index is None else _unsigned(index)
+        failed = C.c_size_t()
+        try:
+            self._check(self._lib.x3d_session_edit(self._handle, native, len(edits), C.byref(failed)))
+        except X3DError as e:
+            if failed.value < len(edits):
+                e.edit = failed.value
+            raise
 
     def _route(self, edit, source, output, target, input):
         self._check(edit(self._handle, self._node(source), _name(output),
