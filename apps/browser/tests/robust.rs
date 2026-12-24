@@ -251,3 +251,33 @@ fn a_lost_device_is_replaced() {
     }
     assert!(engine.report().failed.as_ref().unwrap().contains("twice"));
 }
+
+#[test]
+fn an_old_picture_is_known_as_one() {
+    let engine = Engine::new(setup());
+    engine.send(Command::Open(world("fly.x3d")));
+    let start = Instant::now();
+    let mut old = None;
+    let mut seen = false;
+    loop {
+        let report = engine.report();
+        assert!(start.elapsed().as_secs() < 60, "{:?}", report.error);
+        let number = report.picture.as_ref().map(|p| p.number);
+        if title(&report) == "Fly room" {
+            assert!(!report.stale, "the first world has no picture before it");
+            if number.is_some() && old.is_none() {
+                old = number;
+                drop(report);
+                engine.send(Command::Open(world("next.x3d")));
+            }
+        } else if title(&report) == "Next room" {
+            seen |= report.stale;
+            if !report.stale {
+                assert!(number > old);
+                break;
+            }
+        }
+        thread::sleep(Duration::from_micros(100));
+    }
+    assert!(seen);
+}

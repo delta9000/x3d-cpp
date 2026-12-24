@@ -18,7 +18,11 @@ pub fn typed(text: &str) -> Result<Url> {
     match Url::parse(text) {
         // `localhost:8000` parses as a url of the scheme `localhost`.
         Ok(url) if matches!(url.scheme(), "http" | "https" | "file") => Ok(url),
-        _ if text.starts_with(['/', '.', '~']) => bail!("{text}: no such file"),
+        // The page of a world that does not open says why.
+        _ if text.starts_with(['/', '.', '~']) => {
+            let path = std::path::absolute(text)?;
+            Url::from_file_path(path).map_err(|()| anyhow::anyhow!("{text}: not a file"))
+        }
         _ if text.contains("://") => bail!("{text}: only http, https and file addresses open"),
         _ => {
             let local = text.starts_with("localhost") || text.starts_with("127.");
@@ -153,7 +157,9 @@ mod tests {
         assert_eq!(open("localhost:8000/a.x3d"), "http://localhost:8000/a.x3d");
         assert_eq!(open("http://a.b/c d.x3d"), "http://a.b/c%20d.x3d");
         assert!(open("Cargo.toml").starts_with("file:///"));
-        for bad in ["", "./missing.x3d", "/missing.x3d", "ftp://a.b/c.x3d"] {
+        assert_eq!(open("/missing.x3d"), "file:///missing.x3d");
+        assert!(open("./missing.x3d").ends_with("/browser/missing.x3d"));
+        for bad in ["", "ftp://a.b/c.x3d"] {
             assert!(typed(bad).is_err(), "{bad}");
         }
     }
