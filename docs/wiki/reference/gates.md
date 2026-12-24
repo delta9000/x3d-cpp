@@ -52,7 +52,7 @@ class, as do pushes, schedules and dispatch.
 | `examples-gl-pixels` (500-case GL pixel models) | no | no | yes |
 | `examples-webgpu-pixels` (WebGPU renderer against `x3d_cpu_raster`, SwiftShader) | on `webgpu` (pixel models at 1 seed) | no | yes (pixel models at 4 seeds) |
 | `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
-| `browser` (the desktop browser's window on lavapipe) | on `browser` | no | nightly and dispatch only |
+| `browser` (the desktop browser's window on lavapipe, and its packages) | on `browser` | no | nightly and dispatch only |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
 | `cross-platform` (macOS with Apple Clang: every test of the `full` preset plus Assimp, and an install for macOS 13.3 checked by `scripts/verify_install_embed.sh`; Windows with MSVC: the behavior suite, `dev` preset) | no | no | yes |
 | `cpp-matrix` (GCC 11 with CMake 3.21.0, Clang 14, current GCC, and GCC on arm64 Linux; `full` preset, `-Werror`) | no | no | nightly and dispatch only |
