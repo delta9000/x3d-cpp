@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <!-- A click makes scripts run without end, each until its time is up. -->
+  <head><meta name="title" content="Stuck room"/></head>
+  <Scene>
+    <Background skyColor="0 0 0.3"/>
+    <Shape><Appearance><Material emissiveColor="1 0 0" diffuseColor="0 0 0"/></Appearance><Box/></Shape>
+    <TouchSensor DEF="Touch"/>
+    <ProtoDeclare name="Stuck">
+      <ProtoInterface><field name="go" type="SFTime" accessType="inputOnly"/></ProtoInterface>
+      <ProtoBody>
+        <Script>
+          <field name="go" type="SFTime" accessType="inputOnly"/>
+          <IS><connect nodeField="go" protoField="go"/></IS>
+          <![CDATA[ecmascript: function go() { for (;;) {} }]]>
+        </Script>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance DEF="S0" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S0" toField="go"/>
+    <ProtoInstance DEF="S1" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S1" toField="go"/>
+    <ProtoInstance DEF="S2" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S2" toField="go"/>
+    <ProtoInstance DEF="S3" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S3" toField="go"/>
+    <ProtoInstance DEF="S4" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S4" toField="go"/>
+    <ProtoInstance DEF="S5" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S5" toField="go"/>
+    <ProtoInstance DEF="S6" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S6" toField="go"/>
+    <ProtoInstance DEF="S7" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S7" toField="go"/>
+    <ProtoInstance DEF="S8" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S8" toField="go"/>
+    <ProtoInstance DEF="S9" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S9" toField="go"/>
+    <ProtoInstance DEF="S10" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S10" toField="go"/>
+    <ProtoInstance DEF="S11" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S11" toField="go"/>
+    <ProtoInstance DEF="S12" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S12" toField="go"/>
+    <ProtoInstance DEF="S13" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S13" toField="go"/>
+    <ProtoInstance DEF="S14" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S14" toField="go"/>
+    <ProtoInstance DEF="S15" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S15" toField="go"/>
+    <ProtoInstance DEF="S16" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S16" toField="go"/>
+    <ProtoInstance DEF="S17" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S17" toField="go"/>
+    <ProtoInstance DEF="S18" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S18" toField="go"/>
+    <ProtoInstance DEF="S19" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S19" toField="go"/>
+    <ProtoInstance DEF="S20" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S20" toField="go"/>
+    <ProtoInstance DEF="S21" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S21" toField="go"/>
+    <ProtoInstance DEF="S22" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S22" toField="go"/>
+    <ProtoInstance DEF="S23" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S23" toField="go"/>
+    <ProtoInstance DEF="S24" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S24" toField="go"/>
+    <ProtoInstance DEF="S25" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S25" toField="go"/>
+    <ProtoInstance DEF="S26" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S26" toField="go"/>
+    <ProtoInstance DEF="S27" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S27" toField="go"/>
+    <ProtoInstance DEF="S28" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S28" toField="go"/>
+    <ProtoInstance DEF="S29" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S29" toField="go"/>
+    <ProtoInstance DEF="S30" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S30" toField="go"/>
+    <ProtoInstance DEF="S31" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S31" toField="go"/>
+    <ProtoInstance DEF="S32" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S32" toField="go"/>
+    <ProtoInstance DEF="S33" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S33" toField="go"/>
+    <ProtoInstance DEF="S34" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S34" toField="go"/>
+    <ProtoInstance DEF="S35" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S35" toField="go"/>
+    <ProtoInstance DEF="S36" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S36" toField="go"/>
+    <ProtoInstance DEF="S37" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S37" toField="go"/>
+    <ProtoInstance DEF="S38" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S38" toField="go"/>
+    <ProtoInstance DEF="S39" name="Stuck"/>
+    <ROUTE fromNode="Touch" fromField="touchTime" toNode="S39" toField="go"/>
+  </Scene>
+</X3D>

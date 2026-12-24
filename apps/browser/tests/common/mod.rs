@@ -1,0 +1,127 @@
+//! Drives the whole browser on whatever Vulkan device there is, without a display.
+#![allow(dead_code)] // Each test file uses its part.
+use eframe::egui::{self, Pos2, Vec2};
+use egui_kittest::{Harness, kittest::Queryable};
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+use url::Url;
+use x3d_browser::{app, engine::Report, location, store::Store};
+
+pub type Window<'a> = Harness<'a, app::App>;
+
+pub fn world(name: &str) -> Url {
+    location::file(&Path::new("tests/worlds").join(name)).unwrap()
+}
+pub fn open(name: &str) -> Window<'static> {
+    start(Some(world(name)), Store::default())
+}
+pub fn start(address: Option<Url>, store: Store) -> Window<'static> {
+    Harness::builder()
+        .with_size([800., 600.])
+        .wgpu_setup(app::wgpu_setup())
+        .build_eframe(move |cc| app::App::with_store(cc, address, store).unwrap())
+}
+
+/// A folder that goes away with the test.
+pub struct Folder(pub PathBuf);
+impl Folder {
+    pub fn new(name: &str) -> Self {
+        let name = format!("x3d-browser-{name}-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        Self(folder)
+    }
+    pub fn store(&self) -> Store {
+        Store::within(&self.0)
+    }
+}
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+// Runs the window until the engine reports what is expected.
+pub fn wait(window: &mut Window, what: &str, done: impl Fn(&Report) -> bool) {
+    run(window, what, false, done);
+}
+/// Waits through errors, or for one.
+pub fn wait_past_errors(window: &mut Window, what: &str, done: impl Fn(&Report) -> bool) {
+    run(window, what, true, done);
+}
+fn run(window: &mut Window, what: &str, errors: bool, done: impl Fn(&Report) -> bool) {
+    let start = Instant::now();
+    while !done(&window.state().tab().engine.report()) {
+        let report = window.state().tab().engine.report();
+        let error = report.failed.clone().or_else(|| report.error.clone());
+        let late = start.elapsed().as_secs() > 60;
+        drop(report);
+        assert!(
+            (errors || error.is_none()) && !late,
+            "waiting for {what}: {error:?}"
+        );
+        window.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+// Runs until a picture asked for from now on is shown.
+pub fn redraw(window: &mut Window) {
+    let number = |r: &Report| r.picture.as_ref().map_or(0, |p| p.number);
+    let next = number(&window.state().tab().engine.report()) + 3;
+    wait(window, "a picture", |r| number(r) >= next);
+    window.step();
+}
+
+// How many pixels of the window have a colour, and where their middle is.
+pub fn find(window: &mut Window, colour: [u8; 3]) -> (usize, Pos2) {
+    let image = window.render().unwrap();
+    if let Ok(path) = std::env::var("X3D_BROWSER_OUT") {
+        image.save(path).unwrap();
+    }
+    let near = |p: &[u8; 4]| (0..3).all(|c| p[c].abs_diff(colour[c]) < 12);
+    let (mut count, mut sum) = (0, Vec2::ZERO);
+    for (x, y, pixel) in image.enumerate_pixels() {
+        if near(&pixel.0) {
+            count += 1;
+            sum += Vec2::new(x as f32, y as f32);
+        }
+    }
+    (count, (sum / count.max(1) as f32).to_pos2())
+}
+
+pub fn click(window: &mut Window, at: Pos2) {
+    window.hover_at(at);
+    redraw(window);
+    // Pressed and released within one frame, as a tap can be.
+    for pressed in [true, false] {
+        window.event(egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    redraw(window);
+}
+
+pub fn title(report: &Report) -> &str {
+    report.world.as_ref().map_or("", |(_, title)| title)
+}
+
+/// Clicks the control with this name, and lets the window answer.
+pub fn press(window: &mut Window, name: &str) {
+    window.get_by_label(name).click();
+    window.run_steps(3);
+}
+pub fn keys(window: &mut Window, modifiers: egui::Modifiers, key: egui::Key) {
+    window.key_press_modifiers(modifiers, key);
+    window.run_steps(3);
+}
+pub fn save_picture(window: &mut Window, name: &str) {
+    if let Ok(path) = std::env::var("X3D_BROWSER_OUT") {
+        let path = Path::new(&path).with_file_name(name);
+        window.render().unwrap().save(path).unwrap();
+    }
+}

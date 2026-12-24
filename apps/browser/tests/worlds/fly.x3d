@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head><meta name="title" content="Fly room"/></head>
+  <Scene>
+    <NavigationInfo type='"FLY" "ANY"' headlight="false" speed="2" transitionType='"TELEPORT"'/>
+    <Viewpoint description="One" position="0 0 6"/>
+    <Viewpoint description="Two" position="0 0 9"/>
+    <Viewpoint description="Three" position="0 0 12"/>
+    <Shape><Appearance><Material emissiveColor="1 0 0" diffuseColor="0 0 0"/></Appearance><Box/></Shape>
+  </Scene>
+</X3D>

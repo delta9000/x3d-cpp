@@ -1,0 +1,185 @@
+//! The messages, the source, the saved picture and the way there by keyboard.
+mod common;
+
+use common::{Folder, Window, keys, open, press, redraw, save_picture, start, title, wait, world};
+use eframe::egui::{Key, Modifiers, OutputCommand, Role};
+use egui_kittest::kittest::{NodeT, Queryable};
+use std::{
+    collections::BTreeSet,
+    time::{Duration, Instant},
+};
+
+fn copied(window: &mut Window) -> String {
+    window.get_by_label("Copy").click();
+    for _ in 0..3 {
+        window.step();
+        for command in &window.output().platform_output.commands {
+            if let OutputCommand::CopyText(text) = command {
+                return text.clone();
+            }
+        }
+    }
+    panic!("nothing was copied");
+}
+
+#[test]
+fn messages_are_filtered_copied_and_cleared() {
+    let mut window = open("talk.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Talk");
+    let from = Instant::now();
+    while window.state().tab().messages.len() < 4 {
+        assert!(from.elapsed() < Duration::from_secs(20));
+        redraw(&mut window);
+    }
+    assert!(window.query_by_label("Errors only").is_none());
+    window.get_by_label_contains(" errors)").click();
+    window.run_steps(3);
+    let all = copied(&mut window);
+    assert!(
+        all.contains("Talker: hello") && all.contains("missing.x3d"),
+        "{all}"
+    );
+
+    press(&mut window, "Errors only");
+    save_picture(&mut window, "messages.png");
+    assert!(window.query_by_label_contains("Talker: hello").is_none());
+    let errors = copied(&mut window);
+    assert!(
+        !errors.contains("hello") && errors.contains("missing.x3d"),
+        "{errors}"
+    );
+    assert!(errors.contains("nothing_here"), "{errors}");
+
+    press(&mut window, "Clear");
+    assert!(window.state().tab().messages.is_empty());
+    press(&mut window, "Close the panel");
+    assert!(window.query_by_label("Copy").is_none());
+}
+
+#[test]
+fn the_source_is_shown() {
+    let mut window = open("next.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Next room");
+    keys(&mut window, Modifiers::COMMAND, Key::U);
+    window.get_by_label_contains("<X3D profile=\"Interchange\"");
+    save_picture(&mut window, "source.png");
+    let text = std::fs::read_to_string("tests/worlds/next.x3d").unwrap();
+    assert_eq!(copied(&mut window), text);
+    // It is the front tab's, and an empty tab has none.
+    keys(&mut window, Modifiers::COMMAND, Key::T);
+    window.get_by_label("There is no world here.");
+    window.get_by_label("Open a world, or drop its file here.");
+}
+
+#[test]
+fn a_picture_of_the_world_is_saved() {
+    let folder = Folder::new("picture");
+    let mut window = start(Some(world("room.x3d")), folder.store());
+    wait(&mut window, "the world", |r| title(r) == "Test room");
+    redraw(&mut window);
+    let pictures = folder.0.join("pictures");
+    for name in ["Test room.png", "Test room 2.png"] {
+        window.key_press(Key::F12);
+        let from = Instant::now();
+        while window.query_by_label_contains(name).is_none() {
+            assert!(from.elapsed() < Duration::from_secs(20), "{name}");
+            std::thread::sleep(Duration::from_millis(5));
+            window.step();
+        }
+        let image = image::open(pictures.join(name)).unwrap().into_rgb8();
+        let count = |colour| image.pixels().filter(|p| p.0 == colour).count();
+        // The world alone, as wide as the window.
+        assert_eq!(image.width(), 800);
+        assert!(image.height() < 600);
+        assert!(count([255, 0, 0]) > 5000 && count([0, 255, 0]) > 5000);
+        assert_eq!(image.get_pixel(0, 0).0, image.get_pixel(799, 0).0);
+    }
+}
+
+// Where the focus goes with the Tab key, by name.
+fn walk(window: &mut Window) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for _ in 0..60 {
+        window.key_press(Key::Tab);
+        window.run_steps(2);
+        let focused = window.query_all(egui_kittest::kittest::by().predicate(|n| n.is_focused()));
+        for node in focused {
+            let node = node.accesskit_node();
+            let name = node.label().unwrap_or_default();
+            assert!(!name.is_empty(), "a {:?} has no name", node.role());
+            names.insert(name);
+        }
+    }
+    names
+}
+
+#[test]
+fn the_keyboard_reaches_every_control() {
+    let folder = Folder::new("keys");
+    let mut window = start(Some(world("room.x3d")), folder.store());
+    wait(&mut window, "the world", |r| {
+        title(r) == "Test room" && r.viewpoints.len() == 2
+    });
+    keys(&mut window, Modifiers::COMMAND, Key::D);
+    keys(&mut window, Modifiers::COMMAND, Key::U);
+    let names = walk(&mut window);
+    for name in [
+        "Test room",
+        "Close Test room",
+        "New tab",
+        "Reload",
+        "Open…",
+        "Address",
+        "Bookmark",
+        "Menu",
+        "World",
+        "Viewpoint",
+        "Navigation type",
+        "View all",
+        "Pause",
+        "Sound",
+        "Volume",
+        "Messages",
+        "Source",
+        "Copy",
+        "Close the panel",
+    ] {
+        assert!(names.contains(name), "{name} is not among {names:?}");
+    }
+
+    // Everything that can be used has a name.
+    for role in [
+        Role::Button,
+        Role::Tab,
+        Role::ComboBox,
+        Role::Slider,
+        Role::TextInput,
+    ] {
+        for node in window.query_all_by_role(role) {
+            let label = node.accesskit_node().label();
+            assert!(
+                label.is_some_and(|l| !l.is_empty()),
+                "a {role:?} has no name"
+            );
+        }
+    }
+
+    // An empty tab, and the menu and the dialog by keyboard alone.
+    keys(&mut window, Modifiers::COMMAND, Key::T);
+    let names = walk(&mut window);
+    for name in ["Clear the recent worlds", "Remove Test room"] {
+        assert!(names.contains(name), "{name} is not among {names:?}");
+    }
+    window.get_by_label("Menu").focus();
+    window.step();
+    keys(&mut window, Modifiers::NONE, Key::Enter);
+    let names = walk(&mut window);
+    assert!(names.contains("Settings…"), "{names:?}");
+    save_picture(&mut window, "menu.png");
+    window.get_by_label("Settings…").focus();
+    window.step();
+    keys(&mut window, Modifiers::NONE, Key::Enter);
+    let names = walk(&mut window);
+    let dialog = ["Close", "Open the last tabs at start", "Play sound"];
+    assert!(dialog.iter().all(|name| names.contains(*name)), "{names:?}");
+}

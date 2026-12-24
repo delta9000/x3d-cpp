@@ -1,77 +1,11 @@
-//! The whole browser on whatever Vulkan device there is, without a display.
-use eframe::egui::{self, Pos2, Vec2};
-use egui_kittest::{Harness, kittest::Queryable};
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
-use x3d_browser::{app, engine::Report, location};
+//! A world in the window: what is seen, heard and clicked.
+mod common;
 
-type Window<'a> = Harness<'a, app::App>;
-
-fn open(world: &str) -> Window<'static> {
-    let url = location::file(&Path::new("tests/worlds").join(world)).unwrap();
-    Harness::builder()
-        .with_size([800., 600.])
-        .wgpu_setup(app::wgpu_setup())
-        .build_eframe(move |cc| app::App::new(cc, Some(url)).unwrap())
-}
-
-// Runs the window until the engine reports what is expected.
-fn wait(window: &mut Window, what: &str, done: impl Fn(&Report) -> bool) {
-    let start = Instant::now();
-    while !done(&window.state().engine.report()) {
-        let report = window.state().engine.report();
-        let (error, late) = (report.error.clone(), start.elapsed().as_secs() > 60);
-        drop(report);
-        assert!(error.is_none() && !late, "waiting for {what}: {error:?}");
-        window.step();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-// Runs until a picture asked for from now on is shown.
-fn redraw(window: &mut Window) {
-    let number = |r: &Report| r.picture.as_ref().map_or(0, |p| p.number);
-    let next = number(&window.state().engine.report()) + 3;
-    wait(window, "a picture", |r| number(r) >= next);
-    window.step();
-}
-
-// How many pixels of the window have a colour, and where their middle is.
-fn find(window: &mut Window, colour: [u8; 3]) -> (usize, Pos2) {
-    let image = window.render().unwrap();
-    if let Ok(path) = std::env::var("X3D_BROWSER_OUT") {
-        image.save(path).unwrap();
-    }
-    let near = |p: &[u8; 4]| (0..3).all(|c| p[c].abs_diff(colour[c]) < 12);
-    let (mut count, mut sum) = (0, Vec2::ZERO);
-    for (x, y, pixel) in image.enumerate_pixels() {
-        if near(&pixel.0) {
-            count += 1;
-            sum += Vec2::new(x as f32, y as f32);
-        }
-    }
-    (count, (sum / count.max(1) as f32).to_pos2())
-}
-
-fn click(window: &mut Window, at: Pos2) {
-    window.hover_at(at);
-    redraw(window);
-    // Pressed and released within one frame, as a tap can be.
-    for pressed in [true, false] {
-        window.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-    }
-    redraw(window);
-}
-
-fn title(report: &Report) -> &str {
-    report.world.as_ref().map_or("", |(_, title)| title)
-}
+use common::*;
+use eframe::egui;
+use egui_kittest::kittest::Queryable;
+use std::time::Duration;
+use x3d_browser::engine::Report;
 
 #[test]
 fn a_world_is_seen_clicked_and_left() {
@@ -90,7 +24,11 @@ fn a_world_is_seen_clicked_and_left() {
     // A Script answers the click.
     click(&mut window, on_box);
     let painted = find(&mut window, [255, 255, 0]).0;
-    assert!(painted > 5000, "{painted} {:?}", window.state().messages);
+    assert!(
+        painted > 5000,
+        "{painted} {:?}",
+        window.state().tab().messages
+    );
     assert_eq!(find(&mut window, [255, 0, 0]).0, 0);
 
     // The world's tone, where there is a device to play it on.
@@ -132,6 +70,50 @@ fn a_world_is_seen_clicked_and_left() {
 }
 
 #[test]
+fn a_failed_world_says_so_and_leads_back() {
+    let mut window = open("room.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Test room");
+    redraw(&mut window);
+    let missing = url::Url::from_file_path("/missing.x3d").unwrap();
+    window.state_mut().tab_mut().open(missing);
+    wait_past_errors(&mut window, "the failure", |r| r.failed.is_some());
+    window.run_steps(3);
+    window.get_by_label("there is no such file");
+    window.get_by_label("Try again");
+    window.get_by_label("Close missing.x3d");
+    assert_eq!(
+        find(&mut window, [255, 0, 0]).0,
+        0,
+        "the old world is shown"
+    );
+    save_picture(&mut window, "failure.png");
+
+    press(&mut window, "Go back to Test room");
+    redraw(&mut window);
+    assert!(find(&mut window, [255, 0, 0]).0 > 5000);
+    let tab = window.state().tab();
+    assert_eq!(tab.url(), Some(&world("room.x3d")));
+    assert!(tab.has_future());
+}
+
+#[test]
+fn controls_step_through_the_viewpoints() {
+    let mut window = open("fly.x3d");
+    wait(&mut window, "the world", |r| r.viewpoints.len() > 1);
+    redraw(&mut window);
+    let bound = |n: usize| move |r: &Report| r.viewpoints.get(n).is_some_and(|v| v.bound);
+    press(&mut window, "Next viewpoint");
+    wait(&mut window, "the second viewpoint", bound(1));
+    press(&mut window, "Previous viewpoint");
+    wait(&mut window, "the first viewpoint", bound(0));
+    keys(&mut window, egui::Modifiers::NONE, egui::Key::F1);
+    window.get_by_label("In the world");
+    save_picture(&mut window, "keys.png");
+    keys(&mut window, egui::Modifiers::NONE, egui::Key::Escape);
+    assert!(window.query_by_label("In the world").is_none());
+}
+
+#[test]
 fn a_bad_address_leaves_the_world_running() {
     let mut window = open("room.x3d");
     wait(&mut window, "the world", |r| title(r) == "Test room");
@@ -144,7 +126,7 @@ fn a_bad_address_leaves_the_world_running() {
     window.key_press(egui::Key::Enter);
     window.step();
     window.step();
-    let report = window.state().engine.report();
+    let report = window.state().tab().engine.report();
     assert!(
         report
             .error

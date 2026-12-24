@@ -161,6 +161,7 @@ binaries you distribute that link it.
     data-url        github.com/servo/rust-url                 MIT OR Apache-2.0
     dds             crates.io/crates/dds                      MIT OR Apache-2.0
     glam            crates.io/crates/glam                     MIT OR Apache-2.0
+    gilrs           gitlab.com/gilrs-project/gilrs            MIT OR Apache-2.0
     image           github.com/image-rs/image                 MIT OR Apache-2.0
     pollster        crates.io/crates/pollster                 MIT OR Apache-2.0
   Desktop browser (apps/browser, crates.io, versions in Cargo.lock)
@@ -170,8 +171,12 @@ binaries you distribute that link it.
                      Vera), Ubuntu-Light (UFL-1.0), NotoEmoji (OFL-1.1) and
                      emoji-icon-font (MIT))
     cpal            github.com/RustAudio/cpal                 Apache-2.0
+    flate2          github.com/rust-lang/flate2-rs            MIT OR Apache-2.0
+    gilrs           gitlab.com/gilrs-project/gilrs            MIT OR Apache-2.0
+    image           github.com/image-rs/image                 MIT OR Apache-2.0
     rfd             github.com/PolyMeilex/rfd                 MIT
     rtrb            github.com/mgeier/rtrb                    MIT OR Apache-2.0
+    serde, serde_json  github.com/serde-rs                    MIT OR Apache-2.0
     ureq            github.com/algesten/ureq                  MIT OR Apache-2.0
     url, data-url   github.com/servo/rust-url                 MIT OR Apache-2.0
     webbrowser      github.com/amodm/webbrowser-rs            MIT OR Apache-2.0

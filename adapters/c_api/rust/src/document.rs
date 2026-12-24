@@ -278,6 +278,14 @@ impl Document {
         ))
     }
 
+    /// Lets `cancel` stop the session made from this document, as
+    /// [`LoadOptions::cancel`] does. Imports and `Browser.replaceWorld` make
+    /// documents without one.
+    pub fn with_cancel(mut self, cancel: Cancel) -> Self {
+        self.cancel = Some(cancel);
+        self
+    }
+
     /// Every problem in this document, without loading what it refers to.
     pub fn validate(&self) -> Result<Vec<Diagnostic>> {
         diagnostics(ptr_out(|p| unsafe { x3d_doc_validate(self.raw, p) })?)

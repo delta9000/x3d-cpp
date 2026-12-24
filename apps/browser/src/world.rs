@@ -1,5 +1,8 @@
 //! Opens an address as a running world.
-use crate::fetch::{self, World};
+use crate::{
+    fetch::{self, Load, World},
+    watch::Watch,
+};
 use anyhow::{Context, Result, bail};
 use std::sync::Arc;
 use url::Url;
@@ -18,14 +21,19 @@ pub struct Opened {
     pub title: String,
     pub session: x3d::Session,
     pub assets: Arc<World>,
+    /// The file, where it is text.
+    pub source: Option<Arc<str>>,
+    pub watch: Option<Watch>,
     /// What the file does wrong. It runs all the same.
     pub problems: Vec<String>,
 }
 
-pub fn open(address: &Url, surface: Surface) -> Result<Opened> {
-    let found = fetch::document(address)?;
+pub fn open(address: &Url, surface: Surface, load: Arc<Load>) -> Result<Opened> {
+    // Before the read, so a later change is seen.
+    let watch = Watch::new(address);
+    let found = fetch::document(address, &load)?;
     let (url, bytes) = (found.url, found.bytes);
-    let assets = World::new(&url);
+    let assets = World::new(&url, load.clone())?;
     let base = url.join(".")?;
     let name = crate::location::name(&url);
     let resolver = |assets: &Arc<World>| {
@@ -45,6 +53,7 @@ pub fn open(address: &Url, surface: Surface) -> Result<Opened> {
         let options = LoadOptions {
             base: base.to_string(),
             defer_extern_protos: true,
+            cancel: Some(load.cancel.clone()),
             ..Default::default()
         };
         let doc = Document::parse(&bytes, resolver(&assets), options)?;
@@ -61,17 +70,20 @@ pub fn open(address: &Url, surface: Surface) -> Result<Opened> {
         format!("{kind}: {}", note.message)
     });
     let problems = problems.collect();
-    let session = start(doc, &url, surface)?;
+    let session = start(doc, &url, surface, &load)?;
     Ok(Opened {
         url,
         title,
         session,
         assets,
+        source: crate::source::text(&bytes),
+        watch,
         problems,
     })
 }
 
-pub fn start(doc: Document, url: &Url, surface: Surface) -> Result<x3d::Session> {
+pub fn start(doc: Document, url: &Url, surface: Surface, load: &Load) -> Result<x3d::Session> {
+    let doc = doc.with_cancel(load.cancel.clone());
     let options = SessionOptions {
         url: url.to_string(),
         size: surface.size,

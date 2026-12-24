@@ -2,11 +2,13 @@
 use crate::engine::{Command, Engine};
 use eframe::egui::{Event, EventFilter, Key, PointerButton, Pos2, Response, Ui, Vec2};
 use std::collections::HashMap;
-use x3d::{Key as WorldKey, Modifiers, NavKey, Pointer, StringKey};
+use x3d::{Key as WorldKey, Modifiers, NavKey, Pointer, StringKey, Viewpoint};
 
 #[derive(Default)]
 pub struct Input {
     pointer: Pointer,
+    // Two fingers are or were down, so no finger points until all are up.
+    fingers: bool,
     // What releases each held key: a character's release can come after Shift's.
     held: HashMap<Key, (Option<WorldKey>, Option<NavKey>)>,
     modifiers: Modifiers,
@@ -48,10 +50,34 @@ fn action_key(key: Key) -> Option<WorldKey> {
     })
 }
 
+/// Another viewpoint, as in §G.2 of ISO/IEC 19775-1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    First,
+    Last,
+    Previous,
+    Next,
+}
+
+/// The index to bind. None in a world without viewpoints.
+pub fn step_to(step: Step, viewpoints: &[Viewpoint]) -> Option<usize> {
+    let last = viewpoints.len().checked_sub(1)?;
+    let bound = viewpoints.iter().position(|v| v.bound);
+    Some(match (step, bound) {
+        (Step::First, _) => 0,
+        (Step::Last, _) => last,
+        (Step::Previous, Some(0) | None) => last,
+        (Step::Previous, Some(i)) => i - 1,
+        (Step::Next, i) => i.map_or(0, |i| (i + 1) % viewpoints.len()),
+    })
+}
+
 impl Input {
     /// `pixels` is how many pixels of the world one unit of the window has.
     pub fn update(&mut self, ui: &Ui, area: &Response, pixels: Vec2, engine: &Engine) {
-        self.point(ui, area, pixels, engine);
+        if !self.touch(ui, area, pixels, engine) {
+            self.point(ui, area, pixels, engine);
+        }
         if area.clicked() || area.drag_started() || area.is_pointer_button_down_on() {
             area.request_focus();
         }
@@ -67,6 +93,34 @@ impl Input {
         } else {
             self.release_all(engine);
         }
+    }
+
+    // Two fingers pan and pinch. The window turns the first finger into a
+    // pointer, which `point` handles.
+    fn touch(&mut self, ui: &Ui, area: &Response, pixels: Vec2, engine: &Engine) -> bool {
+        let (multi, touched) = ui.input(|i| (i.multi_touch(), i.any_touches()));
+        if !touched {
+            self.fingers = false;
+        }
+        let Some(multi) = multi.filter(|m| self.fingers || area.rect.contains(m.center_pos)) else {
+            return self.fingers;
+        };
+        self.fingers = true;
+        if self.pointer.present {
+            // Let go beside the world, so this is no click.
+            self.pointer.present = false;
+            self.pointer.button = false;
+            engine.send(Command::Pointer(self.pointer));
+        }
+        let by = multi.translation_delta * pixels;
+        if by != Vec2::ZERO {
+            engine.send(Command::Pan([by.x, by.y]));
+        }
+        if multi.zoom_delta != 1. {
+            // Things grow as the fingers part.
+            engine.send(Command::Zoom(multi.zoom_delta.ln()));
+        }
+        true
     }
 
     fn point(&mut self, ui: &Ui, area: &Response, pixels: Vec2, engine: &Engine) {
@@ -105,6 +159,12 @@ impl Input {
                     button: pressed,
                     modifiers: held,
                 };
+                if pressed && !self.pointer.present {
+                    // A finger comes from nowhere. The world wants to see a
+                    // pointer over a sensor before it is pressed.
+                    let button = false;
+                    send(&mut self.pointer, Pointer { button, ..next });
+                }
                 send(&mut self.pointer, next);
             }
         }
@@ -196,29 +256,20 @@ impl Input {
         }
     }
 
-    // §G.2 of ISO/IEC 19775-1: Home, End, Page Up and Page Down.
     fn viewpoint(&self, key: Key, engine: &Engine) {
-        let (count, bound) = {
-            let viewpoints = &engine.report().viewpoints;
-            (viewpoints.len(), viewpoints.iter().position(|v| v.bound))
-        };
-        let Some(last) = count.checked_sub(1) else {
-            match key {
-                Key::Home => engine.send(Command::ResetView),
-                Key::End => engine.send(Command::ViewAll),
-                _ => {}
-            }
-            return;
-        };
-        let next = match (key, bound) {
-            (Key::Home, _) => 0,
-            (Key::End, _) => last,
-            (Key::PageUp, Some(0) | None) => last,
-            (Key::PageUp, Some(i)) => i - 1,
-            (Key::PageDown, i) => i.map_or(0, |i| (i + 1) % count),
+        let step = match key {
+            Key::Home => Step::First,
+            Key::End => Step::Last,
+            Key::PageUp => Step::Previous,
+            Key::PageDown => Step::Next,
             _ => return,
         };
-        engine.send(Command::Viewpoint(next));
+        engine.send(match (step_to(step, &engine.report().viewpoints), step) {
+            (Some(index), _) => Command::Viewpoint(index),
+            (None, Step::First) => Command::ResetView,
+            (None, Step::Last) => Command::ViewAll,
+            (None, _) => return,
+        });
     }
 
     fn modify(&mut self, now: Modifiers, engine: &Engine) {
@@ -243,7 +294,8 @@ impl Input {
             }
         }
     }
-    fn release_all(&mut self, engine: &Engine) {
+    /// Lets go of every key, for when the world loses the keyboard.
+    pub fn release_all(&mut self, engine: &Engine) {
         self.modify(Modifiers::default(), engine);
         for key in self.held.keys().copied().collect::<Vec<_>>() {
             self.release(key, engine);

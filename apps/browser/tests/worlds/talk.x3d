@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- A Script that prints and fails, and a file that is not there. -->
+  <head><meta name="title" content="Talk"/></head>
+  <Scene>
+    <Inline url='"missing.x3d"'/>
+    <Shape><Box/></Shape>
+    <Script DEF="Talker">
+      <![CDATA[ecmascript:
+        function initialize() { Browser.println('hello'); Browser.println('goodbye'); nothing_here(); }
+      ]]>
+    </Script>
+  </Scene>
+</X3D>

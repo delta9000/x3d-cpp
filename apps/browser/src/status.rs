@@ -1,0 +1,188 @@
+//! The row below the world: what happens, and the world's controls.
+use crate::{
+    app::App,
+    engine::Command,
+    input::{Step, step_to},
+    location,
+    panel::Panel,
+};
+use eframe::egui::{self, Align, Layout, Ui};
+use x3d::{NavMode, Viewpoint};
+
+fn mode_name(mode: NavMode) -> &'static str {
+    match mode {
+        NavMode::None => "None",
+        NavMode::Examine => "Examine",
+        NavMode::Fly => "Fly",
+        NavMode::Walk => "Walk",
+        NavMode::LookAt => "Look at",
+        NavMode::Explore => "Explore",
+    }
+}
+
+fn viewpoint_name(i: usize, viewpoint: &Viewpoint) -> String {
+    let mut parts = viewpoint.groups.clone();
+    parts.retain(|group| !group.is_empty());
+    parts.push(if viewpoint.description.is_empty() {
+        format!("Viewpoint {}", i + 1)
+    } else {
+        viewpoint.description.clone()
+    });
+    parts.join(" / ")
+}
+
+impl App {
+    pub(crate) fn status(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                self.sound(ui);
+                self.controls(ui);
+                let messages = &self.tab().messages;
+                let errors = messages.iter().filter(|m| m.error).count();
+                let shown = self.panel == Some(Panel::Messages);
+                let mut text = egui::RichText::new(match errors {
+                    0 => format!("Messages ({})", messages.len()),
+                    1 => "Messages (1 error)".into(),
+                    _ => format!("Messages ({errors} errors)"),
+                });
+                if errors > 0 && !shown {
+                    text = text.color(ui.visuals().error_fg_color);
+                }
+                if ui.selectable_label(shown, text).clicked() {
+                    self.toggle_panel(Panel::Messages);
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| self.state(ui));
+            });
+        });
+    }
+
+    fn state(&mut self, ui: &mut Ui) {
+        let report = self.tab().engine.report();
+        let (stuck, progress) = (report.unresponsive(), report.progress());
+        let mut stop = false;
+        if let Some(stuck) = stuck {
+            let text = format!("No response for {} s", stuck.as_secs());
+            ui.colored_label(ui.visuals().warn_fg_color, text);
+            stop = ui.button("Close the world").on_hover_text("Esc").clicked();
+        } else if let Some(url) = &report.loading {
+            ui.spinner();
+            stop = ui.button("Stop").on_hover_text("Esc").clicked();
+            let kib = |bytes: u64| bytes.div_ceil(1024);
+            let progress = match progress {
+                Some((here, Some(all))) => format!("{} of {} KiB", kib(here), kib(all)),
+                Some((here, None)) if here > 0 => format!("{} KiB", kib(here)),
+                _ => String::new(),
+            };
+            ui.label(format!("Loading {} {progress}", location::name(url)));
+        } else if let Some((notice, _)) = &self.notice {
+            ui.add(egui::Label::new(notice).truncate());
+        } else if !report.target.description.is_empty() {
+            ui.add(egui::Label::new(&report.target.description).truncate());
+        } else if let Some(error) = &report.error {
+            let error = egui::RichText::new(error).color(ui.visuals().error_fg_color);
+            ui.add(egui::Label::new(error).truncate());
+        } else if report.pending > 0 {
+            ui.spinner();
+            ui.label(format!("{} files on their way", report.pending));
+        }
+        drop(report);
+        if stop {
+            self.tab_mut().stop();
+        }
+    }
+
+    fn sound(&mut self, ui: &mut Ui) {
+        let settings = &mut self.settings;
+        ui.spacing_mut().slider_width = 60.;
+        let volume = egui::Slider::new(&mut settings.volume, 0. ..=1.).show_value(false);
+        let volume = ui.add_enabled(settings.sound, volume);
+        volume.accessible_name("Volume").on_hover_text("Volume");
+        ui.toggle_value(&mut settings.sound, "Sound");
+    }
+
+    fn controls(&mut self, ui: &mut Ui) {
+        let tab = &mut self.tabs[self.front];
+        let (viewpoints, navigation) = {
+            let report = tab.engine.report();
+            if report.world.is_none() || report.failed.is_some() {
+                return;
+            }
+            (report.viewpoints.clone(), report.navigation.clone())
+        };
+        let (text, hint) = if tab.paused {
+            ("Resume", "Let time go on")
+        } else {
+            ("Pause", "Stop the world's time")
+        };
+        if ui.button(text).on_hover_text(hint).clicked() {
+            tab.paused = !tab.paused;
+            tab.engine.send(Command::Pause(tab.paused));
+        }
+        let hint = "Show the whole world (double-click)";
+        if ui.button("View all").on_hover_text(hint).clicked() {
+            tab.engine.send(Command::ViewAll);
+        }
+        if let Some(navigation) = navigation {
+            egui::ComboBox::from_id_salt("navigation")
+                .selected_text(mode_name(navigation.mode))
+                .show_ui(ui, |ui| {
+                    for mode in navigation.offered {
+                        let chosen = mode == navigation.mode;
+                        if ui.selectable_label(chosen, mode_name(mode)).clicked() {
+                            tab.engine.send(Command::Navigation(Some(mode)));
+                        }
+                    }
+                })
+                .response
+                .accessible_name("Navigation type");
+        }
+        if !viewpoints.is_empty() {
+            let go = |ui: &mut Ui, sign, name, hint, step| {
+                let button = ui.button(sign).on_hover_text(hint);
+                if button.accessible_name(name).clicked()
+                    && let Some(to) = step_to(step, &viewpoints)
+                {
+                    tab.engine.send(Command::Viewpoint(to));
+                }
+            };
+            // From right to left.
+            go(
+                ui,
+                ">",
+                "Next viewpoint",
+                "Next viewpoint (Page Down)",
+                Step::Next,
+            );
+            let bound = viewpoints.iter().position(|v| v.bound);
+            let name = bound.map_or_else(
+                || "Viewpoints".into(),
+                |i| viewpoint_name(i, &viewpoints[i]),
+            );
+            egui::ComboBox::from_id_salt("viewpoints")
+                .selected_text(name)
+                .truncate()
+                .show_ui(ui, |ui| {
+                    for (i, v) in viewpoints.iter().enumerate().filter(|(_, v)| v.listed) {
+                        let name = viewpoint_name(i, v);
+                        if ui.selectable_label(bound == Some(i), name).clicked() {
+                            // The one in use takes the user back to where it is.
+                            tab.engine.send(if bound == Some(i) {
+                                Command::ResetView
+                            } else {
+                                Command::Viewpoint(i)
+                            });
+                        }
+                    }
+                })
+                .response
+                .accessible_name("Viewpoint");
+            go(
+                ui,
+                "<",
+                "Previous viewpoint",
+                "Previous viewpoint (Page Up)",
+                Step::Previous,
+            );
+        }
+    }
+}

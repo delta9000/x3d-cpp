@@ -30,6 +30,12 @@ pub fn file(path: &Path) -> Result<Url> {
     Url::from_file_path(&path).map_err(|()| anyhow::anyhow!("{}: not a file", path.display()))
 }
 
+/// The address as the user would type it.
+pub fn shown(url: &Url) -> String {
+    let path = url.to_file_path().ok();
+    path.map_or_else(|| url.to_string(), |p| p.to_string_lossy().into_owned())
+}
+
 /// A name for the window: the file's, or the host's.
 pub fn name(url: &Url) -> String {
     let file = (url.path_segments()).and_then(|mut s| s.next_back().map(str::to_owned));
@@ -72,6 +78,16 @@ pub fn may_open(from: &Url, to: &Url) -> bool {
     }
 }
 
+/// Whether an Anchor's parameters name a frame other than the world's own.
+pub fn new_tab(parameters: &[String]) -> bool {
+    let targets = parameters.iter().filter_map(|p| p.split_once('='));
+    let mut targets = targets.filter(|(name, _)| name.trim().eq_ignore_ascii_case("target"));
+    targets.next().is_some_and(|(_, target)| {
+        let target = target.trim().to_ascii_lowercase();
+        !matches!(target.as_str(), "" | "_self" | "_parent" | "_top")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,5 +116,13 @@ mod tests {
         let (web, file) = (url("https://a.b/c.x3d"), url("file:///a/b.x3d"));
         assert!(may_open(&web, &web) && may_open(&file, &web) && may_open(&file, &file));
         assert!(!may_open(&web, &file) && !may_open(&file, &url("javascript:x")));
+    }
+
+    #[test]
+    fn targets() {
+        let opens = |p: &str| new_tab(&["width=3".into(), p.into()]);
+        assert!(opens("target=_blank") && opens(" TARGET = map "));
+        assert!(!opens("target=_self") && !opens("target=_TOP") && !opens("target="));
+        assert!(!opens("_blank") && !new_tab(&[]));
     }
 }

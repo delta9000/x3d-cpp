@@ -1,17 +1,23 @@
 //! The thread that owns the running world, its GPU resources and its sound.
 //!
 //! The window sends commands and shows the last finished picture, so a slow
-//! world never holds up the controls.
+//! world never holds up the controls. A world that does not come back from a
+//! step is left to a thread of its own, and a new thread takes over.
 use crate::{
-    fetch::World,
+    fetch::{Load, World},
     location,
     sound::Sound,
+    view::{self, View},
+    watch::Watch,
     world::{self, Opened, Surface},
 };
-use anyhow::Result;
+use anyhow::{Result, anyhow, ensure};
 use std::{
+    cell::RefCell,
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread::{self, JoinHandle},
@@ -30,6 +36,9 @@ use x3d_wgpu::{
 
 pub enum Command {
     Open(Url),
+    /// Ends the load under way, and leaves a world that does not respond.
+    Stop,
+    /// What a load came to. Only the engine sends it.
     Opened(u64, Box<Result<Opened>>),
     /// Advance the world to now and draw it.
     Draw(Surface),
@@ -37,6 +46,10 @@ pub enum Command {
     Zoom(f32),
     /// By a distance in pixels, right and down.
     Pan([f32; 2]),
+    /// Forward, right and up, from -1 to 1. It lasts a moment, so repeat it.
+    Travel([f32; 3]),
+    /// Turns the head by an angle in radians, right and up.
+    Look([f32; 2]),
     NavKey(NavKey, bool),
     Key(Key, bool),
     StringKey(StringKey),
@@ -46,7 +59,43 @@ pub enum Command {
     ResetView,
     Pause(bool),
     Volume(f32),
+    /// Draws on another device from now on.
+    Renew(Setup),
     Quit,
+}
+
+/// Where the engine draws, and what it calls on its thread when the report has
+/// changed.
+#[derive(Clone)]
+pub struct Setup {
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+    pub wake: Arc<dyn Fn() + Send + Sync>,
+    /// The device is gone, and the engine waits for a [`Command::Renew`].
+    pub lost: Arc<AtomicBool>,
+}
+impl Setup {
+    /// A device tells one listener of its loss, so all engines on it share a
+    /// setup.
+    pub fn new(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
+        let lost = Arc::<AtomicBool>::default();
+        let (noted, tell) = (lost.clone(), wake.clone());
+        device.set_device_lost_callback(move |_, _| {
+            noted.store(true, Ordering::Relaxed);
+            tell();
+        });
+        Self {
+            device,
+            queue,
+            wake,
+            lost,
+        }
+    }
 }
 
 /// Somewhere a world wants to send the user.
@@ -55,6 +104,8 @@ pub struct Link {
     pub url: Url,
     /// A Script asks, not the user's click.
     pub from_script: bool,
+    /// The world stays, and the link gets a tab of its own.
+    pub new_tab: bool,
 }
 
 #[derive(Clone)]
@@ -68,10 +119,18 @@ pub struct Picture {
 #[derive(Default)]
 pub struct Report {
     pub picture: Option<Picture>,
+    // The pictures there have been.
+    drawn: u64,
     pub loading: Option<Url>,
+    load: Option<Arc<Load>>,
+    /// What went wrong while the world went on.
     pub error: Option<String>,
+    /// Why there is no world at the address opened last.
+    pub failed: Option<String>,
     /// The address and title of the running world.
     pub world: Option<(Url, String)>,
+    /// The world's file, where it is text.
+    pub source: Option<Arc<str>>,
     pub viewpoints: Vec<Viewpoint>,
     pub navigation: Option<Navigation>,
     pub target: Target,
@@ -81,57 +140,85 @@ pub struct Report {
     pub loudness: f32,
     /// Taken by the window.
     pub messages: Vec<String>,
+    /// What the world's Scripts printed. Taken by the window too.
+    pub printed: Vec<String>,
     pub links: Vec<Link>,
+    /// Since when the engine has been at one step, and how long that may take.
+    busy: Option<(Instant, Duration)>,
+    running: Option<Arc<Load>>,
 }
 
+impl Report {
+    /// For how long the world has not responded, once that is worth telling.
+    pub fn unresponsive(&self) -> Option<Duration> {
+        let (since, patience) = self.busy?;
+        let busy = since.elapsed();
+        (busy >= patience).then_some(busy)
+    }
+    /// The bytes of the loading world that are here, and how many there are
+    /// where the server says so.
+    pub fn progress(&self) -> Option<(u64, Option<u64>)> {
+        self.load.as_ref().map(|load| load.progress())
+    }
+}
+
+const STEP: Duration = Duration::from_secs(3);
+/// The first picture of a world waits for the driver's shader compiler.
+const DRAWING: Duration = Duration::from_secs(30);
+/// How long closing waits for a world's last step.
+const FAREWELL: Duration = Duration::from_millis(500);
+
 pub struct Engine {
-    commands: Sender<Command>,
     report: Arc<Mutex<Report>>,
+    worker: RefCell<Worker>,
+}
+
+/// The engine's thread, as the window sees it.
+struct Worker {
+    setup: Setup,
+    commands: Sender<Command>,
     thread: Option<JoinHandle<()>>,
+    abandoned: Arc<AtomicBool>,
+    paused: bool,
+    volume: f32,
 }
 
 impl Engine {
-    /// `wake` runs on the engine's thread when the report has changed.
-    pub fn new(device: wgpu::Device, queue: wgpu::Queue, wake: impl Fn() + Send + 'static) -> Self {
-        let (commands, inbox) = mpsc::channel();
-        let report = Arc::<Mutex<Report>>::default();
-        let (sender, shared) = (commands.clone(), report.clone());
-        let run = move || {
-            let result = Gpu::from_device(device, queue).map(|gpu| {
-                let state = State {
-                    gpu,
-                    commands: sender,
-                    report: shared.clone(),
-                    wake: &wake,
-                    running: None,
-                    sound: None,
-                    generation: 0,
-                    surface: Surface {
-                        size: [800, 600],
-                        scale: 1.,
-                    },
-                    paused: false,
-                    volume: 1.,
-                    pictures: Vec::new(),
-                    drawn: 0,
-                };
-                state.run(&inbox);
-            });
-            if let Err(error) = result {
-                lock(&shared).error = Some(format!("{error:#}"));
-                wake();
-            }
-        };
-        let thread = thread::Builder::new().name("world".into()).spawn(run);
+    pub fn new(setup: Setup) -> Self {
+        let report = Arc::default();
         Self {
-            commands,
+            worker: RefCell::new(Worker::start(setup, &report, false, 1.)),
             report,
-            thread: thread.ok(),
         }
     }
     pub fn send(&self, command: Command) {
+        let mut worker = self.worker.borrow_mut();
+        match &command {
+            Command::Open(_) | Command::Stop => {
+                let mut report = lock(&self.report);
+                report.loading = match &command {
+                    Command::Open(url) => Some(url.clone()),
+                    _ => None,
+                };
+                if let Some(load) = report.load.take() {
+                    load.stop();
+                }
+                let ended = worker.thread.as_ref().is_none_or(JoinHandle::is_finished);
+                if ended || report.unresponsive().is_some() {
+                    worker.abandon(&mut report);
+                    drop(report);
+                    let (setup, paused, volume) =
+                        (worker.setup.clone(), worker.paused, worker.volume);
+                    *worker = Worker::start(setup, &self.report, paused, volume);
+                }
+            }
+            Command::Pause(paused) => worker.paused = *paused,
+            Command::Volume(volume) => worker.volume = *volume,
+            Command::Renew(setup) => worker.setup = setup.clone(),
+            _ => {}
+        }
         // The thread only ends early after a failure it has reported.
-        let _ = self.commands.send(command);
+        let _ = worker.commands.send(command);
     }
     pub fn report(&self) -> MutexGuard<'_, Report> {
         lock(&self.report)
@@ -139,10 +226,113 @@ impl Engine {
 }
 impl Drop for Engine {
     fn drop(&mut self) {
-        self.send(Command::Quit);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+        let worker = self.worker.get_mut();
+        let mut report = lock(&self.report);
+        if let Some(load) = report.load.take() {
+            load.stop();
         }
+        let stuck = report.unresponsive().is_some();
+        worker.abandon(&mut report);
+        drop(report);
+        let _ = worker.commands.send(Command::Quit);
+        let from = Instant::now();
+        while let Some(thread) = &worker.thread
+            && !stuck
+            && !thread.is_finished()
+            && from.elapsed() < FAREWELL
+        {
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+}
+
+impl Worker {
+    fn start(setup: Setup, report: &Arc<Mutex<Report>>, paused: bool, volume: f32) -> Self {
+        let (commands, inbox) = mpsc::channel();
+        let abandoned = Arc::<AtomicBool>::default();
+        let outlet = Outlet {
+            report: report.clone(),
+            abandoned: abandoned.clone(),
+            nowhere: Mutex::default(),
+        };
+        let (sender, on) = (commands.clone(), setup.clone());
+        let run = move || {
+            let (wake, lost) = (on.wake, on.lost);
+            match Gpu::from_device(on.device, on.queue) {
+                Ok(gpu) => {
+                    let drawn = outlet.report().drawn;
+                    let state = State {
+                        gpu,
+                        commands: sender,
+                        drawn,
+                        outlet,
+                        wake,
+                        lost,
+                        running: None,
+                        sound: None,
+                        sound_at: None,
+                        opening: None,
+                        generation: 0,
+                        surface: Surface {
+                            size: [800, 600],
+                            scale: 1.,
+                        },
+                        paused,
+                        volume,
+                        pictures: [None, None],
+                        renewed: None,
+                    };
+                    state.run(&inbox);
+                }
+                Err(error) => {
+                    outlet.report().failed = Some(format!("{error:#}"));
+                    wake();
+                }
+            }
+        };
+        let thread = thread::Builder::new().name("world".into()).spawn(run);
+        Self {
+            setup,
+            commands,
+            thread: thread.ok(),
+            abandoned,
+            paused,
+            volume,
+        }
+    }
+
+    // The thread cannot be killed. It goes on until the world lets go of it,
+    // and what it reports then is lost.
+    fn abandon(&self, report: &mut Report) {
+        self.abandoned.store(true, Ordering::Relaxed);
+        if let Some(running) = &report.running {
+            running.stop();
+        }
+        *report = Report {
+            drawn: report.drawn,
+            messages: std::mem::take(&mut report.messages),
+            failed: Some("The world did not respond and was closed.".into()),
+            ..Default::default()
+        };
+        let _ = self.commands.send(Command::Quit);
+    }
+}
+
+/// The report as the engine's thread sees it.
+struct Outlet {
+    report: Arc<Mutex<Report>>,
+    // Set under the report's lock.
+    abandoned: Arc<AtomicBool>,
+    nowhere: Mutex<Report>,
+}
+impl Outlet {
+    fn report(&self) -> MutexGuard<'_, Report> {
+        let report = lock(&self.report);
+        if self.abandoned.load(Ordering::Relaxed) {
+            drop(report);
+            return lock(&self.nowhere);
+        }
+        report
     }
 }
 
@@ -155,11 +345,21 @@ fn lock(report: &Mutex<Report>) -> MutexGuard<'_, Report> {
 const HIDDEN: Duration = Duration::from_millis(30);
 /// The shortest time between two rebuilds for images that have arrived.
 const IMAGES: Duration = Duration::from_millis(500);
+/// How long a Travel lasts.
+const TRAVEL: Duration = Duration::from_millis(300);
+/// The time between two tries to open the sound device.
+const SOUND: Duration = Duration::from_secs(5);
+/// A device lost again within this time after a new one was made is taken for
+/// the world's doing.
+const LOST_AGAIN: Duration = Duration::from_secs(30);
+/// Links the window has not looked at.
+const LINKS: usize = 16;
 
 struct Running {
     url: Url,
     view: WorldView,
     assets: Arc<World>,
+    watch: Option<Watch>,
     time: f64,
     last: Instant,
     // Web answers seen by the last look at each.
@@ -169,34 +369,50 @@ struct Running {
     // Without a Viewpoint the whole world is shown until the user moves.
     frame_all: bool,
     listed: Option<Instant>,
+    /// The user's choice of navigation type.
+    mode: Option<NavMode>,
+    look: [f32; 2],
+    travel: Option<Instant>,
 }
 
-struct State<'a> {
+// A load under way.
+struct Opening {
+    load: Arc<Load>,
+    // Reloads the running world's file, so the view stays.
+    again: bool,
+}
+
+struct State {
     gpu: Gpu,
     commands: Sender<Command>,
-    report: Arc<Mutex<Report>>,
-    wake: &'a dyn Fn(),
+    outlet: Outlet,
+    wake: Arc<dyn Fn() + Send + Sync>,
+    lost: Arc<AtomicBool>,
     running: Option<Running>,
     sound: Option<Sound>,
+    sound_at: Option<Instant>,
+    opening: Option<Opening>,
     generation: u64,
     surface: Surface,
     paused: bool,
     volume: f32,
     // The window may still show the last one, so two take turns.
-    pictures: Vec<wgpu::TextureView>,
+    pictures: [Option<wgpu::TextureView>; 2],
     drawn: u64,
+    renewed: Option<Instant>,
 }
 
-impl State<'_> {
+impl State {
     fn run(mut self, inbox: &Receiver<Command>) {
+        let mut advanced = Instant::now();
         loop {
             let mut draw = false;
-            let mut next = match inbox.recv_timeout(HIDDEN) {
+            self.outlet.report().busy = None;
+            let next = inbox.recv_timeout(HIDDEN.saturating_sub(advanced.elapsed()));
+            self.outlet.report().busy = Some((Instant::now(), STEP));
+            let mut next = match next {
                 Ok(command) => Some(command),
-                Err(RecvTimeoutError::Timeout) => {
-                    self.advance(false);
-                    continue;
-                }
+                Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => return,
             };
             while let Some(command) = next {
@@ -214,14 +430,16 @@ impl State<'_> {
                 }
                 next = inbox.try_recv().ok();
             }
-            if draw {
-                self.advance(true);
+            // Input alone does not hold up a world nobody draws.
+            if draw || advanced.elapsed() >= HIDDEN {
+                advanced = Instant::now();
+                self.advance(draw);
             }
         }
     }
 
     fn message(&self, text: String) {
-        let mut report = lock(&self.report);
+        let mut report = self.outlet.report();
         if report.messages.len() < 1000 {
             report.messages.push(text);
         }
@@ -229,26 +447,20 @@ impl State<'_> {
 
     fn apply(&mut self, command: Command) -> Result<()> {
         match command {
-            Command::Open(url) => {
-                self.generation += 1;
-                let (generation, surface) = (self.generation, self.surface);
-                let commands = self.commands.clone();
-                let mut report = lock(&self.report);
-                report.loading = Some(url.clone());
-                report.error = None;
-                // A world that is no longer wanted is dropped when it is ready.
-                thread::spawn(move || {
-                    let opened = Box::new(world::open(&url, surface));
-                    let _ = commands.send(Command::Opened(generation, opened));
-                });
+            Command::Open(url) => return self.open(url, false),
+            Command::Stop => {
+                self.stop();
                 return Ok(());
             }
             Command::Opened(generation, opened) => {
-                if generation == self.generation {
+                // The window may have stopped it after it was sent.
+                let wanted = self.outlet.report().load.is_some();
+                if generation == self.generation && wanted {
                     self.opened(*opened);
                 }
                 return Ok(());
             }
+            Command::Renew(setup) => return self.renew(setup),
             Command::Pause(paused) => self.paused = paused,
             Command::Volume(volume) => self.volume = volume,
             _ => {}
@@ -259,7 +471,12 @@ impl State<'_> {
         let mut world = running.view.session().world.borrow_mut();
         if matches!(
             command,
-            Command::Zoom(_) | Command::Pan(_) | Command::NavKey(..) | Command::ResetView
+            Command::Zoom(_)
+                | Command::Pan(_)
+                | Command::Travel(_)
+                | Command::Look(_)
+                | Command::NavKey(..)
+                | Command::ResetView
         ) || matches!(command, Command::Pointer(p) if p.button)
         {
             running.frame_all = false;
@@ -268,6 +485,13 @@ impl State<'_> {
             Command::Pointer(pointer) => world.set_pointer(pointer)?,
             Command::Zoom(amount) => world.zoom(amount)?,
             Command::Pan(by) => world.pan(by)?,
+            Command::Travel([forward, right, up]) => {
+                world.travel(forward, right, up)?;
+                running.travel = Some(Instant::now());
+            }
+            Command::Look(by) => {
+                running.look = [running.look[0] + by[0], running.look[1] + by[1]];
+            }
             Command::NavKey(key, down) => world.nav_key(key, down)?,
             Command::Key(key, down) => world.key(key, down)?,
             Command::StringKey(key) => world.string_key(key)?,
@@ -277,6 +501,7 @@ impl State<'_> {
             }
             Command::Navigation(mode) => {
                 world.set_navigation(mode)?;
+                running.mode = mode;
                 running.listed = None;
             }
             Command::ViewAll => world.view_all()?,
@@ -286,41 +511,106 @@ impl State<'_> {
         Ok(())
     }
 
+    // Whatever was loading is no longer wanted, and dropped if it still comes.
+    fn stop(&mut self) {
+        self.generation += 1;
+        if let Some(opening) = self.opening.take() {
+            opening.load.stop();
+            let mut report = self.outlet.report();
+            report.loading = None;
+            report.load = None;
+        }
+    }
+
+    fn open(&mut self, url: Url, again: bool) -> Result<()> {
+        self.stop();
+        let load = Load::new()?;
+        self.opening = Some(Opening {
+            load: load.clone(),
+            again,
+        });
+        let mut report = self.outlet.report();
+        report.loading = Some(url.clone());
+        report.load = Some(load.clone());
+        report.error = None;
+        report.failed = None;
+        let (generation, surface) = (self.generation, self.surface);
+        let commands = self.commands.clone();
+        thread::spawn(move || {
+            let opened = Box::new(world::open(&url, surface, load));
+            let _ = commands.send(Command::Opened(generation, opened));
+        });
+        Ok(())
+    }
+
     fn opened(&mut self, opened: Result<Opened>) {
-        let mut messages = Vec::new();
+        let again = self.opening.take().is_some_and(|o| o.again);
+        let (mut messages, mut source) = (Vec::new(), None);
         let result = opened.and_then(|opened| {
-            messages = opened.problems;
-            self.show(opened.session, opened.assets, &opened.url)?;
+            (messages, source) = (opened.problems, opened.source);
+            let view = match &self.running {
+                Some(running) if again => Some(View::of(
+                    &running.view.session().world.borrow(),
+                    running.frame_all,
+                    running.mode,
+                )?),
+                _ => None,
+            };
+            self.show(opened.session, opened.assets, &opened.url, view)?;
+            if let Some(running) = &mut self.running {
+                running.watch = opened.watch;
+            }
             Ok((opened.url, opened.title))
         });
-        let mut report = lock(&self.report);
+        let mut report = self.outlet.report();
         report.loading = None;
+        report.load = None;
         match result {
             Ok(world) => {
                 report.world = Some(world);
+                report.source = source;
                 report.messages = messages;
+                drop(report);
+                // The window may still wait for a picture of a world that ended.
+                self.advance(true);
             }
-            Err(error) => report.error = Some(format!("{error:#}")),
+            Err(error) => {
+                let error = Some(format!("{error:#}"));
+                if again {
+                    report.error = error;
+                } else {
+                    report.failed = error;
+                }
+                drop(report);
+                (self.wake)();
+            }
         }
-        drop(report);
-        (self.wake)();
     }
 
-    fn show(&mut self, world: x3d::Session, assets: Arc<World>, url: &Url) -> Result<()> {
-        let frame_all = world.viewpoints()?.is_empty();
+    fn show(
+        &mut self,
+        mut world: x3d::Session,
+        assets: Arc<World>,
+        url: &Url,
+        view: Option<View>,
+    ) -> Result<()> {
+        let mut frame_all = world.viewpoints()?.is_empty();
+        let mut mode = None;
+        if let Some(view) = view {
+            view.apply(&mut world)?;
+            frame_all &= view.frame_all;
+            mode = view.mode;
+        }
         // The old world ends before the new one makes its first sound.
         self.running = None;
-        if self.sound.is_none() {
-            match Sound::open() {
-                Ok(sound) => self.sound = Some(sound),
-                Err(error) => self.message(format!("no sound: {error:#}")),
-            }
-        }
+        self.outlet.report().running = Some(assets.load.clone());
+        self.sound_at = None;
         let now = Instant::now();
         self.running = Some(Running {
             url: url.clone(),
             view: WorldView::new(Session::attach(world, assets.clone()), Mode::Smooth),
             assets,
+            watch: None,
             time: 0.,
             last: now,
             arrived_images: 0,
@@ -328,17 +618,59 @@ impl State<'_> {
             images_at: now,
             frame_all,
             listed: None,
+            mode,
+            look: [0.; 2],
+            travel: None,
         });
         Ok(())
+    }
+
+    // The world and its time go on. Everything on the old device is made again.
+    fn renew(&mut self, setup: Setup) -> Result<()> {
+        self.wake = setup.wake;
+        self.lost = setup.lost;
+        self.pictures = [None, None];
+        self.outlet.report().picture = None;
+        self.gpu = Gpu::from_device(setup.device, setup.queue)?;
+        let again = self.renewed.replace(Instant::now());
+        if again.is_some_and(|at| at.elapsed() < LOST_AGAIN) {
+            self.end("the graphics device was lost twice, so the world is closed".into());
+        } else if let Some(running) = &mut self.running {
+            running.view = WorldView::new(running.view.session().clone(), Mode::Smooth);
+            self.advance(true);
+        }
+        Ok(())
+    }
+
+    fn end(&mut self, error: String) {
+        self.running = None;
+        let mut report = self.outlet.report();
+        report.failed = Some(error);
+        report.world = None;
+        report.running = None;
+    }
+
+    // A device that goes away, or was never there, is tried again now and then.
+    fn listen(&mut self) {
+        if self.sound.as_ref().is_some_and(Sound::ended) {
+            self.sound = None;
+            self.message("the sound device is gone".into());
+        }
+        if self.sound.is_some() || self.sound_at.is_some_and(|at| at.elapsed() < SOUND) {
+            return;
+        }
+        let first = self.sound_at.replace(Instant::now()).is_none();
+        match Sound::open() {
+            Ok(sound) => self.sound = Some(sound),
+            Err(error) if first => self.message(format!("no sound: {error:#}")),
+            Err(_) => {}
+        }
     }
 
     // One step of the world. A failure ends it, and the window says why.
     fn advance(&mut self, draw: bool) {
         if let Err(error) = self.step(draw) {
-            self.running = None;
-            let mut report = lock(&self.report);
-            report.error = Some(format!("the world stopped: {error:#}"));
-            report.world = None;
+            self.end(format!("the world stopped: {error:#}"));
         }
         if draw {
             (self.wake)();
@@ -346,9 +678,15 @@ impl State<'_> {
     }
 
     fn step(&mut self, draw: bool) -> Result<()> {
+        if self.running.is_none() {
+            return Ok(());
+        }
+        self.listen();
         let Some(running) = &mut self.running else {
             return Ok(());
         };
+        let changed = running.watch.as_mut().is_some_and(Watch::changed);
+        let changed = changed.then(|| running.url.clone());
         let elapsed = running.last.elapsed().as_secs_f64();
         running.last = Instant::now();
         let events = {
@@ -362,19 +700,24 @@ impl State<'_> {
                 running.arrived_bounds = running.assets.arrived();
                 world.view_all()?;
             }
+            view::look(&mut world, std::mem::take(&mut running.look))?;
+            if running.travel.is_some_and(|at| at.elapsed() > TRAVEL) {
+                running.travel = None;
+                world.travel(0., 0., 0.)?;
+            }
             world.tick(running.time)?;
+            ensure!(!running.assets.load.stopped(), "stopped");
             let loudness = match &mut self.sound {
                 Some(sound) if !self.paused => sound.render(&mut world, self.volume)?,
                 _ => 0.,
             };
             let mut messages = running.assets.take_problems();
             let log = world.take_script_log()?;
-            messages.extend(log.lines().map(str::to_owned));
             for p in world.take_load_problems()? {
                 let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
                 messages.push(format!("{}: {}: {}", place.trim(), p.url, p.detail));
             }
-            let mut report = lock(&self.report);
+            let mut report = self.outlet.report();
             report.loudness = loudness;
             report.pending = running.assets.pending();
             report.target = world.target()?;
@@ -385,12 +728,31 @@ impl State<'_> {
             }
             let room = 1000usize.saturating_sub(report.messages.len());
             report.messages.extend(messages.into_iter().take(room));
+            let room = 1000usize.saturating_sub(report.printed.len());
+            (report.printed).extend(log.lines().take(room).map(str::to_owned));
             world.take_events()
         };
+        let mut drawn = Ok(());
         if draw {
-            self.draw()?;
+            self.outlet.report().busy = Some((Instant::now(), DRAWING));
+            // wgpu panics where it cannot return an error, as when the device
+            // goes away between two calls.
+            drawn = catch_unwind(AssertUnwindSafe(|| self.draw()))
+                .unwrap_or_else(|_| Err(anyhow!("the renderer failed")));
+            self.outlet.report().busy = Some((Instant::now(), STEP));
         }
-        self.follow(events)
+        if let Err(error) = drawn {
+            // The device tells of its loss when it is polled.
+            let _ = self.gpu.device.poll(wgpu::PollType::Poll);
+            if !self.lost.load(Ordering::Relaxed) {
+                return Err(error);
+            }
+        }
+        self.follow(events)?;
+        match changed {
+            Some(url) if self.opening.is_none() => self.open(url, true),
+            _ => Ok(()),
+        }
     }
 
     fn draw(&mut self) -> Result<()> {
@@ -403,15 +765,11 @@ impl State<'_> {
             let texture = view.texture();
             [texture.width(), texture.height()] == size
         };
-        if !self.pictures.get(turn).is_some_and(fits) {
+        let kept = self.pictures[turn].take().filter(fits);
+        let color = &*self.pictures[turn].insert(kept.unwrap_or_else(|| {
             let texture = gpu::texture(&gpu.device, [size[0], size[1], 1], gpu::COLOR, 1, 1);
-            let picture = gpu::level(&texture, 0, 0);
-            if turn < self.pictures.len() {
-                self.pictures[turn] = picture;
-            } else {
-                self.pictures.push(picture);
-            }
-        }
+            gpu::level(&texture, 0, 0)
+        }));
         let arrived = running.assets.arrived();
         if running.view.session().awaits_images()
             && running.arrived_images != arrived
@@ -421,10 +779,11 @@ impl State<'_> {
             running.images_at = Instant::now();
             running.view.reload_images();
         }
-        let color = &self.pictures[turn];
         running.view.draw(gpu, color, &mut Default::default())?;
         self.drawn += 1;
-        lock(&self.report).picture = Some(Picture {
+        let mut report = self.outlet.report();
+        report.drawn = self.drawn;
+        report.picture = Some(Picture {
             view: color.clone(),
             number: self.drawn,
         });
@@ -444,8 +803,8 @@ impl State<'_> {
                         continue;
                     };
                     let (url, assets) = (running.url.clone(), running.assets.clone());
-                    let world = world::start(doc, &url, self.surface)?;
-                    self.show(world, assets, &url)?;
+                    let world = world::start(doc, &url, self.surface, &assets.load)?;
+                    self.show(world, assets, &url, None)?;
                 }
             }
         }
@@ -460,7 +819,16 @@ impl State<'_> {
         let base = Url::parse(&request.base).unwrap_or_else(|_| running.url.clone());
         let mut found = request.urls.iter().filter_map(|url| base.join(url).ok());
         match found.find(|url| location::may_open(&running.url, url)) {
-            Some(url) => lock(&self.report).links.push(Link { url, from_script }),
+            Some(url) => {
+                let mut report = self.outlet.report();
+                if report.links.len() < LINKS {
+                    report.links.push(Link {
+                        url,
+                        from_script,
+                        new_tab: location::new_tab(&request.parameters),
+                    });
+                }
+            }
             None => self.message(format!(
                 "cannot follow the link {}",
                 request.urls.join(", ")

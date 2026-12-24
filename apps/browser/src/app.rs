@@ -1,19 +1,37 @@
-//! The window: address bar, controls and the world.
+//! The window: its tabs, its keys and what fills it.
 use crate::{
-    engine::{Command, Engine, Link, Picture},
-    input::Input,
+    engine::{Command, Engine, Link, Setup},
     location,
-    world::Surface,
+    pad::Pad,
+    panel::{Message, Panel},
+    shot,
+    source::Source,
+    store::{self, Item, Place, Session, Settings, Store},
+    tab::Tab,
+    toolbar::full_screen,
 };
 use anyhow::{Context, Result};
 use eframe::{
-    egui::{self, Align, Key, Layout, Modifiers, RichText, Vec2, ViewportCommand},
+    egui::{self, Key, Modifiers, ViewportCommand},
     egui_wgpu::{RenderState, WgpuSetup, WgpuSetupCreateNew},
 };
-use std::{path::PathBuf, sync::Arc, sync::mpsc, thread};
+use std::{
+    path::PathBuf,
+    sync::{Arc, atomic::Ordering, mpsc},
+    thread,
+    time::{Duration, Instant},
+};
 use url::Url;
-use x3d::NavMode;
 use x3d_wgpu::gpu::Gpu;
+
+/// Each tab has a thread and its share of the graphics memory.
+pub const TABS: usize = 32;
+
+/// How often the size and the tabs are written while they change.
+const SAVE: Duration = Duration::from_secs(2);
+
+/// How long the status row tells of a saved picture.
+const NOTICE: Duration = Duration::from_secs(6);
 
 /// The window's device, with what the world renderer needs.
 pub fn wgpu_setup() -> WgpuSetup {
@@ -27,98 +45,246 @@ pub fn wgpu_setup() -> WgpuSetup {
     WgpuSetup::CreateNew(setup)
 }
 
-struct Shown {
-    picture: Picture,
-    texture: egui::TextureId,
+fn setup(render: &RenderState, ctx: &egui::Context) -> Setup {
+    let ctx = ctx.clone();
+    let (device, queue) = (render.device.clone(), render.queue.clone());
+    Setup::new(device, queue, move || ctx.request_repaint())
 }
 
 pub struct App {
-    pub engine: Engine,
+    // Never empty.
+    pub(crate) tabs: Vec<Tab>,
+    pub(crate) front: usize,
+    opened: u64,
+    ctx: egui::Context,
     render: RenderState,
-    // One texture for each of the engine's pictures.
-    shown: Vec<Shown>,
-    // The picture asked for last. The next is asked for once it is here.
-    awaited: Option<u64>,
-    input: Input,
-    address: String,
-    history: Vec<Url>,
-    at: usize,
+    // All tabs draw on the window's device.
+    setup: Setup,
+    pad: Pad,
     title: String,
-    /// What the world printed and what went wrong in it.
-    pub messages: Vec<String>,
-    show_messages: bool,
-    paused: bool,
+    // Brings the front tab's button and the address field into play.
+    pub(crate) reveal: bool,
+    pub(crate) to_address: bool,
+    pub(crate) panel: Option<Panel>,
+    pub(crate) errors_only: bool,
+    // The text in the panel, split into lines.
+    pub(crate) source: Option<Source>,
+    pub(crate) notice: Option<(String, Instant)>,
+    saved: (
+        mpsc::Sender<Result<PathBuf>>,
+        mpsc::Receiver<Result<PathBuf>>,
+    ),
+    pub(crate) show_settings: bool,
+    pub(crate) show_keys: bool,
+    // What the tabs play at.
     volume: f32,
-    external: Option<Url>,
+    store: Store,
+    pub settings: Settings,
+    saved_settings: Settings,
+    pub bookmarks: Vec<Place>,
+    pub recent: Vec<Place>,
+    session: Session,
+    saved_session: Session,
+    saved_at: Instant,
     picked: (mpsc::Sender<PathBuf>, mpsc::Receiver<PathBuf>),
 }
 
-fn mode_name(mode: NavMode) -> &'static str {
-    match mode {
-        NavMode::None => "None",
-        NavMode::Examine => "Examine",
-        NavMode::Fly => "Fly",
-        NavMode::Walk => "Walk",
-        NavMode::LookAt => "Look at",
-        NavMode::Explore => "Explore",
-    }
-}
-
 impl App {
+    /// A browser that keeps nothing between runs.
     pub fn new(cc: &eframe::CreationContext<'_>, address: Option<Url>) -> Result<Self> {
+        Self::with_store(cc, address, Store::default())
+    }
+
+    pub fn with_store(
+        cc: &eframe::CreationContext<'_>,
+        address: Option<Url>,
+        store: Store,
+    ) -> Result<Self> {
+        let settings: Settings = store.read(Item::Settings).unwrap_or_default();
+        let session: Session = store.read(Item::Session).unwrap_or_default();
+        let read = |item| store.read(item).unwrap_or_default();
         let render = cc.wgpu_render_state.clone().context("no Vulkan device")?;
-        let ctx = cc.egui_ctx.clone();
-        let (device, queue) = (render.device.clone(), render.queue.clone());
         let mut app = Self {
-            engine: Engine::new(device, queue, move || ctx.request_repaint()),
+            tabs: Vec::new(),
+            front: 0,
+            opened: 0,
+            ctx: cc.egui_ctx.clone(),
+            setup: setup(&render, &cc.egui_ctx),
             render,
-            shown: Vec::new(),
-            awaited: None,
-            input: Input::default(),
-            address: String::new(),
-            history: Vec::new(),
-            at: 0,
+            pad: Pad::default(),
             title: String::new(),
-            messages: Vec::new(),
-            show_messages: false,
-            paused: false,
-            volume: 1.,
-            external: None,
+            reveal: false,
+            to_address: false,
+            panel: None,
+            errors_only: false,
+            source: None,
+            notice: None,
+            saved: mpsc::channel(),
+            show_settings: false,
+            show_keys: false,
+            volume: settings.loudness(),
+            bookmarks: read(Item::Bookmarks),
+            recent: read(Item::Recent),
+            store,
+            saved_settings: settings.clone(),
+            settings,
+            saved_session: session.clone(),
+            session,
+            saved_at: Instant::now(),
             picked: mpsc::channel(),
         };
-        if let Some(url) = address {
-            app.open(url);
+        if app.settings.restore_tabs {
+            for url in app.session.tabs.clone().into_iter().take(TABS - 1) {
+                app.add_tab(Some(url));
+            }
         }
+        if app.tabs.is_empty() || address.is_some() {
+            app.add_tab(address);
+            app.show(app.tabs.len() - 1);
+        } else {
+            app.show(app.session.front.min(app.tabs.len() - 1));
+        }
+        app.to_address = app.tab().url().is_none();
         Ok(app)
     }
 
-    /// Goes to an address, forgetting the ones ahead in the history.
-    pub fn open(&mut self, url: Url) {
-        self.history.truncate(self.at + 1);
-        self.history.push(url);
-        self.go(self.history.len() - 1);
+    /// The window's device is gone.
+    pub fn lost(&self) -> bool {
+        self.setup.lost.load(Ordering::Relaxed)
     }
-    fn go(&mut self, at: usize) {
-        let Some(url) = self.history.get(at) else {
+    /// Goes on in a new window, on a new device.
+    pub fn renew(&mut self, cc: &eframe::CreationContext<'_>) -> Result<()> {
+        self.ctx = cc.egui_ctx.clone();
+        self.render = cc.wgpu_render_state.clone().context("no Vulkan device")?;
+        self.setup = setup(&self.render, &cc.egui_ctx);
+        self.title.clear();
+        for tab in &mut self.tabs {
+            tab.renew(&self.setup);
+        }
+        let text = "the graphics device was lost and is replaced";
+        self.tab_mut().messages.push(Message::problem(text));
+        Ok(())
+    }
+
+    /// The tab in front.
+    pub fn tab(&self) -> &Tab {
+        &self.tabs[self.front]
+    }
+    pub fn tab_mut(&mut self) -> &mut Tab {
+        &mut self.tabs[self.front]
+    }
+
+    fn add_tab(&mut self, url: Option<Url>) {
+        let setup = self.setup.clone();
+        self.opened += 1;
+        let engine = Box::new(|| Engine::new(setup));
+        self.tabs.push(Tab::new(self.opened, engine, url));
+    }
+    /// Opens a tab in front, unless there are too many.
+    pub fn open_tab(&mut self, url: Option<Url>) {
+        if self.tabs.len() >= TABS {
+            let full = format!("there are {TABS} tabs, close one first");
+            self.tab().engine.report().error = Some(full);
             return;
-        };
-        self.at = at;
-        self.address = url.to_file_path().map_or_else(
-            |()| url.to_string(),
-            |path| path.to_string_lossy().into_owned(),
-        );
-        self.external = None;
-        self.engine.send(Command::Open(url.clone()));
+        }
+        self.to_address = url.is_none();
+        self.add_tab(url);
+        self.show(self.tabs.len() - 1);
     }
-    fn back(&mut self) {
-        if self.at > 0 {
-            self.go(self.at - 1);
+    pub(crate) fn show(&mut self, at: usize) {
+        if at != self.front {
+            self.tab_mut().leave();
+            self.front = at;
+        }
+        let volume = self.settings.loudness();
+        self.tab_mut().start(volume);
+        self.reveal = true;
+    }
+    /// Closes a tab, and the window with the last one.
+    pub(crate) fn close(&mut self, ctx: &egui::Context, at: usize) {
+        if self.tabs.len() == 1 {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+            return;
+        }
+        self.tabs.remove(at).close(&self.render);
+        if self.front > at || self.front == self.tabs.len() {
+            self.front -= 1;
+        }
+        self.show(self.front);
+    }
+
+    /// Changes the bookmarks or the recent worlds, here and in the file.
+    pub(crate) fn change(
+        &mut self,
+        item: Item,
+        change: impl FnOnce(&mut Vec<Place>) -> Result<()>,
+    ) {
+        let places = match item {
+            Item::Bookmarks => &mut self.bookmarks,
+            _ => &mut self.recent,
+        };
+        let result = self.store.update(item, places, change);
+        self.tell(result);
+    }
+    fn tell(&self, result: Result<()>) {
+        if let Err(error) = result {
+            self.tab().engine.report().error = Some(format!("{error:#}"));
+        }
+    }
+    pub(crate) fn bookmark(&mut self) {
+        let tab = self.tab();
+        let Some(url) = tab.url() else { return };
+        match Place::new(url, &tab.title()) {
+            Some(place) => self.change(Item::Bookmarks, |places| store::toggle(places, place)),
+            None => self.tell(Err(anyhow::anyhow!("the address is too long to keep"))),
         }
     }
 
-    fn pick_file(&self) {
+    // Applies and writes what has changed since the last call.
+    fn keep(&mut self, ui: &egui::Ui) {
+        let volume = self.settings.loudness();
+        if volume != self.volume {
+            self.volume = volume;
+            for tab in self.tabs.iter().filter(|tab| tab.started) {
+                tab.engine.send(Command::Volume(volume));
+            }
+        }
+        let (size, held) = ui.input(|i| {
+            let v = i.viewport();
+            let usual = v.fullscreen != Some(true) && v.maximized != Some(true);
+            let rect = v.inner_rect.filter(|_| usual);
+            (rect.map(|r| r.size()), i.pointer.any_down())
+        });
+        if let Some(size) = size {
+            self.session.size = Some((size * ui.ctx().zoom_factor()).into());
+        }
+        let restore = self.settings.restore_tabs;
+        let kept = |tabs: &[Tab]| -> Vec<Url> {
+            let urls = tabs.iter().filter_map(|tab| tab.url().cloned());
+            urls.filter(|_| restore).collect()
+        };
+        self.session.tabs = kept(&self.tabs);
+        self.session.front = kept(&self.tabs[..self.front]).len();
+        let late = self.saved_at.elapsed() > SAVE && self.session != self.saved_session;
+        if late || (!held && self.settings != self.saved_settings) {
+            self.save();
+        }
+    }
+    fn save(&mut self) {
+        self.saved_at = Instant::now();
+        if self.settings != self.saved_settings {
+            self.saved_settings = self.settings.clone();
+            self.tell(self.store.write(Item::Settings, &self.settings));
+        }
+        if self.session != self.saved_session {
+            self.saved_session = self.session.clone();
+            self.tell(self.store.write(Item::Session, &self.session));
+        }
+    }
+
+    pub(crate) fn pick_file(&self) {
         // The dialog blocks until the user is done.
-        let picked = self.picked.0.clone();
+        let (picked, ctx) = (self.picked.0.clone(), self.ctx.clone());
         thread::spawn(move || {
             let dialog = rfd::FileDialog::new()
                 .add_filter(
@@ -131,312 +297,194 @@ impl App {
                 .add_filter("All files", &["*"]);
             if let Some(path) = dialog.pick_file() {
                 let _ = picked.send(path);
+                ctx.request_repaint();
             }
         });
     }
 
-    fn follow(&mut self, link: Link) {
-        if location::is_world(&link.url) {
-            self.open(link.url);
-        } else if link.from_script || !matches!(link.url.scheme(), "http" | "https") {
-            self.external = Some(link.url);
+    fn follow(&mut self, at: usize, link: Link) {
+        let world = location::is_world(&link.url);
+        let tab = &mut self.tabs[at];
+        if world && !link.new_tab {
+            tab.open(link.url);
+        } else if link.from_script {
+            tab.wanted = Some(link);
+        } else if world {
+            self.open_tab(Some(link.url));
         } else {
-            self.open_outside(&link.url);
-        }
-    }
-    fn open_outside(&mut self, url: &Url) {
-        let web = matches!(url.scheme(), "http" | "https");
-        if !web {
-            self.messages.push(format!("{url}: not a world"));
-        } else if let Err(error) = webbrowser::open(url.as_str()) {
-            self.messages.push(format!("{url}: {error}"));
+            tab.open_outside(&link.url);
         }
     }
 
-    fn shortcuts(&mut self, ui: &mut egui::Ui) -> bool {
-        let pressed =
-            |ui: &mut egui::Ui, modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
-        if pressed(ui, Modifiers::COMMAND, Key::O) {
+    fn shortcuts(&mut self, ui: &mut egui::Ui) {
+        const CTRL: Modifiers = Modifiers::COMMAND;
+        let pressed = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
+        if pressed(CTRL, Key::T) {
+            self.open_tab(None);
+        }
+        if pressed(CTRL, Key::W) {
+            self.close(ui.ctx(), self.front);
+        }
+        let count = self.tabs.len();
+        // Ctrl+Tab takes the one with Shift too, so that comes first.
+        if pressed(CTRL | Modifiers::SHIFT, Key::Tab) {
+            self.show((self.front + count - 1) % count);
+        }
+        if pressed(CTRL, Key::Tab) {
+            self.show((self.front + 1) % count);
+        }
+        if pressed(CTRL, Key::D) {
+            self.bookmark();
+        }
+        if pressed(CTRL, Key::L) {
+            self.to_address = true;
+        }
+        if pressed(CTRL, Key::O) {
             self.pick_file();
         }
-        if pressed(ui, Modifiers::COMMAND, Key::R) || pressed(ui, Modifiers::NONE, Key::F5) {
-            self.go(self.at);
+        if pressed(CTRL, Key::U) {
+            self.toggle_panel(Panel::Source);
         }
-        if pressed(ui, Modifiers::ALT, Key::ArrowLeft) {
-            self.back();
+        if pressed(Modifiers::NONE, Key::F1) {
+            self.show_keys = true;
         }
-        if pressed(ui, Modifiers::ALT, Key::ArrowRight) {
-            self.go(self.at + 1);
+        if pressed(Modifiers::NONE, Key::F12) {
+            self.save_picture();
         }
-        if pressed(ui, Modifiers::NONE, Key::F11) {
-            let full = ui.input(|i| i.viewport().fullscreen.unwrap_or(false));
-            ui.ctx()
-                .send_viewport_cmd(ViewportCommand::Fullscreen(!full));
+        if pressed(CTRL, Key::R) || pressed(Modifiers::NONE, Key::F5) {
+            self.tab_mut().reload();
         }
-        pressed(ui, Modifiers::COMMAND, Key::L)
-    }
-
-    fn toolbar(&mut self, ui: &mut egui::Ui, to_address: bool) {
-        ui.horizontal(|ui| {
-            let button = |ui: &mut egui::Ui, on, text, hint: &str| {
-                let button = ui.add_enabled(on, egui::Button::new(text));
-                button.on_hover_text(hint).clicked()
-            };
-            if button(ui, self.at > 0, "Back", "Alt+Left") {
-                self.back();
-            }
-            let ahead = self.at + 1 < self.history.len();
-            if button(ui, ahead, "Forward", "Alt+Right") {
-                self.go(self.at + 1);
-            }
-            if button(ui, !self.history.is_empty(), "Reload", "Ctrl+R") {
-                self.go(self.at);
-            }
-            if button(ui, true, "Open…", "Ctrl+O") {
-                self.pick_file();
-            }
-            let field = egui::TextEdit::singleline(&mut self.address)
-                .hint_text("Address or file of a world")
-                .desired_width(ui.available_width());
-            let field = ui.add(field);
-            if to_address {
-                field.request_focus();
-            }
-            let enter = ui.input(|i| i.key_pressed(Key::Enter));
-            if field.lost_focus() && enter {
-                match location::typed(&self.address) {
-                    Ok(url) => self.open(url),
-                    Err(error) => self.engine.report().error = Some(format!("{error:#}")),
-                }
-            }
-        });
-    }
-
-    fn controls(&mut self, ui: &mut egui::Ui) {
-        let (viewpoints, navigation) = {
-            let report = self.engine.report();
-            (report.viewpoints.clone(), report.navigation.clone())
+        if pressed(Modifiers::ALT, Key::ArrowLeft) {
+            self.tab_mut().back();
+        }
+        if pressed(Modifiers::ALT, Key::ArrowRight) {
+            self.tab_mut().forward();
+        }
+        let stoppable = {
+            let report = self.tab().engine.report();
+            report.loading.is_some() || report.unresponsive().is_some()
         };
-        let volume = egui::Slider::new(&mut self.volume, 0. ..=1.).show_value(false);
-        ui.spacing_mut().slider_width = 60.;
-        if ui.add(volume).on_hover_text("Volume").changed() {
-            self.engine.send(Command::Volume(self.volume));
+        if stoppable && pressed(Modifiers::NONE, Key::Escape) {
+            self.tab_mut().stop();
         }
-        let (text, hint) = if self.paused {
-            ("Resume", "Let time go on")
-        } else {
-            ("Pause", "Stop the world's time")
-        };
-        if ui.button(text).on_hover_text(hint).clicked() {
-            self.paused = !self.paused;
-            self.engine.send(Command::Pause(self.paused));
-        }
-        let hint = "Show the whole world (double-click)";
-        if ui.button("View all").on_hover_text(hint).clicked() {
-            self.engine.send(Command::ViewAll);
-        }
-        if let Some(navigation) = navigation {
-            egui::ComboBox::from_id_salt("navigation")
-                .selected_text(mode_name(navigation.mode))
-                .show_ui(ui, |ui| {
-                    for mode in navigation.offered {
-                        let chosen = mode == navigation.mode;
-                        if ui.selectable_label(chosen, mode_name(mode)).clicked() {
-                            self.engine.send(Command::Navigation(Some(mode)));
-                        }
-                    }
-                });
-        }
-        if !viewpoints.is_empty() {
-            let name = |i: usize| {
-                let v = &viewpoints[i];
-                let mut parts: Vec<_> = v.groups.iter().filter(|g| !g.is_empty()).collect();
-                let numbered = format!("Viewpoint {}", i + 1);
-                parts.push(if v.description.is_empty() {
-                    &numbered
-                } else {
-                    &v.description
-                });
-                parts.into_iter().cloned().collect::<Vec<_>>().join(" / ")
-            };
-            let bound = viewpoints.iter().position(|v| v.bound);
-            egui::ComboBox::from_id_salt("viewpoints")
-                .selected_text(bound.map_or_else(|| "Viewpoints".into(), name))
-                .show_ui(ui, |ui| {
-                    for (i, _) in viewpoints.iter().enumerate().filter(|(_, v)| v.listed) {
-                        if ui.selectable_label(bound == Some(i), name(i)).clicked() {
-                            self.engine.send(Command::Viewpoint(i));
-                        }
-                    }
-                });
+        if pressed(Modifiers::NONE, Key::F11) {
+            full_screen(ui);
         }
     }
 
-    fn status(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            let (loading, pending, error, description) = {
-                let r = self.engine.report();
-                let target = r.target.description.clone();
-                (r.loading.clone(), r.pending, r.error.clone(), target)
-            };
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                self.controls(ui);
-                if !self.messages.is_empty() {
-                    let text = format!("Messages ({})", self.messages.len());
-                    ui.toggle_value(&mut self.show_messages, text);
-                }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    if let Some(url) = loading {
-                        ui.spinner();
-                        ui.label(format!("Loading {}", location::name(&url)));
-                    } else if let Some(error) = error {
-                        ui.colored_label(ui.visuals().error_fg_color, error);
-                    } else if pending > 0 {
-                        ui.spinner();
-                        ui.label(format!("{pending} files on their way"));
-                    } else {
-                        ui.add(egui::Label::new(description).truncate());
-                    }
-                });
-            });
-        });
+    pub(crate) fn toggle_panel(&mut self, panel: Panel) {
+        self.panel = Some(panel).filter(|p| self.panel != Some(*p));
     }
 
-    fn ask(&mut self, ui: &mut egui::Ui) {
-        let Some(url) = self.external.clone() else {
-            return;
-        };
-        ui.horizontal(|ui| {
-            ui.label("This world wants to open");
-            ui.label(RichText::new(url.as_str()).strong());
-            let open = ui.button("Open in the web browser").clicked();
-            if open {
-                self.open_outside(&url);
-            }
-            if open || ui.button("No").clicked() {
-                self.external = None;
-            }
-        });
-    }
-
-    // The engine's newest picture. It draws into one while another is shown.
-    fn picture(&mut self) -> Option<egui::TextureId> {
-        let picture = self.engine.report().picture.clone()?;
-        if self.awaited.is_none_or(|n| picture.number >= n) {
-            self.awaited = None;
-        }
-        if let Some(shown) = (self.shown.iter_mut()).find(|s| s.picture.view == picture.view) {
-            shown.picture = picture;
-            return Some(shown.texture);
-        }
-        let mut renderer = self.render.renderer.write();
-        if self.shown.len() == 2 {
-            let old = usize::from(self.shown[0].picture.number > self.shown[1].picture.number);
-            renderer.free_texture(&self.shown.remove(old).texture);
-        }
-        let nearest = wgpu::FilterMode::Nearest;
-        let texture = renderer.register_native_texture(&self.render.device, &picture.view, nearest);
-        self.shown.push(Shown { picture, texture });
-        Some(texture)
-    }
-
-    fn world(&mut self, ui: &mut egui::Ui) {
-        let scale = ui.pixels_per_point();
-        let room = ui.available_size();
-        let limit = self.render.device.limits().max_texture_dimension_2d;
-        let size = [room.x, room.y].map(|n| ((n * scale).round() as u32).clamp(1, limit));
-        let picture = self.picture();
-        let number = self.shown.iter().map(|s| s.picture.number).max();
-        if self.engine.report().world.is_some() && self.awaited.is_none() {
-            self.awaited = Some(number.unwrap_or(0) + 1);
-            // One CSS pixel is 3/4 of a point.
-            let scale = scale * 96. / 72.;
-            self.engine.send(Command::Draw(Surface { size, scale }));
-        }
-        let (rect, response) = ui.allocate_exact_size(room, egui::Sense::click_and_drag());
-        if let Some(texture) = picture {
-            let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
-            ui.painter()
-                .image(texture, rect, whole, egui::Color32::WHITE);
-        } else {
-            let hint = "Open a world, or drop its file here.";
-            ui.put(rect, egui::Label::new(hint));
-        }
-        let info = || egui::WidgetInfo::labeled(egui::Role::Image, true, "World");
-        response.widget_info(info);
-        let hover = {
-            let target = &self.engine.report().target;
-            target.anchor || target.sensor
-        };
-        if hover && response.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        let pixels = Vec2::new(
-            size[0] as f32 / room.x.max(1.),
-            size[1] as f32 / room.y.max(1.),
-        );
-        self.input.update(ui, &response, pixels, &self.engine);
-    }
-}
-
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
-        let (links, title) = {
-            let mut report = self.engine.report();
-            let mut news = std::mem::take(&mut report.messages);
-            self.messages.append(&mut news);
-            let title = report.world.as_ref().map(|(_, title)| title.clone());
-            (std::mem::take(&mut report.links), title)
-        };
-        let excess = self.messages.len().saturating_sub(1000);
-        self.messages.drain(..excess);
-        for link in links {
-            self.follow(link);
-        }
+    fn receive_file(&mut self, ui: &egui::Ui) {
         let dropped = ui.input(|i| {
             let first = i.raw.dropped_files.first();
             first.map(|file| file.path().to_owned())
         });
         if let Some(path) = dropped.or_else(|| self.picked.1.try_recv().ok()) {
             match location::file(&path) {
-                Ok(url) => self.open(url),
-                Err(error) => self.engine.report().error = Some(format!("{error:#}")),
+                Ok(url) => self.tab_mut().open(url),
+                Err(error) => self.tab().engine.report().error = Some(format!("{error:#}")),
             }
         }
-        let title = title.map_or("X3D browser".into(), |t| format!("{t} - X3D browser"));
+    }
+
+    /// Saves the world as it is shown.
+    pub(crate) fn save_picture(&mut self) {
+        let picture = self.tab().engine.report().picture.clone();
+        let (Some(folder), Some(picture)) = (self.store.pictures(), picture) else {
+            return;
+        };
+        let (device, queue) = (&self.render.device, &self.render.queue);
+        let write = shot::take(device, queue, &picture.view);
+        let (folder, title) = (folder.to_owned(), self.tab().title());
+        let (saved, ctx) = (self.saved.0.clone(), self.ctx.clone());
+        thread::spawn(move || {
+            let _ = saved.send(write(&folder, &title));
+            ctx.request_repaint();
+        });
+    }
+    fn receive_picture(&mut self) {
+        match self.saved.1.try_recv() {
+            Ok(Ok(path)) => {
+                let text = format!("Saved {}", path.display());
+                self.notice = Some((text, Instant::now()));
+                self.ctx.request_repaint_after(NOTICE);
+            }
+            Ok(Err(error)) => self.tell(Err(error.context("no picture was saved"))),
+            Err(_) => {}
+        }
+        if (self.notice.as_ref()).is_some_and(|(_, at)| at.elapsed() >= NOTICE) {
+            self.notice = None;
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        if self.lost() {
+            // Nothing drawn, nothing for egui to put on the lost device.
+            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+            return;
+        }
+        for at in 0..self.tabs.len() {
+            if let Some(place) = self.tabs[at].arrival() {
+                self.change(Item::Recent, |places| {
+                    store::visit(places, place);
+                    Ok(())
+                });
+            }
+            for link in self.tabs[at].collect() {
+                self.follow(at, link);
+            }
+        }
+        self.receive_file(ui);
+        self.receive_picture();
+        if self.show_settings {
+            self.settings(ui.ctx());
+        } else if self.show_keys {
+            self.keys(ui.ctx());
+        } else {
+            self.shortcuts(ui);
+        }
+        let title = format!("{} - X3D browser", self.tab().title());
         if title != self.title {
             ui.ctx()
                 .send_viewport_cmd(ViewportCommand::Title(title.clone()));
             self.title = title;
         }
 
-        let to_address = self.shortcuts(ui);
-        egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, to_address));
+        egui::Panel::top("tabs").show(ui, |ui| self.tab_strip(ui));
+        egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
         egui::Panel::bottom("status").show(ui, |ui| self.status(ui));
-        if self.external.is_some() {
+        if self.tab().wanted.is_some() {
             egui::Panel::top("ask").show(ui, |ui| self.ask(ui));
         }
-        if self.show_messages && !self.messages.is_empty() {
-            egui::Panel::bottom("messages")
+        if let Some(panel) = self.panel {
+            egui::Panel::bottom("panel")
                 .resizable(true)
-                .default_size(120.)
-                .show(ui, |ui| {
-                    if ui.button("Clear").clicked() {
-                        self.messages.clear();
-                    }
-                    let height = ui.text_style_height(&egui::TextStyle::Monospace);
-                    egui::ScrollArea::both()
-                        .auto_shrink(false)
-                        .stick_to_bottom(true)
-                        .show_rows(ui, height, self.messages.len(), |ui, rows| {
-                            for message in &self.messages[rows] {
-                                ui.monospace(message.lines().next().unwrap_or(""));
-                            }
-                        });
-                });
+                .default_size(160.)
+                .min_size(60.)
+                .show(ui, |ui| self.panel(ui, panel));
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ui, |ui| self.world(ui));
+            .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill))
+            .show(ui, |ui| {
+                let tab = &mut self.tabs[self.front];
+                let failed = tab.engine.report().failed.clone();
+                if let Some(reason) = failed {
+                    tab.failure(ui, &reason);
+                } else if tab.url().is_some() {
+                    tab.draw(ui, &self.render);
+                    self.pad.update(ui, &tab.engine);
+                } else {
+                    self.start_page(ui);
+                }
+            });
+        self.keep(ui);
+    }
+
+    fn on_exit(&mut self) {
+        self.save();
     }
 }
