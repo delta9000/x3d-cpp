@@ -1471,6 +1471,19 @@ class x3d_body_state(C.Structure):
 _verify(x3d_body_state, 56, 4, (0, 12, 28, 40, 52))
 
 
+class x3d_font_library_data(C.Structure):
+    _fields_ = [
+        ("node", C.c_void_p),
+        ("family", x3d_string),
+        ("urls", C.POINTER(x3d_string)),
+        ("url_count", C.c_size_t),
+        ("base_url", x3d_string),
+        ("refresh_generation", C.c_uint64),
+    ]
+
+_verify(x3d_font_library_data, 64, 8, (0, 8, 24, 32, 40, 56))
+
+
 class x3d_pointer(C.Structure):
     _fields_ = [
         ("struct_size", C.c_uint32),
@@ -1990,6 +2003,8 @@ FUNCTIONS = {
     "x3d_session_body_state": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(x3d_body_state), C.c_size_t]),
     "x3d_session_invalidate_glyphs": (C.c_int32, [C.c_void_p, C.c_uint64]),
     "x3d_session_invalidate_text": (C.c_int32, [C.c_void_p]),
+    "x3d_session_font_library_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
+    "x3d_session_font_library_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_font_library_data), C.c_size_t]),
     "x3d_session_set_pointer": (C.c_int32, [C.c_void_p, C.POINTER(x3d_pointer)]),
     "x3d_session_set_layer_rays": (C.c_int32, [C.c_void_p, C.POINTER(x3d_layer_ray), C.c_size_t]),
     "x3d_session_set_nav_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),

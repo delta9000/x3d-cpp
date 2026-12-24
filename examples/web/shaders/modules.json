@@ -29,7 +29,8 @@
     "vulkan": {
       "options": [
         "FLOAT_TARGET", "SHADER_BLEND", "SNAPPED_COVERAGE", "LINE_PATTERN_WALK",
-        "PER_SAMPLE_CAPTURE", "LATE_DISCARD", "SPLIT_PRODUCTS", "FOLDS_CONSTANT_PRODUCTS"
+        "PER_SAMPLE_CAPTURE", "LATE_DISCARD", "SPLIT_PRODUCTS", "FOLDS_CONSTANT_PRODUCTS",
+        "SMOOTH_TEXT"
       ],
       "modules": {
         "retained": { "source": "surface.slang", "options": ["TRANSFORM_TABLE"] },

@@ -41,7 +41,12 @@ pub enum Kind {
 pub enum Shape {
     Capture,
     // Live vertex-buffer triangles drawn with the browser's vs and fs.
-    Triangles { classic: bool, full_coverage: bool },
+    Triangles {
+        classic: bool,
+        full_coverage: bool,
+        // Glyph quads whose ink is tested for each of a pixel's four samples.
+        smooth_text: bool,
+    },
     Lines(bool),
     Points,
     Shadow,
@@ -463,7 +468,12 @@ impl Gpu {
                     Triangles {
                         classic,
                         full_coverage,
+                        smooth_text,
                     } => {
+                        if smooth_text {
+                            constants.push(("smoothText", 1.));
+                            frag = "fsText";
+                        }
                         if retained {
                             constants.push(("classicSurface", classic as u8 as f64));
                             constants.push(("fullCoverage", full_coverage as u8 as f64));

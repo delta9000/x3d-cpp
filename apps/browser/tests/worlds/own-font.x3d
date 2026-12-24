@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <head><meta name="title" content="Own fonts"/></head>
+  <Scene>
+    <Background skyColor="1 1 1"/>
+    <Viewpoint position="0 0 10"/>
+    <!-- The letter A of this font is a square of one em. -->
+    <FontLibrary family="Mine" url='"missing.woff2" "squares.woff2"'/>
+    <FontLibrary family="SERIF" url='"squares.woff"'/>
+    <Transform translation="-3 1 0">
+      <Shape>
+        <Appearance><Material diffuseColor="1 0 0"/></Appearance>
+        <Text string='"AA"'><FontStyle family='"Mine"' size="2"/></Text>
+      </Shape>
+    </Transform>
+    <Transform translation="-3 -2 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0 0 1"/></Appearance>
+        <Text string='"A A"'><FontStyle size="2"/></Text>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

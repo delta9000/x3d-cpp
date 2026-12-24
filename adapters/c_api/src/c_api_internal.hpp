@@ -168,6 +168,12 @@ struct x3d_session {
     std::string baseUrl;
   };
   mutable std::unordered_map<std::size_t, RenderedTextureUrls> renderedTextureUrls;
+  // What x3d_session_font_library_count found.
+  struct FontLibraryText {
+    runtime::extract::FontLibraryDesc desc;
+    std::vector<x3d_string> urls;
+  };
+  mutable std::vector<FontLibraryText> fontLibraries;
   x3d_interaction interaction = 0;
   const sdk::AnchorActivation *anchorCandidate = nullptr;
   x3d_browser_handler browserHandler = nullptr;
@@ -345,6 +351,7 @@ template <class Session> Session &checkedSession(Session *pointer) {
 inline void dropBorrowedText(x3d_session &session) {
   session.text.transients.clear();
   session.renderedTextureUrls.clear();
+  session.fontLibraries.clear();
 }
 
 inline void requireIdle(const x3d_session &session) {

@@ -170,14 +170,38 @@ mod tests {
     }
 
     fn differs(what: &str, mode: Mode, actual: &[u8], expected: &[u8], width: u32) {
+        if mode == Mode::Smooth {
+            return between(what, actual, expected, width as usize);
+        }
         let e = live_error(actual, expected, width as usize, 2);
         println!(
             "{what} {mode:?} foreground={} over={}",
             e.foreground, e.over
         );
-        // A pixel on an edge takes its share of samples from hardware coverage.
-        let most = if mode == Mode::Smooth { 5 } else { 2 };
-        assert!(e.over * 1000 <= e.foreground * most, "{what} {mode:?}");
+        assert!(e.over * 1000 <= e.foreground * 2, "{what} {mode:?}");
+    }
+    // A pixel on an edge, and on a letter's, takes its share of the colours
+    // beside it, so each channel lies between those of the pixels around it.
+    fn between(what: &str, actual: &[u8], expected: &[u8], width: usize) {
+        let height = expected.len() / 3 / width;
+        let mut over = 0;
+        for y in 0..height {
+            for x in 0..width {
+                over += (0..3).any(|c| {
+                    let (mut lo, mut hi) = (u8::MAX, 0);
+                    for ny in y.saturating_sub(1)..(y + 2).min(height) {
+                        for nx in x.saturating_sub(1)..(x + 2).min(width) {
+                            let e = expected[(ny * width + nx) * 3 + c];
+                            (lo, hi) = (lo.min(e), hi.max(e));
+                        }
+                    }
+                    let a = actual[(y * width + x) * 3 + c];
+                    a < lo.saturating_sub(2) || a > hi.saturating_add(2)
+                }) as usize;
+            }
+        }
+        println!("{what} Smooth over={over}");
+        assert!(over * 1000 <= width * height, "{what} Smooth");
     }
 
     // The window equals a fresh snapshot through the full renderer, after a

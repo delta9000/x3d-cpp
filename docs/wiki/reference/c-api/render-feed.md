@@ -296,6 +296,38 @@ placements using it in `updated_geometry`, even without a tick. When the set of
 fonts changes, call `x3d_session_invalidate_text`: the next delta asks for every
 glyph again, FAILED ones included, and lays out every Text.
 
+### Shaped lines
+
+`x3d_session_options.text_handler(user, request, &line)` (minor 11) lays out a
+whole line, for a host that shapes: kerning, ligatures, letters that join or
+change places, and lines of mixed direction. It is the C form of the SDK's
+`FontShaper` (`runtime/geometry/FontMetrics.hpp`). `glyph_handler` is still needed: it
+chooses the family and lays out every line that `text_handler` returns 0 for.
+
+| Member | Meaning |
+|---|---|
+| `request->text` | The line, valid UTF-8, with its size |
+| `family`, `style`, `language` | As in `x3d_glyph_request` |
+| `horizontal`, `left_to_right`, `top_to_bottom` | The FontStyle fields |
+| `line->advance_em` | Length of the line |
+| `line->ascent`, `descent` | How far it reaches above and below the baseline, or right and left of a vertical line's axis |
+| `line->quads` | Each glyph's rectangle from the start of the line, and its place in `line->atlas`. Copied when the call returns |
+| `line->pending` | 1 asks again on a later tick |
+
+Lengths are in em units with y up. A horizontal line runs along −x when
+`left_to_right` is 0, a vertical one down or, when `top_to_bottom` is 0, up.
+A line with a value that is not finite or a negative length goes to `glyph_handler`.
+
+### Fonts of the scene
+
+`x3d_session_font_library_count` and `x3d_session_font_library_at` (minor 11) list each
+[FontLibrary](../subsystems/system-font-metrics.md#fontlibrary-x3d-41) whose `load` is
+TRUE, as of the last snapshot or delta: `family`, `urls`, `base_url` and
+`refresh_generation`. The host loads the files, serves their families through its
+handlers, and calls `x3d_session_invalidate_text`. While a file loads, `glyph_handler`
+answers `X3D_GLYPH_PENDING` for its family. `_count` takes the list that `_at` reads, and
+the text lasts until the next tick, live edit or `_count`.
+
 ## External geometry
 
 `x3d_load_options.extensions` expands the SDK's extension EXTERNPROTOs

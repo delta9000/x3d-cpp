@@ -681,6 +681,7 @@ impl Cache {
                     && !mesh.glyph
                     && mat.front.filled != 0
                     && mat.front.alpha_mode != X3D_ALPHA_MASK,
+                smooth_text: mesh.glyph && self.mode == Mode::Smooth,
             }
         } else {
             shape

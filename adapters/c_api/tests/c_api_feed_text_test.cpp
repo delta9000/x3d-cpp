@@ -134,6 +134,100 @@ TEST_CASE("C feed: pending glyphs have no quads, and no handler keeps the monosp
   x3d_mesh_free(mesh);
 }
 
+TEST_CASE("C feed: a host text handler shapes a line, or leaves it to the glyph handler") {
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Text string='"fi" "AB"'><FontStyle family='"SANS"' size='2' language='ar' leftToRight='false'/></Text></Shape>
+  </Scene></X3D>)";
+  struct Host {
+    GlyphHost glyphs;
+    std::string text, family, language;
+    bool horizontal = false, leftToRight = true, pending = false;
+    float advance = 0.75f;
+  } host;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.glyph_handler = hostGlyph;
+  options.glyph_user = &host.glyphs;
+  options.text_user = &host;
+  options.text_handler = [](void *user, const x3d_text_request *request, x3d_text_line *out) -> uint8_t {
+    auto &h = *static_cast<Host *>(user);
+    const std::string text(request->text.data, request->text.size);
+    if (text != "fi") return 0;
+    h.text = text;
+    h.family = request->family;
+    h.language = request->language;
+    h.horizontal = request->horizontal != 0;
+    h.leftToRight = request->left_to_right != 0;
+    // One glyph for both letters.
+    static const x3d_text_quad quad{-0.7f, 0.5f, 0.6f, 0.7f, 0.25f, 0.f, 0.5f, 1.f};
+    out->advance_em = h.advance;
+    out->quads = &quad;
+    out->quad_count = 1;
+    out->atlas = 7;
+    out->pending = h.pending;
+    return 1;
+  };
+  const auto quads = [&](Session &s, x3d_mesh **mesh) {
+    x3d_mesh_data m{};
+    REQUIRE(s.items.size() == 1);
+    REQUIRE(x3d_session_item_mesh(s.session, s.items[0], mesh) == X3D_OK);
+    REQUIRE(x3d_mesh_view(*mesh, &m, sizeof m) == X3D_OK);
+    return m;
+  };
+  Session s(xml, &options);
+  CHECK(host.text == "fi");
+  CHECK(host.family == "SANS");
+  CHECK(host.language == "ar");
+  CHECK(host.horizontal);
+  CHECK_FALSE(host.leftToRight);
+  x3d_mesh *mesh = nullptr;
+  x3d_mesh_data m = quads(s, &mesh);
+  REQUIRE(m.vertex_count == 12); // the shaped quad, then A and B
+  CHECK(m.glyph_atlas == 7);
+  // Size 2, from the line's start at the right.
+  CHECK(m.positions[0] == doctest::Approx(-1.4f));
+  CHECK(m.positions[3] == doctest::Approx(-0.2f));
+  CHECK(m.positions[7] - m.positions[1] == doctest::Approx(1.4f));
+  CHECK(m.texcoords[0] == doctest::Approx(0.25f));
+  CHECK(m.texcoords[2] == doctest::Approx(0.5f));
+  x3d_mesh_free(mesh);
+
+  // A line that is no length falls back too.
+  host.advance = -1;
+  Session bad(xml, &options);
+  m = quads(bad, &mesh);
+  CHECK(m.vertex_count == 16);
+  x3d_mesh_free(mesh);
+}
+
+TEST_CASE("C feed: the fonts a scene brings along") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <FontLibrary DEF='Own' family='Mine' url='"a.woff2" "https://x.test/a.ttf"'/>
+    <FontLibrary DEF='Off' load='false' url='"b.ttf"'/>
+    <Group><FontLibrary DEF='Bare'/></Group>
+  </Scene></X3D>)");
+  const auto text = [](x3d_string t) { return std::string(t.data, t.size); };
+  size_t count = 0;
+  REQUIRE(x3d_session_font_library_count(s.session, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  x3d_font_library_data font{};
+  REQUIRE(x3d_session_font_library_at(s.session, 0, &font, sizeof font) == X3D_OK);
+  CHECK(font.node != nullptr);
+  CHECK(text(font.family) == "Mine");
+  REQUIRE(font.url_count == 2);
+  CHECK(text(font.urls[0]) == "a.woff2");
+  CHECK(text(font.urls[1]) == "https://x.test/a.ttf");
+  CHECK(font.refresh_generation == 0);
+  REQUIRE(x3d_session_font_library_at(s.session, 1, &font, sizeof font) == X3D_OK);
+  CHECK(font.family.size == 0);
+  CHECK(font.urls == nullptr);
+  CHECK(font.url_count == 0);
+  CHECK(x3d_session_font_library_at(s.session, 2, &font, sizeof font) == X3D_ERR_NOT_FOUND);
+  // A tick ends the list.
+  REQUIRE(x3d_session_tick(s.session, 1.0) == X3D_OK);
+  CHECK(x3d_session_font_library_at(s.session, 0, &font, sizeof font) == X3D_ERR_NOT_FOUND);
+}
+
 TEST_CASE("C feed: glyph metrics that are not finite or have the wrong sign draw nothing") {
   float x3d_glyph_metrics::*const members[] = {
       &x3d_glyph_metrics::advance_em, &x3d_glyph_metrics::bearing_x, &x3d_glyph_metrics::size_x,

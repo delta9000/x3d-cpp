@@ -16,6 +16,7 @@ mod start;
 mod status;
 pub mod store;
 pub mod tab;
+mod text;
 mod toolbar;
 mod view;
 mod watch;

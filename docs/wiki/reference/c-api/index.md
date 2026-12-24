@@ -97,6 +97,8 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Changed projectors and EnvironmentLights | `SceneExtractor::projectedLightRevisions` | `x3d_session_projected_light_revisions` | [Render feed](render-feed.md) |
 | Scene GLSL for WebGPU, wgpu and Vulkan | `translateShader`, `shaderUniformData` | `x3d_shader_translate`, `x3d_session_shader_uniforms` | [Render feed](render-feed.md#translated-programs) |
 | Shader uniform types | `uniformFieldType` | `x3d_shader_field_at` | [Render feed](render-feed.md#shader-programs) |
+| Text shaped by the host | `MeshBuildOptions::fontShaper` | `x3d_session_options.text_handler` | [Render feed](render-feed.md#shaped-lines) |
+| Fonts a scene brings along | `SceneExtractor::fontLibraries` | `x3d_session_font_library_count`, `x3d_session_font_library_at` | [Render feed](render-feed.md#fonts-of-the-scene) |
 | Splat attributes | `drawSplats` input in the CPU renderer | `x3d_session_item_splats`, `x3d_splats_view`; [linear blending](../../explanation/decisions/0120-linear-splat-blending.md) is renderer policy | [Render feed](render-feed.md) |
 | Splat level of detail | `SplatHierarchy`, `selectSplats`, `splatLodRows` | `x3d_splats_cut`, `x3d_splats_parents`, `x3d_splats_lod_rows` | [Render feed](render-feed.md) |
 | Host document adaptation | Asset document resolvers, `ext::install`, `MeshBuildOptions::externalGeometryResolver` | `x3d_doc_load_memory`, `resource_handler`, `extensions`, `external_geometry` | [Host document adaptation](render-feed.md#host-document-adaptation) |
@@ -114,7 +116,7 @@ or return C++ types and stay in the C++ SDK
 
 | C++ SDK feature | What a C host has |
 |---|---|
-| Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver`, `FontShaper` and `GeoProjection` | The backends linked into the library (`x3d_build_info.script_engine` and `physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
+| Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver` and `GeoProjection` | The backends linked into the library (`x3d_build_info.script_engine` and `physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | No native class registration. For foreign geometry, see [host document adaptation](render-feed.md#host-document-adaptation). |
 | `loadFile` with a `confineRoot` above the file's directory | `x3d_doc_load_file` reads includes only under the file's own directory. To read `../` urls, load from memory with a `resource_handler` |
 | `WriterOptions::significantDigits`, `Vrml97Writer`, `CanonicalXmlWriter` | `x3d_doc_write` emits XML, ClassicVRML and JSON with shortest round-trip numbers. The installed `x3d convert` covers the rest |
@@ -197,8 +199,8 @@ agree on the size depends on who fills the struct:
 | Filled by the library (`x3d_item_info`, `x3d_mesh_data`, ...) | The call takes the host's size last: `x3d_session_item_info(session, id, &info, sizeof info)`. The library writes the members that fit and zeroes the rest, so a member it does not know reads 0. On failure the whole size is zeroed. |
 | `x3d_pick_hit` arrays | `hit_size` is the array stride, under the same rule |
 | Filled by the host (`x3d_load_options`, `x3d_view`, ...) | `struct_size` is the first member. A member left zero, or past that size, keeps its default. A size under 4 is `X3D_ERR_ARGUMENT` |
-| Passed to a host callback to read (`x3d_anchor_activation`, `x3d_browser_request`, `x3d_glyph_request`, `x3d_external_geometry_request`) | May grow at the end |
-| `x3d_string`, `x3d_buffer`, `x3d_value`, `x3d_image`, `x3d_item_ids`, `x3d_bounds`, `x3d_view_eye`, `x3d_ray`, `x3d_pick_step`, `x3d_packed_attribute` | Never change |
+| Passed to a host callback to read (`x3d_anchor_activation`, `x3d_browser_request`, `x3d_glyph_request`, `x3d_text_request`, `x3d_external_geometry_request`) | May grow at the end |
+| `x3d_string`, `x3d_buffer`, `x3d_value`, `x3d_image`, `x3d_item_ids`, `x3d_bounds`, `x3d_view_eye`, `x3d_ray`, `x3d_pick_step`, `x3d_packed_attribute`, `x3d_browser_option`, `x3d_text_quad` | Never change |
 
 ## Majors
 

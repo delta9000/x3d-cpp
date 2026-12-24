@@ -78,7 +78,7 @@ pub fn open(
         format!("{kind}: {}", note.message)
     });
     let problems = problems.collect();
-    let session = start(doc, &url, surface, drawn, &load)?;
+    let session = start(doc, &url, surface, drawn, &assets)?;
     Ok(Opened {
         url,
         title,
@@ -96,9 +96,9 @@ pub fn start(
     url: &Url,
     surface: Surface,
     drawn: RenderingProperties,
-    load: &Load,
+    assets: &World,
 ) -> Result<x3d::Session> {
-    let doc = doc.with_cancel(load.cancel.clone());
+    let doc = doc.with_cancel(assets.load.cancel.clone());
     let options = SessionOptions {
         url: url.to_string(),
         size: surface.size,
@@ -108,6 +108,12 @@ pub fn start(
         rendering: Some(drawn),
         ..Default::default()
     };
-    // SAFETY: the renderer's glyph callback holds no state.
-    unsafe { doc.start_with(options, use_builtins) }.context("the world does not start")
+    // SAFETY: the callbacks for text find their fonts by a number.
+    unsafe {
+        doc.start_with(options, |options| {
+            use_builtins(options);
+            assets.fonts.write_for(options);
+        })
+    }
+    .context("the world does not start")
 }
