@@ -72,6 +72,7 @@ fn problems_are_counted_for_the_world_that_has_them() {
         assert!(from.elapsed().as_secs() < 20, "{messages:?}");
         redraw(&mut window);
     }
+    redraw(&mut window);
     assert!(window.query_by_label("Opening mistakes.x3d").is_none());
     save_picture(&mut window, "problems.png");
 

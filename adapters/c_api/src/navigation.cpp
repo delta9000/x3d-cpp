@@ -202,6 +202,10 @@ x3d_status x3d_session_nav_view_object(x3d_session *pointer) {
   return boundary([&] { navigationOf(checkedSession(pointer)).viewObject(); });
 }
 
+x3d_status x3d_session_nav_level(x3d_session *pointer) {
+  return boundary([&] { navigationOf(checkedSession(pointer)).levelView(); });
+}
+
 x3d_status x3d_session_set_nav_speed(x3d_session *pointer, float scale) {
   return boundary([&] {
     auto &nav = navigationOf(checkedSession(pointer));
@@ -300,7 +304,10 @@ x3d_status x3d_session_viewpoint_at(const x3d_session *pointer, size_t index,
     require(node != nullptr, X3D_ERR_INTERNAL, "viewpoint is not in the scene");
     result = {handleFor(session, node), session.text.transient(view.description).c_str(),
               viewOf(session.text.name(node->nodeTypeName())),
-              static_cast<uint8_t>(session.runtime->context().boundViewpoint() == node.get())};
+              static_cast<uint8_t>(session.runtime->context().boundViewpoint() == node.get()),
+              viewOf(session.text.transient(node->getDEF())),
+              {}};
+    std::copy(std::begin(view.worldPose.m), std::end(view.worldPose.m), result.pose);
   });
 }
 

@@ -214,6 +214,19 @@ fn the_user_lights_and_crosses_a_world_their_own_way() {
     redraw(&mut window);
     assert_eq!(find(&mut window, GREEN).0, 0);
 
+    // From a tilted view to the horizon, and back.
+    let up = |r: &Report| r.camera.map_or(0., |c| c.view[5]);
+    window.state().tab().engine.send(Command::Look([0., 1.]));
+    wait(&mut window, "a tilted view", |r| up(r) < 0.99);
+    window.state().tab().engine.send(Command::Look([0., 0.]));
+    redraw(&mut window);
+    press(&mut window, "Level the view");
+    wait(&mut window, "a level view", |r| up(r) > 0.9999);
+    press(&mut window, "View");
+    press(&mut window, "Back to the viewpoint");
+    redraw(&mut window);
+    press(&mut window, "View");
+
     window.get_by_label("Copy as a Viewpoint").click();
     let copied = (0..3).find_map(|_| {
         window.step();

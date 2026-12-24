@@ -191,6 +191,7 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
   CHECK(x3d_session_nav_zoom(plain, 1) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_nav_look(plain, 1, 0) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_nav_view_object(plain) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_nav_level(plain) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_set_nav_speed(plain, 2) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_set_nav_collision(plain, 0) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_destroy(plain) == X3D_OK);
@@ -227,9 +228,13 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
   REQUIRE(x3d_session_viewpoint_at(session, 0, &vp, sizeof vp) == X3D_OK);
   CHECK(std::string(vp.description) == "Front");
   CHECK(std::string(vp.type.data, vp.type.size) == "Viewpoint");
+  CHECK(std::string(vp.def.data, vp.def.size) == "Front");
   CHECK(vp.bound == 1);
   REQUIRE(x3d_session_viewpoint_at(session, 1, &vp, sizeof vp) == X3D_OK);
   CHECK(std::string(vp.description) == "Side");
+  CHECK(vp.def.size == 0);
+  CHECK(vp.pose[12] == doctest::Approx(10));
+  CHECK(vp.pose[8] == doctest::Approx(1)); // it looks along -X
   CHECK(vp.bound == 0);
   const x3d_node *side = vp.node;
   CHECK(x3d_session_viewpoint_at(session, 2, &vp, sizeof vp) == X3D_ERR_NOT_FOUND);
