@@ -65,18 +65,25 @@ FieldWriteResult SceneStage::store(const FieldAddress &target, const std::any &v
   return FieldWriteResult::Ok;
 }
 
-bool SceneStage::setRoots(MFNode roots) {
-  for (const auto &root : roots) {
-    if (!root || std::ranges::count(roots, root) != 1) return false;
-    if (std::ranges::find(scene_.rootNodes, root) != scene_.rootNodes.end()) continue;
-    if (!ctx_.mayBecomeRoot(scene_, root) || ctx_.wouldCrossStaticGroup(std::any(root), &placed_, &frozen_))
-      return false;
-  }
+MFNode &SceneStage::changedRoots() {
   if (planned_) throw std::logic_error("SceneStage: written after its result was read");
   if (!rootsBefore_) rootsBefore_ = scene_.rootNodes;
-  scene_.rootNodes = std::move(roots);
-  for (const auto &root : scene_.rootNodes) track(std::any(root));
+  return scene_.rootNodes;
+}
+
+bool SceneStage::insertRoot(std::size_t index, const SFNode &node) {
+  if (!node || std::ranges::find(scene_.rootNodes, node) != scene_.rootNodes.end() || !ctx_.mayBecomeRoot(scene_, node) ||
+      ctx_.wouldCrossStaticGroup(std::any(node), &placed_, &frozen_))
+    return false;
+  auto &roots = changedRoots();
+  roots.insert(roots.begin() + static_cast<std::ptrdiff_t>(std::min(index, roots.size())), node);
+  track(std::any(node));
   return true;
+}
+
+void SceneStage::removeRoot(std::size_t index) {
+  auto &roots = changedRoots();
+  roots.erase(roots.begin() + static_cast<std::ptrdiff_t>(index));
 }
 
 // A node that an earlier write placed counts as placed for the later ones.

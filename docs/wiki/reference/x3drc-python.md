@@ -43,6 +43,7 @@ on exit.
 | `export(at=None, encoding="XML")` | `scene.export` | `{world, tick, time, text, omitted?}` |
 | `read(fields)` | `scene.read` | `{world, tick, time, fields}` |
 | `submit(ops)` | `update.submit` | A `Submission` |
+| `edit(edits, ops=())` | `update.structure` | A `Submission`, whose final status has [`edits`](x3drc.md#editing-the-structure) |
 | `subscribe(select, *, policy="latest", initial=False, max_changes=10000)` | `events.subscribe` | A `Subscription` |
 | `watch_structure(*, max_changes=10000)` | `events.subscribe` with `structure` | A `Subscription` whose changes are [`events.structure`](x3drc.md#structure) params |
 | `unsubscribe(sub)` | `events.unsubscribe` | `None` |
@@ -57,6 +58,16 @@ on exit.
 | `session` | The hello result (`role`, `granted`, `x3d`, `clock`, `limits`, …) |
 | `notifications` | `queue.Queue` of every notification, and of error responses with `"id": null`; past `max_notifications` the oldest is dropped |
 | `closed`, `close_code`, `close_reason` | Whether the transport closed, its WebSocket close code, and why |
+
+Each of these makes one edit, waits for its outcome and returns the edit's result. They raise
+`RpcError` when the edit is refused, also when that happens at its tick.
+
+| Method | Returns |
+|---|---|
+| `insert(text=None, *, node=None, into=None, field=None, before=None)` | For `text`, `{nodes: [{h, type}], into?, field?, names?, local?}`; for `node`, `{into?, field?}` |
+| `move(node, *, into=None, field=None, before=None, from_=None)` | `{into?, field?}` |
+| `remove(node, *, from_=None, all=False)` | `{removed?: {h, type}}` |
+| `add_route(from_, to)`, `remove_route(from_, to)` | `{}` |
 
 ## `Submission`
 
@@ -123,8 +134,8 @@ An MCP server on stdin and stdout, one message per line.
 A handshake that asks for another version is answered with `2025-11-25`; a request whose
 `_meta` names another version gets error `-32022` with the supported ones. The `instructions`
 of `initialize` and `server/discover` tell the agent its role, how to find and address fields,
-and whether the policy exposes nothing to it. Every tool but `x3d_write` is annotated
-`readOnlyHint`.
+and whether the policy exposes nothing to it. Every tool but `x3d_write` and `x3d_edit` is
+annotated `readOnlyHint`, and `x3d_edit` is annotated `destructiveHint`.
 
 | Option | Default | Effect |
 |---|---|---|
@@ -144,6 +155,7 @@ and whether the policy exposes nothing to it. Every tool but `x3d_write` is anno
 | `x3d_export` | `at`, `encoding` | `scene.export` | The text |
 | `x3d_read` | `fields` | `scene.read` | The read result |
 | `x3d_write` | `ops` | `update.submit`, then waits up to 30 s | The terminal status |
+| `x3d_edit` | `edits`, `ops` | `update.structure`, then waits up to 30 s | The terminal status |
 | `x3d_watch` | `fields`, `seconds` (0 to 30, default 1), `policy` | `events.subscribe` with `initial`, then `events.unsubscribe` | `{initial, changes, lost, overflow}` |
 | `x3d_status` | | `session.ping` | The clock |
 

@@ -1,8 +1,8 @@
 ---
 title: Connect an MCP agent
-summary: Give an AI agent tools to query, describe, read, write and watch a live scene through the x3drc MCP adapter.
+summary: Give an AI agent tools to query, describe, read, write, edit and watch a live scene through the x3drc MCP adapter.
 tags: [how-to, x3drc, mcp, agent]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../reference/x3drc-python.md
   - x3drc-write-a-policy.md
@@ -11,7 +11,7 @@ related:
 
 # Connect an MCP agent
 
-`x3drc.mcp` is an MCP server over stdio. It turns nine agent tools into X3DRC calls, so an
+`x3drc.mcp` is an MCP server over stdio. It turns ten agent tools into X3DRC calls, so an
 agent acts on the scene with the role and exposed surface its policy allows. The tools and
 their arguments are in the [MCP adapter reference](../reference/x3drc-python.md#mcp-adapter).
 
@@ -79,6 +79,10 @@ acts as.
   `applied`, `superseded` or `filtered`, or why the submission failed.
 - A bad argument or an X3DRC error comes back as a tool result with `isError: true` and the error's
   `kind`, `message` and `data`, so the agent can correct the call.
+- `x3d_edit` adds, moves and removes nodes and ROUTEs, all in one step or not at all. It needs a policy
+  with [`"structure": "editor"`](x3drc-write-a-policy.md#4-let-editors-change-the-structure) and the
+  editor role; without them the call answers `denied`. When the scene text has a problem, the answer
+  lists the lines.
 - `x3d_watch` subscribes for up to 30 seconds and returns the initial values and every change
   seen.
 - The adapter never retries a write.
@@ -92,6 +96,7 @@ acts as.
 | `auth_failed` | Pass `--token` with a token from the policy of the server at `--connect` |
 | `Connection refused` | Start the server, and check the port in the `--connect` URL |
 | `x3d_query` returns no nodes | The policy exposes none: add `expose` rules or use `--role editor` |
+| `denied` on `x3d_edit` | Add `"structure": "editor"` to the policy and use `--role editor` or an editor token |
 | `denied` on a write | The role or the policy does not allow it: `x3d_describe` shows which fields are `writable` |
 
 The adapter and the server print these on stderr, which most MCP clients keep in a log.

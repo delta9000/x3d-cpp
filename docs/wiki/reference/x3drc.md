@@ -15,7 +15,8 @@ related:
 
 # X3DRC 0.2 wire protocol
 
-X3DRC lets a second program read, write and watch fields of a scene another program runs.
+X3DRC lets a second program read, write and watch a scene that another program runs, and edit its
+structure.
 This page is the contract. The machine-readable registry of every method and notification,
 with JSON Schema for params and results, is [x3drc-registry.yaml](x3drc-registry.yaml). The
 server is described in [X3DRC server](subsystems/x3drc-server.md), the standalone executable in
@@ -28,13 +29,13 @@ server is described in [X3DRC server](subsystems/x3drc-server.md), the standalon
 
 | Item | Rule |
 |---|---|
-| Messages | JSON-RPC 2.0 requests, responses and notifications. Batches, and requests whose `id` is not a string, number or `null`, get `-32600` with `"id": null`. A message without an `id` gets no answer, and an `update.submit` without one is dropped. Every message the server sends is valid UTF-8. |
+| Messages | JSON-RPC 2.0 requests, responses and notifications. Batches, and requests whose `id` is not a string, number or `null`, get `-32600` with `"id": null`. A message without an `id` gets no answer, and an `update.submit` or `update.structure` without one is dropped. Every message the server sends is valid UTF-8. |
 | WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). The server answers a request it will not upgrade with an HTTP status and ends a connection with a [close code](#refused-upgrades-and-close-codes). At most 16 connections may be in the HTTP upgrade at once; accepting one past that drops the oldest. Once a connection starts closing (a refused upgrade, a protocol error or the server ending the session), the peer has 5 seconds to read what is queued before the socket is dropped. |
 | stdio | One message per line, as MCP's stdio transport. The session's role is fixed at launch. A line over `maxMessageBytes` gets `resource_limit` with `"id": null`. |
 | Host check | The `Host` header must name an allowed host: `hosts` in the policy, else `localhost`, `127.0.0.1`, `::1` and the bound address. Names compare in any letter case. Otherwise 403. |
 | Origin check | An upgrade with an `Origin` header needs that origin in the policy's `origins`, or the server's own origin while it serves the console page. Otherwise 403. No `Origin` means a non-browser client. |
 | Binding | Loopback by default; another interface needs an explicit opt-in and a TLS-terminating proxy, since the server speaks `ws://` only. |
-| Unknown members | Ignored, except in `update.submit` and its ops, where they fail with `-32602`. |
+| Unknown members | Ignored, except in `update.submit`, `update.structure`, their ops and edits, where they fail with `-32602`. |
 
 ### Refused upgrades and close codes
 
@@ -83,10 +84,10 @@ the oldest one that has not logged in. A second `session.hello` gets `-32600`. A
 | `protocol` | The newest version both sides speak, such as `"0.2"`. Every method answers whatever the version |
 | `server` | `{name, version}` |
 | `role` | From the token, never from the client |
-| `granted` | Capabilities: `scene.read`, `events.subscribe`, and `update.submit` from operator up |
+| `granted` | Capabilities: `scene.read`, `events.subscribe`, `update.submit` from operator up, and `update.structure` where the policy allows it |
 | `x3d` | `{version, profile, components}` of the loaded document |
 | `clock` | `{world, tick, time, ticking}`. `world` is new for each server, so a client that reconnects can tell whether its handles still hold |
-| `limits` | `maxMessageBytes`, `maxQueuedSubmits`, `maxQueuedSubmitBytes`, `maxSelectedFields`, `maxOps`, `queryPageMax` |
+| `limits` | `maxMessageBytes`, `maxQueuedSubmits`, `maxQueuedSubmitBytes`, `maxSelectedFields`, `maxOps`, `queryPageMax`, `maxEdits`, `maxEditTextBytes`, `maxEditNodes` |
 
 `session.ping` returns `{world, tick, time, ticking, lastTickAgeMs}`. `ticking` is false when
 the host has not ticked for a second; `lastTickAgeMs` is `null` before the first tick.
@@ -139,12 +140,13 @@ gives each field's type, so values carry no type tag.
 | Method | Capability | Params | Result |
 |---|---|---|---|
 | `scene.query` | — | `name`, `type`, `exported`, `exposed`, `cursor`, `limit` (1 to `queryPageMax`, default 100) | `{nodes: [{h, path, type}], next}`; `next` is a cursor or `null` |
-| `scene.describe` | — | `at` (a node, or a node and field) | `{h, path, type, fields: [{name, type, access, readable, writable, tokens?, range?, label?}]}`; the XML encoding attributes `DEF`, `USE`, `class`, `id`, `style` and `IS` are not fields |
+| `scene.describe` | — | `at` (a node, or a node and field) | `{h, path, type, fields: [{name, type, access, readable, writable, tokens?, range?, label?}]}`; the XML encoding attributes `DEF`, `USE`, `class`, `id`, `style` and `IS` are not fields. `writable` says whether this session may `set` the field, or `send` to it when it is inputOnly |
 | `scene.tree` | —, editor role | `at`, `depth` (default 2), `cursor`, `limit` | `{rows, next}`, see [Structure](#structure) |
 | `scene.routes` | —, editor role | `at`, `cursor`, `limit` | `{routes: [{from: {h, field}, to: {h, field}, inline?}], next}` |
 | `scene.export` | `scene.read`, editor role | `at`, `encoding` (`XML`, `ClassicVRML` or `JSON`; default `XML`) | `{world, tick, time, text, omitted?}` |
 | `scene.read` | `scene.read` | `fields`: addresses with fields | `{world, tick, time, fields: [{value} or {error}]}` |
 | `update.submit` | `update.submit` | `ops` | `{submission, state: "accepted"}` |
+| `update.structure` | `update.structure` | `edits`, `ops`, see [Editing the structure](#editing-the-structure) | `{submission, state: "accepted"}` |
 | `events.subscribe` | `events.subscribe` | `select: [{at}]`, `policy` (`latest` or `every`), `initial` | `{subscription, world, tick, initial?: [{at, h, value or error}]}` |
 | `events.subscribe` | `events.subscribe`, editor role | `structure: true` alone | `{subscription, world, tick}` |
 | `events.unsubscribe` | — | `subscription` | `{}` |
@@ -197,7 +199,8 @@ the last one. A structure subscription counts as one selected field.
 
 ### `update.submit`
 
-Ops write **inputOutput** fields that are not node-valued and that no Script declares, as input events.
+Ops write **inputOutput** fields that are not node-valued and that no Script declares, as input
+events. `send` reaches **inputOnly** fields, by the same rules.
 
 | Op | Members | Applies to |
 |---|---|---|
@@ -206,6 +209,7 @@ Ops write **inputOutput** fields that are not node-valued and that no Script dec
 | `append` | `at`, `value` (one element) | MF |
 | `removeIndex` | `at`, `index` | MF |
 | `clear` | `at` | MF |
+| `send` | `at`, `value` | any type; one event for a field such as `set_bind`, `resetTime` or `set_fraction`. Each `send` is an event of its own, after the values that the submission writes |
 
 `index` counts X3D elements: index 3 of an MFVec3f is the fourth vector.
 
@@ -228,6 +232,65 @@ ops}` with one of `applied`, `superseded` or `filtered` per op, or `failed {effe
 or `cancelled {error}`. `applied` means the op reached the candidate that entered the tick; a
 ROUTE, Script or System may still change the field in the same cascade. The client never
 learns the outcome of a submission whose connection dropped before a terminal status.
+
+### Editing the structure
+
+`update.structure` adds, moves and removes nodes and ROUTEs in the running scene. The server takes
+it when its [policy](#roles-and-policy) has a `structure` member, from the role named there up.
+
+```json
+{"edits": [
+   {"edit": "insert", "into": "Room", "as": "box",
+    "text": "<Transform DEF='RedBox'><Shape><Appearance><Material diffuseColor='1 0 0'/></Appearance><Box/></Shape><TouchSensor DEF='Touch'/></Transform>"},
+   {"edit": "addRoute", "from": "$box::Touch#isActive", "to": "Lamp#on"}],
+ "ops": [{"op": "set", "at": "$box#translation", "value": [0, 1, 0]}]}
+```
+
+A request is one change: all its edits and ops happen in one tick, or none do. It waits in the same
+queue as `update.submit`, and answers in the same way with `accepted` and `update.status`.
+
+| Edit | Members | Effect |
+|---|---|---|
+| `insert` | `text`, or `node`; `into`, `field`, `before`; `as` with `text` | Puts new nodes in the scene, or one that is there in a second place, like USE |
+| `move` | `node`; `from`; `into`, `field`, `before` | Takes the node from one place to another. It never leaves the scene, so its handle, ROUTEs, clocks and bindings stay |
+| `remove` | `node`; `from`, or `all: true` | Takes the node from one place, or from all. With its last place the node leaves the scene, and so does what is below it and stands nowhere else |
+| `addRoute`, `removeRoute` | `from`, `to`: `node#field` | Adds or removes a ROUTE. Adding one that is there does nothing |
+
+| Member | Meaning |
+|---|---|
+| `into` | The new parent. Absent: the parent of `before`, else the root nodes of the scene |
+| `field` | The node field of `into`. Absent: the one the node's type goes into, such as `appearance` |
+| `before` | The sibling to stand in front of. Absent: the end of the list |
+| `from` | `{into?, field?, index?}`, the place to leave. Needed when the node stands in several. With `index` the node must stand exactly there |
+| `as` | A name for the new node, for the rest of the request: `$box` is the node, `$box::Touch` the node with that DEF in its text. The text then has one root node |
+
+| Topic | Rule |
+|---|---|
+| Text | XML, ClassicVRML or JSON, a whole document or only its nodes and statements. It stands alone: its ROUTEs, USEs and PROTO instances reach only what it declares itself. What a loader would repair or skip, such as an unknown field, refuses the request with `invalid_scene_text` and the lines |
+| Relative urls | Resolve against the scene's own address |
+| DEF names | A name that is free in the scene becomes a name of the scene, for every client. A name in use, or one that the policy's `expose` rules name, keeps working inside the text only |
+| New Viewpoints and other bindable nodes | Do not bind by themselves. [`send`](#updatesubmit) `set_bind` binds one, in the same request if you like |
+| PROTO instances | Change through the node fields of their interface. Nodes of the body give `refused` |
+| Inlines | An Inline can be moved and removed. The nodes of its content belong to its file and give `refused` |
+| Removed nodes | The last 32 nodes that a session removed can come back with `insert` and `node`, with their handle, their values, the DEF names that are still free and their ROUTEs |
+
+The final `update.status` holds one object per edit in `edits`, and `ops` as for `update.submit`:
+
+| Member of `edits[i]` | Content |
+|---|---|
+| `into`, `field` | Where the nodes went, for `insert` and `move`. Absent for the root nodes |
+| `nodes` | `[{h, type}]`, the root nodes of the text |
+| `names` | The text's DEF names with their handles, at most 1,024 in a status, then `more: true` |
+| `local` | Those of the names that the scene did not take |
+| `removed` | `{h, type}` when `remove` took the node out of the scene. Without it the node still stands somewhere |
+
+| When | What is checked |
+|---|---|
+| On receipt | The text, the members, the addresses, the role's rights and the limits. When no other request waits, also whether the edits fit the scene |
+| At the tick | Rights and addresses again, then the ops, then the edits. Any failure gives `failed` with `effects: "none"` |
+
+In the tick the edits come first, then stored values, then `send` events. The error's `list` says
+whether `op` counts in `edits` or in `ops`.
 
 ## Notifications
 
@@ -254,9 +317,9 @@ learns the outcome of a submission whose connection dropped before a terminal st
 | Role | Sees | Writes |
 |---|---|---|
 | `observer` | The policy's exposed surface | Nothing |
-| `operator` | The exposed surface | Exposed inputOutput fields |
-| `editor` | The whole graph | Any inputOutput field but the denylist and what leads to it |
-| `admin` | The whole graph | Also the denylist |
+| `operator` | The exposed surface | Exposed inputOutput and inputOnly fields |
+| `editor` | The whole graph | Any such field but the denylist and what leads to it. The structure, with `structure: "editor"` in the policy |
+| `admin` | The whole graph | Also the denylist. The structure, with any `structure` in the policy |
 
 The **denylist** keeps these below `admin`: every `url` field and every field whose name ends
 in `Url` (the Background `frontUrl` … `bottomUrl`); `load` on a node that has such a field
@@ -269,6 +332,24 @@ An editor may also not write a field from which ROUTEs lead to a url, `load`, mi
 stream or DIS field of that list. The check follows ROUTEs through the nodes on the way, from
 the input of a sequencer or filter to its outputs, and ends at Scripts and shaders. What a Script does
 with an input is its author's choice. It runs at admission and again at preflight.
+For an editor the structure has these bounds:
+
+| An editor may not | Detail |
+|---|---|
+| Bring in code or a connection | Text with a Script or shader node, Inline, InlineGeometry, a DIS node, MicrophoneSource, StreamAudioSource, StreamAudioDestination or an EXTERNPROTO, also inside a PROTO or in a value it does not use |
+| Bring in a url | Text with a url that is not empty, unless the policy's `urls` allow it |
+| Wire one up | A new or removed ROUTE that ends at a field of the denylist or leads on to one. A ROUTE to a Script's input is allowed |
+| Change what code holds | The node fields of Script and shader nodes and of the audio stream nodes |
+
+An editor may move, remove and put back all nodes, those with code too. An editor may also add
+sensors, KeySensor among them, whose output it can then watch.
+
+The policy's `urls` let an editor give ImageTexture, ImageCubeMapTexture, ImageTexture3D,
+MovieTexture, AudioClip, BufferAudioSource and Background a url that starts with one of the entries,
+in text and with `update.submit`. An entry is `"data:"` or a url that ends in `/`. A relative url
+counts as what it resolves to. A url with `..`, or with a `.`, `/` or `\` written as `%XX`, is
+refused. ROUTEs into a url field stay with `admin`.
+
 A field that an `expose` rule lists is not checked: exposing a field grants its authored
 behaviour, and a write may run ROUTEs, Scripts and Systems that change other state.
 
@@ -280,6 +361,8 @@ The policy file is JSON; unknown members are errors.
   "stdio": "operator",
   "origins": ["https://console.example"],
   "hosts": ["localhost", "127.0.0.1"],
+  "structure": "editor",
+  "urls": ["data:", "https://assets.example/scene/"],
   "expose": [
     {"at": "Lamp", "fields": ["intensity", "on"], "ranges": {"intensity": [0, 1]},
      "labels": {"intensity": "Key light"}},
@@ -287,6 +370,9 @@ The policy file is JSON; unknown members are errors.
   ]
 }
 ```
+
+`structure` is `"editor"` or `"admin"`, the lowest role that may use `update.structure`. Without it
+nobody may.
 
 An `expose` rule names one node (`at`, a DEF name or root path) or every node of a `type`,
 and lists fields (`"*"` for all) by their canonical names (`intensity`, not `set_intensity`).
@@ -312,13 +398,19 @@ to have it.
 | -32014 | `stale_handle` | The node was deleted |
 | -32015 | `invalid_value` | Type, shape, integer, float range, enum token or range violation (`pointer`, `range`, `tokens`) |
 | -32016 | `type_mismatch` | An MF op on an SF field |
-| -32017 | `access` | A write to anything but a non-node inputOutput field, or to a field a Script declares; a read or subscription of an inputOnly field |
+| -32017 | `access` | A write to anything but a non-node inputOutput field, a `send` to anything but a non-node inputOnly field, or either to a field a Script declares; a read or subscription of an inputOnly field |
 | -32018 | `index_out_of_range` | An MF index at admission or preflight |
+| -32019 | `containment_cycle` | An edit would put a node inside itself |
+| -32020 | `invalid_route` | Fields that no ROUTE can join, or no such ROUTE to remove |
 | -32021 | `cancelled` | A queued submission cancelled |
 | -32022 | `resource_limit` | A budget; `data.limit` names it |
+| -32023 | `invalid_scene_text` | The text of an insert; `data.problems` lists at most 50 as `{line?, message}`, then `more: true` |
 | -32024 | `faulted` | The world faulted after a partial failure |
+| -32025 | `placement_changed` | The node does not stand where the edit says; `data.reason` is `node_left`, `not_there` or `several_places` |
+| -32026 | `occupied` | A field for one node that holds one: remove that first |
+| -32027 | `refused` | The scene's rules do not allow the edit, such as a node type that the field does not take, a PROTO body or the content of an Inline |
 
-The `kind` is stable; the `message` is for people and may change. Submission errors carry `data.op`, the index of the failing op; subscription errors carry
+The `kind` is stable; the `message` is for people and may change. Submission errors carry `data.op`, the index of the failing op or edit, and for `update.structure` `data.list`; subscription errors carry
 `data.select`.
 
 ## Limits
@@ -336,11 +428,17 @@ The `kind` is stable; the `message` is for people and may change. Submission err
 | requests handled | per session and turn: sessions take turns, one request each, so a client that sends many waits for its own answers and does not delay the others or the tick | in order |
 | outgoing queue | per session | 4 MiB soft, 16 MiB hard |
 | before hello | per connection | 64 KiB, 5 s |
+| `maxEdits` | per `update.structure` | 64 |
+| `maxEditTextBytes` | per `update.structure`, all texts together | 256 KiB |
+| `maxEditNodes` | per `update.structure`, new nodes with PROTO instances expanded | 2,000 |
+| `maxEditPlacements` | per `update.structure`: a node counts once for each way down to it | 20,000 |
+| `nesting` | nodes inside nodes | 1,000 |
+| `maxClientNodes`, `maxClientBytes`, `maxClientRoutes`, `maxClientPlacements` | per server: what all clients have added and is still there | 50,000; 64 MiB of field data; 4,096; 100,000 |
 | `queryPageMax` | per page of `scene.query`, `scene.tree` and `scene.routes` | 500 |
 
 ## Not in 0.2
 
-inputOnly writes and subscriptions, node-valued writes, structural edits, PROTO interfaces,
-ROUTE edits, world loads, reconnect and outcome recovery, clock control and log
+Subscriptions to inputOnly fields, values of PROTO interface fields, edits inside PROTO bodies and
+Inline content, world loads, reconnect and outcome recovery, clock control and log
 streaming. Each waits on a runtime primitive or a design decision
 ([ADR-0094](../explanation/decisions/0094-x3drc-control-protocol.md)).

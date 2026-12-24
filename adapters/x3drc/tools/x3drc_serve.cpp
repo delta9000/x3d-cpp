@@ -71,6 +71,9 @@ void usage(std::ostream &out) {
          "                       maxQueuedSubmitBytes, maxOps, maxSelectedFields, maxSessions,\n"
          "                       softOutgoingBytes, hardOutgoingBytes, preHelloBytes,\n"
          "                       maxInboundBytes, helloTimeoutMs, queryPageMax,\n"
+         "                       maxEdits, maxEditTextBytes, maxEditNodes,\n"
+         "                       maxEditPlacements, maxClientNodes, maxClientBytes,\n"
+         "                       maxClientRoutes, maxClientPlacements,\n"
          "                       serviceBudgetMs)\n"
          "  --help               print this and exit\n";
 }
@@ -181,6 +184,14 @@ int main(int argc, char **argv) {
     else if (name == "maxInboundBytes") l.maxInboundBytes = value;
     else if (name == "helloTimeoutMs") l.helloTimeout = std::chrono::milliseconds(value);
     else if (name == "queryPageMax") l.queryPageMax = value;
+    else if (name == "maxEdits") l.maxEdits = value;
+    else if (name == "maxEditTextBytes") l.maxEditTextBytes = value;
+    else if (name == "maxEditNodes") l.maxEditNodes = value;
+    else if (name == "maxEditPlacements") l.maxEditPlacements = value;
+    else if (name == "maxClientNodes") l.maxClientNodes = value;
+    else if (name == "maxClientBytes") l.maxClientBytes = value;
+    else if (name == "maxClientRoutes") l.maxClientRoutes = value;
+    else if (name == "maxClientPlacements") l.maxClientPlacements = value;
     else if (name == "serviceBudgetMs") l.serviceBudget = std::chrono::milliseconds(value);
     else {
       return misuse("unknown limit " + name);

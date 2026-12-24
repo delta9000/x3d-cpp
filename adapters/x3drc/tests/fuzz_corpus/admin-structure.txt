@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","id":1,"method":"update.structure","params":{"edits":[{"edit":"insert","text":"<Script DEF='S'><field name='held' type='MFNode' accessType='inputOutput'/></Script>","as":"s"},{"edit":"insert","text":"<Group/>","into":"$s","field":"held"}]}}
+{"jsonrpc":"2.0","id":2,"method":"update.structure","params":{"edits":[{"edit":"remove","node":"S"},{"edit":"remove","node":"In"}]}}

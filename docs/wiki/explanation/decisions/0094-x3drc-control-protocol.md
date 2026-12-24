@@ -61,7 +61,8 @@ identities that never name a different node after a delete, and value-carrying o
   behind `admin`. Exposing a field grants its authored behaviour.
 - inputOnly writes and observation, PROTO interfaces, structural edits, live ROUTE edits,
   world loads and reconnect are later versions. Each waits on a runtime primitive or a
-  design decision, not on effort.
+  design decision, not on effort. Version 0.2 adds inputOnly writes and edits of nodes and
+  ROUTEs as `update.structure`, one all-or-nothing batch per tick, off until the policy names a role.
 
 ## Consequences
 

@@ -2,7 +2,7 @@
 title: Drive a scene from Python
 summary: Use the x3drc Python client to connect, find nodes, read, write and wait for outcomes, watch fields, coalesce rapid writes and handle errors.
 tags: [how-to, x3drc, python, client]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../reference/x3drc-python.md
   - ../reference/x3drc.md
@@ -102,6 +102,36 @@ watch.close()
 gives each delivered write in order; if the client falls behind, frames are dropped and
 `watch.overflows` records the gap. `watch.lost` records selections that ended because a node
 was deleted or the world faulted.
+
+## Add, move and remove nodes
+
+With an editor token, and a policy that has
+[`structure`](x3drc-write-a-policy.md#4-let-editors-change-the-structure):
+
+```python
+made = c.insert("""<Transform DEF='RedBox' translation='0 1 0'>
+  <Shape><Appearance><Material diffuseColor='1 0 0'/></Appearance><Box/></Shape>
+  <TouchSensor DEF='Touch'/>
+</Transform>""")
+box = made["names"]["RedBox"]                    # its handle, such as 'n-7'
+c.add_route("Touch#isActive", "Lamp#on")
+c.move("RedBox", into="Room")                    # keeps its handle and ROUTEs
+c.remove("RedBox")
+c.insert(node="$" + box, into="Room")            # puts it back
+```
+
+Each of these is a request of its own. `edit` makes several edits, and writes with them, one change
+of the scene that happens whole or not at all:
+
+```python
+c.edit([{"edit": "insert", "as": "seat", "text": "<Viewpoint description='New seat'/>"}],
+       [{"op": "set", "at": "$seat#position", "value": [0, 1.6, 8]},
+        {"op": "send", "at": "$seat#set_bind", "value": True}]).wait()
+```
+
+Scene text with a mistake raises `RpcError` with kind `invalid_scene_text`, and `e.data["problems"]`
+lists the lines. `c.watch_structure()` tells when anybody changes the structure, and `c.tree()` reads
+it. The rules are in [Editing the structure](../reference/x3drc.md#editing-the-structure).
 
 ## Send rapid writes from a slider
 

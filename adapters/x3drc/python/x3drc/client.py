@@ -316,7 +316,7 @@ class StdioTransport:
 
 
 class Submission:
-    """One update.submit; its state follows update.status notifications."""
+    """One update.submit or update.structure; its state follows update.status notifications."""
 
     def __init__(self, client: "Client", sid: str):
         self.client = client
@@ -652,15 +652,50 @@ class Client:
         return self.call("scene.export", {"encoding": encoding, **({"at": at} if at else {})}, timeout=30.0)
 
     def submit(self, ops: list[dict]) -> Submission:
+        return self._submit("update.submit", {"ops": ops})
+
+    def _submit(self, method: str, params: dict) -> Submission:
         def accept(result: dict) -> Submission:
             sub = Submission(self, result["submission"])
             with self._lock:
                 self._submissions[sub.id] = sub
             return sub
-        sub = self._result(self._request("update.submit", {"ops": ops}, 10.0, accept))
+        sub = self._result(self._request(method, params, 10.0, accept))
         if self.closed:
             sub._wake.set()
         return sub
+
+    def edit(self, edits: list[dict], ops: Iterable[dict] = ()) -> Submission:
+        """Edits of the structure and ops as one change of the scene. The
+        final status has `edits`, one result for each."""
+        return self._submit("update.structure", {"edits": edits, "ops": list(ops)})
+
+    def _edit(self, edit: str, **members) -> dict:
+        given = {k.rstrip("_"): v for k, v in members.items() if v is not None}
+        status = self.edit([{"edit": edit, **given}]).wait()
+        if status["state"] != "processed":
+            raise RpcError(status["error"])
+        return status["edits"][0]
+
+    def insert(self, text: str | None = None, *, node: str | None = None, into: str | None = None,
+               field: str | None = None, before: str | None = None) -> dict:
+        """Add new nodes from X3D text, or put `node` in one more place."""
+        return self._edit("insert", text=text, node=node, into=into, field=field, before=before)
+
+    def move(self, node: str, *, into: str | None = None, field: str | None = None,
+             before: str | None = None, from_: dict | None = None) -> dict:
+        """Move a node, which keeps its handle, values and ROUTEs."""
+        return self._edit("move", node=node, into=into, field=field, before=before, from_=from_)
+
+    def remove(self, node: str, *, from_: dict | None = None, all: bool = False) -> dict:
+        """Take a node from its place, from one of several, or from all."""
+        return self._edit("remove", node=node, from_=from_, all=all or None)
+
+    def add_route(self, from_: str, to: str) -> dict:
+        return self._edit("addRoute", from_=from_, to=to)
+
+    def remove_route(self, from_: str, to: str) -> dict:
+        return self._edit("removeRoute", from_=from_, to=to)
 
     def subscribe(self, select: list[str], *, policy: str = "latest", initial: bool = False,
                   max_changes: int = 10000) -> Subscription:
