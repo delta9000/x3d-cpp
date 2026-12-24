@@ -126,7 +126,7 @@ or return C++ types and stay in the C++ SDK
 | `ValidateOptions` (`fileHeader`, `resourceResolver`, `assetFiles`) | `x3d_doc_validate` checks the document alone. The installed `x3d validate --assets` checks its files |
 | `ImportOptions::recompress` and `decoder` | `x3d_doc_import_file` keeps the model's own images. The installed `x3d import --recompress` rewrites them |
 | `MeshBuildOptions::nurbsWeightMode` | Premultiplied control points, as the X3D standard gives them |
-| `SessionOptions::disNetwork` and `disOptions` | DIS nodes stay standalone; the feed carries their PDU visuals |
+| `SessionOptions::disOptions`, and a `disNetwork` other than UDP | [`dis_handler`](services.md#dis) opens UDP with the default options |
 | `SessionOptions::hostCapabilities` | `x3d_doc_profile_shortfalls` before `x3d_session_create` |
 | `ScriptSystem::setNativeMemoryLimit` | The [default cap](../subsystems/system-script.md#limits), 512 MiB, on what Scripts make the host hold |
 | `X3DExecutionContext::setHeadPose` | `x3d_session_set_viewer_pose`, which replaces navigation instead of adding to it |

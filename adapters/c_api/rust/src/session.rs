@@ -6,7 +6,7 @@ use crate::{
     tiles::TileSelection,
 };
 use std::{
-    ffi::c_void,
+    ffi::{c_int, c_void},
     path::Path,
     ptr,
     sync::{
@@ -34,6 +34,9 @@ pub struct SessionOptions {
     /// What microphones and streams sound like. It runs in
     /// [`Session::render_audio`], and without it they are silent.
     pub audio_input: Option<AudioInput>,
+    /// Which addresses the DIS nodes may use. Without it they use none. Needs
+    /// `sys::X3D_FEATURE_DIS`.
+    pub dis: Option<DisHandler>,
     /// The time all Scripts together run in one tick, in whole milliseconds.
     /// The rest of their work waits for the next tick. `None` has no limit.
     pub script_tick_budget: Option<Duration>,
@@ -54,6 +57,7 @@ impl Default for SessionOptions {
             physics: true,
             audio: false,
             audio_input: None,
+            dis: None,
             script_tick_budget: None,
             browser_options: Vec::new(),
             rendering: None,
@@ -69,6 +73,18 @@ pub enum Shading {
     Flat,
     Wireframe,
 }
+
+/// Where DIS nodes send and hear PDUs over UDP.
+#[derive(Clone, Copy, Debug)]
+pub struct DisEndpoint<'a> {
+    pub address: &'a str,
+    pub port: i32,
+    /// Used in place of a multicast address that cannot be joined.
+    pub relay: Option<(&'a str, i32)>,
+}
+/// Tells, inside a tick, whether to open an address. A node that gets no is
+/// not asked about again until [`Session::reopen_dis`]. A panic ends the process.
+pub type DisHandler = Box<dyn FnMut(DisEndpoint) -> bool + Send>;
 
 /// A microphone or stream that is being heard.
 #[derive(Clone, Copy, Debug)]
@@ -230,6 +246,7 @@ struct Callbacks {
     events: Mutex<Vec<Event>>,
     resolver: Shared,
     audio_input: Mutex<Option<AudioInput>>,
+    dis: Mutex<Option<DisHandler>>,
 }
 
 /// SAFETY: `count` strings are live for the call.
@@ -296,6 +313,19 @@ unsafe extern "C" fn on_audio_input(
         .as_mut()
         .is_some_and(|input| input(request, samples))
         .into()
+}
+
+unsafe extern "C" fn on_dis(user: *mut c_void, r: *const x3d_dis_request, _: usize) -> c_int {
+    // SAFETY: as on_anchor.
+    let (callbacks, r) = unsafe { (&*user.cast::<Callbacks>(), &*r) };
+    let (address, relay) = unsafe { (text(r.address), text(r.relay_address)) };
+    let endpoint = DisEndpoint {
+        address: &address,
+        port: r.port,
+        relay: (!relay.is_empty()).then_some((&relay, r.relay_port)),
+    };
+    let mut dis = (callbacks.dis.lock()).unwrap_or_else(PoisonError::into_inner);
+    dis.as_mut().is_some_and(|dis| dis(endpoint)).into()
 }
 
 unsafe extern "C" fn on_browser(user: *mut c_void, r: *const x3d_browser_request) {
@@ -367,10 +397,12 @@ impl Session {
             })
             .collect();
         let rendering = options.rendering.map(|r| r.raw());
+        let dis = options.dis.is_some();
         let callbacks = Box::into_raw(Box::new(Callbacks {
             events: Mutex::default(),
             resolver: doc.resolver.clone(),
             audio_input: Mutex::new(options.audio_input),
+            dis: Mutex::new(options.dis),
         }));
         let mut raw_options = x3d_session_options {
             struct_size: size_of::<x3d_session_options>() as _,
@@ -392,6 +424,8 @@ impl Session {
             enable_audio: options.audio.into(),
             audio_input_handler: Some(on_audio_input),
             audio_input_user: callbacks.cast(),
+            dis_handler: if dis { Some(on_dis) } else { None },
+            dis_user: callbacks.cast(),
             script_tick_budget_ms: options.script_tick_budget.map_or(0, |t| {
                 u32::try_from(t.as_millis()).unwrap_or(u32::MAX).max(1)
             }),
@@ -433,6 +467,10 @@ impl Session {
     /// Advances the world to `seconds`, which never goes back.
     pub fn tick(&mut self, seconds: f64) -> Result<()> {
         check(unsafe { x3d_session_tick(self.raw, seconds) })
+    }
+    /// Closes what the DIS nodes have open and asks about each address again.
+    pub fn reopen_dis(&mut self) -> Result<()> {
+        check(unsafe { x3d_session_dis_reopen(self.raw) })
     }
     /// What the ticks since the last call asked for, in order.
     pub fn take_events(&mut self) -> Vec<Event> {

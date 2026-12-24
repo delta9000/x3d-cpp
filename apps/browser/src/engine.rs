@@ -81,6 +81,8 @@ pub enum Command {
     Files(PathBuf, bool),
     /// Whether the world may hear the user.
     Microphone(bool),
+    /// Whether the world may exchange DIS messages at an address.
+    Exercise(String, bool),
     Pause(bool),
     Volume(f32),
     /// Draws on another device from now on.
@@ -191,6 +193,8 @@ pub struct Report {
     /// A folder outside its own that the world waits to read.
     pub asking: Option<PathBuf>,
     pub(crate) microphone: Use,
+    /// Where the world wants to exchange DIS messages.
+    pub exercise: Option<String>,
     /// Since when the engine has been at one step, and how long that may take.
     busy: Option<(Instant, Duration)>,
     running: Option<Arc<Load>>,
@@ -578,6 +582,10 @@ impl State {
             Command::ViewObject => world.view_object()?,
             Command::ResetView => world.reset_view()?,
             Command::Microphone(allow) => running.assets.ear.allow(allow),
+            Command::Exercise(address, allow) => {
+                running.assets.exercise.answer(address, allow);
+                world.reopen_dis()?;
+            }
             Command::Files(folder, allow) => running.assets.answer(folder, allow),
             Command::Serve(on) => {
                 self.outlet.report().remote = match on {
@@ -671,6 +679,7 @@ impl State {
                 report.fresh = true;
                 report.asking = None;
                 report.microphone = Use::None;
+                report.exercise = None;
                 drop(report);
                 // The window may still wait for a picture of a world that ended.
                 self.advance(true, false);
@@ -868,6 +877,7 @@ impl State {
             report.loudness = loudness;
             let decoding = running.tiles.as_ref().is_some_and(|tiles| tiles.pending);
             report.microphone = microphone;
+            report.exercise = running.assets.exercise.asking();
             report.asking = running.assets.asking();
             report.pending = running.assets.pending().max(decoding.into());
             report.target = world.target()?;

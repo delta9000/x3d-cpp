@@ -146,3 +146,29 @@ fn a_world_hears_the_user_only_when_allowed() {
     assert!(window.query_by_label("Microphone on").is_none());
     assert!(window.query_by_label("Allow").is_none());
 }
+
+#[test]
+fn a_world_joins_an_exercise_only_when_allowed() {
+    const RED: [u8; 3] = [255, 0, 0];
+    let mut window = open("exercise.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Exercise");
+    asked(&mut window, "Allow");
+    window.get_by_label("127.0.0.1:47118");
+    assert_eq!(find(&mut window, RED).0, 0);
+    press(&mut window, "Allow");
+    let from = Instant::now();
+    while find(&mut window, RED).0 < 5000 {
+        assert!(from.elapsed().as_secs() < 20, "nothing was heard");
+        redraw(&mut window);
+    }
+    assert!(window.query_by_label("Allow").is_none());
+
+    press(&mut window, "Reload");
+    asked(&mut window, "No");
+    press(&mut window, "No");
+    for _ in 0..20 {
+        redraw(&mut window);
+    }
+    assert_eq!(find(&mut window, RED).0, 0);
+    assert!(window.query_by_label("Allow").is_none());
+}

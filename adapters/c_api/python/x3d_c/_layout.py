@@ -34,6 +34,7 @@ X3D_FEATURE_EXTENSIONS = 8
 X3D_FEATURE_DRACO = 16
 X3D_FEATURE_X3DRC = 32
 X3D_FEATURE_MOVIES = 64
+X3D_FEATURE_DIS = 128
 X3D_ENCODING_AUTO = 0
 X3D_ENCODING_XML = 1
 X3D_ENCODING_CLASSIC = 2
@@ -1523,6 +1524,20 @@ _verify(x3d_audio_input_request, 48, 8, (0, 8, 16, 24, 32, 40, 44))
 x3d_audio_input_handler = C.CFUNCTYPE(C.c_uint32, C.c_void_p, C.POINTER(x3d_audio_input_request), C.c_size_t, C.POINTER(C.c_float))
 
 
+class x3d_dis_request(C.Structure):
+    _fields_ = [
+        ("address", C.c_char_p),
+        ("port", C.c_int32),
+        ("relay_address", C.c_char_p),
+        ("relay_port", C.c_int32),
+    ]
+
+_verify(x3d_dis_request, 32, 8, (0, 8, 16, 24))
+
+
+x3d_dis_handler = C.CFUNCTYPE(C.c_int, C.c_void_p, C.POINTER(x3d_dis_request), C.c_size_t)
+
+
 class x3d_session_options(C.Structure):
     _fields_ = [
         ("struct_size", C.c_uint32),
@@ -1575,9 +1590,11 @@ class x3d_session_options(C.Structure):
         ("text_user", C.c_void_p),
         ("audio_input_handler", x3d_audio_input_handler),
         ("audio_input_user", C.c_void_p),
+        ("dis_handler", x3d_dis_handler),
+        ("dis_user", C.c_void_p),
     ]
 
-_verify(x3d_session_options, 352, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312, 320, 328, 336, 344))
+_verify(x3d_session_options, 368, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312, 320, 328, 336, 344, 352, 360))
 
 
 class x3d_hanim_name(C.Structure):
@@ -1981,6 +1998,7 @@ FUNCTIONS = {
     "x3d_session_tick_timed": (C.c_int32, [C.c_void_p, C.c_double, C.POINTER(x3d_tick_timings), C.c_size_t]),
     "x3d_session_x3drc_listen": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_uint16)]),
     "x3d_session_x3drc_disconnect": (C.c_int32, [C.c_void_p]),
+    "x3d_session_dis_reopen": (C.c_int32, [C.c_void_p]),
     "x3d_session_render_audio": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float), C.c_uint32, C.c_uint32, C.c_float]),
     "x3d_session_destroy": (C.c_int32, [C.c_void_p]),
     "x3d_session_failure": (C.c_int32, [C.c_void_p, C.POINTER(C.c_int32), C.POINTER(x3d_buffer)]),

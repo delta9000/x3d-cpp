@@ -28,6 +28,8 @@ pub enum What {
     Pages,
     Email,
     Microphone,
+    /// It exchanges DIS messages at this address.
+    Exercise(String),
     /// It reads this folder and the ones below.
     Files(PathBuf),
 }
@@ -59,6 +61,7 @@ impl Grant {
             What::Pages => format!("{who} opens web pages and tabs"),
             What::Email => format!("{who} starts emails"),
             What::Microphone => format!("{who} hears the microphone"),
+            What::Exercise(address) => format!("{who} exchanges DIS messages at {address}"),
             What::Files(folder) => format!("{who} reads files in {}", folder.display()),
         }
     }
@@ -70,6 +73,7 @@ enum Wish {
     Link(Link),
     Files(PathBuf),
     Microphone,
+    Exercise(String),
 }
 impl Wish {
     fn what(&self) -> What {
@@ -78,6 +82,7 @@ impl Wish {
             Self::Link(_) => What::Pages,
             Self::Files(folder) => What::Files(folder.clone()),
             Self::Microphone => What::Microphone,
+            Self::Exercise(address) => What::Exercise(address.clone()),
         }
     }
     // What the world wants, with which it wants it, and the button for yes.
@@ -105,6 +110,11 @@ impl Wish {
             Self::Microphone => (
                 "This world wants to hear",
                 "your microphone".into(),
+                "Allow",
+            ),
+            Self::Exercise(address) => (
+                "This world wants to send and receive DIS messages at",
+                address.clone(),
                 "Allow",
             ),
         }
@@ -155,15 +165,25 @@ impl App {
         if !self.tab().started {
             return None;
         }
-        let (asking, microphone) = {
+        let (asking, microphone, exercise) = {
             let report = self.tab().engine.report();
-            (report.asking.clone(), report.microphone)
+            (
+                report.asking.clone(),
+                report.microphone,
+                report.exercise.clone(),
+            )
         };
         if microphone == Use::Asking {
             if !self.granted(self.front, What::Microphone) {
                 return Some(Wish::Microphone);
             }
             self.answer_microphone(true);
+        }
+        if let Some(address) = exercise {
+            if !self.granted(self.front, What::Exercise(address.clone())) {
+                return Some(Wish::Exercise(address));
+            }
+            self.answer_exercise(address, true);
         }
         let folder = asking?;
         if self.granted(self.front, What::Files(folder.clone())) {
@@ -176,6 +196,11 @@ impl App {
         let engine = &self.tab().engine;
         engine.report().microphone = Use::None;
         engine.send(Command::Microphone(allow));
+    }
+    fn answer_exercise(&self, address: String, allow: bool) {
+        let engine = &self.tab().engine;
+        engine.report().exercise = None;
+        engine.send(Command::Exercise(address, allow));
     }
     fn answer_files(&mut self, folder: PathBuf, allow: bool) {
         let engine = &self.tab().engine;
@@ -230,6 +255,7 @@ impl App {
                 }
                 Wish::Files(folder) => self.answer_files(folder, yes),
                 Wish::Microphone => self.answer_microphone(yes),
+                Wish::Exercise(address) => self.answer_exercise(address, yes),
             }
         });
     }

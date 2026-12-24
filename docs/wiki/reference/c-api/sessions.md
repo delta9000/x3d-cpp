@@ -63,6 +63,7 @@ past it, keeps the default. Each callback has a `*_user` pointer passed back to 
 | `disable_physics`, `physics_fixed_step`, `physics_max_substeps`, `physics_max_frame`, `physics_max_bodies`, `physics_worker_threads` | [Rigid-body physics](services.md#rigid-body-physics): opt out, clock and capacity |
 | `enable_audio`, `max_voices` | Attaches the built-in DSP backend, and how many sounds it plays at once ([Audio](services.md#audio)) |
 | `audio_input_handler` | The sound of microphones and streams ([Audio](services.md#audio)). Minor 17 |
+| `dis_handler` | Which addresses the DIS nodes may use ([DIS](services.md#dis)). Minor 17 |
 | `max_walk_visits`, `max_mesh_vertices` | Node visits of one extraction walk (1,000,000), and vertices of one geometry (64,000,000), past which it has no item. Either limit sets `x3d_render_changes.truncated` |
 | `max_scene_vertices` | Vertices of all the distinct meshes the session keeps (64,000,000, minor 8). Geometry that does not fit has no item and sets `truncated` ([Walk limits](../subsystems/extract.md#walk-limits)) |
 | `sphere_rings`, `sphere_segments`, `radial_slices` | Tessellation of Sphere (16 bands by 16 segments) and of Cone and Cylinder (24 segments). More than 4096 is `X3D_ERR_ARGUMENT` |

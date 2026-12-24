@@ -490,6 +490,7 @@ void configurePhysics(sdk::SessionOptions &options, const x3d_session_options &o
 #endif
 void enableAudio(x3d_session &session, sdk::SessionOptions &options,
                  runtime::extract::AssetResolver &&resolveAsset, const x3d_session_options &opts);
+void configureDis(sdk::SessionOptions &options, const x3d_session_options &opts);
 void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options &opts);
 void configureExternalGeometry(x3d_session &session, sdk::SessionOptions &options,
                                const x3d_session_options &opts);
