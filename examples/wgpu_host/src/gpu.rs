@@ -12,6 +12,15 @@ include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
 include!(concat!(env!("OUT_DIR"), "/layout.rs"));
 pub const COLOR: TextureFormat = TextureFormat::Rgba8Unorm;
 pub const TARGET: TextureFormat = TextureFormat::Rgba32Float;
+
+/// The graphics interface that every system has a driver for.
+pub const BACKENDS: Backends = if cfg!(windows) {
+    Backends::DX12
+} else if cfg!(target_vendor = "apple") {
+    Backends::METAL
+} else {
+    Backends::VULKAN
+};
 pub const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
@@ -70,7 +79,7 @@ pub struct Gpu {
     /// Set before creating pipelines. The host owns persistence and reuse.
     pub pipeline_cache: Option<PipelineCache>,
     /// How the triangles of surfaces are drawn by the pipelines made next.
-    /// Lines and points need [`Gpu::OUTLINES`].
+    /// Lines and points need their part of [`Gpu::OUTLINES`].
     pub polygons: Cell<PolygonMode>,
     pub device: Device,
     pub queue: Queue,
@@ -158,13 +167,13 @@ impl Gpu {
             flags = InstanceFlags::VALIDATION | InstanceFlags::DEBUG;
         }
         let instance = Instance::new(InstanceDescriptor {
-            backends: Backends::VULKAN,
+            backends: BACKENDS,
             flags,
             ..InstanceDescriptor::new_without_display_handle()
         });
         let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
         let info = adapter.get_info();
-        eprintln!("Vulkan: {} ({})", info.name, info.driver_info);
+        eprintln!("{:?}: {} ({})", info.backend, info.name, info.driver_info);
         if std::env::var_os("X3D_REQUIRE_LAVAPIPE").is_some() {
             ensure!(
                 info.device_type == DeviceType::Cpu
@@ -187,7 +196,8 @@ impl Gpu {
     pub const FEATURES: Features =
         Features::FLOAT32_BLENDABLE.union(Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
 
-    /// Features for drawing surfaces as lines and as points. Optional.
+    /// Features for drawing surfaces as lines and as points. Optional: ask an
+    /// adapter for those it has. Metal and DirectX 12 have no points.
     pub const OUTLINES: Features = Features::POLYGON_MODE_LINE.union(Features::POLYGON_MODE_POINT);
 
     // Use a device and queue the host already owns, for example one shared

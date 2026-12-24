@@ -164,6 +164,8 @@ pub struct Report {
     pub picture: Option<Picture>,
     // The pictures there have been.
     drawn: u64,
+    /// The picture is still one of the world before this one.
+    pub stale: bool,
     pub loading: Option<Url>,
     load: Option<Arc<Load>>,
     /// What went wrong while the world went on.
@@ -347,6 +349,7 @@ impl Worker {
                         running: None,
                         sound: None,
                         sound_at: None,
+                        silent: None,
                         opening: None,
                         generation: 0,
                         surface: Surface {
@@ -474,6 +477,8 @@ struct State {
     running: Option<Running>,
     sound: Option<Sound>,
     sound_at: Option<Instant>,
+    /// Why there is no sound, until a world is heard to need it.
+    silent: Option<String>,
     opening: Option<Opening>,
     generation: u64,
     surface: Surface,
@@ -728,6 +733,7 @@ impl State {
                 report.messages = messages;
                 report.printed.clear();
                 report.fresh = true;
+                report.stale = !again && report.picture.is_some();
                 report.asking = None;
                 report.microphone = Use::None;
                 report.exercise = None;
@@ -812,7 +818,9 @@ impl State {
         self.wake = setup.wake;
         self.lost = setup.lost;
         self.pictures = [None, None];
-        self.outlet.report().picture = None;
+        let mut report = self.outlet.report();
+        (report.picture, report.stale) = (None, false);
+        drop(report);
         self.gpu = gpu?;
         let again = self.renewed.replace(Instant::now());
         if again.is_some_and(|at| at.elapsed() < LOST_AGAIN) {
@@ -847,8 +855,8 @@ impl State {
         }
         let first = self.sound_at.replace(Instant::now()).is_none();
         match Sound::open() {
-            Ok(sound) => self.sound = Some(sound),
-            Err(error) if first => self.message(format!("no sound: {error:#}")),
+            Ok(sound) => (self.sound, self.silent) = (Some(sound), None),
+            Err(error) if first => self.silent = Some(format!("no sound: {error:#}")),
             Err(_) => {}
         }
     }
@@ -908,6 +916,13 @@ impl State {
                 _ => 0.,
             };
             let mut messages = running.assets.take_problems();
+            if self.silent.is_some() && !self.paused {
+                let mut unheard = vec![0.; (elapsed.min(0.1) * 48000.) as usize];
+                world.render_audio(&mut unheard, 1, 48000.)?;
+                if unheard.iter().any(|&sample| sample != 0.) {
+                    messages.extend(self.silent.take());
+                }
+            }
             let (microphone, problem) = running.microphone.follow(&running.assets.ear);
             messages.extend(problem);
             if !messages.is_empty()
@@ -1066,6 +1081,7 @@ impl State {
         self.drawn += 1;
         let mut report = self.outlet.report();
         report.drawn = self.drawn;
+        report.stale = false;
         report.picture = Some(Picture {
             view: color.clone(),
             number: self.drawn,

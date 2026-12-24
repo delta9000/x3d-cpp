@@ -28,6 +28,8 @@ const HISTORY: usize = 200;
 const MESSAGES: usize = 1000;
 /// How long the status row tells of an error.
 const ERROR: Duration = Duration::from_secs(10);
+/// How long the last picture of a world that has ended takes to fade, in seconds.
+const FADE: f32 = 0.2;
 
 struct Shown {
     picture: Picture,
@@ -46,6 +48,8 @@ pub struct Tab {
     awaited: Option<u64>,
     input: Input,
     pub(crate) address: String,
+    /// The address the user typed last, if it is none.
+    pub(crate) mistyped: Option<String>,
     history: Vec<Url>,
     at: usize,
     // The world and its title at the last look.
@@ -87,6 +91,7 @@ impl Tab {
             awaited: None,
             input: Input::default(),
             address: url.as_ref().map(location::shown).unwrap_or_default(),
+            mistyped: None,
             history: url.into_iter().collect(),
             at: 0,
             world: None,
@@ -347,6 +352,16 @@ impl Tab {
                 marks.paint(&ui.painter().with_clip_rect(rect), rect);
             }
         }
+        // What is left of the world before must not pass for the new one.
+        let stale = picture.is_some() && self.engine.report().stale;
+        let fade = if stale { FADE } else { 0. };
+        let faded = ui
+            .ctx()
+            .animate_bool_with_time(id.with("stale"), stale, fade);
+        if stale {
+            let veil = ui.visuals().panel_fill.gamma_multiply(0.85 * faded);
+            ui.painter().rect_filled(rect, 0., veil);
+        }
         let arriving = {
             let report = self.engine.report();
             let arriving = report
@@ -355,7 +370,7 @@ impl Tab {
                 .or(report.world.as_ref().map(|w| &w.0));
             arriving.map(|url| (location::name(url), status::progress(&report)))
         };
-        if picture.is_none()
+        if (picture.is_none() || faded == 1.)
             && let Some((name, progress)) = arriving
         {
             let middle = egui::Rect::from_center_size(rect.center(), egui::vec2(room.x, 80.));
@@ -363,7 +378,8 @@ impl Tab {
                 ui.vertical_centered(|ui| {
                     ui.add(egui::Spinner::new().size(32.));
                     ui.add_space(8.);
-                    ui.add(egui::Label::new(format!("Opening {name}")).truncate());
+                    let text = egui::RichText::new(format!("Opening {name}")).strong();
+                    ui.add(egui::Label::new(text).truncate());
                     ui.weak(progress);
                 });
             });

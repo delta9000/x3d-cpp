@@ -137,6 +137,9 @@ public:
     static bool nodeImplements(const std::string& nodeTypeName, InterfaceId iface);
     static bool nodeImplements(const X3DNode* node, InterfaceId iface);  // convenience
     static const std::vector<std::string>& nodesImplementing(InterfaceId iface);
+    // Whether the SFNode or MFNode field takes the node (the acceptable node types
+    // of the X3D UOM). True for a type or field that the model does not describe.
+    static bool acceptsChild(const X3DNode& parent, std::string_view field, const X3DNode& child);
 };
 ```
 

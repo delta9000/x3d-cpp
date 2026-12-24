@@ -66,7 +66,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` | [Sessions](sessions.md) |
 | Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
 | Scene outline | `RuntimeSession::outline` | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at` | [Sessions](sessions.md#outline) |
-| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `addRoute`, `removeRoute` | `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
+| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `addRoute`, `removeRoute` | `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_create_diagnostics`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
 | Inline and Anchor load reports | `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | `x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics` | [Sessions](sessions.md) |
 | ROUTE binding report | `RuntimeSession::routes` | `x3d_session_route_report` | [Sessions](sessions.md) |
 | Tracked viewer pose | `X3DExecutionContext::setViewerWorldPose`, `clearViewerWorldPose` | `x3d_session_set_viewer_pose` | [Sessions](sessions.md#interaction) |

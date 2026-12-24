@@ -138,6 +138,45 @@ TEST_CASE("external geom seam: USE placements share one packed payload") {
   CHECK(ex.sceneWorldBounds().max.x == 6.0f);
 }
 
+namespace {
+// A host's own geometry node, which only the resolver can read. An edit that
+// brings an InlineGeometry is never followed in place.
+class HostGeometry : public X3DNode {
+public:
+  std::string nodeTypeName() const override { return "HostGeometry"; }
+  std::string defaultContainerField() const override { return "geometry"; }
+  const FieldTable &fields() const override {
+    static const FieldTable none;
+    return none;
+  }
+  void accept(NodeVisitor &) const override {}
+};
+} // namespace
+
+TEST_CASE("external geom seam: geometry that arrives with an edit is asked for once a tick") {
+  int asked = 0;
+  SessionOptions options;
+  options.meshOptions.externalGeometryResolver = [&](const ExternalGeometryRequest &) {
+    return ++asked < 3 ? ExternalGeometryResult::pending() : ExternalGeometryResult(makeTrianglePacked());
+  };
+  X3DDocument doc;
+  const auto group = createX3DNode("Group");
+  doc.scene.addRootNode(group);
+  auto session = RuntimeSession::create(std::move(doc), std::move(options));
+  session->fullSnapshot();
+  const auto geom = std::make_shared<HostGeometry>();
+  const auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", SFNode(geom));
+  session->insertNode(group.get(), "children", 0, shape);
+  for (int tick = 1; tick <= 3; ++tick) {
+    session->tick(tick);
+    const auto delta = session->delta();
+    CHECK(asked == tick);
+    CHECK_FALSE(delta.replacement);
+    CHECK(delta.added.size() == (tick == 3 ? 1u : 0u));
+  }
+}
+
 TEST_CASE("external geom seam: session passes provenance on walk and pending retry") {
   const auto geom = createX3DNode("InlineGeometry");
   auto shape = createX3DNode("Shape");

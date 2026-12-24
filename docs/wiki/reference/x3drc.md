@@ -166,7 +166,7 @@ Ops write **inputOutput** fields that are not node-valued and that no Script dec
 |---|---|---|---|
 | Admission | On receipt | Members, capability, role, exposure, denylist, access, values, enum tokens, policy ranges, composition, bounds a whole write decides, specification ranges of a decided candidate, `maxOps` and queue budgets | Error response; nothing queued |
 | Queue | `accepted` | FIFO across sessions, one submission per tick | `cancelled` when the session ends or the world faults |
-| Preflight | Its tick, before any write | Each node still the one admitted; remaining index bounds against the live value; an `append` to the live value that would make it too large for a `scene.read` reply (`resource_limit`, `data.limit` `maxMessageBytes`); specification ranges of the final candidate | `failed`, `effects: "none"`; the tick still runs |
+| Preflight | Its tick, before any write | Each node still the one admitted; ROUTEs added since; remaining index bounds against the live value; an `append` to the live value that would make it too large for a `scene.read` reply (`resource_limit`, `data.limit` `maxMessageBytes`); specification ranges of the final candidate | `failed`, `effects: "none"`; the tick still runs |
 | Execute | Same tick | Candidates enter the cascade together through retained ingress | `failed`, `effects: "partialOrUnknown"`; the world faults |
 
 | Ops on one field | Result |
@@ -207,16 +207,22 @@ learns the outcome of a submission whose connection dropped before a terminal st
 |---|---|---|
 | `observer` | The policy's exposed surface | Nothing |
 | `operator` | The exposed surface | Exposed inputOutput fields |
-| `editor` | The whole graph | Any inputOutput field |
+| `editor` | The whole graph | Any inputOutput field but the denylist and what leads to it |
 | `admin` | The whole graph | Also the denylist |
 
 The **denylist** keeps these below `admin`: every `url` field and every field whose name ends
 in `Url` (the Background `frontUrl` … `bottomUrl`); `load` on a node that has such a field
-(Inline); every field of Script, ShaderProgram, ShaderPart, PackagedShader, ComposedShader and
+(Inline); every field of MicrophoneSource; `streamIdentifier` of the stream nodes; every field of Script, ShaderProgram, ShaderPart, PackagedShader, ComposedShader and
 ProgramShader; `address`, `port`,
 `multicastRelayHost`, `multicastRelayPort` and `networkMode` of EspduTransform, ReceiverPdu,
-SignalPdu, TransmitterPdu and DISEntityManager. Exposing a field grants its authored
-behaviour: a write may run ROUTEs, Scripts and Systems that change other state.
+SignalPdu, TransmitterPdu and DISEntityManager.
+
+An editor may also not write a field from which ROUTEs lead to a url, `load`, microphone,
+stream or DIS field of that list. The check follows ROUTEs through the nodes on the way, from
+the input of a sequencer or filter to its outputs, and ends at Scripts and shaders. What a Script does
+with an input is its author's choice. It runs at admission and again at preflight.
+A field that an `expose` rule lists is not checked: exposing a field grants its authored
+behaviour, and a write may run ROUTEs, Scripts and Systems that change other state.
 
 The policy file is JSON; unknown members are errors.
 
@@ -240,7 +246,10 @@ The server refuses to start when a rule names a node type that does not exist, a
 scene does not hold (a node inside an Inline is not checked, since it may load later), or a
 field the selected nodes do not have. A `ranges` entry bounds each numeric component of writes;
 when several matching rules bound one field, a write must lie in every range (their
-intersection, which `scene.describe` reports).
+intersection, which `scene.describe` reports). An `at` rule stays with the node it named when
+the server started, also when nodes are added before it or its name goes to another node. Once
+that node has left the scene, a root path exposes nothing, and a DEF name exposes the next node
+to have it.
 
 ## Errors
 

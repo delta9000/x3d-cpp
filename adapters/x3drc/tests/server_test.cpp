@@ -401,6 +401,99 @@ TEST_CASE("x3drc security: url families, url loads and ProgramShader are denied 
   CHECK(result(adm.call("update.submit", submitOne("In#load", "true"))));
 }
 
+TEST_CASE("x3drc security: an editor cannot reach a denied field through ROUTEs") {
+  const char *scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Group><MetadataString DEF='Meta' containerField='metadata'/></Group>
+    <Shape><Appearance><ImageTexture DEF='Tex' url='"a.png"'/></Appearance></Shape>
+    <TimeSensor DEF='Clock'/>
+    <BooleanSequencer DEF='Switch' key='0' keyValue='false'/>
+    <IntegerSequencer DEF='Count' key='0' keyValue='1'/>
+    <BooleanToggle DEF='Toggle'/><BooleanFilter DEF='Filter'/>
+    <Inline DEF='In' load='false'/>
+    <MicrophoneSource DEF='Mic' enabled='false'/>
+    <EspduTransform DEF='Dis'/>
+    <Script DEF='Sc' url='"javascript:"'><field name='in' type='SFFloat' accessType='inputOnly'/>
+      <field name='out' type='MFString' accessType='outputOnly'/></Script>
+    <PointLight DEF='Lamp'/><Transform DEF='Free'/>
+    <ROUTE fromNode='Meta' fromField='value' toNode='Tex' toField='url'/>
+    <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Switch' toField='set_fraction'/>
+    <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Count' toField='set_fraction'/>
+    <ROUTE fromNode='Switch' fromField='value_changed' toNode='Mic' toField='enabled'/>
+    <ROUTE fromNode='Count' fromField='value_changed' toNode='Dis' toField='port'/>
+    <ROUTE fromNode='Lamp' fromField='on' toNode='Toggle' toField='set_boolean'/>
+    <ROUTE fromNode='Toggle' fromField='toggle' toNode='Filter' toField='set_boolean'/>
+    <ROUTE fromNode='Filter' fromField='inputTrue' toNode='In' toField='load'/>
+    <ROUTE fromNode='Lamp' fromField='intensity' toNode='Sc' toField='in'/>
+    <ROUTE fromNode='Sc' fromField='out' toNode='Tex' toField='url'/>
+  </Scene></X3D>)";
+  Harness h({}, scene, R"({"tokens": {"ed": "editor", "adm": "admin", "op": "operator"},
+    "expose": [{"at": "Count", "fields": ["keyValue"]}]})");
+  Client ed(h), adm(h), op(h);
+  ed.hello("ed");
+  adm.hello("adm");
+  op.hello("op");
+  const auto write = [](Client &c, const char *at, const char *value) {
+    return c.call("update.submit", submitOne(at, value));
+  };
+  const auto refused = write(ed, "Meta#value", R"(["evil.png"])");
+  CHECK(errorKind(refused) == "denied");
+  CHECK(error(refused)->member("message")->str() ==
+        "MetadataString.value needs the admin role: a ROUTE leads from it to ImageTexture.url");
+  CHECK(errorKind(write(ed, "Switch#keyValue", "[true]")) == "denied");
+  CHECK(errorKind(write(ed, "Lamp#on", "false")) == "denied"); // toggle, filter, Inline.load
+  CHECK(errorKind(write(ed, "Mic#gain", "1")) == "denied");
+  // What a Script does with its input is its author's choice.
+  CHECK(result(write(ed, "Lamp#intensity", "0.2")));
+  CHECK(result(write(ed, "Free#translation", "[1,2,3]")));
+  // A field the policy exposes brings its authored behaviour, to every role.
+  CHECK(result(write(ed, "Count#keyValue", "[4]")));
+  CHECK(result(write(op, "Count#keyValue", "[5]")));
+  CHECK(result(write(adm, "Meta#value", R"(["b.png"])")));
+  const auto described = ed.call("scene.describe", R"({"at":"Meta"})");
+  for (const auto &f : result(described)->member("fields")->array())
+    if (f.member("name")->str() == "value") CHECK_FALSE(f.member("writable")->boolean);
+}
+
+TEST_CASE("x3drc security: a ROUTE added after admission is checked at the tick") {
+  const char *scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Group><MetadataString DEF='Meta' containerField='metadata'/></Group>
+    <Shape><Appearance><ImageTexture DEF='Tex' url='"a.png"'/></Appearance></Shape></Scene></X3D>)";
+  Harness h({}, scene, R"({"tokens": {"ed": "editor"}})");
+  Client ed(h);
+  ed.hello("ed");
+  CHECK(result(ed.call("update.submit", submitOne("Meta#value", R"(["evil.png"])"))));
+  auto &defs = h.rt->scene().defs;
+  h.rt->addRoute(defs.at("Meta").get(), "value", defs.at("Tex").get(), "url");
+  h.tick();
+  const auto statuses = ed.take("update.status");
+  REQUIRE(statuses.size() == 2);
+  CHECK(str(params(statuses[1]), "state") == "failed");
+  CHECK(str(params(statuses[1]), "effects") == "none");
+}
+
+TEST_CASE("x3drc policy: a root path rule stays with its node") {
+  const char *scene = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform DEF='A'/><Transform DEF='B'/></Scene></X3D>)";
+  Harness h({}, scene, R"({"tokens": {"op": "operator"},
+    "expose": [{"at": "/roots/1", "fields": ["translation"]}]})");
+  Client op(h);
+  op.hello("op");
+  const auto write = [&](const char *at) {
+    return op.call("update.submit", submitOne(at, "[1,2,3]"));
+  };
+  CHECK(result(write("B#translation")));
+  h.rt->insertNode(nullptr, "", 0, h.rt->createNodes("<Group/>").front());
+  h.tick();
+  CHECK(result(write("B#translation")));
+  CHECK(errorKind(write("A#translation")) == "denied");
+  // Whatever stands at the position once the node is gone is not exposed.
+  h.rt->removeNode(nullptr, "", 2);
+  h.rt->removeNode(nullptr, "", 0);
+  h.rt->insertNode(nullptr, "", 1, h.rt->createNodes("<Transform/>").front());
+  h.tick();
+  CHECK(errorKind(write("/roots/1#translation")) == "denied");
+}
+
 TEST_CASE("x3drc: an Inline handle read from children survives loading and URL replacement") {
   const char *scene = R"(<X3D profile='Full' version='4.0'><Scene>
     <Group DEF='Mount'><Inline DEF='Asset' load='false' url='"one"'/></Group>

@@ -62,8 +62,8 @@ inline void printWarnings(const runtime::X3DDocument &doc, std::ostream &err) {
 
 /// Each ROUTE the runtime drops, for the commands that run a scene.
 inline void printRouteWarnings(runtime::Scene &scene, std::ostream &err) {
-  for (const auto &message : runtime::routeDiagnostics(scene))
-    err << "warning: route: " << printable(message) << "\n";
+  for (const auto &problem : runtime::routeDiagnostics(scene))
+    err << "warning: route: " << printable(problem.message) << "\n";
 }
 
 /// Prints each Script's log (load errors and Browser.print output) as it

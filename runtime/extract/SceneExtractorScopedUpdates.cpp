@@ -128,10 +128,16 @@ void SceneExtractor::Impl::refreshSelection(RenderDelta &delta) {
 
 // Only ordinary, uniquely placed grouping edges can resume without
 // replaying the enclosing selection, private scene or descriptor scope.
-std::optional<SceneExtractor::Impl::ChildRange>
-SceneExtractor::Impl::structuralChildren(const PathKey &path) const {
-  if (path.empty() || !entryMatrix_.contains(path.back())) return std::nullopt;
+std::optional<MFNode> SceneExtractor::Impl::structuralChildren(const PathKey &path) const {
   const auto &edit = ctx_.placementEdit();
+  const auto arriving = [&](const MFNode &members) {
+    MFNode arrived;
+    std::ranges::copy_if(members, std::back_inserter(arrived),
+                         [&](const auto &child) { return edit.added->contains(child.get()); });
+    return arrived;
+  };
+  if (path.empty()) return arriving(scene_.rootNodes);
+  if (!entryMatrix_.contains(path.back())) return std::nullopt;
   bool rooted = false;
   for (const auto &root : scene_.rootNodes) {
     if (root.get() == path.front()) {
@@ -144,22 +150,19 @@ SceneExtractor::Impl::structuralChildren(const PathKey &path) const {
   if (!rooted) return std::nullopt;
   for (std::size_t i = 0; i < path.size(); ++i) {
     const auto *node = path[i];
-    if (node == path.back() && !edit.firstChild) {
+    if (node == path.back() && !edit.added) {
       if (typeid(*node) != typeid(nodes::Inline) ||
           !geombounds::getField<bool>(*node, "visible", true)) return std::nullopt;
       const auto it = scene_.expandedInlineScenes.find(node);
-      if (it == scene_.expandedInlineScenes.end()) return ChildRange{};
-      return ChildRange(it->second->rootNodes);
+      if (it == scene_.expandedInlineScenes.end()) return MFNode{};
+      return it->second->rootNodes;
     }
     if (typeid(*node) != typeid(nodes::Group) && typeid(*node) != typeid(nodes::Transform))
       return std::nullopt;
     const auto &group = x3d::core::nodeCast<const nodes::X3DGroupingNode>(*node);
     if (!group.getVisible() || zeroScale(node)) return std::nullopt;
     const auto &members = group.getChildren();
-    if (node == path.back()) {
-      if (*edit.firstChild > members.size()) return std::nullopt;
-      return ChildRange(members).subspan(*edit.firstChild);
-    }
+    if (node == path.back()) return arriving(members);
     if (std::none_of(members.begin(), members.end(),
                      [&](const auto &child) { return child.get() == path[i + 1]; }))
       return std::nullopt;
@@ -183,8 +186,7 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   if (edit.before != topologyRevision_ || edit.after != ctx_.sceneTopologyRevision() ||
       !ctx_.isSceneOf(scene_) || edit.parents.empty() || !meshOptions_.scopedSelectionRefresh ||
       !census_.canEditStructure() ||
-      !scene_.protoPeerNodes.empty() || !scene_.expandedInlines.empty() ||
-      !scene_.expandedSources.empty() || (scene_.authorFields && scene_.authorFields->entryCount()) ||
+      !scene_.expandedInlines.empty() ||
       budgetExceeded() || !sizeDropped_.empty() || !geometryDiagnostics_.empty() ||
       keepsPlacedNode() ||
       visibility_.anyLimit() || currentVisibilityInputs().anyLimit())
@@ -203,13 +205,13 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
     if (!node) return true;
     if (!budget.spend() || depth >= kMaxNestingDepth || !ctx_.sceneNodes().contains(node.get()))
       return false;
-    above[node.get()].push_back(holder);
+    if (holder) above[node.get()].push_back(holder);
     const auto [it, inserted] = owners.emplace(node.get(), parent);
     if (!inserted) return it->second == parent;
     // Reattaching an existing placement can change which USE is first
-    // in scene order. Appending a new ID would preserve the old order. The
-    // appearance and geometry of a Shape have no placement of their own.
-    if ((edit.firstChild || batch) && placedBefore(node.get())) return false;
+    // in scene order. The appearance and geometry of a Shape have no placement
+    // of their own.
+    if ((edit.added || batch) && placedBefore(node.get())) return false;
     incoming.include(node.get());
     if (!incoming.canEditStructure() || hasNodeKind(node.get(), kKindInline)) return false;
     if (hasNodeKind(node.get(), kKindLight)) arrivedLights.push_back(node.get());
@@ -228,21 +230,39 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   // Verify every site before touching the baseline. Distinct Inline leaves
   // with only Group/Transform ancestors cannot overlap.
   std::vector<PathKey> paths;
-  std::vector<ChildRange> children;
+  std::vector<MFNode> children;
   std::unordered_set<const X3DNode *> sites;
   for (const auto *parent : edit.parents) {
-    if (!ctx_.sceneNodes().contains(parent)) return false;
+    if (parent && !ctx_.sceneNodes().contains(parent)) return false;
     if (batch && (!sites.insert(parent).second ||
                   scene_.expandedInlineScenes.contains(parent) != edit.retired.empty()))
       return false;
     auto path = ctx_.uniquePlacementPath(parent);
-    const auto members = structuralChildren(path);
+    if (parent && path.empty()) return false;
+    auto members = structuralChildren(path);
     if (!members) return false;
     for (const auto &child : *members)
       if (!check(check, parent, parent, child, path.size())) return false;
     paths.push_back(std::move(path));
-    children.push_back(*members);
+    children.push_back(std::move(*members));
   }
+  // What a PROTO body holds beside its first node is never drawn, but it can
+  // hold a light or a texture that the scene draws with.
+  const auto drawsNothing = [&](auto &self, const SFNode &node, std::size_t depth) -> bool {
+    if (!node || owners.contains(node.get())) return true;
+    if (!budget.spend() || depth >= kMaxNestingDepth || placedBefore(node.get()) ||
+        hasNodeKind(node.get(), kKindLight | kKindEnvironmentLight | kKindTextureProjector | kKindInline))
+      return false;
+    owners.emplace(node.get(), node.get());
+    incoming.include(node.get());
+    bool ok = incoming.canEditStructure();
+    forEachChildNode(*node, [&](const FieldInfo &, const SFNode &child) {
+      if (ok) ok = self(self, child, depth + 1);
+    });
+    return ok;
+  };
+  for (const auto *peer : edit.peers)
+    if (!drawsNothing(drawsNothing, ctx_.sceneNodeRef(peer), 0)) return false;
 
   census_.revision = edit.after;
   moveCensusPaths(census_.lightPaths, std::move(arrivedLights), above, paths);
@@ -260,7 +280,7 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
 // Drop their keys before an arriving node can reuse an address, including
 // geometry from inactive choices which has no live placement to retire.
 void SceneExtractor::Impl::forgetRetiredNodes() {
-  if (!ctx_.placementEdit().firstChild)
+  if (!ctx_.placementEdit().added)
     for (const auto *parent : ctx_.placementEdit().parents) scopedPaths_.erase(parent);
   for (const auto *node : ctx_.placementEdit().retired) {
     scopedPaths_.erase(node);
@@ -281,7 +301,7 @@ void SceneExtractor::Impl::forgetRetiredNodes() {
 }
 
 bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed,
-                                                 std::span<const ChildRange> children) {
+                                                 std::span<const MFNode> children) {
   const bool structural = !children.empty();
   deltaSources_.clear();
   // A subtree walk leaves records outside the switched placements alone.
@@ -361,7 +381,7 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
 
   const auto &edit = ctx_.placementEdit();
   // An edited child list retires only the placements below its former members.
-  const bool listEdit = structural && edit.firstChild;
+  const bool listEdit = structural && edit.added;
   const std::unordered_set<const X3DNode *> dropped(
       listEdit ? edit.dropped.begin() : edit.dropped.end(), edit.dropped.end());
   // Joined edits can retire a node that the first of them kept.
@@ -601,7 +621,7 @@ void SceneExtractor::Impl::moveCensusPaths(
       arrived.insert(arrived.end(), at->second.begin(), at->second.end());
   }
   for (const auto &site : sites)
-    if (climbed.contains(site.back()))
+    if (!site.empty() && climbed.contains(site.back()))
       for (const auto *ancestor : site) paths.insert(ancestor);
   // Each site has one placement, so the nodes above it lose their place here
   // once no other child leads to a light.

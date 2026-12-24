@@ -119,6 +119,7 @@ X3D_C_7 {
     x3d_session_child_at;
     x3d_session_child_count;
     x3d_session_create;
+    x3d_session_create_diagnostics;
     x3d_session_create_nodes;
     x3d_session_delta;
     x3d_session_description;

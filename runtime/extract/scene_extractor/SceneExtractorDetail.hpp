@@ -166,10 +166,9 @@ struct SceneExtractor::Impl {
   void refreshSelection(RenderDelta &delta);
   // Structural edits supply one child range per verified path (empty on
   // unload). A selection change takes the current choice at each path.
-  using ChildRange = std::span<const SFNode>;
   bool refreshSelectionScoped(RenderDelta &delta, std::vector<PathKey> changed,
-                              std::span<const ChildRange> children = {});
-  std::optional<ChildRange> structuralChildren(const PathKey &path) const;
+                              std::span<const MFNode> children = {});
+  std::optional<MFNode> structuralChildren(const PathKey &path) const;
   bool refreshStructureScoped(RenderDelta &delta);
   void forgetRetiredNodes();
 

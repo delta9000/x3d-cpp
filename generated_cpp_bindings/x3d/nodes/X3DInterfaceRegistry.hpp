@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace x3d::nodes {
@@ -109,6 +110,9 @@ public:
     static bool nodeImplements(const X3DNode* node, InterfaceId iface);
     /// All node-type names implementing ``iface`` (built once, sorted).
     static const std::vector<std::string>& nodesImplementing(InterfaceId iface);
+    /// Whether the X3D node definitions let ``child`` stand in this node field. True for a
+    /// field that takes any node, and when either type or the field is not theirs.
+    static bool acceptsChild(const X3DNode& parent, std::string_view field, const X3DNode& child);
 };
 
 } // namespace x3d::nodes

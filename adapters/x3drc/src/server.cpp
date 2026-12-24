@@ -115,12 +115,10 @@ bool isMF(x3d::core::X3DFieldType t) { return FieldValue(t).isMF(); }
 
 std::uint64_t key(NodeId id) { return (std::uint64_t(id.slot) << 32) | id.generation; }
 
-/// Writes not allowed below admin: url fields (`url` and the
-/// Background `*Url` family), `load` on nodes that fetch a url, code-bearing
-/// nodes and DIS network endpoints.
-bool deniedBelowAdmin(const X3DNode &node, const std::string &field) {
-  static const std::set<std::string> code{"Script",         "ShaderProgram",  "ShaderPart",
-                                          "PackagedShader", "ComposedShader", "ProgramShader"};
+/// Fields that make the host fetch, listen or open a socket: url fields (`url`
+/// and the Background `*Url` family), `load` on nodes that fetch a url, every
+/// field of MicrophoneSource, stream and device names, and DIS endpoints.
+bool reachesOutside(const X3DNode &node, const std::string &field) {
   static const std::set<std::string> dis{"EspduTransform", "ReceiverPdu", "SignalPdu",
                                          "TransmitterPdu", "DISEntityManager"};
   static const std::set<std::string> endpoints{"address", "port", "multicastRelayHost",
@@ -129,11 +127,24 @@ bool deniedBelowAdmin(const X3DNode &node, const std::string &field) {
   const auto isUrl = [](std::string_view name) {
     return name == "url" || (name.size() > 3 && name.ends_with("Url"));
   };
-  if (isUrl(field) || code.count(type) || (dis.count(type) && endpoints.count(field))) return true;
+  if (isUrl(field) || type == "MicrophoneSource" || field == "streamIdentifier" ||
+      (dis.count(type) && endpoints.count(field)))
+    return true;
   if (field != "load") return false;
   const auto &fields = node.fields();
   return std::any_of(fields.begin(), fields.end(),
                      [&](const FieldInfo &f) { return isUrl(f.x3dName); });
+}
+
+/// Nodes that hold code. All their fields are denied below admin.
+bool holdsCode(const X3DNode &node) {
+  static const std::set<std::string> code{"Script",         "ShaderProgram",  "ShaderPart",
+                                          "PackagedShader", "ComposedShader", "ProgramShader"};
+  return code.count(node.nodeTypeName()) > 0;
+}
+
+bool deniedBelowAdmin(const X3DNode &node, const std::string &field) {
+  return holdsCode(node) || reachesOutside(node, field);
 }
 
 /// Whether `name` is an XML encoding attribute that the generated field tables
@@ -369,6 +380,7 @@ struct TargetPlan {
 struct Submission {
   std::string id;
   std::uint64_t session = 0;
+  Role role = Role::Observer;
   std::size_t bytes = 0;
   std::vector<OpPlan> ops;
   std::vector<TargetPlan> targets;
@@ -441,6 +453,16 @@ struct EncodeBudget {
 struct NodeRule {
   const ExposeRule *rule;
   runtime::NodePath path; ///< when rule->at is set
+  /// The node `path` named when it was last looked up. The rule stays with it
+  /// while it lives, whatever moves in front of it or takes its name.
+  mutable NodeId bound{};
+  mutable bool wasBound = false;
+};
+
+/// Fields whose value can travel on to a field that reaches outside.
+struct RouteWalk {
+  using Field = std::pair<const X3DNode *, std::string>;
+  std::set<Field> harmless; ///< followed to the end in an earlier walk
 };
 
 } // namespace
@@ -484,6 +506,7 @@ struct Server::Impl {
         nr.path = a->path;
       }
       checkRule(nr);
+      if (!r.at.empty()) (void)ruleNode(nr);
       rules.push_back(std::move(nr));
     }
     detachListener = ctx().addNodeDetachListener([this](const X3DNode *n) { onDetach(n); });
@@ -571,9 +594,24 @@ struct Server::Impl {
 
   // --- visibility --------------------------------------------------------------
 
+  /// The node an `at` rule names. A position in the root scene is looked up
+  /// once: whatever stands there later is not the node the policy meant.
+  const X3DNode *ruleNode(const NodeRule &r) const {
+    if (r.wasBound) {
+      if (const X3DNode *n = rt.nodeById(r.bound)) return n;
+      if (r.path.contexts.empty() && r.path.name.empty()) return nullptr;
+    }
+    const X3DNode *n = rt.findByPath(r.path);
+    if (const NodeId id = n ? rt.idOf(n) : NodeId{}) {
+      r.bound = id;
+      r.wasBound = true;
+    }
+    return n;
+  }
+
   bool ruleMatches(const NodeRule &r, const X3DNode *node) const {
     if (!r.rule->type.empty()) return node->nodeTypeName() == r.rule->type;
-    return rt.findByPath(r.path) == node;
+    return ruleNode(r) == node;
   }
 
   bool exposedByPolicy(const X3DNode *node) const {
@@ -587,7 +625,7 @@ struct Server::Impl {
     std::unordered_set<const X3DNode *> nodes;
     for (const auto &r : rules) {
       if (!r.rule->type.empty()) types.insert(r.rule->type);
-      else if (const X3DNode *n = rt.findByPath(r.path)) nodes.insert(n);
+      else if (const X3DNode *n = ruleNode(r)) nodes.insert(n);
     }
     return [types = std::move(types), nodes = std::move(nodes)](const X3DNode *n) {
       return nodes.count(n) > 0 || (!types.empty() && types.count(n->nodeTypeName()) > 0);
@@ -599,13 +637,64 @@ struct Server::Impl {
   }
 
   bool fieldExposed(const Session &s, const X3DNode *node, const std::string &field) const {
-    if (s.role >= Role::Editor) return true;
+    return s.role >= Role::Editor || exposedByPolicy(node, field);
+  }
+
+  bool exposedByPolicy(const X3DNode *node, const std::string &field) const {
     for (const auto &r : rules) {
       if (!ruleMatches(r, node)) continue;
       for (const auto &f : r.rule->fields)
         if (f == "*" || f == field) return true;
     }
     return false;
+  }
+
+  /// Where a write to `field` can carry a value that reaches outside, along the
+  /// scene's ROUTEs: the first such field, as Type.field. A node passes what it
+  /// receives to its own outputs (a sequencer's keyValue leaves as
+  /// value_changed). The walk ends at nodes that hold code: what those do with an
+  /// input is their author's choice.
+  std::optional<std::string> leadsOutside(const X3DNode *node, const std::string &field,
+                                          RouteWalk &walk) {
+    std::set<RouteWalk::Field> seen;
+    std::vector<RouteWalk::Field> open;
+    const auto follow = [&](const X3DNode *n, const std::string &out) -> std::optional<std::string> {
+      for (const auto &to : ctx().graph().sinks({const_cast<X3DNode *>(n), out})) {
+        if (reachesOutside(*to.node, to.field)) return to.node->nodeTypeName() + "." + to.field;
+        RouteWalk::Field next{to.node, to.field};
+        if (!holdsCode(*to.node) && !walk.harmless.count(next) && seen.insert(next).second)
+          open.push_back(std::move(next));
+      }
+      return std::nullopt;
+    };
+    open.push_back({node, field});
+    while (!open.empty()) {
+      const auto [n, in] = std::move(open.back());
+      open.pop_back();
+      if (auto hit = follow(n, in)) return hit;
+      if (in == "metadata" || in == "description") continue;
+      const auto *info = runtime::findField(*n, in);
+      const bool inputOnly = info && info->access == AccessType::InputOnly;
+      for (const auto &f : n->fields())
+        if (f.access == AccessType::OutputOnly ||
+            (inputOnly && f.access == AccessType::InputOutput)) // BooleanToggle.toggle
+          if (auto hit = follow(n, f.x3dName)) return hit;
+    }
+    walk.harmless.merge(seen);
+    return std::nullopt;
+  }
+
+  /// Why this session may not write `field`, or nothing. A field the policy
+  /// exposes brings its authored behaviour with it.
+  std::optional<Fail> writeDenied(Role role, const X3DNode *node, const std::string &field,
+                                  RouteWalk &walk) {
+    if (role == Role::Admin) return std::nullopt;
+    const auto name = [&] { return node->nodeTypeName() + "." + field; };
+    if (deniedBelowAdmin(*node, field)) return denied(name() + " needs the admin role");
+    if (role == Role::Editor && !exposedByPolicy(node, field))
+      if (auto hit = leadsOutside(node, field, walk))
+        return denied(name() + " needs the admin role: a ROUTE leads from it to " + *hit);
+    return std::nullopt;
   }
 
   /// The intersection of the ranges every matching rule sets for `field`.
@@ -1270,13 +1359,13 @@ struct Server::Impl {
         .done();
   }
 
-  std::string describeField(Session &s, X3DNode *node, const FieldInfo &f) {
+  std::string describeField(Session &s, X3DNode *node, const FieldInfo &f, RouteWalk &walk) {
     const bool readable = f.access != AccessType::InputOnly && f.isReadable();
     const bool isStatic = runtime::findField(*node, f.x3dName) != nullptr;
     const bool writable = s.role >= Role::Operator && s.granted.count("update.submit") &&
                           f.access == AccessType::InputOutput && !f.isNode() && isStatic &&
                           (f.isEnum() ? static_cast<bool>(f.setEnumString) : f.isWritable()) &&
-                          (s.role == Role::Admin || !deniedBelowAdmin(*node, f.x3dName));
+                          !writeDenied(s.role, node, f.x3dName, walk);
     Obj o;
     o.str("name", f.x3dName)
         .str("type", wireTypeName(f.type))
@@ -1294,12 +1383,13 @@ struct Server::Impl {
     const Address a = parse(member(p, "at"), false);
     const auto t = resolveNode(s, a, member(p, "at")->str());
     Arr fields;
+    RouteWalk walk;
     if (a.hasField) {
       auto f = resolveField(s, t.node, a.field);
-      fields.raw(describeField(s, t.node, f.info));
+      fields.raw(describeField(s, t.node, f.info, walk));
     } else {
       for (const auto &f : fieldTable(*t.node))
-        if (fieldExposed(s, t.node, f.x3dName)) fields.raw(describeField(s, t.node, f));
+        if (fieldExposed(s, t.node, f.x3dName)) fields.raw(describeField(s, t.node, f, walk));
     }
     auto path = rt.pathOf(t.node);
     return Obj()
@@ -1372,10 +1462,12 @@ struct Server::Impl {
 
     Submission sub;
     sub.session = s.id;
+    sub.role = s.role;
+    RouteWalk walk;
     sub.bytes = bytes;
     for (std::size_t i = 0; i < ops->array().size(); ++i) {
       try {
-        admitOp(s, sub, ops->array()[i], i);
+        admitOp(s, sub, ops->array()[i], i, walk);
       } catch (Fail &f) {
         if (!f.has("op")) f.with("op", number(i));
         throw;
@@ -1398,7 +1490,7 @@ struct Server::Impl {
     return {};
   }
 
-  void admitOp(Session &s, Submission &sub, const JsonValue &op, std::size_t i) {
+  void admitOp(Session &s, Submission &sub, const JsonValue &op, std::size_t i, RouteWalk &walk) {
     if (!op.isObject()) throw invalidParams("an op is an object");
     for (const auto &[k, v] : op.object())
       if (k != "op" && k != "at" && k != "value" && k != "index")
@@ -1427,8 +1519,7 @@ struct Server::Impl {
     const auto node = resolveNode(s, a, at->str());
     const auto field = resolveField(s, node.node, a.field);
     const FieldInfo &info = field.info;
-    if (s.role < Role::Admin && deniedBelowAdmin(*node.node, field.name))
-      throw denied(node.node->nodeTypeName() + "." + field.name + " needs the admin role");
+    if (auto why = writeDenied(s.role, node.node, field.name, walk)) throw *why;
     if (info.access != AccessType::InputOutput)
       throw accessError(field.name + " is " + accessName(info.access) +
                         "; X3DRC 0.1 writes inputOutput fields only");
@@ -1512,13 +1603,16 @@ struct Server::Impl {
     sub.ops.push_back(std::move(plan));
   }
 
-  /// Execution preflight: generations, deferred index bounds against the live
+  /// Execution preflight: generations, ROUTEs added since admission, deferred index bounds against the live
   /// value and range checks on the final candidates. Nothing is written.
   std::optional<Fail> preflight(Submission &sub) {
+    RouteWalk walk;
     for (auto &t : sub.targets) {
       if (ctx().nodeById(t.id) != t.node)
         return err(code::StaleHandle, "stale_handle", t.field + "'s node was deleted")
             .with("op", number(t.ops.front()));
+      if (auto why = writeDenied(sub.role, t.node, t.field, walk))
+        return why->with("op", number(t.ops.front()));
       if (!t.deferred.empty()) {
         auto live = runtime::readFieldValue(*t.node, t.info);
         if (!live) return rpc(code::Internal, "cannot read " + t.field);

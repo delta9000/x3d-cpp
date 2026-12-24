@@ -2147,6 +2147,7 @@ FUNCTIONS = {
     "x3d_outline_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_outline_row), C.c_size_t]),
     "x3d_outline_free": (None, [C.c_void_p]),
     "x3d_session_create_nodes": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_void_p), C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_session_create_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_session_insert": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.c_void_p]),
     "x3d_session_remove": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t]),
     "x3d_session_add_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),

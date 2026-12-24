@@ -47,7 +47,7 @@ fn files_of_another_folder_wait_for_the_user() {
         folder.0.join("parts/images/a.png"),
     )
     .unwrap();
-    let parts = folder.0.join("parts").canonicalize().unwrap();
+    let parts = dunce::canonicalize(folder.0.join("parts")).unwrap();
 
     let mut window = read(&folder.0, folder.store());
     asked(&mut window, "Allow");

@@ -1,5 +1,7 @@
 use std::{env, fs, path::PathBuf, process::Command};
 
+const PYTHON: &str = if cfg!(windows) { "python" } else { "python3" };
+
 fn validate(name: &str, code: &str) {
     let module = naga::front::wgsl::parse_str(code)
         .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(code)));
@@ -34,7 +36,9 @@ fn main() {
     println!("cargo:rerun-if-env-changed=SLANGC");
     // The x3d crate links the library. Its run path is not passed on.
     let lib = env::var("DEP_X3D_C_LIB_DIR").unwrap();
-    println!("cargo:rustc-link-arg=-Wl,-rpath,{lib}");
+    if env::var("CARGO_CFG_TARGET_FAMILY").as_deref() == Ok("unix") {
+        println!("cargo:rustc-link-arg=-Wl,-rpath,{lib}");
+    }
 
     let site = out.join("web");
     fs::create_dir_all(&site).unwrap();
@@ -46,7 +50,7 @@ fn main() {
             site.join("font8x8.js"),
         ),
     ] {
-        let status = Command::new("python3")
+        let status = Command::new(PYTHON)
             .args([script, input])
             .arg(output)
             .status()
@@ -63,7 +67,7 @@ fn main() {
         "{}",
         String::from_utf8_lossy(&extract.stderr)
     );
-    let compile = Command::new("python3")
+    let compile = Command::new(PYTHON)
         .args([
             "../web/gen_shaders.py",
             "../web/shaders/modules.json",

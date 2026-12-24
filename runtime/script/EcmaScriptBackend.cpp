@@ -1556,10 +1556,6 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
 
   bool ok = false;
   {
-    // The script's top level runs here too, so it gets a budget of its own.
-    // Scoped: a failed load frees the deadline with the entry below.
-    ArmDeadline armed(&entry.heap->deadline, callBudget());
-
     // Stash the SaiContext for the SFNode marshalling helpers (pushNode /
     // extractNode), which run outside any Browser method, then install
     // Browser.
@@ -1620,6 +1616,10 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
     // Evaluate the source to define global functions. The top-level source runs
     // here too (outside protectedRun), so arm the active-clock bridge for it.
     if (installed) {
+      // The top level gets a budget of its own. The setup above is not the
+      // script's work, so a slow machine cannot fail the load there.
+      // Scoped: a failed load frees the deadline with the entry below.
+      ArmDeadline armed(&entry.heap->deadline, callBudget());
       ScopedActiveSai active(&sai);
       // Length-delimited: a NUL inside the source must not truncate it.
       if (duk_peval_lstring(ctx, source.data(), source.size()) != 0) {

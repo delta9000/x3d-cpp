@@ -1,6 +1,6 @@
 ---
 title: Desktop browser
-summary: Build and use x3d-browser, a Linux window for worlds from files and the web, and what its worlds may reach.
+summary: Build and use x3d-browser, a Linux, macOS and Windows window for worlds from files and the web, and what its worlds may reach.
 tags: [reference, rendering, rust, navigation]
 updated: 2026-12-24
 related:
@@ -12,7 +12,7 @@ related:
 
 # Desktop browser
 
-`apps/browser` is an X3D browser for the Linux desktop. The runtime behind the
+`apps/browser` is an X3D browser for the Linux, macOS and Windows desktop. The runtime behind the
 [`x3d` crate](subsystems/rust-crate.md) runs the world, the
 [native wgpu host](examples/wgpu-host.md#drawing-a-window) draws it with four
 samples per pixel, and [egui](https://github.com/emilk/egui) draws the window.
@@ -21,26 +21,40 @@ samples per pixel, and [egui](https://github.com/emilk/egui) draws the window.
 mise run browser examples/web/web/worlds/village.x3d
 ```
 
+## Build
+
 The build needs the tools of the [wgpu host](examples/wgpu-host.md#build-and-render),
-curl, `patch` and the ALSA and udev headers (`libasound2-dev` and `libudev-dev` on
-Debian, `alsa-lib-devel` and `systemd-devel` on Fedora). Running it needs libudev and a
-Vulkan driver that blends into RGBA32Float. The
-program ends up in `build-browser/cargo/release/x3d-browser` and takes an
-address or a file.
+curl and `patch`, and what the system adds:
+
+| System | Also needs | Draws with |
+|---|---|---|
+| Linux | The ALSA and udev headers (`libasound2-dev` and `libudev-dev` on Debian, `alsa-lib-devel` and `systemd-devel` on Fedora) | A Vulkan driver that blends into RGBA32Float |
+| macOS 13.3 or later | Xcode's command line tools | Metal |
+| Windows 10 1809 or later | Git Bash at a Visual Studio 2022 developer prompt for x64, and LLVM for bindgen | Direct3D 12. Without a graphics card Windows draws with the processor. The first picture can take half a minute then |
+
+The program ends up in `build-browser/cargo/release/` and takes an address or a file.
 
 ## Install
 
 Nightly and manual runs of the [CI workflow](https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml)
-on `main` keep the packages as the artifact `x3d-browser-linux-x86_64`, which GitHub gives to
-signed-in users. `mise run browser-package` builds the same two files in
-`build-browser/package/`, and needs `dpkg-dev` for it. They run on x86_64 with glibc 2.39
-or later: Ubuntu 24.04, Debian 13, Fedora 40.
+on `main` keep the packages as the artifacts `x3d-browser-linux-x86_64`, `x3d-browser-macos-arm64` and
+`x3d-browser-windows-x86_64`, which GitHub gives to signed-in users. `mise run browser-package` builds
+those of the system it runs on in `build-browser/package/`. It needs `dpkg-dev` on Linux and
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) on Windows.
 
 | Package | Install |
 |---|---|
 | `x3d-browser_0.1.0_amd64.deb` | `sudo apt install ./x3d-browser_0.1.0_amd64.deb` |
 | `x3d-browser-0.1.0-linux-x86_64.tar.gz` | Unpack it anywhere and run `bin/x3d-browser` |
+| `x3d-browser-0.1.0-macos-arm64.dmg` | Open it and drag X3D Browser to Applications |
+| `x3d-browser-0.1.0-windows-x86_64-setup.exe` | Run it. It installs for the user, or for everyone with `/ALLUSERS` |
+| `x3d-browser-0.1.0-windows-x86_64.zip` | Unpack it anywhere and run `x3d-browser.exe` |
 
+No certificate signs the packages. macOS refuses the first start of a downloaded copy until
+System Settings, Privacy & Security, has Open Anyway pressed. Windows shows a SmartScreen warning with
+More info, Run anyway.
+
+The Linux packages run on x86_64 with glibc 2.39 or later: Ubuntu 24.04, Debian 13, Fedora 40.
 The archive holds one relocatable directory. To have its menu entry and file types too,
 unpack it into `~/.local`, with `~/.local/bin` on the `PATH`:
 
@@ -52,16 +66,18 @@ update-desktop-database ~/.local/share/applications
 
 It uses the system's Vulkan loader and driver, ALSA, `libudev`, `libxkbcommon`, `libxkbcommon-x11`, and the
 Wayland client or X11 libraries (`libX11`, `libX11-xcb`, `libxcb`, `libXcursor`, `libXi`). The `.deb` declares them.
+The macOS and Windows packages use nothing that the system lacks.
 
-The desktop opens `.x3d`, `.x3dv`, `.x3dj` and `.wrl` files and their compressed forms with the
-browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs they had.
-`share/doc/x3d-browser/third-party.txt` has the licences of what is linked in.
+The system opens `.x3d`, `.x3dv`, `.x3dj` and `.wrl` files and `.x3dz`, `.x3dvz` and `.wrz` with the
+browser, and Linux their `.gz` forms too. On Windows a type that another program has stays with it.
+`.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs they had.
+`third-party.txt` in the package has the licences of what is linked in.
 
 ## Window
 
 | Control | Effect |
 |---|---|
-| Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, also below `~`, or a site's name. The field takes up the old address, so typing replaces it, and Esc puts it back |
+| Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, also below `~`, or a site's name. The field takes up the old address, so typing replaces it, and Esc puts it back. One that cannot be read stays to be put right |
 | Open…, Ctrl+O, dropping a file | Opens a file in any [encoding](capabilities.md), glTF, a splat capture, or the JSON file of a [3D Tiles](#3d-tiles) tileset |
 | Back, Forward, Reload | Alt+Left, Alt+Right, Ctrl+R or F5 |
 | Stop, Esc | Takes the place of Reload during a load, and ends it. The world before it goes on |
@@ -70,7 +86,7 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Bookmark, Ctrl+D | Keeps the address, or forgets it |
 | Scene, Ctrl+I | The [nodes of the world](#scene-panel) and their fields |
 | Save a copy, Ctrl+S | Saves the world as [files of its own](#saving-a-copy) |
-| Remote control…, in the Menu | Lets [other programs](#remote-control) see and change the world |
+| Remote control…, in the Menu on Linux and macOS | Lets [other programs](#remote-control) see and change the world |
 | Menu | A picture of the world or one [from each viewpoint](#pictures), a copy of the world, its source, its nodes, remote control, full screen, the keys and the settings |
 | F1 | Lists the keys |
 | F11 | Full screen |
@@ -82,6 +98,9 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. A click on one with a line shows it in the source. "Problems only" leaves out what Scripts print. Another world starts with none |
 | Source, Ctrl+U | The text of the world's file, up to 4 MiB, with its lines numbered, to read and copy |
 | Window title | The world's title, or the description a Script sets |
+
+macOS has Cmd in place of Ctrl, but for Ctrl+Tab. There Cmd+[ and Cmd+] go back and forward, and
+Ctrl+Cmd+F is full screen beside F11.
 
 In the world the primary button drags and clicks, the other buttons pan, and
 the wheel zooms. A double click goes to the object under the pointer, and shows the
@@ -100,9 +119,12 @@ and next viewpoint (ISO/IEC 19775-1 §G.2).
 A bubble in the lower left corner of the world says what happens: how much of a load has
 arrived, the description of the sensor or Anchor under the pointer, a saved picture, or
 files on their way. The pointer reaches the world through it. An error of the window
-itself, such as an address that cannot be read, stays there for 10 seconds. Until a tab has its first picture, it says which world is opening.
+itself, such as an address that cannot be read, stays there for 10 seconds, before anything else.
 
-A world that does not open leaves a page with the address, the reason, a button to try
+Until a world has its first picture, the tab says which one is opening. A world before it runs
+and shows until the new one is loaded, and then its last picture fades.
+
+A world that does not open, such as a file that is not there, leaves a page with the address, the reason, a button to try
 again and one to go back to the world before it, which keeps running. Where the file is
 text, another button shows it, at the line the reason names.
 
@@ -130,7 +152,7 @@ start, and lasts for the tab.
 
 | Entry | What it shows |
 |---|---|
-| Surfaces, Wireframe, Points | The world's triangles filled, by their edges or by their corners, with both sides. Lines, points and Text stay as they are. A graphics device that cannot draw them has the entries greyed out |
+| Surfaces, Wireframe, Points | The world's triangles filled, by their edges or by their corners, with both sides. Lines, points and Text stay as they are. An entry the graphics device cannot draw is greyed out: Points on macOS and Windows |
 | Bounding boxes | A box around each object, seen through others. At most 2,000 |
 | Viewpoints | A small camera with its name where each viewpoint of the active layer's list is, the same size from near and far. At most 200 |
 | Statistics | Frames a second, the time a frame takes the world and the drawing, the objects in view and in all, triangles, draw calls and lights, over half a second |
@@ -186,7 +208,7 @@ plain file name stays on the web. In the world's own folder only the world's fil
 
 ## Remote control
 
-The world in a tab can be served to other programs on the same computer over
+On Linux and macOS the world in a tab can be served to other programs on the same computer over
 [X3DRC](x3drc.md), for a script, an editor or an AI agent. The dialog shows the address and a
 token, which a program sends to be let in:
 
@@ -196,7 +218,7 @@ python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
 
 | Rule | Behaviour |
 |---|---|
-| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene and writes `inputOutput` fields, except urls and what belongs to Scripts and shaders |
+| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene and writes `inputOutput` fields, except urls, microphones, network endpoints, what belongs to Scripts and shaders, and fields that the world's ROUTEs lead to a url, microphone or endpoint |
 | Address | On the loopback interface only, at a free port |
 | Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
 | Sign | "Remote" in the status line |
@@ -242,6 +264,9 @@ do not add up to the 1 GiB a world may keep.
 | `$XDG_STATE_HOME/x3d-browser/recent.json` | The last 20 worlds |
 | `$XDG_STATE_HOME/x3d-browser/session.json` | The size of the window, and the open tabs if they are to come back |
 
+On macOS all of them are in `~/Library/Application Support/x3d-browser`. On Windows the settings and the
+bookmarks are in `%APPDATA%\x3d-browser`, the others in `%LOCALAPPDATA%\x3d-browser`.
+
 Only the user can read the files, and each is replaced in one step. A damaged one is renamed to
 `.json.damaged`, and the browser starts without it. A tab that comes back loads
 when it is first shown.
@@ -257,6 +282,9 @@ together hold at most 1 GiB.
 | A file | Its own directory and below. Other folders once the [user agrees](#permissions) | Every `http` and `https` address |
 | A public server | None | Public addresses only |
 | A server on this machine or the local network | None | Every `http` and `https` address |
+
+A world from a file cannot name a file on another computer (`file://host/`), which Windows would sign
+in to.
 
 A document or resource is at most 256 MiB. The runtime's
 [parse limits](subsystems/parse-readers.md) and Script limits apply, and all Scripts together
@@ -296,6 +324,7 @@ loads again. A glTF file opened by itself gets no files from other folders.
 | A load is stopped | Its connections are shut and its parsing ends. A name lookup or a connection attempt ends by itself, within its time limit. |
 | The graphics device is lost | The window opens again on a new device, and the world goes on where it was. If the new device is lost within 30 seconds, the world is closed. |
 | The sound device goes away | It is opened again, with a try every 5 seconds. |
+| There is no sound device | A world that makes a sound says so in Messages. |
 
 `x3d_cancel` stops a load, the start of a session and the drawing walk. It is only checked
 before a tick, so a tick that has begun runs to its end. The abandoned thread keeps its
@@ -311,7 +340,7 @@ program ends. The program can always be closed.
 - Colour fonts. Emoji are drawn in the Text's colour, from another font.
 - Frames, and what an Anchor's `parameter` field says besides `target`.
 - A cache between runs.
-- Windows and macOS, packages for other processors, and releases.
+- Packages for other processors, signed packages, and releases.
 
 ## Structure
 
@@ -319,6 +348,7 @@ program ends. The program can always be closed.
 |---|---|
 | `src/app.rs`, `src/tab.rs` | The window with its keys, and one tab with its engine and history |
 | `src/shell.rs` | Opening the window again on a new device |
+| `src/finder.rs` | The files that Finder opens, which macOS sends as events |
 | `src/style.rs` | The colors of problems and the font with the signs on the buttons |
 | `src/toolbar.rs`, `src/status.rs`, `src/panel.rs`, `src/start.rs` | The rows above and below the world, the bubble over it, the messages and the source, and the page of an empty tab |
 | `src/input.rs`, `src/pad.rs` | Pointer, keys, fingers and gamepad for the world |
@@ -335,10 +365,13 @@ program ends. The program can always be closed.
 | `src/fetch.rs` | Files and web addresses, on six threads for each world. An `autoRefresh` fetches again and shows the old image meanwhile |
 | `src/text/` | The system's fonts: which has a character, the shaping of a line, and the texture with the glyphs |
 | `src/sound.rs` | A tenth of a second of sound, rendered ahead |
-| `package/` | The `.deb` and `.tar.gz`, their desktop entry, icon and file types, and a test that opens a world from each |
+| `package/` | The packages of each system with their icons and file types, and tests that open a world from each |
 | `egui/` | A patch that moves egui 0.38 from wgpu 30 to the renderer's 31, and the script that applies it |
 
 `mise run browser-check` runs the format check, clippy and the tests. The
-tests drive the whole window on Mesa's lavapipe without a display.
-`mise run browser-package-check` unpacks the packages into a scratch directory and opens a
-world from each under Xvfb.
+tests drive the whole window without a display, on Linux with Mesa's lavapipe.
+On Windows `X3D_BROWSER_WARP` names a `d3d10warp.dll` to test with, such as that of Microsoft's test package:
+the one in Windows (10.0.26100.33648) crashes in about one of ten test runs, where several devices draw at once.
+`mise run browser-package-check` opens a world from each package and looks for it on the screen. On Linux it
+unpacks them into a scratch directory and uses Xvfb. On macOS and Windows it also opens the world by its
+file type, for which it installs the program, so it is meant for CI.
