@@ -211,6 +211,7 @@ pub struct Session {
     assets: Arc<dyn Assets>,
     awaits_images: Cell<bool>,
     pub(crate) movies: Movies,
+    problems: RefCell<Vec<String>>,
     old_image: Cell<bool>,
     pub fit: Cell<bool>,
     /// Draw every layer through the camera the world gives it, in each of its
@@ -373,6 +374,7 @@ impl Session {
             world: RefCell::new(world),
             movies: Movies::new(assets.clone()),
             assets,
+            problems: RefCell::default(),
             awaits_images: Cell::default(),
             old_image: Cell::default(),
             fit: Cell::default(),
@@ -416,9 +418,18 @@ impl Session {
         self.movies.step(&self.world, false)?;
         Ok(())
     }
-    /// The movies that did not open since the last call, and why.
-    pub fn take_movie_problems(&self) -> Vec<String> {
-        self.movies.take_problems()
+    /// The movies that did not open and the shapes that were left out since
+    /// the last call, and why.
+    pub fn take_problems(&self) -> Vec<String> {
+        let mut problems = self.movies.take_problems();
+        problems.append(&mut self.problems.borrow_mut());
+        problems
+    }
+    fn left_out(&self, what: &str, error: anyhow::Error) {
+        let mut problems = self.problems.borrow_mut();
+        if problems.len() < 100 {
+            problems.push(format!("{what}: {error:#}"));
+        }
     }
 
     pub fn load(path: &Path, w: u32, h: u32) -> Result<Rc<Self>> {
@@ -546,7 +557,21 @@ impl Session {
         }
         anyhow::bail!("the scene has no active layer")
     }
-    pub fn read_item(&self, g: &Gpu, id: u32) -> Result<Option<Item>> {
+    /// What an item draws, if anything. One that cannot be drawn is a problem
+    /// of its own and not of the world.
+    pub(crate) fn item(&self, g: &Gpu, id: u32) -> Option<Item> {
+        self.read_item(g, id).unwrap_or_else(|error| {
+            self.left_out("a shape is not drawn", error);
+            None
+        })
+    }
+    /// A new material, or none if it cannot be read.
+    pub(crate) fn material(&self, g: &Gpu, id: u32, mesh: &Mesh) -> Option<Material> {
+        let read = Material::read(g, self, id, mesh, false);
+        read.map_err(|error| self.left_out("a shape keeps its old material", error))
+            .ok()
+    }
+    fn read_item(&self, g: &Gpu, id: u32) -> Result<Option<Item>> {
         let s = self.raw;
         unsafe {
             let info = sized(|p, n| x3d_session_item_info(s, id, p, n))?;
@@ -647,7 +672,7 @@ impl Session {
             let ids = changes.added;
             let mut items = Vec::new();
             for &id in slice(delta, ids.data, ids.count) {
-                if let Some(item) = self.read_item(g, id)? {
+                if let Some(item) = self.item(g, id) {
                     items.push(item);
                 }
             }

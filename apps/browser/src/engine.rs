@@ -883,7 +883,7 @@ impl State {
                 // The movies of a hidden window are still heard.
                 session.update_movies()?;
             }
-            for problem in session.take_movie_problems() {
+            for problem in session.take_problems() {
                 self.message(problem);
             }
         }

@@ -22,7 +22,7 @@ use crate::{
     gpu::*,
     lighting::{Illumination, Lights},
     material::{Captures, Requests},
-    mesh::Mesh,
+    mesh::{Mesh, Part},
     program::Pass,
     render::{Draw, FOG_WORD, SKY, fog_words, item_data},
     shadow::{ShadowMaps, ShadowVisibility},
@@ -32,6 +32,7 @@ use glam::Mat4;
 use std::{
     collections::{BTreeSet, HashMap},
     ops::Range,
+    sync::Arc,
 };
 use wgpu::{
     BindGroup, BindingResource, Buffer, BufferUsages as Usage, IndexFormat, RenderPass,
@@ -177,7 +178,7 @@ const STRIDE_BYTES: u64 = ITEM_BYTES as u64 - 112;
 struct Extra {
     frame: usize,
     pipeline: RenderPipeline,
-    primitive: BindGroup,
+    primitives: Vec<BindGroup>,
 }
 #[derive(Clone, Copy)]
 enum Blended {
@@ -204,36 +205,36 @@ struct Placement {
     uniform: Option<Buffer>,
     item: BindGroup,
     material: BindGroup,
-    primitive: BindGroup,
+    // For each part of the mesh, if the shape reads it as storage.
+    primitives: Vec<BindGroup>,
     viewport: usize,
     clip: Rect,
     shape: Shape,
     blend: bool,
     pipelines: [RenderPipeline; 2],
     count: u32,
-    vb: Buffer,
-    ib: Option<Buffer>,
+    parts: Arc<[Part]>,
 }
 impl Placement {
     // Instanced triangles select placement slots through `instances`.
     fn issue(&self, pass: &mut RenderPass, r: Rect, instances: Range<u32>) {
-        match self.shape {
-            Shape::Triangles { .. } => {
-                pass.set_vertex_buffer(0, Some(self.vb.slice(..)));
-                if let Some(ib) = &self.ib {
-                    pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
-                    pass.draw_indexed(0..self.count, 0, instances);
-                } else {
-                    pass.draw(0..self.count, instances);
-                }
+        for (i, part) in self.parts.iter().enumerate() {
+            if let Some(group) = self.primitives.get(i) {
+                pass.set_bind_group(3, group, &[]);
             }
-            Shape::Capture => pass.draw(0..self.count * 2, instances),
-            Shape::Lines(wide) => pass.draw(
-                0..(r.w.max(r.h) + 2) * if wide { 6 } else { 1 },
-                0..self.count / 2,
-            ),
-            Shape::Points => pass.draw(0..4, 0..self.count),
-            _ => unreachable!(),
+            match self.shape {
+                Shape::Triangles { .. } => {
+                    pass.set_vertex_buffer(0, Some(part.vb.slice(..)));
+                    if let Some(ib) = &part.ib {
+                        pass.set_index_buffer(ib.slice(..), IndexFormat::Uint32);
+                        pass.draw_indexed(0..part.count, 0, instances.clone());
+                    } else {
+                        pass.draw(0..part.count, instances.clone());
+                    }
+                }
+                Shape::Capture => pass.draw(0..part.count * 2, instances.clone()),
+                shape => shape.draw(pass, part.count, r, 1),
+            }
         }
     }
     fn instanced(&self) -> bool {
@@ -571,7 +572,10 @@ impl Cache {
         if blend && self.mode == Mode::Exact {
             self.ensure_quantize(g);
         }
-        let primitive = mesh.primitive(g, &mat.front);
+        let primitives = match shape {
+            Shape::Triangles { .. } => Vec::new(),
+            _ => mesh.primitives(g, &mat.front),
+        };
         let slot = match self.index(it.id) {
             Some(i) => self.placements[i].slot,
             None => {
@@ -629,19 +633,18 @@ impl Cache {
             uniform,
             item,
             material,
-            primitive,
+            primitives,
             viewport,
             clip,
             shape,
             blend,
             pipelines,
-            count: if triangles || mesh.ib.is_some() {
+            count: if triangles || mesh.indexed() {
                 mesh.count()
             } else {
                 0
             },
-            vb: mesh.vb.clone(),
-            ib: mesh.ib.clone(),
+            parts: mesh.parts.clone(),
         };
         if let Some(i) = self.index(it.id) {
             self.placements[i] = placement;
@@ -670,8 +673,16 @@ impl Cache {
             pipeline,
         });
     }
+    // Only exact mode has to draw a line in the steps of the CPU rasterizer,
+    // which cost a vertex for each pixel of the target's longer side.
+    fn stroke(&self, shape: Shape) -> Shape {
+        match shape {
+            Shape::Lines(wide) if self.mode != Mode::Exact => Shape::Segments(wide),
+            shape => shape,
+        }
+    }
     fn shape(&self, it: &Item, mesh: &crate::mesh::Mesh, mat: &crate::material::Material) -> Shape {
-        let shape = mesh.shape(&mat.front);
+        let shape = self.stroke(mesh.shape(&mat.front));
         if self.mode != Mode::Exact && shape == Shape::Capture && it.env_range[1] == 0 && mat.live()
         {
             Shape::Triangles {
@@ -1180,7 +1191,7 @@ impl Cache {
             let mesh = particles.as_ref().unwrap_or(base);
             let triangles = mesh.topology == X3D_TRIANGLES;
             if mesh.count() == 0
-                || ((it.info.kind == X3D_ITEM_PARTICLES || !triangles) && mesh.ib.is_none())
+                || ((it.info.kind == X3D_ITEM_PARTICLES || !triangles) && !mesh.indexed())
             {
                 continue;
             }
@@ -1213,7 +1224,7 @@ impl Cache {
                 pipeline: g.pipeline_for(
                     Kind::Surface {
                         retained: false,
-                        shape: mesh.shape(&mat.front),
+                        shape: self.stroke(mesh.shape(&mat.front)),
                         solid: triangles && mesh.solid,
                         ccw: !triangles || (mesh.ccw != (it.model.determinant() < 0.)),
                         blend,
@@ -1222,7 +1233,7 @@ impl Cache {
                     samples,
                     self.format,
                 ),
-                primitive: mesh.primitive(g, &mat.front),
+                primitives: mesh.primitives(g, &mat.front),
             });
             draws.push(Draw {
                 it,
@@ -1367,9 +1378,6 @@ impl Cache {
                     times.pipelines += 1;
                     times.bindings += 3;
                 }
-                if !matches!(p.shape, Shape::Triangles { .. }) {
-                    pass.set_bind_group(3, &p.primitive, &[]);
-                }
                 p.issue(&mut pass, frame.rect, instances.clone());
                 times.prepared += instances.len();
                 times.drawn += instances.len();
@@ -1383,15 +1391,17 @@ impl Cache {
                 };
                 r.set(clip, pass, self.full.h);
                 if let Some(author) = &d.author {
-                    author.draw(pass, d.mesh);
+                    author.draw(g, pass, d.mesh);
                 } else {
                     pass.set_pipeline(&e.pipeline);
                     pass.set_bind_group(0, &self.frames[e.frame].camera.group, &[]);
                     pass.set_bind_group(1, &d.item, &[]);
                     pass.set_bind_group(2, &d.textures, &[]);
-                    pass.set_bind_group(3, &e.primitive, &[]);
-                    let shape = d.mesh.shape(&d.mat.front);
-                    shape.draw(pass, d.mesh.count(), r, samples);
+                    let shape = self.stroke(d.mesh.shape(&d.mat.front));
+                    for (part, group) in d.mesh.parts.iter().zip(&e.primitives) {
+                        pass.set_bind_group(3, group, &[]);
+                        shape.draw(pass, part.count, r, samples);
+                    }
                 }
                 times.prepared += 1;
                 times.drawn += 1;
@@ -1443,9 +1453,6 @@ impl Cache {
                 pass.set_bind_group(0, &frame.camera.group, &[]);
                 pass.set_bind_group(1, &p.item, &[]);
                 pass.set_bind_group(2, &p.material, &[]);
-                if !matches!(p.shape, Shape::Triangles { .. }) {
-                    pass.set_bind_group(3, &p.primitive, &[]);
-                }
                 p.issue(&mut pass, frame.rect, 0..1);
             }
         }
@@ -2968,7 +2975,7 @@ fn shared_meshes() -> Result<()> {
     let again = Mesh::read(&g, &session, scene.items[2].id, None)?;
     assert_eq!(created(), before, "an equal mesh made new GPU objects");
     for m in [mesh(1), mesh(2), &again] {
-        assert!(m.vb == mesh(0).vb && m.ib == mesh(0).ib && m.same_data(mesh(0)));
+        assert!(Arc::ptr_eq(&m.parts, &mesh(0).parts) && m.same_data(mesh(0)));
     }
     drop(scene);
     assert_eq!(g.uploads.borrow().live(), 1);
@@ -3178,7 +3185,7 @@ fn skinned_poses() -> Result<()> {
                     "{label}: uploaded {} of {full}",
                     skin.uploaded
                 );
-                let gpu = read(&mesh.vb)?;
+                let gpu = read(&mesh.parts[0].vb)?;
                 let cpu = unsafe {
                     Owned(
                         out(|p| x3d_session_item_deformed_mesh(scene.session.raw, it.id, p))?,
