@@ -1,7 +1,8 @@
 //! Saves a world as files of its own.
 //!
-//! The copy is what the world's author wrote, not what has happened in the
-//! world since: its Scripts would do that a second time.
+//! The copy is what the world's author wrote, with what the user changed in the
+//! scene panel. It leaves out what else has happened in the world since: its
+//! Scripts would do that a second time.
 use crate::{
     fetch::{Resource, World},
     location, shot,
@@ -33,6 +34,25 @@ pub struct Original {
     pub bytes: Option<Arc<[u8]>>,
     pub world: Weak<World>,
     pub format: Format,
+    pub changes: Vec<Change>,
+}
+
+impl Original {
+    /// Only the last value of a field counts.
+    pub fn change(&mut self, new: Change) {
+        (self.changes).retain(|old| (&old.path, &old.field) != (&new.path, &new.field));
+        self.changes.push(new);
+    }
+}
+
+/// A value the user gave a field.
+#[derive(Clone, Debug)]
+pub struct Change {
+    /// The node's place in the world, and its type.
+    pub path: String,
+    pub node_type: String,
+    pub field: String,
+    pub text: String,
 }
 
 /// What a file holds, and whether it is packed.
@@ -184,6 +204,10 @@ impl Copy {
             parts,
         }
     }
+    /// How many fields the user has changed.
+    pub fn changes(&self) -> usize {
+        self.original.changes.len()
+    }
     /// How many files the world uses.
     pub fn files(&self) -> usize {
         self.parts.len()
@@ -233,12 +257,13 @@ impl Copy {
             Some(bytes) => bytes.clone(),
             None => crate::fetch::file(&self.original.url)?,
         };
+        let changes = &*self.original.changes;
         // Beside the original every url leads where it did.
         if self.original.url.to_file_path().is_ok_and(|own| {
             let own = own.parent().and_then(|own| own.canonicalize().ok());
             own.is_some() && own == folder.canonicalize().ok()
         }) {
-            let (document, omitted) = written(&bytes, &format, |_| None)?;
+            let (document, omitted) = written(&bytes, &format, changes, |_| None)?;
             replace(&path, &document)?;
             return Ok(Saved { path, omitted });
         }
@@ -262,7 +287,9 @@ impl Copy {
             };
             // A document that cannot be read is no better for a change.
             let own = Format::X3d(encoding, is_packed(&bytes));
-            let moved = written(&bytes, &own, |url| moved(url, from, &part.place, &places));
+            let moved = written(&bytes, &own, &[], |url| {
+                moved(url, from, &part.place, &places)
+            });
             Ok(moved.map_or(bytes, |(moved, _)| moved))
         };
         let mut missing = Vec::new();
@@ -287,7 +314,7 @@ impl Copy {
             };
             bail!("other files are in the way: {}{more}", names.join(", "));
         }
-        let (document, omitted) = written(&bytes, &format, |url| {
+        let (document, omitted) = written(&bytes, &format, changes, |url| {
             moved(url, &self.original.url, name, &places)
         })?;
         for part in missing {
@@ -392,16 +419,25 @@ fn moved(url: &str, document: &Url, place: &str, places: &HashMap<&Url, &str>) -
     })
 }
 
-/// A document in a format, with other urls. Where neither changes, the bytes
+// The panel also shows nodes that are not in the world's own file.
+fn lost(change: &Change) -> String {
+    format!(
+        "the new {} of a {} is not in the copy: the node is not in the world's own file",
+        change.field, change.node_type
+    )
+}
+
+/// A document in a format, with other values and urls. Where nothing changes, the bytes
 /// stay as they are, with their comments and layout. Comes with what the format
 /// has no place for.
 fn written(
     bytes: &Arc<[u8]>,
     format: &Format,
+    changes: &[Change],
     mut map: impl FnMut(&str) -> Option<String>,
 ) -> Result<(Arc<[u8]>, Vec<String>)> {
     let Format::X3d(encoding, packed) = format else {
-        return Ok((bytes.clone(), Vec::new()));
+        return Ok((bytes.clone(), changes.iter().map(lost).collect()));
     };
     let text = unpack(bytes, LIMIT + 1)?;
     ensure!(text.len() as u64 <= LIMIT, "larger than 256 MiB");
@@ -410,8 +446,15 @@ fn written(
         defer_extern_protos: true,
         ..Default::default()
     };
-    let document = Document::parse(&text, NoResolver, options)?;
-    let changed = Cell::new(false);
+    let mut document = Document::parse(&text, NoResolver, options)?;
+    let mut left = Vec::new();
+    for change in changes {
+        let (path, node_type) = (&change.path, &change.node_type);
+        if (document.set_field_text(path, node_type, &change.field, &change.text)).is_err() {
+            left.push(lost(change));
+        }
+    }
+    let changed = Cell::new(left.len() < changes.len());
     let result = document.write_with(*encoding, |url| {
         let mapped = map(url);
         changed.set(changed.get() || mapped.is_some());
@@ -419,13 +462,14 @@ fn written(
     });
     let (text, omitted) = if same && !changed.get() {
         if *packed == is_packed(bytes) {
-            return Ok((bytes.clone(), Vec::new()));
+            return Ok((bytes.clone(), left));
         }
         (text, Vec::new())
     } else {
         let (text, omitted) = result?;
         (text, omitted.into_iter().map(|d| d.message).collect())
     };
+    let omitted: Vec<_> = left.into_iter().chain(omitted).collect();
     if !packed {
         return Ok((text.into(), omitted));
     }
@@ -547,20 +591,54 @@ mod tests {
             <Script url='\"ecmascript: function f() {}\"'/></Scene></X3D>";
         let bytes: Arc<[u8]> = text.as_slice().into();
         let xml = Format::X3d(Encoding::Xml, false);
-        assert_eq!(written(&bytes, &xml, |_| None).unwrap().0, bytes);
+        assert_eq!(written(&bytes, &xml, &[], |_| None).unwrap().0, bytes);
         let zipped = Format::X3d(Encoding::Xml, true);
-        let zipped = written(&bytes, &zipped, |_| None).unwrap().0;
+        let zipped = written(&bytes, &zipped, &[], |_| None).unwrap().0;
         assert_eq!(unpack(&zipped, LIMIT).unwrap(), text);
-        assert_eq!(written(&zipped, &xml, |_| None).unwrap().0, bytes);
+        assert_eq!(written(&zipped, &xml, &[], |_| None).unwrap().0, bytes);
         let to = |url: &str| (url == "a.x3d").then(|| "https://a.b/a.x3d".into());
-        let moved = written(&bytes, &xml, to).unwrap().0;
+        let moved = written(&bytes, &xml, &[], to).unwrap().0;
         let moved = String::from_utf8(moved.to_vec()).unwrap();
         assert!(
             moved.contains("https://a.b/a.x3d") && moved.contains("function f()"),
             "{moved}"
         );
         let vrml = Format::X3d(Encoding::Vrml97, false);
-        let vrml = written(&bytes, &vrml, |_| None).unwrap().0;
+        let vrml = written(&bytes, &vrml, &[], |_| None).unwrap().0;
         assert!(vrml.starts_with(b"#VRML V2.0 utf8"));
+    }
+
+    #[test]
+    fn changes_are_written_where_the_file_has_the_node() {
+        let world =
+            "<X3D version='4.0' profile='Full'><Scene><Group><Shape/></Group></Scene></X3D>";
+        let bytes: Arc<[u8]> = world.as_bytes().into();
+        let change = |path: &str, text: &str| Change {
+            path: path.into(),
+            node_type: "Shape".into(),
+            field: "visible".into(),
+            text: text.into(),
+        };
+        let mut original = Original {
+            url: url("file:///a.x3d"),
+            bytes: None,
+            world: Weak::new(),
+            format: Format::X3d(Encoding::Xml, false),
+            changes: Vec::new(),
+        };
+        original.change(change("Room::Lamp", "false"));
+        let (text, left) = written(&bytes, &original.format, &original.changes, |_| None).unwrap();
+        assert_eq!((text, left.len()), (bytes.clone(), 1));
+        for value in ["false", "true", "false"] {
+            original.change(change("/roots/0/children/0", value));
+        }
+        assert_eq!(original.changes.len(), 2);
+        let (text, left) = written(&bytes, &original.format, &original.changes, |_| None).unwrap();
+        let text = String::from_utf8(text.to_vec()).unwrap();
+        assert!(
+            text.contains("visible='false'") || text.contains("visible=\"false\""),
+            "{text}"
+        );
+        assert!(left[0].contains("visible of a Shape"), "{left:?}");
     }
 }
