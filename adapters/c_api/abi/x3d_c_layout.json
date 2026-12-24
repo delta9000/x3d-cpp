@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 17,
+ "minor": 18,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -172,6 +172,7 @@
   "x3d_session_modifier_key",
   "x3d_session_movie_at",
   "x3d_session_movie_count",
+  "x3d_session_nav_level",
   "x3d_session_nav_look",
   "x3d_session_nav_move",
   "x3d_session_nav_pan",
@@ -3732,7 +3733,7 @@
   },
   "x3d_viewpoint_data": {
    "growth": "size_argument",
-   "size": 40,
+   "size": 120,
    "align": 8,
    "members": [
     [
@@ -3750,6 +3751,14 @@
     [
      "bound",
      32
+    ],
+    [
+     "def",
+     40
+    ],
+    [
+     "pose",
+     56
     ]
    ]
   },

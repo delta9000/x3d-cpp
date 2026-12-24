@@ -83,6 +83,8 @@ pub enum Command {
     Microphone(bool),
     /// Whether the world may exchange DIS messages at an address.
     Exercise(String, bool),
+    /// Turns to the horizon.
+    Level,
     Pause(bool),
     Volume(f32),
     /// Draws on another device from now on.
@@ -549,6 +551,7 @@ impl State {
                 | Command::Look(_)
                 | Command::NavKey(..)
                 | Command::ResetView
+                | Command::Level
         ) || matches!(command, Command::Pointer(p) if p.button)
         {
             running.frame_all = false;
@@ -599,6 +602,7 @@ impl State {
                     }
                 };
             }
+            Command::Level => world.level_view()?,
             Command::Inspect(command) => {
                 let change = running.inspector.apply(&mut world, command)?;
                 if let Some(change) = change

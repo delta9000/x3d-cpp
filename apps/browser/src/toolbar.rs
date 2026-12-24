@@ -16,9 +16,10 @@ pub fn full_screen(ui: &Ui) {
         .send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
 }
 
-fn button(ui: &mut Ui, enabled: bool, text: &str, keys: &str) -> bool {
-    let button = ui.add_enabled(enabled, Button::new(text));
-    button.on_hover_text(name(keys)).clicked()
+fn button(ui: &mut Ui, enabled: bool, sign: &str, what: &str, keys: &str) -> bool {
+    let button = ui.add_enabled(enabled, Button::new(sign));
+    let button = button.on_hover_text(format!("{what} ({})", name(keys)));
+    button.accessible_name(what).clicked()
 }
 
 impl App {
@@ -68,26 +69,31 @@ impl App {
     pub(crate) fn toolbar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let tab = &mut self.tabs[self.front];
-            if button(ui, tab.has_past(), "Back", keys::BACK) {
+            if button(ui, tab.has_past(), "⬅", "Back", keys::BACK) {
                 tab.back();
             }
-            if button(ui, tab.has_future(), "Forward", keys::FORWARD) {
+            if button(ui, tab.has_future(), "➡", "Forward", keys::FORWARD) {
                 tab.forward();
             }
-            if button(ui, tab.url().is_some(), "Reload", "Ctrl+R") {
+            let loading = tab.started && tab.engine.report().loading.is_some();
+            if loading {
+                if button(ui, true, "✖", "Stop", "Esc") {
+                    tab.stop();
+                }
+            } else if button(ui, tab.url().is_some(), "⟲", "Reload", "Ctrl+R") {
                 tab.reload();
             }
-            if button(ui, true, "Open…", "Ctrl+O") {
+            if button(ui, true, "Open…", "Open a file", "Ctrl+O") {
                 self.pick_file();
             }
             let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
             ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("Menu", |ui| self.menu(ui));
+                let menu = ui.menu_button("☰", |ui| self.menu(ui)).response;
+                menu.on_hover_text("Menu").accessible_name("Menu");
                 let url = self.tab().url();
                 let kept = self.bookmarks.iter().any(|p| Some(&p.url) == url);
-                let button = Button::selectable(kept, "Bookmark");
-                let button = ui.add_enabled(url.is_some(), button);
-                if button.on_hover_text(name("Ctrl+D")).clicked() {
+                let sign = if kept { "★" } else { "☆" };
+                if button(ui, url.is_some(), sign, "Bookmark", "Ctrl+D") {
                     self.bookmark();
                 }
                 self.address(ui);

@@ -271,7 +271,7 @@ TEST_CASE("an avatar pressed against a wall far from the origin stays in front o
         const float z = 1234.5f - 61.9f * static_cast<float>(k);
         const SFVec3f into{-std::sin(yaw), 0, -std::cos(yaw)};
         const auto number = [](float v) { return std::to_string(v); };
-        const auto s = open(std::string("<NavigationInfo type='\"") + mode + "\"' speed='3' avatarSize='" + radius +
+        auto s = open(std::string("<NavigationInfo type='\"") + mode + "\"' speed='3' avatarSize='" + radius +
                             " 1.6 0.75'/><Viewpoint position='" + number(x - 3 * into.x) + " 0 " +
                             number(z - 3 * into.z) + "' orientation='0 1 0 " + number(yaw) +
                             "'/><Collision DEF='C'><Transform translation='" + number(x) + " 0 " + number(z) +
@@ -412,12 +412,44 @@ TEST_CASE("the user goes to the object under the pointer in any mode, or sees th
   }
 }
 
+TEST_CASE("levelling the view keeps the eye and the heading in any mode") {
+  for (const char *mode : {"EXAMINE", "WALK", "FLY", "NONE"}) {
+    CAPTURE(mode);
+    const auto open_ = [&](const std::string &orientation) {
+      auto s = open(std::string("<NavigationInfo type='\"") + mode + "\"'/>"
+                          "<Transform rotation='0 1 0 1.5708'><Viewpoint position='1 2 3' orientation='" +
+                          orientation + "'/></Transform>");
+      s->tick(0);
+      return s;
+    };
+    // Looking down to the left, with the head on one side.
+    const auto s = open_("0.3 0.9 0.4 1");
+    const auto at = eye(s), before = forward(s);
+    CHECK(std::abs(up(s).y) < 0.99f);
+    s->navigation()->levelView();
+    s->tick(0.1);
+    CHECK(near(eye(s), at));
+    CHECK(near(up(s), {0, 1, 0}));
+    CHECK(near(forward(s), vec3::normalize({before.x, 0, before.z})));
+    s->navigation()->resetView();
+    s->tick(0.2);
+    CHECK(near(forward(s), before));
+
+    // Straight down, the top of the picture is ahead.
+    const auto down = open_("1 0 0 -1.5708");
+    const auto ahead = up(down);
+    down->navigation()->levelView();
+    down->tick(0.1);
+    CHECK(near(forward(down), ahead));
+  }
+}
+
 TEST_CASE("a held look turns FLY and WALK at a steady rate and orbits EXAMINE") {
   for (const char *mode : {"FLY", "WALK"}) {
     for (const double step : {0.1, 0.025}) {
       CAPTURE(mode);
       CAPTURE(step);
-      const auto s = open(std::string("<NavigationInfo type='\"") + mode + "\"'/><Viewpoint position='0 0 0'/>");
+      auto s = open(std::string("<NavigationInfo type='\"") + mode + "\"'/><Viewpoint position='0 0 0'/>");
       s->tick(0);
       s->navigation()->setLook(1, 0);
       const int steps = static_cast<int>(std::lround(0.5 / step));

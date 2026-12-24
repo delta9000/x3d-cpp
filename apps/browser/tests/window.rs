@@ -25,6 +25,16 @@ fn a_world_is_seen_clicked_and_left() {
     let (green, on_link) = find(&mut window, [0, 255, 0]);
     assert!(red > 5000 && green > 5000, "red {red}, green {green}");
 
+    // The bubble says what the pointer is on, and lets it through.
+    window.hover_at(on_box);
+    wait(&mut window, "the sensor", |r| r.target.sensor);
+    window.run_steps(3);
+    window.get_by_label("Paint the box");
+    save_picture(&mut window, "bubble.png");
+    window.hover_at(egui::pos2(20., 540.));
+    redraw(&mut window);
+    assert!(window.query_by_label("Paint the box").is_none());
+
     // A Script answers the click.
     click(&mut window, on_box);
     let painted = find(&mut window, [255, 255, 0]).0;
@@ -202,6 +212,19 @@ fn the_user_lights_and_crosses_a_world_their_own_way() {
     });
     redraw(&mut window);
     assert_eq!(find(&mut window, GREEN).0, 0);
+
+    // From a tilted view to the horizon, and back.
+    let up = |r: &Report| r.camera.map_or(0., |c| c.view[5]);
+    window.state().tab().engine.send(Command::Look([0., 1.]));
+    wait(&mut window, "a tilted view", |r| up(r) < 0.99);
+    window.state().tab().engine.send(Command::Look([0., 0.]));
+    redraw(&mut window);
+    press(&mut window, "Level the view");
+    wait(&mut window, "a level view", |r| up(r) > 0.9999);
+    press(&mut window, "View");
+    press(&mut window, "Back to the viewpoint");
+    redraw(&mut window);
+    press(&mut window, "View");
 
     window.get_by_label("Copy as a Viewpoint").click();
     let copied = (0..3).find_map(|_| {

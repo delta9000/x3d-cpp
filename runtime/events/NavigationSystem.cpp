@@ -70,6 +70,8 @@ void NavigationSystem::viewAll() { viewAllRequested_ = true; }
 
 void NavigationSystem::viewObject() { viewObjectRequested_ = true; }
 
+void NavigationSystem::levelView() { levelRequested_ = true; }
+
 void NavigationSystem::setSpeedScale(float scale) {
   if (std::isfinite(scale) && scale > 0.0f) speedScale_ = scale;
 }
@@ -138,6 +140,12 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     ctx.setViewpointOffset(vp, restored);
     lookat_.active = false;
     fallSpeed_ = 0.0;
+  }
+  if (levelRequested_) {
+    levelRequested_ = false;
+    const Quat q = quatFromRotation(effOri(ctx, vp));
+    commitEye(ctx, vp, effPos(ctx, vp), lookRotation(levelHeading(q), q));
+    lookat_.active = false;
   }
   if (viewObjectRequested_) {
     viewObjectRequested_ = false;

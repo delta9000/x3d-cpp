@@ -80,7 +80,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, or a site's name |
 | Open…, Ctrl+O, dropping a file | Opens a file in any [encoding](capabilities.md), glTF, a splat capture, or the JSON file of a [3D Tiles](#3d-tiles) tileset |
 | Back, Forward, Reload | Alt+Left, Alt+Right, Ctrl+R or F5 |
-| Stop, Esc | Ends a load. The world before it goes on. The status line shows the bytes that have arrived |
+| Stop, Esc | Takes the place of Reload during a load, and ends it. The world before it goes on |
 | Close the world, Esc | Leaves a world that has not responded for 3 seconds |
 | Tabs, Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab | A new tab, closing one, the next and the previous one. Closing the last tab closes the window |
 | Bookmark, Ctrl+D | Keeps the address, or forgets it |
@@ -91,9 +91,9 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | F1 | Lists the keys |
 | F11 | Full screen |
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for pictures |
-| Sound, volume | For every tab |
-| Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it |
-| View | A menu with the headlight, collision with walls, the speed at 0.1 to 10 times the world's own, and a copy of where the user is as a Viewpoint |
+| Sound, volume | For every tab. A narrow window leaves the volume to the settings |
+| Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it. A viewpoint without a description goes by its DEF name |
+| View | A menu that goes back to the viewpoint, levels the view to the horizon, sets the headlight, collision with walls and the speed at 0.1 to 10 times the world's own, and copies where the user is as a Viewpoint |
 | Pause | Stops the world's time and sound |
 | Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. "Problems only" leaves out what Scripts print. Another world starts with none |
 | Source, Ctrl+U | The text of the world's file, up to 4 MiB, to read and copy |
@@ -116,8 +116,10 @@ and next viewpoint (ISO/IEC 19775-1 §G.2).
 | Gamepad, shoulder buttons | Previous and next viewpoint |
 | Gamepad, top button (Y or triangle) | Shows the whole world |
 
-An error of the window itself, such as an address that cannot be read, stays in the status
-row for 10 seconds. Until a tab has its first picture, it says which world is opening.
+A bubble in the lower left corner of the world says what happens: how much of a load has
+arrived, the description of the sensor or Anchor under the pointer, a saved picture, or
+files on their way. The pointer reaches the world through it. An error of the window
+itself, such as an address that cannot be read, stays there for 10 seconds. Until a tab has its first picture, it says which world is opening.
 
 A world that does not open leaves a page with the address, the reason, a button to try
 again and one to go back to the world before it, which keeps running.
@@ -219,7 +221,7 @@ as the user moves on. They are [part of the scene](c-api/tiles.md#tiles-in-a-run
 so the double click, collision and every navigation type work on them. The world's
 speed is a twentieth of the tileset's radius per second.
 
-The status line shows whether tiles are on their way, and Messages lists the ones that
+The bubble shows whether tiles are on their way, and Messages lists the ones that
 failed. A hidden window loads no tiles. The [limits of the tile controller](subsystems/3d-tiles.md#selection-and-limits)
 apply. The bytes of a tile are let go 10 seconds after it has them, so they
 do not add up to the 1 GiB a world may keep.
@@ -319,7 +321,8 @@ program ends. The program can always be closed.
 | `src/app.rs`, `src/tab.rs` | The window with its keys, and one tab with its engine and history |
 | `src/shell.rs` | Opening the window again on a new device |
 | `src/finder.rs` | The files that Finder opens, which macOS sends as events |
-| `src/toolbar.rs`, `src/status.rs`, `src/panel.rs`, `src/start.rs` | The rows above and below the world, the messages and the source, and the page of an empty tab |
+| `src/style.rs` | The colors of problems and the font with the signs on the buttons |
+| `src/toolbar.rs`, `src/status.rs`, `src/panel.rs`, `src/start.rs` | The rows above and below the world, the bubble over it, the messages and the source, and the page of an empty tab |
 | `src/input.rs`, `src/pad.rs` | Pointer, keys, fingers and gamepad for the world |
 | `src/view.rs`, `src/watch.rs` | Keeping the view, and noticing a changed file |
 | `src/remote.rs` | Serving the world to other programs |

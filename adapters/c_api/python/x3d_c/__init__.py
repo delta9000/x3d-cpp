@@ -133,7 +133,7 @@ Environment = record(
      "ground_angle": "ground_angle", "ground_angle_count": None}, ("faces",))
 Navigation = record("Navigation", abi.x3d_navigation_data, "The navigation state of the last tick.")
 Viewpoint = record("Viewpoint", abi.x3d_viewpoint_data, "An entry of the viewpoint list.",
-                   ("bound",), {"node": "node"})
+                   ("bound",), {"node": "node", "def": "def_name"})
 PointerTarget = record("PointerTarget", abi.x3d_pointer_target, "What is under the pointer.",
                        ("hit", "sensor", "anchor"))
 Diagnostic = record("Diagnostic", abi.x3d_diagnostic,
@@ -971,7 +971,8 @@ class Session(_Handle):
         found = []
         for i in range(self._count(lib.x3d_session_viewpoint_count)):
             data = self._struct(abi.x3d_viewpoint_data, lib.x3d_session_viewpoint_at, i)
-            found.append(Viewpoint._of(data, node=Node(self, C.c_void_p(data.node))))
+            found.append(Viewpoint._of(data, node=Node(self, C.c_void_p(data.node)),
+                                       def_name=_text(getattr(data, "def"))))
         return tuple(found)
 
     def bind_viewpoint(self, index: int):

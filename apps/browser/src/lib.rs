@@ -23,6 +23,7 @@ mod source;
 mod start;
 mod status;
 pub mod store;
+mod style;
 pub mod tab;
 mod text;
 mod tiles;

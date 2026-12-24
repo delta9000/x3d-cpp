@@ -4,6 +4,7 @@ use crate::{
     input::Input,
     location,
     panel::{self, Message},
+    status,
     store::Place,
     world::Surface,
 };
@@ -277,6 +278,10 @@ impl Tab {
         }
     }
 
+    pub(crate) fn has_picture(&self) -> bool {
+        !self.shown.is_empty()
+    }
+
     // The engine's newest picture. It draws into one while another is shown.
     fn picture(&mut self, render: &RenderState) -> Option<egui::TextureId> {
         let picture = self.engine.report().picture.clone()?;
@@ -329,10 +334,10 @@ impl Tab {
                 .loading
                 .as_ref()
                 .or(report.world.as_ref().map(|w| &w.0));
-            arriving.map(location::name)
+            arriving.map(|url| (location::name(url), status::progress(&report)))
         };
         if picture.is_none()
-            && let Some(name) = arriving
+            && let Some((name, progress)) = arriving
         {
             let middle = egui::Rect::from_center_size(rect.center(), egui::vec2(room.x, 80.));
             ui.scope_builder(egui::UiBuilder::new().max_rect(middle), |ui| {
@@ -340,6 +345,7 @@ impl Tab {
                     ui.add(egui::Spinner::new().size(32.));
                     ui.add_space(8.);
                     ui.add(egui::Label::new(format!("Opening {name}")).truncate());
+                    ui.weak(progress);
                 });
             });
         }
