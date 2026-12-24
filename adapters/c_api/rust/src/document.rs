@@ -333,6 +333,15 @@ impl Document {
         Ok((bytes, diagnostics(omitted)?))
     }
 
+    /// Every url list the document loads something from now or later, and not
+    /// the ones an Anchor opens. The first entry that loads is the one used.
+    pub fn resource_urls(&self) -> Result<Vec<Vec<String>>> {
+        let mut lists: Vec<Vec<String>> = Vec::new();
+        let user = ptr::from_mut(&mut lists).cast();
+        check(unsafe { x3d_doc_resource_urls(self.raw, Some(add_urls), user) })?;
+        Ok(lists)
+    }
+
     /// Runs the world.
     pub fn start(self, options: SessionOptions) -> Result<Session> {
         // SAFETY: nothing is changed.
@@ -359,6 +368,15 @@ impl Document {
     }
     pub(crate) fn cancel_ptr(&self) -> *const x3d_cancel {
         self.cancel.as_ref().map_or(ptr::null(), |c| c.0.0)
+    }
+}
+
+unsafe extern "C" fn add_urls(user: *mut c_void, urls: *const x3d_string, count: usize) {
+    // SAFETY: `user` is the list in resource_urls, and `urls` has `count` entries.
+    unsafe {
+        let urls = std::slice::from_raw_parts(urls, count);
+        let urls = urls.iter().map(|url| view_text(*url)).collect();
+        (*user.cast::<Vec<Vec<String>>>()).push(urls);
     }
 }
 

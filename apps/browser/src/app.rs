@@ -435,9 +435,13 @@ impl App {
     pub(crate) fn start_copy(&mut self) {
         let title = self.tab().title();
         let original = self.tab().engine.report().original.clone();
-        self.copy = original
-            .filter(|_| self.can_copy())
-            .map(|original| Copy::new(original, title));
+        let Some(original) = original.filter(|_| self.can_copy()) else {
+            return;
+        };
+        match Copy::new(original, title, &self.ctx) {
+            Ok(copy) => self.copy = Some(copy),
+            Err(error) => self.tell(Err(error)),
+        }
     }
     /// Asks where the copy goes, and writes it there.
     pub(crate) fn pick_copy(&mut self) {
@@ -459,7 +463,7 @@ impl App {
             self.write_copy(copy, || Some(path));
         }
     }
-    fn write_copy(&self, copy: Copy, path: impl FnOnce() -> Option<PathBuf> + Send + 'static) {
+    fn write_copy(&self, mut copy: Copy, path: impl FnOnce() -> Option<PathBuf> + Send + 'static) {
         let (saved, ctx) = (self.saved.0.clone(), self.ctx.clone());
         thread::spawn(move || {
             if let Some(path) = path() {

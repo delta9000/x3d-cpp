@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 19u
+#define X3D_C_API_MINOR 20u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -312,6 +312,15 @@ typedef struct x3d_write_options {
   x3d_url_handler url_handler; /* NULL: urls are written as they are. */
   void *url_user;
 } x3d_write_options;
+/* One url list: `count` entries, at least one, the first that loads being the
+ * one used. Valid during the call. May not use the document. */
+typedef void (*x3d_url_list_handler)(void *user, const x3d_string *urls, size_t count);
+/* Calls `handler` for each url list the document loads something from now or
+ * later, such as an Inline's whose load is FALSE. They are the lists that
+ * x3d_url_handler gets the entries of, without the empty ones and the ones an
+ * Anchor opens. What is behind the urls is not read. Added in minor 20. */
+X3D_C_API x3d_status x3d_doc_resource_urls(const x3d_doc *doc, x3d_url_list_handler handler,
+                                           void *user);
 /* x3d_doc_write with options. VRML97 has no place for much of X3D: `omitted`,
  * unless NULL, receives an X3D_DIAGNOSTIC_OMITTED warning for each thing left
  * out. Added in minor 16. */

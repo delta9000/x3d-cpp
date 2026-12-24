@@ -4,6 +4,7 @@ pub mod engine;
 pub mod exercise;
 mod failure;
 mod fetch;
+mod gather;
 mod input;
 pub mod inspect;
 mod keys;

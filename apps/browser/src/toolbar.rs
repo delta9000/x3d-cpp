@@ -163,6 +163,7 @@ impl App {
             ui.set_width(340.);
             ui.heading("Save a copy");
             ui.add_space(8.);
+            let searching = copy.searching();
             let files = copy.files();
             match &mut copy.format {
                 Format::X3d(encoding, _) => {
@@ -191,11 +192,28 @@ impl App {
                 }
             }
             let with = match files {
+                _ if searching => "With the files it uses".into(),
+                0 if !copy.missing.is_empty() => "None of the files it uses could be read".into(),
                 0 => "The world uses no other files".into(),
                 1 => format!("With the file it uses ({})", bytes(copy.size)),
                 _ => format!("With the {files} files it uses ({})", bytes(copy.size)),
             };
-            ui.add_enabled(files > 0, egui::Checkbox::new(&mut copy.with_files, with));
+            let any = searching || files > 0;
+            ui.add_enabled(any, egui::Checkbox::new(&mut copy.with_files, with));
+            if searching && copy.with_files {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Looking for the files it uses…");
+                });
+            } else if copy.with_files {
+                match copy.missing.len() {
+                    0 => {}
+                    1 => _ = ui.label(format!("One file is not in the copy: {}", copy.missing[0])),
+                    more => {
+                        ui.label(format!("{more} files could not be read. Messages will list them."));
+                    }
+                }
+            }
             ui.add_space(4.);
             let text = match copy.changes() {
                 0 => "The copy is the world as its author wrote it, without what has happened in it since.",
@@ -204,7 +222,8 @@ impl App {
             ui.label(text);
             ui.add_space(8.);
             ui.horizontal(|ui| {
-                save = ui.button("Save…").clicked();
+                let ready = !searching || !copy.with_files;
+                save = ui.add_enabled(ready, egui::Button::new("Save…")).clicked();
                 cancel = ui.button("Cancel").clicked();
             });
         });

@@ -4,10 +4,12 @@
 //! scene panel. It leaves out what else has happened in the world since: its
 //! Scripts would do that a second time.
 use crate::{
-    fetch::{Resource, World},
+    fetch::{self, Fetched, Resource, World},
+    gather::{self, Files, Search},
     location, shot,
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
+use eframe::egui;
 use flate2::{read::MultiGzDecoder, write::GzEncoder};
 use percent_encoding::percent_decode_str;
 use std::{
@@ -42,6 +44,17 @@ impl Original {
     pub fn change(&mut self, new: Change) {
         (self.changes).retain(|old| (&old.path, &old.field) != (&new.path, &new.field));
         self.changes.push(new);
+    }
+    fn address(&self) -> Url {
+        let mut url = self.url.clone();
+        url.set_fragment(None);
+        url
+    }
+    fn read(&self) -> Result<Arc<[u8]>> {
+        match &self.bytes {
+            Some(bytes) => Ok(bytes.clone()),
+            None => fetch::file(&self.url),
+        }
     }
 }
 
@@ -175,7 +188,11 @@ pub struct Saved {
 pub struct Copy {
     original: Original,
     title: String,
+    /// The files it uses are still being looked for.
+    search: Option<Search>,
     parts: Vec<Part>,
+    /// The files that could not be read, and why.
+    pub missing: Vec<String>,
     /// The bytes of the files the world uses.
     pub size: u64,
     pub format: Format,
@@ -183,26 +200,46 @@ pub struct Copy {
 }
 
 impl Copy {
-    pub fn new(original: Original, title: String) -> Self {
-        let resources = original.world.upgrade().map(|world| world.used());
-        let mut taken = HashSet::new();
-        let mut parts = Vec::new();
-        for resource in resources.unwrap_or_default() {
-            // Of two addresses that lead to one place, the other stays an address.
-            if let Some(place) = place(&original.url, &resource.url)
-                && taken.insert(place.to_lowercase())
-            {
-                parts.push(Part { resource, place });
-            }
-        }
-        Self {
+    /// Starts to look for the files that the world uses, or may come to use.
+    pub fn new(original: Original, title: String, ctx: &egui::Context) -> Result<Self> {
+        Ok(Self {
             title,
-            size: parts.iter().map(|part| part.resource.size).sum(),
-            with_files: !parts.is_empty(),
+            search: Some(Search::start(&original, ctx.clone())?),
+            parts: Vec::new(),
+            missing: Vec::new(),
+            size: 0,
+            with_files: true,
             format: original.format.clone(),
             original,
-            parts,
+        })
+    }
+    /// Whether the files are still being looked for.
+    pub fn searching(&mut self) -> bool {
+        if let Some(files) = self.search.as_ref().and_then(Search::poll) {
+            self.take(files);
         }
+        self.search.is_some()
+    }
+    fn take(&mut self, files: Result<Files>) {
+        self.search = None;
+        let files = files.unwrap_or_else(|error| Files {
+            missing: vec![format!("the files it uses: {error:#}")],
+            ..Default::default()
+        });
+        let mut taken = HashSet::new();
+        for resource in files.found {
+            // A file can lead back to the world itself. Of two addresses that
+            // lead to one place, the other stays an address.
+            if resource.url != self.original.address()
+                && let Some(place) = place(&self.original.url, &resource.url)
+                && taken.insert(place.to_lowercase())
+            {
+                self.parts.push(Part { resource, place });
+            }
+        }
+        self.missing = files.missing;
+        self.size = self.parts.iter().map(|part| part.resource.size).sum();
+        self.with_files &= !self.parts.is_empty() || !self.missing.is_empty();
     }
     /// How many fields the user has changed.
     pub fn changes(&self) -> usize {
@@ -227,7 +264,10 @@ impl Copy {
 
     /// Writes the copy and returns where it is. Only a file at `path` itself is
     /// replaced: the user has agreed to that.
-    pub fn write(&self, path: &Path) -> Result<Saved> {
+    pub fn write(&mut self, path: &Path) -> Result<Saved> {
+        if let Some(search) = self.search.take_if(|_| self.with_files) {
+            self.take(search.wait());
+        }
         self.write_all(path).context("no copy was saved")
     }
     fn write_all(&self, path: &Path) -> Result<Saved> {
@@ -253,10 +293,7 @@ impl Copy {
             }
         };
         let folder = path.parent().context("no folder")?;
-        let bytes = match &self.original.bytes {
-            Some(bytes) => bytes.clone(),
-            None => crate::fetch::file(&self.original.url)?,
-        };
+        let bytes = self.original.read()?;
         let changes = &*self.original.changes;
         // Beside the original every url leads where it did.
         if self.original.url.to_file_path().is_ok_and(|own| {
@@ -273,14 +310,13 @@ impl Copy {
             .and_then(|name| name.to_str())
             .unwrap_or_default();
         let parts = if self.with_files { &*self.parts } else { &[] };
+        let own = self.original.address();
         let places: HashMap<_, _> = (parts.iter())
             .map(|part| (&part.resource.url, &*part.place))
+            .chain([(&own, name)])
             .collect();
         let read = |part: &Part| -> Result<Arc<[u8]>> {
-            let (bytes, from) = match &part.resource.found {
-                Some(found) => (found.bytes.clone(), &found.url),
-                None => (crate::fetch::file(&part.resource.url)?, &part.resource.url),
-            };
+            let Fetched { bytes, url: from } = part.resource.read()?;
             let start = unpack(&bytes, 4096).unwrap_or_default();
             let Some(encoding) = encoding(&start) else {
                 return Ok(bytes);
@@ -288,7 +324,7 @@ impl Copy {
             // A document that cannot be read is no better for a change.
             let own = Format::X3d(encoding, is_packed(&bytes));
             let moved = written(&bytes, &own, &[], |url| {
-                moved(url, from, &part.place, &places)
+                moved(url, &from, &part.place, &places)
             });
             Ok(moved.map_or(bytes, |(moved, _)| moved))
         };
@@ -314,9 +350,12 @@ impl Copy {
             };
             bail!("other files are in the way: {}{more}", names.join(", "));
         }
-        let (document, omitted) = written(&bytes, &format, changes, |url| {
+        let (document, mut omitted) = written(&bytes, &format, changes, |url| {
             moved(url, &self.original.url, name, &places)
         })?;
+        if self.with_files {
+            omitted.extend(self.missing.iter().map(|m| format!("not in the copy: {m}")));
+        }
         for part in missing {
             let to = folder.join(&part.place);
             let bytes = read(part)?;
@@ -427,21 +466,11 @@ fn lost(change: &Change) -> String {
     )
 }
 
-/// A document in a format, with other values and urls. Where nothing changes, the bytes
-/// stay as they are, with their comments and layout. Comes with what the format
-/// has no place for.
-fn written(
-    bytes: &Arc<[u8]>,
-    format: &Format,
-    changes: &[Change],
-    mut map: impl FnMut(&str) -> Option<String>,
-) -> Result<(Arc<[u8]>, Vec<String>)> {
-    let Format::X3d(encoding, packed) = format else {
-        return Ok((bytes.clone(), changes.iter().map(lost).collect()));
-    };
+// A document with other values, its text without them, and the changes it has
+// no node for.
+fn parsed(bytes: &[u8], changes: &[Change]) -> Result<(Document, Vec<u8>, Vec<String>)> {
     let text = unpack(bytes, LIMIT + 1)?;
     ensure!(text.len() as u64 <= LIMIT, "larger than 256 MiB");
-    let same = self::encoding(&text) == Some(*encoding);
     let options = LoadOptions {
         defer_extern_protos: true,
         ..Default::default()
@@ -454,6 +483,37 @@ fn written(
             left.push(lost(change));
         }
     }
+    Ok((document, text, left))
+}
+
+/// The url lists that the world's own file loads something from.
+pub fn urls(original: &Original) -> Result<Vec<Vec<String>>> {
+    let bytes = original.read()?;
+    Ok(match original.format {
+        Format::X3d(..) => parsed(&bytes, &original.changes)?.0.resource_urls()?,
+        Format::Model(_) => gather::model_urls(&bytes).unwrap_or_default(),
+    })
+}
+/// The same for another file, where it is an X3D document that can be read.
+pub fn document_urls(bytes: &[u8]) -> Option<Vec<Vec<String>>> {
+    encoding(&unpack(bytes, 4096).ok()?)?;
+    parsed(bytes, &[]).ok()?.0.resource_urls().ok()
+}
+
+/// A document in a format, with other values and urls. Where nothing changes, the bytes
+/// stay as they are, with their comments and layout. Comes with what the format
+/// has no place for.
+fn written(
+    bytes: &Arc<[u8]>,
+    format: &Format,
+    changes: &[Change],
+    mut map: impl FnMut(&str) -> Option<String>,
+) -> Result<(Arc<[u8]>, Vec<String>)> {
+    let Format::X3d(encoding, packed) = format else {
+        return Ok((bytes.clone(), changes.iter().map(lost).collect()));
+    };
+    let (document, text, left) = parsed(bytes, changes)?;
+    let same = self::encoding(&text) == Some(*encoding);
     let changed = Cell::new(left.len() < changes.len());
     let result = document.write_with(*encoding, |url| {
         let mapped = map(url);

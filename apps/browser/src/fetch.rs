@@ -257,6 +257,17 @@ pub struct Resource {
     /// None for a file on this machine.
     pub found: Option<Fetched>,
 }
+impl Resource {
+    pub fn read(&self) -> Result<Fetched> {
+        match &self.found {
+            Some(found) => Ok(found.clone()),
+            None => Ok(Fetched {
+                bytes: file(&self.url)?,
+                url: self.url.clone(),
+            }),
+        }
+    }
+}
 
 /// What one world has asked for. It lives as long as the world.
 pub struct World {
@@ -444,7 +455,7 @@ impl World {
         self.arrived.fetch_add(1, Ordering::Release);
     }
 
-    fn fetch(&self, text: &str, refresh: u64) -> Answer {
+    pub fn fetch(&self, text: &str, refresh: u64) -> Answer {
         if let Ok(data) = data_url::DataUrl::process(text) {
             return match data.decode_to_vec() {
                 Ok((bytes, _)) => Answer::ready(bytes),
