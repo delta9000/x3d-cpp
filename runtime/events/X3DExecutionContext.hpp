@@ -603,8 +603,12 @@ public:
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
   /// Whether a node of `value` (SFNode or MFNode) contains `node`, or is it. A
-  /// Script field that names an ancestor does not count.
-  bool wouldContain(const X3DNode &node, const std::any &value) const;
+  /// Script field that names an ancestor does not count, nor do the members of
+  /// `held`, the list that `value` replaces.
+  bool wouldContain(const X3DNode &node, const std::any &value, const std::any &held = {}) const;
+  /// The scene nodes that name `node` in a field, each once. The first call
+  /// after a load reads the whole scene.
+  std::vector<const X3DNode *> parentsOf(const X3DNode *node);
 
 private:
   using NodeSet = std::unordered_set<const X3DNode *>;
@@ -619,6 +623,7 @@ private:
                              const NodeSet *stagedFrozen = nullptr) const;
 
   friend class EventCascade;
+  friend class SceneStage;
   friend class X3DTimeDependentSystem;
   void addTimingFilter(std::function<bool(const FieldAddress &, const std::any &)> filter);
   void postElapsedTime(X3DNode *node, SFTime elapsed);
@@ -730,7 +735,25 @@ private:
   void classifyDirty(const FieldAddress &a, ChildEdit *edit,
                      const FieldWriteEffects *prepared);
   void updateChildReferences(const FieldAddress &a, ChildEdit *edit);
+  // One node's child list, or the root list for a null node, and what it held.
+  struct ChildList {
+    const X3DNode *node;
+    std::vector<const X3DNode *> replaced;
+  };
+  // What a set of new child lists brings into the scene and takes out of it.
+  struct ListChange {
+    NodeSet arrived, removed;
+  };
+  std::optional<ListChange> planLists(std::span<const ChildList> lists, ChildEdit &edit);
+  bool applyLists(ChildEdit &edit, const ListChange &change);
   bool editChildren(const X3DNode *node, ChildEdit &edit);
+  // The root nodes and PROTO peers before and after an edit of the root lists.
+  struct RootChange {
+    MFNode before, after, arrived;
+    NodeSet old, current, departed;
+  };
+  bool readRoots(const Scene &scene, RootChange &change) const;
+  void finishRoots(const Scene &scene, RootChange &change, ChildEdit &edit, std::uint64_t revision);
   bool editRoots(const Scene &scene);
   void indexRoots(const Scene &scene, const MFNode &arrived, const NodeSet &departed, const MFNode &added);
   void settleChildLists();

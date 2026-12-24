@@ -190,6 +190,7 @@ public:
 
 private:
   friend class X3DExecutionContext;
+  friend class SceneStage;
   static std::shared_ptr<DynamicFieldStore> makeAuthorFields();
   bool acceptsInput(const FieldAddress &addr, const std::any &value,
                     const FieldWriteEffects *effects) const;

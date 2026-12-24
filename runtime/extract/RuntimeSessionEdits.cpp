@@ -1,9 +1,11 @@
 // RuntimeSessionEdits.cpp — live scene edits on a running session (ADR-0126):
-// node creation from text, slot insert and remove, ROUTE add and remove.
+// node creation from text, slot insert and remove, ROUTE add and remove, and
+// several edits as one.
 
 #include "RuntimeSession.hpp"
 #include "FieldTypeMatch.hpp"
 #include "RouteDiagnostics.hpp"
+#include "SceneStage.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
@@ -50,8 +52,8 @@ MFNode currentNodes(const X3DNode &parent, const FieldInfo &info) {
   return {};
 }
 
-void write(X3DExecutionContext &ctx, X3DNode &parent, const FieldInfo &info, std::any value) {
-  switch (ctx.writeField(&parent, info.x3dName, std::move(value))) {
+void checkWritten(FieldWriteResult result, const X3DNode &parent, const FieldInfo &info) {
+  switch (result) {
   case FieldWriteResult::Ok: return;
   case FieldWriteResult::NotWritable:
     refuse(Kind::NotWritable, describe(parent) + "." + info.x3dName + " cannot be written");
@@ -72,6 +74,49 @@ void refuseWrongType(const X3DExecutionContext &ctx, X3DNode &parent, const std:
   } else {
     check(parent, field);
   }
+}
+
+void refuseWrongRoot(const X3DNode &child) {
+  using Registry = nodes::X3DInterfaceRegistry;
+  if (!Registry::interfacesOf(child.nodeTypeName()).empty() && child.nodeTypeName() != "LayerSet" &&
+      !Registry::nodeImplements(&child, nodes::InterfaceId::X3DChildNode))
+    refuse(Kind::Refused, describe(child) + " cannot be a root node");
+}
+
+std::string containerField(const X3DExecutionContext &ctx, const X3DNode &parent, const X3DNode &child) {
+  std::string field = child.defaultContainerField();
+  if (field == "value" && !findEffectiveField(parent, ctx.authorFields(), field)) field = "metadata";
+  return field;
+}
+
+// The value of `parent`.`info` with `child` in front of `at` (nodes, position).
+template <class At>
+std::any withChild(const X3DExecutionContext &ctx, X3DNode &parent, const FieldInfo &info,
+                   const std::shared_ptr<X3DNode> &child, At &&at) {
+  if (ctx.wouldContain(parent, std::any(child)))
+    refuse(Kind::Contains, describe(*child) + " contains " + describe(parent));
+  refuseWrongType(ctx, parent, info.x3dName, *child);
+  auto nodes = currentNodes(parent, info);
+  const auto index = at(nodes);
+  if (info.type == X3DFieldType::SFNode) {
+    if (!nodes.empty())
+      refuse(Kind::Occupied, describe(parent) + "." + info.x3dName + " already holds a node; remove it first");
+    return std::any(SFNode(child));
+  }
+  nodes.insert(nodes.begin() + static_cast<std::ptrdiff_t>(index), child);
+  return std::any(std::move(nodes));
+}
+
+std::any withoutChild(const FieldInfo &info, MFNode nodes, std::size_t index) {
+  if (info.type == X3DFieldType::SFNode) return std::any(SFNode{});
+  nodes.erase(nodes.begin() + static_cast<std::ptrdiff_t>(index));
+  return std::any(std::move(nodes));
+}
+
+std::size_t indexOf(const MFNode &nodes, const std::shared_ptr<X3DNode> &node) {
+  const auto at = std::ranges::find(nodes, node);
+  if (at == nodes.end()) refuse(Kind::NoNode, "the " + describe(*node) + " to insert before is not in that list");
+  return static_cast<std::size_t>(at - nodes.begin());
 }
 
 } // namespace
@@ -173,30 +218,13 @@ void RuntimeSession::insertNode(X3DNode *parent, std::string field, std::size_t 
   if (!child) throw std::invalid_argument("insertNode: null child");
   Scene &scene = doc_.scene;
   if (!parent) {
-    using Registry = nodes::X3DInterfaceRegistry;
-    if (!Registry::interfacesOf(child->nodeTypeName()).empty() && child->nodeTypeName() != "LayerSet" &&
-        !Registry::nodeImplements(child.get(), nodes::InterfaceId::X3DChildNode))
-      refuse(Kind::Refused, describe(*child) + " cannot be a root node");
+    refuseWrongRoot(*child);
     if (!ctx_.addRootNode(scene, child, index))
       refuse(Kind::Refused, "the scene refuses " + describe(*child) + " as a root node");
   } else {
-    if (field.empty()) {
-      field = child->defaultContainerField();
-      if (field == "value" && !findEffectiveField(*parent, ctx_.authorFields(), field)) field = "metadata";
-    }
-    const auto info = writableNodeField(ctx_, *parent, field);
-    if (ctx_.wouldContain(*parent, std::any(child)))
-      refuse(Kind::Contains, describe(*child) + " contains " + describe(*parent));
-    refuseWrongType(ctx_, *parent, info.x3dName, *child);
-    auto nodes = currentNodes(*parent, info);
-    if (info.type == X3DFieldType::SFNode) {
-      if (!nodes.empty())
-        refuse(Kind::Occupied, describe(*parent) + "." + info.x3dName + " already holds a node; remove it first");
-      write(ctx_, *parent, info, std::any(SFNode(std::move(child))));
-    } else {
-      nodes.insert(nodes.begin() + static_cast<std::ptrdiff_t>(std::min(index, nodes.size())), std::move(child));
-      write(ctx_, *parent, info, std::any(std::move(nodes)));
-    }
+    const auto info = writableNodeField(ctx_, *parent, field.empty() ? containerField(ctx_, *parent, *child) : field);
+    auto value = withChild(ctx_, *parent, info, child, [&](const MFNode &nodes) { return std::min(index, nodes.size()); });
+    checkWritten(ctx_.writeField(parent, info.x3dName, std::move(value)), *parent, info);
   }
   syncProtoPeers(ctx_, scene);
 }
@@ -217,12 +245,7 @@ std::shared_ptr<X3DNode> RuntimeSession::removeNode(X3DNode *parent, const std::
   if (index >= nodes.size())
     refuse(Kind::NoNode, describe(*parent) + "." + info.x3dName + " has no node at index " + std::to_string(index));
   auto taken = nodes[index];
-  if (info.type == X3DFieldType::SFNode) {
-    write(ctx_, *parent, info, std::any(SFNode{}));
-  } else {
-    nodes.erase(nodes.begin() + static_cast<std::ptrdiff_t>(index));
-    write(ctx_, *parent, info, std::any(std::move(nodes)));
-  }
+  checkWritten(ctx_.writeField(parent, info.x3dName, withoutChild(info, std::move(nodes), index)), *parent, info);
   syncProtoPeers(ctx_, scene);
   return taken;
 }
@@ -237,27 +260,206 @@ void RuntimeSession::addRoute(X3DNode *from, const std::string &fromField, X3DNo
             [&](const X3DNode *node) { return ctx_.sceneNodeRef(node); });
 }
 
+namespace {
+
+struct RouteTargets {
+  std::vector<FieldAddress> from, to;
+};
+
+// The body ROUTEs of an existing ROUTE; empty when there is none.
+RouteTargets boundRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromField, X3DNode &to,
+                        const std::string &toField) {
+  const auto source = ctx.routeEndpoint(from, fromField, true);
+  const auto sink = ctx.routeEndpoint(to, toField, false);
+  const auto routed = [&](const FieldAddress &out, const FieldAddress &in) {
+    // The graph keys endpoints as X3DExecutionContext::addRoute stored them.
+    const auto stored = resolveFieldAlias(in.node, ctx.authorFields(), in.field);
+    const FieldAddress target{in.node, resolveFieldAlias(in.node, stored)};
+    const auto &sinks = ctx.graph().sinks({out.node, resolveFieldAlias(out.node, ctx.authorFields(), out.field)});
+    return std::find(sinks.begin(), sinks.end(), target) != sinks.end();
+  };
+  if (source && sink)
+    for (const auto &out : source->targets)
+      for (const auto &in : sink->targets)
+        if (routed(out, in)) return {source->targets, sink->targets};
+  return {};
+}
+
+void unbindRoute(X3DExecutionContext &ctx, const RouteTargets &route) {
+  for (const auto &out : route.from)
+    for (const auto &in : route.to) ctx.removeRoute(out, in);
+}
+
+[[noreturn]] void refuseMissingRoute(const X3DNode &from, const std::string &fromField, const X3DNode &to,
+                                     const std::string &toField) {
+  refuse(Kind::NoRoute, "no ROUTE from " + describe(from) + "." + fromField + " to " + describe(to) + "." + toField);
+}
+
+} // namespace
+
 void RuntimeSession::removeRoute(X3DNode *from, const std::string &fromField, X3DNode *to,
                                  const std::string &toField) {
   if (!from || !to) throw std::invalid_argument("removeRoute: null node");
-  const auto source = ctx_.routeEndpoint(*from, fromField, true);
-  const auto sink = ctx_.routeEndpoint(*to, toField, false);
-  const auto routed = [&](const FieldAddress &out, const FieldAddress &in) {
-    // The graph keys endpoints as X3DExecutionContext::addRoute stored them.
-    const auto stored = resolveFieldAlias(in.node, ctx_.authorFields(), in.field);
-    const FieldAddress target{in.node, resolveFieldAlias(in.node, stored)};
-    const auto &sinks = ctx_.graph().sinks({out.node, resolveFieldAlias(out.node, ctx_.authorFields(), out.field)});
-    return std::find(sinks.begin(), sinks.end(), target) != sinks.end();
+  const auto route = boundRoute(ctx_, *from, fromField, *to, toField);
+  if (route.from.empty()) refuseMissingRoute(*from, fromField, *to, toField);
+  unbindRoute(ctx_, route);
+}
+
+// The edits so far, and how each one reads and changes the staged scene.
+class RuntimeSession::Batch {
+public:
+  explicit Batch(RuntimeSession &session)
+      : ctx_(session.ctx_), scene_(session.doc_.scene), stage_(ctx_, scene_) {}
+
+  SceneStage &stage() { return stage_; }
+
+  std::vector<NodeSlot> placements(const std::shared_ptr<X3DNode> &node) {
+    std::vector<NodeSlot> slots;
+    for (std::size_t i = 0; i < scene_.rootNodes.size(); ++i)
+      if (scene_.rootNodes[i] == node) slots.push_back({nullptr, {}, i});
+    std::vector<const X3DNode *> parents = ctx_.parentsOf(node.get());
+    for (const auto *written : stage_.written()) parents.push_back(written);
+    if (!ctx_.sceneNodes().contains(node.get()))
+      parents.insert(parents.end(), stage_.placed().begin(), stage_.placed().end());
+    std::unordered_set<const X3DNode *> seen;
+    for (const auto *parent : parents)
+      if (seen.insert(parent).second)
+        if (const auto owner = owned(parent)) slotsIn(owner, node, slots);
+    return slots;
+  }
+
+  NodeSlot place(const SceneEdit &edit) {
+    const auto &child = edit.node;
+    auto parent = edit.into;
+    auto field = edit.field;
+    if (!parent && edit.before) {
+      auto slots = placements(edit.before);
+      std::erase_if(slots, [&](const NodeSlot &slot) { return !field.empty() && slot.field != field; });
+      if (slots.empty()) refuse(Kind::NoNode, "the " + describe(*edit.before) + " to insert before is not in the scene");
+      const auto &first = slots.front();
+      if (std::ranges::any_of(slots, [&](const NodeSlot &slot) {
+            return slot.parent != first.parent || slot.field != first.field;
+          }))
+        refuse(Kind::Ambiguous, "the " + describe(*edit.before) + " to insert before stands in several places");
+      parent = first.parent;
+      field = first.field;
+    }
+    std::size_t index = 0;
+    const auto at = [&](const MFNode &nodes) { return index = edit.before ? indexOf(nodes, edit.before) : nodes.size(); };
+    if (!parent) {
+      if (!field.empty()) refuse(Kind::UnknownField, "the root nodes are in no field '" + field + "'");
+      refuseWrongRoot(*child);
+      auto roots = scene_.rootNodes;
+      roots.insert(roots.begin() + static_cast<std::ptrdiff_t>(at(roots)), child);
+      if (!stage_.setRoots(std::move(roots)))
+        refuse(Kind::Refused, "the scene refuses " + describe(*child) + " as a root node");
+      return {nullptr, {}, index};
+    }
+    const auto info = writableNodeField(ctx_, *parent, field.empty() ? containerField(ctx_, *parent, *child) : field);
+    const auto value = withChild(ctx_, *parent, info, child, at);
+    checkWritten(stage_.write(parent.get(), info.x3dName, value), *parent, info);
+    parents_.push_back(parent);
+    return {parent, info.x3dName, index};
+  }
+
+  NodeSlot leave(const SceneEdit &edit) {
+    auto slots = placements(edit.node);
+    if (edit.from)
+      std::erase_if(slots, [&](const NodeSlot &slot) {
+        return slot.parent != edit.from->parent || (!edit.from->field.empty() && slot.field != edit.from->field) ||
+               (edit.from->index && slot.index != *edit.from->index);
+      });
+    if (slots.empty())
+      refuse(Kind::NoNode, "the " + describe(*edit.node) + " is not " + (edit.from ? "in that place" : "in the scene"));
+    if (slots.size() > 1 && edit.kind != SceneEdit::Kind::RemoveAll)
+      refuse(Kind::Ambiguous, "the " + describe(*edit.node) + " stands in several places; name one");
+    // From the back, so the indexes before stay right.
+    for (auto slot = slots.rbegin(); slot != slots.rend(); ++slot) {
+      if (!slot->parent) {
+        auto roots = scene_.rootNodes;
+        roots.erase(roots.begin() + static_cast<std::ptrdiff_t>(slot->index));
+        stage_.setRoots(std::move(roots));
+        continue;
+      }
+      const auto info = writableNodeField(ctx_, *slot->parent, slot->field);
+      checkWritten(stage_.write(slot->parent.get(), info.x3dName,
+                                withoutChild(info, currentNodes(*slot->parent, info), slot->index)),
+                   *slot->parent, info);
+    }
+    return slots.front();
+  }
+
+private:
+  std::shared_ptr<X3DNode> owned(const X3DNode *node) {
+    if (auto known = ctx_.sceneNodeRef(node)) return known;
+    if (auto placed = stage_.placedRef(node)) return placed;
+    const auto known = std::ranges::find(parents_, node, [](const auto &parent) { return parent.get(); });
+    return known == parents_.end() ? nullptr : *known;
+  }
+
+  void slotsIn(const std::shared_ptr<X3DNode> &parent, const std::shared_ptr<X3DNode> &node,
+               std::vector<NodeSlot> &slots) const {
+    for (const auto &info : effectiveFields(*parent, ctx_.authorFields())) {
+      if (!info.isNode() || info.access == AccessType::OutputOnly || isStaticChildren(*parent, info.x3dName)) continue;
+      const auto nodes = currentNodes(*parent, info);
+      for (std::size_t i = 0; i < nodes.size(); ++i)
+        if (nodes[i] == node) slots.push_back({parent, info.x3dName, i});
+    }
+  }
+
+  X3DExecutionContext &ctx_;
+  Scene &scene_;
+  SceneStage stage_;
+  MFNode parents_; // that got a node, in the scene or not
+};
+
+std::vector<NodeSlot> RuntimeSession::placements(const std::shared_ptr<X3DNode> &node) {
+  return Batch(*this).placements(node);
+}
+
+std::vector<NodeSlot> RuntimeSession::editScene(std::span<const SceneEdit> edits) {
+  using Edit = SceneEdit::Kind;
+  std::vector<NodeSlot> slots(edits.size());
+  std::vector<RouteTargets> removals;
+  std::size_t at = 0;
+  const auto isRoute = [](const SceneEdit &edit) {
+    return edit.kind == Edit::AddRoute || edit.kind == Edit::RemoveRoute;
   };
-  bool found = false;
-  if (source && sink)
-    for (const auto &out : source->targets)
-      for (const auto &in : sink->targets) found = found || routed(out, in);
-  if (!found)
-    refuse(Kind::NoRoute, "no ROUTE from " + describe(*from) + "." + fromField + " to " +
-                              describe(*to) + "." + toField);
-  for (const auto &out : source->targets)
-    for (const auto &in : sink->targets) ctx_.removeRoute(out, in);
+  try {
+    // Read who holds what before a staged list can be mistaken for the scene's.
+    if (std::ranges::any_of(edits, [](const SceneEdit &edit) { return edit.kind != Edit::Insert || edit.before; }))
+      ctx_.parentsOf(nullptr);
+    Batch batch(*this);
+    for (at = 0; at < edits.size(); ++at) {
+      const auto &edit = edits[at];
+      if (!edit.node || (isRoute(edit) && !edit.to)) throw std::invalid_argument("editScene: null node");
+      if (isRoute(edit)) continue;
+      if (edit.kind != Edit::Insert) slots[at] = batch.leave(edit);
+      if (edit.kind == Edit::Insert || edit.kind == Edit::Move) slots[at] = batch.place(edit);
+    }
+    for (at = 0; at < edits.size(); ++at) {
+      const auto &edit = edits[at];
+      if (edit.kind == Edit::AddRoute) {
+        for (const auto &end : {edit.node, edit.to})
+          if (!batch.stage().holds(end.get())) refuse(Kind::Refused, describe(*end) + " is not in the scene");
+        checkRoute(ctx_, *edit.node, edit.field, *edit.to, edit.toField);
+      } else if (edit.kind == Edit::RemoveRoute) {
+        removals.push_back(boundRoute(ctx_, *edit.node, edit.field, *edit.to, edit.toField));
+        if (removals.back().from.empty()) refuseMissingRoute(*edit.node, edit.field, *edit.to, edit.toField);
+      }
+    }
+    batch.stage().commit();
+  } catch (SceneEditError &error) {
+    error.edit = at;
+    throw;
+  }
+  syncProtoPeers(ctx_, doc_.scene);
+  for (const auto &route : removals) unbindRoute(ctx_, route);
+  for (const auto &edit : edits)
+    if (edit.kind == Edit::AddRoute)
+      bindRoute(ctx_, *edit.node, edit.field, *edit.to, edit.toField,
+                [&](const X3DNode *node) { return ctx_.sceneNodeRef(node); });
+  return slots;
 }
 
 } // namespace x3d::runtime

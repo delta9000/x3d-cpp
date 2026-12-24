@@ -52,6 +52,9 @@ struct World {
   std::vector<LocalFogDesc> fogs;
   int scopedRemovals = 0, scopedLights = 0;
   bool hostEdits = false; // edit() also inserts and removes through the session
+  bool hostBatches = false; // edit() also makes batches of edits
+  int batches = 0, refusals = 0;
+  bool sent = false; // since the last tick
   std::vector<Node> prototypes; // instances made so far
   std::vector<PathKey> environments; // the scopes and nodes at the last check
   std::size_t projectors = 0;
@@ -99,6 +102,7 @@ struct World {
 
   void send(const Node &node, const char *field, std::any value) {
     (void)session->context().postEvent(node.get(), field, std::move(value));
+    sent = true;
   }
 
   // The nodes below a new one that edit() writes to or adds children to.
@@ -188,7 +192,75 @@ struct World {
     }
   }
 
+  // Several edits as one. An accepted batch leaves the lists that its edits
+  // describe and every node that stays keeps its identity; a refused one leaves
+  // everything as it was.
+  void hostBatch() {
+    using Kind = SceneEdit::Kind;
+    auto &ctx = session->context();
+    std::map<Node, MFNode> lists; // the edited lists as the batch leaves them
+    const auto list = [&](const Node &parent) -> MFNode & {
+      auto [at, fresh] = lists.try_emplace(parent);
+      if (fresh) at->second = session->childNodes(parent.get(), "children");
+      return at->second;
+    };
+    const auto anywhere = [&]() -> Node {
+      const auto &group = groups[below(groups.size())];
+      return below(3) == 0 || (below(8) && !ctx.sceneNodes().contains(group.get())) ? nullptr : group;
+    };
+    std::vector<SceneEdit> edits;
+    for (std::size_t i = 0, n = 1 + below(6); i < n; ++i) {
+      SceneEdit edit;
+      const auto source = anywhere();
+      const auto &held = list(source);
+      if (held.empty() || below(3) == 0) {
+        edit.node = below(3) == 0 ? makeInstance() : make();
+        if (!loose.empty() && below(3) == 0) edit.node = loose[below(loose.size())];
+      } else {
+        const auto at = below(held.size());
+        edit.kind = below(3) ? Kind::Move : Kind::Remove;
+        edit.node = held[at];
+        edit.from = SceneEdit::From{source, source ? "children" : "", at};
+        list(source).erase(list(source).begin() + std::ptrdiff_t(at));
+      }
+      if (edit.kind != Kind::Remove) {
+        edit.into = anywhere();
+        auto &target = list(edit.into);
+        auto at = below(target.size() + 1);
+        if (edit.into) edit.field = "children";
+        if (at < target.size()) {
+          edit.before = target[at];
+          at = std::size_t(std::ranges::find(target, edit.before) - target.begin());
+        }
+        target.insert(target.begin() + std::ptrdiff_t(at), edit.node);
+      }
+      edits.push_back(std::move(edit));
+    }
+    std::map<const X3DNode *, NodeId> ids;
+    for (const auto *node : ctx.sceneNodes()) ids[node] = ctx.idOf(node);
+    const auto revision = ctx.sceneTopologyRevision();
+    std::map<Node, MFNode> before;
+    for (const auto &[parent, nodes] : lists) before[parent] = session->childNodes(parent.get(), "children");
+    try {
+      session->editScene(edits);
+      ++batches;
+      // The events of a removal take those sent before it along.
+      if (sent) return;
+      for (const auto &[parent, nodes] : lists) CHECK(session->childNodes(parent.get(), "children") == nodes);
+      for (const auto *node : ctx.sceneNodes())
+        if (const auto known = ids.find(node); known != ids.end()) CHECK(ctx.idOf(node) == known->second);
+    } catch (const SceneEditError &error) {
+      ++refusals;
+      CHECK(error.edit < edits.size());
+      CHECK(ctx.sceneTopologyRevision() == revision);
+      for (const auto &[parent, nodes] : before) CHECK(session->childNodes(parent.get(), "children") == nodes);
+      CHECK(ctx.sceneNodes().size() == ids.size());
+      for (const auto *node : ctx.sceneNodes()) CHECK(ctx.idOf(node) == ids[node]);
+    }
+  }
+
   void edit() {
+    if (hostBatches && below(2)) return hostBatch();
     if (hostEdits && below(2)) return hostEdit();
     if (!sites.empty() && below(4) == 0) {
       const auto &site = sites[below(sites.size())];
@@ -490,6 +562,34 @@ TEST_CASE("root nodes and PROTO instances that come and go keep the scene whole"
   CHECK(scopedRemovals > 50);
   CHECK(scopedLights > 20);
   MESSAGE(scopedRemovals << " scoped removals, " << scopedLights << " scoped light changes");
+}
+
+TEST_CASE("batches of edits are taken whole or not at all") {
+  int batches = 0, refusals = 0;
+  for (const std::string &extra : {std::string{},
+                                   std::string{"<Inline DEF='I0' url='\"plain.x3d\"'/><Inline DEF='I1' url='\"shared.x3d\"' load='false'/>"},
+                                   std::string{"<StaticGroup><Shape><Box/></Shape></StaticGroup>"},
+                                   std::string{"<LayerSet order='0 1'><Layer><Shape><Box/></Shape></Layer></LayerSet>"}})
+    for (unsigned seed = 1; seed <= 16; ++seed) {
+      CAPTURE(extra);
+      CAPTURE(seed);
+      World world(seed, extra);
+      world.hostBatches = true;
+      for (int step = 1; step <= 25; ++step) {
+        CAPTURE(step);
+        world.sent = false;
+        for (std::size_t i = 0, n = 1 + world.below(3); i < n; ++i) world.edit();
+        if (world.below(4) == 0) world.loose.clear();
+        world.session->tick(world.time += 1);
+        world.apply(world.session->delta());
+        world.check();
+      }
+      batches += world.batches;
+      refusals += world.refusals;
+    }
+  CHECK(batches > 300);
+  CHECK(refusals > 100);
+  MESSAGE(batches << " batches taken, " << refusals << " refused");
 }
 
 TEST_CASE("random edits from the callbacks of a system keep the scene whole") {

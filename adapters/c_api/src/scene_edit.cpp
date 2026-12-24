@@ -31,6 +31,7 @@ x3d_status statusOf(Kind kind) {
   case Kind::TooManyRoots: return X3D_ERR_LIMIT;
   case Kind::Occupied:
   case Kind::Contains:
+  case Kind::Ambiguous:
   case Kind::Refused: break;
   }
   return X3D_ERR_ARGUMENT;
@@ -63,6 +64,50 @@ sdk::X3DNode *parentOf(const x3d_session &session, const x3d_node *parent,
   if (!parent) return nullptr;
   hold = checkedNode(session, parent);
   return hold.get();
+}
+
+// A node to place, or that an earlier edit of the same batch placed.
+std::shared_ptr<sdk::X3DNode> placeable(const x3d_session &session, const x3d_node *node) {
+  const auto &handle = required(node);
+  require(handle.session == &session, X3D_ERR_ARGUMENT, "node belongs to another session");
+  return handle.unplaced ? handle.unplaced : checkedNode(session, node);
+}
+
+x3d::runtime::SceneEdit sceneEditOf(const x3d_session &session, const x3d_scene_edit &in) {
+  using Edit = x3d::runtime::SceneEdit::Kind;
+  const auto optional = [&](const x3d_node *node) {
+    return node ? placeable(session, node) : std::shared_ptr<sdk::X3DNode>{};
+  };
+  x3d::runtime::SceneEdit out;
+  out.node = placeable(session, in.node);
+  switch (in.kind) {
+  case X3D_SCENE_EDIT_INSERT: out.kind = Edit::Insert; break;
+  case X3D_SCENE_EDIT_MOVE: out.kind = Edit::Move; break;
+  case X3D_SCENE_EDIT_REMOVE: out.kind = Edit::Remove; break;
+  case X3D_SCENE_EDIT_REMOVE_ALL: out.kind = Edit::RemoveAll; break;
+  case X3D_SCENE_EDIT_ADD_ROUTE: out.kind = Edit::AddRoute; break;
+  case X3D_SCENE_EDIT_REMOVE_ROUTE: out.kind = Edit::RemoveRoute; break;
+  default: throw OwnedError{X3D_ERR_ARGUMENT, "unknown scene edit kind"};
+  }
+  if (out.kind == Edit::AddRoute || out.kind == Edit::RemoveRoute) {
+    require(in.field && in.to_field, X3D_ERR_ARGUMENT, "field name is null");
+    out.field = in.field;
+    out.to = placeable(session, in.to);
+    out.toField = in.to_field;
+    return out;
+  }
+  if (out.kind == Edit::Insert || out.kind == Edit::Move) {
+    out.field = fieldName(in.field);
+    out.into = optional(in.into);
+    out.before = optional(in.before);
+  }
+  if (in.has_from && (out.kind == Edit::Move || out.kind == Edit::Remove)) {
+    auto &from = out.from.emplace();
+    from.parent = optional(in.from_parent);
+    from.field = fieldName(in.from_field);
+    if (in.from_index != SIZE_MAX) from.index = in.from_index;
+  }
+  return out;
 }
 
 } // namespace
@@ -204,12 +249,10 @@ x3d_status x3d_session_insert(x3d_session *pointer, const x3d_node *parent, cons
     auto &session = checkedSession(pointer);
     std::shared_ptr<sdk::X3DNode> hold;
     auto *into = parentOf(session, parent, hold);
-    const auto &handle = required(child);
-    require(handle.session == &session, X3D_ERR_ARGUMENT, "node belongs to another session");
-    auto node = handle.unplaced ? handle.unplaced : checkedNode(session, child);
+    const auto node = placeable(session, child);
     edit(session, [&] { session.runtime->insertNode(into, fieldName(field), index, node); });
-    if (handle.unplaced && session.runtime->context().sceneNodes().contains(node.get()))
-      handle.unplaced.reset(); // the scene owns it now
+    if (child->unplaced && session.runtime->context().sceneNodes().contains(node.get()))
+      child->unplaced.reset(); // the scene owns it now
   });
 }
 
@@ -256,6 +299,35 @@ x3d_status x3d_session_remove_route(x3d_session *pointer, const x3d_node *from, 
     const auto sink = checkedNode(session, to);
     require(from_field && to_field, X3D_ERR_ARGUMENT, "field name is null");
     edit(session, [&] { session.runtime->removeRoute(source.get(), from_field, sink.get(), to_field); });
+  });
+}
+
+x3d_status x3d_session_edit(x3d_session *pointer, const x3d_scene_edit *edits, size_t count, size_t *failed) {
+  if (failed) *failed = count;
+  return sessionBoundary(pointer, [&] {
+    auto &session = checkedSession(pointer);
+    require(edits || !count, X3D_ERR_ARGUMENT, "edits are null");
+    std::vector<x3d::runtime::SceneEdit> list;
+    std::vector<const x3d_node *> placed;
+    const auto at = [&](std::size_t index) { if (failed) *failed = index; };
+    for (std::size_t i = 0; i < count; ++i) {
+      at(i);
+      const auto given = givenAt(edits, i);
+      list.push_back(sceneEditOf(session, given));
+      if (given.node->unplaced) placed.push_back(given.node);
+    }
+    at(count);
+    edit(session, [&] {
+      try {
+        (void)session.runtime->editScene(list);
+      } catch (const x3d::runtime::SceneEditError &e) {
+        at(e.edit);
+        throw;
+      }
+    });
+    for (const auto *handle : placed)
+      if (session.runtime->context().sceneNodes().contains(handle->unplaced.get()))
+        handle->unplaced.reset(); // the scene owns it now
   });
 }
 

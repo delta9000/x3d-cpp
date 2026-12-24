@@ -252,7 +252,8 @@ bool acceptsHAnimInput(const X3DExecutionContext &ctx, const Scene *scene, const
     });
   } else if (name != "removeChildren" && field.access != AccessType::OutputOnly) {
     const auto isJoint = [](const SFNode &child) {
-      return dynamic_cast<const nodes::HAnimJoint *>(child.get()) != nullptr;
+      const X3DNode *joint = child.get();
+      return joint && typeid(*joint) == typeid(nodes::HAnimJoint);
     };
     legal = (one ? !isJoint(*one) : std::ranges::none_of(*list, isJoint)) ||
             hanim::allowsJointInField(node, name);
@@ -602,7 +603,8 @@ void X3DExecutionContext::installFieldWriteObserver() {
     // The field must be a containment field of the node itself.
     const FieldInfo *f = findField(*a.node, a.field);
     if (!f || !f->isNode() || reportsOnly(*f)) return true;
-    return acceptsHAnimInput(*this, scene_, *a.node, *f, value) && !wouldContain(*a.node, value);
+    return acceptsHAnimInput(*this, scene_, *a.node, *f, value) &&
+           !wouldContain(*a.node, value, f->get ? f->get(*a.node) : std::any{});
   };
 }
 

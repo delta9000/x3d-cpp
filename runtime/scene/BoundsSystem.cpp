@@ -466,7 +466,8 @@ bool BoundsSystem::editRoots(const Scene &scene, std::span<const SFNode> arrived
       it->second.root = false;
       dropEdge(nullptr, root);
     }
-  if (std::ranges::any_of(added, [&](const auto &node) { return indexes(node.get()); })) return false;
+  const auto indexed = [&](const auto &node) { return indexes(node.get()); };
+  if (std::ranges::any_of(added, indexed) || std::ranges::any_of(arrived, indexed)) return false;
   roots_.assign(scene.rootNodes.begin(), scene.rootNodes.end());
 
   const auto size = local_.size();

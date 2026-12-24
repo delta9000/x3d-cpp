@@ -196,6 +196,45 @@ struct SceneOutline {
   bool truncated = false; ///< Rows past the limit are left out.
 };
 
+/// A place that holds a node: a slot of a node field, or of the root nodes for
+/// a null parent.
+struct NodeSlot {
+  std::shared_ptr<X3DNode> parent;
+  std::string field;
+  std::size_t index = 0;
+};
+
+/// One edit of RuntimeSession::editScene.
+struct SceneEdit {
+  enum class Kind {
+    Insert,      ///< place `node`, from createNodes or in the scene already (then shared)
+    Move,        ///< take `node` out of one place and put it in another
+    Remove,      ///< take `node` out of one place
+    RemoveAll,   ///< take `node` out of every place
+    AddRoute,    ///< `node`.`field` to `to`.`toField`
+    RemoveRoute, ///< the same
+  };
+  Kind kind = Kind::Insert;
+  std::shared_ptr<X3DNode> node{};
+  /// Insert and Move: the new parent. Null: the parent of `before`, else the root nodes.
+  std::shared_ptr<X3DNode> into{};
+  /// Insert and Move: the field of the new parent, empty for the node's
+  /// containerField. A ROUTE: the source field.
+  std::string field{};
+  /// Insert and Move: the sibling to stand in front of. Null: at the end.
+  std::shared_ptr<X3DNode> before{};
+  /// Move and Remove: which place to leave, needed when the node has several.
+  /// An empty field takes any of that parent's.
+  struct From {
+    std::shared_ptr<X3DNode> parent{};
+    std::string field{};
+    std::optional<std::size_t> index{};
+  };
+  std::optional<From> from{};
+  std::shared_ptr<X3DNode> to{}; ///< A ROUTE's destination.
+  std::string toField{};
+};
+
 /// One surface from RuntimeSession::pickAll or pickPixel.
 struct PickHit : PickResult {
   /// The placement in the last extraction, else kInvalidRenderItemId.
@@ -429,6 +468,20 @@ public:
   std::shared_ptr<X3DNode> removeNode(X3DNode *parent, const std::string &field,
                                       std::size_t index);
 
+  /// Where a node of the scene stands: each slot of a node field, StaticGroup
+  /// children left out, and of the root nodes (null parent).
+  std::vector<NodeSlot> placements(const std::shared_ptr<X3DNode> &node);
+
+  /// Make several edits as one change of the scene, or none: a refused edit
+  /// throws SceneEditError, whose `edit` is its index, and leaves the scene as
+  /// it was. Each edit is checked against the scene that the ones before it
+  /// leave; ROUTEs are bound last and need both ends in the scene. A node that
+  /// moves never leaves the scene, so its clocks run on, a bound Viewpoint
+  /// stays bound, and its ROUTEs and identity last. Host input filters can be
+  /// asked about a batch that is refused afterwards. Returns where each edit put
+  /// its node, or took it from.
+  std::vector<NodeSlot> editScene(std::span<const SceneEdit> edits);
+
   /// Add a ROUTE with the rules of a document ROUTE: an output to an input of
   /// the same type, `set_`/`_changed` aliases accepted, PROTO interfaces
   /// followed. Both nodes must be in the scene; the ROUTE goes when either
@@ -440,6 +493,7 @@ public:
                    const std::string &toField);
 
 private:
+  class Batch;
   PickHits collectPicks(std::optional<Ray> ray, std::size_t capacity,
                         std::optional<std::size_t> view, float limit) const;
 

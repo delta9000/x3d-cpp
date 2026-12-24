@@ -124,6 +124,7 @@ X3D_C_7 {
     x3d_session_description;
     x3d_session_destroy;
     x3d_session_dis_reopen;
+    x3d_session_edit;
     x3d_session_environment;
     x3d_session_environment_lights;
     x3d_session_failure;
