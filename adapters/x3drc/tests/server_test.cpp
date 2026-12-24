@@ -1,13 +1,14 @@
 // X3DRC server over the loopback transport: handshake, addressing, admission,
 // preflight, the tick gate, reads, events, back-pressure and faults.
 #include "harness.hpp"
-#include "socket.hpp"
 #include "x3drc/transport.hpp"
 
 #include <doctest/doctest.h>
 
 #include <x3d/nodes/PointLight.hpp>
 #include <x3d/nodes/Transform.hpp>
+
+#include "socket.hpp" // last: Windows headers define macros that X3D names collide with
 
 #include <chrono>
 #include <algorithm>
