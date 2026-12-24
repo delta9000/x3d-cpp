@@ -65,6 +65,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
   };
 
   try {
+    (void)frameOf({reinterpret_cast<const std::uint8_t *>(files[1].data()),files[1].size()},limits);
+  } catch (const std::runtime_error &) {}
+  try {
     x3d::runtime::geo::OriginFrame origin;
     if (options & 8) origin.origin = {6378137,0,0};
     Tileset set({reinterpret_cast<const std::uint8_t *>(files[1].data()),files[1].size()},
@@ -79,7 +82,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size
       }
       try {
         kept.push_back(set.tick(views,next()%32));
-        for (const auto &content : kept.back().contents) documentOf(*content->scene);
+        for (const auto &content : kept.back().contents) placedDocumentOf(*content);
       } catch (const std::runtime_error &) {}
       if (kept.size()>2) kept.erase(kept.begin());
     }
