@@ -573,7 +573,7 @@ impl State {
                     }
                 };
             }
-            Command::Inspect(command) => running.inspector.apply(&world, command)?,
+            Command::Inspect(command) => running.inspector.apply(&mut world, command)?,
             _ => {}
         }
         Ok(())

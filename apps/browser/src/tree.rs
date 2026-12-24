@@ -2,13 +2,13 @@
 use crate::{
     app::App,
     engine::Command,
-    inspect::{Inspect, Tree},
+    inspect::{Inspect, Tree, Value},
 };
 use eframe::egui::{
-    self, Align, FontSelection, Label, RichText, Role, ScrollArea, TextStyle, Ui, WidgetInfo,
+    self, Align, FontSelection, Key, Label, RichText, Role, ScrollArea, TextStyle, Ui, WidgetInfo,
     text::LayoutJob,
 };
-use x3d::OutlineRow;
+use x3d::{Node, OutlineRow};
 
 /// What a row says, in the parts drawn faint, plain and strong.
 fn parts(row: &OutlineRow) -> [String; 3] {
@@ -53,7 +53,7 @@ impl App {
         egui::Panel::right("values")
             .resizable(true)
             .default_size(ui.available_width() / 2.)
-            .show(ui, |ui| values(ui, &tree));
+            .show(ui, |ui| self.values(ui, &tree));
         self.rows(ui, &tree);
     }
 
@@ -111,26 +111,73 @@ impl App {
             }
         });
     }
+
+    fn values(&mut self, ui: &mut Ui, tree: &Tree) {
+        let Some(node) = tree.selected else {
+            ui.weak("Select a node to see its fields.");
+            ui.take_available_space();
+            return;
+        };
+        if let Some(row) = tree.rows.iter().find(|row| row.node == node) {
+            let [_, kind, def] = parts(row);
+            ui.strong(kind + &def);
+        }
+        if let Some(refused) = &tree.refused {
+            ui.colored_label(ui.visuals().error_fg_color, refused);
+        }
+        let tab = self.tab_mut();
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            let grid = egui::Grid::new(node).num_columns(2).striped(true);
+            grid.show(ui, |ui| {
+                for value in &tree.values {
+                    let name = ui.label(&value.name).on_hover_text(value.field_type).id;
+                    if let Some(text) = change(ui, node, value, &mut tab.typed, name) {
+                        let field = value.name.clone();
+                        let command = Inspect::Set { node, field, text };
+                        tab.engine.send(Command::Inspect(command));
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+    }
 }
 
-fn values(ui: &mut Ui, tree: &Tree) {
-    if tree.selected.is_none() {
-        ui.weak("Select a node to see its fields.");
-        ui.take_available_space();
-        return;
+/// Shows a value, and returns the one the user wants instead.
+fn change(
+    ui: &mut Ui,
+    node: Node,
+    value: &Value,
+    typed: &mut Option<(Node, String, String)>,
+    name: egui::Id,
+) -> Option<String> {
+    if !value.editable {
+        ui.add(Label::new(RichText::new(&value.text).monospace()).wrap());
+        return None;
     }
-    if let Some(row) = (tree.rows.iter()).find(|row| Some(row.node) == tree.selected) {
-        let [_, kind, def] = parts(row);
-        ui.strong(kind + &def);
+    if value.field_type == "SFBool" {
+        let mut on = value.text == "true";
+        let mark = ui.checkbox(&mut on, "").labelled_by(name);
+        return mark.changed().then(|| on.to_string());
     }
-    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        let grid = egui::Grid::new("fields").num_columns(2).striped(true);
-        grid.show(ui, |ui| {
-            for value in &tree.values {
-                ui.label(&value.name).on_hover_text(value.field_type);
-                ui.add(Label::new(RichText::new(&value.text).monospace()).wrap());
-                ui.end_row();
-            }
-        });
-    });
+    let here = typed
+        .as_ref()
+        .is_some_and(|(at, field, _)| *at == node && *field == value.name);
+    // The world's changes show until the user types.
+    let mut text = match typed {
+        Some((_, _, text)) if here => text.clone(),
+        _ => value.text.clone(),
+    };
+    let field = egui::TextEdit::singleline(&mut text)
+        .id_salt(&value.name)
+        .font(TextStyle::Monospace)
+        .desired_width(ui.available_width());
+    let field = ui.add(field).labelled_by(name);
+    if field.changed() {
+        *typed = Some((node, value.name.clone(), text));
+    } else if field.lost_focus() && here {
+        *typed = None;
+        return ui.input(|i| i.key_pressed(Key::Enter)).then_some(text);
+    }
+    None
 }
