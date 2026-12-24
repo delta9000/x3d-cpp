@@ -2,15 +2,15 @@
 //!
 //! Files are read at once. Web addresses go to a few worker threads, and the
 //! world sees them as pending until they arrive.
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::{
     collections::HashMap,
-    io::Read,
+    io::{ErrorKind, Read},
     net::{IpAddr, SocketAddr, ToSocketAddrs},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -26,11 +26,91 @@ use ureq::{
     },
 };
 use url::Url;
-use x3d::{Answer, ResourceRequest};
+use x3d::{Answer, Cancel, ResourceRequest};
 use x3d_wgpu::feed::{Asset, Assets};
 
 const LIMIT: u64 = 256 << 20;
 const WORKERS: usize = 6;
+/// The most a world keeps of what it fetched from the web, and the most
+/// addresses it can ask for.
+const KEPT: u64 = 1 << 30;
+const ADDRESSES: usize = 20_000;
+
+/// One world on its way in, and then running. Stopping it ends its fetches, its
+/// parsing and its next tick.
+pub struct Load {
+    pub cancel: Cancel,
+    received: AtomicU64,
+    expected: AtomicU64,
+    // None once stopped.
+    agents: Mutex<Option<Vec<Agent>>>,
+}
+
+impl Load {
+    pub fn new() -> Result<Arc<Self>> {
+        Ok(Arc::new(Self {
+            cancel: Cancel::new()?,
+            received: AtomicU64::new(0),
+            expected: AtomicU64::new(0),
+            agents: Mutex::new(Some(Vec::new())),
+        }))
+    }
+    pub fn stop(&self) {
+        self.cancel.request();
+        for agent in lock(&self.agents).take().into_iter().flatten() {
+            agent.shutdown();
+        }
+    }
+    pub fn stopped(&self) -> bool {
+        lock(&self.agents).is_none()
+    }
+    /// The bytes the web has sent, and how many the world's own file has where
+    /// its server says so.
+    pub fn progress(&self) -> (u64, Option<u64>) {
+        let expected = self.expected.load(Ordering::Relaxed);
+        let received = self.received.load(Ordering::Relaxed);
+        (received, (expected > 0).then_some(expected))
+    }
+
+    fn agent(&self, resolver: impl Resolver) -> Result<Agent> {
+        let config = Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(15)))
+            .timeout_global(Some(Duration::from_secs(120)))
+            .user_agent(concat!("x3d-browser/", env!("CARGO_PKG_VERSION")))
+            .build();
+        let agent = Agent::with_parts(config, DefaultConnector::default(), resolver);
+        let mut agents = lock(&self.agents);
+        agents.as_mut().context("stopped")?.push(agent.clone());
+        Ok(agent)
+    }
+
+    fn get(&self, agent: &Agent, url: &Url, whole: bool) -> Result<Fetched> {
+        let response = agent.get(url.as_str()).call()?;
+        let url = Url::parse(&response.get_uri().to_string())?;
+        let body = response.into_body();
+        if whole {
+            let expected = body.content_length().unwrap_or(0);
+            self.expected.store(expected, Ordering::Relaxed);
+        }
+        let mut body = body.into_with_config().limit(LIMIT).reader();
+        let mut bytes = Vec::new();
+        let mut part = vec![0; 1 << 16];
+        loop {
+            let read = body.read(&mut part)?;
+            if read == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&part[..read]);
+            self.received.fetch_add(read as u64, Ordering::Relaxed);
+        }
+        // A body without a length just ends when its connection is shut.
+        ensure!(!self.stopped(), "stopped");
+        Ok(Fetched {
+            bytes: bytes.into(),
+            url,
+        })
+    }
+}
 
 /// A document or resource, and the address a redirect led to.
 #[derive(Clone)]
@@ -104,27 +184,12 @@ fn names_local(url: &Url) -> bool {
     }
 }
 
-fn agent(resolver: impl Resolver) -> Agent {
-    let config = Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_global(Some(Duration::from_secs(120)))
-        .user_agent(concat!("x3d-browser/", env!("CARGO_PKG_VERSION")))
-        .build();
-    Agent::with_parts(config, DefaultConnector::default(), resolver)
-}
-
-fn get(agent: &Agent, url: &Url) -> Result<Fetched> {
-    let mut response = agent.get(url.as_str()).call()?;
-    let url = Url::parse(&response.get_uri().to_string())?;
-    let body = response.body_mut().with_config().limit(LIMIT);
-    Ok(Fetched {
-        bytes: body.read_to_vec()?.into(),
-        url,
-    })
-}
-
 fn read(path: &Path) -> Result<Arc<[u8]>> {
-    let meta = path.metadata()?;
+    let meta = path.metadata().map_err(|error| match error.kind() {
+        ErrorKind::NotFound => anyhow!("there is no such file"),
+        ErrorKind::PermissionDenied => anyhow!("this user may not read the file"),
+        _ => error.into(),
+    })?;
     ensure!(meta.is_file(), "not a file");
     ensure!(meta.len() <= LIMIT, "larger than 256 MiB");
     let mut bytes = Vec::with_capacity(meta.len() as usize);
@@ -136,7 +201,7 @@ fn read(path: &Path) -> Result<Arc<[u8]>> {
 }
 
 /// Fetches the world itself: whatever address the user chose.
-pub fn document(url: &Url) -> Result<Fetched> {
+pub fn document(url: &Url, load: &Load) -> Result<Fetched> {
     match url.scheme() {
         "file" => {
             let path = url.to_file_path().ok().context("not a file address")?;
@@ -148,7 +213,7 @@ pub fn document(url: &Url) -> Result<Fetched> {
         "http" | "https" => {
             let mut address = url.clone();
             address.set_fragment(None);
-            let mut found = get(&agent(DefaultResolver::default()), &address)?;
+            let mut found = load.get(&load.agent(DefaultResolver::default())?, &address, true)?;
             found.url.set_fragment(url.fragment());
             Ok(found)
         }
@@ -174,6 +239,9 @@ pub struct World {
     entries: Mutex<HashMap<Url, Entry>>,
     problems: Mutex<Vec<String>>,
     arrived: AtomicU64,
+    kept: AtomicU64,
+    full: AtomicBool,
+    pub load: Arc<Load>,
     /// The only directory a world from a file may read.
     folder: Option<PathBuf>,
     jobs: mpsc::Sender<Url>,
@@ -186,7 +254,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl World {
     /// `url` is where the world came from. A world on a public server cannot
     /// read from this machine or its network.
-    pub fn new(url: &Url) -> Arc<Self> {
+    pub fn new(url: &Url, load: Arc<Load>) -> Result<Arc<Self>> {
         let folder = (url.to_file_path().ok())
             .and_then(|path| path.canonicalize().ok()?.parent().map(Path::to_owned));
         let addresses = (url.host_str(), url.port_or_known_default());
@@ -197,9 +265,9 @@ impl World {
             _ => false,
         };
         let agent = if local {
-            agent(DefaultResolver::default())
+            load.agent(DefaultResolver::default())?
         } else {
-            agent(PublicOnly::default())
+            load.agent(PublicOnly::default())?
         };
         let (jobs, queue) = mpsc::channel::<Url>();
         let queue = Arc::new(Mutex::new(queue));
@@ -207,40 +275,66 @@ impl World {
             entries: Mutex::default(),
             problems: Mutex::default(),
             arrived: AtomicU64::new(0),
+            kept: AtomicU64::new(0),
+            full: AtomicBool::new(false),
+            load: load.clone(),
             folder,
             jobs,
         });
         for _ in 0..WORKERS {
             // A worker ends with the world, whose sender is the only one.
-            let (queue, agent, world) = (queue.clone(), agent.clone(), Arc::downgrade(&world));
+            let (queue, agent, load) = (queue.clone(), agent.clone(), load.clone());
+            let world = Arc::downgrade(&world);
             thread::spawn(move || {
                 loop {
                     let Ok(url) = lock(&queue).recv() else { return };
                     let found = if local || !names_local(&url) {
-                        get(&agent, &url)
+                        load.get(&agent, &url, false)
                     } else {
                         Err(ureq::Error::HostNotFound.into())
                     };
                     let Some(world) = world.upgrade() else { return };
+                    let mut entries = lock(&world.entries);
+                    let Some(entry) = entries.get_mut(&url) else {
+                        continue;
+                    };
+                    let old = match &entry.state {
+                        Some(State::Ready(old)) => old.bytes.len(),
+                        _ => 0,
+                    };
                     let state = match found {
-                        Ok(found) => State::Ready(found),
+                        Ok(found) if world.keep(found.bytes.len(), old) => State::Ready(found),
+                        Ok(_) => {
+                            world.report(format!("{url}: this world has fetched 1 GiB"));
+                            State::Failed
+                        }
                         Err(error) => {
                             world.report(format!("{url}: {error:#}"));
                             State::Failed
                         }
                     };
-                    if let Some(entry) = lock(&world.entries).get_mut(&url) {
-                        // A refresh that fails leaves what there was.
-                        if !matches!((&entry.state, &state), (Some(_), State::Failed)) {
-                            entry.state = Some(state);
-                        }
-                        entry.fetching = false;
+                    // A refresh that fails leaves what there was.
+                    if !matches!((&entry.state, &state), (Some(_), State::Failed)) {
+                        entry.state = Some(state);
                     }
+                    entry.fetching = false;
+                    drop(entries);
                     world.arrived.fetch_add(1, Ordering::Release);
                 }
             });
         }
-        world
+        Ok(world)
+    }
+
+    // Whether there is room for bytes that take the place of older ones.
+    fn keep(&self, bytes: usize, old: usize) -> bool {
+        let fits = |kept: u64| {
+            let sum = (kept - old as u64).checked_add(bytes as u64);
+            sum.filter(|&sum| sum <= KEPT)
+        };
+        (self.kept)
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, fits)
+            .is_ok()
     }
 
     fn report(&self, problem: String) {
@@ -304,6 +398,12 @@ impl World {
                 };
             }
         }
+        if entries.len() >= ADDRESSES && !entries.contains_key(&url) {
+            if !self.full.swap(true, Ordering::Relaxed) {
+                self.report(format!("this world asks for over {ADDRESSES} addresses"));
+            }
+            return Answer::Failed;
+        }
         let failed = Entry {
             state: Some(State::Failed),
             fetching: false,
@@ -344,6 +444,12 @@ impl World {
             Some(State::Ready(found)) => Some(found.bytes.to_vec()),
             _ => None,
         }
+    }
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        self.load.stop();
     }
 }
 
@@ -388,6 +494,9 @@ mod tests {
         });
         (Url::parse(&url).unwrap(), count)
     }
+    fn open(url: &Url) -> Arc<World> {
+        World::new(url, Load::new().unwrap()).unwrap()
+    }
     fn settle(world: &World, url: &str) -> Answer {
         let start = Instant::now();
         loop {
@@ -404,7 +513,7 @@ mod tests {
     fn web_resources_arrive_once() {
         let (server, count) =
             serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
-        let world = World::new(&server.join("world.x3d").unwrap());
+        let world = open(&server.join("world.x3d").unwrap());
         let url = server.join("a.png#part").unwrap();
         assert!(matches!(world.fetch(url.as_str(), 0), Answer::Pending));
         for _ in 0..2 {
@@ -421,7 +530,7 @@ mod tests {
     fn a_refresh_fetches_again_and_shows_the_old_image() {
         let (server, count) =
             serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
-        let world = World::new(&server.join("world.x3d").unwrap());
+        let world = open(&server.join("world.x3d").unwrap());
         let (base, url) = (server.as_str(), server.join("cam.png").unwrap());
         let read = |refresh| Assets::read(&*world, base, "cam.png", refresh);
         assert!(matches!(read(0), Asset::Pending));
@@ -441,7 +550,7 @@ mod tests {
     fn public_worlds_stay_off_the_local_network() {
         let (server, count) =
             serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
-        let world = World::new(&Url::parse("https://192.0.2.1/world.x3d").unwrap());
+        let world = open(&Url::parse("https://192.0.2.1/world.x3d").unwrap());
         assert!(matches!(settle(&world, server.as_str()), Answer::Failed));
         assert_eq!(count.load(Ordering::SeqCst), 0);
         assert!(matches!(
@@ -465,11 +574,82 @@ mod tests {
 
     #[test]
     fn file_worlds_stay_in_their_folder() {
-        let world = World::new(&crate::location::file(Path::new("src/main.rs")).unwrap());
+        let world = open(&crate::location::file(Path::new("src/main.rs")).unwrap());
         let root = crate::location::file(Path::new("src/main.rs")).unwrap();
         let read = |name: &str| Assets::read(&*world, root.as_str(), name, 0);
         assert!(matches!(read("fetch.rs"), Asset::Ready(_)));
         assert!(matches!(read("../Cargo.toml"), Asset::Failed));
         assert!(matches!(read("data:,a%20b"), Asset::Ready(b) if b == b"a b"));
+    }
+
+    // A server that sends a start and then nothing, until the browser hangs up.
+    fn stall(start: &'static str) -> (Url, mpsc::Receiver<()>, mpsc::Receiver<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a.x3d", listener.local_addr().unwrap());
+        let (asked, was_asked) = mpsc::channel();
+        let (left, was_left) = mpsc::channel();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            stream.write_all(start.as_bytes()).unwrap();
+            asked.send(()).unwrap();
+            while stream.read(&mut [0; 64]).is_ok_and(|n| n > 0) {}
+            let _ = left.send(());
+        });
+        (Url::parse(&url).unwrap(), was_asked, was_left)
+    }
+    const SOON: Duration = Duration::from_secs(5);
+
+    #[test]
+    fn a_stopped_load_hangs_up() {
+        for start in [
+            "",
+            "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nok",
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nok",
+        ] {
+            let (url, asked, _) = stall(start);
+            let load = Load::new().unwrap();
+            let (done, result) = mpsc::channel();
+            let stopped = load.clone();
+            thread::spawn(move || done.send(document(&url, &load).is_err()).unwrap());
+            asked.recv_timeout(SOON).unwrap();
+            let from = Instant::now();
+            while start.ends_with("ok") && stopped.progress().0 < 2 && from.elapsed() < SOON {
+                thread::sleep(Duration::from_millis(5));
+            }
+            let expected = start.contains("Length").then_some(9);
+            assert_eq!(stopped.progress().1, expected);
+            stopped.stop();
+            assert_eq!(result.recv_timeout(SOON), Ok(true), "{start}");
+        }
+    }
+
+    #[test]
+    fn a_dropped_world_hangs_up() {
+        let (url, asked, left) = stall("");
+        let world = open(&url);
+        assert!(matches!(world.fetch(url.as_str(), 0), Answer::Pending));
+        asked.recv_timeout(SOON).unwrap();
+        drop(world);
+        left.recv_timeout(SOON).unwrap();
+    }
+
+    #[test]
+    fn a_world_keeps_so_much() {
+        let world = open(&Url::parse("http://127.0.0.1/a.x3d").unwrap());
+        assert!(
+            world.keep(1 << 29, 0)
+                && world.keep(1 << 29, 0)
+                && !world.keep(1, 0)
+                && world.keep(2, 2)
+        );
+        for i in 0..=ADDRESSES {
+            world.fetch(&format!("ftp://a.b/{i}"), 0);
+        }
+        assert_eq!(lock(&world.entries).len(), ADDRESSES);
+        let asks = |p: &String| p.contains("asks for over");
+        assert!(world.take_problems().len() <= 1000);
+        world.fetch("ftp://a.b/more", 0);
+        assert!(!world.take_problems().iter().any(asks));
     }
 }

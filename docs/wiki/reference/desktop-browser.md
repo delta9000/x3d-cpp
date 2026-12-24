@@ -22,8 +22,9 @@ mise run browser examples/web/web/worlds/village.x3d
 ```
 
 The build needs the tools of the [wgpu host](examples/wgpu-host.md#build-and-render),
-curl, `patch` and the ALSA headers (`libasound2-dev` on Debian, `alsa-lib-devel` on
-Fedora). Running it needs a Vulkan driver that blends into RGBA32Float. The
+curl, `patch` and the ALSA and udev headers (`libasound2-dev` and `libudev-dev` on
+Debian, `alsa-lib-devel` and `systemd-devel` on Fedora). Running it needs libudev and a
+Vulkan driver that blends into RGBA32Float. The
 program ends up in `build-browser/cargo/release/x3d-browser` and takes an
 address or a file.
 
@@ -49,7 +50,7 @@ update-mime-database ~/.local/share/mime
 update-desktop-database ~/.local/share/applications
 ```
 
-It uses the system's Vulkan loader and driver, ALSA, `libxkbcommon`, `libxkbcommon-x11`, and the
+It uses the system's Vulkan loader and driver, ALSA, `libudev`, `libxkbcommon`, `libxkbcommon-x11`, and the
 Wayland client or X11 libraries (`libX11`, `libX11-xcb`, `libxcb`, `libXcursor`, `libXi`). The `.deb` declares them.
 
 The desktop opens `.x3d`, `.x3dv`, `.x3dj` and `.wrl` files and their compressed forms with the
@@ -63,10 +64,19 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, or a site's name |
 | Open…, Ctrl+O, dropping a file | Opens a file in any [encoding](capabilities.md), glTF, or a splat capture |
 | Back, Forward, Reload | Alt+Left, Alt+Right, Ctrl+R or F5 |
+| Stop, Esc | Ends a load. The world before it goes on. The status line shows the bytes that have arrived |
+| Close the world, Esc | Leaves a world that has not responded for 3 seconds |
+| Tabs, Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab | A new tab, closing one, the next and the previous one. Closing the last tab closes the window |
+| Bookmark, Ctrl+D | Keeps the address, or forgets it |
+| Menu | A picture of the world, its source, full screen, the keys and the settings |
+| F1 | Lists the keys |
 | F11 | Full screen |
-| Viewpoints, navigation types | Lists of what the world offers |
+| F12 | Saves the world as it is shown as a PNG file in the user's folder for pictures |
+| Sound, volume | For every tab |
+| Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it |
 | Pause | Stops the world's time and sound |
-| Messages | What the world printed, and what is wrong in its files |
+| Messages | What the world printed, and what is wrong in its files, with a filter for errors. The button counts the errors, and a repeated message shows once with its count |
+| Source, Ctrl+U | The text of the world's file, up to 4 MiB, to read and copy |
 | Window title | The world's title, or the description a Script sets |
 
 In the world the primary button drags and clicks, the other buttons pan, and
@@ -74,9 +84,42 @@ the wheel zooms. A double click shows the whole world. The arrow keys and
 W, A, S and D move. Home, End, Page Up and Page Down go to the first, last, previous
 and next viewpoint (ISO/IEC 19775-1 §G.2).
 
-An Anchor that names a world opens it in the window. One that names a web page
-opens the system's web browser. A Script that asks for a web page gets it only
-after the user agrees. A hidden window's world keeps running.
+| Input | Effect |
+|---|---|
+| One finger | Drags and clicks, as the primary button does |
+| Two fingers | Pan, and zoom as they part or close |
+| Gamepad, left stick and triggers | Move. The left trigger goes down and the right one up |
+| Gamepad, right stick | Turns the head in WALK and FLY, else goes round the world |
+| Gamepad, shoulder buttons | Previous and next viewpoint |
+| Gamepad, top button (Y or triangle) | Shows the whole world |
+
+A world that does not open leaves a page with the address, the reason, a button to try
+again and one to go back to the world before it, which keeps running.
+
+A file opened from disk loads again when it changes, and the view stays. Only the
+world's own file is watched, not its Inlines, images or scripts.
+
+An Anchor that names a world opens it in its tab, or in a new one when its
+`parameter` has a `target` other than `_self`, `_parent` or `_top`. One that names
+a web page opens the system's web browser. A Script that asks for a web page or a
+new tab gets it only after the user agrees. The world in a hidden window or tab
+keeps running, with its sound. There are at most 32 tabs.
+
+An empty tab lists the bookmarks and the recent worlds. The Tab key reaches every
+control, and each has a name for screen readers.
+
+## What it keeps
+
+| File | Content |
+|---|---|
+| `$XDG_CONFIG_HOME/x3d-browser/settings.json` | Sound on or off, the volume, and whether the last tabs open at start (off by default) |
+| `$XDG_DATA_HOME/x3d-browser/bookmarks.json` | Up to 500 bookmarks |
+| `$XDG_STATE_HOME/x3d-browser/recent.json` | The last 20 worlds |
+| `$XDG_STATE_HOME/x3d-browser/session.json` | The size of the window, and the open tabs if they are to come back |
+
+Only the user can read the files, and each is replaced in one step. A damaged one is renamed to
+`.json.damaged`, and the browser starts without it. A tab that comes back loads
+when it is first shown.
 
 A MovieTexture plays with its sound, and seeks, loops and changes speed as the world
 says. A movie appears when its whole file has arrived, and a world's movies
@@ -94,22 +137,44 @@ A document or resource is at most 256 MiB. The runtime's
 [parse limits](subsystems/parse-readers.md) and Script limits apply, and all Scripts together
 get 100 ms of a frame. Shader programs run on
 the GPU without a time limit, so a hostile one can stall the display until the
-driver resets it.
+driver resets it. A world keeps at most 1 GiB of what it fetched from the web and can ask
+for at most 20,000 addresses.
+
+## When something fails
+
+| Failure | What happens |
+|---|---|
+| A world does not finish a step | After 3 seconds (30 while it draws, since the first picture waits for the driver's shader compiler) the window says so. Closing or replacing the world starts a new engine thread. |
+| A load is stopped | Its connections are shut and its parsing ends. A name lookup or a connection attempt ends by itself, within its time limit. |
+| The graphics device is lost | The window opens again on a new device, and the world goes on where it was. If the new device is lost within 30 seconds, the world is closed. |
+| The sound device goes away | It is opened again, with a try every 5 seconds. |
+
+`x3d_cancel` stops a load, the start of a session and the drawing walk. It is only checked
+before a tick, so a tick that has begun runs to its end. The abandoned thread keeps its
+processor and memory until then, and a call that never returned would keep them until the
+program ends. The program can always be closed.
 
 ## Not covered
 
 - Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
-- A microphone, DIS, gamepads and 3D Tiles.
+- A microphone, DIS and 3D Tiles.
+- Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).
 - Text beyond ASCII, which draws as question marks: the renderer has one built-in font.
-- Frames, and the `parameter` field of an Anchor.
-- Bookmarks, tabs, downloads and a cache between runs.
+- Frames, and what an Anchor's `parameter` field says besides `target`.
+- Downloads and a cache between runs.
 - Windows and macOS, packages for other processors, and releases.
 
 ## Structure
 
 | Source | Responsibility |
 |---|---|
-| `src/app.rs`, `src/input.rs` | The window, and its pointer and keys for the world |
+| `src/app.rs`, `src/tab.rs` | The window with its keys, and one tab with its engine and history |
+| `src/shell.rs` | Opening the window again on a new device |
+| `src/toolbar.rs`, `src/status.rs`, `src/panel.rs`, `src/start.rs` | The rows above and below the world, the messages and the source, and the page of an empty tab |
+| `src/input.rs`, `src/pad.rs` | Pointer, keys, fingers and gamepad for the world |
+| `src/view.rs`, `src/watch.rs` | Keeping the view, and noticing a changed file |
+| `src/store.rs` | The files kept between runs |
+| `src/source.rs`, `src/shot.rs` | The text of a world's file, and the saved picture |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
 | `src/fetch.rs` | Files and web addresses, on six threads for each world. An `autoRefresh` fetches again and shows the old image meanwhile |
