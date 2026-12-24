@@ -55,7 +55,15 @@ fn classic_texture(t: &x3d_texture_data, combine: [u32; 4]) -> bool {
 }
 
 impl Material {
-    pub fn read(g: &Gpu, s: &Session, id: u32, mesh: &Mesh, particles: bool) -> Result<Self> {
+    /// While an image decodes, `previous` lends the one it takes the place of.
+    pub fn read(
+        g: &Gpu,
+        s: &Session,
+        id: u32,
+        mesh: &Mesh,
+        particles: bool,
+        previous: Option<&Self>,
+    ) -> Result<Self> {
         unsafe {
             let handle = Owned(
                 out(|p| x3d_session_item_material(s.raw, id, p))?,
@@ -211,6 +219,7 @@ impl Material {
                         }
                     }
                 }
+                let waits = s.decoder.waits();
                 slot.texture = g.images.get(s, key, || {
                     if composed_cube {
                         let faces = FACES.map(stage);
@@ -229,7 +238,7 @@ impl Material {
                     let im = if composed_volume {
                         stacked(&(0..t.stage_count).map(stage).collect::<Vec<_>>(), limit)
                     } else {
-                        image(s, &t, limit)
+                        image_or_wait(s, &t, limit)
                     };
                     let Some(im) = im.filter(|im| !cube || im.d == 6) else {
                         return Ok(None);
@@ -242,6 +251,14 @@ impl Material {
                         rects: Vec::new(),
                     }))
                 })?;
+                if slot.texture.is_none()
+                    && s.decoder.waits() > waits
+                    && let Some(old) = previous.and_then(|m| m.slots[k].as_ref())
+                    && old.words[19].to_bits() == f[19].to_bits()
+                    && old.target == 0
+                {
+                    slot.texture = old.texture.clone();
+                }
                 if let Some(im) = &slot.texture {
                     put(f, 60, im.rects.as_flattened());
                     if base && !cube && !volume {
