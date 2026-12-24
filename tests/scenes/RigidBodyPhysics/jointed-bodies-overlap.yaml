@@ -1,0 +1,26 @@
+title: Bodies held together by a joint may overlap where they meet
+component: RigidBodyPhysics
+spec:
+- §37.2.4.1 Joints
+- §37.4.12 SingleAxisHingeJoint
+covers:
+- RigidBody
+- CollisionSensor
+run:
+  fps: 60
+  duration: 0.6
+requires:
+- physics
+expect:
+- field: Arm.position
+  at: 0.5
+  min: 0.3 -0.6 -0.01
+  max: 0.7 -0.3 0.01
+  why: '§37.4.12: the arm turns freely about the anchor at 0.45 0 0, 0.45 m from its centre. A uniform
+    1 x 0.2 bar let go from level has swung about 98 degrees in 0.5 s, so its centre is near
+    0.39 -0.45 0. Contact between the overlapping boxes would hold it up or throw it off.'
+- field: Touch.isActive
+  at: 0.5
+  equals: false
+  why: '§37.2.4.1: a joint constrains how its two bodies move relative to each other, in place of
+    collision between them.'

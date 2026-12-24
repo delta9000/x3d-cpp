@@ -6,6 +6,8 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
+#include <set>
 #include <utility>
 
 JPH_SUPPRESS_WARNINGS
@@ -457,6 +459,22 @@ void jolt::applyJointStops(JoltWorld &w, float h) {
                 w.constraintDescs[i], w.stops[i], h);
 }
 
+void jolt::refreshJointedPairs(JoltWorld &w) {
+  std::set<std::pair<BodyHandle, BodyHandle>> now;
+  for (std::size_t i = 0; i < w.constraints.size(); ++i)
+    if (const ConstraintDesc &d = w.constraintDescs[i];
+        w.constraints[i] != nullptr && d.bodyB != kInvalidBodyHandle)
+      now.insert(std::minmax(d.bodyA, d.bodyB));
+  // Jolt reuses the contacts of a pair at rest without asking again.
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  std::vector<std::pair<BodyHandle, BodyHandle>> changed;
+  std::set_symmetric_difference(now.begin(), now.end(), w.contacts->jointed.begin(),
+                                w.contacts->jointed.end(), std::back_inserter(changed));
+  for (const auto &[a, b] : changed)
+    if (Body *body = bodyPtrForHandle(w, a)) bi.InvalidateContactCache(body->GetID());
+  w.contacts->jointed = std::move(now);
+}
+
 ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
                                             const ConstraintDesc &authored) {
   const ConstraintDesc desc = boundedDesc(authored);
@@ -480,12 +498,14 @@ ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
     w.constraintDescs[i] = desc;
     w.stops[i] = jointStop(desc);
     w.hookes[i] = hooke;
+    w.jointsChanged = true;
     return static_cast<ConstraintHandle>(i + 1);
   }
   w.constraints.push_back(c);  // keep the Ref alive for the world's lifetime
   w.constraintDescs.push_back(desc);
   w.stops.push_back(jointStop(desc));
   w.hookes.push_back(hooke);
+  w.jointsChanged = true;
   return static_cast<ConstraintHandle>(w.constraints.size());  // 1-based handle
 }
 
@@ -540,6 +560,7 @@ void JoltBackend::removeConstraint(WorldHandle world, ConstraintHandle handle) {
   w.constraints[i] = nullptr;
   w.hookes[i] = nullptr;
   w.freeConstraints.push_back(i);
+  w.jointsChanged = true;
 }
 
 bool JoltBackend::replaceConstraint(WorldHandle world, ConstraintHandle handle,
@@ -565,6 +586,7 @@ bool JoltBackend::replaceConstraint(WorldHandle world, ConstraintHandle handle,
   w.constraintDescs[i] = desc;
   w.stops[i] = jointStop(desc);
   w.hookes[i] = hooke;
+  w.jointsChanged = true;
   if (!bodyA->IsStatic() && bi.IsAdded(bodyA->GetID())) bi.ActivateBody(bodyA->GetID());
   if (bodyB != nullptr && !bodyB->IsStatic() && bi.IsAdded(bodyB->GetID()))
     bi.ActivateBody(bodyB->GetID());

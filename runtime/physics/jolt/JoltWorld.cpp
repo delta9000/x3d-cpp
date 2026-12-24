@@ -278,6 +278,7 @@ void JoltBackend::step(WorldHandle world, double dt) {
     w.contacts->refreshSpring(h);
     refreshJointSprings(w, h);
   }
+  if (std::exchange(w.jointsChanged, false)) refreshJointedPairs(w);
   applyJointStops(w, h);
   w.physics->Update(static_cast<float>(dt), 1, &impl_->tempAllocator,
                     impl_->jobSystem.get());

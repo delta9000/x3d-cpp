@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <CollidableShape DEF="Floor1" translation="0 -0.1 0"><Shape containerField="shape"><Box size="4 0.2 4"/></Shape></CollidableShape>
+    <CollidableShape DEF="Floor2" translation="10 -0.1 0"><Shape containerField="shape"><Box size="4 0.2 4"/></Shape></CollidableShape>
+    <CollidableShape DEF="Floor3" translation="20 -0.1 0"><Shape containerField="shape"><Box size="4 0.2 4"/></Shape></CollidableShape>
+    <RigidBodyCollection DEF="C1">
+      <RigidBody DEF="Ball1" containerField="bodies" position="0 1 0">
+        <CollidableShape DEF="BallShape1" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <CollisionCollection DEF="Collider1" containerField="collider" bounce="0"><CollidableShape USE="Floor1"/><CollidableShape USE="BallShape1"/></CollisionCollection>
+    </RigidBodyCollection>
+    <CollisionSensor DEF="Touch1"><CollisionCollection USE="Collider1" containerField="collider"/></CollisionSensor>
+    <RigidBodyCollection DEF="C2">
+      <RigidBody DEF="Ball2" containerField="bodies" position="10 1 0">
+        <CollidableShape DEF="BallShape2" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+    </RigidBodyCollection>
+    <CollisionSensor DEF="Touch2"><CollisionCollection containerField="collider"><CollidableShape USE="Floor2"/><CollidableShape USE="BallShape2"/></CollisionCollection></CollisionSensor>
+    <RigidBodyCollection DEF="C3">
+      <RigidBody DEF="Ball3" containerField="bodies" position="20 1 0">
+        <CollidableShape DEF="BallShape3" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+    </RigidBodyCollection>
+    <CollisionSensor DEF="Touch3"><CollisionCollection containerField="collider" bounce="1" minBounceSpeed="0"><CollidableShape USE="Floor3"/><CollidableShape USE="BallShape3"/></CollisionCollection></CollisionSensor>
+    <ROUTE fromNode="Touch3" fromField="contacts" toNode="C3" toField="set_contacts"/>
+    <TimeSensor DEF="Clock" cycleInterval="1" startTime="1"/>
+    <PositionInterpolator DEF="Lift" key="0 1" keyValue="0 -0.1 0 0 0.4 0"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Lift" toField="set_fraction"/>
+    <ROUTE fromNode="Lift" fromField="value_changed" toNode="Floor1" toField="set_translation"/>
+  </Scene>
+</X3D>

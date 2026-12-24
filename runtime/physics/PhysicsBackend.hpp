@@ -325,6 +325,8 @@ public:
    * @param desc The constraint description (kind, bodies, anchor, axis, limits).
    * @details All bodies the constraint references must already have been added
    *          (addBody) to `world` — constraints are built after the bodies exist.
+   *          Two bodies a constraint joins do not collide with each other while
+   *          it exists.
    *          A backend with no joint support may return kInvalidConstraintHandle.
    * @return A non-zero ConstraintHandle on success, kInvalidConstraintHandle on
    *         failure.
