@@ -1,6 +1,7 @@
 // All session calls run on the loading thread. Feed views borrow their
 // enclosing C handle. Copy their slices or upload them before dropping it.
 use crate::{
+    decoding::{Decoder, Job},
     ffi::*,
     gpu::Gpu,
     lighting::{Environment, Lights},
@@ -14,6 +15,7 @@ use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
 use std::{
     cell::{Cell, RefCell},
+    collections::BTreeMap,
     ffi::c_void,
     fs,
     io::Read,
@@ -204,12 +206,24 @@ fn mean(points: impl ExactSizeIterator<Item = Vec3>) -> Vec3 {
     points.fold(Vec3::ZERO, |sum, p| sum + p) / n
 }
 /// A running world and how to draw it.
+/// What the material of a shape waits for.
+#[derive(Default)]
+struct Wait {
+    // A file that has not arrived.
+    asset: bool,
+    jobs: Vec<Arc<Job>>,
+}
+
 pub struct Session {
     /// `world`'s handle, for the render feed.
     pub raw: *mut x3d_session,
     pub world: RefCell<x3d::Session>,
     assets: Arc<dyn Assets>,
+    // Something other than a shape's material waits for an image.
     awaits_images: Cell<bool>,
+    waiting: RefCell<BTreeMap<u32, Wait>>,
+    recheck: Cell<bool>,
+    pub(crate) decoder: Decoder,
     pub(crate) movies: Movies,
     problems: RefCell<Vec<String>>,
     old_image: Cell<bool>,
@@ -376,6 +390,9 @@ impl Session {
             assets,
             problems: RefCell::default(),
             awaits_images: Cell::default(),
+            waiting: RefCell::default(),
+            recheck: Cell::default(),
+            decoder: Decoder::default(),
             old_image: Cell::default(),
             fit: Cell::default(),
             own_cameras: Cell::default(),
@@ -407,9 +424,58 @@ impl Session {
         self.old_image.take()
     }
     /// The last snapshot or delta wanted an image that has not arrived.
-    /// Take a new snapshot when it has arrived.
+    /// Take a new snapshot when it has arrived, or call
+    /// [`WorldView::reload_images`](crate::world_view::WorldView::reload_images).
     pub fn awaits_images(&self) -> bool {
-        self.awaits_images.get()
+        self.awaits_images.get() || self.waiting.borrow().values().any(|w| w.asset)
+    }
+    /// Decodes the images of materials on threads of their own from now on, for
+    /// a session that draws on one device. A
+    /// shape is drawn without its image until that is ready, and the next
+    /// [`WorldView::draw`](crate::world_view::WorldView::draw) or
+    /// [`cave::update`](crate::cave::update) puts it in.
+    pub fn decode_in_background(&self) {
+        self.decoder.background.set(true);
+    }
+    /// The images that are being decoded or not drawn yet.
+    pub fn decoding(&self) -> usize {
+        self.decoder.pending()
+    }
+    /// Has the next update read the images that had not arrived again. False
+    /// if that takes a new snapshot.
+    pub(crate) fn recheck_images(&self) -> bool {
+        self.recheck.set(!self.awaits_images.get());
+        self.recheck.get()
+    }
+    // Notes what `read` waits for as the item's own.
+    fn note_waits<T>(&self, id: u32, read: impl FnOnce() -> T) -> T {
+        let before = self.awaits_images.take();
+        let value = read();
+        let asset = self.awaits_images.replace(before);
+        let jobs = self.decoder.take_wanted();
+        let mut waiting = self.waiting.borrow_mut();
+        if asset || !jobs.is_empty() {
+            waiting.insert(id, Wait { asset, jobs });
+        } else {
+            waiting.remove(&id);
+        }
+        value
+    }
+    pub(crate) fn stop_waiting(&self, id: u32) {
+        self.waiting.borrow_mut().remove(&id);
+    }
+    /// The items whose files may have arrived, and those with a decoded image.
+    pub(crate) fn due_images(&self) -> [Vec<u32>; 2] {
+        let recheck = self.recheck.take();
+        let mut due = [Vec::new(), Vec::new()];
+        for (&id, wait) in self.waiting.borrow().iter() {
+            if recheck && wait.asset {
+                due[0].push(id);
+            } else if wait.jobs.iter().any(|job| job.done()) {
+                due[1].push(id);
+            }
+        }
+        due
     }
 
     /// Opens the movies of the last tick and gives the world their duration and
@@ -560,14 +626,20 @@ impl Session {
     /// What an item draws, if anything. One that cannot be drawn is a problem
     /// of its own and not of the world.
     pub(crate) fn item(&self, g: &Gpu, id: u32) -> Option<Item> {
-        self.read_item(g, id).unwrap_or_else(|error| {
+        let read = self.note_waits(id, || self.read_item(g, id));
+        read.unwrap_or_else(|error| {
             self.left_out("a shape is not drawn", error);
             None
         })
     }
     /// A new material, or none if it cannot be read.
-    pub(crate) fn material(&self, g: &Gpu, id: u32, mesh: &Mesh) -> Option<Material> {
-        let read = Material::read(g, self, id, mesh, false);
+    pub(crate) fn material(
+        &self,
+        g: &Gpu,
+        id: u32,
+        (mesh, old): &(Mesh, Material),
+    ) -> Option<Material> {
+        let read = self.note_waits(id, || Material::read(g, self, id, mesh, false, Some(old)));
         read.map_err(|error| self.left_out("a shape keeps its old material", error))
             .ok()
     }
@@ -601,7 +673,8 @@ impl Session {
                 }
                 X3D_ITEM_MESH | X3D_ITEM_PARTICLES => {
                     let mesh = Mesh::read(g, self, id, None)?;
-                    let mat = Material::read(g, self, id, &mesh, info.kind == X3D_ITEM_PARTICLES)?;
+                    let mat =
+                        Material::read(g, self, id, &mesh, info.kind == X3D_ITEM_PARTICLES, None)?;
                     if info.kind == X3D_ITEM_PARTICLES {
                         // Like sceneWorldBounds: a fitted camera frames the
                         // template, not the live particles.
@@ -664,6 +737,8 @@ impl Session {
     pub fn snapshot(self: &Rc<Self>, g: &Gpu, delta: &Owned<x3d_delta>) -> Result<Scene> {
         let s = self.raw;
         self.awaits_images.set(false);
+        self.recheck.set(false);
+        self.waiting.take();
         self.update_movies()?;
         let movies = self.movies.epoch();
         unsafe {
@@ -701,6 +776,7 @@ impl Session {
                 });
             }
             let (rendered, cubes, has_captures) = self.captures(g, &Requests::new())?;
+            self.decoder.sweep();
             Ok(Scene {
                 session: self.clone(),
                 items,

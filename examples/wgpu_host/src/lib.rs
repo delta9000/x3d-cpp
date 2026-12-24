@@ -6,6 +6,7 @@ pub use x3d::sys as ffi;
 
 pub mod camera;
 pub mod cave;
+mod decoding;
 pub mod feed;
 pub mod gpu;
 pub mod images;
