@@ -2235,6 +2235,7 @@ FUNCTIONS = {
     "x3d_session_nav_pan": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
     "x3d_session_nav_move": (C.c_int32, [C.c_void_p, C.c_float, C.c_float, C.c_float]),
     "x3d_session_nav_look": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
+    "x3d_session_nav_look_delta": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
     "x3d_session_nav_view_all": (C.c_int32, [C.c_void_p]),
     "x3d_session_nav_view_object": (C.c_int32, [C.c_void_p]),
     "x3d_session_nav_level": (C.c_int32, [C.c_void_p]),
