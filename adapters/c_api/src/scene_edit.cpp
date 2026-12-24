@@ -147,6 +147,20 @@ x3d_status x3d_session_insert(x3d_session *pointer, const x3d_node *parent, cons
   });
 }
 
+x3d_status x3d_session_show_tiles(x3d_session *pointer, const x3d_node *parent,
+                                  const x3d_tile_selection *selection) {
+  return sessionBoundary(pointer, [&] {
+    auto &session = checkedSession(pointer);
+    const auto into = checkedNode(session, &required(parent));
+    std::vector<x3d::runtime::ManagedChildren::Entry> entries;
+    if (selection)
+      for (const auto &content : selection->selected.contents)
+        entries.push_back({content, [&content] { return x3d::tiles::placedDocumentOf(*content); }});
+    edit(session, [&] { session.tiles[parent->id].show(*session.runtime, *into, entries); });
+    if (!selection) session.tiles.erase(parent->id);
+  });
+}
+
 x3d_status x3d_session_remove(x3d_session *pointer, const x3d_node *parent, const char *field,
                               size_t index) {
   return sessionBoundary(pointer, [&] {

@@ -7,55 +7,15 @@ import { STRUCTS } from './x3d_c.js';
 import { X3DWebGPUView } from './x3d-webgpu.js';
 import { tileWorldToClip } from './webgpu/math.js';
 
-const len = v => Math.hypot(v[0], v[1], v[2]);
-const norm = v => { const l = len(v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-
-/** East, up and south unit vectors at an earth-fixed point (WGS84 geodetic up). The
- *  tileset origin frame maps them to X3D +X, +Y and +Z. */
-export function eastUpSouth(p) {
-  const e2 = 6.69437999014e-3;
-  const up = norm([p[0], p[1], p[2] / (1 - e2)]);
-  const east = len([p[0], p[1], 0]) > 0 ? norm([-p[1], p[0], 0]) : [1, 0, 0];
-  return { east, up, south: cross(east, up) };
-}
-
-/** WGS84 longitude, latitude (radians) and height (metres) to earth-fixed XYZ. */
-export function geodeticToEcef(lon, lat, h) {
-  const a = 6378137, e2 = 6.69437999014e-3, n = a / Math.sqrt(1 - e2 * Math.sin(lat) ** 2);
-  return [(n + h) * Math.cos(lat) * Math.cos(lon), (n + h) * Math.cos(lat) * Math.sin(lon), (n * (1 - e2) + h) * Math.sin(lat)];
-}
-
-/** A frame for a tileset's root: `origin` and `basis` for the controller, and the root bounding
- *  volume's `center` and `radius` in X3D coordinates. An earth-fixed root (a bounding volume
- *  centred far from the earth's centre, as a region always is) is centred on its transform's
- *  translation when that is earth-fixed, otherwise on the bounding volume's centre, with its
- *  local east, up and south as X3D +X, +Y and +Z; any other root keeps its origin and maps its Z-up tile frame to Y-up.
- *  `local(p)` maps a tileset-frame point (earth-fixed XYZ for an earth-fixed root) to X3D. */
-export function tilesetFrame(root = {}) {
-  const t = root.transform || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], bv = root.boundingVolume || {};
-  const scale = Math.max(...[0, 1, 2].map(c => Math.hypot(t[c * 4], t[c * 4 + 1], t[c * 4 + 2])));
-  const place = l => [0, 1, 2].map(r => t[r] * l[0] + t[4 + r] * l[1] + t[8 + r] * l[2] + t[12 + r]);
-  let centre, radius;
-  if (bv.region) {
-    // A region whose west exceeds its east crosses the antimeridian (3D Tiles 1.1, 10.4.2).
-    const [w, s, e, n, lo, hi] = bv.region, span = e >= w ? e - w : e - w + 2 * Math.PI;
-    const lon = w + span / 2 > Math.PI ? w + span / 2 - 2 * Math.PI : w + span / 2;
-    centre = geodeticToEcef(lon, (s + n) / 2, (lo + hi) / 2);
-    radius = Math.hypot(span * 6378137 * Math.cos((s + n) / 2), (n - s) * 6378137, hi - lo) / 2;
-  } else if (bv.box) {
-    centre = place(bv.box.slice(0, 3));
-    radius = scale * [3, 6, 9].reduce((r, i) => r + Math.hypot(bv.box[i], bv.box[i + 1], bv.box[i + 2]), 0);
-  } else {
-    centre = place(bv.sphere ? bv.sphere.slice(0, 3) : [0, 0, 0]);
-    radius = scale * (bv.sphere ? bv.sphere[3] : 1);
-  }
-  const earthFixed = len(centre) > 1e6, translation = [t[12], t[13], t[14]];
-  const origin = earthFixed ? (len(translation) > 1e6 ? translation : centre) : [0, 0, 0];
-  const basis = earthFixed ? (f => [...f.east, ...f.up, ...f.south])(eastUpSouth(origin)) : [1, 0, 0, 0, 0, 1, 0, -1, 0];
-  const local = p => { const d = p.map((v, i) => v - origin[i]);
-    return [0, 1, 2].map(k => basis[k * 3] * d[0] + basis[k * 3 + 1] * d[1] + basis[k * 3 + 2] * d[2]); };
-  return { origin, basis, center: local(centre), radius, local };
+/** Where to put a tileset shown by itself, from its JSON text: x3d_tileset_frame_of's `origin` and
+ *  `basis` for the controller, and the root bounding volume's `center` and `radius` in the world. */
+export function tilesetFrame(browser, text) {
+  const { b, M } = browser;
+  return b.scoped(a => {
+    const bytes = M.lengthBytesUTF8(text), src = a.bytes(bytes + 1);
+    M.stringToUTF8(text, src, bytes + 1);
+    return browser._read('x3d_tileset_frame', b.fn.x3d_tileset_frame_of, src, bytes);
+  });
 }
 
 function invertRigid(m) {   // column-major world-to-eye -> eye position
@@ -73,13 +33,13 @@ export class X3DTileset extends EventTarget {
   }
 
   /** Fetch a tileset.json and create the controller. Without an `origin`, the frame is
-   *  `tilesetFrame(root)`'s. */
+   *  `tilesetFrame`'s. */
   async load(url) {
     const absolute = new URL(url, document.baseURI).href;
     const res = await fetch(absolute);
     if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
     const text = await res.text();
-    if (!this.origin) ({ origin: this.origin, basis: this.basis } = tilesetFrame(JSON.parse(text).root));
+    if (!this.origin) ({ origin: this.origin, basis: this.basis } = tilesetFrame(this.browser, text));
     const b = this.b, M = this.M;
     this.handle = b.scoped(a => {
       const bytes = M.lengthBytesUTF8(text), src = a.bytes(bytes + 1);

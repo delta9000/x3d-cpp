@@ -2,7 +2,6 @@
 
 #include "ImportInlineResolver.hpp"
 #include "x3d/nodes/MetadataSet.hpp"
-#include "x3d/tiles.hpp"
 
 #include <cmath>
 #include <cstring>
@@ -14,10 +13,6 @@ struct x3d_tileset {
   tiles::Tileset controller;
   x3d::c_api::CallGate gate; // ADR-0125: one thread at a time
   bool busy = false;
-};
-
-struct x3d_tile_selection {
-  tiles::Selection selected;
 };
 
 namespace {
@@ -90,6 +85,29 @@ std::shared_ptr<x3d::nodes::MetadataSet> metadataSet(const x3d_session &session,
 } // namespace
 
 extern "C" {
+
+x3d_status x3d_tileset_frame_of(const uint8_t *json, size_t size, x3d_tileset_frame *out,
+                                size_t out_size) {
+  return fill(out, out_size, [&](auto &result) {
+    require(json && size, X3D_ERR_ARGUMENT, "empty tileset JSON");
+    require(size <= tiles::Limits{}.jsonBytes, X3D_ERR_LIMIT, "tileset exceeds the JSON byte limit");
+    tiles::Frame frame;
+    try {
+      frame = tiles::frameOf({json, size});
+    } catch (const std::bad_alloc &) {
+      throw;
+    } catch (const std::exception &e) {
+      throw OwnedError{X3D_ERR_PARSE, e.what()};
+    }
+    const auto put = [](const auto &v, auto *to) { to[0] = v.x, to[1] = v.y, to[2] = v.z; };
+    put(frame.origin.origin, result.origin);
+    put(frame.origin.basis.east, result.basis);
+    put(frame.origin.basis.up, result.basis + 3);
+    put(frame.origin.basis.south, result.basis + 6);
+    put(frame.center, result.center);
+    result.radius = frame.radius;
+  });
+}
 
 x3d_status x3d_tileset_create(const uint8_t *json, size_t size, const char *document_uri,
                               const x3d_tileset_options *options, x3d_tileset **out) {

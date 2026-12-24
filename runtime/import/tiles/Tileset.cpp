@@ -1,5 +1,7 @@
 #include "Metadata.hpp"
+#include "ImportEmit.hpp"
 #include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/Transform.hpp"
 
 #include "AssetDocumentResolvers.hpp"
 #include "X3DDocument.hpp"
@@ -42,6 +44,27 @@ runtime::X3DDocument documentOf(const runtime::Scene &source) {
   }
   for (const auto &route : source.routes)
     scene.routes.emplace_back(route.fromNode, route.fromField, route.toNode, route.toField);
+  return doc;
+}
+
+runtime::X3DDocument placedDocumentOf(const Content &content) {
+  auto doc = documentOf(*content.scene);
+  auto &roots = doc.scene.rootNodes;
+  core::MFNode placed;
+  for (const auto &placement : content.placements) {
+    runtime::Mat4 matrix;
+    std::ranges::transform(placement, matrix.m.begin(), [](double v) { return static_cast<float>(v); });
+    auto transform = std::make_shared<nodes::Transform>();
+    runtime::importer::setAffine(*transform, matrix);
+    transform->setChildren(roots);
+    placed.push_back(std::move(transform));
+  }
+  if (placed.size() == 1) roots = std::move(placed);
+  else {
+    auto group = std::make_shared<nodes::Group>();
+    group->setChildren(std::move(placed));
+    roots = {std::move(group)};
+  }
   return doc;
 }
 

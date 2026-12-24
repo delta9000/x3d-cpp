@@ -139,6 +139,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/TextGlyphRequest.cpp"
     ${_x3d_scene_extractor_sources}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSession.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ManagedChildren.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/RuntimeSessionEdits.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DEventCascade.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContext.cpp"

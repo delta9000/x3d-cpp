@@ -105,6 +105,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Host document adaptation | Asset document resolvers, `ext::install`, `MeshBuildOptions::externalGeometryResolver` | `x3d_doc_load_memory`, `resource_handler`, `extensions`, `external_geometry` | [Host document adaptation](render-feed.md#host-document-adaptation) |
 | External geometry | `ext::install`, `MeshBuildOptions::externalGeometryResolver`, `PackedMesh` | `x3d_load_options.extensions`, `x3d_session_options.external_geometry`, `x3d_session_item_mesh` | [Render feed](render-feed.md#external-geometry) |
 | glTF export | `writeGlb` | `x3d_session_write_glb` | [Render feed](render-feed.md) |
+| 3D Tiles in a running scene | `x3d::tiles::frameOf`, `placedDocumentOf`, `x3d::runtime::ManagedChildren` | `x3d_tileset_frame_of`, `x3d_session_show_tiles` | [3D Tiles](tiles.md#tiles-in-a-running-scene) |
 | 3D Tiles projections and documents | `x3d::tiles::Tileset::tick`, `View::worldToClip`, `depth`, `tiles::documentOf` | `x3d_tileset_tick`, `x3d_tile_view.world_to_clip`, `clip_depth`, `x3d_tile_selection_document` | [3D Tiles](tiles.md) |
 | Rigid-body state | `PhysicsSystem::bodyState` | `x3d_session_body_state` | [Services](services.md#rigid-body-physics) |
 | H-Anim name tables, mass and IK | `standardJointNames`, `humanoidMassProperties`, `solveJointChainIK` | `x3d_hanim_name_at`, `x3d_session_hanim_mass`, `x3d_session_hanim_ik` | [Services](services.md#h-anim) |

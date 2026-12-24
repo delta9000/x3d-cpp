@@ -56,6 +56,7 @@ ABI major differs from the header's or its minor is older.
 | `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, FontLibrary list, Script output and time limit, the description, browser options and rendering properties that Scripts share with the program, Inline load problems |
 | `Movie`, `MovieTexture` | [Movies](../c-api/render-feed.md#movies): opening and decoding one on any thread, the ones a world shows, `Session::set_movie` |
 | `Session`, input | Pointer, zoom, pan, travel, look, direction keys, KeySensor and StringSensor keys, what is under the pointer |
+| `Tileset`, `TileSelection`, `tileset_frame` | [3D Tiles](../c-api/tiles.md): the tiles a camera needs, and `Session::show_tiles` to put them into the running world |
 | `Event` | Anchor activations, `Browser.loadURL` and `Browser.replaceWorld` |
 
 Everything else, such as the render feed, field access and live edits, is in `x3d::sys`, the
@@ -64,8 +65,8 @@ bindgen output of `x3d_c.h`. `check`, `out` and `sized` turn a status into a `Re
 
 ## Rules
 
-- **Threads:** a `Document` or `Session` can move to another thread and is used by one at a
-  time. Neither is `Sync`. A `Movie` belongs to no session and decodes on any thread. A resolver must be `Send`.
+- **Threads:** a `Document`, `Session` or `Tileset` can move to another thread and is used by one at a
+  time. None is `Sync`. A `Movie` belongs to no session and decodes on any thread. A resolver must be `Send`.
 - **Resolver:** it runs inside the load or the tick that needs the bytes, so answer
   `Pending` while a fetch runs elsewhere. A document, its session and the worlds its Scripts
   make share one resolver. A panic in it ends the process.

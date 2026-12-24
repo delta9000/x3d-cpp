@@ -28,6 +28,7 @@ mod input;
 mod movie;
 mod resource;
 mod session;
+mod tiles;
 
 pub use document::{Cancel, Diagnostic, Document, Encoding, LoadOptions, Severity};
 pub use error::{Error, Result, Status, check, out, sized};
@@ -38,6 +39,7 @@ pub use session::{
     Event, FontLibrary, LoadProblem, NavMode, Navigation, RenderingProperties, Request, Session,
     SessionOptions, Shading, Viewpoint, ViewpointStep,
 };
+pub use tiles::{TileSelection, Tileset, TilesetOptions, tileset_frame};
 
 /// Whether the linked library has a part, one of `sys::X3D_FEATURE_*`.
 pub fn has_feature(feature: u32) -> bool {

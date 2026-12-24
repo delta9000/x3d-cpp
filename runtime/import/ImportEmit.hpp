@@ -19,6 +19,9 @@
 #include <string>
 #include <vector>
 
+namespace x3d::nodes { class Transform; }
+namespace x3d::runtime { struct Mat4; }
+
 namespace x3d::runtime::importer {
 
 /// Which imported clips start enabled (TimeSensor or HAnimMotion).
@@ -58,6 +61,9 @@ struct EmitReport {
 x3d::runtime::X3DDocument emitDocument(const ImportScene &scene,
                                        const EmitOptions &opts = {},
                                        EmitReport *report = nullptr);
+
+/// Set the Transform fields that give this affine matrix.
+void setAffine(x3d::nodes::Transform &node, const x3d::runtime::Mat4 &matrix);
 
 } // namespace x3d::runtime::importer
 

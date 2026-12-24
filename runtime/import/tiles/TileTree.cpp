@@ -662,3 +662,54 @@ Tile readTree(const Value &doc, const Limits &limits, std::size_t depth,
 }
 
 } // namespace x3d::tiles::detail
+
+namespace x3d::tiles {
+
+Frame frameOf(std::span<const std::uint8_t> json, const Limits &limits) {
+  using namespace detail;
+  namespace geo = runtime::geo;
+  const auto doc = readJson(json,limits);
+  const auto &root = field(*doc,"root");
+  Matrix transform = identity;
+  if (auto *t = root.member("transform"); t && !t->isNull()) transform = numbers<16>(*t);
+  const Bound bound = volume(field(root,"boundingVolume"),transform,{});
+  const auto &projection = geo::builtinProjection();
+
+  SFVec3d center{};
+  double radius = 0;
+  if (const auto *r = std::get_if<Region>(&bound.shape)) {
+    const auto [w,s,e,n,low,high] = r->limits;
+    constexpr double pi = std::numbers::pi, earth = 6378137;
+    // West above east crosses the antimeridian.
+    const double span = e>=w ? e-w : e-w+2*pi;
+    const double latitude = (s+n)/2;
+    if (!projection.geodeticToGeocentric(geo::Ellipsoid{},latitude,std::remainder(w+span/2,2*pi),(low+high)/2,center))
+      invalid("invalid geographic region");
+    radius = norm(span*earth*std::cos(latitude),(n-s)*earth,high-low)/2;
+  } else if (const auto *b = std::get_if<Box>(&bound.shape)) {
+    center = b->center;
+    radius = norm(b->lengths[0],b->lengths[1],b->lengths[2]);
+  } else {
+    const auto &sphere = std::get<Ellipsoid>(bound.shape);
+    center = sphere.center;
+    radius = *std::ranges::max_element(sphere.radii);
+  }
+
+  Frame frame;
+  frame.origin.rotateYUp = true;
+  frame.origin.basis = {{1,0,0},{0,0,1},{0,-1,0}};
+  constexpr double near = 1e6; // of the earth's centre, in metres
+  if (length(center) > near) {
+    const SFVec3d placed{transform[12],transform[13],transform[14]};
+    frame.origin.origin = length(placed) > near ? placed : center;
+    double latitude, longitude, height;
+    if (!projection.geocentricToGeodetic(geo::Ellipsoid{},frame.origin.origin,latitude,longitude,height))
+      invalid("invalid earth-fixed position");
+    frame.origin.basis = geo::localBasis(latitude,longitude);
+  }
+  frame.center = frame.origin.toWorld(center);
+  frame.radius = static_cast<float>(radius);
+  return frame;
+}
+
+} // namespace x3d::tiles

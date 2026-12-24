@@ -8,6 +8,7 @@ use crate::{
     location,
     sound::Sound,
     text,
+    tiles::Tiles,
     view::{Controls, View},
     watch::Watch,
     world::{self, Opened, Surface},
@@ -378,6 +379,7 @@ struct Running {
     url: Url,
     view: WorldView,
     assets: Arc<World>,
+    tiles: Option<Tiles>,
     watch: Option<Watch>,
     time: f64,
     last: Instant,
@@ -597,6 +599,7 @@ impl State {
             self.show(opened.session, opened.assets, &opened.url, view)?;
             if let Some(running) = &mut self.running {
                 running.watch = opened.watch;
+                running.tiles = opened.tiles;
             }
             Ok((opened.url, opened.title))
         });
@@ -649,6 +652,7 @@ impl State {
             url: url.clone(),
             view: WorldView::new(Session::attach(world, assets.clone()), Mode::Smooth),
             assets,
+            tiles: None,
             watch: None,
             time: 0.,
             last: now,
@@ -745,6 +749,10 @@ impl State {
                 world.travel(0., 0., 0.)?;
                 world.look(0., 0.)?;
             }
+            let mut failures = Vec::new();
+            if draw && let Some(tiles) = &mut running.tiles {
+                failures = tiles.update(&mut world, size, &running.assets)?;
+            }
             world.tick(running.time)?;
             ensure!(!running.assets.load.stopped(), "stopped");
             let loudness = match &mut self.sound {
@@ -752,6 +760,7 @@ impl State {
                 _ => 0.,
             };
             let mut messages = running.assets.take_problems();
+            messages.append(&mut failures);
             let log = world.take_script_log()?;
             for p in world.take_load_problems()? {
                 let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
@@ -765,7 +774,8 @@ impl State {
                 *title = description;
             }
             report.loudness = loudness;
-            report.pending = running.assets.pending();
+            let decoding = running.tiles.as_ref().is_some_and(|tiles| tiles.pending);
+            report.pending = running.assets.pending().max(decoding.into());
             report.target = world.target()?;
             report.camera = Some(world.camera()?);
             report.controls = running.controls;

@@ -2,7 +2,7 @@
 title: 3D Tiles
 summary: "Load a tileset and select X3D content for one or more perspective views."
 tags: [reference, subsystem, geospatial, import]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../../explanation/decisions/0112-3d-tiles.md
   - geospatial.md
@@ -24,6 +24,17 @@ for (const auto &content : selected.contents) {
 ```
 
 Here `host.place` attaches or draws one placement in the embedding application. Each content record owns an X3D scene, its resolved tile URI, the declaring tileset URI, the optional content group index in the declaring document, and column-major model-to-world matrices. A composite can yield several records with the same URI. Hosts replace their displayed set at each tick and release old selections when finished. `tiles::documentOf(*content->scene)` returns an independent `X3DDocument` for a session of its own: cloned nodes with sharing kept, DEF names, base URLs and scene-level ROUTEs, without PROTO declarations, Inline loader state or the tileset's resolvers. See [ADR-0112](../../explanation/decisions/0112-3d-tiles.md).
+
+To make the tiles part of a running scene, give their nodes to a grouping node of it. `x3d::runtime::ManagedChildren` in `x3d/session.hpp` adds and removes what changed between two calls, and `placedDocumentOf` returns a content's graph under a Transform per placement:
+
+```cpp
+std::vector<x3d::runtime::ManagedChildren::Entry> entries;
+for (const auto &content : selected.contents)
+  entries.push_back({content, [&content] { return x3d::tiles::placedDocumentOf(*content); }});
+shown.show(session, *group, entries); // a ManagedChildren kept for this group
+```
+
+`tiles::frameOf(rootBytes)` gives an origin frame for a tileset shown by itself, and the centre and radius of its root volume in the X3D world ([rule](../c-api/tiles.md#tiles-in-a-running-scene)). Placements become single-precision Transforms, so use it, or an origin near the tiles, for an earth-fixed tileset.
 
 ## From C and Python
 

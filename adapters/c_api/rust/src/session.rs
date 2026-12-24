@@ -3,6 +3,7 @@ use crate::{
     error::{Result, check, out, sized},
     resource::{self, Shared},
     sys::*,
+    tiles::TileSelection,
 };
 use std::{
     ffi::c_void,
@@ -416,6 +417,16 @@ impl Session {
                 })
             })
             .collect()
+    }
+
+    /// Makes the children of the grouping node with this DEF name hold the
+    /// selected tiles, or no tiles. Other children stay. A tick shows the change.
+    pub fn show_tiles(&mut self, group: &str, tiles: Option<&TileSelection>) -> Result<()> {
+        let group = c_string(group)?;
+        let mut node = ptr::null();
+        check(unsafe { x3d_session_find_def(self.raw, group.as_ptr(), &mut node) })?;
+        let tiles = tiles.map_or(ptr::null(), |tiles| tiles.0.cast_const());
+        check(unsafe { x3d_session_show_tiles(self.raw, node, tiles) })
     }
 
     /// The world's description, for a window title: the last that a Script
