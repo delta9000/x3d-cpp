@@ -64,6 +64,10 @@ def main():
         name = f"{crate['name']} {crate['version']}"
         inventory.append(f"  {name}: {crate['license']}, {crate['repository']}")
         found = list(texts(Path(crate["manifest_path"]).parent))
+        # From the repository of a crate that publishes none.
+        kept = ROOT / f"apps/browser/package/licences/{name.replace(' ', '-')}.txt"
+        if not found and kept.exists():
+            found = [kept.read_text()]
         for text in found:
             add(name, text)
         if not found:
