@@ -2,7 +2,7 @@
 //!
 //! Files are read at once. Web addresses go to a few worker threads, and the
 //! world sees them as pending until they arrive.
-use crate::{location, text::WorldFonts};
+use crate::{location, microphone::Ear, text::WorldFonts};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::{
     collections::HashMap,
@@ -270,6 +270,7 @@ pub struct World {
     full: AtomicBool,
     pub load: Arc<Load>,
     pub fonts: WorldFonts,
+    pub ear: Ear,
     /// The directory a world from a file may read without asking.
     folder: Option<PathBuf>,
     jobs: mpsc::Sender<Url>,
@@ -309,6 +310,7 @@ impl World {
             full: AtomicBool::new(false),
             load: load.clone(),
             fonts: WorldFonts::default(),
+            ear: Ear::default(),
             folder,
             jobs,
         });
@@ -435,6 +437,7 @@ impl World {
         let mut doors = lock(&old.doors).clone();
         doors.asking.clear();
         *lock(&self.doors) = doors;
+        self.ear.keep_answer(&old.ear);
         self.arrived.fetch_add(1, Ordering::Release);
     }
 

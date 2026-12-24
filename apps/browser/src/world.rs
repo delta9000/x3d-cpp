@@ -146,6 +146,7 @@ pub fn start(
         size: surface.size,
         pixels_per_point: surface.scale,
         audio: true,
+        audio_input: Some(assets.ear.input()),
         script_tick_budget: Some(SCRIPTS),
         rendering: Some(drawn),
         ..Default::default()

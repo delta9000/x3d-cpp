@@ -125,3 +125,24 @@ fn a_script_that_may_open_tabs_is_not_asked_about() {
     press(&mut window, "Reload");
     wait(&mut window, "the next world", |r| title(r) == "Next room");
 }
+
+#[test]
+fn a_world_hears_the_user_only_when_allowed() {
+    if std::env::var_os("X3D_BROWSER_SOUND").is_none() {
+        return;
+    }
+    let mut window = open("listens.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Listens");
+    asked(&mut window, "Allow");
+    window.get_by_label("your microphone");
+    assert_eq!(window.state().tab().engine.report().loudness, 0.);
+    press(&mut window, "Allow");
+    wait(&mut window, "the microphone", |r| r.loudness > 0.01);
+    asked(&mut window, "Microphone on");
+    save_picture(&mut window, "microphone.png");
+    press(&mut window, "Microphone on");
+    wait(&mut window, "silence", |r| r.loudness == 0.);
+    redraw(&mut window);
+    assert!(window.query_by_label("Microphone on").is_none());
+    assert!(window.query_by_label("Allow").is_none());
+}

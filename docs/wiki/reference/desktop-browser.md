@@ -245,7 +245,13 @@ and to refuse.
 |---|---|---|
 | To read a file outside its own folder, in a world from a file | For each folder, which includes the folders below. The world waits, and does not learn whether the file exists | The files count as missing until the world is loaded again |
 | To open a web page or a new tab from a Script | Each time | Its Scripts open nothing until the world is loaded again. Messages lists what they tried |
+| To hear the microphone | When a MicrophoneSource first sounds. The world is silent there until the answer | The microphone stays closed until the world is loaded again |
 | To start an email, from a Script or an Anchor | Each time. Only the recipient, `cc`, the subject and the text reach the email program | The same for a Script. The next click on the Anchor asks again |
+
+While a world hears the microphone, "Microphone on" stands below it, and a click there switches
+it off until the world is loaded again. The browser opens the system's default microphone,
+whatever `mediaDeviceID` says, as long as an active MicrophoneSource leads to an output, and
+closes it a second after that. A StreamAudioSource is silent.
 
 "Always" holds for the web site a world is from, or for the one file. The settings list these
 answers and take them back. A world that opens pages within 2 seconds of each other is asked
@@ -269,7 +275,6 @@ program ends. The program can always be closed.
 ## Not covered
 
 - Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
-- A microphone and DIS.
 - The inside of a StaticGroup in the scene panel, and saving what was changed there.
 - 3D Tiles inside another world, and servers of tiles that need a key.
 - Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).

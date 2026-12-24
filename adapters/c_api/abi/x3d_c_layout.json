@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 16,
+ "minor": 17,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -3251,9 +3251,44 @@
     ]
    ]
   },
+  "x3d_audio_input_request": {
+   "growth": "size_argument",
+   "size": 48,
+   "align": 8,
+   "members": [
+    [
+     "microphone",
+     0
+    ],
+    [
+     "node",
+     8
+    ],
+    [
+     "media_device_id",
+     16
+    ],
+    [
+     "streams",
+     24
+    ],
+    [
+     "stream_count",
+     32
+    ],
+    [
+     "frames",
+     40
+    ],
+    [
+     "sample_rate",
+     44
+    ]
+   ]
+  },
   "x3d_session_options": {
    "growth": "struct_size",
-   "size": 336,
+   "size": 352,
    "align": 8,
    "members": [
     [
@@ -3447,6 +3482,14 @@
     [
      "text_user",
      328
+    ],
+    [
+     "audio_input_handler",
+     336
+    ],
+    [
+     "audio_input_user",
+     344
     ]
    ]
   },

@@ -7,6 +7,7 @@ mod input;
 pub mod inspect;
 mod keys;
 pub mod location;
+mod microphone;
 mod pad;
 mod panel;
 mod permit;

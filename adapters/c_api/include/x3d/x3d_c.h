@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 16u
+#define X3D_C_API_MINOR 17u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2481,6 +2481,23 @@ enum {
   X3D_INTERACTION_NAVIGATION = 4,  /* NavigationInfo gestures move the viewer */
   X3D_INTERACTION_ALL = 7
 };
+/* A MicrophoneSource or StreamAudioSource that is being heard. */
+typedef struct x3d_audio_input_request {
+  uint8_t microphone;           /* 1: a MicrophoneSource. 0: a StreamAudioSource. */
+  const x3d_node *node;         /* Tells sources apart. */
+  const char *media_device_id;  /* mediaDeviceID. Empty: the default microphone. */
+  const x3d_string *streams;    /* streamIdentifier, in order of preference. */
+  size_t stream_count;
+  uint32_t frames;              /* Wanted, at `sample_rate` per second. */
+  float sample_rate;
+} x3d_audio_input_request;
+/* Runs inside x3d_session_render_audio, on its thread, once for each source
+ * that is enabled, active and on the way to an output. `samples` has room for
+ * two channels of zeros. Write 1 or 2 interleaved channels from its start and
+ * return their number; any other result is silence. It gets sizeof *request in
+ * `request_size`, and may not use the session. */
+typedef uint32_t (*x3d_audio_input_handler)(void *user, const x3d_audio_input_request *request,
+                                            size_t request_size, float *samples);
 typedef struct x3d_session_options {
   uint32_t struct_size;
   /* X3D_INTERACTION_* bits. Without any, x3d_session_set_pointer and
@@ -2616,6 +2633,11 @@ typedef struct x3d_session_options {
    * them out one code point at a time. */
   x3d_text_handler text_handler;
   void *text_user;
+
+  /* Added in minor 17. With enable_audio, the sound of every MicrophoneSource
+   * and StreamAudioSource. NULL: they are silent. */
+  x3d_audio_input_handler audio_input_handler;
+  void *audio_input_user;
 } x3d_session_options;
 /* A session that runs the document. NULL options keep every default.
  *

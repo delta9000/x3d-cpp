@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 16
+X3D_C_API_MINOR = 17
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -1506,6 +1506,23 @@ class x3d_browser_option(C.Structure):
 _verify(x3d_browser_option, 16, 8, (0, 8))
 
 
+class x3d_audio_input_request(C.Structure):
+    _fields_ = [
+        ("microphone", C.c_uint8),
+        ("node", C.c_void_p),
+        ("media_device_id", C.c_char_p),
+        ("streams", C.POINTER(x3d_string)),
+        ("stream_count", C.c_size_t),
+        ("frames", C.c_uint32),
+        ("sample_rate", C.c_float),
+    ]
+
+_verify(x3d_audio_input_request, 48, 8, (0, 8, 16, 24, 32, 40, 44))
+
+
+x3d_audio_input_handler = C.CFUNCTYPE(C.c_uint32, C.c_void_p, C.POINTER(x3d_audio_input_request), C.c_size_t, C.POINTER(C.c_float))
+
+
 class x3d_session_options(C.Structure):
     _fields_ = [
         ("struct_size", C.c_uint32),
@@ -1556,9 +1573,11 @@ class x3d_session_options(C.Structure):
         ("rendering_properties", C.POINTER(x3d_rendering_properties)),
         ("text_handler", x3d_text_handler),
         ("text_user", C.c_void_p),
+        ("audio_input_handler", x3d_audio_input_handler),
+        ("audio_input_user", C.c_void_p),
     ]
 
-_verify(x3d_session_options, 336, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312, 320, 328))
+_verify(x3d_session_options, 352, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312, 320, 328, 336, 344))
 
 
 class x3d_hanim_name(C.Structure):

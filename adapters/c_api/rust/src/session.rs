@@ -31,6 +31,9 @@ pub struct SessionOptions {
     pub physics: bool,
     /// Mix sound for [`Session::render_audio`].
     pub audio: bool,
+    /// What microphones and streams sound like. It runs in
+    /// [`Session::render_audio`], and without it they are silent.
+    pub audio_input: Option<AudioInput>,
     /// The time all Scripts together run in one tick, in whole milliseconds.
     /// The rest of their work waits for the next tick. `None` has no limit.
     pub script_tick_budget: Option<Duration>,
@@ -50,6 +53,7 @@ impl Default for SessionOptions {
             scripts: crate::has_feature(X3D_FEATURE_SCRIPT_ENGINE),
             physics: true,
             audio: false,
+            audio_input: None,
             script_tick_budget: None,
             browser_options: Vec::new(),
             rendering: None,
@@ -65,6 +69,22 @@ pub enum Shading {
     Flat,
     Wireframe,
 }
+
+/// A microphone or stream that is being heard.
+#[derive(Clone, Copy, Debug)]
+pub struct AudioRequest<'a> {
+    /// A MicrophoneSource, else a StreamAudioSource.
+    pub microphone: bool,
+    /// The microphone the world names. Empty for the default one.
+    pub device: &'a str,
+    /// Of the samples each second.
+    pub rate: f32,
+    /// Tells the sources of a world apart.
+    pub source: usize,
+}
+/// Fills one channel of silence with sound, and tells whether it did. A panic
+/// ends the process.
+pub type AudioInput = Box<dyn FnMut(AudioRequest, &mut [f32]) -> bool + Send>;
 
 /// What a program draws with, for `Browser.getRenderingProperties` in Scripts.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -209,6 +229,7 @@ pub struct LoadProblem {
 struct Callbacks {
     events: Mutex<Vec<Event>>,
     resolver: Shared,
+    audio_input: Mutex<Option<AudioInput>>,
 }
 
 /// SAFETY: `count` strings are live for the call.
@@ -249,6 +270,32 @@ unsafe extern "C" fn on_anchor(
         );
     }
     X3D_RESOURCE_READY
+}
+
+unsafe extern "C" fn on_audio_input(
+    user: *mut c_void,
+    r: *const x3d_audio_input_request,
+    _: usize,
+    samples: *mut f32,
+) -> u32 {
+    // SAFETY: as on_anchor, and `samples` has room for two channels.
+    let (callbacks, r, samples) = unsafe {
+        let r = &*r;
+        let samples = std::slice::from_raw_parts_mut(samples, r.frames as usize);
+        (&*user.cast::<Callbacks>(), r, samples)
+    };
+    let device = unsafe { text(r.media_device_id) };
+    let request = AudioRequest {
+        microphone: r.microphone != 0,
+        device: &device,
+        rate: r.sample_rate,
+        source: r.node.addr(),
+    };
+    let mut input = (callbacks.audio_input.lock()).unwrap_or_else(PoisonError::into_inner);
+    input
+        .as_mut()
+        .is_some_and(|input| input(request, samples))
+        .into()
 }
 
 unsafe extern "C" fn on_browser(user: *mut c_void, r: *const x3d_browser_request) {
@@ -323,6 +370,7 @@ impl Session {
         let callbacks = Box::into_raw(Box::new(Callbacks {
             events: Mutex::default(),
             resolver: doc.resolver.clone(),
+            audio_input: Mutex::new(options.audio_input),
         }));
         let mut raw_options = x3d_session_options {
             struct_size: size_of::<x3d_session_options>() as _,
@@ -342,6 +390,8 @@ impl Session {
             cancel: doc.cancel_ptr(),
             disable_physics: (!options.physics).into(),
             enable_audio: options.audio.into(),
+            audio_input_handler: Some(on_audio_input),
+            audio_input_user: callbacks.cast(),
             script_tick_budget_ms: options.script_tick_budget.map_or(0, |t| {
                 u32::try_from(t.as_millis()).unwrap_or(u32::MAX).max(1)
             }),

@@ -3,6 +3,7 @@ use crate::{
     app::App,
     engine::{Command, Link},
     location,
+    microphone::Use,
     panel::{self, Message},
     store::Item,
 };
@@ -26,6 +27,7 @@ pub enum What {
     /// Its Scripts open web pages and tabs.
     Pages,
     Email,
+    Microphone,
     /// It reads this folder and the ones below.
     Files(PathBuf),
 }
@@ -56,6 +58,7 @@ impl Grant {
         match &self.what {
             What::Pages => format!("{who} opens web pages and tabs"),
             What::Email => format!("{who} starts emails"),
+            What::Microphone => format!("{who} hears the microphone"),
             What::Files(folder) => format!("{who} reads files in {}", folder.display()),
         }
     }
@@ -66,6 +69,7 @@ impl Grant {
 enum Wish {
     Link(Link),
     Files(PathBuf),
+    Microphone,
 }
 impl Wish {
     fn what(&self) -> What {
@@ -73,6 +77,7 @@ impl Wish {
             Self::Link(link) if link.url.scheme() == "mailto" => What::Email,
             Self::Link(_) => What::Pages,
             Self::Files(folder) => What::Files(folder.clone()),
+            Self::Microphone => What::Microphone,
         }
     }
     // What the world wants, with which it wants it, and the button for yes.
@@ -95,6 +100,11 @@ impl Wish {
             Self::Files(folder) => (
                 "This world wants to read the files in and below",
                 folder.display().to_string(),
+                "Allow",
+            ),
+            Self::Microphone => (
+                "This world wants to hear",
+                "your microphone".into(),
                 "Allow",
             ),
         }
@@ -145,12 +155,27 @@ impl App {
         if !self.tab().started {
             return None;
         }
-        let folder = self.tab().engine.report().asking.clone()?;
+        let (asking, microphone) = {
+            let report = self.tab().engine.report();
+            (report.asking.clone(), report.microphone)
+        };
+        if microphone == Use::Asking {
+            if !self.granted(self.front, What::Microphone) {
+                return Some(Wish::Microphone);
+            }
+            self.answer_microphone(true);
+        }
+        let folder = asking?;
         if self.granted(self.front, What::Files(folder.clone())) {
             self.answer_files(folder, true);
             return None;
         }
         Some(Wish::Files(folder))
+    }
+    pub(crate) fn answer_microphone(&self, allow: bool) {
+        let engine = &self.tab().engine;
+        engine.report().microphone = Use::None;
+        engine.send(Command::Microphone(allow));
     }
     fn answer_files(&mut self, folder: PathBuf, allow: bool) {
         let engine = &self.tab().engine;
@@ -204,6 +229,7 @@ impl App {
                     }
                 }
                 Wish::Files(folder) => self.answer_files(folder, yes),
+                Wish::Microphone => self.answer_microphone(yes),
             }
         });
     }

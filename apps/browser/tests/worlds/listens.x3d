@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- Plays what the microphone hears. -->
+  <head><meta name="title" content="Listens"/></head>
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <Sound><MicrophoneSource containerField="children"/></Sound>
+  </Scene>
+</X3D>

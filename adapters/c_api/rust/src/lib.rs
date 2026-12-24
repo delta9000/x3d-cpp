@@ -39,7 +39,7 @@ pub use nodes::{Access, Field, Node, Outline, OutlineRow};
 pub use resource::{Answer, NoResolver, Resolver, ResourceKind, ResourceRequest};
 pub use session::{
     Event, FontLibrary, LoadProblem, NavMode, Navigation, RenderingProperties, Request, Session,
-    SessionOptions, Shading, Viewpoint, ViewpointStep,
+    AudioInput, AudioRequest, SessionOptions, Shading, Viewpoint, ViewpointStep,
 };
 pub use tiles::{TileSelection, Tileset, TilesetOptions, tileset_frame};
 

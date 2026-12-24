@@ -489,7 +489,7 @@ x3d::codec::AssetDocumentResolvers documentLoaders(x3d_resource_handler handler,
 void configurePhysics(sdk::SessionOptions &options, const x3d_session_options &opts);
 #endif
 void enableAudio(x3d_session &session, sdk::SessionOptions &options,
-                 runtime::extract::AssetResolver &&resolveAsset, uint32_t maxVoices);
+                 runtime::extract::AssetResolver &&resolveAsset, const x3d_session_options &opts);
 void configureScripts(x3d_session &session, sdk::SessionOptions &options, const x3d_session_options &opts);
 void configureExternalGeometry(x3d_session &session, sdk::SessionOptions &options,
                                const x3d_session_options &opts);

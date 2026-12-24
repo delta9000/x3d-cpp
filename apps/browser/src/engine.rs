@@ -7,6 +7,7 @@ use crate::{
     fetch::{Load, World},
     inspect::{Inspect, Inspector, Tree},
     location,
+    microphone::{Microphone, Use},
     remote::Remote,
     save::Original,
     sound::Sound,
@@ -78,6 +79,8 @@ pub enum Command {
     ResetView,
     /// Whether the world may read a folder it asked for.
     Files(PathBuf, bool),
+    /// Whether the world may hear the user.
+    Microphone(bool),
     Pause(bool),
     Volume(f32),
     /// Draws on another device from now on.
@@ -187,6 +190,7 @@ pub struct Report {
     pub links: Vec<Link>,
     /// A folder outside its own that the world waits to read.
     pub asking: Option<PathBuf>,
+    pub(crate) microphone: Use,
     /// Since when the engine has been at one step, and how long that may take.
     busy: Option<(Instant, Duration)>,
     running: Option<Arc<Load>>,
@@ -419,6 +423,7 @@ struct Running {
     /// The last Travel or Look.
     steered: Option<Instant>,
     inspector: Inspector,
+    microphone: Microphone,
 }
 
 // A load under way.
@@ -572,6 +577,7 @@ impl State {
             Command::ViewAll => world.view_all()?,
             Command::ViewObject => world.view_object()?,
             Command::ResetView => world.reset_view()?,
+            Command::Microphone(allow) => running.assets.ear.allow(allow),
             Command::Files(folder, allow) => running.assets.answer(folder, allow),
             Command::Serve(on) => {
                 self.outlet.report().remote = match on {
@@ -664,6 +670,7 @@ impl State {
                 report.printed.clear();
                 report.fresh = true;
                 report.asking = None;
+                report.microphone = Use::None;
                 drop(report);
                 // The window may still wait for a picture of a world that ended.
                 self.advance(true, false);
@@ -722,6 +729,7 @@ impl State {
             controls,
             steered: None,
             inspector: Inspector::default(),
+            microphone: Microphone::default(),
         });
         Ok(())
     }
@@ -817,10 +825,15 @@ impl State {
             world.tick(running.time)?;
             ensure!(!running.assets.load.stopped(), "stopped");
             let loudness = match &mut self.sound {
-                Some(sound) if !self.paused => sound.render(&mut world, self.volume)?,
+                Some(sound) if !self.paused => {
+                    let microphone = &mut running.microphone;
+                    sound.render(&mut world, self.volume, microphone, &running.assets.ear)?
+                }
                 _ => 0.,
             };
             let mut messages = running.assets.take_problems();
+            let (microphone, problem) = running.microphone.follow(&running.assets.ear);
+            messages.extend(problem);
             if !messages.is_empty()
                 && let Some(source) = self.outlet.report().source.clone()
             {
@@ -854,6 +867,7 @@ impl State {
             }
             report.loudness = loudness;
             let decoding = running.tiles.as_ref().is_some_and(|tiles| tiles.pending);
+            report.microphone = microphone;
             report.asking = running.assets.asking();
             report.pending = running.assets.pending().max(decoding.into());
             report.target = world.target()?;

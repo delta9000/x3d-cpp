@@ -85,7 +85,12 @@ fetches WAV bytes through `resource_handler` with `X3D_RESOURCE_AUDIO`, or from
 the local file system when no handler is set. A library built with
 `X3D_CPP_BUILD_MPG123` also decodes MP3. A MovieTexture sounds once the host has
 given it a [movie](render-feed.md#movies).
-Live audio input and output require additional host hooks in the C++ SDK.
+
+A MicrophoneSource or StreamAudioSource sounds as `x3d_session_options.audio_input_handler`
+(minor 17) says. It runs during the pull, once for each source that is enabled, active and on
+the way to an output, and writes one or two channels at the pull's rate. Without it, and where
+it returns another count, the source is silent. The library opens no device: the host captures
+the sound and asks the user. A StreamAudioDestination has no C call.
 
 ## Scripts
 
