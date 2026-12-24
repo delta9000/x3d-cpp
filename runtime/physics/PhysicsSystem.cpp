@@ -775,7 +775,7 @@ void PhysicsSystem::syncScenery(X3DExecutionContext &ctx) {
     std::unordered_map<const X3DNode *, std::size_t> known;
     for (std::size_t i = 0; i < before.size(); ++i) known.emplace(before[i].node.get(), i);
     std::unordered_set<const X3DNode *> placed;
-    auto list = [&](const xn::CollisionCollection *cc, bool sensor) {
+    auto list = [&, &state = state](const xn::CollisionCollection *cc, bool sensor) {
       if (cc == nullptr) return;
       const std::vector<SFNode> collidables = listedCollidables(*cc);
       auto among = [](const SFNode &n, const std::unordered_set<const X3DNode *> &set) {
