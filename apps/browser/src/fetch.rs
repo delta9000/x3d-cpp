@@ -2,7 +2,7 @@
 //!
 //! Files are read at once. Web addresses go to a few worker threads, and the
 //! world sees them as pending until they arrive.
-use crate::{location, text::WorldFonts};
+use crate::{exercise::Exercise, location, microphone::Ear, text::WorldFonts};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::{
     collections::HashMap,
@@ -240,6 +240,16 @@ struct Entry {
     refresh: u64,
 }
 
+/// Folders outside the world's own, and what the user said about them.
+#[derive(Clone, Default)]
+struct Doors {
+    asking: Vec<PathBuf>,
+    allowed: Vec<PathBuf>,
+    refused: Vec<PathBuf>,
+}
+/// The most folders one world asks for.
+const DOORS: usize = 100;
+
 /// A file that a world has read.
 pub struct Resource {
     pub url: Url,
@@ -253,13 +263,16 @@ pub struct World {
     entries: Mutex<HashMap<Url, Entry>>,
     // The files that were read, and their sizes.
     files: Mutex<HashMap<Url, u64>>,
+    doors: Mutex<Doors>,
     problems: Mutex<Vec<String>>,
     arrived: AtomicU64,
     kept: AtomicU64,
     full: AtomicBool,
     pub load: Arc<Load>,
     pub fonts: WorldFonts,
-    /// The only directory a world from a file may read.
+    pub ear: Ear,
+    pub exercise: Exercise,
+    /// The directory a world from a file may read without asking.
     folder: Option<PathBuf>,
     jobs: mpsc::Sender<Url>,
 }
@@ -291,12 +304,15 @@ impl World {
         let world = Arc::new(Self {
             entries: Mutex::default(),
             files: Mutex::default(),
+            doors: Mutex::default(),
             problems: Mutex::default(),
             arrived: AtomicU64::new(0),
             kept: AtomicU64::new(0),
             full: AtomicBool::new(false),
             load: load.clone(),
             fonts: WorldFonts::default(),
+            ear: Ear::default(),
+            exercise: Exercise::default(),
             folder,
             jobs,
         });
@@ -376,17 +392,56 @@ impl World {
         entries.values().filter(|e| e.fetching).count()
     }
 
-    fn file(&self, url: &Url) -> Result<Arc<[u8]>> {
+    // None while the user has not said whether the world may read the file.
+    fn file(&self, url: &Url) -> Result<Option<Arc<[u8]>>> {
         let folder = self.folder.as_ref();
         let folder = folder.context("a world from the web cannot read files")?;
-        let path = url.to_file_path().ok().context("not a file address")?;
-        let path = path.canonicalize().map_err(plainly)?;
-        ensure!(
-            path.starts_with(folder),
-            "outside the world's folder {}",
-            folder.display()
-        );
-        read(&path)
+        let named = url.to_file_path().ok().context("not a file address")?;
+        let real = named.canonicalize();
+        // Whether there is a file is for the user to tell too.
+        let path = real.as_ref().unwrap_or(&named);
+        if !path.starts_with(folder) {
+            let mut doors = lock(&self.doors);
+            let within = |folders: &[PathBuf]| folders.iter().any(|f| path.starts_with(f));
+            if !within(&doors.allowed) {
+                let asked = path.parent().context("not a file")?;
+                let full = doors.asking.len() + doors.refused.len() >= DOORS;
+                if full || doors.refused.iter().any(|f| f == asked) {
+                    bail!("outside the world's folder {}", folder.display());
+                }
+                if !within(&doors.asking) {
+                    doors.asking.push(asked.to_owned());
+                }
+                return Ok(None);
+            }
+        }
+        read(&real.map_err(plainly)?).map(Some)
+    }
+    /// A folder the world waits to read.
+    pub fn asking(&self) -> Option<PathBuf> {
+        lock(&self.doors).asking.first().cloned()
+    }
+    /// What the user says about a folder and those below it.
+    pub fn answer(&self, folder: PathBuf, allow: bool) {
+        let mut doors = lock(&self.doors);
+        doors.asking.retain(|asked| *asked != folder);
+        if allow {
+            doors.asking.retain(|asked| !asked.starts_with(&folder));
+            doors.allowed.push(folder);
+        } else {
+            doors.refused.push(folder);
+        }
+        drop(doors);
+        self.arrived.fetch_add(1, Ordering::Release);
+    }
+    /// Takes over what the user said about the same file before it changed.
+    pub fn keep_answers(&self, old: &Self) {
+        let mut doors = lock(&old.doors).clone();
+        doors.asking.clear();
+        *lock(&self.doors) = doors;
+        self.ear.keep_answer(&old.ear);
+        self.exercise.keep_answers(&old.exercise);
+        self.arrived.fetch_add(1, Ordering::Release);
     }
 
     fn fetch(&self, text: &str, refresh: u64) -> Answer {
@@ -444,7 +499,8 @@ impl World {
                 Answer::Pending
             }
             "file" => match self.file(&url) {
-                Ok(bytes) => {
+                Ok(None) => Answer::Pending,
+                Ok(Some(bytes)) => {
                     let mut files = lock(&self.files);
                     if files.len() < ADDRESSES || files.contains_key(&url) {
                         files.insert(url, bytes.len() as u64);
@@ -647,6 +703,13 @@ mod tests {
         let root = crate::location::file(Path::new("src")).unwrap();
         let read = |name: &str| Assets::read(&*world, root.as_str(), name, 0);
         assert!(matches!(read("fetch.rs"), Asset::Ready(_)));
+        // There or not, the world only learns that the user has to agree.
+        assert!(matches!(read("../Cargo.toml"), Asset::Pending));
+        assert!(matches!(read("../missing"), Asset::Pending));
+        let root = Path::new(".").canonicalize().unwrap();
+        assert_eq!(world.asking().as_ref(), Some(&root));
+        world.answer(root.clone(), false);
+        assert!(world.asking().is_none());
         assert!(matches!(read("../Cargo.toml"), Asset::Failed));
         assert!(matches!(read("data:,a%20b"), Asset::Ready(b) if b == b"a b"));
     }

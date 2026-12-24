@@ -83,6 +83,7 @@ pub enum Item {
     Bookmarks,
     Recent,
     Session,
+    Permissions,
 }
 
 /// The folders. The default store keeps nothing.
@@ -135,6 +136,7 @@ impl Store {
         let folders = self.0.as_ref()?;
         Some(match item {
             Item::Settings => folders.config.join("settings.json"),
+            Item::Permissions => folders.config.join("permissions.json"),
             Item::Bookmarks => folders.data.join("bookmarks.json"),
             Item::Recent => folders.state.join("recent.json"),
             Item::Session => folders.state.join("session.json"),
@@ -181,17 +183,17 @@ impl Store {
     }
 
     /// Changes a list that another window may have changed too.
-    pub fn update(
+    pub fn update<T: Serialize + DeserializeOwned>(
         &self,
         item: Item,
-        places: &mut Vec<Place>,
-        change: impl FnOnce(&mut Vec<Place>) -> Result<()>,
+        list: &mut Vec<T>,
+        change: impl FnOnce(&mut Vec<T>) -> Result<()>,
     ) -> Result<()> {
         if let Some(latest) = self.read(item) {
-            *places = latest;
+            *list = latest;
         }
-        change(places)?;
-        self.write(item, places)
+        change(list)?;
+        self.write(item, list)
     }
 }
 

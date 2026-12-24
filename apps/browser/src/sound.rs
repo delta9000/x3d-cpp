@@ -1,4 +1,5 @@
 //! The world's sound on the default output device.
+use crate::microphone::{Ear, Microphone};
 use anyhow::{Context, Result, ensure};
 use cpal::{
     ErrorKind, FromSample, SampleFormat, SizedSample, Stream, StreamConfig,
@@ -25,7 +26,7 @@ pub struct Sound {
 }
 
 // Whether the stream plays nothing after this.
-fn ends(error: ErrorKind) -> bool {
+pub fn ends(error: ErrorKind) -> bool {
     !matches!(
         error,
         ErrorKind::Xrun | ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied
@@ -89,10 +90,17 @@ impl Sound {
 
     /// Renders what the device has played since the last call. The loudest
     /// sample comes back.
-    pub fn render(&mut self, world: &mut Session, volume: f32) -> Result<f32> {
+    pub fn render(
+        &mut self,
+        world: &mut Session,
+        volume: f32,
+        microphone: &mut Microphone,
+        ear: &Ear,
+    ) -> Result<f32> {
         let channels = self.channels as usize;
         let count = self.queue.slots() / channels * channels;
         self.samples.resize(count, 0.);
+        microphone.prepare(ear, count / channels, self.rate as f32);
         world.render_audio(&mut self.samples, self.channels, self.rate as f32)?;
         let mut peak = 0f32;
         for &sample in &self.samples {

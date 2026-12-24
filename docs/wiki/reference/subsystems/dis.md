@@ -59,7 +59,8 @@ class Network {
 | No network | Every node behaves as standAlone: it reports its mode flags and sends nothing. |
 | `LoopbackNetwork` | In-process: every channel on an address and port receives what any channel there sends, its own sends included. `inject` delivers a PDU as from a remote host; `sent` lists what was sent. |
 
-Hosts pass the network as `SessionOptions::disNetwork`, or call
+C hosts allow addresses with [`dis_handler`](../c-api/services.md#dis). C++ hosts pass the network as
+`SessionOptions::disNetwork`, or call
 `DisSystem::setNetwork`, which reopens every endpoint on the next tick; writers
 send CreateEntity again on the new network.
 
