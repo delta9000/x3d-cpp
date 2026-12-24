@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SceneTextFactory.hpp"
 #include "X3DSceneBridge.hpp"
 
 #include <string>
@@ -39,13 +40,13 @@ inline std::string routeErrorMessage(const Scene &scene, const RouteError &e) {
 
 // buildRoutes refreshes DEF endpoints and skips unresolved names. An IMPORT
 // can bind later, but an ordinary missing DEF is a document error.
-inline std::vector<std::string> routeDiagnostics(Scene &scene) {
+inline std::vector<SceneTextProblem> routeDiagnostics(Scene &scene) {
     std::unordered_set<std::string> imported;
     for (const auto &im : scene.imports)
         imported.insert(im.as.empty() ? im.importedDEF : im.as);
     X3DExecutionContext ctx(scene.authorFields);
     const auto result = buildRoutes(scene, ctx);
-    std::vector<std::string> errors;
+    std::vector<SceneTextProblem> errors;
     const auto unknownNode = [](const char *endpoint, const std::string &def) {
         return def.empty() ? std::string(endpoint) + " is missing"
                            : "no node is DEF'd as '" + def + "'";
@@ -53,11 +54,14 @@ inline std::vector<std::string> routeDiagnostics(Scene &scene) {
     for (const auto &r : scene.routes) {
         if (r.binding != Route::Binding::DefNames) continue;
         if (r.from.expired() && !imported.count(r.fromNode))
-            errors.push_back(routeMessage(r, unknownNode("fromNode", r.fromNode)));
+            errors.push_back({r.sourceLine, routeMessage(r, unknownNode("fromNode", r.fromNode)), true});
         if (r.to.expired() && !imported.count(r.toNode))
-            errors.push_back(routeMessage(r, unknownNode("toNode", r.toNode)));
+            errors.push_back({r.sourceLine, routeMessage(r, unknownNode("toNode", r.toNode)), true});
     }
-    for (const auto &e : result.rejected) errors.push_back(routeErrorMessage(scene, e));
+    for (const auto &e : result.rejected)
+        errors.push_back({e.scope == RouteError::Scope::Scene && e.index < scene.routes.size()
+                              ? scene.routes[e.index].sourceLine : 0,
+                          routeErrorMessage(scene, e), true});
     return errors;
 }
 

@@ -51,9 +51,14 @@ void PickSystem::setForcedLodLevels(const ForcedLodLevels *levels) { forcedLodLe
 const geo::GeoProjection &PickSystem::geoProjection() const { return *geoProjection_; }
 
 void PickSystem::build(const Scene &scene) {
+  setRoots(scene);
+  refreshInlineScenes(scene);
+}
+
+void PickSystem::setRoots(const Scene &scene) {
   roots_.clear();
   for (const auto &r : scene.rootNodes) if (r) roots_.push_back(r.get());
-  refreshInlineScenes(scene);
+  invalidateOrder();
 }
 
 void PickSystem::refreshInlineScenes(const Scene &scene) {

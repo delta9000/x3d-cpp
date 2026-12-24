@@ -373,6 +373,25 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
 
   // eventsProcessed() handler IS called when defined.
 
+  SUBCASE("a short call budget covers the script's source, not the engine's setup") {
+    const auto budget = backend.callBudget();
+    // The setup alone takes longer than this in a debug build. A machine that
+    // stalls can still end one small source, so one of 50 must load.
+    backend.setCallBudget(std::chrono::milliseconds(1));
+    bool loaded = false;
+    for (int i = 0; i < 50 && !loaded; ++i) {
+      Fixture fix;
+      const ScriptHandle h = loadSource(backend, fix, "function go(v, t) {}");
+      loaded = h != kInvalidScriptHandle;
+      if (loaded) backend.shutdown(h);
+    }
+    CHECK(loaded);
+    {
+      Fixture fix;
+      CHECK(loadSource(backend, fix, "for (;;) {}") == kInvalidScriptHandle);
+    }
+    backend.setCallBudget(budget);
+  }
   SUBCASE("T9: eventsProcessed handler") {
     Fixture fix;
     // Script sets a global flag when eventsProcessed() is called.

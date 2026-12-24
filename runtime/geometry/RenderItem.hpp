@@ -807,7 +807,7 @@ struct ClipPlaneList {
 enum class ReplacementReason : std::uint8_t {
   ViewChange,          // delta() was asked for another view
   MissedTick,          // a tick with changes was never read
-  NodeEdit,            // an SFNode/MFNode, visible or layer order write
+  NodeEdit,            // an SFNode/MFNode, visible or layer order write, or edits of several child lists
   StructureEdit,       // an arriving or leaving subtree failed a scoped check
   DescriptorSource,    // a source of a clip plane, LocalFog or other item state
   ZeroScale,           // a scale became zero or stopped being zero

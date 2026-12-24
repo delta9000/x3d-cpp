@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 20u
+#define X3D_C_API_MINOR 21u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -318,7 +318,7 @@ typedef void (*x3d_url_list_handler)(void *user, const x3d_string *urls, size_t 
 /* Calls `handler` for each url list the document loads something from now or
  * later, such as an Inline's whose load is FALSE. They are the lists that
  * x3d_url_handler gets the entries of, without the empty ones and the ones an
- * Anchor opens. What is behind the urls is not read. Added in minor 20. */
+ * Anchor opens. What is behind the urls is not read. Added in minor 21. */
 X3D_C_API x3d_status x3d_doc_resource_urls(const x3d_doc *doc, x3d_url_list_handler handler,
                                            void *user);
 /* x3d_doc_write with options. VRML97 has no place for much of X3D: `omitted`,
@@ -657,7 +657,7 @@ typedef enum x3d_replacement_reason {
   X3D_REPLACEMENT_NONE = 0,                /* the delta lists only what changed */
   X3D_REPLACEMENT_VIEW_CHANGE = 1,         /* another view was asked for */
   X3D_REPLACEMENT_MISSED_TICK = 2,         /* a tick with changes was never read */
-  X3D_REPLACEMENT_NODE_EDIT = 3,           /* a node field, visible or layer order write */
+  X3D_REPLACEMENT_NODE_EDIT = 3,           /* a node field, visible or layer order write, or edits of several child lists */
   X3D_REPLACEMENT_STRUCTURE_EDIT = 4,      /* an arriving or leaving subtree failed a scoped check */
   X3D_REPLACEMENT_DESCRIPTOR_SOURCE = 5,   /* a source of a clip plane, LocalFog or other item state */
   X3D_REPLACEMENT_ZERO_SCALE = 6,          /* a scale became zero or stopped being zero */
@@ -1925,14 +1925,20 @@ X3D_C_API void x3d_outline_free(x3d_outline *outline);
 X3D_C_API x3d_status x3d_session_create_nodes(x3d_session *session, const char *text,
                                              const x3d_node **out, size_t capacity,
                                              size_t *count);
+/* What the last successful x3d_session_create_nodes left out of its text, as
+ * X3D_DIAGNOSTIC_READER warnings (an unknown node or field, a bad value, a USE of an
+ * unknown name, a missing PROTO declaration) and X3D_DIAGNOSTIC_ROUTE errors
+ * (a ROUTE that does not bind). Since 7.20. */
+X3D_C_API x3d_status x3d_session_create_diagnostics(const x3d_session *session,
+                                                   x3d_diagnostics **out);
 /* Place child, a created node or one already in the scene (which is then
  * shared, DEF/USE), in an inputOutput node field. A NULL or empty field takes
  * the child's containerField. An index past the end appends. An SFNode field
  * must be empty first.
  * ERR_NOT_FOUND for an unknown field, ERR_TYPE for a field that holds no
  * nodes, ERR_NOT_WRITABLE for one that is not inputOutput, ERR_ARGUMENT for
- * a full SFNode field, a child that contains the parent, or a node the scene
- * does not allow there. */
+ * a full SFNode field, a child that contains the parent, a node type the field
+ * does not take, or a node the scene does not allow there. */
 X3D_C_API x3d_status x3d_session_insert(x3d_session *session, const x3d_node *parent,
                                        const char *field, size_t index, const x3d_node *child);
 /* A node left with no placement leaves the scene with its subtree: their

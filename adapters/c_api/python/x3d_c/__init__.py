@@ -1133,6 +1133,12 @@ class Session(_Handle):
                         nodes, capacity)
         return tuple(Node(self, C.c_void_p(nodes[i])) for i in range(n))
 
+    def create_diagnostics(self) -> tuple[Diagnostic, ...]:
+        """What the last create_nodes() text lost: dropped content and ROUTEs that do not bind."""
+        found = C.c_void_p()
+        self._check(self._lib.x3d_session_create_diagnostics(self._handle, C.byref(found)))
+        return self._diagnostics(found)
+
     def insert(self, child: str | Node, parent: str | Node | None = None, field: str | None = None,
                index: int | None = None):
         """Place a created node, or another use of one in the scene; at the end without an index."""

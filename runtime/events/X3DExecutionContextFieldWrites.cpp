@@ -370,6 +370,7 @@ FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string
   if (removedNode(node)) return FieldWriteResult::DetachedNode;
   if (isStaticDescendant(node)) return FieldWriteResult::Filtered;
   if (!interfaceAccepts(*iface, value)) return FieldWriteResult::TypeMismatch;
+  if (const auto r = nodeWriteResult(iface->targets, value); r != FieldWriteResult::Ok) return r;
   FieldWriteResult result = FieldWriteResult::Ok;
   for (const FieldAddress &target : iface->targets)
     if (auto r = postPhysicalEvent(target.node, target.field, value); r != FieldWriteResult::Ok)
@@ -476,11 +477,35 @@ FieldWriteResult X3DExecutionContext::writeField(X3DNode *node,
   if (isStaticDescendant(node)) return FieldWriteResult::Filtered;
   if (iface->access == AccessType::OutputOnly) return FieldWriteResult::NotWritable;
   if (!interfaceAccepts(*iface, value)) return FieldWriteResult::TypeMismatch;
+  if (const auto r = nodeWriteResult(iface->targets, value); r != FieldWriteResult::Ok) return r;
   FieldWriteResult result = FieldWriteResult::Ok;
   for (const FieldAddress &target : iface->targets)
     if (auto r = writePhysicalField(target.node, target.field, value); r != FieldWriteResult::Ok)
       result = r;
   return result;
+}
+
+// Nodes go to every body field that a PROTO field feeds, or to none.
+FieldWriteResult X3DExecutionContext::nodeWriteResult(const std::vector<FieldAddress> &targets,
+                                                      const std::any &value) {
+  if (targets.size() > 1 && carriesNodes(value))
+    for (const FieldAddress &target : targets)
+      if (const auto r = nodeWriteResult(target.node, target.field, value); r != FieldWriteResult::Ok) return r;
+  return FieldWriteResult::Ok;
+}
+
+// What writePhysicalField would answer for a value that holds nodes.
+FieldWriteResult X3DExecutionContext::nodeWriteResult(X3DNode *node, const std::string &field,
+                                                      const std::any &value) {
+  if (!node) return FieldWriteResult::NullNode;
+  if (removedNode(node)) return FieldWriteResult::DetachedNode;
+  if (isStaticDescendant(node)) return FieldWriteResult::Filtered;
+  const auto name = resolveFieldAlias(node, *authorFields_, field);
+  const auto info = findEffectiveField(*node, *authorFields_, name);
+  if (!info) return FieldWriteResult::UnknownField;
+  if (info->access == AccessType::OutputOnly || !info->set) return FieldWriteResult::NotWritable;
+  if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
+  return cascade_.acceptsInput({node, name}, value) ? FieldWriteResult::Ok : FieldWriteResult::Filtered;
 }
 
 FieldWriteResult X3DExecutionContext::writePhysicalField(
@@ -614,7 +639,7 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
       // final children list. Only fold that publication into an unchanged edit.
       if (a.field == "children" &&
           (draining_ ? draining_->parent == a.node
-                     : placementEdit_.firstChild && placementEdit_.parents.front() == a.node &&
+                     : placementEdit_.added && placementEdit_.parents.front() == a.node &&
                            placementEdit_.after == before))
         if (const auto *current = std::any_cast<MFNode>(&value)) edit.echo = *current == *list;
       for (const auto &n : *list)
@@ -633,46 +658,60 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
     else if (edit.echo)
       placementEdit_.after = sceneTopologyRevision_;
     else if (edit.scoped)
-      recordChildEdit(a.node, previous, before, std::move(edit));
+      if (typeid(*a.node) == typeid(nodes::Group) || typeid(*a.node) == typeid(nodes::Transform))
+        recordChildEdit(a.node, previous, core::nodeCast<const nodes::X3DGroupingNode>(*a.node).getChildren(),
+                        before, std::move(edit));
   }
   if (!state_->fieldListeners_.empty() || state_->protoInterfaces_.hasSources()) notifyFieldListeners(a, value);
 }
 
-// Record a child list that lost members, gained them at its end, or both. A
-// reordered list is not recorded: its placements must be replaced.
-void X3DExecutionContext::recordChildEdit(const X3DNode *parent, const MFNode &before,
+// Record a child list that lost members, gained them, or both. A reordered
+// list is not recorded: its placements must be replaced.
+void X3DExecutionContext::recordChildEdit(const X3DNode *parent, const MFNode &before, const MFNode &now,
                                           std::uint64_t revision, ChildEdit &&edit) {
-  if (typeid(*parent) != typeid(nodes::Group) && typeid(*parent) != typeid(nodes::Transform)) return;
-  const auto &now = core::nodeCast<const nodes::X3DGroupingNode>(*parent).getChildren();
   auto &last = placementEdit_;
   // Edits of one list between two ticks, or within one, act as a single edit.
-  const bool joins = last.after == revision && last.firstChild && last.parents.front() == parent &&
+  const bool joins = last.after == revision && last.added && last.parents.front() == parent &&
                      last.generation == tickGeneration_ && last.ticking == ticking_;
-  const std::size_t oldFirst = joins ? *last.firstChild : before.size();
-  std::size_t at = 0, first = 0;
-  for (std::size_t i = 0; i < before.size() && at < now.size(); ++i)
-    if (before[i] == now[at]) {
-      ++at;
-      if (i < oldFirst) ++first;
-    }
-  // Everything left over must be new.
-  std::unordered_set<const X3DNode *> old;
-  for (const auto &child : before) old.insert(child.get());
-  for (std::size_t i = at; i < now.size(); ++i)
-    if (old.contains(now[i].get())) return;
+  // Only the first USE of a node in one list is drawn.
+  NodeSet old, current;
+  std::vector<const X3DNode *> had, has;
+  for (const auto &child : before)
+    if (child && old.insert(child.get()).second) had.push_back(child.get());
+  for (const auto &child : now)
+    if (child && current.insert(child.get()).second) has.push_back(child.get());
+  NodeSet added;
+  for (const auto *child : has)
+    if (!old.contains(child) || (joins && last.added->contains(child))) added.insert(child);
+  std::erase_if(had, [&](const auto *child) { return !current.contains(child); });
+  std::erase_if(has, [&](const auto *child) { return !old.contains(child); });
+  if (had != has) return;
   // A member can leave and come back while the removals drain.
   const auto returned = [&](const auto &dropped) {
-    return !dropped.empty() && std::any_of(now.begin(), now.end(), [&](const auto &child) {
-      return std::find(dropped.begin(), dropped.end(), child.get()) != dropped.end();
-    });
+    return std::any_of(dropped.begin(), dropped.end(),
+                       [&](const auto *node) { return current.contains(node); });
   };
   if (returned(edit.dropped) || (joins && returned(last.dropped))) return;
   if (!joins) last = {revision, 0, {parent}, {}, {}, tickGeneration_};
   last.after = sceneTopologyRevision_;
-  last.firstChild = first;
+  last.added = std::move(added);
   last.ticking = ticking_;
   const auto append = [](auto &to, const auto &from) { to.insert(to.end(), from.begin(), from.end()); };
   append(last.dropped, edit.dropped);
+  append(last.retired, edit.retired);
+  append(last.kept, edit.kept);
+}
+
+// PROTO body nodes beside the scene place nothing, so the edit that brought
+// their instance still says which placements changed.
+void X3DExecutionContext::recordPeerEdit(const Scene &scene, const std::vector<const X3DNode *> &peers,
+                                         std::uint64_t revision, ChildEdit &&edit) {
+  auto &last = placementEdit_;
+  if (last.after != revision || !last.added || last.generation != tickGeneration_ || last.ticking != ticking_)
+    recordChildEdit(nullptr, scene.rootNodes, scene.rootNodes, revision, {});
+  last.after = sceneTopologyRevision_;
+  const auto append = [](auto &to, const auto &from) { to.insert(to.end(), from.begin(), from.end()); };
+  append(last.peers, peers);
   append(last.retired, edit.retired);
   append(last.kept, edit.kept);
 }
@@ -790,7 +829,8 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
   // An unattached node can be edited immediately without its lifetime
   // extending to the next scene tick.
   const bool track = ticking_ || !sceneGraphBuilt_ || sceneNodes_.contains(a.node) ||
-                     (draining_ && draining_->arriving && draining_->arriving->contains(a.node));
+                     (draining_ && draining_->arriving && draining_->arriving->contains(a.node)) ||
+                     (state_->arriving_ && state_->arriving_->contains(a.node));
   FieldWriteEffects effect;
   if (prepared) {
     effect = *prepared;

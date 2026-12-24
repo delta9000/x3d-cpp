@@ -5,6 +5,7 @@
 #include "ResourceBudget.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -19,6 +20,13 @@
 namespace x3d::runtime {
 
 class Scene;
+
+/// One thing wrong with a text made into nodes at run time.
+struct SceneTextProblem {
+  std::uint32_t line = 0; ///< 1-based; 0 when unknown
+  std::string message;    ///< names the line too, when it is known
+  bool isRoute = false;   ///< a ROUTE that does not bind; else something the reader dropped
+};
 
 /// Parser behind the Browser scene-creation services. Context-aware parsers
 /// receive the requesting Script's containing declarations for the call.
