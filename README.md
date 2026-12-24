@@ -31,7 +31,7 @@ WebGPU and nothing installed:
 
 | | |
 |---|---|
-| **Reads and writes** | X3D 3.0 to 4.1 as XML, ClassicVRML and JSON, plus VRML97. Imports glTF, BVH and Gaussian splat captures, and exports glTF |
+| **Reads and writes** | X3D 3.0 to 4.0 and the 4.1 draft as XML, ClassicVRML and JSON, plus VRML97. Imports glTF, BVH and Gaussian splat captures, and exports glTF |
 | **Runs** | ROUTEs, interpolators, sensors, navigation, prototypes, Inlines, ECMAScript Scripts, particles, H-Anim, sound, and rigid-body physics with the optional Jolt backend |
 | **Feeds a renderer** | Meshes, materials, textures, lights, cameras, volumes and splats: one full snapshot, then only the changes each frame |
 | **Embeds** | C++ from source, or an installed C library with Python bindings |
