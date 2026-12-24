@@ -176,7 +176,7 @@ fn picture(engine: &Engine, setup: &Setup) -> usize {
     let device = Gpu::from_device(setup.device.clone(), setup.queue.clone()).unwrap();
     let encoder = device.device.create_command_encoder(&Default::default());
     let pixels = x3d_wgpu::feed::Scene::readback(&device, encoder, picture.view.texture()).unwrap();
-    let pixels = pixels.chunks_exact(3).map(|p| [p[0], p[1], p[2], 255]);
+    let pixels = pixels.as_chunks().0.iter().map(|&[r, g, b]| [r, g, b, 255]);
     count(pixels, size[0] as usize, RED).0
 }
 

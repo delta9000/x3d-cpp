@@ -47,7 +47,7 @@ pub fn take(
         mapped.recv()??;
         let mut pixels = Vec::with_capacity(width as usize * height as usize * 3);
         for line in (buffer.slice(..).get_mapped_range()?).chunks_exact(row as usize) {
-            for pixel in line[..width as usize * 4].chunks_exact(4) {
+            for pixel in line[..width as usize * 4].as_chunks::<4>().0 {
                 pixels.extend_from_slice(&pixel[..3]);
             }
         }

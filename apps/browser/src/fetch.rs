@@ -310,7 +310,7 @@ impl World {
         let bytes = bytes as u64;
         let fits = |kept: u64| kept.checked_add(bytes).filter(|&sum| sum <= KEPT);
         (self.kept)
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, fits)
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, fits)
             .is_ok()
     }
 
