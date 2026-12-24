@@ -1,4 +1,5 @@
 //! Another program controls the world in the window.
+#![cfg(unix)] // The library has no X3DRC server on Windows.
 mod common;
 
 use common::*;

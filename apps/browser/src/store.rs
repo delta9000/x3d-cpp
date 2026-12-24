@@ -1,4 +1,4 @@
-//! What the browser keeps between runs, as JSON in the XDG base directories.
+//! What the browser keeps between runs, as JSON in the user's folders.
 //!
 //! Lists are read again before they change, so two windows can share them.
 use anyhow::{Context, Result, ensure};
@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs::{self, DirBuilder, File, OpenOptions},
     io::{Read, Write},
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 use url::Url;
@@ -99,25 +98,19 @@ struct Folders {
 }
 
 impl Store {
-    /// The user's folders, by the XDG base directory specification.
+    /// The user's folders, where this system has them.
     pub fn user() -> Self {
-        // A relative path counts as none.
-        let folder = |name| {
-            let path = std::env::var_os(name).map(PathBuf::from);
-            path.filter(|path| path.is_absolute())
+        let folders = || {
+            Some(Folders {
+                config: dirs::config_dir()?.join(NAME),
+                data: dirs::data_dir()?.join(NAME),
+                // Only Linux has one for this.
+                state: dirs::state_dir().or_else(dirs::data_local_dir)?.join(NAME),
+                pictures: dirs::picture_dir()
+                    .or_else(|| Some(dirs::home_dir()?.join("Pictures")))?,
+            })
         };
-        let Some(home) = folder("HOME") else {
-            return Self(None);
-        };
-        let base = |name, usual: &str| folder(name).unwrap_or_else(|| home.join(usual));
-        let config = base("XDG_CONFIG_HOME", ".config");
-        let names = fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
-        Self(Some(Folders {
-            pictures: pictures(&names, &home).unwrap_or_else(|| home.join("Pictures")),
-            config: config.join(NAME),
-            data: base("XDG_DATA_HOME", ".local/share").join(NAME),
-            state: base("XDG_STATE_HOME", ".local/state").join(NAME),
-        }))
+        Self(folders())
     }
     /// Everything below one folder.
     pub fn within(folder: &Path) -> Self {
@@ -164,17 +157,18 @@ impl Store {
         };
         let write = || -> Result<()> {
             let folder = path.parent().context("no folder")?;
-            DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(folder)?;
+            let mut builder = DirBuilder::new();
+            let mut options = OpenOptions::new();
+            // On Windows the user's folders are private already.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+                builder.mode(0o700);
+                options.mode(0o600);
+            }
+            builder.recursive(true).create(folder)?;
             let new = path.with_extension(format!("json.{}", std::process::id()));
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&new)?;
+            let mut file = (options.write(true).create(true).truncate(true)).open(&new)?;
             file.write_all(&serde_json::to_vec_pretty(value)?)?;
             file.sync_all()?;
             Ok(fs::rename(&new, &path)?)
@@ -213,17 +207,6 @@ pub fn toggle(places: &mut Vec<Place>, place: Place) -> Result<()> {
         places.push(place);
     }
     Ok(())
-}
-
-// The folder in xdg-user-dirs' file, which holds shell assignments.
-fn pictures(names: &str, home: &Path) -> Option<PathBuf> {
-    let value = (names.lines()).find_map(|l| l.trim().strip_prefix("XDG_PICTURES_DIR="))?;
-    let value = value.trim_matches('"');
-    let path = match value.strip_prefix("$HOME") {
-        Some(rest) => home.join(rest.trim_start_matches('/')),
-        None => PathBuf::from(value),
-    };
-    path.is_absolute().then_some(path)
 }
 
 #[cfg(test)]
@@ -302,15 +285,5 @@ mod tests {
         let mut full = vec![place("https://a.b/"); BOOKMARKS];
         assert!(toggle(&mut full, place("https://a.b/new")).is_err());
         assert_eq!(full.len(), BOOKMARKS);
-    }
-
-    #[test]
-    fn the_folder_for_pictures() {
-        let home = Path::new("/home/me");
-        let find = |text| pictures(text, home);
-        let text = "# x\nXDG_MUSIC_DIR=\"$HOME/M\"\nXDG_PICTURES_DIR=\"$HOME/Bilder\"\n";
-        assert_eq!(find(text), Some("/home/me/Bilder".into()));
-        assert_eq!(find("XDG_PICTURES_DIR=\"/p\""), Some("/p".into()));
-        assert_eq!(find("XDG_PICTURES_DIR=\"p\""), None);
     }
 }

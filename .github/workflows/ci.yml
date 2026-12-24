@@ -773,6 +773,92 @@ jobs:
             ~/.cargo/registry
           key: cargo-browser-${{ hashFiles('apps/browser/Cargo.lock', 'apps/browser/egui/*') }}
 
+  # The desktop browser on macOS (Metal) and Windows (Direct3D 12 on the
+  # processor), with its packages.
+  browser-desktop:
+    name: Desktop browser (${{ matrix.name }})
+    needs: changes
+    if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.browser == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-latest }
+          - { name: windows-x86_64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"
+      X3D_BROWSER_SCREENS: ${{ github.workspace }}/screens
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
+        with:
+          install_args: conda:shader-slang
+      - name: Restore cargo build
+        id: cargo
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            build-browser/cargo
+            ~/.cargo/registry
+          key: cargo-browser-${{ runner.os }}-${{ hashFiles('apps/browser/Cargo.lock', 'apps/browser/egui/*') }}
+      - name: Find the tools
+        shell: bash
+        run: |
+          rustup update stable --no-self-update
+          if [[ $RUNNER_OS == macOS ]]; then
+            brew install ninja
+            echo "SLANGC=$(mise where conda:shader-slang)/bin/slangc" >> "$GITHUB_ENV"
+          else
+            slangc=$(find "$(mise where conda:shader-slang)" -name slangc.exe | head -1)
+            echo "SLANGC=$(cygpath -m "$slangc")" >> "$GITHUB_ENV"
+            # The Direct3D software renderer that Windows has crashes now and
+            # then. Microsoft has a newer one for tests, not to be shipped.
+            package=https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.21/microsoft.direct3d.warp.1.0.21.nupkg
+            cd "$(cygpath "$RUNNER_TEMP")"
+            curl -sSfL --retry 3 -o warp.zip "$package"
+            echo "ea44b77eb30eec14427193e20f40cdb2e4c31ed11ab39cb880538fdf4bac2681 *warp.zip" | sha256sum -c -
+            python -m zipfile -e warp.zip warp
+            echo "X3D_BROWSER_WARP=$(cygpath -m "$PWD/warp/build/native/bin/x64/d3d10warp.dll")" >> "$GITHUB_ENV"
+          fi
+      - name: (macOS) Build, test and package
+        if: runner.os == 'macOS'
+        run: |
+          bash apps/browser/check.sh
+          bash apps/browser/package/package.sh
+      - name: (Windows) Build, test and package
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSPATH=%%i"
+          call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
+          "%ProgramFiles%\Git\bin\bash.exe" -c "bash apps/browser/check.sh && bash apps/browser/package/package.sh"
+      - name: Open a world from the packages
+        shell: bash
+        run: bash apps/browser/package/test.sh
+      - name: Upload the screens of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: browser-screens-${{ matrix.name }}
+          path: screens
+          if-no-files-found: ignore
+      - name: Upload the packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: x3d-browser-${{ matrix.name }}
+          path: build-browser/package/
+          compression-level: 0
+      - name: Save cargo build
+        if: ${{ steps.cargo.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            build-browser/cargo
+            ~/.cargo/registry
+          key: cargo-browser-${{ runner.os }}-${{ hashFiles('apps/browser/Cargo.lock', 'apps/browser/egui/*') }}
+
   # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
   # run all of it, on the schedules and on dispatch. macOS builds the full
   # preset and Homebrew's Assimp, then checks an install built for the oldest
@@ -985,6 +1071,7 @@ jobs:
       - examples-webgpu-pixels
       - examples-wgpu-pixels
       - browser
+      - browser-desktop
       - cross-platform
       - cpp-clang
       - cpp-matrix

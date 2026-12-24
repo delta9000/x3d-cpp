@@ -88,11 +88,14 @@ fn scripts_run_and_join_as_they_should() {
     assert!(fonts.line(&style, "Hello", false).is_none());
 
     // An Arabic letter alone, and in a word.
-    let alone = fonts.line(&style, "ب", true).unwrap().glyphs[0].uv;
-    let word = fonts.line(&style, "ببب", true).unwrap();
+    let alone = fonts.line(&style, "ع", true).unwrap().glyphs[0].uv;
+    let word = fonts.line(&style, "ععع", true).unwrap();
     assert_eq!(word.glyphs.len(), 3);
     let forms: Vec<_> = word.glyphs.iter().map(|g| g.uv).collect();
-    assert!(!forms.contains(&alone) && forms[0] != forms[1] && forms[1] != forms[2]);
+    assert!(
+        !forms.contains(&alone) && forms[0] != forms[1] && forms[1] != forms[2],
+        "{alone:?} {forms:?}"
+    );
 
     // Letters of both directions in one line, and a number inside Arabic.
     let mixed = fonts.line(&style, "A אב B", true).unwrap();

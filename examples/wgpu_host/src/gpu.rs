@@ -12,6 +12,15 @@ include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
 include!(concat!(env!("OUT_DIR"), "/layout.rs"));
 pub const COLOR: TextureFormat = TextureFormat::Rgba8Unorm;
 pub const TARGET: TextureFormat = TextureFormat::Rgba32Float;
+
+/// The graphics interface that every system has a driver for.
+pub const BACKENDS: Backends = if cfg!(windows) {
+    Backends::DX12
+} else if cfg!(target_vendor = "apple") {
+    Backends::METAL
+} else {
+    Backends::VULKAN
+};
 pub const DEPTH: TextureFormat = TextureFormat::Depth32Float;
 
 #[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
@@ -155,13 +164,13 @@ impl Gpu {
             flags = InstanceFlags::VALIDATION | InstanceFlags::DEBUG;
         }
         let instance = Instance::new(InstanceDescriptor {
-            backends: Backends::VULKAN,
+            backends: BACKENDS,
             flags,
             ..InstanceDescriptor::new_without_display_handle()
         });
         let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
         let info = adapter.get_info();
-        eprintln!("Vulkan: {} ({})", info.name, info.driver_info);
+        eprintln!("{:?}: {} ({})", info.backend, info.name, info.driver_info);
         if std::env::var_os("X3D_REQUIRE_LAVAPIPE").is_some() {
             ensure!(
                 info.device_type == DeviceType::Cpu

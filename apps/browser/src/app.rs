@@ -1,7 +1,7 @@
 //! The window: its tabs, its keys and what fills it.
 use crate::{
     engine::{Command, Engine, Link, Setup},
-    location,
+    keys, location,
     pad::Pad,
     panel::{self, Message, Panel},
     permit::Grant,
@@ -24,7 +24,7 @@ use std::{
     time::{Duration, Instant},
 };
 use url::Url;
-use x3d_wgpu::gpu::Gpu;
+use x3d_wgpu::gpu::{self, Gpu};
 
 /// Each tab has a thread and its share of the graphics memory.
 pub const TABS: usize = 32;
@@ -38,7 +38,7 @@ const NOTICE: Duration = Duration::from_secs(6);
 /// The window's device, with what the world renderer needs.
 pub fn wgpu_setup() -> WgpuSetup {
     let mut setup = WgpuSetupCreateNew::without_display_handle();
-    setup.instance_descriptor.backends = wgpu::Backends::VULKAN;
+    setup.instance_descriptor.backends = gpu::BACKENDS;
     setup.device_descriptor = Arc::new(|adapter| wgpu::DeviceDescriptor {
         required_features: Gpu::FEATURES,
         required_limits: adapter.limits(),
@@ -59,7 +59,7 @@ pub struct App {
     pub(crate) front: usize,
     opened: u64,
     ctx: egui::Context,
-    render: RenderState,
+    pub render: RenderState,
     // All tabs draw on the window's device.
     setup: Setup,
     pad: Pad,
@@ -106,7 +106,7 @@ impl App {
         let settings: Settings = store.read(Item::Settings).unwrap_or_default();
         let session: Session = store.read(Item::Session).unwrap_or_default();
         let read = |item| store.read(item).unwrap_or_default();
-        let render = cc.wgpu_render_state.clone().context("no Vulkan device")?;
+        let render = cc.wgpu_render_state.clone().context("no graphics device")?;
         let mut app = Self {
             tabs: Vec::new(),
             front: 0,
@@ -161,7 +161,7 @@ impl App {
     /// Goes on in a new window, on a new device.
     pub fn renew(&mut self, cc: &eframe::CreationContext<'_>) -> Result<()> {
         self.ctx = cc.egui_ctx.clone();
-        self.render = cc.wgpu_render_state.clone().context("no Vulkan device")?;
+        self.render = cc.wgpu_render_state.clone().context("no graphics device")?;
         self.setup = setup(&self.render, &cc.egui_ctx);
         self.title.clear();
         for tab in &mut self.tabs {
@@ -332,11 +332,12 @@ impl App {
             self.close(ui.ctx(), self.front);
         }
         let count = self.tabs.len();
-        // Ctrl+Tab takes the one with Shift too, so that comes first.
-        if pressed(CTRL | Modifiers::SHIFT, Key::Tab) {
+        // Ctrl+Tab takes the one with Shift too, so that comes first. macOS
+        // switches programs with Cmd+Tab.
+        if pressed(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) {
             self.show((self.front + count - 1) % count);
         }
-        if pressed(CTRL, Key::Tab) {
+        if pressed(Modifiers::CTRL, Key::Tab) {
             self.show((self.front + 1) % count);
         }
         if pressed(CTRL, Key::D) {
@@ -369,10 +370,19 @@ impl App {
         if pressed(CTRL, Key::R) || pressed(Modifiers::NONE, Key::F5) {
             self.tab_mut().reload();
         }
-        if pressed(Modifiers::ALT, Key::ArrowLeft) {
+        // Option with an arrow goes to the next word on macOS.
+        let (back, forward) = if keys::MAC {
+            ((CTRL, Key::OpenBracket), (CTRL, Key::CloseBracket))
+        } else {
+            (
+                (Modifiers::ALT, Key::ArrowLeft),
+                (Modifiers::ALT, Key::ArrowRight),
+            )
+        };
+        if pressed(back.0, back.1) {
             self.tab_mut().back();
         }
-        if pressed(Modifiers::ALT, Key::ArrowRight) {
+        if pressed(forward.0, forward.1) {
             self.tab_mut().forward();
         }
         let stoppable = {
@@ -382,7 +392,8 @@ impl App {
         if stoppable && pressed(Modifiers::NONE, Key::Escape) {
             self.tab_mut().stop();
         }
-        if pressed(Modifiers::NONE, Key::F11) {
+        let mac = Modifiers::MAC_CMD | Modifiers::CTRL;
+        if pressed(Modifiers::NONE, Key::F11) || keys::MAC && pressed(mac, Key::F) {
             full_screen(ui);
         }
     }
@@ -510,6 +521,13 @@ impl eframe::App for App {
         }
         self.receive_file(ui);
         self.receive_saved();
+        #[cfg(target_os = "macos")]
+        for url in crate::finder::opened(ui.ctx()) {
+            match self.tab().url() {
+                None => self.tab_mut().open(url),
+                Some(_) => self.open_tab(Some(url)),
+            }
+        }
         if self.show_settings {
             self.settings(ui.ctx());
         } else if self.copy.is_some() {

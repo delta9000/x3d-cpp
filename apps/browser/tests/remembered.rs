@@ -70,7 +70,7 @@ fn settings_and_tabs_come_back() {
 
     window.state_mut().open_tab(Some(world("door.x3d")));
     keys(&mut window, Modifiers::COMMAND, Key::T);
-    keys(&mut window, Modifiers::COMMAND | Modifiers::SHIFT, Key::Tab);
+    keys(&mut window, Modifiers::CTRL | Modifiers::SHIFT, Key::Tab);
     // The tabs are kept while the browser runs.
     let from = Instant::now();
     while folder
@@ -91,7 +91,7 @@ fn settings_and_tabs_come_back() {
     assert_eq!(names[0], "room.x3d");
     assert_eq!(names.len(), 2);
     wait(&mut window, "the tab in front", |r| title(r) == "Door");
-    keys(&mut window, Modifiers::COMMAND, Key::Tab);
+    keys(&mut window, Modifiers::CTRL, Key::Tab);
     wait(&mut window, "the tab behind", |r| title(r) == "Test room");
     for _ in 0..20 {
         std::thread::sleep(Duration::from_millis(20));

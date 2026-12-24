@@ -173,11 +173,16 @@ binaries you distribute that link it.
                      Vera), Ubuntu-Light (UFL-1.0), NotoEmoji (OFL-1.1) and
                      emoji-icon-font (MIT))
     cpal            github.com/RustAudio/cpal                 Apache-2.0
+    dirs            github.com/soc/dirs-rs                    MIT OR Apache-2.0
+    DirectX Shader Compiler  github.com/microsoft/DirectXShaderCompiler  NCSA (Windows,
+                     linked by mach-dxcompiler-rs)
+    dunce           gitlab.com/kornelski/dunce                CC0-1.0 OR MIT-0 OR Apache-2.0
     flate2          github.com/rust-lang/flate2-rs            MIT OR Apache-2.0
     fontique        github.com/linebender/parley              MIT OR Apache-2.0
     gilrs           gitlab.com/gilrs-project/gilrs            MIT OR Apache-2.0
     harfrust        github.com/harfbuzz/harfrust              MIT
     image           github.com/image-rs/image                 MIT OR Apache-2.0
+    objc2, block2   github.com/madsmtm/objc2                  MIT (macOS)
     rfd             github.com/PolyMeilex/rfd                 MIT
     rtrb            github.com/mgeier/rtrb                    MIT OR Apache-2.0
     serde, serde_json  github.com/serde-rs                    MIT OR Apache-2.0
@@ -188,6 +193,7 @@ binaries you distribute that link it.
     wuff            github.com/nicoburns/wuff                 MIT
     url, data-url   github.com/servo/rust-url                 MIT OR Apache-2.0
     webbrowser      github.com/amodm/webbrowser-rs            MIT OR Apache-2.0
+    winresource     github.com/BenjaminRi/winresource         MIT (Windows build)
   open-dis-cpp      github.com/open-dis/open-dis-cpp        BSD-2-Clause (-DX3D_CPP_BUILD_DIS=ON)
                     (IEEE 1278.1 v6 PDU codec for the DIS UDP backend,
                      runtime/io/dis/; fetched v1.2.0, OpenDIS6 only.)

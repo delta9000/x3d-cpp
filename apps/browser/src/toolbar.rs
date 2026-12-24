@@ -1,6 +1,7 @@
 //! The rows above the world: the tabs, the address and what a Script asks.
 use crate::{
     app::App,
+    keys::{self, name},
     location,
     panel::Panel,
     remote,
@@ -17,7 +18,7 @@ pub fn full_screen(ui: &Ui) {
 
 fn button(ui: &mut Ui, enabled: bool, text: &str, keys: &str) -> bool {
     let button = ui.add_enabled(enabled, Button::new(text));
-    button.on_hover_text(keys).clicked()
+    button.on_hover_text(name(keys)).clicked()
 }
 
 impl App {
@@ -52,7 +53,7 @@ impl App {
             });
             self.reveal = false;
             let plus = ui.button("+").accessible_name("New tab");
-            if plus.on_hover_text("New tab (Ctrl+T)").clicked() {
+            if plus.on_hover_text(name("New tab (Ctrl+T)")).clicked() {
                 self.open_tab(None);
             }
         });
@@ -67,10 +68,10 @@ impl App {
     pub(crate) fn toolbar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let tab = &mut self.tabs[self.front];
-            if button(ui, tab.has_past(), "Back", "Alt+Left") {
+            if button(ui, tab.has_past(), "Back", keys::BACK) {
                 tab.back();
             }
-            if button(ui, tab.has_future(), "Forward", "Alt+Right") {
+            if button(ui, tab.has_future(), "Forward", keys::FORWARD) {
                 tab.forward();
             }
             if button(ui, tab.url().is_some(), "Reload", "Ctrl+R") {
@@ -86,7 +87,7 @@ impl App {
                 let kept = self.bookmarks.iter().any(|p| Some(&p.url) == url);
                 let button = Button::selectable(kept, "Bookmark");
                 let button = ui.add_enabled(url.is_some(), button);
-                if button.on_hover_text("Ctrl+D").clicked() {
+                if button.on_hover_text(name("Ctrl+D")).clicked() {
                     self.bookmark();
                 }
                 self.address(ui);
@@ -96,7 +97,7 @@ impl App {
 
     fn menu(&mut self, ui: &mut Ui) {
         let item = |ui: &mut Ui, enabled, text: &str, keys: &str| {
-            let button = Button::new(text).shortcut_text(keys);
+            let button = Button::new(text).shortcut_text(name(keys));
             let button = ui.add_enabled(enabled, button);
             button.accessible_name(text).clicked()
         };
@@ -116,7 +117,7 @@ impl App {
         if remote::available() && item(ui, world, "Remote control…", "") {
             self.show_remote = true;
         }
-        if item(ui, true, "Full screen", "F11") {
+        if item(ui, true, "Full screen", keys::FULL_SCREEN) {
             full_screen(ui);
         }
         ui.separator();

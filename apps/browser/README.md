@@ -1,6 +1,6 @@
 # Desktop browser (`x3d-browser`)
 
-Opens X3D worlds from files and the web in a Linux window: the x3d-cpp runtime,
+Opens X3D worlds from files and the web in a Linux, macOS or Windows window: the x3d-cpp runtime,
 the native wgpu renderer and an egui interface.
 
 ```sh

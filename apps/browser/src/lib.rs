@@ -4,6 +4,8 @@ pub mod engine;
 pub mod exercise;
 mod failure;
 mod fetch;
+#[cfg(target_os = "macos")]
+mod finder;
 mod input;
 pub mod inspect;
 mod keys;
