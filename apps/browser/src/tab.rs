@@ -41,7 +41,7 @@ pub struct Tab {
     shown: Vec<Shown>,
     // The picture asked for last. The next is asked for once it is here.
     awaited: Option<u64>,
-    input: Input,
+    pub(crate) input: Input,
     pub(crate) address: String,
     history: Vec<Url>,
     at: usize,

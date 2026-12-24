@@ -39,7 +39,7 @@ const NOTICE: Duration = Duration::from_secs(6);
 /// The window's device, with what the world renderer needs.
 pub fn wgpu_setup() -> WgpuSetup {
     let mut setup = WgpuSetupCreateNew::without_display_handle();
-    setup.instance_descriptor.backends = wgpu::Backends::VULKAN;
+    setup.instance_descriptor.backends = if cfg!(target_os = "macos") { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN };
     setup.device_descriptor = Arc::new(|adapter| wgpu::DeviceDescriptor {
         required_features: Gpu::FEATURES,
         required_limits: adapter.limits(),
@@ -336,10 +336,10 @@ impl App {
         }
         let count = self.tabs.len();
         // Ctrl+Tab takes the one with Shift too, so that comes first.
-        if pressed(CTRL | Modifiers::SHIFT, Key::Tab) {
+        if pressed(Modifiers::CTRL | Modifiers::SHIFT, Key::Tab) {
             self.show((self.front + count - 1) % count);
         }
-        if pressed(CTRL, Key::Tab) {
+        if pressed(Modifiers::CTRL, Key::Tab) {
             self.show((self.front + 1) % count);
         }
         if pressed(CTRL, Key::D) {

@@ -4,13 +4,13 @@
 # Cargo.toml looks for them. Delete this directory once egui moves to wgpu 31.
 set -euo pipefail
 cd "$(dirname "$0")"
-stamp=$(cat fetch.sh wgpu31.patch | sha256sum)
+stamp=$(cat fetch.sh wgpu31.patch | shasum -a 256)
 if [[ -f crates/stamp && $(<crates/stamp) == "$stamp" ]]; then exit 0; fi
 new=$(mktemp -d)
 trap 'rm -rf "$new"' EXIT
 while read -r sum name; do
   curl -sSfL --retry 3 -o "$new/$name.crate" "https://static.crates.io/crates/${name%-*}/$name.crate"
-  echo "$sum  $new/$name.crate" | sha256sum --check --quiet
+  echo "$sum  $new/$name.crate" | shasum -a 256 -c
   tar -xzf "$new/$name.crate" -C "$new"
   rm "$new/$name.crate"
 done <<'SUMS'

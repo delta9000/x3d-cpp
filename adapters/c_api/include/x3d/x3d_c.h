@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 18u
+#define X3D_C_API_MINOR 19u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2859,6 +2859,10 @@ X3D_C_API x3d_status x3d_session_nav_move(x3d_session *session, float forward, f
  * EXPLORE orbit the eye right and up: 2 radians per second at full deflection.
  * A non-finite amount is ERR_ARGUMENT. */
 X3D_C_API x3d_status x3d_session_nav_look(x3d_session *session, float right, float up);
+/// One-shot view turn in radians, right and up; applies in WALK/FLY.
+/// Inputs must be finite; accumulation per update is clamped to +/- 2*pi
+/// radians per axis. Added in minor 19.
+X3D_C_API x3d_status x3d_session_nav_look_delta(x3d_session *session, float right, float up);
 /* Frame the whole scene (§23.4.6 viewAll), or return to the bound viewpoint. */
 X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);
 /* Go to the object under the last x3d_session_set_pointer on the next tick, as

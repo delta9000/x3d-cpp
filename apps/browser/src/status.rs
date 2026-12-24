@@ -263,6 +263,9 @@ impl App {
                 ViewpointStep::Next,
             );
         }
+        let fps_allowed = navigation
+            .as_ref()
+            .is_some_and(|n| matches!(n.mode, NavMode::Walk | NavMode::Fly));
         if let Some(navigation) = navigation {
             egui::ComboBox::from_id_salt("navigation")
                 .selected_text(mode_name(navigation.mode))
@@ -291,6 +294,15 @@ impl App {
             if ui.button("Level the view").on_hover_text(hint).clicked() {
                 tab.engine.send(Command::Level);
                 ui.close();
+            }
+            ui.separator();
+            ui.add_enabled(
+                fps_allowed,
+                egui::Checkbox::new(&mut tab.input.fps, "FPS mouse look"),
+            )
+            .on_hover_text("Walk/Fly: click the world to look, WASD to move, Esc to release");
+            if tab.input.fps {
+                ui.label("Click the world to look; Esc releases");
             }
             ui.separator();
             let mut now = controls;
@@ -342,6 +354,9 @@ impl App {
                 ui.close();
             }
         });
+        if tab.input.fps {
+            ui.label("FPS: Esc to release");
+        }
         let hint = "Show the whole world (double-click beside its objects)";
         if ui.button("View all").on_hover_text(hint).clicked() {
             tab.engine.send(Command::ViewAll);

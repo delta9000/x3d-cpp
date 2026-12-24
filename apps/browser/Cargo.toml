@@ -29,7 +29,7 @@ unicode-segmentation = "1"
 ureq = "3"
 url = { version = "2", features = ["serde"] }
 webbrowser = { version = "1", features = ["hardened"] }
-wgpu = { version = "=31.0.1", default-features = false, features = ["std", "vulkan", "wgsl"] }
+wgpu = { version = "=31.0.1", default-features = false, features = ["std", "vulkan", "metal", "wgsl"] }
 x3d = { path = "../../adapters/c_api/rust" }
 x3d-wgpu = { path = "../../examples/wgpu_host" }
 wuff = "0.2"

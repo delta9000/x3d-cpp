@@ -9,6 +9,8 @@ use x3d::{Key as WorldKey, Modifiers, NavKey, Pointer, StringKey, ViewpointStep}
 
 #[derive(Default)]
 pub struct Input {
+    pub(crate) fps: bool,
+    captured: bool,
     pointer: Pointer,
     // Two fingers are or were down, so no finger points until all are up.
     fingers: bool,
@@ -64,7 +66,53 @@ impl Input {
         engine: &Engine,
         finding: &mut bool,
     ) {
-        if !self.touch(ui, area, pixels, engine) {
+        let walk = engine
+            .report()
+            .navigation
+            .as_ref()
+            .is_some_and(|n| matches!(n.mode, x3d::NavMode::Walk | x3d::NavMode::Fly));
+        let focused = ui.input(|i| i.focused);
+        let escape =
+            self.fps && ui.input_mut(|i| i.consume_key(eframe::egui::Modifiers::NONE, Key::Escape));
+        if escape || !walk {
+            self.fps = false;
+        }
+        let was_captured = self.captured;
+        if self.captured && (!self.fps || !focused || !area.has_focus() || *finding) {
+            self.captured = false;
+            self.fps = false;
+            self.release_all(engine);
+        }
+        if self.fps && walk && !self.captured && !*finding && focused && area.clicked() {
+            area.request_focus();
+            self.captured = true;
+            self.pointer = Pointer::default();
+            engine.send(Command::Pointer(self.pointer));
+        }
+        use eframe::egui::{CursorGrab, ViewportCommand};
+        ui.ctx()
+            .send_viewport_cmd(ViewportCommand::CursorGrab(if self.captured {
+                CursorGrab::Locked
+            } else {
+                CursorGrab::None
+            }));
+        ui.ctx()
+            .send_viewport_cmd(ViewportCommand::CursorVisible(!self.captured));
+        if self.captured && was_captured {
+            let delta = ui.input(|i| {
+                i.events
+                    .iter()
+                    .filter_map(|e| match e {
+                        Event::MouseMoved(d) => Some(*d),
+                        _ => None,
+                    })
+                    .fold(Vec2::ZERO, |sum, d| sum + d)
+            });
+            if delta != Vec2::ZERO {
+                engine.send(Command::LookDelta([delta.x * 0.003, -delta.y * 0.003]));
+            }
+        }
+        if !self.fps && !self.touch(ui, area, pixels, engine) {
             self.point(ui, area, pixels, engine, finding);
         }
         if area.clicked() || area.drag_started() || area.is_pointer_button_down_on() {

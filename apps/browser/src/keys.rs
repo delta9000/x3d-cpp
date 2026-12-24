@@ -15,6 +15,11 @@ const WORLD: &[(&str, &str)] = &[
         "Go nearer and turn about that point, in Explore",
     ),
     ("Arrows, W A S D", "Move"),
+    ("W/S, A/D", "Forward/back and strafe in Walk/Fly"),
+    (
+        "FPS mouse look",
+        "View menu in Walk/Fly: click world, move mouse; Esc releases",
+    ),
     ("Home, End", "First and last viewpoint"),
     ("Page Up, Page Down", "Previous and next viewpoint"),
 ];
@@ -41,7 +46,15 @@ impl App {
                 ui.heading(title);
                 Grid::new(title).num_columns(2).show(ui, |ui| {
                     for (key, effect) in keys {
-                        ui.label(RichText::new(*key).strong());
+                        let key = if title == "In the window"
+                            && cfg!(target_os = "macos")
+                            && !key.starts_with("Ctrl+Tab")
+                        {
+                            key.replace("Ctrl+", "Cmd+")
+                        } else {
+                            (*key).to_owned()
+                        };
+                        ui.label(RichText::new(key).strong());
                         ui.label(*effect);
                         ui.end_row();
                     }

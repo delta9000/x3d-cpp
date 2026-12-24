@@ -15,9 +15,17 @@ pub fn full_screen(ui: &Ui) {
         .send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
 }
 
+fn shortcut(keys: &str) -> String {
+    if cfg!(target_os = "macos") {
+        keys.replace("Ctrl+", "Cmd+")
+    } else {
+        keys.to_owned()
+    }
+}
+
 fn button(ui: &mut Ui, enabled: bool, sign: &str, name: &str, keys: &str) -> bool {
     let button = ui.add_enabled(enabled, Button::new(sign));
-    let button = button.on_hover_text(format!("{name} ({keys})"));
+    let button = button.on_hover_text(format!("{name} ({})", shortcut(keys)));
     button.accessible_name(name).clicked()
 }
 
@@ -53,7 +61,7 @@ impl App {
             });
             self.reveal = false;
             let plus = ui.button("+").accessible_name("New tab");
-            if plus.on_hover_text("New tab (Ctrl+T)").clicked() {
+            if plus.on_hover_text(shortcut("New tab (Ctrl+T)")).clicked() {
                 self.open_tab(None);
             }
         });
@@ -102,7 +110,7 @@ impl App {
 
     fn menu(&mut self, ui: &mut Ui) {
         let item = |ui: &mut Ui, enabled, text: &str, keys: &str| {
-            let button = Button::new(text).shortcut_text(keys);
+            let button = Button::new(text).shortcut_text(shortcut(keys));
             let button = ui.add_enabled(enabled, button);
             button.accessible_name(text).clicked()
         };

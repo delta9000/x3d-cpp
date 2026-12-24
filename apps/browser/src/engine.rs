@@ -66,6 +66,8 @@ pub enum Command {
     Travel([f32; 3]),
     /// Turns the head right and up, from -1 to 1. It lasts a moment too.
     Look([f32; 2]),
+    /// One-shot view turn in radians, right and up.
+    LookDelta([f32; 2]),
     NavKey(NavKey, bool),
     Key(Key, bool),
     StringKey(StringKey),
@@ -546,6 +548,7 @@ impl State {
                 | Command::Pan(_)
                 | Command::Travel(_)
                 | Command::Look(_)
+                | Command::LookDelta(_)
                 | Command::NavKey(..)
                 | Command::ResetView
                 | Command::Level
@@ -561,6 +564,7 @@ impl State {
                 world.travel(forward, right, up)?;
                 running.steered = Some(Instant::now());
             }
+            Command::LookDelta([right, up]) => world.look_delta(right, up)?,
             Command::Look([right, up]) => {
                 world.look(right, up)?;
                 running.steered = Some(Instant::now());

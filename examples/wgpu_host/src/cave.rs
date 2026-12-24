@@ -34,7 +34,7 @@ pub struct Times {
 }
 
 pub fn cpu() -> f64 {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     unsafe {
         let mut ts = std::mem::zeroed();
         assert_eq!(
@@ -43,7 +43,7 @@ pub fn cpu() -> f64 {
         );
         ts.tv_sec as f64 * 1000. + ts.tv_nsec as f64 / 1e6
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     unreachable!()
 }
 

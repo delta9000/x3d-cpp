@@ -21,6 +21,7 @@
 #include <any>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -397,4 +398,48 @@ TEST_CASE("navigation gestures: LOOKAT centres the picked sphere inside an asymm
   ctx.tick(.016);
   CHECK(feq(camPos(ctx).z, std::sqrt(15.f)));
   CHECK(camPos(ctx).x < -1);
+}
+
+TEST_CASE("navigation gestures: look delta is accumulated once in WALK and FLY") {
+    for (const char *mode : {"WALK", "FLY"}) {
+        auto w = makeWorld({mode});
+        w->ctx.tick(0.0);
+        w->navSys->lookDelta(0.1f, 0.1f);
+        w->navSys->lookDelta(0.2f, 0.1f);
+        w->ctx.tick(0.016);
+        const auto fwd = camFwd(w->ctx);
+        CHECK(feq(fwd.x, std::sin(0.3f) * std::cos(0.2f), 1e-2f));
+        CHECK(feq(fwd.y, std::sin(0.2f), 1e-2f));
+        w->ctx.tick(0.032);
+        CHECK(dist(fwd, camFwd(w->ctx)) < 1e-3f);
+    }
+}
+
+TEST_CASE("navigation gestures: look delta is discarded outside WALK and FLY") {
+    auto w = makeWorld({"EXAMINE"});
+    w->ctx.tick(0.0);
+    const auto before = camFwd(w->ctx);
+    w->navSys->lookDelta(0.3f, 0.2f);
+    w->ctx.tick(0.016);
+    CHECK(dist(before, camFwd(w->ctx)) < 1e-3f);
+    dynamic_cast<NavigationInfo &>(*w->nav).setType({"FLY"});
+    w->ctx.tick(0.032);
+    CHECK(dist(before, camFwd(w->ctx)) < 1e-3f);
+}
+
+TEST_CASE("navigation gestures: look delta cannot poison orientation") {
+    auto w = makeWorld({"FLY"});
+    w->ctx.tick(0.0);
+    const auto before = camFwd(w->ctx);
+    w->navSys->lookDelta(std::numeric_limits<float>::quiet_NaN(), 0.1f);
+    w->ctx.tick(0.016);
+    CHECK(dist(before, camFwd(w->ctx)) < 1e-3f);
+    const float extreme = std::numeric_limits<float>::max();
+    w->navSys->lookDelta(extreme, extreme);
+    w->navSys->lookDelta(extreme, extreme);
+    w->ctx.tick(0.032);
+    const auto fwd = camFwd(w->ctx);
+    CHECK(std::isfinite(fwd.x));
+    CHECK(std::isfinite(fwd.y));
+    CHECK(std::isfinite(fwd.z));
 }

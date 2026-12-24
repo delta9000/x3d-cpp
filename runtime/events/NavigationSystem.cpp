@@ -61,6 +61,14 @@ void NavigationSystem::setMove(float forward, float right, float up) {
   moveU_ = std::clamp(up, -1.f, 1.f);
 }
 
+void NavigationSystem::lookDelta(float right, float up) {
+    if (!std::isfinite(right) || !std::isfinite(up)) return;
+    // Bound the per-update accumulation before adding to prevent overflow.
+    constexpr float maxDelta = 6.2831853f;
+    lookDeltaR_ = std::clamp(lookDeltaR_ + std::clamp(right, -maxDelta, maxDelta), -maxDelta, maxDelta);
+    lookDeltaU_ = std::clamp(lookDeltaU_ + std::clamp(up, -maxDelta, maxDelta), -maxDelta, maxDelta);
+}
+
 void NavigationSystem::setLook(float right, float up) {
   lookR_ = std::clamp(right, -1.f, 1.f);
   lookU_ = std::clamp(up, -1.f, 1.f);
@@ -108,6 +116,8 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   // Gesture input accumulated since the last update.
   const float zoomIn = zoom_, panXIn = panX_, panYIn = panY_;
   zoom_ = panX_ = panY_ = 0.0f;
+  const float lookDeltaR = lookDeltaR_, lookDeltaU = lookDeltaU_;
+  lookDeltaR_ = lookDeltaU_ = 0.0f;
 
   // A new viewpoint starts without a pan pivot. §23.4.6: binding a viewpoint
   // whose viewAll is TRUE, or setting viewAll TRUE, frames the scene.
@@ -248,6 +258,8 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
       dx += lookR_ * kLookRate * static_cast<float>(dt) / kRotScale;
       dy -= lookU_ * kLookRate * static_cast<float>(dt) / kRotScale;
     }
+    dx += lookDeltaR / kRotScale;
+    dy -= lookDeltaU / kRotScale;
     flyUpdate(ctx, vp, nav, dx, dy, dt, walk, SFVec3f{right, up, fwd});
     updateRestingContacts(now, ctx, vp, nav, walk);
     buttonWasDown_ = ps.buttonDown;
