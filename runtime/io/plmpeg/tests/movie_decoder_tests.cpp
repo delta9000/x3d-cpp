@@ -222,6 +222,32 @@ TEST_CASE("Movie shows the same picture however it is reached") {
   for (int i = 49; i >= 0; --i) REQUIRE(other->frame(i / 25.0)->rgba == pictures[static_cast<std::size_t>(i)]);
 }
 
+TEST_CASE("Movie ends with the reference picture its last B pictures precede") {
+  // 16x16, stored in the order black I, gray I, B: the gray one shows last.
+  const std::vector<std::uint8_t> sequence{0, 0, 1, 0xB3, 1, 0, 0x10, 0x13, 0xFF, 0xFF, 0xE0, 0};
+  const std::vector<std::uint8_t> black{0, 0, 1, 0, 0, 0x0F, 0xFF, 0xF8};
+  const std::vector<std::uint8_t> gray{0, 0, 1, 0, 0,    0x0F, 0xFF, 0xF8, 0,
+                                       0, 1, 1, 0x0B, 0x94, 0xA5, 0x22, 0x20};
+  const std::vector<std::uint8_t> between{0, 0, 1, 0, 0, 0x1F, 0xFF, 0xF8, 0x88};
+  const auto stream = [&](std::initializer_list<std::vector<std::uint8_t>> pictures) {
+    auto out = sequence;
+    for (const auto &p : pictures) out.insert(out.end(), p.begin(), p.end());
+    out.insert(out.end(), {0, 0, 1, 0xB7});
+    out.resize(out.size() + 140, 0xFF); // the decoder's minimum header size
+    return out;
+  };
+  const auto alone = Movie::open(stream({gray}));
+  REQUIRE(alone);
+  const auto expected = alone->frame(0.0)->rgba;
+  const auto movie = Movie::open(stream({black, gray, between}));
+  REQUIRE(movie);
+  CHECK(movie->frame(0.0)->rgba != expected);
+  const auto *last = movie->frame(std::numeric_limits<double>::infinity());
+  REQUIRE(last);
+  CHECK(last->rgba == expected);
+  CHECK(movie->frameTime() == doctest::Approx(2.0 / movie->frameRate()));
+}
+
 TEST_CASE("Movie sound is the same however it is reached, and outlives the movie") {
   auto movie = Movie::open(readFixture(PLMPEG_FIXTURES_DIR, "gop_stereo.mpg"));
   REQUIRE(movie);

@@ -484,8 +484,8 @@ if(X3D_CPP_BUILD_PLMPEG OR X3D_CPP_BUILD_POC)
     target_include_directories(x3d_plmpeg PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/plmpeg")
     # pl_mpeg.h is PRIVATE: only PlMpegMovie.cpp needs it. The patch bounds its
-    # reads and writes on corrupt streams and stops it moving the whole file for
-    # every picture.
+    # reads and writes on corrupt streams, stops it moving the whole file for
+    # every picture and returns the last picture of a stream that ends in B pictures.
     x3d_patched_header(_x3d_plmpeg_dir "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/plmpeg/vendor"
         pl_mpeg.h pl_mpeg-bounds.patch)
     target_include_directories(x3d_plmpeg PRIVATE "${_x3d_plmpeg_dir}")

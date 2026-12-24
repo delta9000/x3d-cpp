@@ -117,7 +117,8 @@ compression removed. The other four images are unchanged.
                      and patent-clean (ADR-0041). Patched at configure time with
                      runtime/io/plmpeg/vendor/pl_mpeg-bounds.patch, which keeps
                      corrupt streams inside its buffers and a movie file in
-                     place while it decodes.)
+                     place while it decodes, and shows the last picture of a
+                     stream that ends in B pictures.)
 
 ===============================================================================
 3. Optional build-time dependencies (fetched / vcpkg-installed, not bundled)
