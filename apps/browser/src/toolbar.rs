@@ -191,7 +191,11 @@ impl App {
             };
             ui.add_enabled(files > 0, egui::Checkbox::new(&mut copy.with_files, with));
             ui.add_space(4.);
-            ui.label("The copy is the world as its author wrote it, without what has happened in it since.");
+            let text = match copy.changes() {
+                0 => "The copy is the world as its author wrote it, without what has happened in it since.",
+                _ => "The copy is the world as its author wrote it, with your changes in the scene panel.",
+            };
+            ui.label(text);
             ui.add_space(8.);
             ui.horizontal(|ui| {
                 save = ui.button("Save…").clicked();

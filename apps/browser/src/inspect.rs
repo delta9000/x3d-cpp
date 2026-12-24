@@ -1,5 +1,6 @@
 //! What the scene panel shows: the open part of the world's node tree, and the
 //! fields of one node.
+use crate::save::Change;
 use std::{
     collections::HashSet,
     sync::Arc,
@@ -66,7 +67,9 @@ pub struct Inspector {
 }
 
 impl Inspector {
-    pub fn apply(&mut self, world: &mut Session, command: Inspect) -> x3d::Result<()> {
+    /// Comes with the change to a field, where that was the command.
+    pub fn apply(&mut self, world: &mut Session, command: Inspect) -> x3d::Result<Option<Change>> {
+        let mut change = None;
         // The window may still show the nodes of the world before this one.
         let here = |node: Node| world.fields(node).is_ok();
         if matches!(command, Inspect::Select(_) | Inspect::Set { .. }) {
@@ -83,6 +86,20 @@ impl Inspector {
             Inspect::Set { node, field, text } => {
                 if let Err(error) = world.set_field_text(node, &field, &text) {
                     self.refused = Some(format!("{field}: {error}"));
+                } else {
+                    let open: Vec<_> = self.open.iter().copied().collect();
+                    let rows = world.outline(&open, ROWS)?.rows;
+                    let row = rows.into_iter().find(|row| row.node == node);
+                    change = row.map(|row| Change {
+                        path: world.node_path(node).unwrap_or_default(),
+                        node_type: if row.proto_name.is_empty() {
+                            row.node_type
+                        } else {
+                            row.proto_name
+                        },
+                        field,
+                        text,
+                    });
                 }
             }
             Inspect::Find => {
@@ -92,10 +109,10 @@ impl Inspector {
                     self.found += 1;
                 }
             }
-            _ => return Ok(()),
+            _ => return Ok(None),
         }
         self.due = None;
-        Ok(())
+        Ok(change)
     }
 
     /// The tree as it is now, once a new look at it is due.

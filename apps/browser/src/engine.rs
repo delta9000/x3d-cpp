@@ -596,7 +596,14 @@ impl State {
                     }
                 };
             }
-            Command::Inspect(command) => running.inspector.apply(&mut world, command)?,
+            Command::Inspect(command) => {
+                let change = running.inspector.apply(&mut world, command)?;
+                if let Some(change) = change
+                    && let Some(original) = &mut self.outlet.report().original
+                {
+                    original.change(change);
+                }
+            }
             _ => {}
         }
         Ok(())
