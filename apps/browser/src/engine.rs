@@ -7,7 +7,7 @@ use crate::{
     fetch::{Load, World},
     location,
     sound::Sound,
-    view::{self, View},
+    view::View,
     watch::Watch,
     world::{self, Opened, Surface},
 };
@@ -25,7 +25,8 @@ use std::{
 };
 use url::Url;
 use x3d::{
-    Event, Key, NavKey, NavMode, Navigation, Pointer, Request, StringKey, Target, Viewpoint,
+    Event, Key, NavKey, NavMode, Navigation, Pointer, RenderingProperties, Request, StringKey,
+    Target, Viewpoint, ViewpointStep,
 };
 use x3d_wgpu::{
     cave::Mode,
@@ -48,12 +49,14 @@ pub enum Command {
     Pan([f32; 2]),
     /// Forward, right and up, from -1 to 1. It lasts a moment, so repeat it.
     Travel([f32; 3]),
-    /// Turns the head by an angle in radians, right and up.
+    /// Turns the head right and up, from -1 to 1. It lasts a moment too.
     Look([f32; 2]),
     NavKey(NavKey, bool),
     Key(Key, bool),
     StringKey(StringKey),
     Viewpoint(usize),
+    /// To the active layer's first, last, next or previous viewpoint.
+    ViewpointStep(ViewpointStep),
     Navigation(Option<NavMode>),
     ViewAll,
     ResetView,
@@ -61,6 +64,8 @@ pub enum Command {
     Volume(f32),
     /// Draws on another device from now on.
     Renew(Setup),
+    /// Does not respond for so long. Only tests send it.
+    Hang(Duration),
     Quit,
 }
 
@@ -127,7 +132,8 @@ pub struct Report {
     pub error: Option<String>,
     /// Why there is no world at the address opened last.
     pub failed: Option<String>,
-    /// The address and title of the running world.
+    /// The address of the running world, and its title or the description a
+    /// Script gave it.
     pub world: Option<(Url, String)>,
     /// The world's file, where it is text.
     pub source: Option<Arc<str>>,
@@ -345,8 +351,8 @@ fn lock(report: &Mutex<Report>) -> MutexGuard<'_, Report> {
 const HIDDEN: Duration = Duration::from_millis(30);
 /// The shortest time between two rebuilds for images that have arrived.
 const IMAGES: Duration = Duration::from_millis(500);
-/// How long a Travel lasts.
-const TRAVEL: Duration = Duration::from_millis(300);
+/// How long a Travel or a Look lasts.
+const STEERED: Duration = Duration::from_millis(300);
 /// The time between two tries to open the sound device.
 const SOUND: Duration = Duration::from_secs(5);
 /// A device lost again within this time after a new one was made is taken for
@@ -371,8 +377,8 @@ struct Running {
     listed: Option<Instant>,
     /// The user's choice of navigation type.
     mode: Option<NavMode>,
-    look: [f32; 2],
-    travel: Option<Instant>,
+    /// The last Travel or Look.
+    steered: Option<Instant>,
 }
 
 // A load under way.
@@ -438,6 +444,19 @@ impl State {
         }
     }
 
+    fn drawing(&self) -> RenderingProperties {
+        let limits = self.gpu.device.limits();
+        let side = limits.max_texture_dimension_2d;
+        RenderingProperties {
+            max_texture_size: [side, side],
+            texture_units: limits.max_sampled_textures_per_shader_stage,
+            // Rgba8Unorm, four samples a pixel.
+            color_depth: 32,
+            antialiased: true,
+            ..Default::default()
+        }
+    }
+
     fn message(&self, text: String) {
         let mut report = self.outlet.report();
         if report.messages.len() < 1000 {
@@ -461,6 +480,7 @@ impl State {
                 return Ok(());
             }
             Command::Renew(setup) => return self.renew(setup),
+            Command::Hang(time) => thread::sleep(time),
             Command::Pause(paused) => self.paused = paused,
             Command::Volume(volume) => self.volume = volume,
             _ => {}
@@ -487,16 +507,21 @@ impl State {
             Command::Pan(by) => world.pan(by)?,
             Command::Travel([forward, right, up]) => {
                 world.travel(forward, right, up)?;
-                running.travel = Some(Instant::now());
+                running.steered = Some(Instant::now());
             }
-            Command::Look(by) => {
-                running.look = [running.look[0] + by[0], running.look[1] + by[1]];
+            Command::Look([right, up]) => {
+                world.look(right, up)?;
+                running.steered = Some(Instant::now());
             }
             Command::NavKey(key, down) => world.nav_key(key, down)?,
             Command::Key(key, down) => world.key(key, down)?,
             Command::StringKey(key) => world.string_key(key)?,
             Command::Viewpoint(index) => {
                 world.bind_viewpoint(index)?;
+                running.listed = None;
+            }
+            Command::ViewpointStep(step) => {
+                world.change_viewpoint(step, None)?;
                 running.listed = None;
             }
             Command::Navigation(mode) => {
@@ -534,10 +559,10 @@ impl State {
         report.load = Some(load.clone());
         report.error = None;
         report.failed = None;
-        let (generation, surface) = (self.generation, self.surface);
+        let (generation, surface, drawn) = (self.generation, self.surface, self.drawing());
         let commands = self.commands.clone();
         thread::spawn(move || {
-            let opened = Box::new(world::open(&url, surface, load));
+            let opened = Box::new(world::open(&url, surface, drawn, load));
             let _ = commands.send(Command::Opened(generation, opened));
         });
         Ok(())
@@ -619,8 +644,7 @@ impl State {
             frame_all,
             listed: None,
             mode,
-            look: [0.; 2],
-            travel: None,
+            steered: None,
         });
         Ok(())
     }
@@ -700,10 +724,10 @@ impl State {
                 running.arrived_bounds = running.assets.arrived();
                 world.view_all()?;
             }
-            view::look(&mut world, std::mem::take(&mut running.look))?;
-            if running.travel.is_some_and(|at| at.elapsed() > TRAVEL) {
-                running.travel = None;
+            if running.steered.is_some_and(|at| at.elapsed() > STEERED) {
+                running.steered = None;
                 world.travel(0., 0., 0.)?;
+                world.look(0., 0.)?;
             }
             world.tick(running.time)?;
             ensure!(!running.assets.load.stopped(), "stopped");
@@ -717,7 +741,13 @@ impl State {
                 let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
                 messages.push(format!("{}: {}: {}", place.trim(), p.url, p.detail));
             }
+            let description = world.description()?;
             let mut report = self.outlet.report();
+            if !description.is_empty()
+                && let Some((_, title)) = &mut report.world
+            {
+                *title = description;
+            }
             report.loudness = loudness;
             report.pending = running.assets.pending();
             report.target = world.target()?;
@@ -803,7 +833,8 @@ impl State {
                         continue;
                     };
                     let (url, assets) = (running.url.clone(), running.assets.clone());
-                    let world = world::start(doc, &url, self.surface, &assets.load)?;
+                    let world =
+                        world::start(doc, &url, self.surface, self.drawing(), &assets.load)?;
                     self.show(world, assets, &url, None)?;
                 }
             }

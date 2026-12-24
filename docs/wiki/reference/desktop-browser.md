@@ -77,6 +77,7 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Pause | Stops the world's time and sound |
 | Messages | What the world printed, and what is wrong in its files, with a filter for errors. The button counts the errors, and a repeated message shows once with its count |
 | Source, Ctrl+U | The text of the world's file, up to 4 MiB, to read and copy |
+| Window title | The world's title, or the description a Script sets |
 
 In the world the primary button drags and clicks, the other buttons pan, and
 the wheel zooms. A double click shows the whole world. The arrow keys and
@@ -129,7 +130,8 @@ when it is first shown.
 | A server on this machine or the local network | None | Every `http` and `https` address |
 
 A document or resource is at most 256 MiB. The runtime's
-[parse limits](subsystems/parse-readers.md) and Script limits apply. Shader programs run on
+[parse limits](subsystems/parse-readers.md) and Script limits apply, and all Scripts together
+get 100 ms of a frame. Shader programs run on
 the GPU without a time limit, so a hostile one can stall the display until the
 driver resets it. A world keeps at most 1 GiB of what it fetched from the web and can ask
 for at most 20,000 addresses.
@@ -145,18 +147,15 @@ for at most 20,000 addresses.
 
 `x3d_cancel` stops a load, the start of a session and the drawing walk. It is only checked
 before a tick, so a tick that has begun runs to its end. The abandoned thread keeps its
-processor and memory until then. Each call into a Script ends after 2 seconds, so a world
-with many slow Scripts can take minutes. A call that never returned would keep its thread
-until the program ends. The program can always be closed.
+processor and memory until then, and a call that never returned would keep them until the
+program ends. The program can always be closed.
 
 ## Not covered
 
 - Movies, a microphone, DIS and 3D Tiles.
 - Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).
-- Analog look in the C ABI. The gamepad sets the view offset instead, which turns about
-  the world's Y axis even where a Transform tilts the viewpoint.
 - Text beyond ASCII, which draws as question marks: the renderer has one built-in font.
-- `Browser.setDescription`, frames, and what an Anchor's `parameter` field says besides `target`.
+- Frames, and what an Anchor's `parameter` field says besides `target`.
 - Downloads and a cache between runs.
 - Windows and macOS, packages for other processors, and releases.
 
@@ -168,12 +167,12 @@ until the program ends. The program can always be closed.
 | `src/shell.rs` | Opening the window again on a new device |
 | `src/toolbar.rs`, `src/status.rs`, `src/panel.rs`, `src/start.rs` | The rows above and below the world, the messages and the source, and the page of an empty tab |
 | `src/input.rs`, `src/pad.rs` | Pointer, keys, fingers and gamepad for the world |
-| `src/view.rs`, `src/watch.rs` | Turning and keeping the view, and noticing a changed file |
+| `src/view.rs`, `src/watch.rs` | Keeping the view, and noticing a changed file |
 | `src/store.rs` | The files kept between runs |
 | `src/source.rs`, `src/shot.rs` | The text of a world's file, and the saved picture |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Two pictures take turns, so a slow world does not hold up the window |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
-| `src/fetch.rs` | Files and web addresses, on six threads for each world |
+| `src/fetch.rs` | Files and web addresses, on six threads for each world. An `autoRefresh` fetches again and shows the old image meanwhile |
 | `src/sound.rs` | A tenth of a second of sound, rendered ahead |
 | `package/` | The `.deb` and `.tar.gz`, their desktop entry, icon and file types, and a test that opens a world from each |
 | `egui/` | A patch that moves egui 0.38 from wgpu 30 to the renderer's 31, and the script that applies it |

@@ -121,6 +121,7 @@ struct GroupPlacement {
   std::vector<ViewpointGroupDesc> groups;
   GroupEligibility eligibility;
   std::size_t documentOrder;
+  bool inlined; ///< every placement is inside an Inline
 };
 
 using GroupChains = std::unordered_map<const X3DNode *, GroupPlacement>;
@@ -135,7 +136,7 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
   WalkBudget budget(kMaxGraphWalkVisits);
   const auto eye = ctx.cameraWorldPosition(layer);
   const auto walk = [&](auto &self, const X3DNode *node, const Mat4 &parentWorld,
-                        GroupEligibility parentEligibility, bool parentInLayout) -> void {
+                        GroupEligibility parentEligibility, bool parentInLayout, bool inlined) -> void {
     if (!node || !budget.spend() || path.size() + activePeerPlacements.size() >= kMaxNestingDepth ||
         std::find(path.begin(), path.end(), node) != path.end() ||
         activePeerPlacements.contains(node))
@@ -145,10 +146,13 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
         (!viewpoint || viewpoint == node)) {
       const auto found = out.find(node);
       if (found == out.end()) {
-        out.emplace(node, GroupPlacement{groups, eligibility, out.size()});
-      } else if (found->second.eligibility < eligibility) {
-        found->second.groups = groups;
-        found->second.eligibility = eligibility;
+        out.emplace(node, GroupPlacement{groups, eligibility, out.size(), inlined});
+      } else {
+        found->second.inlined = found->second.inlined && inlined;
+        if (found->second.eligibility < eligibility) {
+          found->second.groups = groups;
+          found->second.eligibility = eligibility;
+        }
       }
     }
 
@@ -169,7 +173,7 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
     }
     forEachSceneChild(ctx.inlineScenes(), *node, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
       if (f.x3dName != "metadata" && !reportsOnly(f))
-        self(self, child.get(), world, eligibility, inLayout);
+        self(self, child.get(), world, eligibility, inLayout, inlined || ctx.inlineScenes().contains(node));
     });
     if (isGroup) groups.pop_back();
     path.pop_back();
@@ -178,7 +182,7 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
     if (placement != peers.end()) {
       activePeerPlacements.insert(node);
       for (const auto *peer : placement->second)
-        self(self, peer, parentWorld, parentEligibility, parentInLayout);
+        self(self, peer, parentWorld, parentEligibility, parentInLayout, inlined);
       activePeerPlacements.erase(node);
     }
   };
@@ -187,7 +191,7 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
   // explicit layer node or at the roots belonging to layer zero.
   if (layer) {
     if (const auto *set = ctx.layerIndex().layerSet()) path.push_back(set);
-    walk(walk, layer, Mat4::identity(), GroupEligibility::Listed, false);
+    walk(walk, layer, Mat4::identity(), GroupEligibility::Listed, false, false);
   } else {
     std::unordered_set<const X3DNode *> placed;
     for (const auto &[primary, secondaries] : peers)
@@ -195,7 +199,7 @@ GroupChains groupChains(X3DExecutionContext &ctx, const X3DNode *layer,
     for (const auto &slot : roots)
       if (const auto root = slot.lock(); root && !layering::isLayerSet(root.get()) &&
           !placed.contains(root.get()))
-        walk(walk, root.get(), Mat4::identity(), GroupEligibility::Listed, false);
+        walk(walk, root.get(), Mat4::identity(), GroupEligibility::Listed, false, false);
   }
   return out;
 }
@@ -236,6 +240,7 @@ std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer)
   for (X3DNode *vp : viewpoints) {
     const auto placement = chains.find(vp);
     if (sceneGraphBuilt_ && placement == chains.end()) continue;
+    if (!browser().inlineViewpoints() && placement != chains.end() && placement->second.inlined) continue;
     ViewpointDesc d;
     d.id = idOf(vp);
     d.node = vp;
@@ -253,6 +258,42 @@ std::vector<ViewpointDesc> X3DExecutionContext::viewpoints(const X3DNode *layer)
   }
   return out;
 }
+
+bool X3DExecutionContext::hasLayer(int id) const {
+  return id == 0 || layering::layerAt(layerIndex().layerSet(), id);
+}
+
+bool X3DExecutionContext::stepViewpoint(ViewpointStep step, std::optional<int> layerId) {
+  const X3DNode *layer = activeLayer();
+  if (layerId) {
+    layer = layering::layerAt(layerIndex().layerSet(), *layerId);
+    if (!hasLayer(*layerId)) return false;
+  }
+  const X3DNode *bound = boundViewpoint(layer), *from = bound;
+  const auto &steps = state_->steps_;
+  if (const auto last = steps.find(layer);
+      last != steps.end() && last->second.tick == tickGeneration_ && last->second.bound == bound)
+    if (const auto *selected = nodeById(last->second.to)) from = selected;
+
+  auto usable = viewpoints(layer);
+  std::erase_if(usable, [](const ViewpointDesc &vp) { return !vp.usable; });
+  if (usable.empty()) return true;
+  const auto at = static_cast<std::size_t>(
+      std::ranges::find(usable, from, &ViewpointDesc::node) - usable.begin());
+  const std::size_t n = usable.size();
+  std::size_t to = 0;
+  switch (step) {
+  case ViewpointStep::First: break;
+  case ViewpointStep::Last: to = n - 1; break;
+  case ViewpointStep::Next: to = at + 1 < n ? at + 1 : 0; break;
+  case ViewpointStep::Previous: to = at == 0 || at == n ? n - 1 : at - 1; break;
+  }
+  (void)postViewpointSelection(nodeById(usable[to].id));
+  return true;
+}
+
+BrowserState &X3DExecutionContext::browser() { return state_->browser_; }
+const BrowserState &X3DExecutionContext::browser() const { return state_->browser_; }
 
 std::vector<ViewpointDesc> X3DExecutionContext::sceneViewpoints() {
   auto out = viewpoints(nullptr);

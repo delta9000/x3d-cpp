@@ -363,7 +363,7 @@ private:
   void refreshBufferSources();
   NodeHandle createBuffer(x3d::nodes::BufferAudioSource *bas, std::vector<float> samples,
                           float rate, int sourceChannels);
-  ClipLoad decodeAudioUrls(const MFString &urls, extract::AssetKind kind,
+  ClipLoad decodeAudioUrls(const X3DNode *source, const MFString &urls, extract::AssetKind kind,
                            const AudioDecoder &decoder, DecodedAudio &audio,
                            std::string *selected = nullptr);
 

@@ -15,10 +15,10 @@ The `x3d` crate in `adapters/c_api/rust` runs the [C API](../c-api/index.md) fro
 It has no dependencies at run time beyond the C library.
 
 ```rust
-use x3d::{Answer, Document, LoadOptions, SessionOptions};
+use x3d::{Answer, Document, LoadOptions, ResourceRequest, SessionOptions};
 
 let bytes = std::fs::read("world.x3d")?;
-let resolver = |url: &str, _kind| match std::fs::read(url) {
+let resolver = |request: ResourceRequest| match std::fs::read(request.url) {
     Ok(bytes) => Answer::ready(bytes),
     Err(_) => Answer::Failed,
 };
@@ -51,10 +51,10 @@ ABI major differs from the header's or its minor is older.
 | Type | Covers |
 |---|---|
 | `Document` | Parsing every encoding, glTF and splat import, validation, `<meta>`, writing |
-| `Resolver`, `Answer` | The bytes of every url, with pending answers and redirects |
+| `Resolver`, `ResourceRequest`, `Answer` | The bytes of every url, with pending answers, redirects and [autoRefresh](system-asset-io.md#autorefresh) numbers |
 | `Cancel` | Stopping a load, a session's start or its next tick from another thread. `Document::with_cancel` adds one to an imported document |
-| `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, Script output, Inline load problems |
-| `Session`, input | Pointer, zoom, pan, travel, direction keys, KeySensor and StringSensor keys, what is under the pointer |
+| `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, Script output and time limit, the description, browser options and rendering properties that Scripts share with the program, Inline load problems |
+| `Session`, input | Pointer, zoom, pan, travel, look, direction keys, KeySensor and StringSensor keys, what is under the pointer |
 | `Event` | Anchor activations, `Browser.loadURL` and `Browser.replaceWorld` |
 
 Everything else, such as the render feed, field access and live edits, is in `x3d::sys`, the

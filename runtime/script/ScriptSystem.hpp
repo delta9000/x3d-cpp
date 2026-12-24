@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <any>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -172,6 +173,24 @@ public:
   void setNativeMemoryLimit(std::size_t bytes) { nativeMemory_->setLimit(bytes); }
   const NativeMemory &nativeMemory() const { return *nativeMemory_; }
 
+  /**
+   * @brief Cap the time all Scripts together run in one tick. Zero, the
+   *        default: no cap beside each call's own ScriptEngine::callBudget().
+   * @details Once a tick's calls have taken this long no further one starts, so
+   *          a tick exceeds the cap by at most the calls of one Script in
+   *          progress (a load runs its program and initialize()). What is left
+   *          is kept for the next tick, which runs it first and starts at the
+   *          Script this one stopped at: loads, url changes, refreshes,
+   *          createX3DFromURL callbacks, and events with their
+   *          eventsProcessed(), in order (kMaxCarried of them per Script).
+   *          prepareEvents() is not kept. The Scripts of a new session share
+   *          at least one call budget to start in. shutdown() always runs.
+   */
+  void setTickBudget(std::chrono::milliseconds budget) { tickBudget_ = budget; }
+  std::chrono::milliseconds tickBudget() const { return tickBudget_; }
+  /// Bound on the events one Script keeps for the next tick; the oldest go.
+  static constexpr std::size_t kMaxCarried = 1024;
+
   /// Set native quotas before enrolling scripts, so top-level code is covered.
   void setResourceLimits(SaiContext::ResourceLimits limits) {
     if (!scripts_.empty())
@@ -292,6 +311,7 @@ public:
       lastUpdateGen_ = gen;
       if (scene_) syncProtoPeers(ctx, *scene_);
       measureFrame(now, ctx);
+      startTick();
       runPendingReloads();
       retryPendingLoads(ctx);
       runAutoRefresh(now, ctx);
@@ -303,23 +323,7 @@ public:
   // Explicit phase hooks (the context calls these around the cascade drain).
 
   /** @brief §29.2.5 prepareEvents() for each loaded script. */
-  void runPrepareEvents(double now, X3DExecutionContext &ctx) {
-    // Reset receivers once per host tick, even across repeated cascade passes.
-    // §29.2.5 independently limits prepareEvents to once per timestamp.
-    const std::uint64_t gen = ctx.tickGeneration();
-    if (havePrepared_ && gen == preparedGen_) return;
-    havePrepared_ = true;
-    preparedGen_ = gen;
-    IterationGuard guard(*this);
-    for (std::size_t i = 0; i < scripts_.size(); ++i) {
-      Entry &e = *scripts_[i];
-      if (e.handle == kInvalidScriptHandle) continue;
-      e.receivedEventThisTick = false;  // clear the per-tick receiver flag
-      if (e.lastPrepareTime == now) continue;
-      e.lastPrepareTime = now;
-      runScript(e, [&] { e.engine->prepareEvents(e.handle, now); });
-    }
-  }
+  void runPrepareEvents(double now, X3DExecutionContext &ctx);
 
   /**
    * @brief Flush any deferred inputs, then §29.2.4 eventsProcessed().
@@ -328,47 +332,9 @@ public:
    *          cascade. Then call eventsProcessed() at most once per script that
    *          received >=1 event this cascade, with the timestamp of the last
    *          event it processed (§29.2.4). Outputs are drained by the context.
+   *          Past the tick budget the rest waits for the next tick.
    */
-  void runEventsProcessed(X3DExecutionContext &ctx) {
-    // Outputs of one Script's eventsProcessed() can deliver events to another
-    // Script in the same cascade; that Script's deferred inputs are flushed and
-    // its eventsProcessed() runs in a further pass, at the same timestamp. Each
-    // Script's eventsProcessed() runs at most once per tick, which bounds the
-    // passes by the number of Scripts.
-    IterationGuard guard(*this);
-    std::unordered_set<const Entry *> processed;
-    for (std::size_t pass = 0; pass <= scripts_.size(); ++pass) {
-      bool ran = false;
-      for (std::size_t i = 0; i < scripts_.size(); ++i) {
-        Entry &e = *scripts_[i];
-        if (e.handle == kInvalidScriptHandle) continue;
-        // Flush deferred (lazy / mustEvaluate=FALSE) inputs. Take the batch
-        // first: a handler can defer further events to this script.
-        auto batch = std::exchange(e.deferred, {});
-        for (auto &ev : batch) {
-          if (e.handle == kInvalidScriptHandle) break;  // retired mid-flush
-          if (!ev.updateField.empty()) {
-            e.engine->updateField(e.handle, ev.updateField, ev.value, ev.type);
-            if (e.handle == kInvalidScriptHandle) break;
-          }
-          runScript(e, [&] { e.engine->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp); });
-          e.receivedEventThisTick = true;
-          e.lastEventTimestamp = ev.timestamp;
-          ran = true;
-        }
-        if (e.handle == kInvalidScriptHandle) continue;
-        if (!e.deferred.empty()) ran = true;  // handled in the next pass
-        if (e.receivedEventThisTick && processed.insert(&e).second) {
-          runScript(e, [&] { e.engine->eventsProcessed(e.handle, e.lastEventTimestamp); });
-          ran = true;
-        }
-        e.receivedEventThisTick = false;  // at most once per cascade
-      }
-      ctx.process();  // drain any events eventsProcessed()/the flush produced
-      if (!ran) break;
-    }
-    for (std::size_t i = 0; i < scripts_.size(); ++i) scripts_[i]->sai.clearSelfPosts();
-  }
+  void runEventsProcessed(X3DExecutionContext &ctx);
 
   // Event delivery seam (called from the cascade / a x3d::nodes::Script inputOnly handler).
 
@@ -392,13 +358,15 @@ public:
     // An event reaching a Script while one of its functions runs (a scene
     // edit it made drained the cascade) waits for the batch flush: a
     // function never starts inside another of the same Script.
-    if (script->getMustEvaluate() && !e->running) {
+    const bool wait = mustWait(*e);
+    if (script->getMustEvaluate() && !e->running && !wait) {
       runScript(*e, [&] { e->engine->invoke(e->handle, eventName, value, type, timestamp); });
       e->receivedEventThisTick = true;
       e->lastEventTimestamp = timestamp;
     } else {
       e->deferred.push_back(DeferredEvent{eventName, std::move(value), type,
                                           timestamp});
+      if (wait) carry(*e);
     }
   }
 
@@ -426,9 +394,10 @@ public:
       // The script's own write to the field arrives here as an event too; it
       // is not an event sent to the script, so no function runs for it.
       if (e->sai.takeSelfPost(info.x3dName, info.type, value)) return;
-      if (e->running) {
+      if (e->running || mustWait(*e)) {
         e->deferred.push_back(DeferredEvent{"set_" + info.x3dName, value, info.type, ctx.now(),
                                             info.x3dName});
+        if (mustWait(*e)) carry(*e);
         return;
       }
       e->engine->updateField(e->handle, info.x3dName, value, info.type);
@@ -557,6 +526,9 @@ private:
     double lastEventTimestamp = 0.0;
     std::optional<double> lastPrepareTime;
     std::vector<DeferredEvent> deferred;
+    bool carried = false;       ///< `deferred` or `owesProcessed` is from an earlier tick
+    bool owesProcessed = false; ///< an earlier tick's eventsProcessed() has not run
+    bool dropped = false;       ///< "events dropped" printed
     bool detached = false;  ///< detached during a walk; erased when it ends
     int running = 0;        ///< engine calls in progress (load or a function)
     bool urlPending = false; ///< url changed while running; reload on return
@@ -571,6 +543,7 @@ private:
     /// autoRefresh clock: the window opens at the first load after attach or a
     /// url change, and `autoRefreshTimeLimit` is measured from there.
     UrlRefreshTimer refresh;
+    std::uint64_t refreshTick = 0; ///< the refresh its url is fetched for (RefreshScope)
   };
 
   /// Run one script function, then send its directOutput writes as input
@@ -578,13 +551,16 @@ private:
   /// Counts engine calls in progress on `e` (see finishCall). The outermost
   /// call also sets the deadline that bounds the scene parsing it asks for.
   struct Running {
+    ScriptSystem &sys;
     Entry &e;
-    Running(Entry &entry, const ScriptEngine &engine) : e(entry) {
+    Running(ScriptSystem &system, Entry &entry, const ScriptEngine &engine) : sys(system), e(entry) {
+      if (sys.calls_++ == 0) sys.callsStart_ = std::chrono::steady_clock::now();
       if (e.running++ == 0 && engine.callBudget().count() > 0)
         e.sai.setCallDeadline(std::chrono::steady_clock::now() + engine.callBudget());
     }
     ~Running() {
       if (--e.running == 0) e.sai.setCallDeadline(std::nullopt);
+      if (--sys.calls_ == 0) sys.spent_ += std::chrono::steady_clock::now() - sys.callsStart_;
     }
     Running(const Running &) = delete;
     Running &operator=(const Running &) = delete;
@@ -592,7 +568,7 @@ private:
 
   template <class Call> void runScript(Entry &e, Call &&call) {
     try {
-      Running running(e, *e.engine);
+      Running running(*this, e, *e.engine);
       try {
         call();
       } catch (...) {
@@ -620,7 +596,7 @@ private:
     }
     X3DExecutionContext &ctx = e.sai.context();
     if (scene_) syncProtoPeers(ctx, *scene_);
-    if (!e.urlPending || e.reloading) return;
+    if (!e.urlPending || e.reloading || outOfTime()) return;
     e.reloading = true;
     while (e.urlPending && !e.detached) {
       const std::uint64_t gen = ctx.tickGeneration();
@@ -638,6 +614,7 @@ private:
       e.pendingFetch = false;
       e.urlFailureLogged = false;
       e.refresh.close();
+      e.refreshTick = 0;
       if (e.script->getLoad()) loadAndInitialize(e, ctx);
     }
     e.reloading = false;
@@ -651,6 +628,7 @@ private:
     IterationGuard guard(*this);
     for (std::size_t i = 0; i < scripts_.size(); ++i) {
       Entry &e = *scripts_[i];
+      if (outOfTime()) break;
       if (!e.detached && e.urlPending && !e.running) finishCall(e);
     }
   }
@@ -666,7 +644,7 @@ private:
     if (!engine.acceptsSource(source)) return false;
     ScriptHandle h = kInvalidScriptHandle;
     {
-      Running running(e, engine);  // top-level code runs here
+      Running running(*this, e, engine);  // top-level code runs here
       h = engine.loadFromUrl(*e.script, source, e.sai, urlEntry);
     }
     if (h == kInvalidScriptHandle) return false;
@@ -721,6 +699,7 @@ private:
         if (!fetchTried) {
           fetchTried = true;
           try {
+            const extract::RefreshScope refreshing(e.refreshTick);
             const auto r = fetchResource(e.script, u, extract::AssetKind::Script);
             if (r.pending()) {
               e.pendingFetch = true;
@@ -778,6 +757,10 @@ private:
    */
   void loadAndInitialize(Entry &e, X3DExecutionContext &ctx) {
     if (e.handle != kInvalidScriptHandle) return; // already loaded
+    if (outOfTime()) {
+      e.pendingFetch = true; // retryPendingLoads, next tick
+      return;
+    }
     const bool loaded = resolveAndLoad(e);
     if (e.detached || e.urlPending) {
       finishCall(e); // its top-level code removed it or changed its url
@@ -799,6 +782,7 @@ private:
     IterationGuard guard(*this);
     for (std::size_t i = 0; i < scripts_.size(); ++i) {
       Entry &e = *scripts_[i];
+      if (outOfTime()) break;
       if (e.detached) continue;
       if (e.handle != kInvalidScriptHandle || !e.pendingFetch) continue;
       if (!e.script->getLoad()) continue;
@@ -821,6 +805,7 @@ private:
     IterationGuard guard(*this);
     for (std::size_t i = 0; i < scripts_.size(); ++i) {
       Entry &e = *scripts_[i];
+      if (outOfTime()) break;
       if (e.detached) continue;
       if (!e.refresh.due(now, e.script->getAutoRefresh(),
                          e.script->getAutoRefreshTimeLimit()))
@@ -844,6 +829,7 @@ private:
     if (e.detached || e.urlPending || e.reloadGen != reloadGen || e.reloads != reloads) return;
     ctx.authorFields().resetValues(*e.script); // §29.3.1, before the new program starts
     e.urlCandidate = 0; // re-run the url preference list from the top
+    e.refreshTick = ctx.tickGeneration();
     e.pendingFetch = false;
     loadAndInitialize(e, ctx);
   }
@@ -991,6 +977,10 @@ private:
     IterationGuard guard(*this);  // a send may detach a Script; its Entry stays until the guard ends
     std::vector<UrlCreation> keep;
     for (auto &c : std::exchange(creations_, {})) {
+      if (outOfTime()) {
+        keep.push_back(std::move(c));
+        continue;
+      }
       Entry *e = entryFor(c.script);
       const auto node = c.node.lock();
       if (!e || (!node && !c.callback)) continue;
@@ -998,7 +988,7 @@ private:
       bool done = false;
       {
         std::optional<Running> parsing; // bounds parsing by one call budget
-        if (e->engine) parsing.emplace(*e, *e->engine);
+        if (e->engine) parsing.emplace(*this, *e, *e->engine);
         done = fetchSceneFrom(*e, c.url, c.next, c.callback.has_value(), nodes);
         if (done && node) {
           e->sai.clearCreatedNames();
@@ -1082,6 +1072,27 @@ private:
                                   [](const auto &entry) { return entry->detached && !entry->running; }),
                    scripts_.end());
   }
+  // The tick budget: time the outermost calls of this tick have taken.
+  std::chrono::milliseconds tickBudget_{0};
+  std::chrono::steady_clock::duration spent_{};
+  std::chrono::steady_clock::time_point callsStart_{};
+  int calls_ = 0;          ///< engine calls in progress, all Scripts
+  bool ticked_ = false;    ///< past session creation
+  bool carrying_ = false;  ///< some Entry is carried
+  bool lateLogged_ = false;
+  std::size_t first_ = 0;  ///< the Script this tick's walks start at
+  std::optional<std::size_t> stopped_; ///< the one it stopped at, where the next starts
+
+  bool outOfTime() const;
+  /// `e` has events waiting that the next one must not overtake.
+  bool mustWait(const Entry &e) const { return e.carried || outOfTime(); }
+  /// Entries in walk order: from first_ on, then the ones before it.
+  std::size_t walkIndex(std::size_t i) const;
+  void stopAt(std::size_t index);
+  bool runDeferred(Entry &e, std::size_t index);
+  void runLastProcessed(Entry &e);
+  void carry(Entry &e);
+  void startTick();
   // Once-per-tick guard for the URL phases (retry-pending + autoRefresh).
   std::uint64_t lastUpdateGen_ = ~std::uint64_t{0};
 };

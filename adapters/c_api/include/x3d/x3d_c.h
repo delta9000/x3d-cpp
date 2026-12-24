@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 9u
+#define X3D_C_API_MINOR 10u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -195,6 +195,13 @@ X3D_C_API x3d_status x3d_resource_reply_data(x3d_resource_reply *reply, const ui
  * of a redirect chain. The relative urls of a fetched X3D, glTF or 3D Tiles
  * document resolve against it. Copied. */
 X3D_C_API x3d_status x3d_resource_reply_url(x3d_resource_reply *reply, const char *final_url);
+/* Whether the request belongs to an autoRefresh (§9.3.2): 0 for an ordinary
+ * load, else a number that is larger for a later refresh and the same each
+ * time one refresh is asked again. A handler that caches by url fetches the
+ * url again when the number is above the one its cached answer was fetched
+ * for, and answers PENDING until the new bytes arrive. The documents an Inline
+ * loads while it is refreshed carry its number. Only inside the handler. */
+X3D_C_API x3d_status x3d_resource_reply_refresh(const x3d_resource_reply *reply, uint64_t *out);
 /* Bytes for a URL the runtime needs: an Inline or EXTERNPROTO document, or
  * another resource. `url` is fragment-free and resolved against the
  * requesting document's base. A URL with an embedded NUL fails without
@@ -985,6 +992,9 @@ typedef struct x3d_texture_data {
    * decoder did not say. Volume rendering depends on it (§41.2.2.2.2: normal
    * and gradient textures need three components). */
   uint32_t components;
+  /* Added in minor 10: the number x3d_resource_reply_refresh gives for this
+   * texture's url, for a host that fetches `urls` itself. */
+  uint64_t refresh;
 } x3d_texture_data;
 
 /* An owned copy of the placement's material and texture descriptors. */
@@ -2278,6 +2288,9 @@ typedef struct x3d_texture_pixels {
                                 * front, back, left, right, top, bottom), else 1. 0 means 1. */
   uint32_t depth;              /* Slices of an ImageTexture3D volume, else 1. 0 means 1. */
   uint32_t components;         /* Channels in the source, 1 to 4; 0 when unknown. */
+  /* Set by the library, added in minor 10: as x3d_resource_reply_refresh. The
+   * old image shows while a refresh is PENDING. */
+  uint64_t refresh;
 } x3d_texture_pixels;
 /* Decodes the image at `url` (authored, possibly a data: URL) relative to
  * `base_url` (the authoring document's directory). READY with `out` filled:
@@ -2288,6 +2301,24 @@ typedef struct x3d_texture_pixels {
  * thread; session calls from it return X3D_ERR_BUSY. */
 typedef x3d_resource_status (*x3d_texture_decoder)(void *user, const char *url,
                                                    const char *base_url, x3d_texture_pixels *out);
+
+/* What the host draws with (ISO/IEC 19775-2 Table 6.5), for
+ * Browser.getRenderingProperties in Scripts. */
+typedef struct x3d_rendering_properties {
+  uint32_t struct_size;
+  const char *shading;         /* "Phong" (NULL), "Gouraud", "Flat", "Wireframe". Copied. */
+  uint32_t max_texture_width, max_texture_height; /* Pixels. */
+  uint32_t texture_units;      /* Textures one Shape can combine. */
+  uint32_t color_depth;        /* Bits per pixel. */
+  float texture_memory;        /* Megabytes. */
+  uint8_t antialiased;
+} x3d_rendering_properties;
+/* A browser option of ISO/IEC 19775-1 Table 9.2 and its value. A Boolean is
+ * "TRUE" or "FALSE"; values match without regard to case. */
+typedef struct x3d_browser_option {
+  const char *name;            /* "TextureQuality" */
+  const char *value;           /* "High" */
+} x3d_browser_option;
 
 /* What a session does with the host's pointer and keys. */
 typedef uint32_t x3d_interaction;
@@ -2413,6 +2444,20 @@ typedef struct x3d_session_options {
    * picking. Geometry that does not fit has no item and sets
    * x3d_render_changes.truncated. */
   uint64_t max_scene_vertices;
+
+  /* The members from here on were added in minor 10. */
+
+  /* The time all Scripts together run in one tick, in ms. Once they have used
+   * it no further call into script code starts, so a tick passes it by at most
+   * the calls of one Script. What is left waits for the next tick: loads, and
+   * up to 1024 events per Script. 0: no limit beside script_call_budget_ms. */
+  uint32_t script_tick_budget_ms;
+  /* The browser options this host honours, at their starting values (see
+   * x3d_session_set_browser_option). Copied. */
+  const x3d_browser_option *browser_options;
+  size_t browser_option_count;
+  /* NULL: Scripts see none until x3d_session_set_rendering_properties. */
+  const x3d_rendering_properties *rendering_properties;
 } x3d_session_options;
 /* A session that runs the document. NULL options keep every default.
  *
@@ -2431,6 +2476,27 @@ X3D_C_API x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options
  * not renew, and output past that is dropped. *out is
  * empty when nothing was written; free it with x3d_buffer_free. */
 X3D_C_API x3d_status x3d_session_script_log(x3d_session *session, x3d_buffer *out);
+/* The description of the running world that a Script (Browser.description) or
+ * the host set last, for a window title. Empty at first. Valid until the next
+ * tick or edit. */
+X3D_C_API x3d_status x3d_session_description(const x3d_session *session, const char **out);
+/* Set it. Copied; ERR_LIMIT past 64 KiB. */
+X3D_C_API x3d_status x3d_session_set_description(x3d_session *session, const char *text);
+/* Replace what Scripts read as the rendering properties. */
+X3D_C_API x3d_status x3d_session_set_rendering_properties(
+    x3d_session *session, const x3d_rendering_properties *properties);
+/* Declare that the host honours an option, and set its value. From then on
+ * Browser.setBrowserOption changes it and returns TRUE, and the host reads it
+ * back after a tick; for any other option it returns FALSE. The library itself
+ * honours "EnableInlineViewpoints" (TRUE): with FALSE the viewpoint list has
+ * no viewpoint of an Inline. ERR_ARGUMENT for a name or value that
+ * ISO/IEC 19775-1 Table 9.2 lacks. */
+X3D_C_API x3d_status x3d_session_set_browser_option(x3d_session *session, const char *name,
+                                                    const char *value);
+/* An option's value, as the table spells it. Valid until the next tick or
+ * edit. ERR_NOT_FOUND for an option the host has not declared. */
+X3D_C_API x3d_status x3d_session_browser_option(const x3d_session *session, const char *name,
+                                                const char **out);
 
 /* ---- H-Anim (§26) ---- */
 
@@ -2571,6 +2637,11 @@ X3D_C_API x3d_status x3d_session_nav_zoom(x3d_session *session, float amount);
 X3D_C_API x3d_status x3d_session_nav_pan(x3d_session *session, float dx, float dy);
 X3D_C_API x3d_status x3d_session_nav_move(x3d_session *session, float forward, float right,
                                          float up);
+/* Analog turning, such as a gamepad's second stick, in [-1, 1] per axis and
+ * held until changed. FLY and WALK turn the view right and up, EXAMINE and
+ * EXPLORE orbit the eye right and up: 2 radians per second at full deflection.
+ * A non-finite amount is ERR_ARGUMENT. */
+X3D_C_API x3d_status x3d_session_nav_look(x3d_session *session, float right, float up);
 /* Frame the whole scene (§23.4.6 viewAll), or return to the bound viewpoint. */
 X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);
 X3D_C_API x3d_status x3d_session_nav_reset(x3d_session *session);
@@ -2641,6 +2712,19 @@ X3D_C_API x3d_status x3d_session_viewpoint_group_at(const x3d_session *session, 
  * pose unless it retains user offsets. X3D_ERR_NOT_FOUND for an index past the
  * end, X3D_ERR_ARGUMENT when an enclosing ViewpointGroup is out of range. */
 X3D_C_API x3d_status x3d_session_bind_viewpoint(x3d_session *session, size_t index);
+typedef uint32_t x3d_viewpoint_step;
+enum {
+  X3D_VIEWPOINT_FIRST = 1, X3D_VIEWPOINT_LAST = 2, X3D_VIEWPOINT_NEXT = 3,
+  X3D_VIEWPOINT_PREVIOUS = 4
+};
+/* Queue the selection of a layer's first, last, next or previous usable
+ * viewpoint for the next tick, as Browser.changeViewpoint does in a Script and
+ * the Home, End, Page Down and Page Up keys of ISO/IEC 19775-1 Annex G do.
+ * `layer` is 0 for the base layer, 1 on for the LayerSet's, -1 for the active
+ * one. Next and previous wrap around, and steps queued for one tick add up.
+ * ERR_NOT_FOUND for a layer the scene does not have. */
+X3D_C_API x3d_status x3d_session_change_viewpoint(x3d_session *session, x3d_viewpoint_step step,
+                                                  int32_t layer);
 
 /* ---- Room and tracked devices ---- */
 
@@ -2682,7 +2766,7 @@ typedef struct x3d_pointer_target {
   float point[3];              /* World hit point. */
   uint8_t sensor;              /* A press would activate a pointing-device sensor. */
   uint8_t anchor;              /* A press would follow an Anchor. */
-  const char *description;     /* The Anchor's description, valid until the next tick or edit. */
+  const char *description;     /* The sensor's, or the Anchor's. Valid until the next tick or edit. */
 } x3d_pointer_target;
 /* What is under the current pointer, for cursor feedback. Leaves pointer,
  * hover and grab state untouched. */

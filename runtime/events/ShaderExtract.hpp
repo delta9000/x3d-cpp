@@ -102,10 +102,12 @@ using ComposedShaderSelection = std::function<bool(const x3d::nodes::ComposedSha
                                                     ShaderCandidate &, ShaderProgramDesc &)>;
 
 /// §31.2.2.3: the first supported, valid shader in `appearance.shaders`.
+/// `refreshOf` gives the refresh a ProgramShader part is fetched for (RefreshScope).
 ShaderSelection selectShader(const X3DNode *appearance,
                              const DynamicFieldStore *authorFields,
                              const ShaderOptions &opts,
-                             const ComposedShaderSelection &composedSelection = {});
+                             const ComposedShaderSelection &composedSelection = {},
+                             const std::function<std::uint64_t(const X3DNode &)> &refreshOf = {});
 
 } // namespace x3d::runtime::extract
 

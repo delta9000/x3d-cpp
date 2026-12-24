@@ -299,7 +299,7 @@ view.draw(&gpu, &color, &mut Times::default())?;
 | Part | Contract |
 |---|---|
 | `world` | An `x3d::Session` that the host started, with the surface size of `color`. Pass `feed::use_builtins` to `Document::start_with` for Text and author shader programs. |
-| `assets` | A `feed::Assets`, which reads the image files the world names. An answer of `Asset::Pending` draws without the image and sets `Session::awaits_images`. Call `WorldView::reload_images` when it has arrived. |
+| `assets` | A `feed::Assets`, which reads the image files the world names. An answer of `Asset::Pending` draws without the image and sets `Session::awaits_images`. `Asset::Old` holds the bytes from before an `autoRefresh`, to show meanwhile. Call `WorldView::reload_images` when the image has arrived. |
 | `color` | A single-sampled `Rgba8Unorm` or `Bgra8Unorm` view of a whole texture. Its size can change between frames. |
 | Mode | `Live`, or `Smooth` for four samples per pixel. |
 

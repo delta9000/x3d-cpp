@@ -154,7 +154,7 @@ bool TextureRef::operator==(const TextureRef &o) const {
          resolvedPixels.pixels == o.resolvedPixels.pixels &&
          resolvedUrl == o.resolvedUrl && refreshPending == o.refreshPending && extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&
          texCoordGen == o.texCoordGen && generatedTransform == o.generatedTransform &&
-         baseUrl == o.baseUrl && refreshGeneration == o.refreshGeneration;
+         baseUrl == o.baseUrl && refreshGeneration == o.refreshGeneration && refresh == o.refresh;
 }
 
 // A newly added MaterialDesc member must be added here too (see TextureRef).

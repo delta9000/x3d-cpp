@@ -1354,7 +1354,7 @@ std::vector<float> literalComponents(Range tokens, const Type &type) {
     for (std::uint32_t c = 0; c < type.columns && c < type.rows; ++c) m[c * type.rows + c] = out[0];
     return m;
   }
-  if (out.size() == 1) out.assign(size, out[0]);
+  if (out.size() == 1) out.resize(size, out[0]);
   return out.size() == size ? out : std::vector<float>{};
 }
 

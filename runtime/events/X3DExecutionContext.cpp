@@ -504,6 +504,9 @@ bool X3DExecutionContext::postViewpointSelection(X3DNode *node) {
   if (!dynamic_cast<const x3d::nodes::X3DViewpointNode *>(node) ||
       removedNode(node) || isStaticDescendant(node)) return false;
   cascade_.postViewpointSelection(node);
+  const X3DNode *layer = layerOf(node);
+  std::erase_if(state_->steps_, [&](const auto &entry) { return entry.second.tick != tickGeneration_; });
+  state_->steps_.insert_or_assign(layer, State::Step{idOf(node), boundViewpoint(layer), tickGeneration_});
   return true;
 }
 

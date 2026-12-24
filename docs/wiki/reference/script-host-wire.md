@@ -2,7 +2,7 @@
 title: Script host wire
 summary: Messages, limits and failure handling between the runtime and a Script program that runs in another process or Worker, and the Java binding.
 tags: [reference, script, x3drc, java, wasm]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - x3drc.md
   - script-api.md
@@ -57,7 +57,7 @@ numbered from 33. The `x3drc_java_docs` build target writes the Javadoc of the p
 | Events | `X3DField.addX3DEventListener` on the Script's own fields and on any readable field of another node (`sai.watch`: the listener runs as the runtime delivers each event to that field, at its timestamp, and its writes join that cascade); `X3DFieldEvent` (`getSource`, `getTime`, `getData`) |
 | Fields | Every X3D field type: SF and MF Bool, Int32, Float, Double, Time, String, Node, Vec2f/3f/4f, Vec2d/3d/4d, Color, ColorRGBA, Rotation, Matrix3f/3d/4f/4d, Image. `SFImage` and `MFImage` also read and write `java.awt.image` images (rows top to bottom; X3D stores them bottom to top) |
 | Nodes | `getNodeName`, `getField`, `getFieldDefinitions` (author fields included), `getMetadata`/`setMetadata` (the `metadata` field), `realize`/`isRealized`, `dispose` (drops the handle; the node stays); `X3DScriptNode` for the Script itself, the same object wherever the scene names it |
-| Browser | `getName`, `getVersion`, `getCurrentSpeed`, `getCurrentFrameRate`, descriptions, `print`, `println`, `getSupportedProfiles`, `getProfile`, `getSupportedComponents`, `getComponentInfo`, `createScene`, `createX3DFromString`, `createX3DFromStream`, `importDocument` (the DOM node serialized as XML), `createX3DFromURL(url, node, event)`, `loadURL` (parameters become `key=value` strings), `replaceWorld` (the scene's root nodes), `first`/`last`/`next`/`previousViewpoint` with and without a layer, `getBrowserProperties` |
+| Browser | `getName`, `getVersion`, `getCurrentSpeed`, `getCurrentFrameRate`, descriptions, `print`, `println`, `getSupportedProfiles`, `getProfile`, `getSupportedComponents`, `getComponentInfo`, `createScene`, `createX3DFromString`, `createX3DFromStream`, `importDocument` (the DOM node serialized as XML), `createX3DFromURL(url, node, event)`, `loadURL` (parameters become `key=value` strings), `replaceWorld` (the scene's root nodes), `first`/`last`/`next`/`previousViewpoint` with and without a layer, `getRenderingProperties`, `getBrowserProperties` |
 | Execution context and scene | `getSpecificationVersion`, `getEncoding` (from the world url's extension), `getProfile`, `getComponents`, `getWorldURL`, `getRoutes`, `addRoute`, `removeRoute`, `getNamedNodes`, `getNamedNode`, `updateNamedNode`, `removeNamedNode`, `getImportedNode`, `updateImportedNode`, `removeImportedNode`, `getRootNodes`, `addRootNode`, `removeRootNode`, `createNode`, metadata (`addMetaData`, `getMetaData`, `removeMetaData`), exports (`getExportedNode(s)`, `updateExportedNode`, `removeExportedNode`), PROTO and EXTERNPROTO declarations (names, field definitions, urls, load state, `updateProtoDeclaration`, `removeProtoDeclaration` and their EXTERNPROTO forms), `createProto`, `createInstance`, `loadNow` |
 | Exceptions | All unchecked, under `X3DException`: `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
 
@@ -70,7 +70,7 @@ other nodes need `directOutput TRUE`, as `addRootNode` does for ECMAScript.
 | `createProto` and `createInstance` throw `InvalidNodeException` while an EXTERNPROTO is not loaded, and start the load; `loadNow` returns at once | The runtime never blocks a cascade on a fetch. `getLoadState` on a later tick gives the outcome. |
 | Every node handle implements `X3DProtoInstance` | One class serves all nodes. `getNodeName` gives an instance's PROTO name. |
 | `getNodeType` and `X3DProtoInstance.getImplementationTypes` throw `NotSupportedException`; nodes have no per-type Java interfaces | The binding has no node type constant table. `getNodeName` and `getFieldDefinitions` describe a node. |
-| `getRenderingProperties` is empty | The runtime does not render. |
+| `getRenderingProperties` is empty unless the host gives it values | The runtime does not render. |
 | Profile and component titles are their names; `getProviderURL` is empty | The runtime keeps no other text for them. |
 | A scene from `createX3DFromString`, `createX3DFromStream` or `importDocument` holds the text's root nodes, DEF names, PROTO declarations, IMPORTs and EXPORTs; its `getRoutes` is empty and its `getProfile` is null | The text's ROUTEs work, but this object does not list them, and it keeps no header (as for ECMAScript). Relative urls resolve against the Script's document, so `fileParent` has no use. Names, declarations, exports and metadata added to the scene stay with it. |
 | `getRoutes` names fields by their canonical names (`translation`, not `translation_changed`) | The event graph stores ROUTEs that way. |

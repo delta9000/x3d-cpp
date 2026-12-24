@@ -261,7 +261,6 @@ public final class ScriptHost {
     final NodeRef self = new NodeRef("$self", "Script");
     private final Map<String, NodeRef> nodes = new HashMap<>();
     private final String browserName, browserVersion;
-    private String description = "";
     final BrowserImpl browser = new BrowserImpl();
 
     @SuppressWarnings("unchecked")
@@ -534,8 +533,9 @@ public final class ScriptHost {
           return ((Map<String, Object>) request("sai.browser", p)).get("value");
         } catch (SaiError e) {
           if (e.code == -32601) throw new NotSupportedException(e.getMessage());
-          if ("not_found".equals(e.kind) || "stale_handle".equals(e.kind)) throw new InvalidNodeException(e.getMessage());
           String m = String.valueOf(e.getMessage());
+          if (m.contains("INVALID_OPERATION_TIMING")) throw new InvalidOperationTimingException(m);
+          if ("not_found".equals(e.kind) || "stale_handle".equals(e.kind)) throw new InvalidNodeException(m);
           if (m.contains("INVALID_NODE") || m.contains("INVALID_NAME")) throw new InvalidNodeException(m);
           throw e.toSai();
         }
@@ -567,8 +567,8 @@ public final class ScriptHost {
       public String getVersion() { return browserVersion; }
       public float getCurrentSpeed() { return (float) Fields.num(call("currentSpeed")); }
       public float getCurrentFrameRate() { return (float) Fields.num(call("currentFrameRate")); }
-      public String getDescription() { return description; }
-      public void setDescription(String desc) { description = desc; }
+      public String getDescription() { return (String) call("description"); }
+      public void setDescription(String desc) { call("description.set", desc == null ? "" : desc); }
       public X3DExecutionContext getExecutionContext() { return this; }
 
       public void print(Object msg) { sai("sai.print", new LinkedHashMap<>(Map.of("message", String.valueOf(msg)))); }
@@ -681,7 +681,7 @@ public final class ScriptHost {
       public void lastViewpoint() { viewpoint(-1, "last"); }
       public void lastViewpoint(int layer) { viewpoint(layer, "last"); }
 
-      public Map<String, Object> getRenderingProperties() { return Map.of(); }
+      public Map<String, Object> getRenderingProperties() { return Browsers.properties(strings(call("properties.rendering"))); }
 
       public Map<String, Object> getBrowserProperties() { return Browsers.BROWSER_PROPERTIES; }
 

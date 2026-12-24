@@ -4,9 +4,9 @@ use crate::{
     watch::Watch,
 };
 use anyhow::{Context, Result, bail};
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 use url::Url;
-use x3d::{Document, LoadOptions, SessionOptions, Severity};
+use x3d::{Document, LoadOptions, RenderingProperties, ResourceRequest, SessionOptions, Severity};
 use x3d_wgpu::feed::use_builtins;
 
 /// The drawing surface: its size in pixels and the pixels in one point.
@@ -15,6 +15,9 @@ pub struct Surface {
     pub size: [u32; 2],
     pub scale: f32,
 }
+
+/// The most time a world's Scripts take from one frame.
+const SCRIPTS: Duration = Duration::from_millis(100);
 
 pub struct Opened {
     pub url: Url,
@@ -28,7 +31,12 @@ pub struct Opened {
     pub problems: Vec<String>,
 }
 
-pub fn open(address: &Url, surface: Surface, load: Arc<Load>) -> Result<Opened> {
+pub fn open(
+    address: &Url,
+    surface: Surface,
+    drawn: RenderingProperties,
+    load: Arc<Load>,
+) -> Result<Opened> {
     // Before the read, so a later change is seen.
     let watch = Watch::new(address);
     let found = fetch::document(address, &load)?;
@@ -38,7 +46,7 @@ pub fn open(address: &Url, surface: Surface, load: Arc<Load>) -> Result<Opened> 
     let name = crate::location::name(&url);
     let resolver = |assets: &Arc<World>| {
         let assets = assets.clone();
-        move |url: &str, kind| assets.resolve(url, kind)
+        move |request: ResourceRequest| assets.resolve(request)
     };
     let is = |extension: &str| url.path().to_ascii_lowercase().ends_with(extension);
     let (doc, notes) = if bytes.starts_with(b"glTF") || is(".gltf") {
@@ -70,7 +78,7 @@ pub fn open(address: &Url, surface: Surface, load: Arc<Load>) -> Result<Opened> 
         format!("{kind}: {}", note.message)
     });
     let problems = problems.collect();
-    let session = start(doc, &url, surface, &load)?;
+    let session = start(doc, &url, surface, drawn, &load)?;
     Ok(Opened {
         url,
         title,
@@ -82,13 +90,22 @@ pub fn open(address: &Url, surface: Surface, load: Arc<Load>) -> Result<Opened> 
     })
 }
 
-pub fn start(doc: Document, url: &Url, surface: Surface, load: &Load) -> Result<x3d::Session> {
+/// `drawn` is what Scripts read about the renderer.
+pub fn start(
+    doc: Document,
+    url: &Url,
+    surface: Surface,
+    drawn: RenderingProperties,
+    load: &Load,
+) -> Result<x3d::Session> {
     let doc = doc.with_cancel(load.cancel.clone());
     let options = SessionOptions {
         url: url.to_string(),
         size: surface.size,
         pixels_per_point: surface.scale,
         audio: true,
+        script_tick_budget: Some(SCRIPTS),
+        rendering: Some(drawn),
         ..Default::default()
     };
     // SAFETY: the renderer's glyph callback holds no state.

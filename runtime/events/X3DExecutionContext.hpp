@@ -66,6 +66,7 @@ struct SessionBuild;
 struct AnchorActivation;
 struct InteractionOptions;
 class NavigationSystem;
+class BrowserState;
 
 struct ViewPixels { int width, height; };
 
@@ -397,6 +398,19 @@ public:
 
   bool bindViewpointFragment(const X3DNode *source, const std::string &fragment);
   bool postViewpointSelection(X3DNode *node);
+  /// ISO/IEC 19775-2 6.3.23: select the first, last, next or previous usable
+  /// viewpoint of a layer (0 the base layer, 1 on the LayerSet's; none: the
+  /// active layer), wrapping around. It replaces the bound one, so the stack
+  /// does not grow. A step counts from the last selection posted in this tick,
+  /// also while the cascade has yet to deliver it. False for a layer the scene
+  /// does not have.
+  enum class ViewpointStep { First, Last, Next, Previous };
+  bool stepViewpoint(ViewpointStep step, std::optional<int> layer = {});
+  bool hasLayer(int id) const;
+
+  /// The world's description, renderer properties and browser options.
+  BrowserState &browser();
+  const BrowserState &browser() const;
 
   /// Feed host pointer state between ticks. Layer rays are in bottom-to-top order.
   void setPointer(const Ray &worldRay);

@@ -33,9 +33,9 @@
   nodes: [Script]
   clause: "29.2"
   severity: minor
-  status: open
-  summary: "The time budget is per call, so a scene with several Scripts that never return holds each tick for one budget per Script, and a url list for one per entry."
+  status: fixed
+  summary: "The time budget was per call only, so a scene with several Scripts that never return held each tick for one budget per Script."
   note: >-
-    Four such Scripts under the default 2 s budget take 8 s per tick. A host can lower
-    ScriptEngine::setCallBudget; no budget covers all Scripts of a tick, and a Script that keeps
-    running out of time is not disabled.
+    ScriptSystem::setTickBudget (ScriptOptions::tickBudget, C ABI script_tick_budget_ms) limits all
+    Scripts of a tick together. Work past it waits for the next tick in order, starting with the
+    Script that had to wait. It is off by default. script_system_test.cpp, c_api_browser_state_test.cpp.

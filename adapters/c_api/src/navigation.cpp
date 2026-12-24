@@ -180,6 +180,13 @@ x3d_status x3d_session_nav_move(x3d_session *pointer, float forward, float right
   });
 }
 
+x3d_status x3d_session_nav_look(x3d_session *pointer, float right, float up) {
+  return boundary([&] {
+    require(std::isfinite(right) && std::isfinite(up), X3D_ERR_ARGUMENT, "look must be finite");
+    navigationOf(checkedSession(pointer)).setLook(right, up);
+  });
+}
+
 x3d_status x3d_session_nav_view_all(x3d_session *pointer) {
   return boundary([&] { navigationOf(checkedSession(pointer)).viewAll(); });
 }
@@ -310,6 +317,26 @@ x3d_status x3d_session_bind_viewpoint(x3d_session *pointer, size_t index) {
     require(node != nullptr, X3D_ERR_INTERNAL, "viewpoint is not in the scene");
     session.pending.push_back({handleFor(session, node), "set_bind",
                                runtime::FieldValue::of(x3d::core::X3DFieldType::SFBool, true), true});
+  });
+}
+
+x3d_status x3d_session_change_viewpoint(x3d_session *pointer, x3d_viewpoint_step step, int32_t layer) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    using Step = runtime::X3DExecutionContext::ViewpointStep;
+    x3d_session::PendingEvent entry;
+    switch (step) {
+    case X3D_VIEWPOINT_FIRST: entry.step = Step::First; break;
+    case X3D_VIEWPOINT_LAST: entry.step = Step::Last; break;
+    case X3D_VIEWPOINT_NEXT: entry.step = Step::Next; break;
+    case X3D_VIEWPOINT_PREVIOUS: entry.step = Step::Previous; break;
+    default: throw Error{X3D_ERR_ARGUMENT, "unknown viewpoint step"};
+    }
+    if (layer != -1) {
+      require(session.runtime->context().hasLayer(layer), X3D_ERR_NOT_FOUND, "no layer has this id");
+      entry.layer = layer;
+    }
+    session.pending.push_back(std::move(entry));
   });
 }
 

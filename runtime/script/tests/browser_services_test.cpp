@@ -1950,3 +1950,150 @@ TEST_CASE("browser services: rootNodes is writable and a made scene knows its DE
     CHECK(roots.size() == 4);
   }
 }
+
+TEST_CASE("browser services: the description is one text for every Script and the host") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "function initialize() { Browser.setDescription('first'); Browser.description += ', second'; }") +
+        "<WorldInfo DEF='W2'/><Script DEF='S2'><field name='out' type='SFString' accessType='outputOnly'/>"
+        "<![CDATA[ecmascript:function initialize() { out = Browser.description + '|' + Browser.getDescription(); }]]></Script>"
+        "<ROUTE fromNode='S2' fromField='out' toNode='W' toField='title'/>");
+    session->tick(0);
+    CHECK(session->context().browser().description() == "first, second");
+    CHECK(title(*session) == "first, second|first, second");
+
+    CHECK_THROWS_AS(session->context().browser().setDescription(std::string(BrowserState::kMaxDescription + 1, 'x')),
+                    std::length_error);
+    CHECK(session->context().browser().description() == "first, second");
+  }
+}
+
+namespace {
+const char *const kThreeViews = "<Viewpoint DEF='A' description='a'/><Viewpoint DEF='B' description='b'/>"
+                                "<Viewpoint DEF='C' description='c'/>";
+std::string bound(RuntimeSession &session) {
+  const auto *vp = session.context().boundViewpoint();
+  return vp ? vp->getDEF() : "";
+}
+} // namespace
+
+TEST_CASE("browser services: changeViewpoint steps through the viewpoints without growing the stack") {
+  const struct {
+    const char *code, *expected;
+  } cases[] = {
+      {"Browser.nextViewpoint();", "B"},
+      {"Browser.nextViewpoint(); Browser.nextViewpoint();", "C"},
+      {"Browser.previousViewpoint();", "C"},
+      {"Browser.lastViewpoint(); Browser.nextViewpoint(0);", "A"},
+      {"Browser.changeViewpoint('Last'); Browser.changeViewpoint('PREVIOUS', 0);", "B"},
+      {"Browser.changeViewpoint('Last'); Browser.changeViewpoint('First', -1);", "A"},
+  };
+  for (const auto &engine : engines())
+    for (const auto &c : cases) {
+      CAPTURE(engine.name);
+      CAPTURE(c.code);
+      auto session = start(engine, kThreeViews + probe("function initialize() {" + std::string(c.code) + "}"));
+      session->tick(0);
+      CHECK(bound(*session) == c.expected);
+      // 19775-2 6.3.23: the old viewpoint left the stack when the new one was bound.
+      if (bound(*session) != "A") {
+        auto vp = session->scene().resolve(c.expected);
+        session->context().postEvent(vp.get(), "set_bind", core::SFBool{false});
+        session->tick(1);
+        CHECK(bound(*session) == "");
+      }
+    }
+}
+
+TEST_CASE("browser services: changeViewpoint refuses an unknown action and layer") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, kThreeViews + probe(
+        "function code(f) { try { f(); return 0; } catch (e) { return e.code; } }"
+        "function initialize() { var X = X3DException; out = ["
+        "code(function () { Browser.nextViewpoint(7); }) === X.SAI_INVALID_OPERATION_TIMING,"
+        "code(function () { Browser.nextViewpoint('no'); }) === X.SAI_INVALID_OPERATION_TIMING,"
+        "code(function () { Browser.changeViewpoint('sideways'); }) === X.SAI_INSUFFICIENT_CAPABILITY].join(); }"));
+    session->tick(0);
+    CHECK(title(*session) == "true,true,true");
+    CHECK(bound(*session) == "A");
+  }
+}
+
+TEST_CASE("browser services: rendering and browser properties") {
+  const std::string code =
+      "function list(o) { var s = []; for (var k in o) s.push(k + '=' + typeof o[k] + ':' + o[k]); return s.join(' '); }"
+      "function initialize() { out = list(Browser.renderingProperties) + '|' + Browser.getRenderingProperty('TextureUnits') +"
+      "  '|' + typeof Browser.getRenderingProperty('TextureUnits') + '|' + Browser.getRenderingProperty('toString') +"
+      "  '|' + Browser.browserProperties.EXTERNAL_INTERACTIONS + Browser.getBrowserProperties().XML_ENCODING +"
+      "  Browser.getBrowserProperty('PROTOTYPE_CREATE'); }";
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto none = start(engine, probe(code));
+    none->tick(0);
+    CHECK(title(*none) == "|undefined|undefined|undefined|falsetruetrue");
+
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    RenderingProperties drawn;
+    drawn.maxTextureWidth = 4096;
+    drawn.maxTextureHeight = 2048;
+    drawn.textureUnits = 16;
+    drawn.antialiased = true;
+    drawn.colorDepth = 32;
+    drawn.textureMemory = 512.5f;
+    options.browser.setRenderingProperties(drawn);
+    auto session = RuntimeSession::create(codec::parseDocument(scene(probe(code))), options);
+    session->tick(0);
+    CHECK(title(*session) == "Shading=string:Phong MaxTextureSize=string:4096x2048 TextureUnits=number:16 "
+                             "AntiAliased=boolean:true ColorDepth=number:32 TextureMemory=number:512.5"
+                             "|16|string|undefined|falsetruetrue");
+  }
+}
+
+TEST_CASE("browser services: a Script changes only the options the host honours") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    CHECK(options.browser.offerOption("TextureQuality", "HIGH"));
+    CHECK(options.browser.offerOption("MotionBlur", "false"));
+    CHECK_FALSE(options.browser.offerOption("TextureQuality", "Best"));
+    CHECK_FALSE(options.browser.offerOption("Sparkles", "TRUE"));
+    auto session = RuntimeSession::create(codec::parseDocument(scene(probe(
+        "function initialize() { var B = Browser; out = [B.getBrowserOption('TextureQuality'),"
+        "B.setBrowserOption('TextureQuality', 'low'), B.getBrowserOption('TextureQuality'),"
+        "B.setBrowserOption('TextureQuality', 'best'), B.getBrowserOption('MotionBlur'),"
+        "B.setBrowserOption('MotionBlur', true), B.getBrowserOption('MotionBlur'),"
+        "B.setBrowserOption('Shading', 'Flat'), B.getBrowserOption('Shading'),"
+        "B.setBrowserOption('Sparkles', true)].join(); }"))), options);
+    session->tick(0);
+    CHECK(title(*session) == "High,true,Low,false,false,true,true,false,,false");
+    CHECK(session->context().browser().option("TextureQuality") == "Low");
+    CHECK(session->context().browser().option("MotionBlur") == "TRUE");
+    CHECK_FALSE(session->context().browser().option("Shading"));
+  }
+}
+
+TEST_CASE("browser services: EnableInlineViewpoints takes an Inline's viewpoints off the list") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    host.files["more.x3d"] = host.files["http://example.test/more.x3d"] =
+        scene("<Viewpoint DEF='I' description='inline'/>");
+    auto session = start(engine, kThreeViews + std::string("<Inline url='\"more.x3d\"'/>") + probe(
+        "function initialize() { out = String(Browser.getBrowserOption('EnableInlineViewpoints')); }"), &host);
+    session->tick(0);
+    CHECK(title(*session) == "true");
+    CHECK(session->context().viewpoints().size() == 4);
+    CHECK(session->context().stepViewpoint(X3DExecutionContext::ViewpointStep::Last));
+    session->tick(0.5);
+    CHECK(bound(*session) == "I");
+    CHECK(session->context().browser().setOption("EnableInlineViewpoints", "FALSE"));
+    CHECK(session->context().viewpoints().size() == 3);
+    CHECK(session->context().stepViewpoint(X3DExecutionContext::ViewpointStep::Last));
+    session->tick(1);
+    CHECK(bound(*session) == "C");
+  }
+}

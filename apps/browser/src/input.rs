@@ -2,7 +2,7 @@
 use crate::engine::{Command, Engine};
 use eframe::egui::{Event, EventFilter, Key, PointerButton, Pos2, Response, Ui, Vec2};
 use std::collections::HashMap;
-use x3d::{Key as WorldKey, Modifiers, NavKey, Pointer, StringKey, Viewpoint};
+use x3d::{Key as WorldKey, Modifiers, NavKey, Pointer, StringKey, ViewpointStep};
 
 #[derive(Default)]
 pub struct Input {
@@ -47,28 +47,6 @@ fn action_key(key: Key) -> Option<WorldKey> {
         Key::F11 => WorldKey::Function(11),
         Key::F12 => WorldKey::Function(12),
         _ => return None,
-    })
-}
-
-/// Another viewpoint, as in §G.2 of ISO/IEC 19775-1.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Step {
-    First,
-    Last,
-    Previous,
-    Next,
-}
-
-/// The index to bind. None in a world without viewpoints.
-pub fn step_to(step: Step, viewpoints: &[Viewpoint]) -> Option<usize> {
-    let last = viewpoints.len().checked_sub(1)?;
-    let bound = viewpoints.iter().position(|v| v.bound);
-    Some(match (step, bound) {
-        (Step::First, _) => 0,
-        (Step::Last, _) => last,
-        (Step::Previous, Some(0) | None) => last,
-        (Step::Previous, Some(i)) => i - 1,
-        (Step::Next, i) => i.map_or(0, |i| (i + 1) % viewpoints.len()),
     })
 }
 
@@ -256,19 +234,17 @@ impl Input {
         }
     }
 
+    // As in §G.2 of ISO/IEC 19775-1.
     fn viewpoint(&self, key: Key, engine: &Engine) {
-        let step = match key {
-            Key::Home => Step::First,
-            Key::End => Step::Last,
-            Key::PageUp => Step::Previous,
-            Key::PageDown => Step::Next,
+        let none = engine.report().viewpoints.is_empty();
+        engine.send(match key {
+            Key::Home if none => Command::ResetView,
+            Key::End if none => Command::ViewAll,
+            Key::Home => Command::ViewpointStep(ViewpointStep::First),
+            Key::End => Command::ViewpointStep(ViewpointStep::Last),
+            Key::PageUp => Command::ViewpointStep(ViewpointStep::Previous),
+            Key::PageDown => Command::ViewpointStep(ViewpointStep::Next),
             _ => return,
-        };
-        engine.send(match (step_to(step, &engine.report().viewpoints), step) {
-            (Some(index), _) => Command::Viewpoint(index),
-            (None, Step::First) => Command::ResetView,
-            (None, Step::Last) => Command::ViewAll,
-            (None, _) => return,
         });
     }
 

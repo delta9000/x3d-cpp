@@ -1,6 +1,7 @@
 set(_x3d_c_sources
     "${CMAKE_CURRENT_LIST_DIR}/audio.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/authoring.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/browser_state.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/diagnostics.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/document_edit.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/documents.cpp"

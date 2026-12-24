@@ -69,28 +69,18 @@ fn escape_stops_a_load() {
     );
 }
 
-fn click_the_box(window: &mut Window) {
-    let at = find(window, RED).1;
-    window.hover_at(at);
-    redraw(window);
-    for pressed in [true, false] {
-        window.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        window.step();
-    }
+fn hang(window: &mut Window) {
+    let time = Duration::from_secs(60);
+    window.state().tab().engine.send(Command::Hang(time));
+    wait(window, "silence", |r| r.unresponsive().is_some());
 }
 
 #[test]
 fn a_stuck_world_can_be_left() {
-    let mut window = open("stuck.x3d");
-    wait(&mut window, "the world", |r| title(r) == "Stuck room");
+    let mut window = open("fly.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Fly room");
     redraw(&mut window);
-    click_the_box(&mut window);
-    wait(&mut window, "silence", |r| r.unresponsive().is_some());
+    hang(&mut window);
     window.step();
     window.get_by_label_contains("No response for");
     window.get_by_label("Close the world").click();
@@ -106,11 +96,7 @@ fn a_stuck_world_can_be_left() {
     assert!(start.elapsed().as_secs() < 40, "{:?}", start.elapsed());
 
     // Closing the window does not wait for a stuck world either.
-    window.state_mut().tab_mut().open(world("stuck.x3d"));
-    wait(&mut window, "the world", |r| title(r) == "Stuck room");
-    redraw(&mut window);
-    click_the_box(&mut window);
-    wait(&mut window, "silence", |r| r.unresponsive().is_some());
+    hang(&mut window);
     let start = Instant::now();
     drop(window);
     assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
@@ -130,8 +116,10 @@ fn a_changed_file_loads_again() {
     window.state().tab().engine.send(Command::Viewpoint(1));
     wait(&mut window, "the second viewpoint", bound(1));
     window.state().tab().engine.send(Command::Zoom(0.1));
-    window.state().tab().engine.send(Command::Look([0.2, 0.]));
-    redraw(&mut window);
+    for right in [0.3, 0.] {
+        window.state().tab().engine.send(Command::Look([right, 0.]));
+        redraw(&mut window);
+    }
     let (size, place) = find(&mut window, RED);
 
     // Half a file, as an editor leaves it for a moment, is told of and no more.

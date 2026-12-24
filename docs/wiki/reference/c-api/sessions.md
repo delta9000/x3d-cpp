@@ -2,7 +2,7 @@
 title: "C API: sessions"
 summary: "Create and tick a session through the C ABI, read and write fields, listen for changes, drive interaction and pick placements."
 tags: [reference, c-api, sdk]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - index.md
   - views.md
@@ -58,6 +58,7 @@ past it, keeps the default. Each callback has a `*_user` pointer passed back to 
 | `shader_validator`, `shader_stage_compiler` | Check shader programs ([Shader programs](render-feed.md#shader-programs)) |
 | `glyph_handler` | Supplies Text glyph metrics ([Text glyphs](render-feed.md#text-glyphs)) |
 | `script_call_budget_ms`, `script_memory_bytes`, `script_total_memory_bytes`, `browser_name`, `browser_version` | Limits of the linked engine and what `Browser` reports ([Scripts](services.md#scripts)) |
+| `script_tick_budget_ms`, `browser_options`, `browser_option_count`, `rendering_properties` | The time of all Scripts in one tick, and [what Scripts and the host share](services.md#the-browser-object) (minor 10) |
 | `disable_physics`, `physics_fixed_step`, `physics_max_substeps`, `physics_max_frame`, `physics_max_bodies`, `physics_worker_threads` | [Rigid-body physics](services.md#rigid-body-physics): opt out, clock and capacity |
 | `enable_audio`, `max_voices` | Attaches the built-in DSP backend, and how many sounds it plays at once ([Audio](services.md#audio)) |
 | `max_walk_visits`, `max_mesh_vertices` | Node visits of one extraction walk (1,000,000), and vertices of one geometry (64,000,000), past which it has no item. Either limit sets `x3d_render_changes.truncated` |
@@ -183,12 +184,12 @@ as a tracked room, leaves `X3D_INTERACTION_NAVIGATION` out.
 |---|---|
 | `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. Each change of `button` is queued with that call's position and each tick takes one change, so call it for every press and release as it happens. A non-finite position or ray component returns `X3D_ERR_ARGUMENT`. |
 | `x3d_session_set_layer_rays` | In a LayerSet scene, one world ray and pick distance per layer for the same cursor position, set before `x3d_session_set_pointer`. Each layer has its own camera; without these the pointer's ray serves every layer. |
-| `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor or an Anchor would activate, and the Anchor's description. It changes no pointer, hover or grab state. |
+| `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor or an Anchor would activate, and the description of that sensor or Anchor. It changes no pointer, hover or grab state. |
 | `x3d_session_pick` | [Select placements](#selecting-placements) under the pointer, along a world ray or through a pixel of a view. Works without installed sensors and leaves pointer, hover and grab state unchanged. |
 | `x3d_session_set_nav_key` | Holds or releases a navigation key (`X3D_NAV_KEY_FORWARD`, `_BACK`, `_LEFT`, `_RIGHT`). |
 | `x3d_session_key_character`, `x3d_session_action_key`, `x3d_session_modifier_key` | KeySensor and StringSensor input: one well-formed UTF-8 character, a §21 Table 21.2 action key code (1–20), or a modifier (1 shift, 2 control, 3 alt). Other values return `X3D_ERR_ARGUMENT`. |
 | `x3d_session_string_key` | StringSensor editing (§21.4.2): `X3D_STRING_KEY_TERMINATE` ends the string (`finalText`), `X3D_STRING_KEY_DELETE` removes the preceding character. |
-| `x3d_session_nav_zoom`, `x3d_session_nav_pan`, `x3d_session_nav_move` | Navigation gestures. See [Navigation](../subsystems/system-navigation.md#exposed-interface). |
+| `x3d_session_nav_zoom`, `x3d_session_nav_pan`, `x3d_session_nav_move`, `x3d_session_nav_look` (minor 10) | Navigation gestures. See [Navigation](../subsystems/system-navigation.md#exposed-interface). |
 | `x3d_session_nav_view_all`, `x3d_session_nav_reset` | Frame the whole scene (§23.4.6), or return to the bound viewpoint. |
 | `x3d_session_view_offset`, `x3d_session_set_view_offset` | Read the user's navigation offset from the bound viewpoint as of the last tick (column-major 4×4 in the viewpoint's frame; identity before the first tick), or replace it on the next tick. A host keeps the view across a reload of the same world by reading it and the bound viewpoint first, then binding that viewpoint and setting the offset. A non-finite element is `X3D_ERR_ARGUMENT`. |
 | `x3d_session_set_viewer_pose` | Places the active layer's camera from host tracking (`setViewerWorldPose`): a rigid column-major camera-to-world matrix that replaces the bound viewpoint, navigation offset and head pose across ticks and binds. NULL returns to the bound viewpoint. A matrix that is not finite and rigid is `X3D_ERR_ARGUMENT` and leaves the last pose. Works without any interaction bit. See [Input and view conventions](../native-host-contract.md#input-and-view-conventions). |
@@ -197,6 +198,7 @@ as a tracked room, leaves `X3D_INTERACTION_NAVIGATION` out.
 | `x3d_session_viewpoint_count`, `x3d_session_viewpoint_at` | The viewpoints of every layer in document order (`ctx.sceneViewpoints()`, see [extraction](../subsystems/extract.md)): node, description, type name and whether it is bound in the active layer. Every viewpoint call reads the current scene, so an index always names the same viewpoint in all of them. |
 | `x3d_session_viewpoint_group_count`, `x3d_session_viewpoint_group_at` | The ViewpointGroups enclosing a viewpoint, outermost first (§23.4.7): node, description, `displayed`, `in_range` (size 0 0 0, or the last tick's viewer inside `center` ± `size`/2) and `retain_user_offsets`. A viewpoint is usable when every group is in range, and belongs in the list when it is usable and every group is displayed. |
 | `x3d_session_bind_viewpoint` | Queues `set_bind` TRUE on a viewpoint by index. `X3D_ERR_ARGUMENT` when an enclosing ViewpointGroup is out of range. |
+| `x3d_session_change_viewpoint` | Queues the first, last, next or previous usable viewpoint of a layer, as `Browser.changeViewpoint` does (minor 10). Steps queued for one tick add up. `X3D_ERR_NOT_FOUND` for a layer the scene lacks. |
 
 An Anchor url that is a fragment binds that viewpoint in the runtime. Any
 other url reaches `anchor_handler(user, activation, candidate)` during the

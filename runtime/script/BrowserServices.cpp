@@ -1,6 +1,7 @@
 #include "BrowserServices.hpp"
 
 #include "BrowserHooks.hpp"
+#include "BrowserState.hpp"
 #include "FieldValueIO.hpp"
 #include "NodeTypes.hpp"
 #include "ProtoDeclarations.hpp"
@@ -609,6 +610,61 @@ std::any loadUrl(SaiContext &sai, std::vector<std::any> &args) {
   return {};
 }
 
+std::any description(SaiContext &sai, std::vector<std::any> &) {
+  return SFString(sai.context().browser().description());
+}
+
+std::any setDescription(SaiContext &sai, std::vector<std::any> &args) {
+  auto &text = arg<SFString>(args, 0);
+  sai.nativeMemory().chargeEntry("Browser.description", text.size());
+  sai.context().browser().setDescription(std::move(text));
+  return {};
+}
+
+// The layer -1 is the one the viewer navigates in.
+std::any changeViewpoint(SaiContext &sai, std::vector<std::any> &args) {
+  using Step = X3DExecutionContext::ViewpointStep;
+  const auto layer = arg<SFInt32>(args, 0);
+  const auto &name = arg<SFString>(args, 1);
+  const auto step = name == "first" ? Step::First
+      : name == "last" ? Step::Last
+      : name == "next" ? Step::Next
+      : name == "previous" ? Step::Previous
+      : throw std::invalid_argument("changeViewpoint: NOT_SUPPORTED action '" + name + "'");
+  if (!sai.context().stepViewpoint(step, layer == -1 ? std::nullopt : std::optional<int>(layer)))
+    throw std::invalid_argument("changeViewpoint: INVALID_OPERATION_TIMING: no layer " + std::to_string(layer));
+  return {};
+}
+
+// Properties travel as name, value type, value triples.
+std::any propertyList(const std::vector<BrowserProperty> &properties) {
+  static constexpr const char *kTypes[] = {"String", "Boolean", "Integer", "Float"};
+  MFString out;
+  for (const auto &p : properties) {
+    out.push_back(p.name);
+    out.emplace_back(kTypes[static_cast<std::size_t>(p.type)]);
+    out.push_back(p.value);
+  }
+  return out;
+}
+
+std::any renderingPropertyList(SaiContext &sai, std::vector<std::any> &) {
+  return propertyList(sai.context().browser().renderingProperties());
+}
+
+std::any browserPropertyList(SaiContext &, std::vector<std::any> &) { return propertyList(browserProperties()); }
+
+// The option's value, or an empty list for one nobody honours.
+std::any browserOption(SaiContext &sai, std::vector<std::any> &args) {
+  MFString out;
+  if (auto value = sai.context().browser().option(arg<SFString>(args, 0))) out.push_back(std::move(*value));
+  return out;
+}
+
+std::any setBrowserOption(SaiContext &sai, std::vector<std::any> &args) {
+  return SFBool(sai.context().browser().setOption(arg<SFString>(args, 0), arg<SFString>(args, 1)));
+}
+
 std::any replaceWorld(SaiContext &sai, std::vector<std::any> &args) {
   BrowserRequest r;
   r.kind = BrowserRequest::Kind::ReplaceWorld;
@@ -677,6 +733,13 @@ const std::vector<Op> &ops() {
       {"routes.fields", {}, T::MFString, routeFields},
       {"profiles.names", {}, T::MFString, profileNames},
       {"profile.components", {T::SFString}, T::MFString, profileComponentList},
+      {"description", {}, T::SFString, description},
+      {"description.set", {T::SFString}, std::nullopt, setDescription},
+      {"viewpoint", {T::SFInt32, T::SFString}, std::nullopt, changeViewpoint},
+      {"properties.rendering", {}, T::MFString, renderingPropertyList},
+      {"properties.browser", {}, T::MFString, browserPropertyList},
+      {"option", {T::SFString}, T::MFString, browserOption},
+      {"option.set", {T::SFString, T::SFString}, T::SFBool, setBrowserOption},
       {"addRootNode", {T::SFNode}, std::nullopt, addRootNode},
       {"removeRootNode", {T::SFNode}, std::nullopt, removeRootNode},
       {"createX3DFromURL", {T::MFString, T::SFNode, T::SFString}, std::nullopt, createFromUrl},
@@ -827,7 +890,48 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
     call('loadURL', list(url), list(parameter === undefined ? new MFString() : parameter));
   };
   B.replaceWorld = function (n) { call('replaceWorld', nodes(n)); };
-  // A scene made from text (19777-1 7.4): its root nodes, and its DEF names in
+  // ISO/IEC 19775-2 6.3.15 and 6.3.21 to 6.3.26.
+  B.getDescription = function () { return call('description'); };
+  B.setDescription = function (text) { call('description.set', String(text)); };
+  Object.defineProperty(B, 'description', { get: B.getDescription, set: guarded(B.setDescription),
+    enumerable: true, configurable: true });
+  function step(which, layer) {
+    layer = layer === undefined ? -1 : Number(layer);
+    if (layer !== -1 && !(layer >= 0 && layer < 2147483648))
+      throw new Error('changeViewpoint: INVALID_OPERATION_TIMING: no layer ' + layer);
+    call('viewpoint', layer, which);
+  }
+  B.changeViewpoint = function (action, layer) { step(String(action).toLowerCase(), layer); };
+  B.firstViewpoint = function (layer) { step('first', layer); };
+  B.lastViewpoint = function (layer) { step('last', layer); };
+  B.nextViewpoint = function (layer) { step('next', layer); };
+  B.previousViewpoint = function (layer) { step('previous', layer); };
+  function properties(op) {
+    var list = call(op), out = {};
+    for (var i = 0; i + 2 < list.length; i += 3)
+      out[list[i]] = list[i + 1] === 'String' ? list[i + 2]
+        : list[i + 1] === 'Boolean' ? list[i + 2] === 'true' : Number(list[i + 2]);
+    return out;
+  }
+  function property(op) {
+    return function (name) {
+      var all = properties(op);
+      return Object.prototype.hasOwnProperty.call(all, name) ? String(all[name]) : undefined;
+    };
+  }
+  B.getRenderingProperties = function () { return properties('properties.rendering'); };
+  B.getBrowserProperties = function () { return properties('properties.browser'); };
+  B.getRenderingProperty = property('properties.rendering');
+  B.getBrowserProperty = property('properties.browser');
+  getter(B, 'renderingProperties', B.getRenderingProperties);
+  getter(B, 'browserProperties', B.getBrowserProperties);
+  B.setBrowserOption = function (name, value) { return call('option.set', String(name), String(value)); };
+  B.getBrowserOption = function (name) {
+    var value = call('option', String(name))[0];
+    return value === 'TRUE' ? true : value === 'FALSE' ? false : value;
+  };
+)JS"
+                                    R"JS(  // A scene made from text (19777-1 7.4): its root nodes, and its DEF names in
   // a table of its own. The members are not enumerable, like rootNodes.
   var fromString = B.createX3DFromString;
   B.createX3DFromString = B.createVrmlFromString = function (text) {

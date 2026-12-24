@@ -261,20 +261,29 @@ export class X3DBrowser extends EventTarget {
 
   _onResource(urlPtr, kind, reply) {
     const url = this.M.UTF8ToString(urlPtr);
+    const refresh = this.b.scoped(a => {
+      const out = a.bytes(8);
+      this._check(this.b.fn.x3d_resource_reply_refresh(reply, out));
+      return this.b.u32(out) + this.b.u32(out + 4) * 2 ** 32;
+    });
     let r = this._resources.get(url);
-    if (!r) {
-      r = { state: 'pending', ptr: 0, size: 0, kind };
-      r.done = fetch(url).then(res => {
+    // An autoRefresh asks for newer bytes than the ones here. It joins a fetch that is on its way.
+    const stale = r && refresh > r.refresh && r.state !== 'pending';
+    if (r) r.refresh = Math.max(r.refresh, refresh);
+    if (!r || stale) {
+      // The old bytes stay for a refresh that fails.
+      r = { ptr: 0, size: 0, ...r, state: 'pending', kind, refresh, error: undefined };
+      r.done = fetch(url, stale ? { cache: 'no-cache' } : {}).then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        if (res.redirected) r.finalURL = res.url.replace(/#.*/, '');
-        return res.arrayBuffer();
-      }).then(buf => {
+        return Promise.all([res.arrayBuffer(), res.redirected ? res.url.replace(/#.*/, '') : undefined]);
+      }).then(([buf, finalURL]) => {
         if (this._resources.get(url) !== r) return; // a newer load replaced the cache
         const bytes = new Uint8Array(buf);
-        r.ptr = this.M._malloc(Math.max(1, bytes.length)); r.size = bytes.length;
+        if (r.ptr) this.M._free(r.ptr);
+        r.ptr = this.M._malloc(Math.max(1, bytes.length)); r.size = bytes.length; r.finalURL = finalURL;
         this.M.HEAPU8.set(bytes, r.ptr);
         r.state = 'ready';
-      }, err => { r.state = 'failed'; r.error = String(err.message || err); })
+      }, err => { r.state = r.ptr ? 'ready' : 'failed'; r.error = String(err.message || err); })
         .then(() => this.dispatchEvent(new CustomEvent('resource', { detail: { url, kind: RESOURCE_KINDS[r.kind], state: r.state, error: r.error } })));
       this._resources.set(url, r);
     }
@@ -525,6 +534,10 @@ export class X3DBrowser extends EventTarget {
       return list;
     });
   }
+  /** Go to the 'first', 'last', 'next' or 'previous' usable viewpoint of a layer (-1: the active one). */
+  changeViewpoint(step, layer = -1) {
+    this._check(this.b.fn.x3d_session_change_viewpoint(this.session, C[`X3D_VIEWPOINT_${step.toUpperCase()}`], layer));
+  }
   bindViewpoint(index) { this._check(this.b.fn.x3d_session_bind_viewpoint(this.session, index)); }
 
   // ---- navigation (all of it runs in the runtime) ----
@@ -540,6 +553,8 @@ export class X3DBrowser extends EventTarget {
   zoom(amount) { this._check(this.b.fn.x3d_session_nav_zoom(this.session, amount)); }
   pan(dx, dy) { this._check(this.b.fn.x3d_session_nav_pan(this.session, dx, dy)); }
   move(forward, right, up) { this._check(this.b.fn.x3d_session_nav_move(this.session, forward, right, up)); }
+  /** Turn the view (FLY, WALK) or orbit (EXAMINE, EXPLORE) by a stick in [-1, 1] right and up, until the next call. */
+  look(right, up) { this._check(this.b.fn.x3d_session_nav_look(this.session, right, up)); }
   viewAll() { this._check(this.b.fn.x3d_session_nav_view_all(this.session)); }
   resetView() { this._check(this.b.fn.x3d_session_nav_reset(this.session)); }
   /** The user's offset from the bound viewpoint (16 floats, column-major) as of the last tick. */

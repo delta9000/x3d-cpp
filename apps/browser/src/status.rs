@@ -1,13 +1,7 @@
 //! The row below the world: what happens, and the world's controls.
-use crate::{
-    app::App,
-    engine::Command,
-    input::{Step, step_to},
-    location,
-    panel::Panel,
-};
+use crate::{app::App, engine::Command, location, panel::Panel};
 use eframe::egui::{self, Align, Layout, Ui};
-use x3d::{NavMode, Viewpoint};
+use x3d::{NavMode, Viewpoint, ViewpointStep};
 
 fn mode_name(mode: NavMode) -> &'static str {
     match mode {
@@ -139,10 +133,8 @@ impl App {
         if !viewpoints.is_empty() {
             let go = |ui: &mut Ui, sign, name, hint, step| {
                 let button = ui.button(sign).on_hover_text(hint);
-                if button.accessible_name(name).clicked()
-                    && let Some(to) = step_to(step, &viewpoints)
-                {
-                    tab.engine.send(Command::Viewpoint(to));
+                if button.accessible_name(name).clicked() {
+                    tab.engine.send(Command::ViewpointStep(step));
                 }
             };
             // From right to left.
@@ -151,7 +143,7 @@ impl App {
                 ">",
                 "Next viewpoint",
                 "Next viewpoint (Page Down)",
-                Step::Next,
+                ViewpointStep::Next,
             );
             let bound = viewpoints.iter().position(|v| v.bound);
             let name = bound.map_or_else(
@@ -181,7 +173,7 @@ impl App {
                 "<",
                 "Previous viewpoint",
                 "Previous viewpoint (Page Up)",
-                Step::Previous,
+                ViewpointStep::Previous,
             );
         }
     }

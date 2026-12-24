@@ -4,6 +4,7 @@
 #include "FieldRead.hpp"
 #include "GeometryFields.hpp"
 #include "Texture3D.hpp"
+#include "AssetResolver.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
 #include "x3d/nodes/X3DNode.hpp"
@@ -587,6 +588,7 @@ void resolveTextureRefs(
              (ref.source != TextureRef::Source::Tex3D ||
               (result.pixels && detail_texture3d::isDecodedVolume(*result.pixels)));
     };
+    const RefreshScope refreshing(refresh ? refresh->refreshTick(ref.sourceNode.lock().get()) : 0);
     // The selected URL starts the next attempt. An initial load still uses
     // the authored order, and a failed refresh tries the other entries.
     const std::string preferred = refresh

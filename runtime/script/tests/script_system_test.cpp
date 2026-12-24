@@ -15,9 +15,11 @@
 #include "x3d/nodes/Transform.hpp"
 
 #include <any>
+#include <chrono>
 #include <functional>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace x3d;
@@ -710,4 +712,114 @@ TEST_CASE("a Script whose url entries all fail says so once") {
         "Script.url: no entry could be loaded: Spin.class (no engine in this host runs it), gone.js\n");
   sys->setUrl(&script, MFString{"third.js"}, ctx);
   CHECK(sys->saiFor(&script)->log().find("loaded: third.js\n") != std::string::npos);
+}
+
+// Scripts that take longer than the tick's budget
+namespace {
+struct Slow {
+  X3DExecutionContext ctx;
+  std::shared_ptr<MockScriptEngine> engine = std::make_shared<MockScriptEngine>();
+  std::shared_ptr<ScriptSystem> sys = std::make_shared<ScriptSystem>(engine, "b", "v");
+  std::vector<double> ran; // the values "work" was invoked with, in order
+  Slow() {
+    ctx.addScriptSystem(sys);
+    sys->setTickBudget(std::chrono::milliseconds(20));
+    engine->on("work", [this](SaiContext &, const std::any &value, double) {
+      ran.push_back(std::any_cast<double>(value));
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    });
+  }
+  void send(Script &s, double value) { sys->deliverInputEvent(&s, "work", std::any(value), X3DFieldType::SFTime, 1.0); }
+};
+} // namespace
+
+TEST_CASE("the tick budget moves the rest of the Scripts' work to later ticks, in order") {
+  Slow s;
+  Script a = makeScript(false, false), b = makeScript(false, false);
+  s.sys->attach(&a, s.ctx);
+  s.sys->attach(&b, s.ctx);
+  s.ctx.tick(1);
+  for (const double v : {1.0, 2.0}) s.send(a, v);
+  for (const double v : {11.0, 12.0}) s.send(b, v);
+  std::size_t before = 0;
+  for (int tick = 2; tick < 8 && s.ran.size() < 4; ++tick) {
+    s.ctx.tick(tick);
+    CHECK(s.ran.size() == before + 1); // one handler uses the whole budget
+    before = s.ran.size();
+  }
+  REQUIRE(s.ran.size() == 4);
+  const auto order = [&](double v) { return std::find(s.ran.begin(), s.ran.end(), v) - s.ran.begin(); };
+  CHECK(order(1) < order(2));
+  CHECK(order(11) < order(12));
+
+  // Each Script ends its batch, and a later event is a new one.
+  s.ctx.tick(9);
+  CHECK(s.engine->count("eventsProcessed") == 2);
+  const std::string logs = s.sys->saiFor(&a)->log() + s.sys->saiFor(&b)->log();
+  const std::string line = "Scripts used their 20 ms of this tick";
+  CHECK(logs.find(line) != std::string::npos);
+  CHECK(logs.find(line, logs.find(line) + 1) == std::string::npos); // said once
+}
+
+TEST_CASE("an unlimited tick runs every Script event at once") {
+  Slow s;
+  s.sys->setTickBudget(std::chrono::milliseconds(0));
+  Script a = makeScript(false, false);
+  s.sys->attach(&a, s.ctx);
+  s.ctx.tick(1);
+  for (const double v : {1.0, 2.0, 3.0}) s.send(a, v);
+  s.ctx.tick(2);
+  CHECK(s.ran == std::vector<double>{1, 2, 3});
+}
+
+TEST_CASE("a Script that never keeps up drops its oldest events and says so") {
+  Slow s;
+  Script a = makeScript(false, false);
+  s.sys->attach(&a, s.ctx);
+  s.ctx.tick(1);
+  const int sent = static_cast<int>(ScriptSystem::kMaxCarried) + 10;
+  for (int i = 0; i < sent; ++i) s.send(a, i);
+  s.ctx.tick(2);
+  s.ctx.tick(3);
+  REQUIRE(s.ran.size() == 2);
+  CHECK(s.ran[0] == 0);
+  CHECK(s.ran[1] == 10); // 1 to 9 were dropped
+  const std::string &log = s.sys->saiFor(&a)->log();
+  CHECK(log.find("events dropped: more than 1024 wait for this Script\n") != std::string::npos);
+}
+
+TEST_CASE("detaching a Script discards what waited for it") {
+  Slow s;
+  Script a = makeScript(false, false);
+  s.sys->attach(&a, s.ctx);
+  s.ctx.tick(1);
+  for (const double v : {1.0, 2.0}) s.send(a, v);
+  s.ctx.tick(2);
+  REQUIRE(s.ran.size() == 1);
+  s.sys->detach(&a, s.ctx);
+  s.ctx.tick(3);
+  CHECK(s.ran.size() == 1);
+}
+
+TEST_CASE("a Script's refresh tells the resolver which tick it belongs to") {
+  X3DExecutionContext ctx;
+  Script script;
+  script.setUrl(MFString{"code.js"});
+  script.setLoad(true);
+  script.setAutoRefresh(1.0);
+  std::vector<std::uint64_t> refreshes;
+  MappingResolver r;
+  r.fn = [&](const std::string &) {
+    refreshes.push_back(extract::RefreshScope::current());
+    return extract::AssetResult::makeReady({'1', ';'});
+  };
+  auto sys = std::make_shared<ScriptSystem>(std::make_shared<MockScriptEngine>(), "b", "v", r.seam());
+  ctx.addScriptSystem(sys);
+  sys->attach(&script, ctx);
+  for (const double t : {0.0, 1.0, 1.5, 2.0}) ctx.tick(t);
+  REQUIRE(refreshes.size() == 3);
+  CHECK(refreshes[0] == 0);
+  CHECK(refreshes[1] > 0);
+  CHECK(refreshes[2] > refreshes[1]);
+  CHECK(extract::RefreshScope::current() == 0);
 }

@@ -40,6 +40,22 @@ impl From<x3d_resource_kind> for ResourceKind {
     }
 }
 
+/// A url a world wants.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct ResourceRequest<'a> {
+    /// Absolute, or relative to nothing, once the library has resolved it
+    /// against the base of the document that names it.
+    pub url: &'a str,
+    pub kind: ResourceKind,
+    /// 0 for an ordinary load, else the number of the `autoRefresh` it belongs
+    /// to: larger for a later refresh, and the same each time one refresh asks
+    /// again. A resolver that caches fetches the url again when this is above
+    /// the number its cached bytes were fetched for, and answers
+    /// [`Answer::Pending`] until the new ones arrive.
+    pub refresh: u64,
+}
+
 /// A [`Resolver`]'s answer for one url.
 #[derive(Clone, Debug)]
 pub enum Answer {
@@ -66,23 +82,21 @@ impl Answer {
 
 /// Supplies the bytes a world asks for while it loads or ticks.
 ///
-/// `url` is absolute, or relative to nothing, once the library has resolved it
-/// against the base of the document that names it. Decide here what a world may
-/// read. A panic ends the process, because it cannot pass through the library.
+/// Decide here what a world may read. A panic ends the process, because it cannot pass through the library.
 pub trait Resolver: Send {
-    fn resolve(&mut self, url: &str, kind: ResourceKind) -> Answer;
+    fn resolve(&mut self, request: ResourceRequest) -> Answer;
 }
 
-impl<F: FnMut(&str, ResourceKind) -> Answer + Send> Resolver for F {
-    fn resolve(&mut self, url: &str, kind: ResourceKind) -> Answer {
-        self(url, kind)
+impl<F: FnMut(ResourceRequest) -> Answer + Send> Resolver for F {
+    fn resolve(&mut self, request: ResourceRequest) -> Answer {
+        self(request)
     }
 }
 
 /// Refuses every url.
 pub struct NoResolver;
 impl Resolver for NoResolver {
-    fn resolve(&mut self, _: &str, _: ResourceKind) -> Answer {
+    fn resolve(&mut self, _: ResourceRequest) -> Answer {
         Answer::Failed
     }
 }
@@ -107,10 +121,17 @@ pub(crate) unsafe extern "C" fn resolve(
     let Ok(url) = unsafe { CStr::from_ptr(url) }.to_str() else {
         return X3D_RESOURCE_FAILED;
     };
+    let mut refresh = 0;
+    // It only fails without a reply or a place for the number.
+    unsafe { x3d_resource_reply_refresh(reply, &mut refresh) };
     let answer = resolver
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .resolve(url, kind.into());
+        .resolve(ResourceRequest {
+            url,
+            kind: kind.into(),
+            refresh,
+        });
     match answer {
         Answer::Ready { bytes, final_url } => unsafe {
             if x3d_resource_reply_data(reply, bytes.as_ptr(), bytes.len()) != 0 {

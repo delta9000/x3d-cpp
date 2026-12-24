@@ -1,14 +1,8 @@
 //! A gamepad: sticks move and look, buttons go from viewpoint to viewpoint.
-use crate::{
-    engine::{Command, Engine},
-    input::{Step, step_to},
-};
+use crate::engine::{Command, Engine};
 use eframe::egui::Ui;
 use gilrs::{Axis, Button, GamepadId, Gilrs};
-use x3d::{NavMode, Viewpoint};
-
-/// Radians a second with the stick at its end.
-const TURN: f32 = 2.;
+use x3d::{NavMode, ViewpointStep};
 
 pub struct Pad {
     // None where there is no way to ask for gamepads.
@@ -47,7 +41,7 @@ impl Pad {
         while let Some(event) = pads.next_event() {
             self.active = Some(event.id);
         }
-        let (focused, seconds) = ui.input(|i| (i.focused, i.stable_dt.min(0.1)));
+        let focused = ui.input(|i| i.focused);
         let pad = self.active.and_then(|id| pads.connected_gamepad(id));
         let now = pad.filter(|_| focused).map(|pad| {
             let trigger = |button| pad.button_data(button).map_or(0., |b| b.value());
@@ -69,7 +63,7 @@ impl Pad {
             let report = engine.report();
             let mode = report.navigation.as_ref().map(|n| n.mode);
             let mode = mode.unwrap_or(NavMode::None);
-            commands(&was, &now, mode, seconds, &report.viewpoints)
+            commands(&was, &now, mode)
         };
         for command in commands {
             engine.send(command);
@@ -77,13 +71,7 @@ impl Pad {
     }
 }
 
-fn commands(
-    was: &State,
-    now: &State,
-    mode: NavMode,
-    seconds: f32,
-    viewpoints: &[Viewpoint],
-) -> Vec<Command> {
+fn commands(was: &State, now: &State, mode: NavMode) -> Vec<Command> {
     // Only a walker or flier has a head to turn. The others go round the world.
     let head = matches!(mode, NavMode::Walk | NavMode::Fly);
     let travel = |s: &State| {
@@ -95,20 +83,20 @@ fn commands(
         }
     };
     let mut commands = Vec::new();
-    // Travel is repeated while it lasts, and ended once.
+    // Both are repeated while they last, and ended once.
     let still = [0.; 3];
     if travel(now) != still || travel(was) != still {
         commands.push(Command::Travel(travel(now)));
     }
-    if head && now.right != [0.; 2] {
-        commands.push(Command::Look(now.right.map(|by| by * TURN * seconds)));
+    if head && (now.right != [0.; 2] || was.right != now.right) {
+        commands.push(Command::Look(now.right));
     }
     for (now, was, step) in [
-        (now.next, was.next, Step::Next),
-        (now.previous, was.previous, Step::Previous),
+        (now.next, was.next, ViewpointStep::Next),
+        (now.previous, was.previous, ViewpointStep::Previous),
     ] {
         if now && !was {
-            commands.extend(step_to(step, viewpoints).map(Command::Viewpoint));
+            commands.push(Command::ViewpointStep(step));
         }
     }
     if now.all && !was.all {
@@ -138,37 +126,39 @@ mod tests {
             rise: 0.1,
             ..REST
         };
-        let walk = commands(&REST, &sticks, NavMode::Walk, 0.1, &[]);
-        assert!(
-            matches!(walk[..], [Command::Travel([1., 0.5, 0.1]), Command::Look([x, y])]
-            if (x + 0.05).abs() < 1e-6 && (y - 0.1).abs() < 1e-6)
-        );
-        let examine = commands(&REST, &sticks, NavMode::Examine, 0.1, &[]);
+        let walk = commands(&REST, &sticks, NavMode::Walk);
+        assert!(matches!(
+            walk[..],
+            [Command::Travel([1., 0.5, 0.1]), Command::Look([-0.25, 0.5])]
+        ));
+        let examine = commands(&REST, &sticks, NavMode::Examine);
         assert!(matches!(examine[..], [Command::Travel([1., 0.25, 0.6])]));
-        // Letting go ends the travel, once.
-        let end = commands(&sticks, &REST, NavMode::Walk, 0.1, &[]);
-        assert!(matches!(end[..], [Command::Travel([0., 0., 0.])]));
-        assert!(commands(&REST, &REST, NavMode::Walk, 0.1, &[]).is_empty());
+        // Letting go ends both, once.
+        let end = commands(&sticks, &REST, NavMode::Walk);
+        assert!(matches!(
+            end[..],
+            [Command::Travel([0., 0., 0.]), Command::Look([0., 0.])]
+        ));
+        assert!(commands(&REST, &REST, NavMode::Walk).is_empty());
     }
 
     #[test]
     fn buttons_act_once() {
-        let viewpoints = [false, true, false].map(|bound| Viewpoint {
-            description: String::new(),
-            bound,
-            groups: Vec::new(),
-            listed: true,
-        });
-        let press = |now: &State| commands(&REST, now, NavMode::Walk, 0.1, &viewpoints);
+        let press = |now: &State| commands(&REST, now, NavMode::Walk);
         let next = State { next: true, ..REST };
-        assert!(matches!(press(&next)[..], [Command::Viewpoint(2)]));
-        assert!(commands(&next, &next, NavMode::Walk, 0.1, &viewpoints).is_empty());
+        assert!(matches!(
+            press(&next)[..],
+            [Command::ViewpointStep(ViewpointStep::Next)]
+        ));
+        assert!(commands(&next, &next, NavMode::Walk).is_empty());
         let previous = State {
             previous: true,
             ..REST
         };
-        assert!(matches!(press(&previous)[..], [Command::Viewpoint(0)]));
-        assert!(commands(&REST, &next, NavMode::Walk, 0.1, &[]).is_empty());
+        assert!(matches!(
+            press(&previous)[..],
+            [Command::ViewpointStep(ViewpointStep::Previous)]
+        ));
         let all = State { all: true, ..REST };
         assert!(matches!(press(&all)[..], [Command::ViewAll]));
     }
