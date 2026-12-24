@@ -8,14 +8,16 @@ use crate::{
     inspect::{Inspect, Inspector, Tree},
     location,
     microphone::{Microphone, Use},
+    overlay::{Counting, Marks, Statistics},
     remote::Remote,
     save::Original,
     sound::Sound,
     source, text,
     tiles::Tiles,
-    view::{Controls, View},
+    tour::{Take, Tour},
+    view::{Controls, Shown, Surfaces, View},
     watch::Watch,
-    world::{self, Opened, Surface},
+    world::{self, Opened, Rejected, Surface},
 };
 use anyhow::{Result, anyhow, ensure};
 use std::{
@@ -37,7 +39,7 @@ use x3d::{
     sys::{X3D_RESOURCE_REASON_UNRESOLVED, x3d_camera_data},
 };
 use x3d_wgpu::{
-    cave::Mode,
+    cave::{Mode, Times},
     feed::{Headlight, Session},
     gpu::{self, Gpu},
     world_view::WorldView,
@@ -54,6 +56,7 @@ pub enum Command {
     Draw {
         surface: Surface,
         tree: bool,
+        shown: Shown,
     },
     Inspect(Inspect),
     /// Lets other programs control the world, or no longer.
@@ -87,6 +90,9 @@ pub enum Command {
     Exercise(String, bool),
     /// Turns to the horizon.
     Level,
+    /// Hands out a picture from each viewpoint, then goes back. The user's own
+    /// moves end it.
+    Tour(Take),
     Pause(bool),
     Volume(f32),
     /// Draws on another device from now on.
@@ -150,6 +156,8 @@ pub struct Picture {
     pub view: wgpu::TextureView,
     /// Its place among the pictures there have been.
     pub number: u64,
+    /// What to draw over it.
+    pub marks: Option<Arc<Marks>>,
 }
 
 /// What the window knows about the engine.
@@ -158,6 +166,8 @@ pub struct Report {
     pub picture: Option<Picture>,
     // The pictures there have been.
     drawn: u64,
+    /// The picture is still one of the world before this one.
+    pub stale: bool,
     pub loading: Option<Url>,
     load: Option<Arc<Load>>,
     /// What went wrong while the world went on.
@@ -171,6 +181,8 @@ pub struct Report {
     pub source: Option<Arc<str>>,
     /// What a copy of the world is made of.
     pub(crate) original: Option<Original>,
+    /// The file that did not open, where it is text.
+    pub rejected: Option<Arc<str>>,
     pub viewpoints: Vec<Viewpoint>,
     pub navigation: Option<Navigation>,
     pub controls: Controls,
@@ -182,6 +194,10 @@ pub struct Report {
     pub tree: Option<Arc<Tree>>,
     /// While other programs may control the world.
     pub remote: Option<Remote>,
+    /// While they are asked for with each [`Command::Draw`].
+    pub statistics: Option<Statistics>,
+    /// The viewpoints a [`Command::Tour`] has a picture from, and all of them.
+    pub tour: Option<(usize, usize)>,
     /// Resources on their way.
     pub pending: usize,
     /// The loudest sample since the last tick, from 0 to 1.
@@ -205,6 +221,13 @@ pub struct Report {
 }
 
 impl Report {
+    /// The text of the file that the window is about.
+    pub fn text(&self) -> Option<&Arc<str>> {
+        match self.failed {
+            Some(_) => self.rejected.as_ref(),
+            None => self.source.as_ref(),
+        }
+    }
     /// For how long the world has not responded, once that is worth telling.
     pub fn unresponsive(&self) -> Option<Duration> {
         let (since, patience) = self.busy?;
@@ -328,12 +351,14 @@ impl Worker {
                         running: None,
                         sound: None,
                         sound_at: None,
+                        silent: None,
                         opening: None,
                         generation: 0,
                         surface: Surface {
                             size: [800, 600],
                             scale: 1.,
                         },
+                        shown: Shown::default(),
                         paused,
                         volume,
                         pictures: [None, None],
@@ -400,7 +425,7 @@ fn lock(report: &Mutex<Report>) -> MutexGuard<'_, Report> {
 /// How long the world stands still when no picture is asked for: a hidden
 /// window's world keeps its sound.
 const HIDDEN: Duration = Duration::from_millis(30);
-/// The shortest time between two rebuilds for images that have arrived.
+/// The shortest time between two looks for images that have arrived.
 const IMAGES: Duration = Duration::from_millis(500);
 /// How long a Travel or a Look lasts.
 const STEERED: Duration = Duration::from_millis(300);
@@ -418,12 +443,14 @@ struct Running {
     assets: Arc<World>,
     tiles: Option<Tiles>,
     watch: Option<Watch>,
-    time: f64,
+    time: f64, // `world::now`, less the time spent paused
     last: Instant,
     // Web answers seen by the last look at each.
     arrived_images: u64,
     arrived_bounds: u64,
     images_at: Instant,
+    /// How long the last draw that looked for them took.
+    images_took: Duration,
     // Without a Viewpoint the whole world is shown until the user moves.
     frame_all: bool,
     listed: Option<Instant>,
@@ -432,6 +459,8 @@ struct Running {
     steered: Option<Instant>,
     inspector: Inspector,
     microphone: Microphone,
+    counting: Counting,
+    tour: Option<Tour>,
 }
 
 // A load under way.
@@ -450,9 +479,12 @@ struct State {
     running: Option<Running>,
     sound: Option<Sound>,
     sound_at: Option<Instant>,
+    /// Why there is no sound, until a world is heard to need it.
+    silent: Option<String>,
     opening: Option<Opening>,
     generation: u64,
     surface: Surface,
+    shown: Shown,
     paused: bool,
     volume: f32,
     // The window may still show the last one, so two take turns.
@@ -477,9 +509,14 @@ impl State {
             while let Some(command) = next {
                 match command {
                     Command::Quit => return,
-                    Command::Draw { surface, tree } => {
+                    Command::Draw {
+                        surface,
+                        tree,
+                        shown,
+                    } => {
                         (draw, inspect) = (true, tree);
                         self.surface = surface;
+                        self.shown = shown;
                     }
                     command => {
                         if let Err(error) = self.apply(command) {
@@ -555,6 +592,7 @@ impl State {
         ) || matches!(command, Command::Pointer(p) if p.button)
         {
             running.frame_all = false;
+            running.tour = None;
         }
         match command {
             Command::Pointer(pointer) => world.set_pointer(pointer)?,
@@ -573,10 +611,12 @@ impl State {
             Command::Key(key, down) => world.key(key, down)?,
             Command::StringKey(key) => world.string_key(key)?,
             Command::Viewpoint(index) => {
+                running.tour = None;
                 world.bind_viewpoint(index)?;
                 running.listed = None;
             }
             Command::ViewpointStep(step) => {
+                running.tour = None;
                 world.change_viewpoint(step, None)?;
                 running.listed = None;
             }
@@ -602,6 +642,10 @@ impl State {
                         None
                     }
                 };
+            }
+            Command::Tour(take) => {
+                let home = View::of(&world, running.frame_all, running.controls)?;
+                running.tour = Tour::start(&mut world, home, take)?;
             }
             Command::Level => world.level_view()?,
             Command::Inspect(command) => {
@@ -639,6 +683,7 @@ impl State {
         report.loading = Some(url.clone());
         report.load = Some(load.clone());
         report.error = None;
+        report.rejected = None;
         report.failed = None;
         let (generation, surface, drawn) = (self.generation, self.surface, self.drawing());
         let commands = self.commands.clone();
@@ -692,6 +737,7 @@ impl State {
                 report.messages = messages;
                 report.printed.clear();
                 report.fresh = true;
+                report.stale = !again && report.picture.is_some();
                 report.asking = None;
                 report.microphone = Use::None;
                 report.exercise = None;
@@ -700,12 +746,19 @@ impl State {
                 self.advance(true, false);
             }
             Err(error) => {
+                let rejected = error.downcast_ref::<Rejected>();
+                let rejected = rejected.and_then(|r| r.source.clone());
                 let error = Some(format!("{error:#}"));
                 if again {
+                    // The lines in the message are those of the file as it is.
+                    if rejected.is_some() {
+                        report.source = rejected;
+                    }
                     report.messages.extend(error.clone());
                     report.error = error;
                 } else {
                     report.failed = error;
+                    report.rejected = rejected;
                 }
                 drop(report);
                 (self.wake)();
@@ -736,24 +789,29 @@ impl State {
         }
         self.sound_at = None;
         assets.fonts.draw_on(&self.gpu.queue, &self.gpu.glyphs);
+        let session = Session::attach(world, assets.clone());
+        session.decode_in_background();
         let now = Instant::now();
         self.running = Some(Running {
             url: url.clone(),
-            view: WorldView::new(Session::attach(world, assets.clone()), Mode::Smooth),
+            view: WorldView::new(session, Mode::Smooth),
             assets,
             tiles: None,
             watch: None,
-            time: 0.,
+            time: world::now(),
             last: now,
             arrived_images: 0,
             arrived_bounds: u64::MAX,
             images_at: now,
+            images_took: Duration::ZERO,
             frame_all,
             listed: None,
             controls,
             steered: None,
             inspector: Inspector::default(),
             microphone: Microphone::default(),
+            counting: Counting::default(),
+            tour: None,
         });
         Ok(())
     }
@@ -764,7 +822,9 @@ impl State {
         self.wake = setup.wake;
         self.lost = setup.lost;
         self.pictures = [None, None];
-        self.outlet.report().picture = None;
+        let mut report = self.outlet.report();
+        (report.picture, report.stale) = (None, false);
+        drop(report);
         self.gpu = gpu?;
         let again = self.renewed.replace(Instant::now());
         if again.is_some_and(|at| at.elapsed() < LOST_AGAIN) {
@@ -785,6 +845,7 @@ impl State {
         report.running = None;
         report.tree = None;
         report.remote = None;
+        report.tour = None;
     }
 
     // A device that goes away, or was never there, is tried again now and then.
@@ -798,8 +859,8 @@ impl State {
         }
         let first = self.sound_at.replace(Instant::now()).is_none();
         match Sound::open() {
-            Ok(sound) => self.sound = Some(sound),
-            Err(error) if first => self.message(format!("no sound: {error:#}")),
+            Ok(sound) => (self.sound, self.silent) = (Some(sound), None),
+            Err(error) if first => self.silent = Some(format!("no sound: {error:#}")),
             Err(_) => {}
         }
     }
@@ -826,12 +887,15 @@ impl State {
         let changed = changed.then(|| running.url.clone());
         let elapsed = running.last.elapsed().as_secs_f64();
         running.last = Instant::now();
+        let from = Instant::now();
         let events = {
             let mut world = running.view.session().world.borrow_mut();
             let Surface { size, scale } = self.surface;
             world.set_surface(size, scale)?;
-            if !self.paused {
-                running.time += elapsed;
+            // The user goes on moving in a paused world.
+            match self.paused {
+                true => world.advance_viewer(elapsed)?,
+                false => running.time += elapsed,
             }
             if running.frame_all && running.arrived_bounds != running.assets.arrived() {
                 running.arrived_bounds = running.assets.arrived();
@@ -856,6 +920,13 @@ impl State {
                 _ => 0.,
             };
             let mut messages = running.assets.take_problems();
+            if self.silent.is_some() && !self.paused {
+                let mut unheard = vec![0.; (elapsed.min(0.1) * 48000.) as usize];
+                world.render_audio(&mut unheard, 1, 48000.)?;
+                if unheard.iter().any(|&sample| sample != 0.) {
+                    messages.extend(self.silent.take());
+                }
+            }
             let (microphone, problem) = running.microphone.follow(&running.assets.ear);
             messages.extend(problem);
             if !messages.is_empty()
@@ -894,7 +965,8 @@ impl State {
             report.microphone = microphone;
             report.exercise = running.assets.exercise.asking();
             report.asking = running.assets.asking();
-            report.pending = running.assets.pending().max(decoding.into());
+            report.pending =
+                (running.assets.pending() + running.view.session().decoding()).max(decoding.into());
             report.target = world.target()?;
             report.camera = Some(world.camera()?);
             if tree.is_some() {
@@ -913,6 +985,7 @@ impl State {
             (report.printed).extend(log.lines().take(room).map(str::to_owned));
             world.take_events()
         };
+        running.counting.stepped(from.elapsed());
         let mut drawn = Ok(());
         if draw {
             self.outlet.report().busy = Some((Instant::now(), DRAWING));
@@ -962,10 +1035,12 @@ impl State {
             gpu::level(&texture, 0, 0)
         }));
         let arrived = running.assets.arrived();
-        if running.view.session().awaits_images()
+        // In a large world a look can take long. Most frames go without one.
+        let pause = IMAGES.max(running.images_took * 4);
+        let look = running.view.session().awaits_images()
             && running.arrived_images != arrived
-            && (running.assets.pending() == 0 || running.images_at.elapsed() > IMAGES)
-        {
+            && (running.assets.pending() == 0 || running.images_at.elapsed() > pause);
+        if look {
             running.arrived_images = arrived;
             running.images_at = Instant::now();
             running.view.reload_images();
@@ -977,17 +1052,47 @@ impl State {
                 Some(true) => Headlight::On,
                 Some(false) => Headlight::Off,
             });
-        running.view.draw(gpu, color, &mut Default::default())?;
+        running.view.set_polygons(match self.shown.surfaces {
+            Surfaces::Filled => wgpu::PolygonMode::Fill,
+            Surfaces::Wireframe => wgpu::PolygonMode::Line,
+            Surfaces::Points => wgpu::PolygonMode::Point,
+        });
+        let from = Instant::now();
+        let mut times = Times::default();
+        running.view.draw(gpu, color, &mut times)?;
+        if look {
+            running.images_took = running.images_at.elapsed();
+        }
+        let statistics = match self.shown.statistics {
+            true => (running.counting).drawn(from.elapsed(), &times, &running.view),
+            false => {
+                running.counting = Counting::default();
+                None
+            }
+        };
+        let marks = Marks::of(&running.view, size, self.shown)?;
         let mut world = running.view.session().world.borrow_mut();
         running.assets.fonts.load(&mut world, &running.assets)?;
+        if let Some(tour) = &mut running.tour {
+            let session = running.view.session();
+            let pending = running.assets.pending() + session.decoding() > 0;
+            if !tour.look(&mut world, color, pending)? {
+                running.tour = None;
+            }
+        }
+        let tour = running.tour.as_ref().map(Tour::progress);
         drop(world);
         self.drawn += 1;
         let mut report = self.outlet.report();
         report.drawn = self.drawn;
+        report.stale = false;
         report.picture = Some(Picture {
             view: color.clone(),
             number: self.drawn,
+            marks: marks.map(Arc::new),
         });
+        report.statistics = statistics;
+        report.tour = tour;
         Ok(())
     }
 

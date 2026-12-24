@@ -1795,8 +1795,6 @@ private:
   bool *armed_;
 };
 
-// Install the script's globals and evaluate its source in a fresh context.
-// False (after logging) on any failure; the caller frees the context.
 // outputOnly author fields become global accessors that remember an
 // assignment (§29.2.4: an event is generated when the script assigns the
 // field). A plain global stays defined after its first assignment, so readback
@@ -1825,8 +1823,9 @@ void installOutputOnlyFields(JSContext *ctx, X3DNode &scriptNode, SaiContext &sa
   stateOf(ctx)->slots = slots;  // owned; freed with the context
 }
 
-bool loadInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai, CtxState &state,
-              const std::string &source) {
+// Install the script's globals in a fresh context.
+// False (after logging) on any failure; the caller frees the context.
+bool installInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai, CtxState &state) {
   // Thread the SaiContext to Browser callbacks (1 context : 1 script).
   state.sai = &sai;
   JS_SetContextOpaque(ctx, &state);
@@ -1850,7 +1849,12 @@ bool loadInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai, CtxState &st
     JS_FreeAtom(ctx, name);
   }
   installOutputOnlyFields(ctx, scriptNode, sai);
-  // Evaluate the source to define global functions (initialize/handlers/...).
+  return true;
+}
+
+// Evaluate the source to define global functions (initialize/handlers/...).
+// False (after logging) on an error; the caller frees the context.
+bool evalSource(JSContext *ctx, const std::string &source) {
   JsValue result(ctx, JS_Eval(ctx, source.c_str(), source.size(),
                               "<script>", JS_EVAL_TYPE_GLOBAL));
   if (result.isException()) {
@@ -1909,13 +1913,14 @@ ScriptHandle QuickJsBackend::load(X3DNode &scriptNode,
   }
   Impl::Entry entry{rt, ctx, &scriptNode, &sai, std::move(budget),
                     std::make_unique<CtxState>(), std::move(nodes), {}};
-  // The script's top level runs here too, so it gets a budget of its own.
-  // Scoped so the deadline is disarmed before a failed load frees the entry.
-  bool ok = false;
-  {
+  bool ok = installInto(ctx, scriptNode, sai, *entry.state);
+  if (ok) {
+    // The script's top level gets a budget of its own. The setup above is not
+    // the script's work, so a slow machine cannot fail the load there.
+    // Scoped so the deadline is disarmed before a failed load frees the entry.
     ArmDeadline armed(entry.budget->armed, entry.budget->deadline,
                       callBudget());
-    ok = loadInto(ctx, scriptNode, sai, *entry.state, source);
+    ok = evalSource(ctx, source);
   }
   if (!ok) {
     Impl::freeEntry(entry);

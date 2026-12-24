@@ -107,6 +107,11 @@ runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &
                                     runtime::ModelCapabilities containing = {},
                                     const runtime::SceneTextFactory::References &references = {});
 
+/// What the lenient readers dropped or replaced in a text that is not legal X3D:
+/// an unknown node or field, a value of the wrong form, a USE of an unknown
+/// name, a ProtoInstance with no declaration.
+std::vector<runtime::SceneTextProblem> sceneTextProblems(const runtime::X3DDocument &doc);
+
 /// A parser for the SAI Browser.createX3DFromString / createVrmlFromString
 /// services (pass it to ScriptSystem::setSceneFactory): parseSceneText with the
 /// calling Script's deadline. SceneTextFactory::content gives the whole scene of

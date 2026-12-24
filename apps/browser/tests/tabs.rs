@@ -30,12 +30,12 @@ fn a_link_opens_a_tab_and_the_keys_reach_it() {
     assert!(find(&mut window, [255, 0, 255]).0 > 5000);
 
     // Each tab has its own world, history and address.
-    keys(&mut window, Modifiers::COMMAND, Key::Tab);
+    keys(&mut window, Modifiers::CTRL, Key::Tab);
     redraw(&mut window);
     assert_eq!(title(&window.state().tab().engine.report()), "Door");
     assert!(!window.state().tab().has_future());
     assert!(find(&mut window, [0, 255, 0]).0 > 5000);
-    keys(&mut window, Modifiers::COMMAND | Modifiers::SHIFT, Key::Tab);
+    keys(&mut window, Modifiers::CTRL | Modifiers::SHIFT, Key::Tab);
     assert_eq!(title(&window.state().tab().engine.report()), "Next room");
 
     keys(&mut window, Modifiers::COMMAND, Key::T);

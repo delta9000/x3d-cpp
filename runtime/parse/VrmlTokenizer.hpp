@@ -94,8 +94,11 @@ public:
       "# x3d-cpp:proto-metadata-v1 ";
   static constexpr std::string_view metaAttributesPrefix =
       "# x3d-cpp:meta-attributes-v1 ";
-  explicit VrmlTokenizer(std::string_view src, bool firstLineIsHeader = false)
-      : src_(src) {
+  /// Fourth word of a header line that parseSceneText put before a fragment. Lines
+  /// are then counted from the one after it.
+  static constexpr std::string_view fragmentHeader = "x3d-cpp:fragment";
+  explicit VrmlTokenizer(std::string_view src, bool firstLineIsHeader = false, std::size_t firstLine = 1)
+      : src_(src), line_(firstLine) {
     if (firstLineIsHeader)
       skipFirstLine();
     advance(lookahead_);  // prime first lookahead
@@ -263,7 +266,7 @@ private:
   std::string_view src_;
   std::forward_list<std::string> unescaped_; // text of strings with an escape
   std::size_t pos_ = 0;
-  std::size_t line_ = 1;
+  std::size_t line_;
   std::size_t lineStart_ = 0; // offset of the current line's first character
   VrmlToken lookahead_;       // peek()
   VrmlToken lookahead2_;      // peek2()

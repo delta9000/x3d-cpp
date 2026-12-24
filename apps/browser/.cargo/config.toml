@@ -1,0 +1,8 @@
+# The Windows program needs no Visual C++ redistributable. build.sh links
+# x3d_c.dll the same way.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# The oldest macOS that x3d_c supports. env.sh gives it to CMake.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "13.3"

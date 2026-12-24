@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 19u
+#define X3D_C_API_MINOR 23u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -648,7 +648,7 @@ typedef enum x3d_replacement_reason {
   X3D_REPLACEMENT_NONE = 0,                /* the delta lists only what changed */
   X3D_REPLACEMENT_VIEW_CHANGE = 1,         /* another view was asked for */
   X3D_REPLACEMENT_MISSED_TICK = 2,         /* a tick with changes was never read */
-  X3D_REPLACEMENT_NODE_EDIT = 3,           /* a node field, visible or layer order write */
+  X3D_REPLACEMENT_NODE_EDIT = 3,           /* a node field, visible or layer order write, or edits of several child lists */
   X3D_REPLACEMENT_STRUCTURE_EDIT = 4,      /* an arriving or leaving subtree failed a scoped check */
   X3D_REPLACEMENT_DESCRIPTOR_SOURCE = 5,   /* a source of a clip plane, LocalFog or other item state */
   X3D_REPLACEMENT_ZERO_SCALE = 6,          /* a scale became zero or stopped being zero */
@@ -962,7 +962,8 @@ typedef struct x3d_texture_data {
   x3d_texture_source source;
   const x3d_string *urls;     /* Ordered fallbacks. */
   size_t url_count;
-  const char *base_url;       /* Directory or URL the urls are relative to. */
+  const char *base_url;       /* Directory the urls are relative to, often without a slash
+                               * at its end. Add one before joining it as a URL. */
   uint32_t texcoord_set;      /* Mesh texture coordinate set to sample: below the item mesh's
                                * texcoord_set_count, or 0 when it has none. */
   uint8_t repeat_s, repeat_t;
@@ -1915,14 +1916,20 @@ X3D_C_API void x3d_outline_free(x3d_outline *outline);
 X3D_C_API x3d_status x3d_session_create_nodes(x3d_session *session, const char *text,
                                              const x3d_node **out, size_t capacity,
                                              size_t *count);
+/* What the last successful x3d_session_create_nodes left out of its text, as
+ * X3D_DIAGNOSTIC_READER warnings (an unknown node or field, a bad value, a USE of an
+ * unknown name, a missing PROTO declaration) and X3D_DIAGNOSTIC_ROUTE errors
+ * (a ROUTE that does not bind). Since 7.20. */
+X3D_C_API x3d_status x3d_session_create_diagnostics(const x3d_session *session,
+                                                   x3d_diagnostics **out);
 /* Place child, a created node or one already in the scene (which is then
  * shared, DEF/USE), in an inputOutput node field. A NULL or empty field takes
  * the child's containerField. An index past the end appends. An SFNode field
  * must be empty first.
  * ERR_NOT_FOUND for an unknown field, ERR_TYPE for a field that holds no
  * nodes, ERR_NOT_WRITABLE for one that is not inputOutput, ERR_ARGUMENT for
- * a full SFNode field, a child that contains the parent, or a node the scene
- * does not allow there. */
+ * a full SFNode field, a child that contains the parent, a node type the field
+ * does not take, or a node the scene does not allow there. */
 X3D_C_API x3d_status x3d_session_insert(x3d_session *session, const x3d_node *parent,
                                        const char *field, size_t index, const x3d_node *child);
 /* A node left with no placement leaves the scene with its subtree: their
@@ -2658,6 +2665,10 @@ typedef struct x3d_session_options {
    * standalone. X3D_ERR_UNSUPPORTED without X3D_FEATURE_DIS. */
   x3d_dis_handler dis_handler;
   void *dis_user;
+  /* Added in minor 19. The time of day, or any other time in seconds, at which
+   * the session starts: what a Script's initialize() reads, and the earliest
+   * time of a tick. Not finite is X3D_ERR_ARGUMENT. */
+  double start_time;
 } x3d_session_options;
 /* A session that runs the document. NULL options keep every default.
  *
@@ -2845,6 +2856,13 @@ enum {
   X3D_NAV_NONE = 1, X3D_NAV_EXAMINE = 2, X3D_NAV_FLY = 3, X3D_NAV_WALK = 4,
   X3D_NAV_LOOKAT = 5, X3D_NAV_EXPLORE = 6
 };
+/* Give the viewer `seconds` beyond the scene's time, before the next tick. A
+ * paused host ticks at an unchanged time and passes the time that went by, so
+ * that held keys, x3d_session_nav_move, x3d_session_nav_look, WALK's fall and
+ * the transitions to a viewpoint or an object go on in the still scene. Events
+ * keep the scene's time. ERR_ARGUMENT unless finite and not negative. Added in
+ * minor 22. */
+X3D_C_API x3d_status x3d_session_advance_viewer(x3d_session *session, double seconds);
 /* Browser gestures for the next tick. Zoom > 0 moves toward the point of
  * rotation (distance times exp(-zoom)) or forward (FLY/WALK: zoom * 10 s of
  * travel at speed). Pan is a normalized screen drag that grabs the world.
@@ -2859,9 +2877,9 @@ X3D_C_API x3d_status x3d_session_nav_move(x3d_session *session, float forward, f
  * EXPLORE orbit the eye right and up: 2 radians per second at full deflection.
  * A non-finite amount is ERR_ARGUMENT. */
 X3D_C_API x3d_status x3d_session_nav_look(x3d_session *session, float right, float up);
-/// One-shot view turn in radians, right and up; applies in WALK/FLY.
-/// Inputs must be finite; accumulation per update is clamped to +/- 2*pi
-/// radians per axis. Added in minor 19.
+/* Turn the view right and up by radians on the next tick, as a captured mouse
+ * does. Only FLY and WALK turn. Calls before one tick add up, to at most a full
+ * turn per axis. A non-finite amount is ERR_ARGUMENT. Added in minor 23. */
 X3D_C_API x3d_status x3d_session_nav_look_delta(x3d_session *session, float right, float up);
 /* Frame the whole scene (§23.4.6 viewAll), or return to the bound viewpoint. */
 X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);

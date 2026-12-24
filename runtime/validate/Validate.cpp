@@ -129,8 +129,8 @@ void routes(const X3DDocument &doc, Diagnostics &out) {
     return;
   // Binding writes the route endpoints, so it runs on a copy.
   Scene copy = scene;
-  for (auto &message : routeDiagnostics(copy))
-    add(out, Category::Route, Severity::Error, std::move(message));
+  for (auto &problem : routeDiagnostics(copy))
+    add(out, Category::Route, Severity::Error, std::move(problem.message));
 }
 
 // --- HAnim ---------------------------------------------------------------------

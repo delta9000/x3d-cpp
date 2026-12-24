@@ -216,7 +216,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   dirtyFlags_.clear();
   for (const auto [n, f] : dirty.changes()) {
     if ((f & DirtyChildren) &&
-        (!structural || !ctx_.placementEdit().firstChild ||
+        (!structural || !ctx_.placementEdit().added ||
          n != ctx_.placementEdit().parents.front() || (f & DirtyField)))
       return replacementSnapshot(ReplacementReason::NodeEdit);
     dirtyFlags_.push_back(f);
@@ -232,6 +232,9 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
             for (const X3DNode *geom : it->second) meshes_.withdraw(geom);
     for (const X3DNode *n : ctx_.placementEdit().retired) meshes_.withdraw(n);
   }
+  // Geometry that arrives below is asked for there, and next on a later tick.
+  std::unordered_set<const X3DNode *> waiting;
+  if (structural) waiting = pendingGeometry_;
   if (structural && !refreshStructureScoped(delta)) return replacementSnapshot(ReplacementReason::StructureEdit);
   // Check descriptor changes and zero-scale transitions (§10.4.4) before
   // consuming the baseline. These require a replacement snapshot.
@@ -346,6 +349,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
       dirtyGeometry[items_[id].geometry.node].items.insert(id);
   }
   for (const auto *geom : pendingGeometry_) {
+    if (structural && !waiting.contains(geom)) continue;
     auto &change = dirtyGeometry[geom];
     change.sources.insert(geom);
     const auto &ids = depsOf(geomDeps_, geom);

@@ -336,6 +336,18 @@ public:
   /// must have attached every system and initialized the Scripts.
   void sendInitialBinds(const std::function<void()> &then = {});
   double now() const;
+  /// Sets now() before the first tick. No effect after it.
+  void startAt(double now);
+  /// The time given to startAt(), 0 without it.
+  double startedAt() const { return startedAt_; }
+  /// Give the viewer `seconds` of its own beyond the scene's time, for a host that
+  /// holds now() still while the user goes on navigating. Held keys, analog
+  /// movement, WALK's fall and LOOKAT and viewpoint transitions follow the scene's
+  /// time plus this; events keep the scene's. A value that is not positive and
+  /// finite is ignored. Takes effect on the next tick.
+  void advanceViewer(double seconds);
+  /// The sum of advanceViewer().
+  double viewerLead() const;
   /// Counts completed outer ticks, even when now() repeats.
   std::uint64_t tickGeneration() const;
   /// Most recent nonempty dirty generation before the current tick, or zero.
@@ -598,13 +610,18 @@ public:
   /// Keep unreachable nodes live without making them render roots.
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
+  /// Whether a node of `value` (SFNode or MFNode) contains `node`, or is it. A
+  /// Script field that names an ancestor does not count.
+  bool wouldContain(const X3DNode &node, const std::any &value) const;
+
 private:
   using NodeSet = std::unordered_set<const X3DNode *>;
+  FieldWriteResult nodeWriteResult(const std::vector<FieldAddress> &targets, const std::any &value);
+  FieldWriteResult nodeWriteResult(X3DNode *node, const std::string &field, const std::any &value);
   FieldAddress canonical(const FieldAddress &a) const;
   void installFieldWriteObserver();
   std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
   bool isUnboundLayoutLayer(const X3DNode *layer) const;
-  bool wouldContain(const X3DNode &node, const std::any &value) const;
   bool mayBecomeRoot(const Scene &scene, const std::shared_ptr<X3DNode> &node) const;
   bool wouldCrossStaticGroup(const std::any &value, const NodeSet *stagedNodes = nullptr,
                              const NodeSet *stagedFrozen = nullptr) const;
@@ -658,7 +675,8 @@ private:
   struct ChildEdit {
     std::vector<const X3DNode *> replaced;
     std::vector<const X3DNode *> dropped, retired, kept;
-    const X3DNode *parent = nullptr;
+    std::vector<std::shared_ptr<X3DNode>> added; // new to the scene
+    const X3DNode *parent = nullptr;             // null for the root list
     std::size_t steps = 0;  // further writes of this list while its removals drained
     std::vector<ChildEdit> deferred{}; // edits made while the removals drained or new nodes attached
     const NodeSet *arriving = nullptr; // new nodes that sceneNodes_ does not hold yet
@@ -668,8 +686,10 @@ private:
   };
   struct Deferring;
   ChildEdit *draining_ = nullptr; // the edit whose removals drain or whose nodes attach
-  void recordChildEdit(const X3DNode *parent, const MFNode &before, std::uint64_t revision,
-                       ChildEdit &&edit);
+  void recordChildEdit(const X3DNode *parent, const MFNode &before, const MFNode &now,
+                       std::uint64_t revision, ChildEdit &&edit);
+  void recordPeerEdit(const Scene &scene, const std::vector<const X3DNode *> &peers,
+                      std::uint64_t revision, ChildEdit &&edit);
   PlacementEdit placementEdit_;
   struct InlineMount {
     X3DNode *geometryParent;
@@ -719,6 +739,10 @@ private:
                      const FieldWriteEffects *prepared);
   void updateChildReferences(const FieldAddress &a, ChildEdit *edit);
   bool editChildren(const X3DNode *node, ChildEdit &edit);
+  bool editRoots(const Scene &scene);
+  void indexRoots(const Scene &scene, const MFNode &arrived, const NodeSet &departed, const MFNode &added);
+  void settleChildLists();
+  void rebuildRoots(Scene &scene);
   bool applyDeferredEdits(ChildEdit &edit);
   template <class F> void forEachReferencedNode(const X3DNode &node, F &&visit) const;
   bool indexParents(const std::vector<const X3DNode *> &dropped);
@@ -754,6 +778,8 @@ private:
   DirtyTracker pendingDirty_;
   bool sceneGraphBuilt_ = false;
   double now_ = 0.0;
+  double startedAt_ = 0.0;
+  double viewerLead_ = 0.0;
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()
   std::uint64_t lastDirtyGeneration_ = 0;
   std::uint64_t previousDirtyGeneration_ = 0;

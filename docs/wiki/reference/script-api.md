@@ -159,7 +159,9 @@ also accepted where a value is expected.
 - An array element the script never assigned, such as those a larger `length`
   adds, reads as the default of its type and reaches the field as that. A
   structured default is stored when first read, so `points[4].x = 1` works on
-  one. An index at or past `length` reads as `undefined`.
+  one. At or past `length`, an element of a structured type reads as the default
+  too and joins the array when the script writes a component of it, so
+  `points[points.length].x = 1` appends; other types read as `undefined` there.
 - There is no `SFBool` constructor, because a JavaScript `Boolean` object is
   true in a condition whatever it holds.
 

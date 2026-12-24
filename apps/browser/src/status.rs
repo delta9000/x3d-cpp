@@ -6,13 +6,14 @@ use crate::{
     location,
     microphone::Use,
     panel::{self, Panel},
-    view::{self, Controls},
+    view::{self, Controls, Surfaces},
 };
 use eframe::egui::{
-    self, Align, Layout, PopupCloseBehavior, Rect, Slider, Ui,
+    self, Align, Layout, PopupCloseBehavior, RadioButton, Rect, Slider, Ui,
     containers::menu::{MenuButton, MenuConfig},
 };
 use std::time::Duration;
+use wgpu::Features;
 use x3d::{NavMode, Viewpoint, ViewpointStep};
 
 fn mode_name(mode: NavMode) -> &'static str {
@@ -26,7 +27,7 @@ fn mode_name(mode: NavMode) -> &'static str {
     }
 }
 
-fn viewpoint_name(i: usize, viewpoint: &Viewpoint) -> String {
+pub fn viewpoint_name(i: usize, viewpoint: &Viewpoint) -> String {
     let mut parts = viewpoint.groups.clone();
     parts.retain(|group| !group.is_empty());
     parts.push(match (&*viewpoint.description, &*viewpoint.def) {
@@ -145,24 +146,55 @@ impl App {
         }
     }
 
+    /// The numbers the View menu can show, in the corner above.
+    pub(crate) fn statistics(&self, ui: &Ui, world: Rect) {
+        let tab = self.tab();
+        if !tab.show.statistics || !tab.has_picture() {
+            return;
+        }
+        let Some(statistics) = tab.engine.report().statistics.clone() else {
+            return;
+        };
+        egui::Area::new(egui::Id::unique("statistics"))
+            .fixed_pos(world.left_top() + egui::vec2(6., 6.))
+            .interactable(false)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    egui::Grid::new("statistics").show(ui, |ui| {
+                        for (name, value) in statistics.lines() {
+                            ui.label(name);
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.monospace(value);
+                            });
+                            ui.end_row();
+                        }
+                    });
+                });
+            });
+    }
+
     fn news(&self, report: &Report, picture: bool) -> Option<News> {
         let short = |text: &str| text.chars().take(TOLD).collect::<String>();
         if let Some(stuck) = report.unresponsive() {
             return Some(News::Stuck(stuck.as_secs()));
+        }
+        // Nothing else hides what went wrong, and it goes away by itself.
+        if let Some(error) = &report.error {
+            return Some(News::Error(short(error)));
         }
         // Without a picture the page itself tells of the load.
         if let Some(url) = report.loading.as_ref().filter(|_| picture) {
             let text = format!("Loading {} {}", location::name(url), progress(report));
             return Some(News::Busy(text));
         }
+        if let Some((taken, all)) = report.tour {
+            return Some(News::Busy(format!("Picture {} of {all}", taken + 1)));
+        }
         if let Some((notice, _)) = &self.notice {
             return Some(News::Text(short(notice)));
         }
         if !report.target.description.is_empty() {
             return Some(News::Text(short(&report.target.description)));
-        }
-        if let Some(error) = &report.error {
-            return Some(News::Error(short(error)));
         }
         let files = match report.pending {
             0 => return None,
@@ -191,6 +223,7 @@ impl App {
     }
 
     fn controls(&mut self, ui: &mut Ui) {
+        let features = self.render.device.features();
         let tab = &mut self.tabs[self.front];
         let (viewpoints, navigation, controls, headlight, view) = {
             let report = tab.engine.report();
@@ -263,7 +296,7 @@ impl App {
                 ViewpointStep::Next,
             );
         }
-        let fps_allowed = navigation
+        let head = navigation
             .as_ref()
             .is_some_and(|n| matches!(n.mode, NavMode::Walk | NavMode::Fly));
         if let Some(navigation) = navigation {
@@ -296,13 +329,12 @@ impl App {
                 ui.close();
             }
             ui.separator();
-            ui.add_enabled(
-                fps_allowed,
-                egui::Checkbox::new(&mut tab.input.fps, "FPS mouse look"),
-            )
-            .on_hover_text("Walk/Fly: click the world to look, WASD to move, Esc to release");
-            if tab.input.fps {
-                ui.label("Click the world to look; Esc releases");
+            let hint =
+                "In Walk and Fly, click the world, then the mouse turns your head. Esc ends it";
+            let look = egui::Checkbox::new(&mut tab.input.mouse_look, "FPS mouse look");
+            if ui.add_enabled(head, look).on_hover_text(hint).changed() {
+                // The next click is for the world.
+                ui.close();
             }
             ui.separator();
             let mut now = controls;
@@ -345,6 +377,34 @@ impl App {
                 tab.engine.send(Command::Controls(world));
             }
             ui.separator();
+            ui.menu_button("Show", |ui| {
+                let shown = &mut tab.show;
+                for (surfaces, name, needs) in [
+                    (Surfaces::Filled, "Surfaces", Features::empty()),
+                    (
+                        Surfaces::Wireframe,
+                        "Wireframe",
+                        Features::POLYGON_MODE_LINE,
+                    ),
+                    // Metal and DirectX have none.
+                    (Surfaces::Points, "Points", Features::POLYGON_MODE_POINT),
+                ] {
+                    let button = RadioButton::new(shown.surfaces == surfaces, name);
+                    let button = ui
+                        .add_enabled(features.contains(needs), button)
+                        .on_disabled_hover_text("The graphics device cannot draw them");
+                    if button.clicked() {
+                        shown.surfaces = surfaces;
+                    }
+                }
+                ui.separator();
+                ui.checkbox(&mut shown.boxes, "Bounding boxes")
+                    .on_hover_text("A box around each object");
+                ui.checkbox(&mut shown.viewpoints, "Viewpoints")
+                    .on_hover_text("A mark where each viewpoint is");
+                ui.checkbox(&mut shown.statistics, "Statistics")
+                    .on_hover_text("Frame rate and what is drawn");
+            });
             let hint = "Copy where you are as a Viewpoint, for the world's file";
             let copy = ui.button("Copy as a Viewpoint").on_hover_text(hint);
             if let Some(view) = view
@@ -354,8 +414,8 @@ impl App {
                 ui.close();
             }
         });
-        if tab.input.fps {
-            ui.label("FPS: Esc to release");
+        if tab.input.mouse_look {
+            ui.label("Click the world to look around, Esc to stop");
         }
         let hint = "Show the whole world (double-click beside its objects)";
         if ui.button("View all").on_hover_text(hint).clicked() {

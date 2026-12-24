@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# Unpacks the packages of package.sh into a scratch directory, nothing into the
-# system, and opens a world from each on a virtual display with lavapipe.
+# Opens a world from each package of package.sh. On macOS and Windows
+# test_desktop.py does that. Here they are unpacked into a scratch directory,
+# nothing into the system, and draw on a virtual display with lavapipe.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+case $(uname) in
+  Darwin) exec python3 "$here/test_desktop.py" ;;
+  MINGW* | MSYS*) exec python "$here/test_desktop.py" ;;
+esac
 out=$(cd "$here/../../../build-browser/package" && pwd)
 deb=$(ls "$out"/*.deb) archive=$(ls "$out"/*.tar.gz)
 work=$(mktemp -d)

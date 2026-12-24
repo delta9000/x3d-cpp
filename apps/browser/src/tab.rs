@@ -3,9 +3,11 @@ use crate::{
     engine::{Command, Engine, Link, Picture, Setup},
     input::Input,
     location,
+    overlay::Marks,
     panel::{self, Message},
     status,
     store::Place,
+    view,
     world::Surface,
 };
 use eframe::{
@@ -14,6 +16,7 @@ use eframe::{
 };
 use std::{
     cell::LazyCell,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use url::Url;
@@ -25,6 +28,8 @@ const HISTORY: usize = 200;
 const MESSAGES: usize = 1000;
 /// How long the status row tells of an error.
 const ERROR: Duration = Duration::from_secs(10);
+/// How long the last picture of a world that has ended takes to fade, in seconds.
+const FADE: f32 = 0.2;
 
 struct Shown {
     picture: Picture,
@@ -43,6 +48,8 @@ pub struct Tab {
     awaited: Option<u64>,
     pub(crate) input: Input,
     pub(crate) address: String,
+    /// The address the user typed last, if it is none.
+    pub(crate) mistyped: Option<String>,
     history: Vec<Url>,
     at: usize,
     // The world and its title at the last look.
@@ -54,6 +61,11 @@ pub struct Tab {
     // What the status row tells, and since when.
     error: Option<(String, Instant)>,
     pub(crate) paused: bool,
+    /// What the View menu shows beside the world itself.
+    pub(crate) show: view::Shown,
+    /// The marked line of the source, from 1, and whether it is still to be
+    /// scrolled to.
+    pub(crate) line: Option<(usize, bool)>,
     /// The next click in the world finds a node.
     pub(crate) finding: bool,
     /// The nodes found that way and shown so far.
@@ -79,6 +91,7 @@ impl Tab {
             awaited: None,
             input: Input::default(),
             address: url.as_ref().map(location::shown).unwrap_or_default(),
+            mistyped: None,
             history: url.into_iter().collect(),
             at: 0,
             world: None,
@@ -86,6 +99,8 @@ impl Tab {
             messages: Vec::new(),
             error: None,
             paused: false,
+            show: view::Shown::default(),
+            line: None,
             finding: false,
             found: 0,
             typed: None,
@@ -240,6 +255,7 @@ impl Tab {
         let links = std::mem::take(&mut report.links);
         if std::mem::take(&mut report.fresh) {
             self.messages.clear();
+            self.line = None;
         }
         let since = self
             .error
@@ -283,14 +299,15 @@ impl Tab {
     }
 
     // The engine's newest picture. It draws into one while another is shown.
-    fn picture(&mut self, render: &RenderState) -> Option<egui::TextureId> {
+    fn picture(&mut self, render: &RenderState) -> Option<(egui::TextureId, Option<Arc<Marks>>)> {
         let picture = self.engine.report().picture.clone()?;
+        let marks = picture.marks.clone();
         if self.awaited.is_none_or(|n| picture.number >= n) {
             self.awaited = None;
         }
         if let Some(shown) = (self.shown.iter_mut()).find(|s| s.picture.view == picture.view) {
             shown.picture = picture;
-            return Some(shown.texture);
+            return Some((shown.texture, marks));
         }
         let mut renderer = render.renderer.write();
         if self.shown.len() == 2 {
@@ -300,7 +317,7 @@ impl Tab {
         let nearest = wgpu::FilterMode::Nearest;
         let texture = renderer.register_native_texture(&render.device, &picture.view, nearest);
         self.shown.push(Shown { picture, texture });
-        Some(texture)
+        Some((texture, marks))
     }
 
     /// Shows the world and gives it the pointer and the keys. `tree` asks for
@@ -318,15 +335,32 @@ impl Tab {
             // One CSS pixel is 3/4 of a point.
             let scale = scale * 96. / 72.;
             let surface = Surface { size, scale };
-            self.engine.send(Command::Draw { surface, tree });
+            self.engine.send(Command::Draw {
+                surface,
+                tree,
+                shown: self.show,
+            });
         }
         let rect = egui::Rect::from_min_size(ui.cursor().min, room);
         let id = ui.scope_id().with(self.number);
         let response = ui.interact(rect, id, egui::Sense::click_and_drag());
-        if let Some(texture) = picture {
+        if let Some((texture, marks)) = &picture {
             let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.));
             ui.painter()
-                .image(texture, rect, whole, egui::Color32::WHITE);
+                .image(*texture, rect, whole, egui::Color32::WHITE);
+            if let Some(marks) = marks {
+                marks.paint(&ui.painter().with_clip_rect(rect), rect);
+            }
+        }
+        // What is left of the world before must not pass for the new one.
+        let stale = picture.is_some() && self.engine.report().stale;
+        let fade = if stale { FADE } else { 0. };
+        let faded = ui
+            .ctx()
+            .animate_bool_with_time(id.with("stale"), stale, fade);
+        if stale {
+            let veil = ui.visuals().panel_fill.gamma_multiply(0.85 * faded);
+            ui.painter().rect_filled(rect, 0., veil);
         }
         let arriving = {
             let report = self.engine.report();
@@ -336,7 +370,7 @@ impl Tab {
                 .or(report.world.as_ref().map(|w| &w.0));
             arriving.map(|url| (location::name(url), status::progress(&report)))
         };
-        if picture.is_none()
+        if (picture.is_none() || faded == 1.)
             && let Some((name, progress)) = arriving
         {
             let middle = egui::Rect::from_center_size(rect.center(), egui::vec2(room.x, 80.));
@@ -344,7 +378,8 @@ impl Tab {
                 ui.vertical_centered(|ui| {
                     ui.add(egui::Spinner::new().size(32.));
                     ui.add_space(8.);
-                    ui.add(egui::Label::new(format!("Opening {name}")).truncate());
+                    let text = egui::RichText::new(format!("Opening {name}")).strong();
+                    ui.add(egui::Label::new(text).truncate());
                     ui.weak(progress);
                 });
             });

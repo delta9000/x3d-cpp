@@ -96,7 +96,7 @@ to one and use a less-than test with positive slope bias.
 | `build.rs`, `extract.mjs` | Compile the shared shaders with `examples/web/gen_shaders.py`, validate the modules, read the layout sizes and build the glyph atlas in Cargo’s output directory |
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
-| `src/mesh.rs`, `src/material.rs`, `src/images.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
+| `src/mesh.rs`, `src/material.rs`, `src/images.rs`, `src/decoding.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
 | `src/movies.rs` | [Movies](#movies): opening and decoding on worker threads, and the textures that show them |
 | `src/program.rs` | [Author shader programs](#author-shader-programs): the session's shader callbacks, compiled programs, their textures, samplers and uniforms |
 | `src/lighting.rs`, `src/shadow.rs`, `src/occluders.rs` | Background and fog, scoped lights, projectors and the tree of their casters, shadow depth layers, environment maps and irradiance projection |
@@ -137,6 +137,13 @@ Material and EnvironmentLight cubes use their respective C ABI stage
 accessors for composed faces. EnvironmentLight preserves each face’s size
 and specular magnification filter. Diffuse projection requires all six faces.
 A missing specular face samples white.
+
+After `Session::decode_in_background` the image files of materials are decoded on up to
+eight threads, for a session that draws on one device. A shape is drawn without its image,
+or with the one before, until its own is ready. Each update then spends up to 8 ms putting
+images in. `Session::decoding` counts those that are missing. Files under 16 KiB, refreshed
+images, DDS cube maps, composed textures and the images of backgrounds, lights, volumes and
+author shaders are still decoded where they are read.
 
 Each device decodes and uploads a material image once. Materials that name
 the same file URLs with the same mip, volume and cube use share the texture,
@@ -323,10 +330,12 @@ view.draw(&gpu, &color, &mut Times::default())?;
 | Part | Contract |
 |---|---|
 | `world` | An `x3d::Session` that the host started, with the surface size of `color`. Pass `feed::use_builtins` to `Document::start_with` for Text and author shader programs. |
-| `assets` | A `feed::Assets`, which reads the image and movie files the world names, movies on other threads. An answer of `Asset::Pending` draws without the image and sets `Session::awaits_images`. `Asset::Old` holds the bytes from before an `autoRefresh`, to show meanwhile. Call `WorldView::reload_images` when the image has arrived. |
+| `assets` | A `feed::Assets`, which reads the image and movie files the world names, movies on other threads. An answer of `Asset::Pending` draws without the image and sets `Session::awaits_images`; the next url of the list is asked for only after `Asset::Failed`. `Asset::Old` holds the bytes from before an `autoRefresh`, to show meanwhile. Call `WorldView::reload_images` when the image has arrived: the next draw reads the materials that wait for one again, and takes a new snapshot only if something else waits. |
 | `color` | A single-sampled `Rgba8Unorm` or `Bgra8Unorm` view of a whole texture. Its size can change between frames. |
 | Mode | `Live`, or `Smooth` for four samples per pixel. |
 | `set_headlight` | Draws every layer with this `feed::Headlight` instead of its NavigationInfo's. A RenderedTexture keeps its own. |
+| `set_polygons` | Draws surfaces filled, as lines or as points. Lines need a device with `POLYGON_MODE_LINE` and points one with `POLYGON_MODE_POINT` (together `Gpu::OUTLINES`; Metal and DirectX 12 have no points), and show both sides of a surface. |
+| `scene` | The items, layers and lights of the last draw. |
 
 `Session::own_cameras` gives a `Cache` the same cameras without a `WorldView`.
 `window_views` compares both modes with the snapshot renderer over a resize, and
@@ -526,6 +535,8 @@ independent snapshot and checks which edits keep the cache.
 `tests/order.x3d`, ahead of the ones they overlap in the scene, and compares
 each frame with an independent snapshot.
 `undrawn_frames` applies 40 deltas between two draws.
+`background_images` checks that a view that decodes in the background ends with the picture
+of one that does not.
 `shared_images` checks that three shapes with one image hold one texture
 through material edits and that dropping the scene frees it.
 `shared_meshes` checks the same for the buffers of three equal boxes.

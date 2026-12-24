@@ -454,6 +454,45 @@ void BoundsSystem::dropEdge(const X3DNode *parent, const X3DNode *child) {
   }
 }
 
+bool BoundsSystem::indexes(const X3DNode *n) const { return local_.contains(n); }
+
+bool BoundsSystem::editRoots(const Scene &scene, std::span<const SFNode> arrived,
+                             const std::unordered_set<const X3DNode *> &departed,
+                             std::span<const SFNode> added, const TransformSystem &ts) {
+  if (hasCycle_) return false;
+  independent_.clear();
+  for (const auto *root : departed)
+    if (const auto it = local_.find(root); it != local_.end()) {
+      it->second.root = false;
+      dropEdge(nullptr, root);
+    }
+  if (std::ranges::any_of(added, [&](const auto &node) { return indexes(node.get()); })) return false;
+  roots_.assign(scene.rootNodes.begin(), scene.rootNodes.end());
+
+  const auto size = local_.size();
+  for (const auto &root : arrived) {
+    index(root);
+    local_.at(root.get()).root = true;
+  }
+  reserveLateOrders(local_.size() - size);
+  // They sort after every root there was, which cannot refer to them.
+  const Order first{kLast - 1, lateOrder_};
+  postorder_.clear();
+  for (const auto &root : arrived) buildLocal(root.get(), ts, first.first);
+  const Order end{first.first, lateOrder_ + postorder_.size()};
+  bool apart = !hasCycle_;
+  for (const auto *n : postorder_)
+    for (const auto &child : local_.at(n).children)
+      apart = apart && child.entry->order >= first && child.entry->order < end;
+  if (apart) {
+    markFieldDependencies();
+    for (const auto *n : postorder_) changedBounds_.add(revision_ + 1, n);
+    ++revision_;
+  }
+  postorder_.clear();
+  return apart;
+}
+
 bool BoundsSystem::childrenChanged(const Entry &entry) const {
   auto live = entry.lifetime.lock();
   if (!live) return true;

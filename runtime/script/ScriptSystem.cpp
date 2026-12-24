@@ -160,6 +160,15 @@ void ScriptSystem::carry(Entry &e) {
     e.sai.print("events dropped: more than " + std::to_string(kMaxCarried) + " wait for this Script\n");
 }
 
+// A program from the network can arrive after the events a world sends as it
+// opens. The last event of each field waits for it; the others are out of date.
+void ScriptSystem::awaitProgram(Entry &e, DeferredEvent event) {
+  if (!e.pendingFetch) return;
+  std::erase_if(e.deferred, [&](const DeferredEvent &old) { return old.eventName == event.eventName; });
+  e.deferred.push_back(std::move(event));
+  carry(e);
+}
+
 // A new tick has its full time, and what the last one left goes first.
 void ScriptSystem::startTick() {
   ticked_ = true;
@@ -171,6 +180,10 @@ void ScriptSystem::startTick() {
     const std::size_t index = walkIndex(i);
     Entry &e = *scripts_[index];
     if (!e.carried) continue;
+    if (e.pendingFetch && e.handle == kInvalidScriptHandle) {
+      carrying_ = true;
+      continue;
+    }
     if (e.handle != kInvalidScriptHandle) runDeferred(e, index);
     if (e.handle != kInvalidScriptHandle && e.deferred.empty() && !outOfTime()) {
       e.owesProcessed = e.receivedEventThisTick = false;

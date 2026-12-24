@@ -982,7 +982,8 @@ runtime::X3DDocument parseText(const std::string &text, const ParseLimits &limit
       source = "<X3D profile='" + profile + "' version='" + token + "'><Scene>" + source +
                "</Scene></X3D>";
     else
-      source.insert(0, "#X3D V" + token + " utf8\nPROFILE " + profile + "\n");
+      source.insert(0, "#X3D V" + token + " utf8 " + std::string(VrmlTokenizer::fragmentHeader) +
+                           "\nPROFILE " + profile + " ");
   }
   // Text created at run time reads only what the caller's resolver gives it. Its
   // Inlines load once they are in the scene.
@@ -1027,24 +1028,23 @@ bool hasNodes(const runtime::X3DDocument &doc) {
                      [](const auto &node) { return bool(node); });
 }
 
-// What the lenient readers recovered from that makes the text invalid X3D
-// (ISO/IEC 19775-2 6.3.16). A recovery that kept the content (a child moved to
+} // namespace
+
+// ISO/IEC 19775-2 6.3.16. A recovery that kept the content (a child moved to
 // `children`, an assumed header) stays accepted, except an unknown node type.
-std::vector<std::string> notLegalX3D(const runtime::X3DDocument &doc) {
+std::vector<runtime::SceneTextProblem> sceneTextProblems(const runtime::X3DDocument &doc) {
   using Kind = runtime::ReaderWarning::Kind;
-  std::vector<std::string> out;
+  std::vector<runtime::SceneTextProblem> out;
   for (const auto &w : doc.readerWarnings) {
     const bool lost = !w.preserved && (w.kind == Kind::UnknownField || w.kind == Kind::Value ||
                                        w.kind == Kind::Syntax);
-    if (lost || w.kind == Kind::UnknownNode || w.kind == Kind::CyclicUse) out.push_back(w.detail);
+    if (lost || w.kind == Kind::UnknownNode || w.kind == Kind::CyclicUse) out.push_back({w.line, w.detail});
   }
   for (const auto &w : doc.protoWarnings)
     if (w.kind == runtime::ProtoWarning::Kind::MissingDeclaration)
-      out.push_back("ProtoInstance '" + w.instanceName + "' has no declaration");
+      out.push_back({w.line, "ProtoInstance '" + w.instanceName + "' has no declaration"});
   return out;
 }
-
-} // namespace
 
 runtime::X3DDocument parseSceneText(const std::string &text, const ParseLimits &limits,
                                     runtime::ModelCapabilities containing,
@@ -1070,7 +1070,7 @@ runtime::SceneTextFactory::Simple makeStringSceneFactory() {
     for (const auto &[name, node] : doc.scene.defs)
       if (node)
         content.names.emplace(name, node);
-    content.problems = notLegalX3D(doc);
+    for (auto &problem : sceneTextProblems(doc)) content.problems.push_back(std::move(problem.message));
     for (const auto &w : doc.protoWarnings)
       if (w.kind == runtime::ProtoWarning::Kind::UnresolvedExtern)
         content.unresolved.push_back("EXTERNPROTO " + w.instanceName + " could not be loaded: " + w.detail);

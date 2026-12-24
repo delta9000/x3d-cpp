@@ -345,6 +345,8 @@ public:
    *          permitted delay (§29.4.1). Either way the script is marked as having
    *          received an event so eventsProcessed() fires this cascade, and the
    *          last-event timestamp is tracked for eventsProcessed()'s outputs.
+   *          While the script's program is still being fetched, the last event
+   *          of each field waits for it.
    * @param script The receiving x3d::nodes::Script.
    * @param eventName The inputOnly author field name (the handler dispatched to).
    * @param value Boxed event value (concrete C++ type per `type`).
@@ -354,7 +356,11 @@ public:
   void deliverInputEvent(x3d::nodes::Script *script, const std::string &eventName,
                          std::any value, X3DFieldType type, double timestamp) {
     Entry *e = entryFor(script);
-    if (!e || e->handle == kInvalidScriptHandle) return;
+    if (!e) return;
+    if (e->handle == kInvalidScriptHandle) {
+      awaitProgram(*e, DeferredEvent{eventName, std::move(value), type, timestamp});
+      return;
+    }
     // An event reaching a Script while one of its functions runs (a scene
     // edit it made drained the cascade) waits for the batch flush: a
     // function never starts inside another of the same Script.
@@ -405,6 +411,8 @@ public:
       // the field name with set_ prepended. A script without one ignores the
       // event (4.3.5.4).
       deliverInputEvent(script, "set_" + info.x3dName, value, info.type, ctx.now());
+    } else {
+      awaitProgram(*e, DeferredEvent{"set_" + info.x3dName, value, info.type, ctx.now(), info.x3dName});
     }
   }
 
@@ -1092,6 +1100,7 @@ private:
   bool runDeferred(Entry &e, std::size_t index);
   void runLastProcessed(Entry &e);
   void carry(Entry &e);
+  void awaitProgram(Entry &e, DeferredEvent event);
   void startTick();
   // Once-per-tick guard for the URL phases (retry-pending + autoRefresh).
   std::uint64_t lastUpdateGen_ = ~std::uint64_t{0};

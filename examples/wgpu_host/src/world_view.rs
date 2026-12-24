@@ -8,7 +8,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use glam::Mat4;
 use std::{path::Path, rc::Rc, time::Instant};
-use wgpu::{PollType, SubmissionIndex, TextureView};
+use wgpu::{PollType, PolygonMode, SubmissionIndex, TextureView};
 
 /// Keeps a world's meshes, images and pipelines on one device between frames.
 ///
@@ -25,6 +25,7 @@ pub struct WorldView {
     images: Captures,
     stale: bool,
     headlight: Headlight,
+    polygons: PolygonMode,
 }
 
 impl WorldView {
@@ -39,6 +40,7 @@ impl WorldView {
             images: Captures::new(),
             stale: false,
             headlight: Headlight::Scene,
+            polygons: PolygonMode::Fill,
         }
     }
 
@@ -60,10 +62,25 @@ impl WorldView {
         }
     }
 
+    /// Draws surfaces filled, as lines or as points from the next draw on. Those
+    /// not filled need a device with their part of [`Gpu::OUTLINES`].
+    pub fn set_polygons(&mut self, polygons: PolygonMode) {
+        if polygons != self.polygons {
+            self.polygons = polygons;
+            // It holds pipelines.
+            self.target.clear();
+        }
+    }
+
+    /// The world as it was drawn last.
+    pub fn scene(&self) -> Option<&Scene> {
+        self.scene.as_ref()
+    }
+
     /// Reads every image again at the next draw. Call it when images that
     /// [`Session::awaits_images`] tells of have arrived.
     pub fn reload_images(&mut self) {
-        self.stale = true;
+        self.stale |= !self.session.recheck_images();
     }
 
     /// Draws the last tick's world into a whole, single-sampled Rgba8Unorm or
@@ -74,6 +91,7 @@ impl WorldView {
         color: &TextureView,
         times: &mut Times,
     ) -> Result<SubmissionIndex> {
+        g.polygons.set(self.polygons);
         let output = color.texture();
         let (size, format) = ([output.width(), output.height()], output.format());
         match &mut self.scene {
@@ -173,7 +191,15 @@ pub fn run(g: &Gpu, path: &Path, seconds: u32, size: [u32; 2]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{cave::live_error, feed::Content, gpu::validation_errors};
+    use crate::{
+        cave::live_error,
+        feed::{Asset, Assets, Content},
+        gpu::validation_errors,
+    };
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
 
     // Columns and rows from the first to the last pixel of a colour.
     fn extent(image: &[u8], width: usize, channel: usize) -> [usize; 2] {
@@ -281,6 +307,117 @@ mod tests {
                 }
             }
         }
+        assert_eq!(validation_errors(), 0);
+        Ok(())
+    }
+
+    // A window that decodes in the background gets to the picture of one that
+    // does not, whatever each shape waits for.
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn background_images() -> Result<()> {
+        let folder = std::env::temp_dir().join(format!("x3d-decoding-{}", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        for i in 0..6u32 {
+            let noise = |x: u32, y: u32| (x * 7919 + y * 104729 + i * 31).wrapping_mul(2654435761);
+            let image = image::RgbaImage::from_fn(160, 160, |x, y| {
+                let n = noise(x / 8, y / 8).to_le_bytes();
+                let fine = noise(x, y) as u8 % 32;
+                image::Rgba([
+                    n[1] | fine,
+                    n[2] | fine,
+                    n[3],
+                    if i == 5 { 128 } else { 255 },
+                ])
+            });
+            image.save(folder.join(format!("{i}.png")))?;
+        }
+        std::fs::write(folder.join("broken.png"), [7; 40000])?;
+        let shape = |x: f32, y: f32, textures: &str| {
+            format!(
+                "<Transform translation='{x} {y} 0'><Shape><Appearance DEF='A{}'>
+                <Material/>{textures}</Appearance><Box/></Shape></Transform>",
+                (x + 3. + 10. * (y + 2.)) as i32
+            )
+        };
+        let one = |i: &str| format!("<ImageTexture url='{i}'/>");
+        let scene = [
+            shape(-3., 1.2, &one("0.png")),
+            shape(0., 1.2, &one("0.png")),
+            shape(3., 1.2, &one("\"broken.png\" \"1.png\"")),
+            shape(
+                -3.,
+                -1.2,
+                &format!(
+                    "<MultiTexture>{}{}</MultiTexture>",
+                    one("2.png"),
+                    one("3.png")
+                ),
+            ),
+            shape(0., -1.2, &one("broken.png")),
+            shape(3., -1.2, &one("5.png")),
+        ];
+        let path = folder.join("scene.x3d");
+        let head = "<X3D profile='Full' version='4.0'><Scene><Viewpoint position='0 0 9'/>";
+        std::fs::write(&path, format!("{head}{}</Scene></X3D>", scene.concat()))?;
+        let g = Gpu::new()?;
+        let color = texture(&g.device, [320, 200, 1], COLOR, 1, 1);
+        let mut views = Vec::new();
+        // The last one gets its files late, as from the web.
+        struct Late(std::path::PathBuf, AtomicBool);
+        impl Assets for Late {
+            fn read(&self, _: &str, url: &str, _: u64) -> Asset {
+                match std::fs::read(self.0.join(url)) {
+                    _ if !self.1.load(Ordering::Relaxed) => Asset::Pending,
+                    Ok(bytes) => Asset::Ready(bytes),
+                    Err(_) => Asset::Failed,
+                }
+            }
+        }
+        let late = Arc::new(Late(folder.clone(), AtomicBool::new(false)));
+        for (background, late) in [(false, None), (true, None), (true, Some(late.clone()))] {
+            let mut session = Session::load(&path, 320, 200)?;
+            if let Some(assets) = late {
+                let own = Rc::into_inner(session).context("shared")?;
+                session = Session::attach(own.world.into_inner(), assets);
+            }
+            session.fit.set(false);
+            if background {
+                session.decode_in_background();
+            }
+            views.push(WorldView::new(session, Mode::Smooth));
+        }
+        let picture = |view: &mut WorldView, time: f64| -> Result<Vec<u8>> {
+            view.session().world.borrow_mut().tick(time)?;
+            view.draw(&g, &level(&color, 0, 0), &mut Times::default())?;
+            Scene::readback(
+                &g,
+                g.device.create_command_encoder(&Default::default()),
+                &color,
+            )
+        };
+        let expected = picture(&mut views[0], 0.)?;
+        let first = picture(&mut views[1], 0.)?;
+        assert!(views[1].session().decoding() > 0 && first != expected);
+        let settle = |view: &mut WorldView| -> Result<Vec<u8>> {
+            for frame in 1..1000 {
+                let picture = picture(view, frame as f64 / 100.)?;
+                if view.session().decoding() == 0 {
+                    return Ok(picture);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            anyhow::bail!("still decoding")
+        };
+        assert!(settle(&mut views[1])? == expected);
+        assert!(!views[1].session().awaits_images());
+        assert!(picture(&mut views[2], 0.)? != expected && views[2].session().awaits_images());
+        late.1.store(true, Ordering::Relaxed);
+        views[2].reload_images();
+        assert!(!views[2].stale);
+        assert!(settle(&mut views[2])? == expected);
+        assert!(!views[2].session().awaits_images());
+        std::fs::remove_dir_all(&folder)?;
         assert_eq!(validation_errors(), 0);
         Ok(())
     }

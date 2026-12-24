@@ -108,6 +108,9 @@ private:
     return Mat4::translation(p) * Mat4::rotation(r);
   }
 
+  // A transition is the viewer's motion, so it goes on in a held scene.
+  static double viewerNow(const X3DExecutionContext &ctx) { return ctx.now() + ctx.viewerLead(); }
+
   static bool isTeleport(X3DNode *nav) {
     if (!nav) return false;
     // transitionType is an open MFString vocabulary: the first recognised
@@ -160,7 +163,7 @@ private:
     X3DNode *nav = niField ? niField.get() : ctx.boundNavigationInfo(layer);
     const double dur = nav ? geombounds::getField<double>(*nav, "transitionTime", 1.0) : 0.0;
     if (dur > 0.0 && !urlJump && !isTeleport(nav) && moved()) {
-      view.transition = Transition{*view.eye, ctx.viewpointOffset(vp), ctx.idOf(nav), ctx.now(), dur};
+      view.transition = Transition{*view.eye, ctx.viewpointOffset(vp), ctx.idOf(nav), viewerNow(ctx), dur};
       advance(ctx, layer, view); // start the animation at the old eye
     } else {
       land(ctx, layer);
@@ -175,7 +178,7 @@ private:
   static void advance(X3DExecutionContext &ctx, const X3DNode *layer, View &view) {
     const Transition &way = *view.transition;
     X3DNode *vp = ctx.boundViewpoint(layer);
-    const double t = std::max(0.0, (ctx.now() - way.start) / way.duration);
+    const double t = std::max(0.0, (viewerNow(ctx) - way.start) / way.duration);
     if (t < 1.0) {
       const Mat4 authored = ctx.boundViewpointWorldPose(layer);
       if (const auto inverse = authored.tryInverse()) {

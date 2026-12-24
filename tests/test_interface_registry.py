@@ -8,7 +8,7 @@ from x3d_cpp_gen.parser import (
 )
 from x3d_cpp_gen.generator import FIELD_TYPE_MAPPING, XS_TYPES
 from x3d_cpp_gen.emit.registry import (
-    interface_ids, interfaces_of,
+    child_rules, interface_ids, interfaces_of,
     gen_interface_registry_header, gen_interface_registry_source,
 )
 
@@ -73,3 +73,18 @@ def test_nodes_implementing_cache_is_thread_safe(model):
     assert "}();" in src
     assert "cache.emplace" not in src
     assert "static std::unordered_map" not in src
+
+
+def test_child_rules_come_from_the_acceptable_node_types(model):
+    nodes, _ = model
+    lists, rows = child_rules(nodes)
+    rules = {(node, field): lists[i] for node, field, i in rows}
+    assert rules["Group", "children"] == ((), ("X3DChildNode",))
+    assert rules["Shape", "geometry"] == ((), ("X3DGeometryNode",))
+    # A concrete node beside an abstract type.
+    assert rules["CADFace", "shape"] == (("LOD", "Shape", "Transform"), ())
+    # Any node, or a statement: no rule.
+    assert ("GeoMetadata", "data") not in rules
+    assert ("Shape", "IS") not in rules
+    assert len(lists) < 256  # the C++ rows hold the index in a byte
+    assert rows == sorted(rows)

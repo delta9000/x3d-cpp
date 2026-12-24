@@ -19,6 +19,7 @@ use std::{
     collections::{BTreeSet, HashMap},
     path::Path,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy, Default)]
@@ -33,8 +34,9 @@ pub struct Times {
     pub calls: usize,
 }
 
+/// The time this thread has run, in milliseconds. Windows does not count it.
 pub fn cpu() -> f64 {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(unix)]
     unsafe {
         let mut ts = std::mem::zeroed();
         assert_eq!(
@@ -43,8 +45,8 @@ pub fn cpu() -> f64 {
         );
         ts.tv_sec as f64 * 1000. + ts.tv_nsec as f64 / 1e6
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    unreachable!()
+    #[cfg(not(unix))]
+    0.
 }
 
 pub const SIDE: u32 = 1024;
@@ -394,6 +396,9 @@ pub enum Apply {
     SnapshotRequired,
 }
 
+// How long one update puts decoded images in. The next one goes on.
+const IMAGES: Duration = Duration::from_millis(8);
+
 /// Apply the host's current delta to one replica and all its targets.
 /// A missing cache means draw the updated scene in full. On error discard
 /// all replicas together, since some updates may already have been applied.
@@ -515,6 +520,7 @@ pub fn apply_delta(
                 if !discard.contains(&it.id) {
                     return true;
                 }
+                scene.session.stop_waiting(it.id);
                 if !stale && scene.lights.scoped() && !changed.is_empty() {
                     let key = (
                         std::mem::take(&mut it.lights),
@@ -570,15 +576,22 @@ pub fn apply_delta(
         }
         // A material-only update keeps the mesh and item binding. Changed
         // and removed IDs were handled above.
-        for &id in ids(d.updated_material) {
+        let mut materials: BTreeSet<u32> = ids(d.updated_material).iter().copied().collect();
+        let [arrived, decoded] = scene.session.due_images();
+        materials.extend(arrived);
+        let started = Instant::now();
+        let decoded = decoded.into_iter().filter(|id| !materials.contains(id));
+        let decoded = decoded.take_while(|_| started.elapsed() < IMAGES);
+        for id in materials.iter().copied().chain(decoded) {
             if changed.contains(&id) || removed.contains(&id) {
                 continue;
             }
             let Ok(i) = scene.items.binary_search_by_key(&id, |it| it.id) else {
+                scene.session.stop_waiting(id);
                 continue;
             };
             if let Content::Surface(surface) = &mut scene.items[i].content {
-                if let Some(material) = scene.session.material(g, id, &surface.0) {
+                if let Some(material) = scene.session.material(g, id, surface) {
                     surface.1 = material;
                 }
             } else {
@@ -596,6 +609,7 @@ pub fn apply_delta(
                 }
             }
         }
+        scene.session.decoder.sweep();
         // An EnvironmentLight can bring its cubes with no change to an item.
         let had_captures = scene.has_captures;
         read_captures(g, scene, targets)?;

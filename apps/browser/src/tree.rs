@@ -27,14 +27,20 @@ fn parts(row: &OutlineRow) -> [String; 3] {
     [field, kind, def]
 }
 
-fn text(ui: &Ui, row: &OutlineRow) -> LayoutJob {
+fn text(ui: &Ui, row: &OutlineRow, hidden: bool) -> LayoutJob {
     let [field, kind, def] = parts(row);
     let mut job = LayoutJob::default();
     let mut add = |text: String, color| {
-        RichText::new(text)
-            .text_style(TextStyle::Body)
-            .color(color)
-            .append_to(&mut job, ui.style(), FontSelection::Default, Align::Center);
+        let mut text = RichText::new(text);
+        if hidden {
+            text = text.strikethrough();
+        }
+        text.text_style(TextStyle::Body).color(color).append_to(
+            &mut job,
+            ui.style(),
+            FontSelection::Default,
+            Align::Center,
+        );
     };
     add(field, ui.visuals().weak_text_color());
     add(kind, ui.visuals().text_color());
@@ -100,7 +106,8 @@ impl App {
                         ui.add_space(indent + ui.spacing().item_spacing.x);
                     }
                     let selected = tree.selected == Some(row.node);
-                    let label = ui.selectable_label(selected, text(ui, row));
+                    let label = ui
+                        .selectable_label(selected, text(ui, row, tree.hidden.contains(&row.node)));
                     if label.clicked() {
                         send(Inspect::Select(row.node));
                     }
@@ -122,6 +129,32 @@ impl App {
             let [_, kind, def] = parts(row);
             ui.strong(kind + &def);
         }
+        ui.horizontal(|ui| {
+            let send = |command| self.tab().engine.send(Command::Inspect(command));
+            let value = |v: &&Value| v.name == "visible";
+            let hidden = match tree.values.iter().find(value) {
+                Some(value) => value.text == "false",
+                None => !tree.hidden.is_empty(),
+            };
+            let button = |ui: &mut Ui, enabled, name, hint| {
+                let button = ui.add_enabled(enabled, egui::Button::new(name));
+                button.on_hover_text(hint).clicked()
+            };
+            if hidden {
+                if button(ui, tree.hideable, "Show", "Show it again") {
+                    send(Inspect::Show(node));
+                }
+            } else if button(ui, tree.hideable, "Hide", "Hide it and what is below it") {
+                send(Inspect::Hide(node));
+            }
+            if button(ui, true, "Show only", "Hide everything beside it") {
+                send(Inspect::ShowOnly(node));
+            }
+            let any = !tree.hidden.is_empty();
+            if button(ui, any, "Show all", "Show what you have hidden") {
+                send(Inspect::ShowAll);
+            }
+        });
         if let Some(refused) = &tree.refused {
             ui.colored_label(ui.visuals().error_fg_color, refused);
         }

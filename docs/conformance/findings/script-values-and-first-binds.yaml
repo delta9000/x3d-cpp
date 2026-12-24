@@ -19,6 +19,18 @@
     Such an element reads as the default in the Script and leaves it as the default, in every script
     engine. Scene Scripting/unassigned-array-elements, shared script engine cases.
 
+- id: SCRIPT-MF-WRITE-PAST-END
+  nodes: [Script]
+  clause: "29.2.8; ISO/IEC 19777-1 7.6"
+  severity: minor
+  status: fixed
+  summary: "Writing a component of an element at or past the end of an MF array, as in `points[i][0] = x` on a new MFVec2f, threw a TypeError. Eight worlds of the Web3D example archive, the VRML 2.0 Sourcebook's donut among them, build their arrays that way."
+  note: >-
+    The standard grows the array when an element past its end is assigned and does not define the
+    read before it. Such an element of a structured type now reads as the default and joins the array
+    at its first write, so reading does not change length. Other types still read as undefined there.
+    Shared script engine cases.
+
 - id: BIND-FIRST-ENCOUNTERED-EVENT
   nodes: [Background, TextureBackground, Fog, NavigationInfo, Viewpoint, OrthoViewpoint, GeoViewpoint]
   clause: "7.2.2, 23.3.1"

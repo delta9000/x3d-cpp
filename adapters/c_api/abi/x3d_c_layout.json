@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 19,
+ "minor": 23,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -105,6 +105,7 @@
   "x3d_session_action_key",
   "x3d_session_add_field_listener",
   "x3d_session_add_route",
+  "x3d_session_advance_viewer",
   "x3d_session_anchor_diagnostics",
   "x3d_session_bbox_display_at",
   "x3d_session_bbox_display_count",
@@ -118,6 +119,7 @@
   "x3d_session_child_at",
   "x3d_session_child_count",
   "x3d_session_create",
+  "x3d_session_create_diagnostics",
   "x3d_session_create_nodes",
   "x3d_session_delta",
   "x3d_session_description",
@@ -3314,7 +3316,7 @@
   },
   "x3d_session_options": {
    "growth": "struct_size",
-   "size": 368,
+   "size": 376,
    "align": 8,
    "members": [
     [
@@ -3524,6 +3526,10 @@
     [
      "dis_user",
      360
+    ],
+    [
+     "start_time",
+     368
     ]
    ]
   },

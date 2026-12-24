@@ -3,14 +3,40 @@ use crate::{
     engine::{Command, Engine},
     inspect::Inspect,
 };
-use eframe::egui::{Event, EventFilter, Key, PointerButton, Pos2, Response, Ui, Vec2};
+use eframe::egui::{
+    Context, CursorGrab, Event, EventFilter, Key, Modifiers as EguiModifiers, PointerButton, Pos2,
+    Response, Ui, Vec2, ViewportCommand,
+};
 use std::collections::HashMap;
-use x3d::{Key as WorldKey, Modifiers, NavKey, Pointer, StringKey, ViewpointStep};
+use x3d::{Key as WorldKey, Modifiers, NavKey, NavMode, Pointer, StringKey, ViewpointStep};
+
+/// Radians for each step of a captured mouse.
+const LOOK: f32 = 0.003;
+
+/// X11 has no lock for the mouse, so there it is kept in the window and brought
+/// back to the middle. winit tells X11 from Wayland by the same variables.
+fn locks() -> bool {
+    let set = |name| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    !cfg!(target_os = "linux") || set("WAYLAND_DISPLAY") || set("WAYLAND_SOCKET")
+}
+/// Hides the mouse and keeps it where it is, or gives it back.
+pub fn capture(ctx: &Context, on: bool) {
+    let grab = match on {
+        true if locks() => CursorGrab::Locked,
+        true => CursorGrab::Confined,
+        false => CursorGrab::None,
+    };
+    ctx.send_viewport_cmd(ViewportCommand::CursorGrab(grab));
+    ctx.send_viewport_cmd(ViewportCommand::CursorVisible(!on));
+}
 
 #[derive(Default)]
 pub struct Input {
-    pub(crate) fps: bool,
+    /// Mouse look is on: the next click on the world captures the mouse.
+    pub(crate) mouse_look: bool,
     captured: bool,
+    // The world was shown since the window last asked.
+    shown: bool,
     pointer: Pointer,
     // Two fingers are or were down, so no finger points until all are up.
     fingers: bool,
@@ -66,53 +92,10 @@ impl Input {
         engine: &Engine,
         finding: &mut bool,
     ) {
-        let walk = engine
-            .report()
-            .navigation
-            .as_ref()
-            .is_some_and(|n| matches!(n.mode, x3d::NavMode::Walk | x3d::NavMode::Fly));
-        let focused = ui.input(|i| i.focused);
-        let escape =
-            self.fps && ui.input_mut(|i| i.consume_key(eframe::egui::Modifiers::NONE, Key::Escape));
-        if escape || !walk {
-            self.fps = false;
-        }
-        let was_captured = self.captured;
-        if self.captured && (!self.fps || !focused || !area.has_focus() || *finding) {
-            self.captured = false;
-            self.fps = false;
-            self.release_all(engine);
-        }
-        if self.fps && walk && !self.captured && !*finding && focused && area.clicked() {
-            area.request_focus();
-            self.captured = true;
-            self.pointer = Pointer::default();
-            engine.send(Command::Pointer(self.pointer));
-        }
-        use eframe::egui::{CursorGrab, ViewportCommand};
-        ui.ctx()
-            .send_viewport_cmd(ViewportCommand::CursorGrab(if self.captured {
-                CursorGrab::Locked
-            } else {
-                CursorGrab::None
-            }));
-        ui.ctx()
-            .send_viewport_cmd(ViewportCommand::CursorVisible(!self.captured));
-        if self.captured && was_captured {
-            let delta = ui.input(|i| {
-                i.events
-                    .iter()
-                    .filter_map(|e| match e {
-                        Event::MouseMoved(d) => Some(*d),
-                        _ => None,
-                    })
-                    .fold(Vec2::ZERO, |sum, d| sum + d)
-            });
-            if delta != Vec2::ZERO {
-                engine.send(Command::LookDelta([delta.x * 0.003, -delta.y * 0.003]));
-            }
-        }
-        if !self.fps && !self.touch(ui, area, pixels, engine) {
+        self.shown = true;
+        self.look(ui, area, engine, *finding);
+        // Without mouse look, or to find a node.
+        if (!self.mouse_look || *finding) && !self.touch(ui, area, pixels, engine) {
             self.point(ui, area, pixels, engine, finding);
         }
         if area.clicked() || area.drag_started() || area.is_pointer_button_down_on() {
@@ -130,6 +113,57 @@ impl Input {
         } else {
             self.release_all(engine);
         }
+    }
+
+    // In WALK and FLY a captured mouse turns the head without a button.
+    fn look(&mut self, ui: &Ui, area: &Response, engine: &Engine, finding: bool) {
+        if !self.mouse_look {
+            return self.let_go(engine);
+        }
+        let mode = engine.report().navigation.as_ref().map(|n| n.mode);
+        let head = matches!(mode, Some(NavMode::Walk | NavMode::Fly));
+        let focused = ui.input(|i| i.focused);
+        let dialog = ui.memory(|m| m.top_modal_layer().is_some());
+        let left = self.captured && (!focused || !area.has_focus() || finding || dialog);
+        if !head || left || ui.input_mut(|i| i.consume_key(EguiModifiers::NONE, Key::Escape)) {
+            return self.let_go(engine);
+        }
+        if !self.captured {
+            if area.clicked() && !finding {
+                self.captured = true;
+                self.pointer = Pointer::default();
+                engine.send(Command::Pointer(self.pointer));
+            }
+            return;
+        }
+        let moved = |event: &Event| match event {
+            Event::MouseMoved(by) => Some(*by),
+            _ => None,
+        };
+        let by: Vec2 =
+            ui.input(|i| (i.events.iter().filter_map(moved)).fold(Vec2::ZERO, |sum, by| sum + by));
+        if by != Vec2::ZERO {
+            engine.send(Command::LookDelta([by.x * LOOK, -by.y * LOOK]));
+        }
+        if by != Vec2::ZERO && !locks() {
+            let middle = ViewportCommand::CursorPosition(area.rect.center());
+            ui.ctx().send_viewport_cmd(middle);
+        }
+    }
+    /// Ends mouse look.
+    fn let_go(&mut self, engine: &Engine) {
+        self.mouse_look = false;
+        if std::mem::take(&mut self.captured) {
+            self.release_all(engine);
+        }
+    }
+    /// Whether the mouse belongs to the world. It is let go of where the world
+    /// has not been shown since the last call.
+    pub fn captures(&mut self, engine: &Engine) -> bool {
+        if !std::mem::take(&mut self.shown) {
+            self.let_go(engine);
+        }
+        self.captured
     }
 
     // Two fingers pan and pinch. The window turns the first finger into a

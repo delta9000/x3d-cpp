@@ -373,6 +373,25 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
 
   // eventsProcessed() handler IS called when defined.
 
+  SUBCASE("a short call budget covers the script's source, not the engine's setup") {
+    const auto budget = backend.callBudget();
+    // The setup alone takes longer than this in a debug build. A machine that
+    // stalls can still end one small source, so one of 50 must load.
+    backend.setCallBudget(std::chrono::milliseconds(1));
+    bool loaded = false;
+    for (int i = 0; i < 50 && !loaded; ++i) {
+      Fixture fix;
+      const ScriptHandle h = loadSource(backend, fix, "function go(v, t) {}");
+      loaded = h != kInvalidScriptHandle;
+      if (loaded) backend.shutdown(h);
+    }
+    CHECK(loaded);
+    {
+      Fixture fix;
+      CHECK(loadSource(backend, fix, "for (;;) {}") == kInvalidScriptHandle);
+    }
+    backend.setCallBudget(budget);
+  }
   SUBCASE("T9: eventsProcessed handler") {
     Fixture fix;
     // Script sets a global flag when eventsProcessed() is called.
@@ -1892,7 +1911,8 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
           var a = new type();
           a.length = 2;
           same(want, a[1], want);
-          check('past the end', a[2] === undefined && a[-1] === undefined && a.length === 2);
+          var past = a[2] !== null && typeof a[2] === 'object' ? String(a[2]) === want : a[2] === undefined;
+          check('past the end', past && a[-1] === undefined && a.length === 2);
           return a;
         }
         grow(MFVec2f, '0 0'); grow(MFVec2d, '0 0'); grow(MFVec3f, '0 0 0'); grow(MFVec3d, '0 0 0');
@@ -1917,6 +1937,16 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
         same('changed', v[2], '0 5 0');
         check('elements are separate', v[1] !== v[2] && v[0].x === 7 && v.length === 4);
         check('text', new MFFloat(1, 2).join() === '1,2');
+
+        // Older worlds fill a new array component by component.
+        var filled = new MFVec2f();
+        for (var i = 0; i < 3; ++i) {
+          filled[i][0] = i;
+          filled[i][1] = -i;
+        }
+        same('filled', filled.join(), '0 0,1 -1,2 -2');
+        filled[4].y = 6;
+        check('filled past a gap', String(filled[3]) === '0 0' && String(filled[4]) === '0 6' && filled.length === 5);
 
         // It is a plain array in every other way.
         check('array', Array.isArray(v) && v.slice(3).length === 1 && v.push(v[0]) === 5);
