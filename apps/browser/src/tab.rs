@@ -13,7 +13,7 @@ use eframe::{
 };
 use std::{cell::LazyCell, time::Duration};
 use url::Url;
-use x3d::Pointer;
+use x3d::{Node, Pointer};
 
 /// Addresses to go back to. A Script can add them without end.
 const HISTORY: usize = 200;
@@ -50,6 +50,8 @@ pub struct Tab {
     pub(crate) finding: bool,
     /// The nodes found that way and shown so far.
     pub(crate) found: u64,
+    /// The field the user is typing into, and what is there so far.
+    pub(crate) typed: Option<(Node, String, String)>,
     /// What a Script wants to open.
     pub(crate) wanted: Option<Link>,
 }
@@ -73,6 +75,7 @@ impl Tab {
             paused: false,
             finding: false,
             found: 0,
+            typed: None,
             wanted: None,
         }
     }

@@ -23,6 +23,12 @@ const PERIOD: Duration = Duration::from_millis(250);
 pub enum Inspect {
     Open(Node, bool),
     Select(Node),
+    /// Gives a field another value.
+    Set {
+        node: Node,
+        field: String,
+        text: String,
+    },
     /// Opens the tree down to the object under the pointer, and selects it.
     Find,
 }
@@ -31,6 +37,8 @@ pub struct Value {
     pub name: String,
     pub field_type: &'static str,
     pub text: String,
+    /// The user can change it, and the text is all of it.
+    pub editable: bool,
 }
 
 /// The panel's content at one time.
@@ -41,6 +49,8 @@ pub struct Tree {
     pub truncated: bool,
     pub selected: Option<Node>,
     pub values: Vec<Value>,
+    /// Why the last change was refused.
+    pub refused: Option<String>,
     /// How often an object was found by a click.
     pub found: u64,
 }
@@ -50,14 +60,18 @@ pub struct Inspector {
     open: HashSet<Node>,
     selected: Option<Node>,
     found: u64,
+    refused: Option<String>,
     // When the next look is due.
     due: Option<Instant>,
 }
 
 impl Inspector {
-    pub fn apply(&mut self, world: &Session, command: Inspect) -> x3d::Result<()> {
+    pub fn apply(&mut self, world: &mut Session, command: Inspect) -> x3d::Result<()> {
         // The window may still show the nodes of the world before this one.
         let here = |node: Node| world.fields(node).is_ok();
+        if matches!(command, Inspect::Select(_) | Inspect::Set { .. }) {
+            self.refused = None;
+        }
         match command {
             Inspect::Open(node, true) if here(node) => {
                 self.open.insert(node);
@@ -66,6 +80,11 @@ impl Inspector {
                 self.open.remove(&node);
             }
             Inspect::Select(node) if here(node) => self.selected = Some(node),
+            Inspect::Set { node, field, text } => {
+                if let Err(error) = world.set_field_text(node, &field, &text) {
+                    self.refused = Some(format!("{field}: {error}"));
+                }
+            }
             Inspect::Find => {
                 if let Some((last, above)) = world.nodes_at_pointer()?.split_last() {
                     self.open.extend(above);
@@ -97,18 +116,26 @@ impl Inspector {
                             continue;
                         }
                         let text = world.field_text(node, &field.name, ELEMENTS);
-                        let Ok(mut text) = text else { continue };
+                        let Ok((mut text, count)) = text else {
+                            continue;
+                        };
                         if text == "\"\"" && RARE.contains(&field.name.as_str()) {
                             continue;
                         }
-                        if text.len() > TEXT {
+                        let whole = count <= ELEMENTS && text.len() <= TEXT;
+                        if !whole {
                             text.truncate(text.floor_char_boundary(TEXT));
-                            text.push('…');
+                            text += &format!("… ({count} in all)");
                         }
+                        // Other nodes know this one by its DEF name.
+                        let name = matches!(field.name.as_str(), "DEF" | "USE");
+                        let image = matches!(field.field_type, "SFImage" | "MFImage");
+                        let writable = field.access == Access::InputOutput && !name && !image;
                         values.push(Value {
                             name: field.name,
                             field_type: field.field_type,
                             text,
+                            editable: writable && whole,
                         });
                     }
                 }
@@ -124,6 +151,7 @@ impl Inspector {
             truncated: outline.truncated,
             selected: self.selected,
             values,
+            refused: self.refused.clone(),
             found: self.found,
         })))
     }

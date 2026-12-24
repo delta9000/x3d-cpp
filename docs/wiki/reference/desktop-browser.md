@@ -126,6 +126,7 @@ values that follow the world four times a second.
 | Tree | A node opens to its children in every field, an Inline to its loaded scene, and a PROTO instance to its body. A node used twice stands in both places. Up to 5,000 rows |
 | Find, then a click in the world | Opens the tree down to the object and selects it. The world does not see the click. Esc cancels |
 | Fields | Every field that can be read, except those of nodes. A PROTO instance shows its interface, and a Script the fields it declares. The type shows under the pointer. At most 100 elements and 1,000 bytes of a value |
+| Changing a value | `inputOutput` fields take another value: Enter sets it and Esc leaves it. The panel says why a value was refused. A ROUTE can overwrite it at once. Not for images, DEF names and values longer than the panel shows. The file stays as it is, so loading it again undoes the changes |
 | A changed file | What was open stays open, up to 200 nodes |
 
 ## Remote control
@@ -226,7 +227,7 @@ program ends. The program can always be closed.
 
 - Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
 - A microphone and DIS.
-- Changing fields in the scene panel, and the inside of a StaticGroup.
+- The inside of a StaticGroup in the scene panel, and saving what was changed there.
 - 3D Tiles inside another world, and servers of tiles that need a key.
 - Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).
 - Colour fonts. Emoji are drawn in the Text's colour, from another font.

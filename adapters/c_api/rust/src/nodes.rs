@@ -5,7 +5,7 @@ use crate::{
     session::Session,
     sys::*,
 };
-use std::ptr;
+use std::{ptr, str::FromStr};
 
 /// A node of one session. It can be kept and compared: when the node has left
 /// the scene or the session is another one, a call with it is an error.
@@ -125,58 +125,129 @@ impl Drop for Value {
     }
 }
 
-// The first `most` elements of a value, of `width` numbers each.
-unsafe fn numbers<T: Copy + ToString>(value: &x3d_value, width: usize, most: usize) -> Vec<String> {
-    if value.data.is_null() {
-        return Vec::new();
-    }
-    let shown = value.count.min(most) * width;
-    let all = unsafe { std::slice::from_raw_parts(value.data.cast::<T>(), shown) };
-    let text = |element: &[T]| {
-        let parts: Vec<_> = element.iter().map(T::to_string).collect();
-        parts.join(" ")
-    };
-    all.chunks(width).map(text).collect()
+/// What the elements of a type are made of, and of how many.
+enum Parts {
+    Bool,
+    Int,
+    Float(usize),
+    Double(usize),
+    Text,
+    Image,
+}
+fn parts(field_type: x3d_field_type) -> Option<Parts> {
+    // The SF and the MF tag of a type follow each other.
+    let single = field_type.saturating_sub((field_type + 1) % 2);
+    Some(match single as _ {
+        X3D_SFBOOL => Parts::Bool,
+        X3D_SFINT32 => Parts::Int,
+        X3D_SFFLOAT => Parts::Float(1),
+        X3D_SFDOUBLE | X3D_SFTIME => Parts::Double(1),
+        X3D_SFVEC2F => Parts::Float(2),
+        X3D_SFVEC3F | X3D_SFCOLOR => Parts::Float(3),
+        X3D_SFVEC4F | X3D_SFCOLORRGBA | X3D_SFROTATION => Parts::Float(4),
+        X3D_SFVEC2D => Parts::Double(2),
+        X3D_SFVEC3D => Parts::Double(3),
+        X3D_SFVEC4D | X3D_SFQUATERNION => Parts::Double(4),
+        X3D_SFMATRIX3F => Parts::Float(9),
+        X3D_SFMATRIX4F => Parts::Float(16),
+        X3D_SFMATRIX3D => Parts::Double(9),
+        X3D_SFMATRIX4D => Parts::Double(16),
+        X3D_SFSTRING | X3D_SFENUM => Parts::Text,
+        X3D_SFIMAGE => Parts::Image,
+        _ => return None,
+    })
 }
 
+// The first `most` elements of a value, as text.
 unsafe fn elements(value: &x3d_value, most: usize) -> Vec<String> {
-    // The SF and the MF tag of a type follow each other.
-    let single = value.type_.saturating_sub((value.type_ + 1) % 2);
+    unsafe fn all<T>(value: &x3d_value, count: usize) -> &[T] {
+        if value.data.is_null() {
+            return &[];
+        }
+        unsafe { std::slice::from_raw_parts(value.data.cast(), count) }
+    }
+    fn join<T: ToString>(numbers: &[T], width: usize) -> Vec<String> {
+        let text = |element: &[T]| {
+            let parts: Vec<_> = element.iter().map(T::to_string).collect();
+            parts.join(" ")
+        };
+        numbers.chunks(width).map(text).collect()
+    }
+    let shown = value.count.min(most);
     unsafe {
-        match single as _ {
-            X3D_SFBOOL => {
-                let bits = numbers::<u8>(value, 1, most);
-                let word = |bit: String| if bit == "0" { "false" } else { "true" };
-                bits.into_iter().map(|bit| word(bit).to_owned()).collect()
+        match parts(value.type_) {
+            Some(Parts::Bool) => {
+                let word = |bit: &u8| (*bit != 0).to_string();
+                all(value, shown).iter().map(word).collect()
             }
-            X3D_SFINT32 => numbers::<i32>(value, 1, most),
-            X3D_SFFLOAT => numbers::<f32>(value, 1, most),
-            X3D_SFDOUBLE | X3D_SFTIME => numbers::<f64>(value, 1, most),
-            X3D_SFVEC2F => numbers::<f32>(value, 2, most),
-            X3D_SFVEC3F | X3D_SFCOLOR => numbers::<f32>(value, 3, most),
-            X3D_SFVEC4F | X3D_SFCOLORRGBA | X3D_SFROTATION => numbers::<f32>(value, 4, most),
-            X3D_SFVEC2D => numbers::<f64>(value, 2, most),
-            X3D_SFVEC3D => numbers::<f64>(value, 3, most),
-            X3D_SFVEC4D | X3D_SFQUATERNION => numbers::<f64>(value, 4, most),
-            X3D_SFMATRIX3F => numbers::<f32>(value, 9, most),
-            X3D_SFMATRIX4F => numbers::<f32>(value, 16, most),
-            X3D_SFMATRIX3D => numbers::<f64>(value, 9, most),
-            X3D_SFMATRIX4D => numbers::<f64>(value, 16, most),
-            _ if value.data.is_null() => Vec::new(),
-            X3D_SFSTRING | X3D_SFENUM => {
-                let shown = value.count.min(most);
-                let all = std::slice::from_raw_parts(value.data.cast::<x3d_string>(), shown);
-                all.iter().map(|s| format!("{:?}", view_text(*s))).collect()
+            Some(Parts::Int) => join::<i32>(all(value, shown), 1),
+            Some(Parts::Float(width)) => join::<f32>(all(value, shown * width), width),
+            Some(Parts::Double(width)) => join::<f64>(all(value, shown * width), width),
+            Some(Parts::Text) => {
+                let text = |s: &x3d_string| quoted(&view_text(*s));
+                all(value, shown).iter().map(text).collect()
             }
-            X3D_SFIMAGE => {
-                let shown = value.count.min(most);
-                let all = std::slice::from_raw_parts(value.data.cast::<x3d_image>(), shown);
+            Some(Parts::Image) => {
                 let size =
                     |i: &x3d_image| format!("{} x {} x {} bytes", i.width, i.height, i.components);
-                all.iter().map(size).collect()
+                all(value, shown).iter().map(size).collect()
             }
-            _ => Vec::new(),
+            None => Vec::new(),
         }
+    }
+}
+
+fn quoted(text: &str) -> String {
+    let text = text.replace('\\', r"\\").replace('"', "\\\"");
+    format!("\"{}\"", text.replace('\n', r"\n"))
+}
+
+fn malformed(text: &str) -> Error {
+    Error::new(Status::Argument, text)
+}
+
+fn numbers<T: FromStr>(text: &str, width: usize) -> Result<Vec<T>> {
+    let words = text.split(|c: char| c.is_whitespace() || c == ',');
+    let words = words.filter(|word| !word.is_empty());
+    let numbers = words
+        .map(|word| {
+            let number = word.parse().ok();
+            // Rust also reads "inf" and "nan".
+            let number = number.filter(|_| !word.contains(['n', 'N']));
+            number.ok_or_else(|| malformed(&format!("\"{word}\" is not a number of this type")))
+        })
+        .collect::<Result<Vec<T>>>()?;
+    if numbers.len() % width != 0 {
+        return Err(malformed(&format!("a value here has {width} numbers")));
+    }
+    Ok(numbers)
+}
+
+// Strings in quotes, or all of the text as one.
+fn strings(text: &str) -> Result<Vec<String>> {
+    if !text.trim_start().starts_with('"') {
+        let some = !text.trim().is_empty();
+        return Ok(some.then(|| text.to_owned()).into_iter().collect());
+    }
+    let mut strings = Vec::new();
+    let mut open: Option<String> = None;
+    let mut letters = text.chars();
+    while let Some(c) = letters.next() {
+        match (&mut open, c) {
+            (Some(_), '"') => strings.extend(open.take()),
+            (Some(string), '\\') => match letters.next() {
+                Some('n') => string.push('\n'),
+                next => string.extend(next),
+            },
+            (Some(string), c) => string.push(c),
+            (None, '"') => open = Some(String::new()),
+            (None, c) if c.is_whitespace() || c == ',' => {}
+            (None, _) => return Err(malformed("text between the strings")),
+        }
+    }
+    match open {
+        Some(_) => Err(malformed("a string has no end")),
+        None => Ok(strings),
     }
 }
 
@@ -278,20 +349,74 @@ impl Session {
         (0..count).map(field).collect()
     }
 
-    /// A field's value now, as text to show: at most `most` elements and how
-    /// many there are. An error for an `inputOnly` field and for one of nodes.
-    pub fn field_text(&self, node: Node, field: &str, most: usize) -> Result<String> {
+    /// A field's value now as text, with at most `most` elements, and how many
+    /// elements it has. An error for an `inputOnly` field and for one of nodes.
+    pub fn field_text(&self, node: Node, field: &str, most: usize) -> Result<(String, usize)> {
         let (node, name) = (self.raw(node)?, c_string(field)?);
         let value = Value(ptr_out(|p| unsafe {
             x3d_session_get_field(self.as_ptr(), node, name.as_ptr(), p)
         })?);
         let view = out(|p| unsafe { x3d_field_value_view(value.0, p) })?;
         // SAFETY: the view is laid out as its type says and lives in `value`.
-        let mut text = unsafe { elements(&view, most) }.join(", ");
-        if view.count > most {
-            text += &format!(", … ({} in all)", view.count);
+        Ok((unsafe { elements(&view, most) }.join(", "), view.count))
+    }
+
+    /// Sets an `inputOutput` field at the next tick from text as
+    /// [`Session::field_text`] writes it. A single string needs no quotes.
+    /// Images and nodes cannot be set.
+    pub fn set_field_text(&mut self, node: Node, field: &str, text: &str) -> Result<()> {
+        let (node, name) = (self.raw(node)?, c_string(field)?);
+        let known = sized::<x3d_field_desc>(|p, n| unsafe {
+            x3d_session_find_field(self.as_ptr(), node, name.as_ptr(), p, n)
+        })?;
+        let set = |count, data| {
+            let type_ = known.type_;
+            let value = x3d_value { type_, count, data };
+            // SAFETY: the data is laid out as its type says, and copied.
+            check(unsafe { x3d_session_set_field(self.as_ptr(), node, name.as_ptr(), &value) })
+        };
+        match parts(known.type_) {
+            Some(Parts::Bool) => {
+                let words = text.split_whitespace().map(|word| match word {
+                    "true" | "TRUE" => Ok(1),
+                    "false" | "FALSE" => Ok(0),
+                    _ => Err(malformed("a value here is true or false")),
+                });
+                let bits: Vec<u8> = words.collect::<Result<_>>()?;
+                set(bits.len(), bits.as_ptr().cast())
+            }
+            Some(Parts::Int) => {
+                let all = numbers::<i32>(text, 1)?;
+                set(all.len(), all.as_ptr().cast())
+            }
+            Some(Parts::Float(width)) => {
+                let all = numbers::<f32>(text, width)?;
+                if !all.iter().all(|n| n.is_finite()) {
+                    return Err(malformed("a number is too large"));
+                }
+                set(all.len() / width, all.as_ptr().cast())
+            }
+            Some(Parts::Double(width)) => {
+                let all = numbers::<f64>(text, width)?;
+                if !all.iter().all(|n| n.is_finite()) {
+                    return Err(malformed("a number is too large"));
+                }
+                set(all.len() / width, all.as_ptr().cast())
+            }
+            Some(Parts::Text) => {
+                let all = strings(text)?;
+                let view = |s: &String| x3d_string {
+                    data: s.as_ptr().cast(),
+                    size: s.len(),
+                };
+                let views: Vec<_> = all.iter().map(view).collect();
+                set(views.len(), views.as_ptr().cast())
+            }
+            Some(Parts::Image) | None => {
+                let text = "a field of this type cannot be set from text";
+                Err(Error::new(Status::Unsupported, text))
+            }
         }
-        Ok(text)
     }
 
     /// Where a node is, as text that finds it again in this world or in a new
