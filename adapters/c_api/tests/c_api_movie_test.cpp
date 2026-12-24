@@ -19,7 +19,7 @@ namespace {
 
 using Bytes = std::vector<uint8_t>;
 
-const x3d_node *find(const Session &s, const char *def) {
+const x3d_node *movieNode(const Session &s, const char *def) {
   const x3d_node *node = nullptr;
   REQUIRE(x3d_session_find_def(s.session, def, &node) == X3D_OK);
   return node;
@@ -34,7 +34,7 @@ std::vector<x3d_session_movie_data> moviesOf(const Session &s) {
   return out;
 }
 
-std::string text(const x3d_string &s) { return {s.data, s.size}; }
+std::string movieText(const x3d_string &s) { return {s.data, s.size}; }
 
 x3d_texture_data textureOf(const x3d_material *material) {
   x3d_texture_data texture{};
@@ -54,10 +54,10 @@ TEST_CASE("A session lists its movies with the time each shows") {
   </Scene></X3D>)");
   auto movies = moviesOf(s);
   REQUIRE(movies.size() == 2);
-  CHECK(movies[0].node == find(s, "A"));
-  CHECK(movies[1].node == find(s, "B"));
+  CHECK(movies[0].node == movieNode(s, "A"));
+  CHECK(movies[1].node == movieNode(s, "B"));
   REQUIRE(movies[0].url_count == 2);
-  CHECK(text(movies[0].urls[1]) == "b.mpg");
+  CHECK(movieText(movies[0].urls[1]) == "b.mpg");
   CHECK(movies[0].base_url != nullptr);
   CHECK(movies[0].refresh_generation == 0);
   CHECK(movies[0].time == 0.0);
@@ -83,7 +83,7 @@ TEST_CASE("A session lists its movies with the time each shows") {
   REQUIRE(x3d_session_tick(s.session, 1.75) == X3D_OK);
   CHECK(moviesOf(s)[0].time == doctest::Approx(1.5));
 
-  REQUIRE(x3d_session_remove(s.session, find(s, "First"), "appearance", 0) == X3D_OK);
+  REQUIRE(x3d_session_remove(s.session, movieNode(s, "First"), "appearance", 0) == X3D_OK);
   REQUIRE(x3d_session_tick(s.session, 2.0) == X3D_OK);
   CHECK(moviesOf(s).size() == 1);
 }
@@ -153,7 +153,7 @@ TEST_CASE("A session plays the sound of the movie it is given and reports it") {
   Session s(R"(<X3D profile='Full' version='4.1'><Scene><Viewpoint position='0 0 0'/>
     <Sound DEF='S'><MovieTexture DEF='M' containerField='source' url='"m.mpg"' loop='true' startTime='1'/></Sound>
   </Scene></X3D>)", &options);
-  const x3d_node *node = find(s, "M");
+  const x3d_node *node = movieNode(s, "M");
   const auto loudness = [&](double from) {
     REQUIRE(x3d_session_tick(s.session, from) == X3D_OK);
     std::vector<float> out(2 * 3200);
@@ -164,7 +164,7 @@ TEST_CASE("A session plays the sound of the movie it is given and reports it") {
 
   x3d_movie *movie = open(read("red_tone.mpg"));
   REQUIRE(x3d_session_set_movie(s.session, node, movie) == X3D_OK);
-  CHECK(x3d_session_set_movie(s.session, find(s, "S"), movie) == X3D_ERR_TYPE);
+  CHECK(x3d_session_set_movie(s.session, movieNode(s, "S"), movie) == X3D_ERR_TYPE);
   x3d_movie_free(movie); // the session has its share
   CHECK(loudness(1.5) > 0.05f);
   // 0.4 s long, and it loops.
@@ -195,7 +195,7 @@ TEST_CASE("A session plays the sound of the movie it is given and reports it") {
 TEST_CASE("A movie decodes on one thread while a session takes its sound") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>
     <MovieTexture DEF='M' url='"m.mpg"'/></Appearance><Box/></Shape></Scene></X3D>)");
-  const x3d_node *node = find(s, "M");
+  const x3d_node *node = movieNode(s, "M");
   x3d_movie *movie = open(read("gop_stereo.mpg"));
   std::atomic<bool> stop{false};
   std::atomic<int> wrong{0};
