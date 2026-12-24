@@ -3,6 +3,8 @@
 
 #include "json.hpp"
 
+#include <FilePath.hpp>
+
 #include <algorithm>
 #include <fstream>
 #include <sstream>
@@ -140,7 +142,7 @@ Policy Policy::parse(const std::string &text) {
 }
 
 Policy Policy::load(const std::string &path) {
-  std::ifstream in(path, std::ios::binary);
+  std::ifstream in(x3d::runtime::utf8Path(path), std::ios::binary);
   if (!in) bad("cannot open " + path);
   std::ostringstream text;
   text << in.rdbuf();

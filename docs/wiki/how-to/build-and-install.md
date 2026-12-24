@@ -2,7 +2,7 @@
 title: Build, embed and install x3d-cpp
 summary: Add x3d-cpp to a C++ project's build, or install the C library and the tools to a prefix.
 tags: [how-to, build, cmake, embedding]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../reference/build-and-tasks.md
   - ../reference/api-stability.md
@@ -102,7 +102,7 @@ needs `sudo`. The prefix can be moved after installing.
 | Its header | `include/x3d/x3d_c.h` |
 | The CMake package, target `x3d_cpp::c_api` | `lib/cmake/x3d_cpp/` |
 | The `x3d` tool | `bin/x3d` |
-| The [X3DRC server tool](../reference/x3drc-serve.md) and its browser console page (not on Windows) | `bin/x3drc-serve`, `share/x3d_cpp/x3drc-console.html` |
+| The [X3DRC server tool](../reference/x3drc-serve.md) and its browser console page | `bin/x3drc-serve`, `share/x3d_cpp/x3drc-console.html` |
 | The Java Script host, when configure finds a JDK 17 or newer | `share/x3d_cpp/x3drc-script-host.jar` |
 | The browser viewer for `x3d view`, when it is staged | `share/x3d_cpp/web/` |
 | Fallback PROTOs for the CAVE extension nodes | `share/x3d_cpp/ext/cave-fallbacks.x3d` |
@@ -115,7 +115,7 @@ needs `sudo`. The prefix can be moved after installing.
 | In the library | Option | Used through |
 |---|---|---|
 | QuickJS Script engine | `X3D_CPP_BUILD_QUICKJS` (default) | `x3d_session_options.scripts` |
-| X3DRC listener and external Script hosts (not on Windows) | `X3D_CPP_BUILD_X3DRC` | [`x3d_session_x3drc_listen`](../reference/c-api/sessions.md#x3drc), [`script_host`](../reference/c-api/services.md#scripts) |
+| X3DRC listener and external Script hosts | `X3D_CPP_BUILD_X3DRC` | [`x3d_session_x3drc_listen`](../reference/c-api/sessions.md#x3drc), [`script_host`](../reference/c-api/services.md#scripts) |
 | Extension nodes | `X3D_CPP_BUILD_EXT` | [`x3d_load_options.extensions`](../reference/c-api/render-feed.md#external-geometry); off unless a load asks |
 
 - Rigid-body physics is left out. Add it with

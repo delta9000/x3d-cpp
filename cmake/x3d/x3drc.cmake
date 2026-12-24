@@ -1,17 +1,9 @@
 # cmake/x3d/x3drc.cmake — the X3DRC 0.2 control-protocol server (adapters/x3drc):
 # the server library, its WebSocket and stdio transports, x3drc-serve, the Java
-# Script host jar, and the loopback and real-transport acceptance tests. POSIX
-# sockets only.
+# Script host jar, and the loopback and real-transport acceptance tests.
 
-option(X3D_CPP_BUILD_X3DRC "Build the X3DRC control-protocol server and x3drc-serve (POSIX)" OFF)
+option(X3D_CPP_BUILD_X3DRC "Build the X3DRC control-protocol server and x3drc-serve" OFF)
 option(X3D_CPP_X3DRC_REQUIRE_JAVA "Fail configure when Java 17+ is missing, instead of building without the Java Script host" OFF)
-
-# The transports use POSIX sockets, poll and pipes. On Windows the presets'
-# ON is skipped with a warning so the rest of the tree still builds.
-if(X3D_CPP_BUILD_X3DRC AND WIN32)
-    message(WARNING "X3D_CPP_BUILD_X3DRC: the X3DRC server needs POSIX sockets; skipped on Windows")
-    set(X3D_CPP_BUILD_X3DRC OFF)
-endif()
 
 if(X3D_CPP_BUILD_X3DRC)
     find_package(Threads REQUIRED)
@@ -23,6 +15,9 @@ if(X3D_CPP_BUILD_X3DRC)
         "${_x3drc}/src/codec.cpp"
         "${_x3drc}/src/script_host.cpp"
         "${_x3drc}/src/script_host_process.cpp")
+    if(WIN32)
+        target_sources(x3drc_script_host PRIVATE "${_x3drc}/src/script_host_process_windows.cpp")
+    endif()
     target_include_directories(x3drc_script_host
         PUBLIC "$<BUILD_INTERFACE:${_x3drc}/include>"
         PRIVATE "${_x3drc}/src")
@@ -38,8 +33,11 @@ if(X3D_CPP_BUILD_X3DRC)
         PUBLIC "${_x3drc}/include"
         PRIVATE "${_x3drc}/src")
     target_link_libraries(x3drc PUBLIC x3drc_script_host x3d_cpp::x3d_cpp Threads::Threads)
+    if(WIN32)
+        target_link_libraries(x3drc PRIVATE ws2_32)
+    endif()
     # The C library embeds both archives. Web builds can use the Script
-    # host without compiling the POSIX server or its transports.
+    # host without compiling the server or its transports.
     if(TARGET x3d_c)
         set_target_properties(x3drc x3drc_script_host PROPERTIES POSITION_INDEPENDENT_CODE ON)
         foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static)
@@ -52,6 +50,7 @@ if(X3D_CPP_BUILD_X3DRC)
 
     add_executable(x3drc_serve "${_x3drc}/tools/x3drc_serve.cpp")
     set_target_properties(x3drc_serve PROPERTIES OUTPUT_NAME "x3drc-serve")
+    x3d_utf8_executable(x3drc_serve)
     target_link_libraries(x3drc_serve PRIVATE x3drc x3d_cpp::sdk)
     target_compile_definitions(x3drc_serve PRIVATE X3DRC_SERVER_VERSION="${PROJECT_VERSION}")
     if(TARGET x3d_quickjs)
@@ -137,7 +136,8 @@ if(X3D_CPP_BUILD_X3DRC)
             target_link_libraries(x3drc_script_host_test PRIVATE x3drc x3d_cpp::sdk x3d_quickjs x3d_doctest_main)
             target_compile_definitions(x3drc_script_host_test PRIVATE
                 X3DRC_JAVA="${Java_JAVA_EXECUTABLE}"
-                X3DRC_SCRIPT_CLASSPATH="${X3DRC_JAVA_HOST_JAR}:${_x3drc_test_classes}"
+                X3DRC_JAVA_HOST_JAR="${X3DRC_JAVA_HOST_JAR}"
+                X3DRC_TEST_CLASSES="${_x3drc_test_classes}"
                 X3DRC_SCENE_CLASSES="${_x3drc_scene_classes}")
             add_test(NAME x3drc_script_host_test COMMAND x3drc_script_host_test)
             # Its own label: it needs a JDK, which the behavior and sanitizer suites do not.

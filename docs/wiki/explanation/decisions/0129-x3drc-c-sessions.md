@@ -2,7 +2,7 @@
 title: "ADR-0129: Serve X3DRC on a live C session"
 summary: "The C session owns an optional loopback listener and services clients on the host's ticks."
 tags: [adr, c-api, x3drc]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../../reference/c-api/sessions.md
   - ../../reference/subsystems/x3drc-server.md
@@ -48,6 +48,6 @@ freeing the runtime. Calls that wait for a reply need the host to keep
 ticking. Each listening session costs a socket and an I/O thread.
 
 Both symbols exist in every build, following the additive version rule in
-[ADR-0089](0089-c-api-abi.md). Builds without the POSIX adapter report the
+[ADR-0089](0089-c-api-abi.md). Builds without the adapter report the
 missing feature. Remote binding, stdio and explicit service between ticks
 remain options for hosts building the C++ adapter from source.

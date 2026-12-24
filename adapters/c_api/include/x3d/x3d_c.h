@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 23u
+#define X3D_C_API_MINOR 26u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -502,7 +502,11 @@ X3D_C_API x3d_status x3d_session_tick_timed(x3d_session *session, double now_sec
  * that cannot be read or is not valid, ERR_IO when the port cannot be opened. */
 X3D_C_API x3d_status x3d_session_x3drc_listen(x3d_session *session, const char *policy_file,
                                              uint16_t *port);
-/* Close the listener and clients, if any. Destroy also does this. Both calls
+/* The same with the text of the policy, so that a host that makes a token for
+ * this run need not write it to a file. Added in minor 26. */
+X3D_C_API x3d_status x3d_session_x3drc_listen_text(x3d_session *session, const char *policy_text,
+                                                  uint16_t *port);
+/* Close the listener and clients, if any. Destroy also does this. These calls
  * require an idle session and return X3D_ERR_UNSUPPORTED without
  * X3D_FEATURE_X3DRC. Disconnect also succeeds on a failed session; a remote
  * submission that faults fails the session like a failed local tick, and

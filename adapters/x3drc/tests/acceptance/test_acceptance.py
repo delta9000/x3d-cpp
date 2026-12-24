@@ -45,7 +45,8 @@ class Server:
         for k, v in (limits or {}).items():
             args += ["--limit", f"{k}={v}"]
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.PIPE, text=True)
+                                     stderr=subprocess.PIPE, text=True,
+                                     creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
         line = self.proc.stderr.readline()
         m = re.search(r"ws://127\.0\.0\.1:(\d+)/x3drc", line)
         if not m:
@@ -61,7 +62,7 @@ class Server:
         return Client.websocket(self.url, token=token, **kw)
 
     def toggle_clock(self) -> None:
-        self.proc.send_signal(signal.SIGUSR1)
+        self.proc.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGUSR1)
 
     def audit_lines(self) -> list[str]:
         return Path(self.audit.name).read_text().splitlines()

@@ -1,12 +1,8 @@
 //! Other programs on this computer that look into the world and change it,
 //! over X3DRC.
 use crate::{app::App, engine::Command};
-use anyhow::{Context, Result};
+use anyhow::Result;
 use eframe::egui::{self, Label, RichText};
-use std::{
-    fs::{self, File, OpenOptions},
-    io::{Read, Write},
-};
 use x3d::{Session, sys::X3D_FEATURE_X3DRC};
 
 /// Where the world is served, and the word that lets a program in.
@@ -16,9 +12,10 @@ pub struct Remote {
     pub token: String,
 }
 
+/// 128 bits from the operating system's generator.
 fn random() -> Result<String> {
     let mut bytes = [0; 16];
-    File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    getrandom::fill(&mut bytes)?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
@@ -28,20 +25,9 @@ impl Remote {
         let token = token.map_or_else(random, Ok)?;
         // An editor sees every node, and cannot change urls and Scripts.
         let policy = serde_json::json!({ "tokens": { token.as_str(): "editor" } });
-        let path = std::env::temp_dir().join(format!("x3d-browser-{}.json", random()?));
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file =
-            (options.open(&path)).with_context(|| format!("cannot write {}", path.display()))?;
-        let port = file
-            .write_all(policy.to_string().as_bytes())
-            .map_err(anyhow::Error::from)
-            .and_then(|()| Ok(world.serve(&path)?));
-        let _ = fs::remove_file(&path);
+        let port = world.serve(&policy.to_string())?;
         Ok(Self {
-            address: format!("ws://127.0.0.1:{}/x3drc", port?),
+            address: format!("ws://127.0.0.1:{port}/x3drc"),
             token,
         })
     }

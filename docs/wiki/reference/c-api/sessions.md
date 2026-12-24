@@ -73,13 +73,14 @@ past it, keeps the default. Each callback has a `*_user` pointer passed back to 
 
 ## X3DRC
 
-Check `x3d_get_build_info` for `X3D_FEATURE_X3DRC` (POSIX, `X3D_CPP_BUILD_X3DRC=ON`). Both calls return
+Check `x3d_get_build_info` for `X3D_FEATURE_X3DRC` (`X3D_CPP_BUILD_X3DRC=ON`). These calls return
 `X3D_ERR_UNSUPPORTED` in a build without the server. Use them between
 calls on the session. Disconnect also works on a failed session. Calling from a tick returns `X3D_ERR_BUSY`.
 
 | Function | Behavior |
 |---|---|
 | `x3d_session_x3drc_listen(session, policy_file, &port)` | Reads a [policy file](../../how-to/x3drc-write-a-policy.md) with at least one token and listens at `ws://127.0.0.1:<port>/x3drc` on a system-assigned port. Success replaces the previous listener and closes its clients. Failure zeros the port and preserves the old listener. Invalid arguments, unreadable or invalid policies give `X3D_ERR_ARGUMENT`. Listener startup failures give `X3D_ERR_IO`. |
+| `x3d_session_x3drc_listen_text(session, policy_text, &port)` (minor 26) | The same with the policy itself, so a host that makes a token for this run need not write it to a file |
 | `x3d_session_x3drc_disconnect(session)` | Closes all clients, discards outstanding remote work and joins the listener thread. Safe to repeat. Destroying the session also closes its listener. |
 
 Keep ticking while clients await replies. Both tick calls service requests

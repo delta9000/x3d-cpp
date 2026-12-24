@@ -2,7 +2,7 @@
 title: x3drc-serve
 summary: "Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes."
 tags: [reference, x3drc, cli, server]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - x3drc.md
   - subsystems/x3drc-server.md
@@ -36,7 +36,7 @@ At least one of `--listen` and `--stdio` is required.
 | `--audit FILE` | Off | Append the audit log to `FILE`; `-` writes it to stderr with an `x3drc ` prefix |
 | `--console FILE` | Off | Serve `FILE` at `http://HOST:PORT/` and allow its origin |
 | `--java` | Off | Add the Java Script engine ([Run Java Scripts](../how-to/run-java-scripts.md)); needs a build with a JDK 17+ |
-| `--java-classpath CP` | Empty | Classes and jars for `java:` url entries, `:`-separated; implies `--java` |
+| `--java-classpath CP` | Empty | Classes and jars for `java:` url entries, `:`-separated (`;` on Windows); implies `--java` |
 | `--limit NAME=VALUE` | See below | Override one server limit; repeatable |
 | `--help`, `-h` | | Print usage on stdout and exit 0 |
 
@@ -67,8 +67,8 @@ milliseconds); a sign or a suffix is an error.
 |---|---|
 | Scene time | Starts at 0 and advances with the wall clock only while the server is not paused |
 | Tick schedule | One tick per period; a late tick does not trigger catch-up ticks |
-| `SIGUSR1` | Toggles pause |
-| `SIGINT`, `SIGTERM` | Stop after the current iteration; exit 0 |
+| `SIGUSR1`; Ctrl+Break on Windows | Toggles pause |
+| `SIGINT`, `SIGTERM`; Ctrl+C or a closed console on Windows | Stop after the current iteration; exit 0 |
 | A tick that throws | Prints `the world faulted: …` to stderr; the server keeps serving reads |
 
 ## Scripts

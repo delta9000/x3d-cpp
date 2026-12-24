@@ -62,7 +62,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Document metadata | `X3DDocument::head` | `x3d_doc_meta_count`, `x3d_doc_meta_at` | [Documents](documents.md) |
 | Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` | [Documents](documents.md) |
 | Sessions and ticks | `x3d/session.hpp`: `RuntimeSession::create`, `tick` | `x3d_session_create`, `x3d_session_tick` | [Sessions](sessions.md) |
-| Loopback X3DRC | `x3drc::Server`, `WebSocketListener` | `x3d_session_x3drc_listen`, `x3d_session_x3drc_disconnect` | [Sessions](sessions.md#x3drc) |
+| Loopback X3DRC | `x3drc::Server`, `WebSocketListener` | `x3d_session_x3drc_listen`, `x3d_session_x3drc_listen_text`, `x3d_session_x3drc_disconnect` | [Sessions](sessions.md#x3drc) |
 | Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` | [Sessions](sessions.md) |
 | Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
 | Scene outline | `RuntimeSession::outline` | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at` | [Sessions](sessions.md#outline) |

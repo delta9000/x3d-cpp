@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 23
+X3D_C_API_MINOR = 26
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -2029,6 +2029,7 @@ FUNCTIONS = {
     "x3d_session_tick": (C.c_int32, [C.c_void_p, C.c_double]),
     "x3d_session_tick_timed": (C.c_int32, [C.c_void_p, C.c_double, C.POINTER(x3d_tick_timings), C.c_size_t]),
     "x3d_session_x3drc_listen": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_uint16)]),
+    "x3d_session_x3drc_listen_text": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_uint16)]),
     "x3d_session_x3drc_disconnect": (C.c_int32, [C.c_void_p]),
     "x3d_session_dis_reopen": (C.c_int32, [C.c_void_p]),
     "x3d_session_render_audio": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float), C.c_uint32, C.c_uint32, C.c_float]),

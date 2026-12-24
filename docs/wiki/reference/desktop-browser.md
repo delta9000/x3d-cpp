@@ -86,7 +86,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | Bookmark, Ctrl+D | Keeps the address, or forgets it |
 | Scene, Ctrl+I | The [nodes of the world](#scene-panel) and their fields |
 | Save a copy, Ctrl+S | Saves the world as [files of its own](#saving-a-copy) |
-| Remote control…, in the Menu on Linux and macOS | Lets [other programs](#remote-control) see and change the world |
+| Remote control…, in the Menu | Lets [other programs](#remote-control) see and change the world |
 | Menu | A picture of the world or one [from each viewpoint](#pictures), a copy of the world, its source, its nodes, remote control, full screen, the keys and the settings |
 | F1 | Lists the keys |
 | F11 | Full screen |
@@ -219,7 +219,7 @@ plain file name stays on the web. In the world's own folder only the world's fil
 
 ## Remote control
 
-On Linux and macOS the world in a tab can be served to other programs on the same computer over
+The world in a tab can be served to other programs on the same computer over
 [X3DRC](x3drc.md), for a script, an editor or an AI agent. The dialog shows the address and a
 token, which a program sends to be let in:
 
@@ -230,6 +230,7 @@ python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
 | Rule | Behaviour |
 |---|---|
 | Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene and writes `inputOutput` fields, except urls, microphones, network endpoints, what belongs to Scripts and shaders, and fields that the world's ROUTEs lead to a url, microphone or endpoint |
+| Token | 128 random bits from the system, kept in memory and never written to a file |
 | Address | On the loopback interface only, at a free port |
 | Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
 | Sign | "Remote" in the status line |

@@ -240,6 +240,7 @@ X3D_C_7 {
     x3d_session_write_glb;
     x3d_session_x3drc_disconnect;
     x3d_session_x3drc_listen;
+    x3d_session_x3drc_listen_text;
     x3d_shader_field_at;
     x3d_shader_field_texture_at;
     x3d_shader_field_texture_stage_at;

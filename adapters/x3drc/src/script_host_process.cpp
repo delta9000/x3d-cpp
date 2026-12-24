@@ -1,5 +1,10 @@
-// ScriptHostLink to a child process (POSIX): see x3drc/script_host.hpp.
+// ScriptHostLink to a child process: see x3drc/script_host.hpp. The Windows
+// link is in script_host_process_windows.cpp.
 #include "x3drc/script_host.hpp"
+
+#ifdef _WIN32
+#include <FilePath.hpp>
+#endif
 
 #include <algorithm>
 #include <cerrno>
@@ -7,15 +12,18 @@
 #include <cstdlib>
 #include <cstring>
 
+#ifndef _WIN32
 #include <fcntl.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 namespace x3d::x3drc {
 
+#ifndef _WIN32
 namespace {
 
 class ProcessLink final : public ScriptHostLink {
@@ -162,13 +170,31 @@ std::unique_ptr<ScriptHostLink> makeProcessLink(std::vector<std::string> argv) {
   return std::make_unique<ProcessLink>(std::move(argv));
 }
 
-std::vector<std::string> javaHostCommand(const std::string &classpath) {
+#endif // !_WIN32
+
+std::vector<std::string> javaHostCommand(const std::vector<std::string> &classpath) {
   std::string java = "java";
+#ifdef _WIN32
+  constexpr char separator = ';';
+  if (const wchar_t *home = ::_wgetenv(L"JAVA_HOME"); home && *home) {
+    const auto candidate = std::filesystem::path(home) / "bin" / "java.exe";
+    std::error_code ignored;
+    if (std::filesystem::is_regular_file(candidate, ignored)) java = x3d::runtime::pathText(candidate);
+  }
+#else
+  constexpr char separator = ':';
   if (const char *home = std::getenv("JAVA_HOME"); home && *home) {
     const std::string candidate = std::string(home) + "/bin/java";
     if (::access(candidate.c_str(), X_OK) == 0) java = candidate;
   }
-  return {java, "-cp", classpath, "x3drc.script.ScriptHost"};
+#endif
+  std::string joined;
+  for (const auto &entry : classpath) {
+    if (entry.empty()) continue;
+    if (!joined.empty()) joined += separator;
+    joined += entry;
+  }
+  return {java, "-cp", joined, "x3drc.script.ScriptHost"};
 }
 
 } // namespace x3d::x3drc
