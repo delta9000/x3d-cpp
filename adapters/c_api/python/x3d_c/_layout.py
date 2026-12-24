@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 20
+X3D_C_API_MINOR = 21
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -246,6 +246,12 @@ X3D_ACCESS_INITIALIZE_ONLY = 1
 X3D_ACCESS_INPUT_ONLY = 2
 X3D_ACCESS_OUTPUT_ONLY = 3
 X3D_ACCESS_INPUT_OUTPUT = 4
+X3D_SCENE_EDIT_INSERT = 1
+X3D_SCENE_EDIT_MOVE = 2
+X3D_SCENE_EDIT_REMOVE = 3
+X3D_SCENE_EDIT_REMOVE_ALL = 4
+X3D_SCENE_EDIT_ADD_ROUTE = 5
+X3D_SCENE_EDIT_REMOVE_ROUTE = 6
 X3D_SHADER_VERTEX = 1
 X3D_SHADER_FRAGMENT = 2
 X3D_SHADER_GEOMETRY = 3
@@ -1158,6 +1164,25 @@ class x3d_outline_row(C.Structure):
     ]
 
 _verify(x3d_outline_row, 96, 8, (0, 8, 24, 40, 56, 64, 72, 88, 89))
+
+
+class x3d_scene_edit(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("kind", C.c_uint32),
+        ("node", C.c_void_p),
+        ("field", C.c_char_p),
+        ("into", C.c_void_p),
+        ("before", C.c_void_p),
+        ("has_from", C.c_uint8),
+        ("from_parent", C.c_void_p),
+        ("from_field", C.c_char_p),
+        ("from_index", C.c_size_t),
+        ("to", C.c_void_p),
+        ("to_field", C.c_char_p),
+    ]
+
+_verify(x3d_scene_edit, 88, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80))
 
 
 class x3d_shader_data(C.Structure):
@@ -2152,6 +2177,7 @@ FUNCTIONS = {
     "x3d_session_remove": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t]),
     "x3d_session_add_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),
     "x3d_session_remove_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),
+    "x3d_session_edit": (C.c_int32, [C.c_void_p, C.POINTER(x3d_scene_edit), C.c_size_t, C.POINTER(C.c_size_t)]),
     "x3d_session_item_shader": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
     "x3d_shader_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_shader_data), C.c_size_t]),
     "x3d_shader_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_shader_stage_data), C.c_size_t]),

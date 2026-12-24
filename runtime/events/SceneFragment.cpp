@@ -199,11 +199,13 @@ void deferRoute(X3DExecutionContext &ctx, Scene &scene, const Scene &fragment, c
 
 } // namespace
 
-void bindRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromField, X3DNode &to,
-               const std::string &toField, const NodeOwnerOf &ownerOf) {
-  const auto source = ctx.routeEndpoint(from, fromField, true);
+namespace {
+using Endpoint = X3DExecutionContext::ProtoInterfaceField;
+std::pair<Endpoint, Endpoint> routeEnds(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromField,
+                                        X3DNode &to, const std::string &toField) {
+  auto source = ctx.routeEndpoint(from, fromField, true);
   if (!source) refuse(Kind::UnknownField, describe(from) + " has no field '" + fromField + "' that can send events");
-  const auto sink = ctx.routeEndpoint(to, toField, false);
+  auto sink = ctx.routeEndpoint(to, toField, false);
   if (!sink) refuse(Kind::UnknownField, describe(to) + " has no field '" + toField + "' that can receive events");
   if (!isSource(source->access))
     refuse(Kind::NotRouteable, describe(from) + "." + fromField + " is not an output");
@@ -211,8 +213,20 @@ void bindRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromF
     refuse(Kind::NotRouteable, describe(to) + "." + toField + " is not an input");
   if (!sameWireType(source->type, sink->type))
     refuse(Kind::TypeMismatch, "type mismatch routing '" + fromField + "' to '" + toField + "'");
-  for (const auto &out : source->targets)
-    for (const auto &in : sink->targets) ctx.addRoute(out, in, ownerOf(out.node), ownerOf(in.node));
+  return {std::move(*source), std::move(*sink)};
+}
+} // namespace
+
+void bindRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromField, X3DNode &to,
+               const std::string &toField, const NodeOwnerOf &ownerOf) {
+  const auto ends = routeEnds(ctx, from, fromField, to, toField);
+  for (const auto &out : ends.first.targets)
+    for (const auto &in : ends.second.targets) ctx.addRoute(out, in, ownerOf(out.node), ownerOf(in.node));
+}
+
+void checkRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromField, X3DNode &to,
+                const std::string &toField) {
+  routeEnds(ctx, from, fromField, to, toField);
 }
 
 void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment) {

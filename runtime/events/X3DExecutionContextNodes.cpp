@@ -305,11 +305,6 @@ bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value,
     const X3DNode *const node = pending.back().first;
     const X3DNode *const scope = pending.back().second;
     pending.pop_back();
-    const auto [first, fresh] = placements.try_emplace(node, scope);
-    if (!fresh) {
-      if (first->second != scope) return true;
-      continue;
-    }
     const bool inScene = placed(node);
     if (scope) {
       // A newly inserted StaticGroup cannot capture a node already in use.
@@ -320,6 +315,11 @@ bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value,
       return true;
     }
     if (inScene) continue;
+    const auto [first, fresh] = placements.try_emplace(node, scope);
+    if (!fresh) {
+      if (first->second != scope) return true;
+      continue;
+    }
     const bool isGroup = dynamic_cast<const x3d::nodes::StaticGroup *>(node) != nullptr;
     forEachSceneChild(inlineScenes(), *node, [&](const FieldInfo &field, const auto &child) {
       if (!reportsOnly(field))
@@ -331,13 +331,18 @@ bool X3DExecutionContext::wouldCrossStaticGroup(const std::any &value,
   return false;
 }
 
-bool X3DExecutionContext::wouldContain(const X3DNode &node, const std::any &value) const {
+bool X3DExecutionContext::wouldContain(const X3DNode &node, const std::any &value, const std::any &held) const {
   std::vector<const X3DNode *> pending;
   if (const auto *one = std::any_cast<SFNode>(&value)) {
     if (*one) pending.push_back(one->get());
   } else if (const auto *list = std::any_cast<MFNode>(&value)) {
+    // What the field holds already does not contain the node. Most writes of a
+    // list keep nearly all of it.
+    std::unordered_set<const X3DNode *> members;
+    if (const auto *before = std::any_cast<MFNode>(&held))
+      for (const auto &n : *before) members.insert(n.get());
     for (const auto &n : *list)
-      if (n) pending.push_back(n.get());
+      if (n && !members.contains(n.get())) pending.push_back(n.get());
   }
   if (pending.empty()) return false;
   // Only containment fields count, as for CycleBreaker: a Script's SFNode
@@ -461,23 +466,21 @@ void X3DExecutionContext::rootNodesChanged(Scene &scene) {
   indexStaticInstancePeers(scene); // with the owners of the new nodes
 }
 
-// Follow a change of the root lists without walking the rest of the scene.
-// False when only rebuildRoots() can.
-bool X3DExecutionContext::editRoots(const Scene &scene) {
+// Compare the scene's root lists with those last read. False when only
+// rebuildRoots() can follow the change.
+bool X3DExecutionContext::readRoots(const Scene &scene, RootChange &change) const {
+  auto &[before, after, arrived, old, current, departed] = change;
   if (scene_ != &scene || !sceneGraphBuilt_ || state_->synchronizingScene_) return false;
-  MFNode before;
-  NodeSet old, current, departed;
   for (const auto &root : sceneRoots_) {
     before.push_back(root.lock());
     if (!before.back() || !old.insert(before.back().get()).second) return false;
   }
-  MFNode after = scene.rootNodes, arrived;
+  after = scene.rootNodes;
   after.insert(after.end(), scene.protoPeerNodes.begin(), scene.protoPeerNodes.end());
   for (const auto &root : after) {
     if (!root || !current.insert(root.get()).second) return false;
     if (old.contains(root.get())) continue;
-    // A node with another place, or one that decides the layer of the others.
-    if (sceneNodes_.contains(root.get()) || layering::isLayerSet(root.get())) return false;
+    if (layering::isLayerSet(root.get())) return false; // decides the layer of the others
     arrived.push_back(root);
   }
   for (const auto *root : old)
@@ -488,19 +491,33 @@ bool X3DExecutionContext::editRoots(const Scene &scene) {
   MFNode stayed = before, stays = after;
   std::erase_if(stayed, [&](const auto &root) { return departed.contains(root.get()); });
   std::erase_if(stays, [&](const auto &root) { return !old.contains(root.get()); });
-  if (stayed != stays) return false;
-  if (departed.empty() && arrived.empty()) return true;
+  return stayed == stays;
+}
 
-  const NodeSet spatial(transforms_.sceneRoots().begin(), transforms_.sceneRoots().end());
-  std::erase_if(before, [&](const auto &root) { return !spatial.contains(root.get()); });
-  sceneRoots_.assign(after.begin(), after.end());
+// Follow a change of the root lists without walking the rest of the scene.
+// False when only rebuildRoots() can.
+bool X3DExecutionContext::editRoots(const Scene &scene) {
+  RootChange change;
+  if (!readRoots(scene, change)) return false;
+  if (change.departed.empty() && change.arrived.empty()) return true;
+  sceneRoots_.assign(change.after.begin(), change.after.end());
   const auto revision = sceneTopologyRevision_++;
   ChildEdit edit;
-  edit.replaced.assign(old.begin(), old.end());
+  edit.replaced.assign(change.old.begin(), change.old.end());
   if (!editChildren(nullptr, edit) || !applyDeferredEdits(edit)) {
     state_->layersValid_ = false; // may hold only the first part of the edit
     return false;
   }
+  finishRoots(scene, change, edit, revision);
+  return true;
+}
+
+// Everything but scene membership, which is up to date.
+void X3DExecutionContext::finishRoots(const Scene &scene, RootChange &change, ChildEdit &edit,
+                                      std::uint64_t revision) {
+  auto &[before, after, arrived, old, current, departed] = change;
+  const NodeSet spatial(transforms_.sceneRoots().begin(), transforms_.sceneRoots().end());
+  std::erase_if(before, [&](const auto &root) { return !spatial.contains(root.get()); });
 
   // Bring the instances of new and departed peers along.
   auto &placements = state_->protoPeerPlacements_;
@@ -535,12 +552,11 @@ bool X3DExecutionContext::editRoots(const Scene &scene) {
     indexRoots(scene, arrived, departed, edit.added);
   }
   state_->viewpointFrame_.invalidate();
-  if (sceneTopologyRevision_ != revision + 1 + edit.steps) return true;
+  if (sceneTopologyRevision_ != revision + 1 + edit.steps) return;
   if (sameRoots) recordPeerEdit(scene, peers, revision, std::move(edit));
   else recordChildEdit(nullptr, before, scene.rootNodes, revision, std::move(edit));
   if (!sameRoots && placementEdit_.after == sceneTopologyRevision_)
     placementEdit_.peers.insert(placementEdit_.peers.end(), peers.begin(), peers.end());
-  return true;
 }
 
 // The spatial indexes follow a change of the scene's root nodes at once.
@@ -548,10 +564,10 @@ void X3DExecutionContext::indexRoots(const Scene &scene, const MFNode &arrived, 
                                      const MFNode &added) {
   // A node that moved here is still indexed where it was until its former
   // parent's new child list has been read.
-  if (std::ranges::any_of(added, [&](const auto &node) {
-        return transforms_.indexes(node.get()) || bounds_.indexes(node.get());
-      }))
-    settleChildLists();
+  const auto indexed = [&](const auto &node) {
+    return transforms_.indexes(node.get()) || bounds_.indexes(node.get());
+  };
+  if (std::ranges::any_of(added, indexed) || std::ranges::any_of(arrived, indexed)) settleChildLists();
   if (!state_->transforms_.editRoots(scene, arrived, departed, added)) state_->transforms_.buildIndex(scene);
   if (!state_->bounds_.editRoots(scene, arrived, departed, added, transforms_))
     state_->bounds_.buildBounds(scene, transforms_);
@@ -714,6 +730,15 @@ bool X3DExecutionContext::indexParents(const std::vector<const X3DNode *> &dropp
   });
 }
 
+std::vector<const X3DNode *> X3DExecutionContext::parentsOf(const X3DNode *node) {
+  if (!state_->parents_.valid()) indexParents({});
+  std::vector<const X3DNode *> parents;
+  state_->parents_.eachParent(node, [&](const X3DNode *parent) {
+    if (sceneNodes_.contains(parent) && std::ranges::find(parents, parent) == parents.end()) parents.push_back(parent);
+  });
+  return parents;
+}
+
 std::unordered_set<const X3DNode *> X3DExecutionContext::removedInstances(const Scene &scene) {
   const bool keepIndex = state_->parents_.valid() || indexParents({});
   NodeSet placed, removed;
@@ -784,34 +809,57 @@ std::unordered_set<const X3DNode *> X3DExecutionContext::unreachableBelow(
 // Apply one node's new child list, or the new roots for a null node, as a full
 // synchronization would, walking only the subtrees that enter or leave the scene.
 bool X3DExecutionContext::editChildren(const X3DNode *node, ChildEdit &edit) {
-  const auto &replaced = edit.replaced;
+  const ChildList list{node, edit.replaced};
+  const auto change = planLists({&list, 1}, edit);
+  return change && applyLists(edit, *change);
+}
+
+// Which nodes these lists, already written, bring in and take out. A node that
+// goes from one of them to another stays. Changes nothing but the parent index.
+// Nothing when only a walk of the whole scene can tell.
+std::optional<X3DExecutionContext::ListChange> X3DExecutionContext::planLists(
+    std::span<const ChildList> lists, ChildEdit &edit) {
   auto &dropped = edit.dropped;
   std::vector<std::shared_ptr<X3DNode>> children;
-  if (node)
-    forEachReferencedNode(*node, [&](const std::shared_ptr<X3DNode> &child) { children.push_back(child); });
-  else
-    for (const auto &root : sceneRoots_)
-      if (auto live = root.lock()) children.push_back(std::move(live));
-  if (!replaced.empty()) {
+  struct Range {
+    std::size_t child, dropped;
+  };
+  std::vector<Range> starts;
+  for (const auto &[node, replaced] : lists) {
+    starts.push_back({children.size(), dropped.size()});
+    if (node)
+      forEachReferencedNode(*node, [&](const std::shared_ptr<X3DNode> &child) { children.push_back(child); });
+    else
+      for (const auto &root : sceneRoots_)
+        if (auto live = root.lock()) children.push_back(std::move(live));
+    if (replaced.empty()) continue;
     std::unordered_set<const X3DNode *> current;
-    for (const auto &child : children) current.insert(child.get());
+    for (std::size_t i = starts.back().child; i < children.size(); ++i) current.insert(children[i].get());
     for (const X3DNode *old : replaced)
       if (current.insert(old).second && sceneNodes_.contains(old)) dropped.push_back(old);
   }
+  starts.push_back({children.size(), dropped.size()});
   if (!dropped.empty()) purgeParkedRoutes();
   // A Script host stores an author field before the write that reports it.
-  if (node && authorFields_->hasAuthorFields(*node)) state_->parents_.discard();
-  if (state_->parents_.valid() && node) {
-    std::unordered_set<const X3DNode *> known(replaced.begin(), replaced.end());
-    for (const auto &child : children)
-      if (known.insert(child.get()).second) state_->parents_.add(child.get(), node);
-    for (const auto *old : dropped) state_->parents_.remove(old, node);
-  } else if (!state_->parents_.valid() && !dropped.empty() && !indexParents(dropped)) {
-    return false;
+  for (const auto &list : lists)
+    if (list.node && authorFields_->hasAuthorFields(*list.node)) state_->parents_.discard();
+  if (state_->parents_.valid()) {
+    for (std::size_t l = 0; l < lists.size(); ++l) {
+      const auto &[node, replaced] = lists[l];
+      if (!node) continue;
+      std::unordered_set<const X3DNode *> known(replaced.begin(), replaced.end());
+      for (std::size_t i = starts[l].child; i < starts[l + 1].child; ++i)
+        if (known.insert(children[i].get()).second) state_->parents_.add(children[i].get(), node);
+      for (std::size_t i = starts[l].dropped; i < starts[l + 1].dropped; ++i)
+        state_->parents_.remove(dropped[i], node);
+    }
+  } else if (!dropped.empty() && !indexParents(dropped)) {
+    return std::nullopt;
   }
   const bool parents = state_->parents_.valid();
 
-  std::unordered_set<const X3DNode *> seen;
+  ListChange change;
+  auto &seen = change.arrived;
   auto &added = edit.added;
   const std::function<void(const std::shared_ptr<X3DNode> &, std::size_t)> walk =
       [&](const std::shared_ptr<X3DNode> &n, std::size_t depth) {
@@ -830,20 +878,33 @@ bool X3DExecutionContext::editChildren(const X3DNode *node, ChildEdit &edit) {
       };
   for (const auto &child : children) walk(child, 1);
 
-  const auto removed = dropped.empty() ? std::unordered_set<const X3DNode *>{} : unreachableBelow(edit);
+  if (!dropped.empty()) change.removed = unreachableBelow(edit);
   // What a StaticGroup holds is frozen as a whole, so none of it leaves alone.
   const auto frozen = [&](const X3DNode *n) { return isStaticDescendant(n); };
   if (std::ranges::any_of(edit.retired, frozen) || std::ranges::any_of(edit.kept, frozen)) {
     state_->parents_.discard();
-    return false;
+    return std::nullopt;
   }
+  // What a list below a removed node gained does not reach the scene.
+  if (lists.size() > 1 && !change.arrived.empty())
+    for (const auto &list : lists)
+      if (change.removed.contains(list.node)) {
+        state_->parents_.discard();
+        return std::nullopt;
+      }
+  return change;
+}
+
+bool X3DExecutionContext::applyLists(ChildEdit &edit, const ListChange &change) {
+  const auto &added = edit.added;
+  const auto &removed = change.removed;
   state_->resyncScene_ = false;
   {
     // Edits made while the removal's events drain, or by a system that a node
     // leaves or joins, are applied afterwards.
     const Deferring deferring{*state_, draining_};
     draining_ = &edit;
-    edit.arriving = &seen;
+    edit.arriving = &change.arrived;
     if (!removed.empty()) {
       NodeRefs refs;
       for (const auto *n : removed)
@@ -910,6 +971,7 @@ void X3DExecutionContext::updateChildReferences(const FieldAddress &a,
   // A write to a node outside the scene cannot change what the scene reaches,
   // and any other needs only the subtrees that enter or leave it: a Script
   // that builds thousands of nodes in one callback stays linear (issue 348).
+  if (state_->committing_) return;
   if (draining_ && edit) {
     draining_->deferred.push_back(std::move(*edit));
   } else if (state_->synchronizingScene_ || !sceneGraphBuilt_) {

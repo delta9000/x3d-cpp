@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 20,
+ "minor": 21,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -124,6 +124,7 @@
   "x3d_session_description",
   "x3d_session_destroy",
   "x3d_session_dis_reopen",
+  "x3d_session_edit",
   "x3d_session_environment",
   "x3d_session_environment_lights",
   "x3d_session_failure",
@@ -2469,6 +2470,61 @@
     [
      "enters_inline",
      89
+    ]
+   ]
+  },
+  "x3d_scene_edit": {
+   "growth": "struct_size",
+   "size": 88,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "kind",
+     4
+    ],
+    [
+     "node",
+     8
+    ],
+    [
+     "field",
+     16
+    ],
+    [
+     "into",
+     24
+    ],
+    [
+     "before",
+     32
+    ],
+    [
+     "has_from",
+     40
+    ],
+    [
+     "from_parent",
+     48
+    ],
+    [
+     "from_field",
+     56
+    ],
+    [
+     "from_index",
+     64
+    ],
+    [
+     "to",
+     72
+    ],
+    [
+     "to_field",
+     80
     ]
    ]
   },
