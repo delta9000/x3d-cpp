@@ -29,7 +29,7 @@ def test_every_saved_cache_is_from_main_and_prunable():
         key = re.search(r"key: (.*)", step)[1]
         filled = key.replace("${{ github.sha }}", "a" * 40).replace("${{ github.run_id }}", "1")
         # Keyed by content rather than by commit: saved once, never superseded.
-        assert prune.KEY.fullmatch(filled) or key.startswith(("emsdk-", "cargo-wgpu-")), key
+        assert prune.KEY.fullmatch(filled) or key.startswith(("emsdk-", "cargo-wgpu-", "cargo-browser-")), key
 
 
 def test_the_prune_job_waits_for_every_job_that_saves():

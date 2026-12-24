@@ -1,0 +1,104 @@
+//! Addresses: what the user types, what a world names, and what may be read.
+use anyhow::{Context, Result, bail};
+use std::path::Path;
+use url::Url;
+
+/// The address for typed text: a url, a file or a web site's name.
+pub fn typed(text: &str) -> Result<Url> {
+    let text = text.trim();
+    if text.is_empty() {
+        bail!("no address");
+    }
+    if Path::new(text).exists() {
+        return file(Path::new(text));
+    }
+    match Url::parse(text) {
+        // `localhost:8000` parses as a url of the scheme `localhost`.
+        Ok(url) if matches!(url.scheme(), "http" | "https" | "file") => Ok(url),
+        _ if text.starts_with(['/', '.', '~']) => bail!("{text}: no such file"),
+        _ if text.contains("://") => bail!("{text}: only http, https and file addresses open"),
+        _ => {
+            let local = text.starts_with("localhost") || text.starts_with("127.");
+            let scheme = if local { "http" } else { "https" };
+            Url::parse(&format!("{scheme}://{text}")).with_context(|| text.to_owned())
+        }
+    }
+}
+
+pub fn file(path: &Path) -> Result<Url> {
+    let path = path.canonicalize().context(path.display().to_string())?;
+    Url::from_file_path(&path).map_err(|()| anyhow::anyhow!("{}: not a file", path.display()))
+}
+
+/// A name for the window: the file's, or the host's.
+pub fn name(url: &Url) -> String {
+    let file = (url.path_segments()).and_then(|mut s| s.next_back().map(str::to_owned));
+    let file = file.filter(|name| !name.is_empty());
+    file.or_else(|| url.host_str().map(str::to_owned))
+        .unwrap_or_else(|| url.to_string())
+}
+
+/// Whether the address names a world this browser shows, by its extension.
+pub fn is_world(url: &Url) -> bool {
+    let path = url.path().to_ascii_lowercase();
+    let path = path.strip_suffix(".gz").unwrap_or(&path);
+    let extension = path.rsplit('/').next().and_then(|n| n.rsplit_once('.'));
+    extension.is_some_and(|(_, e)| {
+        matches!(
+            e,
+            "x3d"
+                | "x3dv"
+                | "x3dj"
+                | "json"
+                | "x3dz"
+                | "x3dvz"
+                | "wrl"
+                | "wrz"
+                | "gltf"
+                | "glb"
+                | "spz"
+                | "ply"
+        )
+    })
+}
+
+/// Whether a world at `from` may send the browser to `to`. A web page has no
+/// business with the user's files.
+pub fn may_open(from: &Url, to: &Url) -> bool {
+    match to.scheme() {
+        "http" | "https" => true,
+        "file" => from.scheme() == "file",
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_addresses() {
+        let open = |text| typed(text).map(|u| u.to_string()).unwrap_or_default();
+        assert_eq!(open(" example.com/a.x3d "), "https://example.com/a.x3d");
+        assert_eq!(open("localhost:8000/a.x3d"), "http://localhost:8000/a.x3d");
+        assert_eq!(open("http://a.b/c d.x3d"), "http://a.b/c%20d.x3d");
+        assert!(open("Cargo.toml").starts_with("file:///"));
+        for bad in ["", "./missing.x3d", "/missing.x3d", "ftp://a.b/c.x3d"] {
+            assert!(typed(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn worlds_and_pages() {
+        let url = |text: &str| Url::parse(text).unwrap();
+        for world in ["a.x3d#Top", "b/a.WRL", "a.x3dv.gz?v=2", "a.glb"] {
+            assert!(is_world(&url(&format!("https://a.b/{world}"))), "{world}");
+        }
+        for page in ["", "a.html", "a.x3d/", "x3d"] {
+            assert!(!is_world(&url(&format!("https://a.b/{page}"))), "{page}");
+        }
+        let (web, file) = (url("https://a.b/c.x3d"), url("file:///a/b.x3d"));
+        assert!(may_open(&web, &web) && may_open(&file, &web) && may_open(&file, &file));
+        assert!(!may_open(&web, &file) && !may_open(&file, &url("javascript:x")));
+    }
+}

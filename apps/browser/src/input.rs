@@ -1,0 +1,252 @@
+//! Pointer and keys from the window to the world.
+use crate::engine::{Command, Engine};
+use eframe::egui::{Event, EventFilter, Key, PointerButton, Pos2, Response, Ui, Vec2};
+use std::collections::HashMap;
+use x3d::{Key as WorldKey, Modifiers, NavKey, Pointer, StringKey};
+
+#[derive(Default)]
+pub struct Input {
+    pointer: Pointer,
+    // What releases each held key: a character's release can come after Shift's.
+    held: HashMap<Key, (Option<WorldKey>, Option<NavKey>)>,
+    modifiers: Modifiers,
+}
+
+fn nav_key(key: Key) -> Option<NavKey> {
+    Some(match key {
+        Key::ArrowUp | Key::W => NavKey::Forward,
+        Key::ArrowDown | Key::S => NavKey::Back,
+        Key::ArrowLeft | Key::A => NavKey::Left,
+        Key::ArrowRight | Key::D => NavKey::Right,
+        _ => return None,
+    })
+}
+
+fn action_key(key: Key) -> Option<WorldKey> {
+    Some(match key {
+        Key::Home => WorldKey::Home,
+        Key::End => WorldKey::End,
+        Key::PageUp => WorldKey::PageUp,
+        Key::PageDown => WorldKey::PageDown,
+        Key::ArrowUp => WorldKey::Up,
+        Key::ArrowDown => WorldKey::Down,
+        Key::ArrowLeft => WorldKey::Left,
+        Key::ArrowRight => WorldKey::Right,
+        Key::F1 => WorldKey::Function(1),
+        Key::F2 => WorldKey::Function(2),
+        Key::F3 => WorldKey::Function(3),
+        Key::F4 => WorldKey::Function(4),
+        Key::F5 => WorldKey::Function(5),
+        Key::F6 => WorldKey::Function(6),
+        Key::F7 => WorldKey::Function(7),
+        Key::F8 => WorldKey::Function(8),
+        Key::F9 => WorldKey::Function(9),
+        Key::F10 => WorldKey::Function(10),
+        Key::F11 => WorldKey::Function(11),
+        Key::F12 => WorldKey::Function(12),
+        _ => return None,
+    })
+}
+
+impl Input {
+    /// `pixels` is how many pixels of the world one unit of the window has.
+    pub fn update(&mut self, ui: &Ui, area: &Response, pixels: Vec2, engine: &Engine) {
+        self.point(ui, area, pixels, engine);
+        if area.clicked() || area.drag_started() || area.is_pointer_button_down_on() {
+            area.request_focus();
+        }
+        if area.has_focus() {
+            // Arrow keys move the viewer, not the focus.
+            let keep = EventFilter {
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                ..Default::default()
+            };
+            ui.memory_mut(|m| m.set_focus_lock_filter(area.id, keep));
+            self.keys(ui, engine);
+        } else {
+            self.release_all(engine);
+        }
+    }
+
+    fn point(&mut self, ui: &Ui, area: &Response, pixels: Vec2, engine: &Engine) {
+        let place = |at: Pos2| {
+            let at = (at - area.rect.min) * pixels;
+            [at.x, at.y]
+        };
+        let (events, at, held) = ui.input(|i| {
+            let held = i.modifiers;
+            let held = Modifiers {
+                shift: held.shift,
+                ctrl: held.command,
+                alt: held.alt,
+            };
+            (i.events.clone(), i.pointer.latest_pos(), held)
+        });
+        let send = |pointer: &mut Pointer, next: Pointer| {
+            if *pointer != next {
+                *pointer = next;
+                engine.send(Command::Pointer(next));
+            }
+        };
+        // A press and its release can come in one frame. The world takes both.
+        for event in &events {
+            if let Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                ..
+            } = *event
+                && (self.pointer.button || (pressed && area.contains_pointer()))
+            {
+                let next = Pointer {
+                    position: place(pos),
+                    present: true,
+                    button: pressed,
+                    modifiers: held,
+                };
+                send(&mut self.pointer, next);
+            }
+        }
+        let next = Pointer {
+            position: at.map_or(self.pointer.position, place),
+            present: at.is_some() && (area.contains_pointer() || self.pointer.button),
+            button: self.pointer.button,
+            modifiers: held,
+        };
+        send(&mut self.pointer, next);
+
+        if area.dragged_by(PointerButton::Secondary) || area.dragged_by(PointerButton::Middle) {
+            let by = area.drag_delta() * pixels;
+            if by != Vec2::ZERO {
+                engine.send(Command::Pan([by.x, by.y]));
+            }
+        }
+        if area.contains_pointer() {
+            let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta().y, i.zoom_delta()));
+            let amount = scroll * 0.003 + pinch.ln() * 2.;
+            if amount != 0. {
+                engine.send(Command::Zoom(amount));
+            }
+        }
+        if area.double_clicked() {
+            engine.send(Command::ViewAll);
+        }
+    }
+
+    fn keys(&mut self, ui: &Ui, engine: &Engine) {
+        let (events, modifiers) = ui.input(|i| (i.events.clone(), i.modifiers));
+        let now = Modifiers {
+            shift: modifiers.shift,
+            ctrl: modifiers.ctrl,
+            alt: modifiers.alt,
+        };
+        self.modify(now, engine);
+        // Combinations belong to the window.
+        let plain = !(modifiers.command || modifiers.alt);
+        let mut last = None;
+        for event in events {
+            match event {
+                Event::Key {
+                    key,
+                    pressed: true,
+                    repeat,
+                    ..
+                } => {
+                    last = Some(key);
+                    match key {
+                        Key::Enter => engine.send(Command::StringKey(StringKey::Terminate)),
+                        Key::Backspace => engine.send(Command::StringKey(StringKey::Delete)),
+                        _ => {}
+                    }
+                    if repeat {
+                        continue;
+                    }
+                    let nav = nav_key(key).filter(|_| plain);
+                    if let Some(nav) = nav {
+                        engine.send(Command::NavKey(nav, true));
+                    }
+                    let action = action_key(key);
+                    if let Some(action) = action {
+                        engine.send(Command::Key(action, true));
+                    }
+                    self.held.insert(key, (action, nav));
+                    if plain {
+                        self.viewpoint(key, engine);
+                    }
+                }
+                Event::Key {
+                    key,
+                    pressed: false,
+                    ..
+                } => self.release(key, engine),
+                Event::Text(text) => {
+                    for c in text.chars() {
+                        engine.send(Command::Key(WorldKey::Char(c), true));
+                        // The key that typed it releases it.
+                        if let Some((held, _)) = last.and_then(|key| self.held.get_mut(&key)) {
+                            *held = Some(WorldKey::Char(c));
+                        } else {
+                            engine.send(Command::Key(WorldKey::Char(c), false));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    // §G.2 of ISO/IEC 19775-1: Home, End, Page Up and Page Down.
+    fn viewpoint(&self, key: Key, engine: &Engine) {
+        let (count, bound) = {
+            let viewpoints = &engine.report().viewpoints;
+            (viewpoints.len(), viewpoints.iter().position(|v| v.bound))
+        };
+        let Some(last) = count.checked_sub(1) else {
+            match key {
+                Key::Home => engine.send(Command::ResetView),
+                Key::End => engine.send(Command::ViewAll),
+                _ => {}
+            }
+            return;
+        };
+        let next = match (key, bound) {
+            (Key::Home, _) => 0,
+            (Key::End, _) => last,
+            (Key::PageUp, Some(0) | None) => last,
+            (Key::PageUp, Some(i)) => i - 1,
+            (Key::PageDown, i) => i.map_or(0, |i| (i + 1) % count),
+            _ => return,
+        };
+        engine.send(Command::Viewpoint(next));
+    }
+
+    fn modify(&mut self, now: Modifiers, engine: &Engine) {
+        let was = std::mem::replace(&mut self.modifiers, now);
+        for (was, now, key) in [
+            (was.shift, now.shift, WorldKey::Shift),
+            (was.ctrl, now.ctrl, WorldKey::Control),
+            (was.alt, now.alt, WorldKey::Alt),
+        ] {
+            if was != now {
+                engine.send(Command::Key(key, now));
+            }
+        }
+    }
+    fn release(&mut self, key: Key, engine: &Engine) {
+        if let Some((world, nav)) = self.held.remove(&key) {
+            if let Some(key) = world {
+                engine.send(Command::Key(key, false));
+            }
+            if let Some(key) = nav {
+                engine.send(Command::NavKey(key, false));
+            }
+        }
+    }
+    fn release_all(&mut self, engine: &Engine) {
+        self.modify(Modifiers::default(), engine);
+        for key in self.held.keys().copied().collect::<Vec<_>>() {
+            self.release(key, engine);
+        }
+    }
+}

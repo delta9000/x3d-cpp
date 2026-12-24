@@ -1,0 +1,110 @@
+--- a/eframe-0.38.1/Cargo.toml
++++ b/eframe-0.38.1/Cargo.toml
+@@ -374,7 +374,7 @@
+ ]
+ 
+ [target.'cfg(target_arch = "wasm32")'.dependencies.wgpu]
+-version = "30.0"
++version = "31.0"
+ features = ["std"]
+ optional = true
+ default-features = false
+--- a/egui-wgpu-0.38.1/Cargo.toml
++++ b/egui-wgpu-0.38.1/Cargo.toml
+@@ -122,7 +122,7 @@
+ version = "1.1"
+ 
+ [dependencies.wgpu]
+-version = "30.0"
++version = "31.0"
+ features = [
+     "std",
+     "wgsl",
+--- a/egui-wgpu-0.38.1/src/capture.rs
++++ b/egui-wgpu-0.38.1/src/capture.rs
+@@ -82,6 +82,7 @@
+                 | wgpu::TextureUsages::TEXTURE_BINDING
+                 | wgpu::TextureUsages::COPY_SRC,
+             view_formats: &[],
++            texture_binding_view_dimension: None,
+         });
+ 
+         let padding = BufferPadding::new(size.width);
+--- a/egui-wgpu-0.38.1/src/renderer.rs
++++ b/egui-wgpu-0.38.1/src/renderer.rs
+@@ -437,7 +437,7 @@
+ 
+                 fragment: Some(wgpu::FragmentState {
+                     module: &module,
+-                    entry_point: Some(if output_color_format.is_srgb() {
++                    entry_point: Some(if output_color_format.remove_srgb_suffix() != output_color_format {
+                         log::warn!("Detected a linear (sRGBA aware) framebuffer {output_color_format:?}. egui prefers Rgba8Unorm or Bgra8Unorm");
+                         "fs_main_linear_framebuffer"
+                     } else {
+@@ -790,6 +790,7 @@
+                     format: wgpu::TextureFormat::Rgba8Unorm,
+                     usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                     view_formats: &[wgpu::TextureFormat::Rgba8Unorm],
++                    texture_binding_view_dimension: None,
+                 })
+             };
+             let origin = wgpu::Origin3d::ZERO;
+--- a/egui-wgpu-0.38.1/src/winit.rs
++++ b/egui-wgpu-0.38.1/src/winit.rs
+@@ -697,6 +697,7 @@
+                         usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                             | wgpu::TextureUsages::TEXTURE_BINDING,
+                         view_formats: &[depth_format],
++                        texture_binding_view_dimension: None,
+                     })
+                     .create_view(&wgpu::TextureViewDescriptor::default()),
+             );
+@@ -724,6 +725,7 @@
+                         format: texture_format,
+                         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                         view_formats: &[texture_format],
++                        texture_binding_view_dimension: None,
+                     })
+                     .create_view(&wgpu::TextureViewDescriptor::default()),
+             );
+@@ -1104,7 +1106,7 @@
+ 
+         cfg_select! {
+             not(target_arch = "wasm32") => {
+-                if reads_back_capture {
++                if let (true, Some(submission)) = (reads_back_capture, submission) {
+                     if self.readback_waiter.is_none() {
+                         match ReadbackWaiter::new(render_state.device.clone()) {
+                             Ok(waiter) => self.readback_waiter = Some(waiter),
+--- a/egui_kittest-0.38.1/Cargo.toml
++++ b/egui_kittest-0.38.1/Cargo.toml
+@@ -179,7 +179,7 @@
+ default-features = false
+ 
+ [dependencies.wgpu]
+-version = "30.0"
++version = "31.0"
+ features = [
+     "std",
+     "metal",
+--- a/egui_kittest-0.38.1/src/texture_to_image.rs
++++ b/egui_kittest-0.38.1/src/texture_to_image.rs
+@@ -49,7 +49,7 @@
+     // Poll the device in a blocking manner so that our future resolves.
+     device
+         .poll(wgpu::PollType::Wait {
+-            submission_index: Some(submission_index),
++            submission_index,
+             timeout: Some(WAIT_TIMEOUT),
+         })
+         .expect("Failed to poll device");
+--- a/egui_kittest-0.38.1/src/wgpu.rs
++++ b/egui_kittest-0.38.1/src/wgpu.rs
+@@ -204,6 +204,7 @@
+                 format: self.render_state.target_format,
+                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                 view_formats: &[],
++                texture_binding_view_dimension: None,
+             });
+ 
+         let texture_view = texture.create_view(&wgpu::TextureViewDescriptor::default());

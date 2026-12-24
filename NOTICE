@@ -163,6 +163,18 @@ binaries you distribute that link it.
     glam            crates.io/crates/glam                     MIT OR Apache-2.0
     image           github.com/image-rs/image                 MIT OR Apache-2.0
     pollster        crates.io/crates/pollster                 MIT OR Apache-2.0
+  Desktop browser (apps/browser, crates.io, versions in Cargo.lock)
+    eframe, egui    github.com/emilk/egui                     MIT OR Apache-2.0
+                    (three crates patched for wgpu 31 at build time,
+                     egui/wgpu31.patch; its fonts are Hack (MIT, Bitstream
+                     Vera), Ubuntu-Light (UFL-1.0), NotoEmoji (OFL-1.1) and
+                     emoji-icon-font (MIT))
+    cpal            github.com/RustAudio/cpal                 Apache-2.0
+    rfd             github.com/PolyMeilex/rfd                 MIT
+    rtrb            github.com/mgeier/rtrb                    MIT OR Apache-2.0
+    ureq            github.com/algesten/ureq                  MIT OR Apache-2.0
+    url, data-url   github.com/servo/rust-url                 MIT OR Apache-2.0
+    webbrowser      github.com/amodm/webbrowser-rs            MIT OR Apache-2.0
   open-dis-cpp      github.com/open-dis/open-dis-cpp        BSD-2-Clause (-DX3D_CPP_BUILD_DIS=ON)
                     (IEEE 1278.1 v6 PDU codec for the DIS UDP backend,
                      runtime/io/dis/; fetched v1.2.0, OpenDIS6 only.)

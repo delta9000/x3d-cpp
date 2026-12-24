@@ -56,6 +56,7 @@ jobs:
       examples: ${{ steps.f.outputs.examples }}
       webgpu: ${{ steps.f.outputs.webgpu }}
       wgpu: ${{ steps.f.outputs.wgpu }}
+      browser: ${{ steps.f.outputs.browser }}
       physics: ${{ steps.f.outputs.physics }}
       wasm: ${{ steps.f.outputs.wasm }}
       cpp: ${{ steps.f.outputs.cpp }}
@@ -707,6 +708,57 @@ jobs:
             ~/.cargo-wgpu
           key: cargo-wgpu-${{ hashFiles('examples/wgpu_host/Cargo.lock') }}
 
+  # The desktop browser's window on Mesa software Vulkan, without a display, on
+  # pull requests that change it or what it is built from (`browser` class),
+  # nightly and on dispatch.
+  browser:
+    name: Desktop browser (lavapipe)
+    needs: changes
+    if: needs.changes.outputs.skip != 'true' && (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.changes.outputs.browser == 'true'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
+        with:
+          install_args: conda:shader-slang
+      - name: Install build tools and Mesa
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache ninja-build libclang-dev libasound2-dev mesa-vulkan-drivers libvulkan1
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-browser-${{ github.sha }}
+          restore-keys: ccache-browser-
+      - name: Restore cargo build
+        id: cargo
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            build-browser/cargo
+            ~/.cargo/registry
+          key: cargo-browser-${{ hashFiles('apps/browser/Cargo.lock', 'apps/browser/egui/*') }}
+      - name: Build and test
+        run: |
+          SLANGC="$(mise where conda:shader-slang)/bin/slangc" bash apps/browser/check.sh
+          ccache --evict-older-than 3600s
+      - name: Save ccache
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-browser-${{ github.sha }}
+      - name: Save cargo build
+        if: ${{ steps.cargo.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            build-browser/cargo
+            ~/.cargo/registry
+          key: cargo-browser-${{ hashFiles('apps/browser/Cargo.lock', 'apps/browser/egui/*') }}
+
   # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
   # run all of it, on the schedules and on dispatch. macOS builds the full
   # preset and Homebrew's Assimp, then checks an install built for the oldest
@@ -918,6 +970,7 @@ jobs:
       - wasm-compile
       - examples-webgpu-pixels
       - examples-wgpu-pixels
+      - browser
       - cross-platform
       - cpp-clang
       - cpp-matrix

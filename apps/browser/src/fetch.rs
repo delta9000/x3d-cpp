@@ -1,0 +1,413 @@
+//! The bytes a world asks for, fetched away from the thread that runs it.
+//!
+//! Files are read at once. Web addresses go to a few worker threads, and the
+//! world sees them as pending until they arrive.
+use anyhow::{Context, Result, bail, ensure};
+use std::{
+    collections::HashMap,
+    io::Read,
+    net::{IpAddr, SocketAddr, ToSocketAddrs},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
+    thread,
+    time::Duration,
+};
+use ureq::{
+    Agent, ResponseExt,
+    config::Config,
+    http::Uri,
+    unversioned::{
+        resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver},
+        transport::{DefaultConnector, NextTimeout},
+    },
+};
+use url::Url;
+use x3d::{Answer, ResourceKind};
+use x3d_wgpu::feed::{Asset, Assets};
+
+const LIMIT: u64 = 256 << 20;
+const WORKERS: usize = 6;
+
+/// A document or resource, and the address a redirect led to.
+#[derive(Clone)]
+pub struct Fetched {
+    pub bytes: Arc<[u8]>,
+    pub url: Url,
+}
+
+// Refuses addresses on this machine or the local network.
+#[derive(Debug, Default)]
+struct PublicOnly(DefaultResolver);
+impl Resolver for PublicOnly {
+    fn resolve(
+        &self,
+        uri: &Uri,
+        config: &Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let found = self.0.resolve(uri, config, timeout)?;
+        // Behind a proxy only the proxy is looked up, and it may well be local.
+        if config.proxy().is_some_and(|p| p.uri() == uri) {
+            return Ok(found);
+        }
+        let mut public = self.empty();
+        for &address in &*found {
+            if is_public(address.ip()) {
+                public.push(address);
+            }
+        }
+        if public.is_empty() {
+            return Err(ureq::Error::HostNotFound);
+        }
+        Ok(public)
+    }
+}
+fn is_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, ..] = ip.octets();
+            !(ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_multicast()
+                || ip.is_broadcast()
+                || a == 0
+                || (a == 100 && b & 0xc0 == 64)
+                || (a == 198 && b & 0xfe == 18)
+                || a >= 240)
+        }
+        IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
+            Some(ip) => is_public(ip.into()),
+            None => {
+                let first = ip.segments()[0];
+                // Global unicast is 2000::/3. 2002::/16 and 64:ff9b::/96 wrap IPv4 addresses.
+                first & 0xe000 == 0x2000 && first != 0x2002
+            }
+        },
+    }
+}
+
+// Addresses a proxy would otherwise look up for a public world.
+fn names_local(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => !is_public(ip.into()),
+        Some(url::Host::Ipv6(ip)) => !is_public(ip.into()),
+        Some(url::Host::Domain(name)) => {
+            let name = name.trim_end_matches('.');
+            name == "localhost" || name.ends_with(".localhost")
+        }
+        None => true,
+    }
+}
+
+fn agent(resolver: impl Resolver) -> Agent {
+    let config = Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_global(Some(Duration::from_secs(120)))
+        .user_agent(concat!("x3d-browser/", env!("CARGO_PKG_VERSION")))
+        .build();
+    Agent::with_parts(config, DefaultConnector::default(), resolver)
+}
+
+fn get(agent: &Agent, url: &Url) -> Result<Fetched> {
+    let mut response = agent.get(url.as_str()).call()?;
+    let url = Url::parse(&response.get_uri().to_string())?;
+    let body = response.body_mut().with_config().limit(LIMIT);
+    Ok(Fetched {
+        bytes: body.read_to_vec()?.into(),
+        url,
+    })
+}
+
+fn read(path: &Path) -> Result<Arc<[u8]>> {
+    let meta = path.metadata()?;
+    ensure!(meta.is_file(), "not a file");
+    ensure!(meta.len() <= LIMIT, "larger than 256 MiB");
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    std::fs::File::open(path)?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() as u64 <= LIMIT, "larger than 256 MiB");
+    Ok(bytes.into())
+}
+
+/// Fetches the world itself: whatever address the user chose.
+pub fn document(url: &Url) -> Result<Fetched> {
+    match url.scheme() {
+        "file" => {
+            let path = url.to_file_path().ok().context("not a file address")?;
+            Ok(Fetched {
+                bytes: read(&path)?,
+                url: url.clone(),
+            })
+        }
+        "http" | "https" => {
+            let mut address = url.clone();
+            address.set_fragment(None);
+            let mut found = get(&agent(DefaultResolver::default()), &address)?;
+            found.url.set_fragment(url.fragment());
+            Ok(found)
+        }
+        other => bail!("cannot open {other} addresses"),
+    }
+}
+
+enum Entry {
+    Pending,
+    Ready(Fetched),
+    Failed,
+}
+
+/// What one world has asked for. It lives as long as the world.
+pub struct World {
+    entries: Mutex<HashMap<Url, Entry>>,
+    problems: Mutex<Vec<String>>,
+    arrived: AtomicU64,
+    /// The only directory a world from a file may read.
+    folder: Option<PathBuf>,
+    jobs: mpsc::Sender<Url>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl World {
+    /// `url` is where the world came from. A world on a public server cannot
+    /// read from this machine or its network.
+    pub fn new(url: &Url) -> Arc<Self> {
+        let folder = (url.to_file_path().ok())
+            .and_then(|path| path.canonicalize().ok()?.parent().map(Path::to_owned));
+        let addresses = (url.host_str(), url.port_or_known_default());
+        let local = match addresses {
+            (Some(host), Some(port)) => (host.trim_matches(['[', ']']), port)
+                .to_socket_addrs()
+                .is_ok_and(|mut found| found.any(|a: SocketAddr| !is_public(a.ip()))),
+            _ => false,
+        };
+        let agent = if local {
+            agent(DefaultResolver::default())
+        } else {
+            agent(PublicOnly::default())
+        };
+        let (jobs, queue) = mpsc::channel::<Url>();
+        let queue = Arc::new(Mutex::new(queue));
+        let world = Arc::new(Self {
+            entries: Mutex::default(),
+            problems: Mutex::default(),
+            arrived: AtomicU64::new(0),
+            folder,
+            jobs,
+        });
+        for _ in 0..WORKERS {
+            // A worker ends with the world, whose sender is the only one.
+            let (queue, agent, world) = (queue.clone(), agent.clone(), Arc::downgrade(&world));
+            thread::spawn(move || {
+                loop {
+                    let Ok(url) = lock(&queue).recv() else { return };
+                    let found = if local || !names_local(&url) {
+                        get(&agent, &url)
+                    } else {
+                        Err(ureq::Error::HostNotFound.into())
+                    };
+                    let Some(world) = world.upgrade() else { return };
+                    let entry = match found {
+                        Ok(found) => Entry::Ready(found),
+                        Err(error) => {
+                            world.report(format!("{url}: {error:#}"));
+                            Entry::Failed
+                        }
+                    };
+                    lock(&world.entries).insert(url, entry);
+                    world.arrived.fetch_add(1, Ordering::Release);
+                }
+            });
+        }
+        world
+    }
+
+    fn report(&self, problem: String) {
+        let mut problems = lock(&self.problems);
+        if problems.len() < 1000 {
+            problems.push(problem);
+        }
+    }
+    /// What could not be read since the last call.
+    pub fn take_problems(&self) -> Vec<String> {
+        std::mem::take(&mut lock(&self.problems))
+    }
+    /// Grows with every web address that has been answered.
+    pub fn arrived(&self) -> u64 {
+        self.arrived.load(Ordering::Acquire)
+    }
+    /// Addresses still on their way.
+    pub fn pending(&self) -> usize {
+        let entries = lock(&self.entries);
+        let pending = |e: &&Entry| matches!(e, Entry::Pending);
+        entries.values().filter(pending).count()
+    }
+
+    fn file(&self, url: &Url) -> Result<Arc<[u8]>> {
+        let folder = self.folder.as_ref();
+        let folder = folder.context("a world from the web cannot read files")?;
+        let path = url.to_file_path().ok().context("not a file address")?;
+        let path = path.canonicalize()?;
+        ensure!(
+            path.starts_with(folder),
+            "outside the world's folder {}",
+            folder.display()
+        );
+        read(&path)
+    }
+
+    fn fetch(&self, text: &str) -> Answer {
+        if let Ok(data) = data_url::DataUrl::process(text) {
+            return match data.decode_to_vec() {
+                Ok((bytes, _)) => Answer::ready(bytes),
+                Err(_) => Answer::Failed,
+            };
+        }
+        let Ok(mut url) = Url::parse(text) else {
+            self.report(format!("{text}: not an address"));
+            return Answer::Failed;
+        };
+        url.set_fragment(None);
+        let mut entries = lock(&self.entries);
+        match entries.get(&url) {
+            Some(Entry::Pending) => return Answer::Pending,
+            Some(Entry::Failed) => return Answer::Failed,
+            Some(Entry::Ready(found)) => {
+                return Answer::Ready {
+                    bytes: found.bytes.clone(),
+                    final_url: (found.url != url).then(|| found.url.to_string()),
+                };
+            }
+            None => {}
+        }
+        match url.scheme() {
+            "http" | "https" => {
+                entries.insert(url.clone(), Entry::Pending);
+                let _ = self.jobs.send(url);
+                Answer::Pending
+            }
+            "file" => match self.file(&url) {
+                Ok(bytes) => Answer::ready(bytes),
+                Err(error) => {
+                    entries.insert(url, Entry::Failed);
+                    self.report(format!("{text}: {error:#}"));
+                    Answer::Failed
+                }
+            },
+            _ => {
+                entries.insert(url, Entry::Failed);
+                self.report(format!("{text}: unknown kind of address"));
+                Answer::Failed
+            }
+        }
+    }
+    pub fn resolve(&self, url: &str, _: ResourceKind) -> Answer {
+        self.fetch(url)
+    }
+}
+
+impl Assets for World {
+    fn read(&self, base: &str, url: &str) -> Asset {
+        let joined = Url::parse(base).and_then(|base| base.join(url));
+        match self.fetch(joined.as_ref().map_or(url, |u| u.as_str())) {
+            Answer::Ready { bytes, .. } => Asset::Ready(bytes.to_vec()),
+            Answer::Pending => Asset::Pending,
+            Answer::Failed => Asset::Failed,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{io::Write, net::TcpListener, time::Instant};
+
+    // Serves every request the same reply. The count of requests comes back.
+    fn serve(reply: &'static str) -> (Url, Arc<AtomicU64>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let count = Arc::new(AtomicU64::new(0));
+        let served = count.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                let _ = stream.read(&mut [0; 4096]);
+                served.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.write_all(reply.as_bytes());
+            }
+        });
+        (Url::parse(&url).unwrap(), count)
+    }
+    fn settle(world: &World, url: &str) -> Answer {
+        let start = Instant::now();
+        loop {
+            match world.fetch(url) {
+                Answer::Pending if start.elapsed() < Duration::from_secs(20) => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                answer => return answer,
+            }
+        }
+    }
+
+    #[test]
+    fn web_resources_arrive_once() {
+        let (server, count) =
+            serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+        let world = World::new(&server.join("world.x3d").unwrap());
+        let url = server.join("a.png#part").unwrap();
+        assert!(matches!(world.fetch(url.as_str()), Answer::Pending));
+        for _ in 0..2 {
+            let Answer::Ready { bytes, final_url } = settle(&world, url.as_str()) else {
+                panic!("not ready: {:?}", world.take_problems());
+            };
+            assert_eq!((&bytes[..], final_url), (&b"ok"[..], None));
+        }
+        assert_eq!((count.load(Ordering::SeqCst), world.pending()), (1, 0));
+        assert_eq!(world.arrived(), 1);
+    }
+
+    #[test]
+    fn public_worlds_stay_off_the_local_network() {
+        let (server, count) =
+            serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+        let world = World::new(&Url::parse("https://192.0.2.1/world.x3d").unwrap());
+        assert!(matches!(settle(&world, server.as_str()), Answer::Failed));
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        assert!(matches!(
+            world.fetch("file:///etc/hostname"),
+            Answer::Failed
+        ));
+        assert_eq!(world.take_problems().len(), 2);
+        for ip in [
+            "10.0.0.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "::1",
+            "fd00::1",
+            "::ffff:127.0.0.1",
+        ] {
+            assert!(!is_public(ip.parse().unwrap()), "{ip}");
+        }
+        assert!(is_public("93.184.216.34".parse().unwrap()));
+        assert!(is_public("2606:4700::1111".parse().unwrap()));
+    }
+
+    #[test]
+    fn file_worlds_stay_in_their_folder() {
+        let world = World::new(&crate::location::file(Path::new("src/main.rs")).unwrap());
+        let root = crate::location::file(Path::new("src/main.rs")).unwrap();
+        let read = |name: &str| Assets::read(&*world, root.as_str(), name);
+        assert!(matches!(read("fetch.rs"), Asset::Ready(_)));
+        assert!(matches!(read("../Cargo.toml"), Asset::Failed));
+        assert!(matches!(read("data:,a%20b"), Asset::Ready(b) if b == b"a b"));
+    }
+}

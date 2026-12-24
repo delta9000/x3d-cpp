@@ -34,8 +34,8 @@ adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
 `runtime/geometry/`, shader and texture extraction in `runtime/events/`, the
 placement traversal and scene edges in `runtime/scene/`, the public headers, the
 suite scenes and the pixel models, and `wgpu` for the
-native wgpu host, the shaders and page modules it embeds, the `x3d` Rust crate and `x3d_cpu_raster`. The
-C ABI's header and sources select `cpp`, `wasm`, `webgpu` and `wgpu`; its tests
+native wgpu host, the shaders and page modules it embeds, the `x3d` Rust crate and `x3d_cpu_raster`, and `browser` for the desktop browser, the host, its shaders and the crate. The
+C ABI's header and sources select `cpp`, `wasm`, `webgpu`, `wgpu` and `browser`; its tests
 and Python binding, and the CMake files that only register tests, select `cpp`
 alone. The other build files, and paths that no pattern knows, select every
 class, as do pushes, schedules and dispatch.
@@ -52,6 +52,7 @@ class, as do pushes, schedules and dispatch.
 | `examples-gl-pixels` (500-case GL pixel models) | no | no | yes |
 | `examples-webgpu-pixels` (WebGPU renderer against `x3d_cpu_raster`, SwiftShader) | on `webgpu` (pixel models at 1 seed) | no | yes (pixel models at 4 seeds) |
 | `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
+| `browser` (the desktop browser's window on lavapipe) | on `browser` | no | nightly and dispatch only |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
 | `cross-platform` (macOS with Apple Clang: every test of the `full` preset plus Assimp, and an install for macOS 13.3 checked by `scripts/verify_install_embed.sh`; Windows with MSVC: the behavior suite, `dev` preset) | no | no | yes |
 | `cpp-matrix` (GCC 11 with CMake 3.21.0, Clang 14, current GCC, and GCC on arm64 Linux; `full` preset, `-Werror`) | no | no | nightly and dispatch only |
