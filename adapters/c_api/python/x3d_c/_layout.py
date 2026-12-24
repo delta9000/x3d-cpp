@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 10
+X3D_C_API_MINOR = 11
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -1270,6 +1270,53 @@ _verify(x3d_glyph_metrics, 64, 8, (0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 
 x3d_glyph_handler = C.CFUNCTYPE(C.c_uint32, C.c_void_p, C.POINTER(x3d_glyph_request), C.POINTER(x3d_glyph_metrics))
 
 
+class x3d_text_request(C.Structure):
+    _fields_ = [
+        ("text", x3d_string),
+        ("family", C.c_char_p),
+        ("style", C.c_char_p),
+        ("language", C.c_char_p),
+        ("horizontal", C.c_uint8),
+        ("left_to_right", C.c_uint8),
+        ("top_to_bottom", C.c_uint8),
+    ]
+
+_verify(x3d_text_request, 48, 8, (0, 16, 24, 32, 40, 41, 42))
+
+
+class x3d_text_quad(C.Structure):
+    _fields_ = [
+        ("left", C.c_float),
+        ("top", C.c_float),
+        ("width", C.c_float),
+        ("height", C.c_float),
+        ("u0", C.c_float),
+        ("v0", C.c_float),
+        ("u1", C.c_float),
+        ("v1", C.c_float),
+    ]
+
+_verify(x3d_text_quad, 32, 4, (0, 4, 8, 12, 16, 20, 24, 28))
+
+
+class x3d_text_line(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("advance_em", C.c_float),
+        ("ascent", C.c_float),
+        ("descent", C.c_float),
+        ("quads", C.POINTER(x3d_text_quad)),
+        ("quad_count", C.c_size_t),
+        ("atlas", C.c_uint64),
+        ("pending", C.c_uint8),
+    ]
+
+_verify(x3d_text_line, 48, 8, (0, 4, 8, 12, 16, 24, 32, 40))
+
+
+x3d_text_handler = C.CFUNCTYPE(C.c_uint8, C.c_void_p, C.POINTER(x3d_text_request), C.POINTER(x3d_text_line))
+
+
 x3d_script_host_open = C.CFUNCTYPE(C.c_int32, C.c_void_p, C.POINTER(C.c_uint64))
 
 
@@ -1433,9 +1480,11 @@ class x3d_session_options(C.Structure):
         ("browser_options", C.POINTER(x3d_browser_option)),
         ("browser_option_count", C.c_size_t),
         ("rendering_properties", C.POINTER(x3d_rendering_properties)),
+        ("text_handler", x3d_text_handler),
+        ("text_user", C.c_void_p),
     ]
 
-_verify(x3d_session_options, 320, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312))
+_verify(x3d_session_options, 336, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312, 320, 328))
 
 
 class x3d_hanim_name(C.Structure):
