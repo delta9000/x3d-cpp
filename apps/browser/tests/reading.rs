@@ -8,6 +8,7 @@ use std::{
     collections::BTreeSet,
     time::{Duration, Instant},
 };
+use x3d_browser::engine::{Command, Report};
 
 fn copied(window: &mut Window) -> String {
     window.get_by_label("Copy").click();
@@ -77,6 +78,17 @@ fn problems_are_counted_for_the_world_that_has_them() {
     assert!(window.query_by_label("Opening mistakes.x3d").is_none());
     save_picture(&mut window, "problems.png");
 
+    // A message leads to its line.
+    press(&mut window, "Messages: 1 error, 2 warnings");
+    save_picture(&mut window, "messages.png");
+    let message = (window.query_all_by_label_contains("(line 7)")).next();
+    message.unwrap().click();
+    window.run_steps(3);
+    window.get_by_label_contains("<Shape><Appearance><Material");
+    assert!(window.query_by_label("Clear").is_none());
+    save_picture(&mut window, "line.png");
+    press(&mut window, "Close the panel");
+
     window.state_mut().tab_mut().open(world("fly.x3d"));
     wait(&mut window, "the next world", |r| title(r) == "Fly room");
     window.run_steps(3);
@@ -138,6 +150,67 @@ fn a_picture_of_the_world_is_saved() {
         assert!(count([255, 0, 0]) > 5000 && count([0, 255, 0]) > 5000);
         assert_eq!(image.get_pixel(0, 0).0, image.get_pixel(799, 0).0);
     }
+}
+
+#[test]
+fn every_viewpoint_gets_its_picture() {
+    let folder = Folder::new("tour");
+    let mut window = start(Some(world("fly.x3d")), folder.store());
+    wait(&mut window, "the world", |r| r.viewpoints.len() == 3);
+    window.state().tab().engine.send(Command::Viewpoint(1));
+    let two = |r: &Report| r.viewpoints.get(1).is_some_and(|v| v.bound);
+    wait(&mut window, "the second viewpoint", two);
+    press(&mut window, "Menu");
+    press(&mut window, "Save a picture from each viewpoint");
+    let from = Instant::now();
+    while window.query_by_label_contains("Saved 3 pictures").is_none() {
+        assert!(from.elapsed() < Duration::from_secs(40));
+        std::thread::sleep(Duration::from_millis(5));
+        window.step();
+    }
+    // The user is back where they were.
+    wait(&mut window, "the second viewpoint again", two);
+    let title = window.state().tab().title();
+    let pictures = ["One", "Two", "Three"].map(|name| {
+        let path = folder.0.join(format!("pictures/{title} {name}.png"));
+        image::open(path).unwrap().into_rgb8()
+    });
+    // Each is farther away than the one before.
+    let seen = pictures.map(|picture| {
+        let sky = *picture.get_pixel(0, 0);
+        picture.pixels().filter(|p| **p != sky).count()
+    });
+    assert!(
+        seen[0] > seen[1] && seen[1] > seen[2] && seen[2] > 0,
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn a_paused_world_gets_its_pictures() {
+    let folder = Folder::new("still-tour");
+    let mut window = start(Some(world("still.x3d")), folder.store());
+    wait(&mut window, "the world", |r| r.viewpoints.len() == 2);
+    redraw(&mut window);
+    press(&mut window, "Pause");
+    press(&mut window, "Menu");
+    press(&mut window, "Save a picture from each viewpoint");
+    let from = Instant::now();
+    while window.query_by_label_contains("Saved 2 pictures").is_none() {
+        assert!(from.elapsed() < Duration::from_secs(40));
+        std::thread::sleep(Duration::from_millis(5));
+        window.step();
+    }
+    let title = window.state().tab().title();
+    // The way there was animated, and the red box is to the left of the second.
+    let [one, two] = ["One", "Two"].map(|name| {
+        let path = folder.0.join(format!("pictures/{title} {name}.png"));
+        let picture = image::open(path).unwrap().into_rgb8();
+        let red = picture.enumerate_pixels().filter(|p| p.2.0 == [255, 0, 0]);
+        let places: Vec<_> = red.map(|p| p.0 as f32).collect();
+        places.iter().sum::<f32>() / places.len() as f32
+    });
+    assert!((one - 400.).abs() < 5. && two < 100., "{one} {two}");
 }
 
 // Where the focus goes with the Tab key, by name.

@@ -61,7 +61,7 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 
 | Control | Effect |
 |---|---|
-| Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, or a site's name |
+| Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, also below `~`, or a site's name. The field takes up the old address, so typing replaces it, and Esc puts it back |
 | Open…, Ctrl+O, dropping a file | Opens a file in any [encoding](capabilities.md), glTF, a splat capture, or the JSON file of a [3D Tiles](#3d-tiles) tileset |
 | Back, Forward, Reload | Alt+Left, Alt+Right, Ctrl+R or F5 |
 | Stop, Esc | Takes the place of Reload during a load, and ends it. The world before it goes on |
@@ -71,16 +71,16 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Scene, Ctrl+I | The [nodes of the world](#scene-panel) and their fields |
 | Save a copy, Ctrl+S | Saves the world as [files of its own](#saving-a-copy) |
 | Remote control…, in the Menu | Lets [other programs](#remote-control) see and change the world |
-| Menu | A picture or a copy of the world, its source, its nodes, remote control, full screen, the keys and the settings |
+| Menu | A picture of the world or one [from each viewpoint](#pictures), a copy of the world, its source, its nodes, remote control, full screen, the keys and the settings |
 | F1 | Lists the keys |
 | F11 | Full screen |
-| F12 | Saves the world as it is shown as a PNG file in the user's folder for pictures |
+| F12 | Saves the world as it is shown as a PNG file in the user's folder for [pictures](#pictures) |
 | Sound, volume | For every tab. A narrow window leaves the volume to the settings |
 | Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it. A viewpoint without a description goes by its DEF name |
-| View | A menu that goes back to the viewpoint, levels the view to the horizon, sets the headlight, collision with walls and the speed at 0.1 to 10 times the world's own, and copies where the user is as a Viewpoint |
+| View | A menu that goes back to the viewpoint, levels the view to the horizon, sets the headlight, collision with walls and the speed at 0.1 to 10 times the world's own, copies where the user is as a Viewpoint, and [shows how the world is made](#how-a-world-is-made) |
 | Pause | Stops the world's time and sound. A world's time is [the time of day](subsystems/system-time.md#time-origin-absolute-epoch-vs-application-relative), less its pauses. The user goes on: every key, drag, wheel, touch and gamepad movement, a WALK's fall and the way to a viewpoint or an object work as in a running world |
-| Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. "Problems only" leaves out what Scripts print. Another world starts with none |
-| Source, Ctrl+U | The text of the world's file, up to 4 MiB, to read and copy |
+| Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. A click on one with a line shows it in the source. "Problems only" leaves out what Scripts print. Another world starts with none |
+| Source, Ctrl+U | The text of the world's file, up to 4 MiB, with its lines numbered, to read and copy |
 | Window title | The world's title, or the description a Script sets |
 
 In the world the primary button drags and clicks, the other buttons pan, and
@@ -103,7 +103,8 @@ files on their way. The pointer reaches the world through it. An error of the wi
 itself, such as an address that cannot be read, stays there for 10 seconds. Until a tab has its first picture, it says which world is opening.
 
 A world that does not open leaves a page with the address, the reason, a button to try
-again and one to go back to the world before it, which keeps running.
+again and one to go back to the world before it, which keeps running. Where the file is
+text, another button shows it, at the line the reason names.
 
 What the View menu sets lasts until another world opens in the tab. Without collision
 WALK still stands on the ground. The copied Viewpoint, or OrthoViewpoint, has the
@@ -122,6 +123,27 @@ keeps running, with its sound. There are at most 32 tabs.
 An empty tab lists the bookmarks and the recent worlds. The Tab key reaches every
 control, and each has a name for screen readers.
 
+## How a world is made
+
+The View menu's Show list is for the authors of worlds. Everything in it is off at the
+start, and lasts for the tab.
+
+| Entry | What it shows |
+|---|---|
+| Surfaces, Wireframe, Points | The world's triangles filled, by their edges or by their corners, with both sides. Lines, points and Text stay as they are. A graphics device that cannot draw them has the entries greyed out |
+| Bounding boxes | A box around each object, seen through others. At most 2,000 |
+| Viewpoints | A small camera with its name where each viewpoint of the active layer's list is, the same size from near and far. At most 200 |
+| Statistics | Frames a second, the time a frame takes the world and the drawing, the objects in view and in all, triangles, draw calls and lights, over half a second |
+
+## Pictures
+
+F12 saves what the world shows, without the bubble, boxes and viewpoint marks. "Save a
+picture from each viewpoint" goes through the viewpoints of the world's list, waits at each until
+the view has arrived and the files on their way are here, for 10 seconds at most, and
+then goes back to where the user was. A paused world stays paused. Moving
+or choosing a viewpoint ends it with the pictures so far. The files are named after the world and
+the viewpoint, and no file is replaced.
+
 ## Scene panel
 
 The panel lists the nodes of the running world and the fields of the selected one, with
@@ -133,7 +155,10 @@ values that follow the world four times a second.
 | Find, then a click in the world | Opens the tree down to the object and selects it. The world does not see the click. Esc cancels |
 | Fields | Every field that can be read, except those of nodes. A PROTO instance shows its interface, and a Script the fields it declares. The type shows under the pointer. At most 100 elements and 1,000 bytes of a value |
 | Changing a value | `inputOutput` fields take another value: Enter sets it and Esc leaves it. The panel says why a value was refused. A ROUTE can overwrite it at once. Not for images, DEF names and values longer than the panel shows. The file stays as it is, so loading it again undoes the changes. A [copy](#saving-a-copy) has them |
-| A changed file | What was open stays open, up to 200 nodes |
+| Hide, Show | Turns the selected node's `visible` field off and on. A PROTO instance has none outside, so what is in it is hidden |
+| Show only | Hides everything beside the selected node and beside the nodes above it. Lights, viewpoints and the background stay |
+| Show all | Shows what was hidden here, not what the world hides itself. Hidden nodes are struck through in the tree. A saved copy shows them |
+| A changed file | What was open stays open, up to 200 nodes, and what was hidden shows again |
 
 ## Saving a copy
 
@@ -298,6 +323,7 @@ program ends. The program can always be closed.
 | `src/toolbar.rs`, `src/status.rs`, `src/panel.rs`, `src/start.rs` | The rows above and below the world, the bubble over it, the messages and the source, and the page of an empty tab |
 | `src/input.rs`, `src/pad.rs` | Pointer, keys, fingers and gamepad for the world |
 | `src/view.rs`, `src/watch.rs` | Keeping the view, and noticing a changed file |
+| `src/overlay.rs`, `src/tour.rs` | The boxes, viewpoint marks and numbers over the world, and the way to a picture from each viewpoint |
 | `src/remote.rs` | Serving the world to other programs |
 | `src/store.rs` | The files kept between runs |
 | `src/source.rs`, `src/shot.rs`, `src/save.rs` | The text of a world's file, the saved picture and the saved copy |

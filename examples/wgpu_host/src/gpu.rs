@@ -2,7 +2,7 @@
 // shared across vertex entry points, including the depth-only shadow pass.
 use anyhow::{Result, ensure};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     sync::atomic::{AtomicUsize, Ordering},
 };
@@ -69,10 +69,13 @@ pub fn record_creation() {
 pub struct Gpu {
     /// Set before creating pipelines. The host owns persistence and reuse.
     pub pipeline_cache: Option<PipelineCache>,
+    /// How the triangles of surfaces are drawn by the pipelines made next.
+    /// Lines and points need [`Gpu::OUTLINES`].
+    pub polygons: Cell<PolygonMode>,
     pub device: Device,
     pub queue: Queue,
     modules: HashMap<&'static str, ShaderModule>,
-    render: RefCell<HashMap<(Kind, u32, TextureFormat), RenderPipeline>>,
+    render: RefCell<HashMap<(Kind, u32, TextureFormat, PolygonMode), RenderPipeline>>,
     compute: RefCell<HashMap<(&'static str, &'static str), ComputePipeline>>,
     pub frame: BindGroupLayout,
     pub item: BindGroupLayout,
@@ -183,6 +186,9 @@ impl Gpu {
     // samples, multisample. Live drawing into 8-bit targets needs neither.
     pub const FEATURES: Features =
         Features::FLOAT32_BLENDABLE.union(Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
+
+    /// Features for drawing surfaces as lines and as points. Optional.
+    pub const OUTLINES: Features = Features::POLYGON_MODE_LINE.union(Features::POLYGON_MODE_POINT);
 
     // Use a device and queue the host already owns, for example one shared
     // with its compositor. Shader modules, layouts and pipelines are created
@@ -318,6 +324,7 @@ impl Gpu {
         });
         Ok(Self {
             pipeline_cache: None,
+            polygons: Cell::default(),
             device,
             queue,
             modules,
@@ -406,9 +413,16 @@ impl Gpu {
     pub fn pipeline_for(&self, kind: Kind, samples: u32, format: TextureFormat) -> RenderPipeline {
         self.render
             .borrow_mut()
-            .entry((kind, samples, format))
+            .entry((kind, samples, format, self.polygons.get()))
             .or_insert_with(|| self.make_pipeline(kind, samples, format))
             .clone()
+    }
+    /// The far side shows through lines and points.
+    pub(crate) fn outline(&self, primitive: &mut PrimitiveState) {
+        primitive.polygon_mode = self.polygons.get();
+        if primitive.polygon_mode != PolygonMode::Fill {
+            primitive.cull_mode = None;
+        }
     }
     fn make_pipeline(&self, kind: Kind, n: u32, format: TextureFormat) -> RenderPipeline {
         use Kind::*;
@@ -464,6 +478,16 @@ impl Gpu {
                 }
                 if !ccw {
                     primitive.front_face = FrontFace::Cw;
+                }
+                if matches!(
+                    shape,
+                    Capture
+                        | Triangles {
+                            smooth_text: false,
+                            ..
+                        }
+                ) {
+                    self.outline(&mut primitive);
                 }
                 match shape {
                     Capture => {

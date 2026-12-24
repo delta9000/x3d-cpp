@@ -6,7 +6,7 @@ use crate::{
     location,
     microphone::Use,
     panel::{self, Panel},
-    view::{self, Controls},
+    view::{self, Controls, Surfaces},
 };
 use eframe::egui::{
     self, Align, Layout, PopupCloseBehavior, Rect, Slider, Ui,
@@ -14,6 +14,7 @@ use eframe::egui::{
 };
 use std::time::Duration;
 use x3d::{NavMode, Viewpoint, ViewpointStep};
+use x3d_wgpu::gpu::Gpu;
 
 fn mode_name(mode: NavMode) -> &'static str {
     match mode {
@@ -26,7 +27,7 @@ fn mode_name(mode: NavMode) -> &'static str {
     }
 }
 
-fn viewpoint_name(i: usize, viewpoint: &Viewpoint) -> String {
+pub fn viewpoint_name(i: usize, viewpoint: &Viewpoint) -> String {
     let mut parts = viewpoint.groups.clone();
     parts.retain(|group| !group.is_empty());
     parts.push(match (&*viewpoint.description, &*viewpoint.def) {
@@ -145,6 +146,33 @@ impl App {
         }
     }
 
+    /// The numbers the View menu can show, in the corner above.
+    pub(crate) fn statistics(&self, ui: &Ui, world: Rect) {
+        let tab = self.tab();
+        if !tab.show.statistics || !tab.has_picture() {
+            return;
+        }
+        let Some(statistics) = tab.engine.report().statistics.clone() else {
+            return;
+        };
+        egui::Area::new(egui::Id::unique("statistics"))
+            .fixed_pos(world.left_top() + egui::vec2(6., 6.))
+            .interactable(false)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    egui::Grid::new("statistics").show(ui, |ui| {
+                        for (name, value) in statistics.lines() {
+                            ui.label(name);
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.monospace(value);
+                            });
+                            ui.end_row();
+                        }
+                    });
+                });
+            });
+    }
+
     fn news(&self, report: &Report, picture: bool) -> Option<News> {
         let short = |text: &str| text.chars().take(TOLD).collect::<String>();
         if let Some(stuck) = report.unresponsive() {
@@ -154,6 +182,9 @@ impl App {
         if let Some(url) = report.loading.as_ref().filter(|_| picture) {
             let text = format!("Loading {} {}", location::name(url), progress(report));
             return Some(News::Busy(text));
+        }
+        if let Some((taken, all)) = report.tour {
+            return Some(News::Busy(format!("Picture {} of {all}", taken + 1)));
         }
         if let Some((notice, _)) = &self.notice {
             return Some(News::Text(short(notice)));
@@ -191,6 +222,7 @@ impl App {
     }
 
     fn controls(&mut self, ui: &mut Ui) {
+        let outlines = self.render.device.features().contains(Gpu::OUTLINES);
         let tab = &mut self.tabs[self.front];
         let (viewpoints, navigation, controls, headlight, view) = {
             let report = tab.engine.report();
@@ -333,6 +365,26 @@ impl App {
                 tab.engine.send(Command::Controls(world));
             }
             ui.separator();
+            ui.menu_button("Show", |ui| {
+                let shown = &mut tab.show;
+                ui.add_enabled_ui(outlines, |ui| {
+                    for (surfaces, name) in [
+                        (Surfaces::Filled, "Surfaces"),
+                        (Surfaces::Wireframe, "Wireframe"),
+                        (Surfaces::Points, "Points"),
+                    ] {
+                        ui.radio_value(&mut shown.surfaces, surfaces, name)
+                            .on_disabled_hover_text("The graphics device cannot draw them");
+                    }
+                });
+                ui.separator();
+                ui.checkbox(&mut shown.boxes, "Bounding boxes")
+                    .on_hover_text("A box around each object");
+                ui.checkbox(&mut shown.viewpoints, "Viewpoints")
+                    .on_hover_text("A mark where each viewpoint is");
+                ui.checkbox(&mut shown.statistics, "Statistics")
+                    .on_hover_text("Frame rate and what is drawn");
+            });
             let hint = "Copy where you are as a Viewpoint, for the world's file";
             let copy = ui.button("Copy as a Viewpoint").on_hover_text(hint);
             if let Some(view) = view

@@ -6,6 +6,9 @@ use url::Url;
 /// The address for typed text: a url, a file or a web site's name.
 pub fn typed(text: &str) -> Result<Url> {
     let text = text.trim();
+    let home = text.strip_prefix("~/").zip(std::env::home_dir());
+    let home = home.map(|(rest, home)| home.join(rest).to_string_lossy().into_owned());
+    let text = home.as_deref().unwrap_or(text);
     if text.is_empty() {
         bail!("no address");
     }
