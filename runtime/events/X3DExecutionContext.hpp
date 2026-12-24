@@ -351,6 +351,14 @@ public:
   void startAt(double now);
   /// The time given to startAt(), 0 without it.
   double startedAt() const { return startedAt_; }
+  /// Give the viewer `seconds` of its own beyond the scene's time, for a host that
+  /// holds now() still while the user goes on navigating. Held keys, analog
+  /// movement, WALK's fall and LOOKAT and viewpoint transitions follow the scene's
+  /// time plus this; events keep the scene's. A value that is not positive and
+  /// finite is ignored. Takes effect on the next tick.
+  void advanceViewer(double seconds);
+  /// The sum of advanceViewer().
+  double viewerLead() const;
   /// Counts completed outer ticks, even when now() repeats.
   std::uint64_t tickGeneration() const;
   /// Most recent nonempty dirty generation before the current tick, or zero.
@@ -808,6 +816,7 @@ private:
   bool sceneGraphBuilt_ = false;
   double now_ = 0.0;
   double startedAt_ = 0.0;
+  double viewerLead_ = 0.0;
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()
   std::uint64_t lastDirtyGeneration_ = 0;
   std::uint64_t previousDirtyGeneration_ = 0;

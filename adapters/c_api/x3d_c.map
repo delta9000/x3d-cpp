@@ -104,6 +104,7 @@ X3D_C_7 {
     x3d_resource_reply_url;
     x3d_reverse_projection;
     x3d_session_action_key;
+    x3d_session_advance_viewer;
     x3d_session_add_field_listener;
     x3d_session_add_route;
     x3d_session_anchor_diagnostics;

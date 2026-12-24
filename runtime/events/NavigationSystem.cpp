@@ -101,8 +101,10 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   if (ctx.viewpointMarks().framed(ctx.activeLayer(), ctx.tickGeneration())) return; // later passes at this timestamp
   scaleGeoNavigation(vp, nav, ctx);
 
-  const double dt = haveTime_ ? (now - lastNow_) : 0.0;
-  lastNow_ = now;
+  // The user's movement runs on while the host holds the scene's time.
+  const double viewerNow = now + ctx.viewerLead();
+  const double dt = haveTime_ ? (viewerNow - lastNow_) : 0.0;
+  lastNow_ = viewerNow;
   haveTime_ = true;
 
   // Gesture input accumulated since the last update.
@@ -149,7 +151,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   }
   if (viewObjectRequested_) {
     viewObjectRequested_ = false;
-    if (!beginLookat(now, ctx, vp, nav, ctx.pointerState())) viewAllRequested_ = true;
+    if (!beginLookat(viewerNow, ctx, vp, nav, ctx.pointerState())) viewAllRequested_ = true;
   }
   if (viewAllRequested_) {
     viewAllRequested_ = false;
@@ -201,7 +203,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   // it completes), regardless of the current mode — it was committed at click.
   if (lookat_.active) {
     finishContacts(now, ctx);
-    advanceLookat(now, ctx, vp, nav);
+    advanceLookat(viewerNow, ctx, vp, nav);
     return;
   }
 
@@ -258,7 +260,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     examineGestures(ctx, vp, zoomIn, panXIn, panYIn, 0.0, speed);
     // `LOOKAT` triggers on a button-down edge over a picked object.
     if (ps.present && ps.buttonDown && !buttonWasDown_ && !ctx.pointerConsumedBySensor())
-      beginLookat(now, ctx, vp, nav, ps);
+      beginLookat(viewerNow, ctx, vp, nav, ps);
     buttonWasDown_ = ps.buttonDown;
     return;
   }

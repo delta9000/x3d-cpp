@@ -232,7 +232,7 @@ private:
   static bool isTeleport(NavigationInfo *nav);
 
   // cross-tick state
-  double lastNow_ = 0.0;
+  double lastNow_ = 0.0; // the viewer's time, as is LookatState::t0
   NavigationInfo *geoNav_ = nullptr;
   MFFloat baseAvatar_;
   MFFloat scaledAvatar_;

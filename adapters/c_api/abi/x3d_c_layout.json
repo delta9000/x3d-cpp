@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 22,
+ "minor": 23,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -106,6 +106,7 @@
   "x3d_session_action_key",
   "x3d_session_add_field_listener",
   "x3d_session_add_route",
+  "x3d_session_advance_viewer",
   "x3d_session_anchor_diagnostics",
   "x3d_session_bbox_display_at",
   "x3d_session_bbox_display_count",

@@ -94,6 +94,22 @@ Gesture calls accumulate until the next `update`. When the active layer has an e
 | `resetView()` | Clear the user offset, pan pivot and LOOKAT transition | Same, plus the held fly orientation | Same |
 | `setViewOffset(m)` | Replace the user offset (the bound viewpoint's local `ViewpointOffset`) on the next update and end any LOOKAT transition; `viewOffset()` reads it as of the last update | Same | Same |
 
+#### A held scene
+
+A host pauses a scene by ticking at an unchanged time. Drags, `zoom` and `pan` need no
+time and work then. What takes time follows the scene's time plus the seconds the
+host passes to `X3DExecutionContext::advanceViewer(seconds)` before the tick:
+
+| Takes time | Without `advanceViewer` in a held scene |
+|---|---|
+| Held keys, `setMove`, `setLook` | Do nothing |
+| WALK's fall | Hangs in the air |
+| LOOKAT and `viewObject()` transitions | Stay at their start, and drags do nothing until they end |
+| Viewpoint transitions (§23.3.1) | The view stays at the old viewpoint |
+
+`now()`, TimeSensors and the timestamps of events, `transitionComplete` and
+`collideTime` included, stay the scene's.
+
 `setForcedMode(mode)` overrides `NavigationInfo.type` until reset with
 `std::nullopt`; `activeMode()` reports the mode the last update used.
 

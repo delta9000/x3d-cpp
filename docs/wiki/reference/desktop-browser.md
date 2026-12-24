@@ -94,7 +94,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | Sound, volume | For every tab. A narrow window leaves the volume to the settings |
 | Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it. A viewpoint without a description goes by its DEF name |
 | View | A menu that goes back to the viewpoint, levels the view to the horizon, sets the headlight, collision with walls and the speed at 0.1 to 10 times the world's own, copies where the user is as a Viewpoint, and [shows how the world is made](#how-a-world-is-made) |
-| Pause | Stops the world's time and sound. A world's time is [the time of day](subsystems/system-time.md#time-origin-absolute-epoch-vs-application-relative), less its pauses |
+| Pause | Stops the world's time and sound. A world's time is [the time of day](subsystems/system-time.md#time-origin-absolute-epoch-vs-application-relative), less its pauses. The user goes on: every key, drag, wheel, touch and gamepad movement, a WALK's fall and the way to a viewpoint or an object work as in a running world |
 | Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. A click on one with a line shows it in the source. "Problems only" leaves out what Scripts print. Another world starts with none |
 | Source, Ctrl+U | The text of the world's file, up to 4 MiB, with its lines numbered, to read and copy |
 | Window title | The world's title, or the description a Script sets |
@@ -162,7 +162,7 @@ start, and lasts for the tab.
 F12 saves what the world shows, without the bubble, boxes and viewpoint marks. "Save a
 picture from each viewpoint" goes through the viewpoints of the world's list, waits at each until
 the view has arrived and the files on their way are here, for 10 seconds at most, and
-then goes back to where the user was. The time of a paused world runs meanwhile. Moving
+then goes back to where the user was. A paused world stays paused. Moving
 or choosing a viewpoint ends it with the pictures so far. The files are named after the world and
 the viewpoint, and no file is replaced.
 

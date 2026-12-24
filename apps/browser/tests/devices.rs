@@ -4,7 +4,8 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use x3d_browser::engine::Command;
+use x3d::NavMode;
+use x3d_browser::{engine::Command, view::Controls};
 
 mod common;
 use common::*;
@@ -106,6 +107,99 @@ fn travel_ends_by_itself() {
     thread::sleep(Duration::from_millis(300));
     let later = red(&mut window).0;
     assert!((later / near - 1.).abs() < 0.01, "{near} {later}");
+}
+
+fn eye(window: &Window) -> [f32; 3] {
+    let report = window.state().tab().engine.report();
+    let m = report.camera.as_ref().unwrap().view;
+    // The inverse of a rigid world-to-eye matrix.
+    [0, 4, 8].map(|i| -(0..3).map(|k| m[i + k] * m[12 + k]).sum::<f32>())
+}
+fn moved(from: [f32; 3], to: [f32; 3]) -> f32 {
+    (0..3)
+        .map(|i| (to[i] - from[i]).powi(2))
+        .sum::<f32>()
+        .sqrt()
+}
+// Runs the window until the eye is that far from where it was.
+fn goes(window: &mut Window, what: &str, by: f32) {
+    let (from, start) = (eye(window), Instant::now());
+    while moved(from, eye(window)) < by {
+        assert!(start.elapsed().as_secs() < 10, "{what}: the eye stays");
+        redraw(window);
+    }
+}
+
+#[test]
+fn the_user_moves_in_a_paused_world() {
+    let mut window = enter("still.x3d");
+    let ticks = |window: &Window| {
+        let messages = &window.state().tab().messages;
+        let told = messages.iter().filter(|m| m.text.contains("tick"));
+        told.map(|m| m.count).sum::<usize>()
+    };
+    let start = Instant::now();
+    while ticks(&window) == 0 {
+        assert!(start.elapsed().as_secs() < 20);
+        redraw(&mut window);
+    }
+    press(&mut window, "Pause");
+    redraw(&mut window);
+    let before = ticks(&window);
+
+    let at = pos2(20., 300.);
+    click(&mut window, at);
+    for mode in [
+        NavMode::Fly,
+        NavMode::Walk,
+        NavMode::Examine,
+        NavMode::Explore,
+    ] {
+        let send = |window: &Window, command| window.state().tab().engine.send(command);
+        let mode = Some(mode);
+        send(
+            &window,
+            Command::Controls(Controls {
+                mode,
+                ..Default::default()
+            }),
+        );
+        for key in [Key::ArrowUp, Key::A] {
+            window.key_down(key);
+            goes(&mut window, &format!("{mode:?} {key:?}"), 0.2);
+            window.key_up(key);
+            redraw(&mut window);
+        }
+        // A gamepad's stick.
+        send(&window, Command::Travel([-1., 0., 0.]));
+        goes(&mut window, &format!("{mode:?} stick"), 0.05);
+        // The wheel.
+        thread::sleep(Duration::from_millis(300));
+        redraw(&mut window);
+        send(&window, Command::Zoom(0.1));
+        goes(&mut window, &format!("{mode:?} wheel"), 0.05);
+        send(&window, Command::ResetView);
+        redraw(&mut window);
+    }
+
+    // To another viewpoint, on the way for a second.
+    let from = eye(&window);
+    window.key_press(Key::PageDown);
+    goes(&mut window, "the way to a viewpoint", 1.);
+    assert!(eye(&window)[0] > from[0]);
+    thread::sleep(Duration::from_millis(1100));
+    redraw(&mut window);
+    let there = eye(&window);
+    assert!((there[0] - 4.).abs() < 0.01, "{there:?}");
+
+    // The world has stood still, and goes on.
+    assert_eq!(ticks(&window), before);
+    press(&mut window, "Resume");
+    let start = Instant::now();
+    while ticks(&window) == before {
+        assert!(start.elapsed().as_secs() < 20);
+        redraw(&mut window);
+    }
 }
 
 // The events of egui-winit: the first finger is the pointer as well.
