@@ -53,7 +53,7 @@ ABI major differs from the header's or its minor is older.
 | `Document` | Parsing every encoding, glTF and splat import, validation, `<meta>`, writing |
 | `Resolver`, `ResourceRequest`, `Answer` | The bytes of every url, with pending answers, redirects and [autoRefresh](system-asset-io.md#autorefresh) numbers |
 | `Cancel` | Stopping a load, a session's start or its next tick from another thread. `Document::with_cancel` adds one to an imported document |
-| `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, FontLibrary list, Script output and time limit, the description, browser options and rendering properties that Scripts share with the program, Inline load problems |
+| `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, FontLibrary list, Script output and time limit, the description, browser options and rendering properties that Scripts share with the program, Inline load problems, and `serve` for [remote control](../c-api/sessions.md#x3drc) |
 | `Movie`, `MovieTexture` | [Movies](../c-api/render-feed.md#movies): opening and decoding one on any thread, the ones a world shows, `Session::set_movie` |
 | `Session`, input | Pointer, zoom, pan, travel, look, direction keys, KeySensor and StringSensor keys, what is under the pointer |
 | `Node`, `Outline`, `Field` | Looking into a world: `Session::outline` lists the [open part of the scene](../c-api/sessions.md#outline), `fields` and `field_text` give a node's fields and their values as text, `nodes_at_pointer` the nodes down to the object under the pointer, and `node_path` and `find_path` find a node again after a reload |

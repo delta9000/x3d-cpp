@@ -76,6 +76,7 @@ pub struct App {
     ),
     pub(crate) show_settings: bool,
     pub(crate) show_keys: bool,
+    pub(crate) show_remote: bool,
     // What the tabs play at.
     volume: f32,
     store: Store,
@@ -122,6 +123,7 @@ impl App {
             saved: mpsc::channel(),
             show_settings: false,
             show_keys: false,
+            show_remote: false,
             volume: settings.loudness(),
             bookmarks: read(Item::Bookmarks),
             recent: read(Item::Recent),
@@ -450,6 +452,8 @@ impl eframe::App for App {
             self.settings(ui.ctx());
         } else if self.show_keys {
             self.keys(ui.ctx());
+        } else if self.show_remote {
+            self.remote(ui.ctx());
         } else {
             self.shortcuts(ui);
         }

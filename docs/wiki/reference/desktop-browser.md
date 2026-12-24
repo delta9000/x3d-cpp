@@ -69,7 +69,8 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Tabs, Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab | A new tab, closing one, the next and the previous one. Closing the last tab closes the window |
 | Bookmark, Ctrl+D | Keeps the address, or forgets it |
 | Scene, Ctrl+I | The [nodes of the world](#scene-panel) and their fields |
-| Menu | A picture of the world, its source, its nodes, full screen, the keys and the settings |
+| Remote control…, in the Menu | Lets [other programs](#remote-control) see and change the world |
+| Menu | A picture of the world, its source, its nodes, remote control, full screen, the keys and the settings |
 | F1 | Lists the keys |
 | F11 | Full screen |
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for pictures |
@@ -126,6 +127,23 @@ values that follow the world four times a second.
 | Find, then a click in the world | Opens the tree down to the object and selects it. The world does not see the click. Esc cancels |
 | Fields | Every field that can be read, except those of nodes. A PROTO instance shows its interface, and a Script the fields it declares. The type shows under the pointer. At most 100 elements and 1,000 bytes of a value |
 | A changed file | What was open stays open, up to 200 nodes |
+
+## Remote control
+
+The world in a tab can be served to other programs on the same computer over
+[X3DRC](x3drc.md), for a script, an editor or an AI agent. The dialog shows the address and a
+token, which a program sends to be let in:
+
+```sh
+python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
+```
+
+| Rule | Behaviour |
+|---|---|
+| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene and writes `inputOutput` fields, except urls and what belongs to Scripts and shaders |
+| Address | On the loopback interface only, at a free port |
+| Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
+| Sign | "Remote" in the status line |
 
 ## Text
 
@@ -225,6 +243,7 @@ program ends. The program can always be closed.
 | `src/toolbar.rs`, `src/status.rs`, `src/panel.rs`, `src/start.rs` | The rows above and below the world, the messages and the source, and the page of an empty tab |
 | `src/input.rs`, `src/pad.rs` | Pointer, keys, fingers and gamepad for the world |
 | `src/view.rs`, `src/watch.rs` | Keeping the view, and noticing a changed file |
+| `src/remote.rs` | Serving the world to other programs |
 | `src/store.rs` | The files kept between runs |
 | `src/source.rs`, `src/shot.rs` | The text of a world's file, and the saved picture |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |

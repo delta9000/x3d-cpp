@@ -1,5 +1,5 @@
 //! The rows above the world: the tabs, the address and what a Script asks.
-use crate::{app::App, location, panel::Panel};
+use crate::{app::App, location, panel::Panel, remote};
 use eframe::egui::{self, Align, Button, Key, Layout, RichText, Role, Ui, WidgetInfo, vec2};
 
 pub fn full_screen(ui: &Ui) {
@@ -102,6 +102,9 @@ impl App {
         }
         if item(ui, world, "Scene", "Ctrl+I") {
             self.toggle_panel(Panel::Scene);
+        }
+        if remote::available() && item(ui, world, "Remote control…", "") {
+            self.show_remote = true;
         }
         if item(ui, true, "Full screen", "F11") {
             full_screen(ui);

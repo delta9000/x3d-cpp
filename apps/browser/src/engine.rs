@@ -7,6 +7,7 @@ use crate::{
     fetch::{Load, World},
     inspect::{Inspect, Inspector, Tree},
     location,
+    remote::Remote,
     sound::Sound,
     text,
     tiles::Tiles,
@@ -51,6 +52,8 @@ pub enum Command {
         tree: bool,
     },
     Inspect(Inspect),
+    /// Lets other programs control the world, or no longer.
+    Serve(bool),
     Pointer(Pointer),
     Zoom(f32),
     /// By a distance in pixels, right and down.
@@ -161,6 +164,8 @@ pub struct Report {
     pub target: Target,
     /// While it is asked for with each [`Command::Draw`].
     pub tree: Option<Arc<Tree>>,
+    /// While other programs may control the world.
+    pub remote: Option<Remote>,
     /// Resources on their way.
     pub pending: usize,
     /// The loudest sample since the last tick, from 0 to 1.
@@ -555,6 +560,15 @@ impl State {
             Command::ViewAll => world.view_all()?,
             Command::ViewObject => world.view_object()?,
             Command::ResetView => world.reset_view()?,
+            Command::Serve(on) => {
+                self.outlet.report().remote = match on {
+                    true => Some(Remote::start(&mut world, None)?),
+                    false => {
+                        world.stop_serving()?;
+                        None
+                    }
+                };
+            }
             Command::Inspect(command) => running.inspector.apply(&world, command)?,
             _ => {}
         }
@@ -598,13 +612,14 @@ impl State {
         let (mut messages, mut source) = (Vec::new(), None);
         let result = opened.and_then(|opened| {
             (messages, source) = (opened.problems, opened.source);
-            let (mut view, mut inspected) = (None, None);
+            let (mut view, mut inspected, mut remote) = (None, None, None);
             if let Some(running) = &self.running
                 && again
             {
                 let world = running.view.session().world.borrow();
                 view = Some(View::of(&world, running.frame_all, running.controls)?);
                 inspected = Some(running.inspector.paths(&world));
+                remote = self.outlet.report().remote.clone();
             }
             self.show(opened.session, opened.assets, &opened.url, view)?;
             if let Some(running) = &mut self.running {
@@ -613,6 +628,11 @@ impl State {
                 if let Some(inspected) = inspected {
                     let world = running.view.session().world.borrow();
                     running.inspector = Inspector::at(&world, inspected);
+                }
+                if let Some(remote) = remote {
+                    let mut world = running.view.session().world.borrow_mut();
+                    let remote = Remote::start(&mut world, Some(remote.token))?;
+                    self.outlet.report().remote = Some(remote);
                 }
             }
             Ok((opened.url, opened.title))
@@ -659,7 +679,11 @@ impl State {
         }
         // The old world ends before the new one makes its first sound.
         self.running = None;
-        self.outlet.report().running = Some(assets.load.clone());
+        {
+            let mut report = self.outlet.report();
+            report.running = Some(assets.load.clone());
+            report.remote = None;
+        }
         self.sound_at = None;
         assets.fonts.draw_on(&self.gpu.queue, &self.gpu.glyphs);
         let now = Instant::now();
@@ -709,6 +733,7 @@ impl State {
         report.world = None;
         report.running = None;
         report.tree = None;
+        report.remote = None;
     }
 
     // A device that goes away, or was never there, is tried again now and then.
