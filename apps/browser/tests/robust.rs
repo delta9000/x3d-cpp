@@ -83,7 +83,7 @@ fn a_stuck_world_can_be_left() {
     wait(&mut window, "the world", |r| title(r) == "Fly room");
     redraw(&mut window);
     hang(&mut window);
-    window.step();
+    window.run_steps(3);
     window.get_by_label_contains("No response for");
     window.get_by_label("Close the world").click();
     window.step();

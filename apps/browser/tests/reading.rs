@@ -170,7 +170,7 @@ fn the_keyboard_reaches_every_control() {
         "Close Test room",
         "New tab",
         "Reload",
-        "Open…",
+        "Open a file",
         "Address",
         "Bookmark",
         "Menu",

@@ -214,6 +214,9 @@ pub struct Navigation {
 #[derive(Clone, Debug)]
 pub struct Viewpoint {
     pub description: String,
+    pub def: String,
+    /// Viewpoint to world in column-major order, without the user's moves.
+    pub pose: [f32; 16],
     pub bound: bool,
     /// The descriptions of its enclosing ViewpointGroups, outermost first.
     pub groups: Vec<String>,
@@ -634,6 +637,8 @@ impl Session {
                 }
                 Ok(Viewpoint {
                     description: text(v.description),
+                    def: view_text(v.def),
+                    pose: v.pose,
                     bound: v.bound != 0,
                     groups,
                     listed,
@@ -703,6 +708,10 @@ impl Session {
     /// Frames the whole world on the next tick.
     pub fn view_all(&mut self) -> Result<()> {
         check(unsafe { x3d_session_nav_view_all(self.raw) })
+    }
+    /// Turns the view to the horizon on the next tick.
+    pub fn level_view(&mut self) -> Result<()> {
+        check(unsafe { x3d_session_nav_level(self.raw) })
     }
     /// Goes to the object under the pointer on the next tick, or frames the
     /// whole world where there is none.

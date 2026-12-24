@@ -280,7 +280,7 @@ The structs are in the [render feed](c-api/render-feed.md#render-feed) part of
 | `PickHit` | `item_id` (`None` for a placement that no snapshot or delta has listed), `distance`, `point`, `normal` |
 | `PointerTarget` (C) | `hit`, `point`, `sensor`, `anchor`, `description` |
 | `Navigation` (C) | `mode` (`X3D_NAV_`), `offered_modes`, `speed`, `avatar_size`, `visibility_limit`, `near_distance`, `far_distance`, `bound_viewpoint` (an index into `viewpoints()`, or -1) |
-| `Viewpoint` (C) | `node`, `description`, `type`, `bound` |
+| `Viewpoint` (C) | `node`, `description`, `type`, `bound`, `def_name`, `pose` (to the world, column-major, without the user's moves) |
 
 ### Documents and nodes
 

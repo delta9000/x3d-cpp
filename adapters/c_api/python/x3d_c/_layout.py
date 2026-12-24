@@ -1692,9 +1692,11 @@ class x3d_viewpoint_data(C.Structure):
         ("description", C.c_char_p),
         ("type", x3d_string),
         ("bound", C.c_uint8),
+        ("def", x3d_string),
+        ("pose", C.c_float * 16),
     ]
 
-_verify(x3d_viewpoint_data, 40, 8, (0, 8, 16, 32))
+_verify(x3d_viewpoint_data, 120, 8, (0, 8, 16, 32, 40, 56))
 
 
 class x3d_viewpoint_group_data(C.Structure):
@@ -2202,6 +2204,7 @@ FUNCTIONS = {
     "x3d_session_nav_look": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
     "x3d_session_nav_view_all": (C.c_int32, [C.c_void_p]),
     "x3d_session_nav_view_object": (C.c_int32, [C.c_void_p]),
+    "x3d_session_nav_level": (C.c_int32, [C.c_void_p]),
     "x3d_session_nav_reset": (C.c_int32, [C.c_void_p]),
     "x3d_session_view_offset": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float)]),
     "x3d_session_set_view_offset": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float)]),

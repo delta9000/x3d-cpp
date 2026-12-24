@@ -111,6 +111,9 @@ public:
   /// Go to the object under the pointer on the next update, as a LOOKAT click
   /// does in that mode, or frame the whole scene where the pointer is on none.
   void viewObject();
+  /// Turn the view to the horizon on the next update, without pitch or roll:
+  /// the eye and the heading stay. Up is the bound viewpoint's local +Y.
+  void levelView();
   /// Return to the bound viewpoint's authored pose on the next update: clears
   /// the user offset, the pan pivot and any LOOKAT transition (§23.2.5).
   void resetView();
@@ -248,7 +251,7 @@ private:
   float moveF_ = 0.0f, moveR_ = 0.0f, moveU_ = 0.0f;
   float lookR_ = 0.0f, lookU_ = 0.0f;
   bool viewAllRequested_ = false, resetRequested_ = false;
-  bool viewObjectRequested_ = false;
+  bool viewObjectRequested_ = false, levelRequested_ = false;
   float speedScale_ = 1.0f;
   bool collision_ = true;
   std::optional<Mat4> offsetRequested_;

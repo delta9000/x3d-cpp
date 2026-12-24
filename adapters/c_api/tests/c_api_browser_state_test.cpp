@@ -127,6 +127,18 @@ TEST_CASE("a held look turns the view") {
   CHECK(camera.view[2] == doctest::Approx(-std::sin(0.5)).epsilon(1e-3)); // 2 radians per second
 }
 
+TEST_CASE("levelling turns the camera to the horizon") {
+  auto options = sessionOptions();
+  options.interaction = X3D_INTERACTION_ALL;
+  Session s(scene("<Viewpoint orientation='1 0 1 -0.8'/>"), &options);
+  REQUIRE(x3d_session_tick(s.session, 0.1) == X3D_OK);
+  REQUIRE(x3d_session_nav_level(s.session) == X3D_OK);
+  REQUIRE(x3d_session_tick(s.session, 0.2) == X3D_OK);
+  x3d_camera_data camera{};
+  REQUIRE(x3d_session_camera(s.session, &camera, sizeof camera) == X3D_OK);
+  CHECK(camera.view[5] == doctest::Approx(1)); // the world's up is the picture's
+}
+
 TEST_CASE("the user's speed, collision and object to view reach the camera") {
   auto options = sessionOptions();
   options.interaction = X3D_INTERACTION_ALL;

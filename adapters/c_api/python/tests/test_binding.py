@@ -597,6 +597,8 @@ class FeatureTests(unittest.TestCase):
             self.assertEqual(scene.bounds().max, (1, 1, 1))
             self.assertEqual([v.description for v in scene.viewpoints()], ["front", "far"])
             self.assertEqual(scene.viewpoints()[0].node, scene.node("V"))
+            self.assertEqual(scene.viewpoints()[0].def_name, "V")
+            self.assertEqual(len(scene.viewpoints()[0].pose), 16)
             scene.bind_viewpoint(1)
             scene.tick(1)
             self.assertEqual(scene.navigation().bound_viewpoint, 1)
