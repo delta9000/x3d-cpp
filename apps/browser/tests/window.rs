@@ -25,6 +25,16 @@ fn a_world_is_seen_clicked_and_left() {
     let (green, on_link) = find(&mut window, [0, 255, 0]);
     assert!(red > 5000 && green > 5000, "red {red}, green {green}");
 
+    // The bubble says what the pointer is on, and lets it through.
+    window.hover_at(on_box);
+    wait(&mut window, "the sensor", |r| r.target.sensor);
+    window.run_steps(3);
+    window.get_by_label("Paint the box");
+    save_picture(&mut window, "bubble.png");
+    window.hover_at(egui::pos2(20., 540.));
+    redraw(&mut window);
+    assert!(window.query_by_label("Paint the box").is_none());
+
     // A Script answers the click.
     click(&mut window, on_box);
     let painted = find(&mut window, [255, 255, 0]).0;
