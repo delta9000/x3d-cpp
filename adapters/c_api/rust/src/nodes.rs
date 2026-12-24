@@ -1,11 +1,11 @@
 //! Looking into a running world: its nodes and their fields.
 use crate::{
-    document::{c_string, ptr_out, take_buffer, view_text},
+    document::{Document, c_string, ptr_out, take_buffer, view_text},
     error::{Error, Result, Status, check, out, sized},
     session::Session,
     sys::*,
 };
-use std::{ptr, str::FromStr};
+use std::{ffi::CStr, ptr, str::FromStr};
 
 /// A node of one session. It can be kept and compared: when the node has left
 /// the scene or the session is another one, a call with it is an error.
@@ -333,7 +333,7 @@ impl Session {
         let field = |i| unsafe {
             let field =
                 sized::<x3d_field_desc>(|p, n| x3d_session_field_at(self.as_ptr(), node, i, p, n))?;
-            let name = std::ffi::CStr::from_ptr(field.name);
+            let name = CStr::from_ptr(field.name);
             let known = (field.type_ as usize).checked_sub(1);
             Ok(Field {
                 name: name.to_string_lossy().into_owned(),
@@ -431,5 +431,86 @@ impl Session {
         let mut node = ptr::null();
         check(unsafe { x3d_session_find_path(self.as_ptr(), path.as_ptr(), &mut node) })?;
         Ok(self.node(node))
+    }
+}
+
+// A name in a path, without its %XX.
+fn unescaped(name: &str) -> Option<String> {
+    let mut parts = name.split('%');
+    let mut bytes = parts.next()?.as_bytes().to_vec();
+    for part in parts {
+        bytes.push(u8::from_str_radix(part.get(..2)?, 16).ok()?);
+        bytes.extend(&part.as_bytes()[2..]);
+    }
+    String::from_utf8(bytes).ok()
+}
+
+impl Document {
+    /// Sets a field of the node at `path`, as [`Session::node_path`] gives it
+    /// for a session of this document, from text as
+    /// [`Session::set_field_text`] takes it. An error where the document itself
+    /// has no such node, or another type of node is
+    /// there. The type of a PROTO instance is the PROTO's name.
+    pub fn set_field_text(
+        &mut self,
+        path: &str,
+        node_type: &str,
+        field: &str,
+        text: &str,
+    ) -> Result<()> {
+        let nowhere = || Error::new(Status::NotFound, "no such node in the document");
+        let node = if let Some(path) = path.strip_prefix("/roots/") {
+            let mut steps = path.split('/');
+            let mut node = ptr::null_mut();
+            let mut slot = Some("");
+            while let Some(name) = slot {
+                let name = c_string(&unescaped(name).ok_or_else(nowhere)?)?;
+                let index = steps.next().and_then(|index| index.parse().ok());
+                let index = index.ok_or_else(nowhere)?;
+                node = ptr_out(|p| unsafe {
+                    x3d_doc_child_at(self.raw, node, name.as_ptr(), index, p)
+                })?;
+                slot = steps.next();
+            }
+            node
+        } else {
+            // Of a name in an Inline there is no such DEF.
+            let name = c_string(&unescaped(path).ok_or_else(nowhere)?)?;
+            ptr_out(|p| unsafe { x3d_doc_find_def(self.raw, name.as_ptr(), p) })?
+        };
+        let there = sized::<x3d_doc_node_info>(|p, n| unsafe {
+            x3d_doc_node_describe(self.raw, node, p, n)
+        })?;
+        if unsafe { view_text(there.type_) } != node_type {
+            return Err(nowhere());
+        }
+        let mut count = 0;
+        check(unsafe { x3d_doc_field_count(self.raw, node, &mut count) })?;
+        let mut known = None;
+        for index in 0..count {
+            let one = sized::<x3d_field_desc>(|p, n| unsafe {
+                x3d_doc_field_at(self.raw, node, index, p, n)
+            })?;
+            // SAFETY: the document keeps the name.
+            if unsafe { CStr::from_ptr(one.name) }.to_bytes() == field.as_bytes() {
+                known = Some(one.type_);
+            }
+        }
+        // The library reads text as an XML attribute has it.
+        let text = match known.unwrap_or_default() as _ {
+            X3D_SFSTRING | X3D_SFENUM => strings(text)?.concat(),
+            X3D_MFSTRING | X3D_MFENUM => {
+                let quote = |s: &String| {
+                    let text = s.replace('\\', r"\\").replace('"', "\\\"");
+                    format!("\"{text}\"")
+                };
+                let all: Vec<_> = strings(text)?.iter().map(quote).collect();
+                all.join(" ")
+            }
+            X3D_SFBOOL | X3D_MFBOOL => text.to_lowercase(),
+            _ => text.to_owned(),
+        };
+        let (field, text) = (c_string(field)?, c_string(&text)?);
+        check(unsafe { x3d_doc_set_field_text(self.raw, node, field.as_ptr(), text.as_ptr()) })
     }
 }

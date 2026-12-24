@@ -688,3 +688,61 @@ fn fields_are_set_from_text() {
     assert_eq!(refused("Clock", "time", "1"), Status::NotWritable);
     assert_eq!(refused("T", "fontStyle", "x"), Status::Unsupported);
 }
+
+#[test]
+fn a_change_goes_into_the_document() {
+    let text = "<Transform><Shape DEF='A b'><Box/></Shape>\
+        <Transform><Shape><Text string='\"x\"'/></Shape></Transform></Transform>\
+        <ProtoDeclare name='Hut'><ProtoInterface><field name='height' type='SFFloat' \
+        accessType='inputOutput' value='3'/></ProtoInterface><ProtoBody><Group>\
+        <Transform><Shape/></Transform></Group></ProtoBody></ProtoDeclare><ProtoInstance name='Hut'/>";
+    let mut s = start(world(text));
+    s.tick(0.).unwrap();
+    let rows = s.outline(&[], 10).unwrap().rows;
+    let open = |s: &Session, node| s.outline(&[node], 100).unwrap().rows;
+    let hut = rows[1].node;
+    let paths = |s: &Session| {
+        let top = open(s, rows[0].node);
+        let inner = s.outline(&[rows[0].node, top[2].node], 100).unwrap().rows;
+        let shape = inner[3].node;
+        let deep = s.outline(&[rows[0].node, top[2].node, shape], 100).unwrap();
+        let words = deep.rows.iter().find(|r| r.node_type == "Text").unwrap();
+        let body = open(s, hut).into_iter().find(|r| r.depth == 1);
+        [
+            rows[0].node,
+            top[1].node,
+            words.node,
+            hut,
+            body.unwrap().node,
+        ]
+        .map(|node| s.node_path(node).unwrap())
+    };
+    let [group, shape, words, hut, body] = paths(&s);
+
+    let mut doc = world(text);
+    let mut set = |path: &str, kind: &str, field: &str, text: &str| {
+        doc.set_field_text(path, kind, field, text)
+            .map_err(|e| e.status)
+    };
+    assert_eq!(set(&group, "Transform", "translation", "1, 2 3"), Ok(()));
+    assert_eq!(set(&shape, "Shape", "visible", "FALSE"), Ok(()));
+    assert_eq!(set(&words, "Text", "string", r#""a\"b", "c\\d""#), Ok(()));
+    assert_eq!(set(&hut, "Hut", "height", "7"), Ok(()));
+    assert!(set(&body, "Transform", "scale", "2 2 2").is_err());
+    assert_eq!(
+        set(&group, "Group", "visible", "false"),
+        Err(Status::NotFound)
+    );
+    assert!(set("Room::Lamp", "Shape", "visible", "false").is_err());
+    assert!(set("/roots/x", "Shape", "visible", "false").is_err());
+    let mut again = start(doc);
+    again.tick(0.).unwrap();
+    let text = |path: &str, field: &str| {
+        let node = again.find_path(path).unwrap();
+        again.field_text(node, field, 9).unwrap().0
+    };
+    assert_eq!(text(&group, "translation"), "1 2 3");
+    assert_eq!(text(&shape, "visible"), "false");
+    assert_eq!(text(&words, "string"), r#""a\"b", "c\\d""#);
+    assert_eq!(text(&hut, "height"), "7");
+}

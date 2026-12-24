@@ -117,6 +117,7 @@ pub fn open(
         bytes: (url.scheme() != "file").then(|| bytes.clone()),
         world: Arc::downgrade(&assets),
         url: url.clone(),
+        changes: Vec::new(),
     });
     let session = start(doc, &url, surface, drawn, &assets)?;
     Ok(Opened {

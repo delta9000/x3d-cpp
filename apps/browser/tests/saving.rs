@@ -249,3 +249,47 @@ fn a_model_from_the_web_is_kept_with_its_buffer() {
         [folder.0.join("m.bin"), folder.0.join("n.gltf")]
     );
 }
+
+#[test]
+fn a_copy_has_the_changes_of_the_scene_panel() {
+    const RED: [u8; 3] = [255, 0, 0];
+    let folder = Folder::new("changes");
+    let mut window = open("room.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Test room");
+    redraw(&mut window);
+    keys(&mut window, Modifiers::COMMAND, Key::I);
+    wait(&mut window, "the nodes", |r| r.tree.is_some());
+    redraw(&mut window);
+    press(&mut window, "Find");
+    let (_, on_box) = find(&mut window, RED);
+    click(&mut window, on_box);
+    let visible = |now: &'static str| {
+        move |r: &x3d_browser::engine::Report| {
+            let values = r.tree.iter().flat_map(|tree| &tree.values);
+            values
+                .into_iter()
+                .any(|v| v.name == "visible" && v.text == now)
+        }
+    };
+    wait(&mut window, "the shape", visible("true"));
+    redraw(&mut window);
+    press(&mut window, "visible");
+    wait(&mut window, "the change", visible("false"));
+
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    window.get_by_label_contains("with your changes in the scene panel");
+    let copy = folder.0.join("changed.x3d");
+    assert_eq!(save(&mut window, &copy), "saved");
+    let tab = window.state_mut().tab_mut();
+    tab.open(location::file(&copy).unwrap());
+    wait(&mut window, "the copy", |r| {
+        let world = r.world.as_ref();
+        world.is_some_and(|(url, _)| url.path().ends_with("changed.x3d"))
+    });
+    redraw(&mut window);
+    assert_eq!(find(&mut window, RED).0, 0);
+
+    // The file loads again without the changes, and so does its copy.
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    window.get_by_label_contains("as its author wrote it, without");
+}
