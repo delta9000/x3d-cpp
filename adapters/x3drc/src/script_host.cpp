@@ -18,7 +18,6 @@
 #include "X3DScene.hpp"
 #include "SceneInfo.hpp"
 #include "SceneNames.hpp"
-#include "Layering.hpp"
 #include "X3DProto.hpp"
 #include "ProfileFit.hpp"
 
@@ -26,7 +25,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <climits>
 #include <cmath>
 #include <cerrno>
 #include <csignal>
@@ -1217,41 +1215,6 @@ struct ProxyScriptEngine::Impl {
       for (auto p : runtime::scene_info::supportedProfiles())
         a.raw(Obj().str("name", runtime::toString(p)).raw("components", componentList(runtime::profileComponents(p))).done());
       return Obj().raw("value", a.done()).done();
-    }
-    if (*op == "viewpoint") {
-      // [layer, which]: layer -1 is the navigation layer; which is first,
-      // last, next or previous among the viewpoints a user may select.
-      const std::optional<std::string> which = in.size() > 1 ? text(1) : std::nullopt;
-      const auto layerOrdinal = which ? wholeNumber(in[0], INT_MIN, INT_MAX) : std::nullopt;
-      if (!layerOrdinal) {
-        if (!err.code) err = {-32602, "", "viewpoint takes a layer and first|last|next|previous"};
-        return {};
-      }
-      auto &ctx = sai.context();
-      const int ordinal = static_cast<int>(*layerOrdinal);
-      const nodes::X3DNode *layer =
-          ordinal < 0 ? ctx.activeLayer() : runtime::layering::layerAt(ctx.layerIndex().layerSet(), ordinal);
-      std::vector<runtime::ViewpointDesc> usable;
-      std::ptrdiff_t bound = -1;
-      for (auto &vp : ctx.viewpoints(layer)) {
-        if (!vp.usable) continue;
-        if (vp.bound) bound = static_cast<std::ptrdiff_t>(usable.size());
-        usable.push_back(std::move(vp));
-      }
-      if (usable.empty()) return Obj().raw("value", "null").done();
-      const auto n = static_cast<std::ptrdiff_t>(usable.size());
-      std::ptrdiff_t target;
-      if (*which == "first") target = 0;
-      else if (*which == "last") target = n - 1;
-      else if (*which == "next") target = bound < 0 ? 0 : (bound + 1) % n;
-      else if (*which == "previous") target = bound < 0 ? n - 1 : (bound + n - 1) % n;
-      else {
-        err = {-32602, "", "viewpoint: unknown step " + *which};
-        return {};
-      }
-      if (nodes::X3DNode *vp = ctx.nodeById(usable[static_cast<std::size_t>(target)].id))
-        (void)ctx.postPhysicalEvent(vp, "set_bind", std::any(core::SFBool{true}));
-      return Obj().raw("value", "null").done();
     }
     if (*op == "updateExportedNode" || *op == "removeExportedNode") {
       const std::optional<std::string> name = text(0);

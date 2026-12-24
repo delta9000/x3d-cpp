@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head><meta name="title" content="Plain title"/></head>
+  <Scene>
+    <NavigationInfo type='"FLY"'/>
+    <Viewpoint description="one"/>
+    <Viewpoint description="two"/>
+    <Viewpoint description="three"/>
+    <Script><![CDATA[ecmascript:
+      function initialize() {
+        if (Browser.renderingProperties.AntiAliased)
+          Browser.description = 'Described ' + Browser.renderingProperties.ColorDepth;
+      }
+    ]]></Script>
+  </Scene>
+</X3D>

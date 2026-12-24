@@ -124,6 +124,7 @@ runtime::extract::TextureResolverWithBase textureDecoderFor(x3d_texture_decoder 
     using runtime::extract::TexturePixelResult;
     x3d_texture_pixels out{};
     out.struct_size = sizeof out;
+    out.refresh = runtime::extract::RefreshScope::current();
     const bool outer = std::exchange(state->inHook, true);
     const x3d_resource_status status = decoder(user, url.c_str(), base.c_str(), &out);
     state->inHook = outer;
@@ -304,6 +305,11 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
     limit(options.meshOptions.maxWalkVisits, opts.max_walk_visits);
     limit(options.meshOptions.maxMeshVertices, opts.max_mesh_vertices);
     limit(options.meshOptions.maxSceneVertices, opts.max_scene_vertices);
+    if (opts.rendering_properties)
+      options.browser.setRenderingProperties(renderingPropertiesOf(*opts.rendering_properties));
+    require(opts.browser_options || !opts.browser_option_count, X3D_ERR_ARGUMENT, "browser options are null");
+    for (size_t i = 0; i < opts.browser_option_count; ++i)
+      offerOption(options.browser, opts.browser_options[i].name, opts.browser_options[i].value);
     require(std::max({opts.sphere_rings, opts.sphere_segments, opts.radial_slices}) <= 4096,
             X3D_ERR_ARGUMENT, "tessellation counts must be at most 4096");
     limit(options.meshOptions.sphereRings, opts.sphere_rings);
@@ -473,6 +479,11 @@ static x3d_status tick(x3d_session *pointer, double now_seconds, x3d_tick_timing
     dropBorrowedText(session);
     auto pending = std::exchange(session.pending, {});
     for (auto &entry : pending) {
+      if (entry.step) {
+        // Selects a node of the scene as it is now, which the tick starts from.
+        (void)session.runtime->context().stepViewpoint(*entry.step, entry.layer);
+        continue;
+      }
       if (auto node = resolve(session, *entry.node)) {
         auto &ctx = session.runtime->context();
         if (entry.viewpointSelection) (void)ctx.postViewpointSelection(node.get());

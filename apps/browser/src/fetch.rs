@@ -26,7 +26,7 @@ use ureq::{
     },
 };
 use url::Url;
-use x3d::{Answer, ResourceKind};
+use x3d::{Answer, ResourceRequest};
 use x3d_wgpu::feed::{Asset, Assets};
 
 const LIMIT: u64 = 256 << 20;
@@ -156,10 +156,17 @@ pub fn document(url: &Url) -> Result<Fetched> {
     }
 }
 
-enum Entry {
-    Pending,
+enum State {
     Ready(Fetched),
     Failed,
+}
+struct Entry {
+    /// `None` until the first answer.
+    state: Option<State>,
+    /// A request is on its way.
+    fetching: bool,
+    /// The highest autoRefresh this was fetched for.
+    refresh: u64,
 }
 
 /// What one world has asked for. It lives as long as the world.
@@ -215,14 +222,20 @@ impl World {
                         Err(ureq::Error::HostNotFound.into())
                     };
                     let Some(world) = world.upgrade() else { return };
-                    let entry = match found {
-                        Ok(found) => Entry::Ready(found),
+                    let state = match found {
+                        Ok(found) => State::Ready(found),
                         Err(error) => {
                             world.report(format!("{url}: {error:#}"));
-                            Entry::Failed
+                            State::Failed
                         }
                     };
-                    lock(&world.entries).insert(url, entry);
+                    if let Some(entry) = lock(&world.entries).get_mut(&url) {
+                        // A refresh that fails leaves what there was.
+                        if !matches!((&entry.state, &state), (Some(_), State::Failed)) {
+                            entry.state = Some(state);
+                        }
+                        entry.fetching = false;
+                    }
                     world.arrived.fetch_add(1, Ordering::Release);
                 }
             });
@@ -247,8 +260,7 @@ impl World {
     /// Addresses still on their way.
     pub fn pending(&self) -> usize {
         let entries = lock(&self.entries);
-        let pending = |e: &&Entry| matches!(e, Entry::Pending);
-        entries.values().filter(pending).count()
+        entries.values().filter(|e| e.fetching).count()
     }
 
     fn file(&self, url: &Url) -> Result<Arc<[u8]>> {
@@ -264,7 +276,7 @@ impl World {
         read(&path)
     }
 
-    fn fetch(&self, text: &str) -> Answer {
+    fn fetch(&self, text: &str, refresh: u64) -> Answer {
         if let Ok(data) = data_url::DataUrl::process(text) {
             return match data.decode_to_vec() {
                 Ok((bytes, _)) => Answer::ready(bytes),
@@ -277,49 +289,79 @@ impl World {
         };
         url.set_fragment(None);
         let mut entries = lock(&self.entries);
-        match entries.get(&url) {
-            Some(Entry::Pending) => return Answer::Pending,
-            Some(Entry::Failed) => return Answer::Failed,
-            Some(Entry::Ready(found)) => {
-                return Answer::Ready {
-                    bytes: found.bytes.clone(),
-                    final_url: (found.url != url).then(|| found.url.to_string()),
+        if let Some(entry) = entries.get_mut(&url) {
+            // A refresh joins a request that is already on its way.
+            let stale = refresh > entry.refresh && !entry.fetching;
+            entry.refresh = entry.refresh.max(refresh);
+            if !stale {
+                return match &entry.state {
+                    _ if entry.fetching => Answer::Pending,
+                    Some(State::Ready(found)) => Answer::Ready {
+                        bytes: found.bytes.clone(),
+                        final_url: (found.url != url).then(|| found.url.to_string()),
+                    },
+                    _ => Answer::Failed,
                 };
             }
-            None => {}
         }
+        let failed = Entry {
+            state: Some(State::Failed),
+            fetching: false,
+            refresh,
+        };
         match url.scheme() {
             "http" | "https" => {
-                entries.insert(url.clone(), Entry::Pending);
+                let entry = entries.entry(url.clone());
+                let entry = entry.or_insert(Entry {
+                    state: None,
+                    ..failed
+                });
+                entry.fetching = true;
                 let _ = self.jobs.send(url);
                 Answer::Pending
             }
             "file" => match self.file(&url) {
                 Ok(bytes) => Answer::ready(bytes),
                 Err(error) => {
-                    entries.insert(url, Entry::Failed);
+                    entries.insert(url, failed);
                     self.report(format!("{text}: {error:#}"));
                     Answer::Failed
                 }
             },
             _ => {
-                entries.insert(url, Entry::Failed);
+                entries.insert(url, failed);
                 self.report(format!("{text}: unknown kind of address"));
                 Answer::Failed
             }
         }
     }
-    pub fn resolve(&self, url: &str, _: ResourceKind) -> Answer {
-        self.fetch(url)
+    pub fn resolve(&self, request: ResourceRequest) -> Answer {
+        self.fetch(request.url, request.refresh)
+    }
+    // The bytes from before the request that is on its way.
+    fn old(&self, url: &Url) -> Option<Vec<u8>> {
+        match &lock(&self.entries).get(url)?.state {
+            Some(State::Ready(found)) => Some(found.bytes.to_vec()),
+            _ => None,
+        }
     }
 }
 
 impl Assets for World {
-    fn read(&self, base: &str, url: &str) -> Asset {
+    fn read(&self, base: &str, url: &str, refresh: u64) -> Asset {
         let joined = Url::parse(base).and_then(|base| base.join(url));
-        match self.fetch(joined.as_ref().map_or(url, |u| u.as_str())) {
+        match self.fetch(joined.as_ref().map_or(url, |u| u.as_str()), refresh) {
             Answer::Ready { bytes, .. } => Asset::Ready(bytes.to_vec()),
-            Answer::Pending => Asset::Pending,
+            Answer::Pending => {
+                let old = joined
+                    .or_else(|_| Url::parse(url))
+                    .ok()
+                    .and_then(|mut url| {
+                        url.set_fragment(None);
+                        self.old(&url)
+                    });
+                old.map_or(Asset::Pending, Asset::Old)
+            }
             Answer::Failed => Asset::Failed,
         }
     }
@@ -349,7 +391,7 @@ mod tests {
     fn settle(world: &World, url: &str) -> Answer {
         let start = Instant::now();
         loop {
-            match world.fetch(url) {
+            match world.fetch(url, 0) {
                 Answer::Pending if start.elapsed() < Duration::from_secs(20) => {
                     thread::sleep(Duration::from_millis(5));
                 }
@@ -364,7 +406,7 @@ mod tests {
             serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
         let world = World::new(&server.join("world.x3d").unwrap());
         let url = server.join("a.png#part").unwrap();
-        assert!(matches!(world.fetch(url.as_str()), Answer::Pending));
+        assert!(matches!(world.fetch(url.as_str(), 0), Answer::Pending));
         for _ in 0..2 {
             let Answer::Ready { bytes, final_url } = settle(&world, url.as_str()) else {
                 panic!("not ready: {:?}", world.take_problems());
@@ -376,6 +418,26 @@ mod tests {
     }
 
     #[test]
+    fn a_refresh_fetches_again_and_shows_the_old_image() {
+        let (server, count) =
+            serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+        let world = World::new(&server.join("world.x3d").unwrap());
+        let (base, url) = (server.as_str(), server.join("cam.png").unwrap());
+        let read = |refresh| Assets::read(&*world, base, "cam.png", refresh);
+        assert!(matches!(read(0), Asset::Pending));
+        settle(&world, url.as_str());
+        assert!(matches!(read(5), Asset::Old(b) if b == b"ok"));
+        settle(&world, url.as_str());
+        for refresh in [5, 0] {
+            assert!(matches!(read(refresh), Asset::Ready(_)));
+        }
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+        assert!(matches!(world.fetch(url.as_str(), 6), Answer::Pending));
+        settle(&world, url.as_str());
+        assert_eq!(count.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
     fn public_worlds_stay_off_the_local_network() {
         let (server, count) =
             serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
@@ -383,7 +445,7 @@ mod tests {
         assert!(matches!(settle(&world, server.as_str()), Answer::Failed));
         assert_eq!(count.load(Ordering::SeqCst), 0);
         assert!(matches!(
-            world.fetch("file:///etc/hostname"),
+            world.fetch("file:///etc/hostname", 0),
             Answer::Failed
         ));
         assert_eq!(world.take_problems().len(), 2);
@@ -405,7 +467,7 @@ mod tests {
     fn file_worlds_stay_in_their_folder() {
         let world = World::new(&crate::location::file(Path::new("src/main.rs")).unwrap());
         let root = crate::location::file(Path::new("src/main.rs")).unwrap();
-        let read = |name: &str| Assets::read(&*world, root.as_str(), name);
+        let read = |name: &str| Assets::read(&*world, root.as_str(), name, 0);
         assert!(matches!(read("fetch.rs"), Asset::Ready(_)));
         assert!(matches!(read("../Cargo.toml"), Asset::Failed));
         assert!(matches!(read("data:,a%20b"), Asset::Ready(b) if b == b"a b"));

@@ -8,8 +8,8 @@ export const CONTROLS = [
   ['Wheel or pinch', 'Zoom'],
   ['Right-drag or two fingers', 'Pan'],
   ['Arrows or W A S D', 'Move'],
-  ['Double-click or End', 'View all'],
-  ['Home', 'Return to the viewpoint'],
+  ['Double-click', 'View all'],
+  ['Home, End', 'First or last viewpoint'],
   ['Page Up, Page Down', 'Previous or next viewpoint'],
   ['Ctrl, Alt or Shift', 'In Explore: zoom, pan, or click to set the centre'],
 ];

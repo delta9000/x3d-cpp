@@ -4,6 +4,7 @@
 #ifndef X3D_RUNTIME_SESSION_HPP
 #define X3D_RUNTIME_SESSION_HPP
 
+#include "BrowserState.hpp"
 #include "AssetResolver.hpp"
 #include "DisSystem.hpp"
 #include "MeshBuilder.hpp"
@@ -23,6 +24,7 @@
 #include "X3DSceneBridge.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -62,6 +64,9 @@ struct ScriptOptions {
   /// by building a new session (codec::documentFromNodes for replaceWorld).
   /// Null: the calls throw in script code.
   std::function<void(BrowserRequest)> browserHandler;
+  /// ScriptSystem::setTickBudget: the time all Scripts together run in one
+  /// tick. Zero: no cap beside each engine's callBudget().
+  std::chrono::milliseconds tickBudget{0};
 };
 
 /// How create() wires a session. The defaults run the scene's own behaviors and
@@ -137,6 +142,10 @@ struct SessionOptions {
   /// of the scene (System::attach) and then added to the context, so it ticks
   /// after the standard runtime, physics and interaction systems.
   std::vector<std::shared_ptr<System>> systems;
+
+  /// What the host draws with and the browser options it honours, for Scripts
+  /// and through context().browser() afterwards.
+  BrowserState browser;
 
   /// §29 Script execution. No engine: Scripts stay inert (scripts() is null).
   ScriptOptions scripts;

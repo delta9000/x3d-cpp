@@ -44,8 +44,8 @@ impl WorldView {
         &self.session
     }
 
-    /// Reads every image again at the next draw. Call it when images that were
-    /// [`Asset::Pending`](crate::feed::Asset::Pending) have arrived.
+    /// Reads every image again at the next draw. Call it when images that
+    /// [`Session::awaits_images`] tells of have arrived.
     pub fn reload_images(&mut self) {
         self.stale = true;
     }

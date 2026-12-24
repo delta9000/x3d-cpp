@@ -2,7 +2,7 @@
 title: "C API: render feed"
 summary: "Read placements, meshes, materials, textures, lights, layers and the other per-frame data a renderer draws, plus shader programs, Text glyphs and external geometry, through the C ABI."
 tags: [reference, c-api, sdk, rendering]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - index.md
   - views.md
@@ -247,7 +247,8 @@ ImageTexture, ImageCubeMapTexture and ImageTexture3D urls, including their uses
 as MultiTexture stages, cube faces and ComposedTexture3D slices. `url` is the
 authored entry (possibly a `data:` URL) and `base_url` the authoring
 document's directory; the host fetches and decodes. Without a decoder the
-session decodes nothing and texture data carries urls only.
+session decodes nothing and texture data carries urls only. `pixels.refresh` comes
+set: the number `x3d_resource_reply_refresh` gives, for a decoder that caches (minor 10).
 
 | Answer | Effect |
 |---|---|

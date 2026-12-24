@@ -6,6 +6,7 @@ import { X3DWebGPUView, requestDevice } from './x3d-webgpu.js';
 
 const ACTION_KEYS = { F1: 1, F2: 2, F3: 3, F4: 4, F5: 5, F6: 6, F7: 7, F8: 8, F9: 9, F10: 10, F11: 11, F12: 12,
   Home: 13, End: 14, PageUp: 15, PageDown: 16, ArrowUp: 17, ArrowDown: 18, ArrowLeft: 19, ArrowRight: 20 };
+const VIEWPOINT_KEYS = { Home: 'first', End: 'last', PageDown: 'next', PageUp: 'previous' };
 const NAV_KEY_OF = { ArrowUp: NAV_KEYS.FORWARD, KeyW: NAV_KEYS.FORWARD, ArrowDown: NAV_KEYS.BACK, KeyS: NAV_KEYS.BACK,
   ArrowLeft: NAV_KEYS.LEFT, KeyA: NAV_KEYS.LEFT, ArrowRight: NAV_KEYS.RIGHT, KeyD: NAV_KEYS.RIGHT };
 
@@ -174,7 +175,7 @@ export class WebGPUCanvas {
         if (p.button === 1 || p.button === 2) { br.pan(dx, -dy); return; }
       }
       if (this._pointers.size < 2) send(x, y, !!p && p.button === 0);
-      if (!p) { const t = br.pointerTarget(); cv.style.cursor = t.sensor || t.anchor ? 'pointer' : ''; cv.title = t.anchor ? t.description : ''; }
+      if (!p) { const t = br.pointerTarget(); cv.style.cursor = t.sensor || t.anchor ? 'pointer' : ''; cv.title = t.description; }
       else if (ev.pointerType === 'mouse' && cv.style.cursor !== 'pointer') cv.style.cursor = 'grabbing';
     });
     const up = ev => {
@@ -217,12 +218,12 @@ export class WebGPUCanvas {
       if (nav) ev.preventDefault();
       // Ctrl, Alt and Command combinations belong to the page and the browser.
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      if (ev.key === 'PageDown' || ev.key === 'PageUp') {
-        const vps = br.viewpoints(); if (!vps.length) return;
-        const cur = Math.max(0, vps.findIndex(v => v.bound));
-        br.bindViewpoint((cur + (ev.key === 'PageDown' ? 1 : vps.length - 1)) % vps.length); ev.preventDefault();
-      } else if (ev.key === 'Home') { br.resetView(); ev.preventDefault(); }
-      else if (ev.key === 'End') { br.viewAll(); ev.preventDefault(); }
+      const step = VIEWPOINT_KEYS[ev.key];   // §G.2 of ISO/IEC 19775-1
+      if (!step) return;
+      if (br.viewpoints().length) br.changeViewpoint(step);
+      else if (step === 'first') br.resetView();
+      else if (step === 'last') br.viewAll();
+      ev.preventDefault();
     });
     const releaseAll = () => { for (const code of [...held.keys()]) release(code); };
     // macOS sends no key-up for a key let go while Command is down.

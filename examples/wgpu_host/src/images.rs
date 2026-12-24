@@ -145,7 +145,7 @@ pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Ima
         else {
             continue;
         };
-        let Some(bytes) = s.asset(&base, name) else {
+        let Some(bytes) = s.asset(&base, name, t.refresh) else {
             continue;
         };
         if cube && bytes.starts_with(b"DDS ") {
@@ -178,19 +178,25 @@ pub struct Shared {
 #[derive(Default)]
 pub struct Images(RefCell<HashMap<Vec<u8>, Weak<Shared>>>);
 impl Images {
-    /// The live image under `key`, or a new one from `load`.
+    /// The live image under `key`, or a new one from `load`, which reads `s`.
+    /// An image from before a refresh is not kept for others.
     pub fn get(
         &self,
+        s: &Session,
         key: Vec<u8>,
         load: impl FnOnce() -> Result<Option<Shared>>,
     ) -> Result<Option<Arc<Shared>>> {
         if let Some(found) = self.0.borrow().get(&key).and_then(Weak::upgrade) {
             return Ok(Some(found));
         }
+        s.take_old_image();
         let Some(loaded) = load()? else {
             return Ok(None);
         };
         let loaded = Arc::new(loaded);
+        if s.take_old_image() {
+            return Ok(Some(loaded));
+        }
         let mut entries = self.0.borrow_mut();
         entries.retain(|_, entry| entry.strong_count() > 0);
         entries.insert(key, Arc::downgrade(&loaded));

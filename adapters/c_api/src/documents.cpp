@@ -24,6 +24,7 @@ struct x3d_resource_reply {
   std::string finalUrl = {};
   // Why the answer cannot be used, whatever the handler then returns.
   bool overLimit = false, outOfMemory = false;
+  const std::uint64_t refresh = runtime::extract::RefreshScope::current();
 };
 
 namespace x3d::c_api {
@@ -276,6 +277,10 @@ x3d_status x3d_resource_reply_data(x3d_resource_reply *pointer, const uint8_t *d
       throw;
     }
   });
+}
+
+x3d_status x3d_resource_reply_refresh(const x3d_resource_reply *pointer, uint64_t *out) {
+  return boundary([&] { output(out) = required(pointer).refresh; });
 }
 
 x3d_status x3d_resource_reply_url(x3d_resource_reply *pointer, const char *final_url) {

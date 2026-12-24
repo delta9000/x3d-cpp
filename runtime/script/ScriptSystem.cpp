@@ -36,6 +36,158 @@ std::size_t ScriptSystem::attachTo(const std::shared_ptr<ScriptSystem> &system, 
   return found.size();
 }
 
+void ScriptSystem::runPrepareEvents(double now, X3DExecutionContext &ctx) {
+  // Reset receivers once per host tick, even across repeated cascade passes.
+  // §29.2.5 independently limits prepareEvents to once per timestamp.
+  const std::uint64_t gen = ctx.tickGeneration();
+  if (havePrepared_ && gen == preparedGen_) return;
+  havePrepared_ = true;
+  preparedGen_ = gen;
+  IterationGuard guard(*this);
+  for (std::size_t i = 0; i < scripts_.size(); ++i) {
+    const std::size_t index = walkIndex(i);
+    Entry &e = *scripts_[index];
+    if (e.handle == kInvalidScriptHandle) continue;
+    e.receivedEventThisTick = false; // clear the per-tick receiver flag
+    if (e.lastPrepareTime == now) continue;
+    if (outOfTime()) {
+      stopAt(index);
+      continue;
+    }
+    e.lastPrepareTime = now;
+    runScript(e, [&] { e.engine->prepareEvents(e.handle, now); });
+  }
+}
+
+void ScriptSystem::runEventsProcessed(X3DExecutionContext &ctx) {
+  // Outputs of one Script's eventsProcessed() can deliver events to another
+  // Script in the same cascade; that Script's deferred inputs are flushed and
+  // its eventsProcessed() runs in a further pass, at the same timestamp. Each
+  // Script's eventsProcessed() runs at most once per tick, which bounds the
+  // passes by the number of Scripts.
+  IterationGuard guard(*this);
+  std::unordered_set<const Entry *> processed;
+  for (std::size_t pass = 0; pass <= scripts_.size(); ++pass) {
+    bool ran = false;
+    for (std::size_t i = 0; i < scripts_.size(); ++i) {
+      const std::size_t index = walkIndex(i);
+      Entry &e = *scripts_[index];
+      if (e.handle == kInvalidScriptHandle) continue;
+      // Flush deferred (lazy / mustEvaluate=FALSE) inputs.
+      if (runDeferred(e, index)) ran = true;
+      if (e.handle == kInvalidScriptHandle) continue;
+      if (!e.deferred.empty()) ran = true; // handled in the next pass
+      if (e.receivedEventThisTick && !processed.contains(&e)) {
+        if (outOfTime()) {
+          stopAt(index);
+          e.owesProcessed = true;
+          carry(e);
+        } else {
+          processed.insert(&e);
+          runLastProcessed(e);
+          if (e.deferred.empty()) e.carried = e.owesProcessed = false;
+          ran = true;
+        }
+      }
+      e.receivedEventThisTick = false; // at most once per cascade
+    }
+    ctx.process(); // drain any events eventsProcessed()/the flush produced
+    if (!ran || outOfTime()) break;
+  }
+  for (std::size_t i = 0; i < scripts_.size(); ++i) {
+    scripts_[i]->sai.clearSelfPosts();
+    if (!scripts_[i]->deferred.empty() && outOfTime()) carry(*scripts_[i]);
+  }
+}
+
+bool ScriptSystem::outOfTime() const {
+  auto limit = tickBudget_;
+  if (limit.count() <= 0) return false;
+  if (!ticked_) // the Scripts of a new session start
+    for (const auto &engine : engines_) {
+      if (engine->callBudget().count() <= 0) return false;
+      limit = std::max(limit, engine->callBudget());
+    }
+  auto taken = spent_;
+  if (calls_ > 0) taken += std::chrono::steady_clock::now() - callsStart_;
+  return taken >= limit;
+}
+
+std::size_t ScriptSystem::walkIndex(std::size_t i) const { return (first_ + i) % scripts_.size(); }
+
+void ScriptSystem::stopAt(std::size_t index) {
+  if (!stopped_) stopped_ = index;
+  if (std::exchange(lateLogged_, true)) return;
+  scripts_[index]->sai.print("Scripts used their " + std::to_string(tickBudget_.count()) +
+                             " ms of this tick; the rest runs in the next ones\n");
+}
+
+// Run the inputs waiting for `e`, in arrival order, while there is time.
+// Returns whether any ran.
+bool ScriptSystem::runDeferred(Entry &e, std::size_t index) {
+  // Take the batch first: a handler can defer further events to this script.
+  auto batch = std::exchange(e.deferred, {});
+  for (std::size_t i = 0; i < batch.size(); ++i) {
+    if (e.handle == kInvalidScriptHandle) return true; // retired mid-flush
+    if (outOfTime()) {
+      e.deferred.insert(e.deferred.begin(), std::make_move_iterator(batch.begin() + static_cast<std::ptrdiff_t>(i)),
+                        std::make_move_iterator(batch.end()));
+      stopAt(index);
+      return i > 0;
+    }
+    auto &ev = batch[i];
+    if (!ev.updateField.empty()) {
+      e.engine->updateField(e.handle, ev.updateField, ev.value, ev.type);
+      if (e.handle == kInvalidScriptHandle) return true;
+    }
+    runScript(e, [&] { e.engine->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp); });
+    e.receivedEventThisTick = true;
+    e.lastEventTimestamp = ev.timestamp;
+  }
+  return !batch.empty();
+}
+
+void ScriptSystem::runLastProcessed(Entry &e) {
+  runScript(e, [&] { e.engine->eventsProcessed(e.handle, e.lastEventTimestamp); });
+}
+
+// Keep what waits for `e` until the next tick.
+void ScriptSystem::carry(Entry &e) {
+  e.carried = carrying_ = true;
+  if (e.deferred.size() <= kMaxCarried) return;
+  e.deferred.erase(e.deferred.begin(), e.deferred.end() - static_cast<std::ptrdiff_t>(kMaxCarried));
+  if (!std::exchange(e.dropped, true))
+    e.sai.print("events dropped: more than " + std::to_string(kMaxCarried) + " wait for this Script\n");
+}
+
+// A new tick has its full time, and what the last one left goes first.
+void ScriptSystem::startTick() {
+  ticked_ = true;
+  spent_ = {};
+  first_ = std::exchange(stopped_, std::nullopt).value_or(0);
+  if (!std::exchange(carrying_, false)) return;
+  IterationGuard guard(*this);
+  for (std::size_t i = 0; i < scripts_.size(); ++i) {
+    const std::size_t index = walkIndex(i);
+    Entry &e = *scripts_[index];
+    if (!e.carried) continue;
+    if (e.handle != kInvalidScriptHandle) runDeferred(e, index);
+    if (e.handle != kInvalidScriptHandle && e.deferred.empty() && !outOfTime()) {
+      e.owesProcessed = e.receivedEventThisTick = false;
+      runLastProcessed(e);
+    }
+    if (e.handle == kInvalidScriptHandle) {
+      e.deferred.clear();
+      e.owesProcessed = false;
+    }
+    e.carried = !e.deferred.empty() || e.owesProcessed || e.receivedEventThisTick;
+    if (!e.carried) continue;
+    e.owesProcessed = true;
+    carrying_ = true;
+    if (outOfTime()) stopAt(index);
+  }
+}
+
 std::vector<std::string> scriptSyntaxErrors(const Scene &scene, ScriptEngine &engine) {
   std::vector<std::string> errors;
   detail::forEachNode(scene, [&](X3DNode *n) {

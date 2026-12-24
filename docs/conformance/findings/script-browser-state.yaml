@@ -1,0 +1,23 @@
+- id: SCRIPT-BROWSER-STATE
+  nodes: [Script]
+  clause: "ISO/IEC 19775-2 6.3.15, 6.3.21 to 6.3.23, 6.3.26; ISO/IEC 19777-1 Table 7.2; ISO/IEC 19775-1 Table 9.2"
+  severity: major
+  status: fixed
+  summary: "The script `Browser` object lacked the description, changeViewpoint, the rendering and browser properties and the browser options."
+  note: >-
+    BrowserState (runtime/events/BrowserState.hpp) holds them for the scene, and the shared op table
+    serves ECMAScript and Java. Table 9.2 options work once the host offers them;
+    EnableInlineViewpoints the runtime applies itself. A viewpoint step replaces the bound viewpoint
+    on the stack (6.3.23). browser_services_test.cpp, c_api_browser_state_test.cpp,
+    x3drc_java_hosts.
+
+- id: BROWSER-OPTIONS-HOST
+  nodes: [Script]
+  clause: "ISO/IEC 19775-1 Table 9.2"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "setBrowserOption returns FALSE for an option of Table 9.2 that the host has not offered."
+  note: >-
+    Most options, such as Antialiased and TextureQuality, are for the renderer. A Script learns from
+    FALSE that nothing changes. The in-tree hosts offer none.

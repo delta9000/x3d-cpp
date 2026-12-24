@@ -5,6 +5,7 @@
 #include "RuntimeSession.hpp"
 #include "UrlRefreshSystem.hpp"
 #include "Texture3D.hpp"
+#include "AssetDocumentResolvers.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/ImageTexture.hpp"
 #include "x3d/nodes/Inline.hpp"
@@ -442,4 +443,59 @@ TEST_CASE("FontLibrary descriptors change on a refresh so the backend fetches ag
   REQUIRE(refreshed.size() == 1);
   CHECK(refreshed[0].refreshGeneration == 1);
   CHECK_FALSE(refreshed[0] == fonts[0]);
+}
+
+TEST_CASE("A refresh tells the asset resolver to fetch again, a repeat request does not") {
+  struct Request {
+    std::string url;
+    AssetKind kind;
+    std::uint64_t refresh;
+  };
+  std::vector<Request> requests;
+  bool pending = false;
+  SessionOptions opts;
+  opts.inlineResolver = x3d::codec::assetResolversFrom([&](const std::string &url, AssetKind kind) {
+                          requests.push_back({url, kind, RefreshScope::current()});
+                          if (pending) return AssetResult::makePending();
+                          const std::string text = "<X3D><Scene><Group/></Scene></X3D>";
+                          return AssetResult::makeReady({text.begin(), text.end()});
+                        }).inlineScene;
+  opts.textureResolver = [&](const std::string &url) {
+    requests.push_back({url, AssetKind::Texture, RefreshScope::current()});
+    return pending ? TexturePixelResult::makePending() : TexturePixelResult::makeReady(grey(1));
+  };
+  auto s = session("<Inline url='\"in.x3d\"' autoRefresh='1'/><Inline url='\"in.x3d\"'/>"
+                   "<Shape><Appearance><ImageTexture url='\"cam.png\"' autoRefresh='1'/></Appearance><Box/></Shape>",
+                   std::move(opts));
+  const auto refreshes = [&](const std::string &url) {
+    std::vector<std::uint64_t> r;
+    for (const auto &q : requests)
+      if (q.url == url) r.push_back(q.refresh);
+    requests.clear();
+    return r;
+  };
+  s->tick(0.0);
+  s->fullSnapshot();
+  const auto first = refreshes("in.x3d");
+  CHECK_FALSE(first.empty());
+  for (const auto r : first) CHECK(r == 0);
+
+  pending = true;
+  s->tick(1.0);
+  s->delta();
+  const auto textures = [&] {
+    std::vector<std::uint64_t> r;
+    for (const auto &q : requests)
+      if (q.kind == AssetKind::Texture) r.push_back(q.refresh);
+    return r;
+  }();
+  const auto due = refreshes("in.x3d");
+  REQUIRE_FALSE(due.empty());
+  REQUIRE_FALSE(textures.empty());
+  CHECK(due.front() > 0);
+  CHECK(textures.front() > 0);
+  s->tick(1.5); // still loading: the same refresh asks again
+  s->delta();
+  for (const auto r : refreshes("in.x3d")) CHECK(r == due.front());
+  CHECK(RefreshScope::current() == 0);
 }

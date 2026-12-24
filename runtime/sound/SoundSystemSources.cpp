@@ -279,10 +279,11 @@ NodeHandle SoundSystem::createBuffer(x3d::nodes::BufferAudioSource *bas, std::ve
 
 // A pending candidate keeps precedence. Fetch and decode failures make
 // only that candidate uninterpretable and allow the remaining URLs.
-SoundSystem::ClipLoad SoundSystem::decodeAudioUrls(const MFString &urls, extract::AssetKind kind,
+SoundSystem::ClipLoad SoundSystem::decodeAudioUrls(const X3DNode *source, const MFString &urls, extract::AssetKind kind,
                                                    const AudioDecoder &decoder, DecodedAudio &audio,
                                                    std::string *selected) {
   if (!resolver_ || !decoder) return ClipLoad::Pending;
+  const extract::RefreshScope refreshing(ctx_ ? refreshTickOf(*ctx_, source) : 0);
   for (const auto &url : urls) {
     if (url.empty()) continue;
     try {
@@ -339,7 +340,7 @@ NodeHandle SoundSystem::createUrlBuffer(x3d::nodes::AudioClip *clip, DecodedAudi
 SoundSystem::ClipLoad SoundSystem::loadMovieAudio(x3d::nodes::MovieTexture *movie, NodeHandle &out) {
   if (!movie->getLoad()) return ClipLoad::Pending;
   DecodedAudio audio;
-  const auto status = decodeAudioUrls(movie->getUrl(), extract::AssetKind::Movie,
+  const auto status = decodeAudioUrls(movie, movie->getUrl(), extract::AssetKind::Movie,
                                       movieAudioDecoder_, audio);
   if (status != ClipLoad::Ready) return status;
   NodeParams bp;

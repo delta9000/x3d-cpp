@@ -189,6 +189,7 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
   const x3d_pointer idle = pointerAt(0.5f, 0.5f, 0, 0, 10, false);
   CHECK(x3d_session_set_pointer(plain, &idle) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_nav_zoom(plain, 1) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_nav_look(plain, 1, 0) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_destroy(plain) == X3D_OK);
 
   AnchorLog log;
@@ -831,6 +832,8 @@ TEST_CASE("C API navigation and input calls refuse values that are not finite or
     CHECK(x3d_session_nav_move(s, bad, 0, 0) == X3D_ERR_ARGUMENT);
     CHECK(x3d_session_nav_move(s, 0, bad, 0) == X3D_ERR_ARGUMENT);
     CHECK(x3d_session_nav_move(s, 0, 0, bad) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_nav_look(s, bad, 0) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_nav_look(s, 0, bad) == X3D_ERR_ARGUMENT);
     x3d_pointer good{};
     good.struct_size = sizeof good;
     good.present = 1;

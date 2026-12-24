@@ -187,6 +187,7 @@ inline const ShaderSystem::StagedPart &ShaderSystem::stageFor(const x3d::nodes::
     stage.refreshGeneration = refreshGeneration;
     if (const auto type = extract::shader_detail::stageOf(part.getType())) {
       stage.stage.stage = *type;
+      const extract::RefreshScope refreshing(refreshTickOf(ctx, &part));
       stage.status = extract::shader_detail::resolveStageSource(
           part, part.getSourceCode(), options_, stage.stage, stage.nextUrl, stage.error);
       stage.sourceStatus = stage.status == SourceState::Failed && !stage.error.empty()
@@ -255,7 +256,8 @@ inline extract::ShaderSelection ShaderSystem::select(const X3DNode *appearance,
   return extract::selectShader(appearance, &ctx.authorFields(), options_,
       [&](const auto &shader, auto &candidate, auto &program) {
         return selectComposed(shader, ctx, candidate, program);
-      });
+      },
+      [&](const X3DNode &part) { return refreshTickOf(ctx, &part); });
 }
 
 inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {

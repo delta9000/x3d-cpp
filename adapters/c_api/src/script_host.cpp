@@ -143,6 +143,7 @@ void configureScripts(x3d_session &session, sdk::SessionOptions &options, const 
   if (opts.world_url) options.scripts.worldUrl = opts.world_url;
   if (opts.browser_name) options.scripts.browserName = opts.browser_name;
   if (opts.browser_version) options.scripts.browserVersion = opts.browser_version;
+  options.scripts.tickBudget = std::chrono::milliseconds(opts.script_tick_budget_ms);
   if (opts.scripts) {
     std::shared_ptr<runtime::ScriptEngine> engine;
     if (opts.script_host) {
