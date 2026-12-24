@@ -123,9 +123,9 @@ struct x3d_node {
 
 struct x3d_session {
   struct PendingEvent {
-    const x3d_node *node; // null for `step`
-    std::string field;
-    runtime::FieldValue value;
+    const x3d_node *node = nullptr; // null for `step`
+    std::string field = {};
+    runtime::FieldValue value = runtime::FieldValue{};
     bool viewpointSelection = false;
     std::optional<runtime::X3DExecutionContext::ViewpointStep> step = {};
     std::optional<int> layer = {};

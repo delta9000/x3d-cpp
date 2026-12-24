@@ -324,7 +324,7 @@ x3d_status x3d_session_change_viewpoint(x3d_session *pointer, x3d_viewpoint_step
   return boundary([&] {
     auto &session = checkedSession(pointer);
     using Step = runtime::X3DExecutionContext::ViewpointStep;
-    x3d_session::PendingEvent entry{};
+    x3d_session::PendingEvent entry;
     switch (step) {
     case X3D_VIEWPOINT_FIRST: entry.step = Step::First; break;
     case X3D_VIEWPOINT_LAST: entry.step = Step::Last; break;
