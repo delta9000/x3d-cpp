@@ -95,7 +95,7 @@ SceneOutline RuntimeSession::outline(const std::unordered_set<const X3DNode *> &
         return false;
       }
       const auto at = result.rows.size();
-      result.rows.push_back({node, field, i, depth});
+      result.rows.push_back({node, field, i, depth, false, false, {}});
       const Scene *inside = &scope;
       if (const auto mount = mounts.find(node); mount != mounts.end() && mount->second) {
         result.rows[at].mountsScene = true;
