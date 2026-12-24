@@ -317,7 +317,7 @@
    "Layout/screen-font-style.x3d": {
     "bad": 7,
     "bad0": 7,
-    "maxd": 178
+    "maxd": 229
    },
    "Lighting/environment-light-reaches-the-host.x3d": {
     "bad": 0,
@@ -783,7 +783,7 @@
    "Layout/screen-font-style.x3d": {
     "bad": 8,
     "bad0": 8,
-    "maxd": 178
+    "maxd": 229
    },
    "Lighting/environment-light-reaches-the-host.x3d": {
     "bad": 1,

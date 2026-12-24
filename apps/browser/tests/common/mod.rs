@@ -92,11 +92,14 @@ pub fn find(window: &mut Window, colour: [u8; 3]) -> (usize, Pos2) {
 }
 
 pub fn click(window: &mut Window, at: Pos2) {
+    clicks(window, at, 1);
+}
+pub fn clicks(window: &mut Window, at: Pos2, times: usize) {
     window.hover_at(at);
     redraw(window);
     // Pressed and released within one frame, as a tap can be.
-    for pressed in [true, false] {
-        window.event(egui::Event::PointerButton {
+    for pressed in [true, false].repeat(times) {
+        window.input_mut().events.push(egui::Event::PointerButton {
             pos: at,
             button: egui::PointerButton::Primary,
             pressed,

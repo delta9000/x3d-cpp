@@ -75,6 +75,12 @@ public:
   // Override the scene's NavigationInfo.type (dev affordance: the consumer's
   // mode-cycle key). std::nullopt = scene-driven (default).
   void setForcedMode(std::optional<Mode> m);
+  /// The user's own factor on the scene's navigation speed, 1 by default. One
+  /// that is not a positive, finite number is ignored.
+  void setSpeedScale(float scale);
+  /// Off lets FLY and WALK pass through geometry, and Collision nodes report
+  /// no contact. WALK still stands on the ground.
+  void setCollision(bool on);
 
   /// The mode the last update used (forced or scene-driven); None before the
   /// first update.
@@ -102,6 +108,9 @@ public:
   void setLook(float right, float up);
   /// Frame the whole scene on the next update (§23.4.6 viewAll behaviour).
   void viewAll();
+  /// Go to the object under the pointer on the next update, as a LOOKAT click
+  /// does in that mode, or frame the whole scene where the pointer is on none.
+  void viewObject();
   /// Return to the bound viewpoint's authored pose on the next update: clears
   /// the user offset, the pan pivot and any LOOKAT transition (§23.2.5).
   void resetView();
@@ -149,7 +158,7 @@ private:
   // EXPLORE Shift-click moves the eye this fraction of the way to the new pivot.
   static constexpr float kExploreApproach = 0.2f;
 
-  static float navigationSpeed(const NavigationInfo *nav);
+  float navigationSpeed(const NavigationInfo *nav) const;
   static Mat4 navigationParentFrame(X3DExecutionContext &ctx, X3DNode *vp);
   static Mat4 navigationWorldPose(X3DExecutionContext &ctx, X3DNode *vp);
   static void writeViewpointField(X3DExecutionContext &ctx, X3DNode *vp,
@@ -213,7 +222,7 @@ private:
   void updateRestingContacts(double now, X3DExecutionContext &ctx, X3DNode *vp,
                              NavigationInfo *nav, bool walk);
   void finishContacts(double now, X3DExecutionContext &ctx);
-  void beginLookat(double now, X3DExecutionContext &ctx, X3DNode *vp,
+  bool beginLookat(double now, X3DExecutionContext &ctx, X3DNode *vp,
                    NavigationInfo *nav, const PointerState &ps);
   void advanceLookat(double now, X3DExecutionContext &ctx, X3DNode *vp,
                      NavigationInfo *nav);
@@ -239,6 +248,9 @@ private:
   float moveF_ = 0.0f, moveR_ = 0.0f, moveU_ = 0.0f;
   float lookR_ = 0.0f, lookU_ = 0.0f;
   bool viewAllRequested_ = false, resetRequested_ = false;
+  bool viewObjectRequested_ = false;
+  float speedScale_ = 1.0f;
+  bool collision_ = true;
   std::optional<Mat4> offsetRequested_;
   Mat4 viewOffset_ = Mat4::identity();
   // Pan offset added to centerOfRotation for the bound viewpoint `pivotVp_`,

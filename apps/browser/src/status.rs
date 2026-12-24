@@ -1,6 +1,15 @@
 //! The row below the world: what happens, and the world's controls.
-use crate::{app::App, engine::Command, location, panel::Panel};
-use eframe::egui::{self, Align, Layout, Ui};
+use crate::{
+    app::App,
+    engine::Command,
+    location,
+    panel::Panel,
+    view::{self, Controls},
+};
+use eframe::egui::{
+    self, Align, Layout, PopupCloseBehavior, Slider, Ui,
+    containers::menu::{MenuButton, MenuConfig},
+};
 use x3d::{NavMode, Viewpoint, ViewpointStep};
 
 fn mode_name(mode: NavMode) -> &'static str {
@@ -96,12 +105,21 @@ impl App {
 
     fn controls(&mut self, ui: &mut Ui) {
         let tab = &mut self.tabs[self.front];
-        let (viewpoints, navigation) = {
+        let (viewpoints, navigation, controls, headlight, view) = {
             let report = tab.engine.report();
             if report.world.is_none() || report.failed.is_some() {
                 return;
             }
-            (report.viewpoints.clone(), report.navigation.clone())
+            // A file in the encodings of VRML starts with a comment.
+            let classic = report.source.as_ref().is_some_and(|s| s.starts_with('#'));
+            let view = report.camera.map(|c| view::viewpoint(&c, classic));
+            (
+                report.viewpoints.clone(),
+                report.navigation.clone(),
+                report.controls,
+                report.headlight,
+                view,
+            )
         };
         let (text, hint) = if tab.paused {
             ("Resume", "Let time go on")
@@ -112,10 +130,61 @@ impl App {
             tab.paused = !tab.paused;
             tab.engine.send(Command::Pause(tab.paused));
         }
-        let hint = "Show the whole world (double-click)";
+        let hint = "Show the whole world (double-click beside its objects)";
         if ui.button("View all").on_hover_text(hint).clicked() {
             tab.engine.send(Command::ViewAll);
         }
+        let menu = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+        MenuButton::new("View").config(menu).ui(ui, |ui| {
+            let mut now = controls;
+            let mut lit = headlight;
+            let hint = "A light that shines where you look";
+            if ui
+                .checkbox(&mut lit, "Headlight")
+                .on_hover_text(hint)
+                .changed()
+            {
+                now.headlight = Some(lit);
+            }
+            let hint = "Walls stop you when you walk or fly";
+            ui.checkbox(&mut now.collision, "Collision")
+                .on_hover_text(hint);
+            ui.horizontal(|ui| {
+                let label = ui.label("Speed");
+                let speed = Slider::new(&mut now.speed, 0.1..=10.).logarithmic(true);
+                ui.add(speed.max_decimals(1).suffix("×"))
+                    .labelled_by(label.id)
+                    .on_hover_text("Times the world's own speed");
+            });
+            if now != controls {
+                tab.engine.send(Command::Controls(now));
+            }
+            let reset = ui.add_enabled(
+                controls
+                    != Controls {
+                        mode: controls.mode,
+                        ..Controls::default()
+                    },
+                egui::Button::new("Reset to the world's"),
+            );
+            if reset.clicked() {
+                let mode = controls.mode;
+                let world = Controls {
+                    mode,
+                    ..Controls::default()
+                };
+                tab.engine.send(Command::Controls(world));
+            }
+            ui.separator();
+            let hint = "Copy where you are as a Viewpoint, for the world's file";
+            let copy = ui.button("Copy as a Viewpoint").on_hover_text(hint);
+            if let Some(view) = view
+                && copy.clicked()
+            {
+                ui.ctx().copy_text(view);
+                ui.close();
+            }
+        });
         if let Some(navigation) = navigation {
             egui::ComboBox::from_id_salt("navigation")
                 .selected_text(mode_name(navigation.mode))
@@ -123,7 +192,9 @@ impl App {
                     for mode in navigation.offered {
                         let chosen = mode == navigation.mode;
                         if ui.selectable_label(chosen, mode_name(mode)).clicked() {
-                            tab.engine.send(Command::Navigation(Some(mode)));
+                            let mode = Some(mode);
+                            tab.engine
+                                .send(Command::Controls(Controls { mode, ..controls }));
                         }
                     }
                 })

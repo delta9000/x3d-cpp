@@ -122,7 +122,7 @@ the module or leaving components out would shrink it much.
 | Wheel or pinch | Zoom |
 | Right-drag or two fingers | Pan |
 | Arrows or W A S D | Move |
-| Double-click | View all |
+| Double-click | Go to the object under the pointer, or view all where there is none |
 | Home, End | First or last viewpoint |
 | Page Up, Page Down | Previous or next viewpoint |
 | Ctrl, Alt or Shift, in EXPLORE | Zoom, pan, or click to set the centre |

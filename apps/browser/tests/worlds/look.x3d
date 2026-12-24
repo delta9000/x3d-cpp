@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- A box that only a headlight shows, and a ball that shines by itself. -->
+  <head><meta name="title" content="Dark room"/></head>
+  <Scene>
+    <NavigationInfo type='"FLY" "ANY"' headlight="false" transitionType='"TELEPORT"'/>
+    <Viewpoint description="Door" position="0 0 12"/>
+    <Transform translation="-3 0 0">
+      <Shape><Appearance><Material diffuseColor="0 1 0"/></Appearance><Box/></Shape>
+    </Transform>
+    <Transform translation="3 0 0">
+      <Shape><Appearance><Material emissiveColor="1 0 0" diffuseColor="0 0 0"/></Appearance><Sphere/></Shape>
+    </Transform>
+  </Scene>
+</X3D>

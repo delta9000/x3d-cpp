@@ -68,6 +68,17 @@ void NavigationSystem::setLook(float right, float up) {
 
 void NavigationSystem::viewAll() { viewAllRequested_ = true; }
 
+void NavigationSystem::viewObject() { viewObjectRequested_ = true; }
+
+void NavigationSystem::setSpeedScale(float scale) {
+  if (std::isfinite(scale) && scale > 0.0f) speedScale_ = scale;
+}
+
+void NavigationSystem::setCollision(bool on) {
+  if (collision_ != on) havePlaceRevision_ = false;
+  collision_ = on;
+}
+
 void NavigationSystem::resetView() { resetRequested_ = true; }
 
 const Mat4 &NavigationSystem::viewOffset() const { return viewOffset_; }
@@ -128,6 +139,10 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     lookat_.active = false;
     fallSpeed_ = 0.0;
   }
+  if (viewObjectRequested_) {
+    viewObjectRequested_ = false;
+    if (!beginLookat(now, ctx, vp, nav, ctx.pointerState())) viewAllRequested_ = true;
+  }
   if (viewAllRequested_) {
     viewAllRequested_ = false;
     lookat_.active = false;
@@ -149,7 +164,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
       landing != lastLandingRevision_) {
     lastLandingRevision_ = landing;
     fallSpeed_ = 0.0;
-    if (mode == Mode::Walk || mode == Mode::Fly)
+    if (collision_ && (mode == Mode::Walk || mode == Mode::Fly))
       adjustBindingDestination(ctx, vp, nav, mode == Mode::Walk);
   }
   const float speed = navigationSpeed(nav);
@@ -242,9 +257,9 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   buttonWasDown_ = ps.buttonDown;
 }
 
-float NavigationSystem::navigationSpeed(const NavigationInfo *nav) {
+float NavigationSystem::navigationSpeed(const NavigationInfo *nav) const {
   const float speed = nav ? nav->getSpeed() : 1.0f;
-  return std::isfinite(speed) && speed > 0.0f ? speed : 0.0f;
+  return std::isfinite(speed) && speed > 0.0f ? speed * speedScale_ : 0.0f;
 }
 
 // The private default viewpoint has no parent or ROUTEs.
@@ -667,7 +682,7 @@ void NavigationSystem::flyUpdate(X3DExecutionContext &ctx, X3DNode *vp, Navigati
     if (geo::fromWorld(*vp, P, authored, ctx.geoProjection()) &&
         geo::toGeodetic(geo::systemOf(*vp), authored, lat, lon, elevation, ctx.geoProjection()))
       speed = static_cast<float>(std::max(0.0, elevation / 10.0)) *
-              geo::fieldOf<float>(*vp, "speedFactor", 1.0f);
+              geo::fieldOf<float>(*vp, "speedFactor", 1.0f) * speedScale_;
   }
   // Held keys plus the host's analog move, in [-1, 1] per axis; WALK has no
   // vertical travel.
@@ -793,6 +808,7 @@ void NavigationSystem::touch(const std::vector<X3DNode *> &groups) {
 // lower body above the climbable step height.
 SFVec3f NavigationSystem::resolveMove(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
                                       const SFVec3f &fromL, const SFVec3f &toL, bool walk) {
+  if (!collision_) return toL;
   const Frame f = frameOf(ctx, vp);
   const Avatar a = avatarOf(nav, f.scale, geoAvatarFactor_);
   const SFVec3f from = f.world.transformPoint(fromL);
@@ -954,7 +970,7 @@ void NavigationSystem::updateRestingContacts(double now, X3DExecutionContext &ct
   // Once in contact, recheck each tick to clear the event on departure. The
   // zero-travel query only reports contacts with Collision groups, so a scene
   // without one skips it; movement sweeps (stopAtCollision) do not.
-  if (touched_.empty() && sceneHasCollision(ctx) &&
+  if (collision_ && touched_.empty() && sceneHasCollision(ctx) &&
       (!havePlaceRevision_ || revision != placeRevision_ || !colliding_.empty() ||
        surfaceChanged())) {
     const Frame frame = frameOf(ctx, vp);
@@ -1003,11 +1019,12 @@ void NavigationSystem::finishContacts(double now, X3DExecutionContext &ctx) {
 }
 
 // `LOOKAT` (frame + animate to a picked object)
-void NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode *vp,
+bool NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode *vp,
                                    NavigationInfo *nav, const PointerState &ps) {
   // §35: LOOKAT targets an object in the navigation layer, seen through its camera.
   const auto *layer = ctx.activeLayer();
   PickResult pick;
+  if (!ps.present) return false;
   if (ps.layerRays.empty()) {
     pick = ctx.pick(ps.ray, layer);
   } else {
@@ -1017,7 +1034,7 @@ void NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode
         break;
       }
   }
-  if (!pick.hit || !pick.node) { buttonWasDown_ = ps.buttonDown; return; }
+  if (!pick.hit || !pick.node) { buttonWasDown_ = ps.buttonDown; return false; }
 
   // World bbox of the picked node; center + half-diagonal.
   Aabb wb = ctx.worldBounds(pick.node);
@@ -1085,6 +1102,7 @@ void NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode
   buttonWasDown_ = ps.buttonDown;
 
   if (lookat_.teleport) advanceLookat(now, ctx, vp, nav); // completes same tick.
+  return true;
 }
 
 void NavigationSystem::advanceLookat(double now, X3DExecutionContext &ctx, X3DNode *vp,

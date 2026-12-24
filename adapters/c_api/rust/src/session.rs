@@ -575,6 +575,19 @@ impl Session {
     pub fn view_all(&mut self) -> Result<()> {
         check(unsafe { x3d_session_nav_view_all(self.raw) })
     }
+    /// Goes to the object under the pointer on the next tick, or frames the
+    /// whole world where there is none.
+    pub fn view_object(&mut self) -> Result<()> {
+        check(unsafe { x3d_session_nav_view_object(self.raw) })
+    }
+    /// The user's own factor on the world's navigation speed, 1 by default.
+    pub fn set_speed(&mut self, scale: f32) -> Result<()> {
+        check(unsafe { x3d_session_set_nav_speed(self.raw, scale) })
+    }
+    /// Off lets FLY and WALK pass through geometry.
+    pub fn set_collision(&mut self, on: bool) -> Result<()> {
+        check(unsafe { x3d_session_set_nav_collision(self.raw, on.into()) })
+    }
     /// Returns to the bound viewpoint on the next tick.
     pub fn reset_view(&mut self) -> Result<()> {
         check(unsafe { x3d_session_nav_reset(self.raw) })

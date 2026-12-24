@@ -18,6 +18,6 @@ pub mod store;
 pub mod tab;
 mod text;
 mod toolbar;
-mod view;
+pub mod view;
 mod watch;
 pub mod world;

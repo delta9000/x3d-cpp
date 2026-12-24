@@ -12,6 +12,7 @@ use x3d_browser::{
     engine::{Command, Engine, Report, Setup},
     location,
     store::Store,
+    view::Controls,
     world::Surface,
 };
 use x3d_wgpu::gpu::Gpu;
@@ -115,6 +116,17 @@ fn a_changed_file_loads_again() {
     let bound = |i: usize| move |r: &Report| r.viewpoints.get(i).is_some_and(|v| v.bound);
     window.state().tab().engine.send(Command::Viewpoint(1));
     wait(&mut window, "the second viewpoint", bound(1));
+    let controls = Controls {
+        headlight: Some(true),
+        speed: 3.,
+        collision: false,
+        ..Controls::default()
+    };
+    window
+        .state()
+        .tab()
+        .engine
+        .send(Command::Controls(controls));
     window.state().tab().engine.send(Command::Zoom(0.1));
     for right in [0.3, 0.] {
         window.state().tab().engine.send(Command::Look([right, 0.]));
@@ -135,6 +147,7 @@ fn a_changed_file_loads_again() {
     std::fs::remove_dir_all(&folder).unwrap();
     assert!(window.state().tab().engine.report().error.is_none());
     assert!(bound(1)(&window.state().tab().engine.report()));
+    assert_eq!(window.state().tab().engine.report().controls, controls);
     assert!(size > 1000 && place.x < 390., "{size} {place}");
     assert!(size.abs_diff(size_after) < size / 50, "{size} {size_after}");
     assert!((place - place_after).length() < 2., "{place} {place_after}");

@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 12
+X3D_C_API_MINOR = 13
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -2114,11 +2114,14 @@ FUNCTIONS = {
     "x3d_session_nav_move": (C.c_int32, [C.c_void_p, C.c_float, C.c_float, C.c_float]),
     "x3d_session_nav_look": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
     "x3d_session_nav_view_all": (C.c_int32, [C.c_void_p]),
+    "x3d_session_nav_view_object": (C.c_int32, [C.c_void_p]),
     "x3d_session_nav_reset": (C.c_int32, [C.c_void_p]),
     "x3d_session_view_offset": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float)]),
     "x3d_session_set_view_offset": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float)]),
     "x3d_session_set_viewer_pose": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float)]),
     "x3d_session_set_nav_mode": (C.c_int32, [C.c_void_p, C.c_uint32]),
+    "x3d_session_set_nav_speed": (C.c_int32, [C.c_void_p, C.c_float]),
+    "x3d_session_set_nav_collision": (C.c_int32, [C.c_void_p, C.c_uint8]),
     "x3d_session_navigation": (C.c_int32, [C.c_void_p, C.POINTER(x3d_navigation_data), C.c_size_t]),
     "x3d_session_viewpoint_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
     "x3d_session_viewpoint_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_viewpoint_data), C.c_size_t]),

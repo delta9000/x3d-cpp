@@ -127,6 +127,41 @@ TEST_CASE("a held look turns the view") {
   CHECK(camera.view[2] == doctest::Approx(-std::sin(0.5)).epsilon(1e-3)); // 2 radians per second
 }
 
+TEST_CASE("the user's speed, collision and object to view reach the camera") {
+  auto options = sessionOptions();
+  options.interaction = X3D_INTERACTION_ALL;
+  Session s(scene("<NavigationInfo type='\"FLY\"' speed='2' transitionType='\"TELEPORT\"'/>"
+                  "<Viewpoint position='0 0 0'/>"
+                  "<Transform translation='0 0 -5'><Shape><Box/></Shape></Transform>"), &options);
+  x3d_camera_data camera{};
+  const auto tick = [&](double time) {
+    REQUIRE(x3d_session_tick(s.session, time) == X3D_OK);
+    REQUIRE(x3d_session_camera(s.session, &camera, sizeof camera) == X3D_OK);
+  };
+  tick(0.1);
+  // Through the box, at five times the scene's speed.
+  REQUIRE(x3d_session_set_nav_collision(s.session, 0) == X3D_OK);
+  REQUIRE(x3d_session_set_nav_speed(s.session, 5) == X3D_OK);
+  REQUIRE(x3d_session_nav_move(s.session, 1, 0, 0) == X3D_OK);
+  tick(1.1);
+  CHECK(camera.view[14] == doctest::Approx(10));
+  for (const float bad : {0.0f, -1.0f, HUGE_VALF, std::nanf("")})
+    CHECK(x3d_session_set_nav_speed(s.session, bad) == X3D_ERR_ARGUMENT);
+
+  // Back to the box, its bounding sphere across the view.
+  x3d_pointer pointer{};
+  pointer.struct_size = sizeof pointer;
+  pointer.present = 1;
+  pointer.ray_origin[2] = -10;
+  pointer.ray_direction[2] = 1;
+  REQUIRE(x3d_session_nav_move(s.session, 0, 0, 0) == X3D_OK);
+  REQUIRE(x3d_session_set_pointer(s.session, &pointer) == X3D_OK);
+  REQUIRE(x3d_session_nav_view_object(s.session) == X3D_OK);
+  tick(1.2);
+  CHECK(camera.view[10] == doctest::Approx(-1));
+  CHECK(camera.view[14] == doctest::Approx(-5 - std::sqrt(3.0) / std::tan(0.3926991)).epsilon(1e-3));
+}
+
 TEST_CASE("script_tick_budget_ms spreads busy Scripts over ticks") {
   if (!x3d_test_build().script_engine) return;
   std::string body = "<TimeSensor DEF='T' loop='true'/>";

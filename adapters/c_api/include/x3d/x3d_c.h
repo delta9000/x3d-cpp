@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 12u
+#define X3D_C_API_MINOR 13u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2729,7 +2729,7 @@ typedef int32_t x3d_nav_key;
 enum { X3D_NAV_KEY_FORWARD = 1, X3D_NAV_KEY_BACK = 2, X3D_NAV_KEY_LEFT = 3, X3D_NAV_KEY_RIGHT = 4 };
 /* Navigation keys (arrows / WASD), held until released. ERR_UNSUPPORTED without
  * X3D_INTERACTION_NAVIGATION, as every navigation input call below up to
- * x3d_session_set_nav_mode, except x3d_session_set_viewer_pose. */
+ * x3d_session_set_nav_collision, except x3d_session_set_viewer_pose. */
 X3D_C_API x3d_status x3d_session_set_nav_key(x3d_session *session, x3d_nav_key key, uint8_t down);
 /* KeySensor and StringSensor input (§21): one produced UTF-8 character, an
  * action key (§21 Table 21.2 code, 1-20), or a modifier (1 shift, 2 control,
@@ -2768,6 +2768,10 @@ X3D_C_API x3d_status x3d_session_nav_move(x3d_session *session, float forward, f
 X3D_C_API x3d_status x3d_session_nav_look(x3d_session *session, float right, float up);
 /* Frame the whole scene (§23.4.6 viewAll), or return to the bound viewpoint. */
 X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);
+/* Go to the object under the last x3d_session_set_pointer on the next tick, as
+ * a click does in LOOKAT, or frame the whole scene where the pointer is on
+ * none. Suits a double click. Added in minor 13. */
+X3D_C_API x3d_status x3d_session_nav_view_object(x3d_session *session);
 X3D_C_API x3d_status x3d_session_nav_reset(x3d_session *session);
 /* The user's navigation offset from the bound viewpoint as of the last tick:
  * a column-major 4x4 matrix in the viewpoint's frame, identity before the
@@ -2787,6 +2791,15 @@ X3D_C_API x3d_status x3d_session_set_viewer_pose(x3d_session *session, const flo
 /* Override NavigationInfo.type; X3D_NAV_SCENE restores it. Browser menus
  * use x3d_session_navigation().offered_modes to restrict user choices. */
 X3D_C_API x3d_status x3d_session_set_nav_mode(x3d_session *session, x3d_nav_mode mode);
+/* The user's own factor on the scene's navigation speed, 1 by default. It holds
+ * across viewpoint and NavigationInfo binds, and x3d_navigation_data.speed
+ * stays the scene's. ERR_ARGUMENT unless positive and finite. Added in minor
+ * 13. */
+X3D_C_API x3d_status x3d_session_set_nav_speed(x3d_session *session, float scale);
+/* Zero lets FLY and WALK pass through geometry, and Collision nodes report no
+ * contact. WALK still stands on the ground. On by default. Added in minor
+ * 13. */
+X3D_C_API x3d_status x3d_session_set_nav_collision(x3d_session *session, uint8_t on);
 
 typedef struct x3d_navigation_data {
   x3d_nav_mode mode;           /* Mode used by the last tick (NONE before one). */

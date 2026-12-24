@@ -341,6 +341,77 @@ TEST_CASE("an avatar going straight into a wall stays where it touches") {
   }
 }
 
+TEST_CASE("without collision the avatar goes through a wall, and WALK stays on the ground") {
+  const char *ground = "<Transform translation='0 -2.1 0'><Shape><Box size='40 1 40'/></Shape></Transform>"
+                       "<Collision DEF='C'><Shape><Box size='1 1 1'/></Shape></Collision>";
+  for (const char *mode : {"FLY", "WALK"}) {
+    CAPTURE(mode);
+    const auto s = facing(mode, ground, "0 1 0 0");
+    s->navigation()->setCollision(false);
+    s->tick(0);
+    CHECK_FALSE(x3d::runtime::geombounds::getField<bool>(*s->scene().resolve("C"), "isActive", true));
+    s->navigation()->setMove(1, 0, 0);
+    for (int i = 1; i <= 30; ++i) s->tick(0.1 * i);
+    CHECK(near(eye(s), {0, 0, -3}, 1e-2f));
+
+    s->navigation()->setCollision(true);
+    s->navigation()->setMove(-1, 0, 0);
+    for (int i = 31; i <= 60; ++i) s->tick(0.1 * i);
+    CHECK(eye(s).z == doctest::Approx(-2.25f).epsilon(0.02));
+  }
+}
+
+TEST_CASE("the user's speed scales travel and leaves the scene's speed") {
+  const auto s = open("<NavigationInfo DEF='N' type='\"FLY\"' speed='2'/><Viewpoint position='0 0 0'/>");
+  s->tick(0);
+  s->navigation()->setSpeedScale(3);
+  s->navigation()->setMove(1, 0, 0);
+  s->tick(1);
+  CHECK(near(eye(s), {0, 0, -6}));
+  send(s, "N", "set_speed", 1.0f);
+  s->tick(1);
+  s->tick(2);
+  CHECK(near(eye(s), {0, 0, -9}));
+  for (const float bad : {0.0f, -1.0f, std::nanf("")}) s->navigation()->setSpeedScale(bad);
+  s->tick(3);
+  CHECK(near(eye(s), {0, 0, -12}));
+  CHECK(s->navigationState().speed == 1.0f);
+}
+
+TEST_CASE("the user goes to the object under the pointer in any mode, or sees the whole scene") {
+  for (const char *mode : {"EXAMINE", "FLY", "NONE"}) {
+    CAPTURE(mode);
+    const auto s = open(std::string("<NavigationInfo type='\"") + mode + "\"' transitionTime='1'/>"
+                        "<Viewpoint position='0 0 20'/>"
+                        "<Transform translation='6 0 0'><Shape><Sphere/></Shape></Transform>"
+                        "<Transform translation='-6 0 0'><Shape><Sphere/></Shape></Transform>");
+    auto &ctx = s->context();
+    s->tick(0);
+    const auto point = [&](const SFVec3f &at) {
+      ctx.setPointer({{0, 0, 20}, vec3::normalize(vec3::sub(at, {0, 0, 20}))});
+      ctx.setPointerPresent(true);
+      s->navigation()->viewObject();
+    };
+    point({6, 0, 0});
+    s->tick(1);
+    s->tick(1.5);
+    CHECK(eye(s).x > 0);
+    s->tick(2);
+    const auto arrived = eye(s);
+    CHECK(near(forward(s), vec3::normalize(vec3::sub({6, 0, 0}, arrived))));
+    CHECK(vec3::length(vec3::sub({6, 0, 0}, arrived)) < 8);
+
+    s->navigation()->resetView();
+    s->tick(3);
+    CHECK(near(eye(s), {0, 0, 20}));
+    point({0, 9, 0});
+    s->tick(4);
+    CHECK(near({eye(s).x, eye(s).y, 0}, {0, 0, 0}));
+    CHECK(eye(s).z != doctest::Approx(20));
+    CHECK(near(forward(s), {0, 0, -1}));
+  }
+}
+
 TEST_CASE("a held look turns FLY and WALK at a steady rate and orbits EXAMINE") {
   for (const char *mode : {"FLY", "WALK"}) {
     for (const double step : {0.1, 0.025}) {

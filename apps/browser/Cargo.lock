@@ -4893,6 +4893,7 @@ dependencies = [
  "flate2",
  "fontique",
  "gilrs",
+ "glam 0.34.4",
  "harfrust",
  "image",
  "rfd",
