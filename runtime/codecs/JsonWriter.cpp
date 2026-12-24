@@ -270,7 +270,7 @@ void JsonWriter::writeJsonProtoInstance(std::ostringstream &os,
       if (pf) {
         std::string valStr =
             formatValue(pf->type, mappedUrls(options_, pf->type, typedFieldValue(pf->type, fv.value),
-                                             [&] { return isUrlListField(src, fv.name); }), options_);
+                                             [&] { return urlUse(src, fv.name); }), options_);
         fvElements.push_back("{ \"@name\": " + jstr(fv.name) +
                              ", \"@value\": " + jstr(valStr) + " }");
       } else if (const auto *text = std::any_cast<std::string>(&fv.value)) {
@@ -346,7 +346,7 @@ std::string JsonWriter::jsonProtoField(const runtime::ProtoField &f,
   } else if (f.value.has_value() && (f.access == AccessType::InitializeOnly ||
                                      f.access == AccessType::InputOutput)) {
     os << ", \"@value\": " << jstr(formatValue(f.type, mappedUrls(options_, f.type, f.value, [&] {
-      return owner ? isUrlListField(*owner, f.name) : isUrlListField(f.name);
+      return owner ? urlUse(*owner, f.name) : urlUse("", f.name);
     }), options_));
   }
   os << " }";
@@ -615,8 +615,9 @@ void JsonWriter::writeNode(std::ostringstream &os,
         val = jsonValue(*node, f, options_, &*authored);
       else if (options_.significantDigits && !f.isEnum())
         val = jsonValue(*node, f, options_);
-      else if (options_.mapUrl && !f.isEnum() && isUrlListField(f.x3dName)) {
-        const auto urls = mappedUrls(options_, f.type, f.get(*node), [] { return true; });
+      else if (usesUrls(options_) && !f.isEnum() && isUrlListField(f.x3dName)) {
+        const auto urls = mappedUrls(options_, f.type, f.get(*node),
+                                     [&] { return urlUse(node->nodeTypeName(), f.x3dName); });
         val = jsonValue(*node, f, options_, &urls);
       }
       beginMember();
@@ -908,7 +909,7 @@ std::string JsonWriter::jsonAuthorFields(const X3DNode &node) {
         out += "]";
       } else if (v.has_value()) {
         std::string wire = formatValue(f.type, mappedUrls(options_, f.type, std::move(v), [&] {
-          return isUrlListField(f.x3dName);
+          return urlUse("", f.x3dName);
         }), options_);
         out += ", \"@value\": " + jstr(wire);
       }

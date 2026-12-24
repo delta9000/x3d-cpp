@@ -6,6 +6,7 @@ mod failure;
 mod fetch;
 #[cfg(target_os = "macos")]
 mod finder;
+mod gather;
 mod input;
 pub mod inspect;
 mod keys;
