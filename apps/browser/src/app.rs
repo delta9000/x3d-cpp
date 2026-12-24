@@ -9,6 +9,7 @@ use crate::{
     shot,
     source::Source,
     store::{self, Item, Place, Session, Settings, Store},
+    style,
     tab::Tab,
     toolbar::full_screen,
 };
@@ -103,6 +104,7 @@ impl App {
         address: Option<Url>,
         store: Store,
     ) -> Result<Self> {
+        style::apply(&cc.egui_ctx);
         let settings: Settings = store.read(Item::Settings).unwrap_or_default();
         let session: Session = store.read(Item::Session).unwrap_or_default();
         let read = |item| store.read(item).unwrap_or_default();
@@ -160,6 +162,7 @@ impl App {
     }
     /// Goes on in a new window, on a new device.
     pub fn renew(&mut self, cc: &eframe::CreationContext<'_>) -> Result<()> {
+        style::apply(&cc.egui_ctx);
         self.ctx = cc.egui_ctx.clone();
         self.render = cc.wgpu_render_state.clone().context("no Vulkan device")?;
         self.setup = setup(&self.render, &cc.egui_ctx);
@@ -547,6 +550,7 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(ui.visuals().panel_fill))
             .show(ui, |ui| {
+                let world = ui.max_rect();
                 let tab = &mut self.tabs[self.front];
                 let failed = tab.engine.report().failed.clone();
                 if let Some(reason) = failed {
@@ -557,6 +561,7 @@ impl eframe::App for App {
                 } else {
                     self.start_page(ui);
                 }
+                self.bubble(ui, world);
             });
         self.keep(ui);
     }

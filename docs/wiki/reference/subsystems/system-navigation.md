@@ -88,6 +88,7 @@ Gesture calls accumulate until the next `update`. When the active layer has an e
 | `setLook(right, up)` | Orbit the eye right and up, 2 radians per second at 1 (held until changed); nothing in LOOKAT | Turn the view right and up at the same rate | Same as FLY |
 | `viewAll()` | Frame the scene (below) | Same | Same |
 | `viewObject()` | Go to the object under the pointer as a LOOKAT click does, or `viewAll` where there is none | Same | Same |
+| `levelView()` | Turn to the horizon, without pitch or roll. The eye and the heading stay | Same | Same |
 | `setSpeedScale(s)` | Times `NavigationInfo.speed`, or a GeoViewpoint's own speed, for zoom and pan | The same, for travel | Same as FLY |
 | `setCollision(false)` | Collision nodes report no contact | The same, and geometry does not stop the avatar | Same as FLY, and the avatar stands on the ground |
 | `resetView()` | Clear the user offset, pan pivot and LOOKAT transition | Same, plus the held fly orientation | Same |

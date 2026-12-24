@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 17u
+#define X3D_C_API_MINOR 18u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2865,6 +2865,9 @@ X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);
  * a click does in LOOKAT, or frame the whole scene where the pointer is on
  * none. Suits a double click. Added in minor 13. */
 X3D_C_API x3d_status x3d_session_nav_view_object(x3d_session *session);
+/* Turn the view to the horizon on the next tick, without pitch or roll, where
+ * the eye is and in the direction it faces. Added in minor 18. */
+X3D_C_API x3d_status x3d_session_nav_level(x3d_session *session);
 X3D_C_API x3d_status x3d_session_nav_reset(x3d_session *session);
 /* The user's navigation offset from the bound viewpoint as of the last tick:
  * a column-major 4x4 matrix in the viewpoint's frame, identity before the
@@ -2915,6 +2918,10 @@ typedef struct x3d_viewpoint_data {
   x3d_string type;             /* "Viewpoint", "OrthoViewpoint" or "GeoViewpoint";
                                 * valid until the session is destroyed. */
   uint8_t bound;
+  x3d_string def;              /* DEF, a name for one without a description. Empty when it
+                                * has none; valid until the next tick or edit. Added in minor 18. */
+  float pose[16];              /* Viewpoint to world, column-major, as the scene places it:
+                                * without the user's offset. Added in minor 18. */
 } x3d_viewpoint_data;
 /* The scene's viewpoints in document order (the browser viewpoint list). */
 X3D_C_API x3d_status x3d_session_viewpoint_count(const x3d_session *session, size_t *out);
