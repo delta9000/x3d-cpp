@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 16u
+#define X3D_C_API_MINOR 18u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -165,7 +165,8 @@ enum {
   X3D_ENCODING_AUTO = 0,
   X3D_ENCODING_XML = 1,
   X3D_ENCODING_CLASSIC = 2,
-  X3D_ENCODING_JSON = 3
+  X3D_ENCODING_JSON = 3,
+  X3D_ENCODING_VRML97 = 4       /* Only for x3d_doc_write_with, minor 16. */
 };
 
 typedef struct x3d_string {
@@ -295,6 +296,26 @@ X3D_C_API void x3d_doc_free(x3d_doc *doc);
  * encoding, and ERR_ARGUMENT here. */
 X3D_C_API x3d_status x3d_doc_write(const x3d_doc *doc, x3d_encoding encoding,
                                   x3d_buffer *out);
+/* What to write in place of `url`, or NULL to keep it. The library copies the
+ * text before it asks again. It asks for each entry of every url list, in node
+ * fields, PROTO defaults, PROTO instances and EXTERNPROTO statements, as the
+ * document has it: relative, a #Viewpoint, or a Script's own ecmascript: text.
+ * An interface field is one when it is named like a url field or reaches one
+ * through IS. Fields of unknown nodes and urls that a Script's code names are
+ * written as they are. The handler may not use the document. */
+typedef const char *(*x3d_url_handler)(void *user, const char *url);
+typedef struct x3d_write_options {
+  uint32_t struct_size;
+  x3d_encoding encoding;       /* As x3d_doc_write takes, or VRML97. */
+  uint32_t significant_digits; /* 1 to 17 for floating-point fields; 0: as many as they need. */
+  x3d_url_handler url_handler; /* NULL: urls are written as they are. */
+  void *url_user;
+} x3d_write_options;
+/* x3d_doc_write with options. VRML97 has no place for much of X3D: `omitted`,
+ * unless NULL, receives an X3D_DIAGNOSTIC_OMITTED warning for each thing left
+ * out. Added in minor 16. */
+X3D_C_API x3d_status x3d_doc_write_with(const x3d_doc *doc, const x3d_write_options *options,
+                                        x3d_buffer *out, x3d_diagnostics **omitted);
 /* Frees the bytes and clears *buffer. */
 X3D_C_API void x3d_buffer_free(x3d_buffer *buffer);
 
@@ -314,7 +335,8 @@ enum {
   X3D_DIAGNOSTIC_DEF_NAME = 12,
   X3D_DIAGNOSTIC_SCRIPT = 13,         /* a Script program the linked engine does not compile */
   X3D_DIAGNOSTIC_IMPORT = 14,         /* model content an import could not map */
-  X3D_DIAGNOSTIC_ROOM = 15            /* rejected room input or RoomGroup placement */
+  X3D_DIAGNOSTIC_ROOM = 15,           /* rejected room input or RoomGroup placement */
+  X3D_DIAGNOSTIC_OMITTED = 16         /* what a written document left out */
 };
 
 typedef uint32_t x3d_diagnostic_severity;
@@ -2596,7 +2618,7 @@ typedef struct x3d_session_options {
   x3d_text_handler text_handler;
   void *text_user;
 
-  /* Added in minor 16. The time of day, or any other time in seconds, at which
+  /* Added in minor 18. The time of day, or any other time in seconds, at which
    * the session starts: what a Script's initialize() reads, and the earliest
    * time of a tick. Not finite is X3D_ERR_ARGUMENT. */
   double start_time;

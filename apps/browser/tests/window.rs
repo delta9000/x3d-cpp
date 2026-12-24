@@ -309,3 +309,59 @@ fn the_nodes_of_a_world_are_shown_and_found() {
     window.state_mut().tab_mut().reload();
     wait(&mut window, "the root nodes again", rows(7));
 }
+
+#[test]
+fn a_field_is_changed_by_hand() {
+    let mut window = open("room.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Test room");
+    redraw(&mut window);
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
+    wait(&mut window, "the nodes", |r| r.tree.is_some());
+    redraw(&mut window);
+    press(&mut window, "Find");
+    let (whole, on_box) = find(&mut window, [255, 0, 0]);
+    click(&mut window, on_box);
+    let value = |name: &'static str, now: &'static str| {
+        move |r: &Report| {
+            let values = r.tree.iter().flat_map(|tree| &tree.values);
+            values.into_iter().any(|v| v.name == name && v.text == now)
+        }
+    };
+    wait(&mut window, "the shape", value("visible", "true"));
+    redraw(&mut window);
+    press(&mut window, "visible");
+    wait(&mut window, "the change", value("visible", "false"));
+    redraw(&mut window);
+    assert_eq!(find(&mut window, [255, 0, 0]).0, 0);
+
+    press(&mut window, "visible");
+    wait(&mut window, "the change back", value("visible", "true"));
+    press(&mut window, "Transform");
+    wait(&mut window, "its scale", value("scale", "1 1 1"));
+    redraw(&mut window);
+
+    let enter = |window: &mut Window, text: &str| {
+        let input = window.get_by_role_and_label(egui::Role::TextInput, "scale");
+        input.focus();
+        window.run_steps(2);
+        window.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        window.run_steps(2);
+        let input = window.get_by_role_and_label(egui::Role::TextInput, "scale");
+        input.type_text(text);
+        window.run_steps(2);
+        window.key_press(egui::Key::Enter);
+        window.run_steps(2);
+    };
+    enter(&mut window, "0.5 0.5");
+    wait(&mut window, "the reason", |r| {
+        r.tree.as_ref().is_some_and(|t| t.refused.is_some())
+    });
+    enter(&mut window, "0.5 0.5 0.5");
+    wait(&mut window, "the new scale", value("scale", "0.5 0.5 0.5"));
+    redraw(&mut window);
+    save_picture(&mut window, "edit.png");
+    let half = find(&mut window, [255, 0, 0]).0;
+    assert!(half > 1000 && half < whole / 2, "{whole} then {half}");
+    let report = window.state().tab().engine.report();
+    assert!(report.tree.as_ref().unwrap().refused.is_none());
+}

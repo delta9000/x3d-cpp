@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 16,
+ "minor": 18,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -43,6 +43,7 @@
   "x3d_doc_set_field_text",
   "x3d_doc_validate",
   "x3d_doc_write",
+  "x3d_doc_write_with",
   "x3d_environment_face",
   "x3d_environment_free",
   "x3d_environment_lights_at",
@@ -408,6 +409,33 @@
     [
      "max_cloned_field_bytes",
      104
+    ]
+   ]
+  },
+  "x3d_write_options": {
+   "growth": "struct_size",
+   "size": 32,
+   "align": 8,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "encoding",
+     4
+    ],
+    [
+     "significant_digits",
+     8
+    ],
+    [
+     "url_handler",
+     16
+    ],
+    [
+     "url_user",
+     24
     ]
    ]
   },

@@ -104,7 +104,8 @@ private:
                               const runtime::ProtoInstance &src, int depth);
 
   /// Emit one proto interface `field` as a JSON object.
-  std::string jsonProtoField(const runtime::ProtoField &f);
+  std::string jsonProtoField(const runtime::ProtoField &f,
+                             const runtime::ProtoDeclaration *owner = nullptr);
 
   /// Emit a <ProtoDeclare> as a JSON object entry in the -children array.
   void writeJsonProtoDeclare(std::ostringstream &os,

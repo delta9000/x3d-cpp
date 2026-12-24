@@ -465,6 +465,7 @@ void X3DExecutionContext::rootNodesChanged(Scene &scene) {
   state_->layersValid_ = false;
   state_->pick_.build(scene);
   state_->viewpointFrame_.invalidate();
+  state_->viewpointPaths_.invalidate();
   markSceneTopologyChanged();
 }
 

@@ -111,9 +111,20 @@ TEST_CASE("Deferred C Inline loads retain the document directory and the enclosi
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
-TEST_CASE("The C file loader detects gzipped ClassicVRML") {
+TEST_CASE("The C loaders detect gzipped ClassicVRML") {
+  std::ifstream file(X3D_C_TEST_GZIP, std::ios::binary);
+  const std::string packed{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+  const auto *bytes = reinterpret_cast<const uint8_t *>(packed.data());
   x3d_doc *doc = nullptr;
-  REQUIRE(x3d_doc_load_file(X3D_C_TEST_GZIP, nullptr, &doc) == X3D_OK);
+  SUBCASE("file") { REQUIRE(x3d_doc_load_file(X3D_C_TEST_GZIP, nullptr, &doc) == X3D_OK); }
+  SUBCASE("memory") {
+    x3d_load_options options{};
+    options.struct_size = sizeof options;
+    options.max_input_bytes = packed.size() + 10;
+    CHECK(x3d_doc_load_memory(bytes, packed.size(), &options, &doc) == X3D_ERR_LIMIT);
+    CHECK(x3d_doc_load_memory(bytes, packed.size() / 2, nullptr, &doc) == X3D_ERR_PARSE);
+    REQUIRE(x3d_doc_load_memory(bytes, packed.size(), nullptr, &doc) == X3D_OK);
+  }
   x3d_session *session = nullptr;
   REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
   const x3d_node *node = nullptr;
@@ -190,6 +201,69 @@ TEST_CASE("C API fits a profile and version to a document and lists shortfalls")
   REQUIRE(x3d_test_load(newer, sizeof newer - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
   REQUIRE(x3d_doc_required_version(doc, &major, &minor) == X3D_OK);
   CHECK(major == 4);
+  x3d_doc_free(doc);
+}
+
+TEST_CASE("C API writes a document with other urls, digits and VRML97") {
+  const std::string text = "<X3D><Scene><Transform translation='0.123456 1 2'>"
+                           "<Inline url='\"a.x3d\" \"#B\" \"c.x3d\"'/></Transform></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(text.data(), text.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  std::string answer;
+  x3d_write_options options{};
+  options.struct_size = sizeof options;
+  options.encoding = X3D_ENCODING_XML;
+  options.significant_digits = 3;
+  options.url_user = &answer;
+  options.url_handler = [](void *user, const char *url) -> const char * {
+    if (url[0] == '#') return nullptr;
+    auto &kept = *static_cast<std::string *>(user);
+    kept = std::string("b/") + url;
+    return kept.c_str();
+  };
+  x3d_buffer out{};
+  REQUIRE(x3d_doc_write_with(doc, &options, &out, nullptr) == X3D_OK);
+  const auto xml = textOf(out);
+  x3d_buffer_free(&out);
+  CAPTURE(xml);
+  CHECK(xml.find("&quot;b/a.x3d&quot; &quot;#B&quot; &quot;b/c.x3d&quot;") != std::string::npos);
+  CHECK(xml.find("\"0.123 1 2\"") != std::string::npos);
+
+  // Without options in use it is x3d_doc_write.
+  options.significant_digits = 0;
+  options.url_handler = nullptr;
+  x3d_buffer plain{};
+  REQUIRE(x3d_doc_write_with(doc, &options, &out, nullptr) == X3D_OK);
+  REQUIRE(x3d_doc_write(doc, X3D_ENCODING_XML, &plain) == X3D_OK);
+  CHECK(textOf(out) == textOf(plain));
+  x3d_buffer_free(&out);
+  x3d_buffer_free(&plain);
+
+  options.encoding = X3D_ENCODING_VRML97;
+  REQUIRE(x3d_doc_write_with(doc, &options, &out, nullptr) == X3D_OK);
+  CHECK(textOf(out).rfind("#VRML V2.0 utf8", 0) == 0);
+  x3d_buffer_free(&out);
+  CHECK(x3d_doc_write(doc, X3D_ENCODING_VRML97, &out) == X3D_ERR_ARGUMENT);
+  options.significant_digits = 18;
+  CHECK(x3d_doc_write_with(doc, &options, &out, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_doc_write_with(doc, nullptr, &out, nullptr) == X3D_ERR_ARGUMENT);
+  x3d_doc_free(doc);
+
+  const std::string arc = "<X3D><Scene><Shape><Arc2D/></Shape></Scene></X3D>";
+  REQUIRE(x3d_test_load(arc.data(), arc.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  options.significant_digits = 0;
+  x3d_diagnostics *omitted = nullptr;
+  REQUIRE(x3d_doc_write_with(doc, &options, &out, &omitted) == X3D_OK);
+  CHECK(textOf(out).find("Arc2D") == std::string::npos);
+  size_t count = 0;
+  REQUIRE(x3d_diagnostics_count(omitted, &count) == X3D_OK);
+  REQUIRE(count > 0);
+  x3d_diagnostic first{};
+  REQUIRE(x3d_diagnostics_at(omitted, 0, &first, sizeof first) == X3D_OK);
+  CHECK(first.category == X3D_DIAGNOSTIC_OMITTED);
+  CHECK(std::string(first.message).find("Arc2D") != std::string::npos);
+  x3d_diagnostics_free(omitted);
+  x3d_buffer_free(&out);
   x3d_doc_free(doc);
 }
 

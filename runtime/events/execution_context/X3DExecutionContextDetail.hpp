@@ -7,6 +7,7 @@
 #include "ParentIndex.hpp"
 #include "ProtoInterfaces.hpp"
 #include "ViewpointFrame.hpp"
+#include "ViewpointPaths.hpp"
 #include "X3DExecutionContext.hpp"
 #include "BindingSystem.hpp"
 #include "BoundsSystem.hpp"
@@ -86,6 +87,7 @@ struct X3DExecutionContext::State {
   layering::LayerIndex layers_;
   bool layersValid_ = false;
   ViewpointFrame viewpointFrame_;
+  ViewpointPaths viewpointPaths_;
 
   FieldListeners fieldListeners_;
   NodeIdentity identity_;

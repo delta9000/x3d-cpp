@@ -43,6 +43,7 @@ X3D_C_7 {
     x3d_doc_set_field_text;
     x3d_doc_validate;
     x3d_doc_write;
+    x3d_doc_write_with;
     x3d_environment_face;
     x3d_environment_free;
     x3d_environment_lights_at;

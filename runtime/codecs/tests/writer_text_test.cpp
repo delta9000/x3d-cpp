@@ -16,7 +16,9 @@
 #include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
+#include <vector>
 
 using namespace x3d;
 
@@ -70,3 +72,57 @@ void checkScene(const std::string &name) {
 TEST_CASE("writer text: every statement") { checkScene("statements"); }
 
 TEST_CASE("writer text: every field type") { checkScene("values"); }
+
+TEST_CASE("Writers ask mapUrl for every entry of every url list") {
+  const auto doc = codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+    <ExternProtoDeclare name="Tree" url='"trees.x3d#Tree"'/>
+    <ProtoDeclare name="Sign"><ProtoInterface>
+      <field name="pictures" type="MFString" accessType="initializeOnly" value='"default.png"'/>
+      <field name="words" type="MFString" accessType="initializeOnly" value='"one"'/>
+    </ProtoInterface><ProtoBody><Shape><Appearance>
+      <ImageTexture><IS><connect nodeField="url" protoField="pictures"/></IS></ImageTexture>
+    </Appearance>
+    <Text><IS><connect nodeField="string" protoField="words"/></IS></Text>
+    </Shape></ProtoBody></ProtoDeclare>
+    <ProtoDeclare name="Post"><ProtoInterface>
+      <field name="faces" type="MFString" accessType="initializeOnly" value='"none.png"'/>
+    </ProtoInterface><ProtoBody><ProtoInstance name="Sign">
+      <IS><connect nodeField="pictures" protoField="faces"/></IS>
+    </ProtoInstance></ProtoBody></ProtoDeclare>
+    <ProtoInstance name="Sign"><fieldValue name="pictures" value='"sign.png"'/>
+      <fieldValue name="words" value='"two"'/></ProtoInstance>
+    <ProtoInstance name="Post"><fieldValue name="faces" value='"face.png"'/></ProtoInstance>
+    <Background frontUrl='"a.png" "b.png"'/>
+    <Anchor description="url" url='"#Top"'/>
+    <Script url='"run.js"'><field name="dataUrl" type="MFString" accessType="initializeOnly"
+      value='"data.txt"'/><field name="other" type="MFString" accessType="initializeOnly"
+      value='"three"'/></Script>
+  </Scene></X3D>)", codec::Encoding::XML);
+  REQUIRE(keptEverything(doc));
+
+  std::vector<std::string> asked;
+  codec::WriterOptions options;
+  options.mapUrl = [&asked](const std::string &url) -> std::optional<std::string> {
+    asked.push_back(url);
+    if (url.starts_with('#')) return std::nullopt;
+    return "moved/" + url;
+  };
+  const auto moved = codec::XmlWriter(options).writeDocument(doc);
+  const std::vector<std::string> urls = {"#Top",     "a.png",    "b.png",  "data.txt", "default.png",
+                                         "face.png", "none.png", "run.js", "sign.png", "trees.x3d#Tree"};
+  for (const auto &url : urls)
+    CHECK_MESSAGE((moved.find("moved/" + url) != std::string::npos) == !url.starts_with('#'), url);
+  const auto askedOnce = [&] {
+    std::sort(asked.begin(), asked.end());
+    CHECK(asked == urls);
+    asked.clear();
+  };
+  askedOnce();
+
+  const auto same = [&](const std::string &text, codec::Encoding encoding) {
+    askedOnce();
+    CHECK(codec::XmlWriter().writeDocument(codec::parseDocument(text, encoding)) == moved);
+  };
+  same(codec::VrmlWriter(options).writeDocument(doc), codec::Encoding::ClassicVRML);
+  same(codec::JsonWriter(options).writeDocument(doc), codec::Encoding::JSON);
+}

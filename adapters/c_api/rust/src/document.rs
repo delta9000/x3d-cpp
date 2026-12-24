@@ -5,7 +5,7 @@ use crate::{
     sys::*,
 };
 use std::{
-    ffi::{CStr, CString},
+    ffi::{CStr, CString, c_char, c_void},
     ptr,
     sync::{Arc, Mutex},
     time::Duration,
@@ -92,6 +92,8 @@ pub enum Encoding {
     Xml,
     ClassicVrml,
     Json,
+    /// Only for [`Document::write_with`].
+    Vrml97,
 }
 impl Encoding {
     fn raw(self) -> x3d_encoding {
@@ -100,6 +102,7 @@ impl Encoding {
             Self::Xml => X3D_ENCODING_XML,
             Self::ClassicVrml => X3D_ENCODING_CLASSIC,
             Self::Json => X3D_ENCODING_JSON,
+            Self::Vrml97 => X3D_ENCODING_VRML97,
         }
     }
 }
@@ -308,6 +311,28 @@ impl Document {
         take_buffer(|p| unsafe { x3d_doc_write(self.raw, encoding.raw(), p) })
     }
 
+    /// The document with other urls. `map` gets every entry of every url list as
+    /// the document has it, and `None` keeps the entry. A panic in `map` ends
+    /// the process. Comes with what [`Encoding::Vrml97`] has no place for.
+    pub fn write_with<F: FnMut(&str) -> Option<String>>(
+        &self,
+        encoding: Encoding,
+        map: F,
+    ) -> Result<(Vec<u8>, Vec<Diagnostic>)> {
+        let mut mapping = (map, CString::default());
+        let options = x3d_write_options {
+            struct_size: size_of::<x3d_write_options>() as u32,
+            encoding: encoding.raw(),
+            url_handler: Some(map_url::<F>),
+            url_user: ptr::from_mut(&mut mapping).cast(),
+            ..Default::default()
+        };
+        let mut omitted = ptr::null_mut();
+        let bytes =
+            take_buffer(|p| unsafe { x3d_doc_write_with(self.raw, &options, p, &mut omitted) })?;
+        Ok((bytes, diagnostics(omitted)?))
+    }
+
     /// Runs the world.
     pub fn start(self, options: SessionOptions) -> Result<Session> {
         // SAFETY: nothing is changed.
@@ -334,5 +359,22 @@ impl Document {
     }
     pub(crate) fn cancel_ptr(&self) -> *const x3d_cancel {
         self.cancel.as_ref().map_or(ptr::null(), |c| c.0.0)
+    }
+}
+
+// The answer stays in the tuple until the next call.
+unsafe extern "C" fn map_url<F: FnMut(&str) -> Option<String>>(
+    user: *mut c_void,
+    url: *const c_char,
+) -> *const c_char {
+    // SAFETY: `write_with` passes this tuple and is waiting for the call.
+    let (map, answer) = unsafe { &mut *user.cast::<(F, CString)>() };
+    let url = unsafe { CStr::from_ptr(url) }.to_str().ok();
+    match url.and_then(map).and_then(|url| CString::new(url).ok()) {
+        Some(url) => {
+            *answer = url;
+            answer.as_ptr()
+        }
+        None => ptr::null(),
     }
 }

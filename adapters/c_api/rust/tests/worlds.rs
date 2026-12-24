@@ -54,6 +54,22 @@ fn a_world_loads_validates_and_writes() {
         Status::Argument
     );
 
+    let vrml = |text: &str| {
+        let doc = Document::parse(text.as_bytes(), NoResolver, LoadOptions::default()).unwrap();
+        let map = |url: &str| (url != "#B").then(|| format!("a/{url}"));
+        let (bytes, omitted) = doc.write_with(Encoding::Vrml97, map).unwrap();
+        (String::from_utf8(bytes).unwrap(), omitted)
+    };
+    let anchor = vrml("<X3D><Scene><Anchor url='\"#B\" \"\u{e9}.wrl\"'/></Scene></X3D>").0;
+    assert!(anchor.starts_with("#VRML V2.0 utf8"), "{anchor}");
+    assert!(
+        anchor.contains("\"#B\"") && anchor.contains("\"a/\u{e9}.wrl\""),
+        "{anchor}"
+    );
+    let (_, omitted) = vrml("<X3D><Scene><Shape><Arc2D/></Shape></Scene></X3D>");
+    let named = |d: &x3d::Diagnostic| d.message.contains("Arc2D");
+    assert!(omitted.iter().any(named), "{omitted:?}");
+
     let bad = Document::parse(b"<X3D><Scene>", NoResolver, LoadOptions::default());
     let error = bad.err().unwrap();
     assert_eq!(error.status, Status::Parse);
@@ -579,12 +595,10 @@ fn the_nodes_of_a_world_are_listed_and_read() {
         (translation.field_type, translation.access),
         ("SFVec3f", Access::InputOutput)
     );
-    let text = |node, field, most| s.field_text(node, field, most).unwrap();
+    let text = |node, field, most| s.field_text(node, field, most).unwrap().0;
     assert_eq!(text(mover, "translation", 9), "1 2.5 0");
-    assert_eq!(
-        text(find("Points"), "point", 2),
-        "0 0 0, 1 0 0, … (3 in all)"
-    );
+    let points = s.field_text(find("Points"), "point", 2).unwrap();
+    assert_eq!(points, ("0 0 0, 1 0 0".into(), 3));
     assert_eq!(text(find("Clock"), "loop", 9), "true");
     assert_eq!(text(find("Code"), "words", 9), r#""a", "b""#);
     assert!(
@@ -618,4 +632,59 @@ fn the_node_under_the_pointer_is_found() {
     assert_eq!(names, ["Outer", "Seen"]);
     s.set_pointer(at(2., 2., false)).unwrap();
     assert!(s.nodes_at_pointer().unwrap().is_empty());
+}
+
+#[test]
+fn fields_are_set_from_text() {
+    let mut s = start(world(
+        "<ProtoDeclare name='Hut'><ProtoInterface>
+            <field name='place' type='SFVec3f' accessType='inputOutput' value='0 7 0'/>
+          </ProtoInterface><ProtoBody><Transform DEF='Inner'><IS>
+            <connect nodeField='translation' protoField='place'/></IS></Transform></ProtoBody></ProtoDeclare>
+        <ProtoInstance name='Hut' DEF='H'/>
+        <Shape><Text DEF='T' string='\"a\"'><FontStyle DEF='F'/></Text></Shape>
+        <Material DEF='M'/><TimeSensor DEF='Clock'/><Coordinate DEF='C'/><Switch DEF='W'/>",
+    ));
+    s.tick(0.).unwrap();
+    let mut time = 0.;
+    for (node, field, text, then) in [
+        ("H", "place", "1, 2 3", "1 2 3"),
+        (
+            "T",
+            "string",
+            r#""x \"y\"\n\\" "é", "z""#,
+            r#""x \"y\"\n\\", "é", "z""#,
+        ),
+        ("T", "string", "plain words", r#""plain words""#),
+        ("T", "string", "", ""),
+        ("Clock", "loop", "true", "true"),
+        ("Clock", "cycleInterval", "2.5", "2.5"),
+        ("W", "whichChoice", "3", "3"),
+        ("C", "point", "0 0 0, 1e2 0 -1", "0 0 0, 100 0 -1"),
+    ] {
+        let node = s.find_path(node).unwrap();
+        s.set_field_text(node, field, text).unwrap();
+        time += 1.;
+        s.tick(time).unwrap();
+        assert_eq!(s.field_text(node, field, 9).unwrap().0, then, "{field}");
+    }
+    let mut refused = |node: &str, field, text| {
+        let node = s.find_path(node).unwrap();
+        s.set_field_text(node, field, text).unwrap_err().status
+    };
+    for (node, field, text) in [
+        ("C", "point", "0 0"),
+        ("H", "place", "1 2 3 4 5 6"),
+        ("H", "place", "1 inf 3"),
+        ("H", "place", "1 1e99 3"),
+        ("H", "place", ""),
+        ("W", "whichChoice", "1.5"),
+        ("Clock", "loop", "yes"),
+        ("T", "string", r#""a" b"#),
+        ("T", "string", r#""a"#),
+    ] {
+        assert_eq!(refused(node, field, text), Status::Argument, "{text}");
+    }
+    assert_eq!(refused("Clock", "time", "1"), Status::NotWritable);
+    assert_eq!(refused("T", "fontStyle", "x"), Status::Unsupported);
 }

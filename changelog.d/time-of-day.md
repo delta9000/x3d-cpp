@@ -7,6 +7,6 @@
 
 ### Added
 
-- `x3d_session_options.start_time` (C ABI minor 16) and
+- `x3d_session_options.start_time` (C ABI minor 18) and
   `SessionOptions::startTime`: the time at which a session starts, which a
   Script's `initialize()` reads.

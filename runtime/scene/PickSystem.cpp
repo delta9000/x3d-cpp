@@ -332,6 +332,31 @@ Mat4 PickSystem::worldOf(const X3DNode *target,
   return out;
 }
 
+// The state of worldsOf. The rules are those of worldOf, node for node.
+struct PickSystem::WorldSearch {
+  std::unordered_set<const X3DNode *> pending, visited;
+  std::unordered_map<const X3DNode *, Mat4> found;
+  const std::unordered_set<const X3DNode *> *paths = nullptr;
+  bool named = false;
+};
+
+std::unordered_map<const X3DNode *, Mat4>
+PickSystem::worldsOf(std::span<X3DNode *const> targets,
+                     const std::unordered_set<const X3DNode *> *paths) const {
+  WorldSearch search;
+  search.paths = paths;
+  search.pending.insert(targets.begin(), targets.end());
+  for (const bool named : {false, true}) {
+    search.named = named;
+    search.visited.clear();
+    for (const X3DNode *root : roots_) {
+      if (search.pending.empty()) return std::move(search.found);
+      (void)worldsOfRec(root, Mat4::identity(), search, 0);
+    }
+  }
+  return std::move(search.found);
+}
+
 PickResult PickSystem::castCollidable(const Ray &worldRay, float maxDist,
                                       const CollisionViewer &viewer,
                                       std::vector<X3DNode *> *groups,
@@ -1382,6 +1407,28 @@ bool PickSystem::worldOfRec(const X3DNode *n, const Mat4 &worldM, const X3DNode 
   if (childIncomplete) incomplete = true; // truncated -> do not memoize n
   else visited.insert(n);                 // fully explored, target absent -> memoize
   return false;
+}
+
+// Returns whether the walk below `n` was complete. Only then may it be skipped
+// where `n` is placed again, as in worldOfRec.
+bool PickSystem::worldsOfRec(const X3DNode *n, const Mat4 &worldM, WorldSearch &search,
+                             std::size_t depth) const {
+  if (depth >= kMaxNestingDepth) return false;
+  if (search.visited.contains(n)) return true;
+  const Mat4 here = TransformSystem::isTransform(n)
+                        ? worldM * TransformSystem::localMatrix(n, geoProjection())
+                        : worldM;
+  if (search.pending.erase(n)) search.found.emplace(n, here);
+  bool complete = true;
+  forEachChild(n, [&](const X3DNode *c, SceneEdge edge) {
+    if (search.pending.empty() || (search.paths && !search.paths->contains(c)) ||
+        edge == SceneEdge::OwnScene || edge == SceneEdge::Reported ||
+        (!search.named && edge != SceneEdge::Placed && edge != SceneEdge::Proxy))
+      return;
+    complete = worldsOfRec(c, here, search, depth + 1) && complete;
+  });
+  if (complete) search.visited.insert(n);
+  return complete;
 }
 
 std::optional<PickSystem::CollisionSurfaceHit> PickSystem::measureAvatarSurface(

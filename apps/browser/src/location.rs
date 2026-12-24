@@ -30,6 +30,20 @@ pub fn file(path: &Path) -> Result<Url> {
     Url::from_file_path(&path).map_err(|()| anyhow::anyhow!("{}: not a file", path.display()))
 }
 
+/// What a url in a document leads to from the document's directory, which may
+/// come without the last slash.
+pub fn resolve(directory: &str, url: &str) -> Result<Url> {
+    let Ok(mut base) = Url::parse(directory) else {
+        return Ok(Url::parse(url)?);
+    };
+    if !base.path().ends_with('/')
+        && let Ok(mut path) = base.path_segments_mut()
+    {
+        path.push("");
+    }
+    Ok(base.join(url)?)
+}
+
 /// The address as the user would type it.
 pub fn shown(url: &Url) -> String {
     let path = url.to_file_path().ok();
@@ -102,6 +116,21 @@ mod tests {
         for bad in ["", "./missing.x3d", "/missing.x3d", "ftp://a.b/c.x3d"] {
             assert!(typed(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn urls_start_from_the_directory() {
+        for base in ["https://a.b/w/parts", "https://a.b/w/parts/"] {
+            let to = |url| resolve(base, url).unwrap().to_string();
+            assert_eq!(to("x.png"), "https://a.b/w/parts/x.png");
+            assert_eq!(to("../x.png"), "https://a.b/w/x.png");
+            assert_eq!(to("data:,a"), "data:,a");
+        }
+        assert_eq!(
+            resolve("", "https://a.b/").unwrap().as_str(),
+            "https://a.b/"
+        );
+        assert!(resolve("", "x.png").is_err());
     }
 
     #[test]
