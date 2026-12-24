@@ -167,7 +167,7 @@ if(X3D_CPP_BUILD_TESTS)
     # comparison can fail.
     # One batch runner per CTest slot, with independent scratch directories.
     set(_x3d_spec_model_tests)
-    set(_x3d_run_shards 11)
+    set(_x3d_run_shards 24)
     set(_x3d_selfcheck_shards 4)
     foreach(_mode IN ITEMS run selfcheck)
         set(_count ${_x3d_${_mode}_shards})

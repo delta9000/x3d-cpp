@@ -276,7 +276,7 @@ registrations; it does not prove that an optional target is configured locally.
 
 - `mise run models` builds `x3d_scene_run` and runs `scripts/spec_oracle.py`
   `run` and `selfcheck` over the models in `tests/spec_models/`. CTest splits
-  the models across 11 `x3d_spec_models_run_N` shards and four
+  the models across 24 `x3d_spec_models_run_N` shards and four
   `x3d_spec_models_selfcheck_N` shards. In unsanitized builds, every shard
   carries the `behavior` label.
 - The `ci` preset runner has no physics, so those runs skip the physics
