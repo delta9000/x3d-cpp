@@ -9,6 +9,7 @@ mod keys;
 pub mod location;
 mod pad;
 mod panel;
+mod permit;
 mod remote;
 mod save;
 pub mod shell;

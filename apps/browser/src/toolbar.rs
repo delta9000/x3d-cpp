@@ -6,7 +6,7 @@ use crate::{
     remote,
     save::{ENCODINGS, Format, bytes},
 };
-use eframe::egui::{self, Align, Button, Key, Layout, RichText, Role, Ui, WidgetInfo, vec2};
+use eframe::egui::{self, Align, Button, Key, Layout, Role, Ui, WidgetInfo, vec2};
 use x3d::Encoding;
 
 pub fn full_screen(ui: &Ui) {
@@ -130,7 +130,7 @@ impl App {
 
     pub(crate) fn settings(&mut self, ctx: &egui::Context) {
         let dialog = egui::Modal::new(egui::Id::unique("settings")).show(ctx, |ui| {
-            ui.set_width(300.);
+            ui.set_width(400.);
             ui.heading("Settings");
             ui.add_space(8.);
             let settings = &mut self.settings;
@@ -141,6 +141,7 @@ impl App {
                 ui.add_enabled(settings.sound, volume).labelled_by(name);
             });
             ui.checkbox(&mut settings.restore_tabs, "Open the last tabs at start");
+            self.permissions(ui);
             ui.add_space(8.);
             ui.button("Close").clicked()
         });
@@ -219,37 +220,6 @@ impl App {
                 Ok(url) => tab.open(url),
                 Err(error) => tab.engine.report().error = Some(format!("{error:#}")),
             }
-        }
-    }
-
-    /// Asks before a Script opens something outside its own tab.
-    pub(crate) fn ask(&mut self, ui: &mut Ui) {
-        let Some(link) = self.tab().wanted.clone() else {
-            return;
-        };
-        let world = location::is_world(&link.url);
-        let open = if world {
-            "Open in a new tab"
-        } else {
-            "Open in the web browser"
-        };
-        let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
-        let (mut yes, mut no) = (false, false);
-        ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-            no = ui.button("No").clicked();
-            yes = ui.button(open).clicked();
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.label("This world wants to open");
-                ui.add(egui::Label::new(RichText::new(link.url.as_str()).strong()).truncate());
-            });
-        });
-        if yes || no {
-            self.tab_mut().wanted = None;
-        }
-        if yes && world {
-            self.open_tab(Some(link.url));
-        } else if yes {
-            self.tab_mut().open_outside(&link.url);
         }
     }
 }

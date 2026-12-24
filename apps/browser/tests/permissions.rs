@@ -1,0 +1,127 @@
+//! What a world may do only once the user agrees.
+mod common;
+
+use common::*;
+use egui_kittest::kittest::Queryable;
+use std::{fs, path::Path, time::Instant};
+use x3d_browser::{location, store::Store};
+
+const GREEN: [u8; 3] = [0, 255, 0];
+
+const WORLD: &str = r#"<X3D version="4.0" profile="Immersive">
+<head><meta name="title" content="Reader"/></head>
+<Scene><Viewpoint position="0 0 4"/><Inline url='"../parts/picture.x3d"'/></Scene></X3D>"#;
+const PICTURE: &str = r#"<X3D version="4.0" profile="Immersive"><Scene>
+<Shape><Appearance><ImageTexture url='"images/a.png"'/></Appearance><Box/></Shape></Scene></X3D>"#;
+
+fn asked(window: &mut Window, name: &str) {
+    let from = Instant::now();
+    while window.query_by_label(name).is_none() {
+        assert!(from.elapsed().as_secs() < 20, "{name} is not asked");
+        redraw(window);
+    }
+}
+fn green(window: &mut Window) {
+    let from = Instant::now();
+    while find(window, GREEN).0 < 5000 {
+        assert!(from.elapsed().as_secs() < 20, "no picture");
+        redraw(window);
+    }
+}
+fn read(folder: &Path, store: Store) -> Window<'static> {
+    let world = location::file(&folder.join("world/world.x3d")).unwrap();
+    let mut window = start(Some(world), store);
+    wait(&mut window, "the world", |r| title(r) == "Reader");
+    window
+}
+
+#[test]
+fn files_of_another_folder_wait_for_the_user() {
+    let folder = Folder::new("permissions");
+    fs::create_dir_all(folder.0.join("world")).unwrap();
+    fs::create_dir_all(folder.0.join("parts/images")).unwrap();
+    fs::write(folder.0.join("world/world.x3d"), WORLD).unwrap();
+    fs::write(folder.0.join("parts/picture.x3d"), PICTURE).unwrap();
+    fs::copy(
+        "tests/worlds/green.png",
+        folder.0.join("parts/images/a.png"),
+    )
+    .unwrap();
+    let parts = folder.0.join("parts").canonicalize().unwrap();
+
+    let mut window = read(&folder.0, folder.store());
+    asked(&mut window, "Allow");
+    window.get_by_label(parts.to_str().unwrap());
+    save_picture(&mut window, "files.png");
+    press(&mut window, "No");
+    redraw(&mut window);
+    redraw(&mut window);
+    assert!(window.query_by_label("Allow").is_none());
+    assert_eq!(find(&mut window, GREEN).0, 0);
+    let messages = &window.state().tab().messages;
+    let told = messages
+        .iter()
+        .any(|m| m.text.contains("outside the world's folder"));
+    assert!(told, "{messages:?}");
+
+    // Once lasts as long as the world, also when its file changes.
+    press(&mut window, "Reload");
+    asked(&mut window, "Allow");
+    press(&mut window, "Allow");
+    green(&mut window);
+    fs::write(
+        folder.0.join("world/world.x3d"),
+        WORLD.replace("Reader", "Again"),
+    )
+    .unwrap();
+    wait(&mut window, "the changed world", |r| title(r) == "Again");
+    green(&mut window);
+    fs::write(folder.0.join("world/world.x3d"), WORLD).unwrap();
+    wait(&mut window, "the first world", |r| title(r) == "Reader");
+    press(&mut window, "Reload");
+    asked(&mut window, "Always");
+    press(&mut window, "Always");
+    green(&mut window);
+    drop(window);
+
+    // Another run knows the answer, until it is taken back.
+    let mut window = read(&folder.0, folder.store());
+    green(&mut window);
+    assert!(window.query_by_label("Allow").is_none());
+    press(&mut window, "Menu");
+    press(&mut window, "Settings…");
+    save_picture(&mut window, "permissions.png");
+    let remove = window.get_by_label_contains("Remove: ");
+    remove.click();
+    window.run_steps(3);
+    assert!(window.query_by_label_contains("Remove: ").is_none());
+    press(&mut window, "Close");
+    press(&mut window, "Reload");
+    asked(&mut window, "Allow");
+}
+
+#[test]
+fn an_email_is_started_only_when_the_user_agrees() {
+    let mut window = open("writes.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Writes");
+    asked(&mut window, "Open the email program");
+    window.get_by_label("ann@example.com");
+    press(&mut window, "No");
+    redraw(&mut window);
+    assert!(window.query_by_label("Open the email program").is_none());
+}
+
+#[test]
+fn a_script_that_may_open_tabs_is_not_asked_about() {
+    let mut window = open("asks.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Asks");
+    asked(&mut window, "Always");
+    press(&mut window, "Always");
+    wait(&mut window, "the next world", |r| title(r) == "Next room");
+    window.step();
+    press(&mut window, "Close Next room");
+    // Not at the pace of a flood.
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    press(&mut window, "Reload");
+    wait(&mut window, "the next world", |r| title(r) == "Next room");
+}

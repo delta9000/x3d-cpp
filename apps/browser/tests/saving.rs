@@ -219,3 +219,33 @@ fn a_copy_takes_another_format_and_leaves_files_behind() {
     press(&mut window, "Cancel");
     assert!(window.query_by_label("Save a copy").is_none());
 }
+
+#[test]
+fn a_model_from_the_web_is_kept_with_its_buffer() {
+    let text = fs::read_to_string("tests/worlds/tiles/coarse.gltf").unwrap();
+    let start_of = text.find("data:application").unwrap();
+    let end = start_of + text[start_of..].find('"').unwrap();
+    let model = format!("{}m.bin{}", &text[..start_of], &text[end..]);
+    let corners: [f32; 12] = [-1., -1., 0., 1., -1., 0., 1., 1., 0., -1., 1., 0.];
+    let mut buffer: Vec<u8> = corners.iter().flat_map(|n| n.to_le_bytes()).collect();
+    buffer.extend([0u16, 1, 2, 0, 2, 3].iter().flat_map(|n| n.to_le_bytes()));
+    let server = serve(HashMap::from([
+        ("/m.gltf", model.leak().as_bytes()),
+        ("/m.bin", &*buffer.leak()),
+    ]));
+    let folder = Folder::new("model");
+    let mut window = start(Some(server.join("m.gltf").unwrap()), Store::default());
+    wait(&mut window, "the model", |r| r.world.is_some());
+    redraw(&mut window);
+    assert!(find(&mut window, [255, 0, 0]).0 > 5000);
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    window.get_by_label_contains("With the file it uses");
+    let refused = save(&mut window, &folder.0.join("m.x3d"));
+    assert!(refused.contains("only be saved as .gltf"), "{refused}");
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    assert_eq!(save(&mut window, &folder.0.join("n.gltf")), "saved");
+    assert_eq!(
+        below(&folder.0),
+        [folder.0.join("m.bin"), folder.0.join("n.gltf")]
+    );
+}

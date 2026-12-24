@@ -20,6 +20,7 @@ use anyhow::{Result, anyhow, ensure};
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind},
+    path::PathBuf,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -75,6 +76,8 @@ pub enum Command {
     /// Goes to the object under the pointer, or shows the whole world.
     ViewObject,
     ResetView,
+    /// Whether the world may read a folder it asked for.
+    Files(PathBuf, bool),
     Pause(bool),
     Volume(f32),
     /// Draws on another device from now on.
@@ -182,6 +185,8 @@ pub struct Report {
     /// What the world's Scripts printed. Taken by the window too.
     pub printed: Vec<String>,
     pub links: Vec<Link>,
+    /// A folder outside its own that the world waits to read.
+    pub asking: Option<PathBuf>,
     /// Since when the engine has been at one step, and how long that may take.
     busy: Option<(Instant, Duration)>,
     running: Option<Arc<Load>>,
@@ -567,6 +572,7 @@ impl State {
             Command::ViewAll => world.view_all()?,
             Command::ViewObject => world.view_object()?,
             Command::ResetView => world.reset_view()?,
+            Command::Files(folder, allow) => running.assets.answer(folder, allow),
             Command::Serve(on) => {
                 self.outlet.report().remote = match on {
                     true => Some(Remote::start(&mut world, None)?),
@@ -623,6 +629,7 @@ impl State {
             if let Some(running) = &self.running
                 && again
             {
+                opened.assets.keep_answers(&running.assets);
                 let world = running.view.session().world.borrow();
                 view = Some(View::of(&world, running.frame_all, running.controls)?);
                 inspected = Some(running.inspector.paths(&world));
@@ -656,6 +663,7 @@ impl State {
                 report.messages = messages;
                 report.printed.clear();
                 report.fresh = true;
+                report.asking = None;
                 drop(report);
                 // The window may still wait for a picture of a world that ended.
                 self.advance(true, false);
@@ -846,6 +854,7 @@ impl State {
             }
             report.loudness = loudness;
             let decoding = running.tiles.as_ref().is_some_and(|tiles| tiles.pending);
+            report.asking = running.assets.asking();
             report.pending = running.assets.pending().max(decoding.into());
             report.target = world.target()?;
             report.camera = Some(world.camera()?);
