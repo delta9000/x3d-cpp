@@ -50,7 +50,7 @@ ABI major differs from the header's or its minor is older.
 
 | Type | Covers |
 |---|---|
-| `Document` | Parsing every encoding, glTF and splat import, validation, `<meta>`, writing |
+| `Document` | Parsing every encoding, glTF and splat import, validation, `<meta>`, writing, the urls it loads something from |
 | `Resolver`, `ResourceRequest`, `Answer` | The bytes of every url, with pending answers, redirects and [autoRefresh](system-asset-io.md#autorefresh) numbers |
 | `Cancel` | Stopping a load, a session's start or its next tick from another thread. `Document::with_cancel` adds one to an imported document |
 | `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, FontLibrary list, Script output and time limit, the description, browser options and rendering properties that Scripts share with the program, Inline load problems, and `serve` for [remote control](../c-api/sessions.md#x3drc) |

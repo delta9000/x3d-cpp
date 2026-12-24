@@ -150,6 +150,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextNodes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextRoutes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/SceneFragment.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/SceneStage.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextSpatial.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/VisiblePlacements.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DExecutionContextViewpoints.cpp"

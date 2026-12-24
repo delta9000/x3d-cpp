@@ -214,6 +214,99 @@ TEST_CASE("C API adds and removes ROUTEs, and created text keeps its own") {
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API takes a list of edits whole or not at all") {
+  x3d_session *s = start(R"(<X3D profile="Full" version="4.1"><Scene>
+    <Group DEF="A"><Transform DEF="T"><TimeSensor DEF="Clock" loop="true" cycleInterval="10"/></Transform></Group>
+    <Group DEF="B"/><Viewpoint DEF="V"/></Scene></X3D>)");
+  const auto named = [&](const char *def) {
+    const x3d_node *node = nullptr;
+    REQUIRE(x3d_session_find_def(s, def, &node) == X3D_OK);
+    return node;
+  };
+  const auto below = [&](const x3d_node *parent) {
+    size_t count = 0;
+    REQUIRE(x3d_session_child_count(s, parent, "children", &count) == X3D_OK);
+    return count;
+  };
+  const auto make = [](x3d_scene_edit_kind kind, const x3d_node *node) {
+    x3d_scene_edit edit{};
+    edit.struct_size = sizeof edit;
+    edit.kind = kind;
+    edit.node = node;
+    return edit;
+  };
+  const auto *a = named("A"), *b = named("B"), *t = named("T"), *clock = named("Clock"), *view = named("V");
+  REQUIRE(x3d_session_tick(s, 0) == X3D_OK);
+  std::vector<std::string> heard;
+  x3d_listener_id listener = 0;
+  const auto note = [](void *user, const x3d_node *, const char *field, const x3d_value *) {
+    static_cast<std::vector<std::string> *>(user)->push_back(field);
+  };
+  REQUIRE(x3d_session_add_field_listener(s, clock, "isActive", note, &heard, &listener) == X3D_OK);
+
+  const x3d_node *made[2] = {};
+  size_t count = 0, failed = 99;
+  REQUIRE(x3d_session_create_nodes(s, "<Group/><Shape><Box/></Shape>", made, 2, &count) == X3D_OK);
+  x3d_string type{};
+
+  // The second edit is refused, so the first one leaves no trace.
+  x3d_scene_edit edits[4] = {make(X3D_SCENE_EDIT_INSERT, made[0]), make(X3D_SCENE_EDIT_INSERT, a)};
+  edits[0].into = a;
+  edits[1].into = t;
+  CHECK(x3d_session_edit(s, edits, 2, &failed) == X3D_ERR_ARGUMENT); // A contains T
+  CHECK(failed == 1);
+  CHECK(below(a) == 1);
+  CHECK(x3d_session_node_type(s, made[0], &type) == X3D_ERR_DETACHED);
+
+  // A created node takes another in the same list, and T moves before it.
+  edits[1] = make(X3D_SCENE_EDIT_INSERT, made[1]);
+  edits[1].into = made[0];
+  edits[0].into = b;
+  edits[2] = make(X3D_SCENE_EDIT_MOVE, t);
+  edits[2].before = made[0];
+  edits[3] = make(X3D_SCENE_EDIT_ADD_ROUTE, clock);
+  edits[3].field = "isActive";
+  edits[3].to = made[0];
+  edits[3].to_field = "visible";
+  REQUIRE(x3d_session_edit(s, edits, 4, &failed) == X3D_OK);
+  CHECK(failed == 4);
+  CHECK(below(a) == 0);
+  CHECK(below(b) == 2);
+  CHECK(below(made[0]) == 1);
+  const x3d_node *first = nullptr;
+  REQUIRE(x3d_session_child_at(s, b, "children", 0, &first) == X3D_OK);
+  CHECK(first == t);
+  CHECK(x3d_session_node_type(s, made[1], &type) == X3D_OK);
+  REQUIRE(x3d_session_tick(s, 1) == X3D_OK);
+  CHECK(heard.empty()); // the clock that moved with T ran on
+  REQUIRE(x3d_session_remove_route(s, clock, "isActive", made[0], "visible") == X3D_OK);
+
+  // A node with two places needs a name for the one to leave.
+  REQUIRE(x3d_session_insert(s, a, "children", 0, t) == X3D_OK);
+  edits[0] = make(X3D_SCENE_EDIT_REMOVE, t);
+  CHECK(x3d_session_edit(s, edits, 1, &failed) == X3D_ERR_ARGUMENT);
+  CHECK(failed == 0);
+  edits[0].has_from = 1;
+  edits[0].from_parent = a;
+  edits[0].from_index = SIZE_MAX;
+  REQUIRE(x3d_session_edit(s, edits, 1, nullptr) == X3D_OK);
+  CHECK(below(a) == 0);
+  CHECK(below(b) == 2);
+  CHECK(x3d_session_edit(s, edits, 1, &failed) == X3D_ERR_NOT_FOUND); // no longer there
+
+  edits[0].kind = 99;
+  CHECK(x3d_session_edit(s, edits, 1, &failed) == X3D_ERR_ARGUMENT);
+  edits[0] = make(X3D_SCENE_EDIT_REMOVE, nullptr);
+  CHECK(x3d_session_edit(s, edits, 1, &failed) == X3D_ERR_ARGUMENT);
+  edits[0] = make(X3D_SCENE_EDIT_ADD_ROUTE, clock);
+  edits[0].to = view;
+  CHECK(x3d_session_edit(s, edits, 1, &failed) == X3D_ERR_ARGUMENT); // no field names
+  CHECK(x3d_session_edit(s, nullptr, 1, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_edit(s, nullptr, 0, nullptr) == X3D_OK);
+  CHECK(x3d_session_tick(s, 2) == X3D_OK);
+  CHECK(x3d_session_destroy(s) == X3D_OK);
+}
+
 TEST_CASE("C API reads and writes SFImage and MFImage values") {
   x3d_session *session = start(R"(<X3D profile="Full" version="4.1"><Scene>
     <Shape><Appearance><PixelTexture DEF="Pixels" image="2 1 3 0xFF0000 0x00FF00"/></Appearance><Box/></Shape>

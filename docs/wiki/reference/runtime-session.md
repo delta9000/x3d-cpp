@@ -300,13 +300,24 @@ it was.
 | `insertNode(parent, field, index, child)` | Places a node in an inputOutput node field (empty field: the child's containerField; past the end appends) or among the roots. A node already in the scene is shared. Refused: `UnknownField`, `NotNodeField`, `NotWritable`, `Occupied` (full SFNode field), `Contains` (the child contains the parent), `Refused` (the scene's rules, or a node type that the field does not take, such as a Box in `children` or a Material among the roots). A node type that the host registered is not checked. An SFNode or MFNode field of a PROTO that feeds several body fields reaches all of them or none. |
 | `removeNode(parent, field, index)` | Takes a node out of a slot and returns it. A node left with no placement leaves the scene with its subtree and its ROUTEs, and a PROTO instance with its body peers. `NoNode` when the index is empty. |
 | `addRoute(from, field, to, field)`, `removeRoute(...)` | ROUTEs between nodes in the scene with the rules of a document ROUTE; PROTO interfaces are followed. `UnknownField`, `NotRouteable`, `TypeMismatch`, and `NoRoute` from `removeRoute`. |
+| `editScene(edits)` | Makes several `SceneEdit`s as one change of the scene, or none of them: insert, move, remove, remove from every place, add or remove a ROUTE. A place is a parent and field, in front of a sibling (`before`) or at the end. Each edit is checked against the scene that the ones before it leave, so it can place nodes in a node that an earlier one placed; ROUTEs are bound last. Returns where each edit put its node or took it from. `Ambiguous` when a node or sibling has several places and the edit names none; `SceneEditError::edit` is the index of the refused edit. |
+| `placements(node)` | Each place that holds a node: parent, field and index, with a null parent for the root nodes. StaticGroup children are left out. |
+
+A node that `editScene` moves never leaves the scene: its clocks run on, a bound
+Viewpoint stays bound, its Script is not shut down, and its ROUTEs and `NodeId`
+last. A refused batch sends no event and starts no Script, but
+input filters of the host can have been asked about its earlier edits, so they
+must not have side effects. As with `removeNode`, the events that a removal
+causes deliver writes that were queued before the batch.
 
 An insertion or removal costs what the edited list and the nodes that come or
 go cost, not what the scene costs, for root nodes and PROTO instances as for a
 Group's children. The tick and the render feed that follow do too, within the
 [limits of a scoped delta](subsystems/extract-deltas.md#scoped-structural-deltas).
 A removed subtree that holds a StaticGroup, or a LayerSet among the roots, reads
-the whole scene again.
+the whole scene again. So does the render feed after a move, or after edits of two
+child lists between two ticks: that delta is a
+[replacement](subsystems/extract-deltas.md#replacement-deltas).
 
 ```cpp
 --8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:scene-edits"

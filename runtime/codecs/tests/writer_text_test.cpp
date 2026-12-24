@@ -7,6 +7,7 @@
 
 #include "CanonicalXmlWriter.hpp"
 #include "JsonWriter.hpp"
+#include "UrlLists.hpp"
 #include "Vrml97Writer.hpp"
 #include "VrmlWriter.hpp"
 #include "X3DCodecs.hpp"
@@ -125,4 +126,32 @@ TEST_CASE("Writers ask mapUrl for every entry of every url list") {
   };
   same(codec::VrmlWriter(options).writeDocument(doc), codec::Encoding::ClassicVRML);
   same(codec::JsonWriter(options).writeDocument(doc), codec::Encoding::JSON);
+}
+
+TEST_CASE("The url lists that a document loads from leave out an Anchor's") {
+  const auto doc = codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+    <ExternProtoDeclare name="Tree" url='"trees.x3d#Tree"'/>
+    <ProtoDeclare name="Door"><ProtoInterface>
+      <field name="url" type="MFString" accessType="initializeOnly" value='"none.x3d"'/>
+      <field name="sign" type="MFString" accessType="initializeOnly" value='"plain.png"'/>
+      <field name="both" type="MFString" accessType="initializeOnly" value='"both.x3d"'/>
+    </ProtoInterface><ProtoBody><Group>
+      <Anchor><IS><connect nodeField="url" protoField="url"/></IS></Anchor>
+      <Anchor><IS><connect nodeField="url" protoField="both"/></IS></Anchor>
+      <Inline load="false"><IS><connect nodeField="url" protoField="both"/></IS></Inline>
+      <Shape><Appearance><ImageTexture><IS><connect nodeField="url" protoField="sign"/></IS></ImageTexture>
+      </Appearance></Shape></Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance name="Door"><fieldValue name="url" value='"next.x3d"'/>
+      <fieldValue name="sign" value='"exit.png" "http://a.b/exit.png"'/></ProtoInstance>
+    <Anchor url='"far.x3d"'><Inline load="false" url='"mill.x3d" "http://a.b/mill.x3d"'/></Anchor>
+    <Inline/>
+  </Scene></X3D>)", codec::Encoding::XML);
+  REQUIRE(keptEverything(doc));
+  auto lists = codec::resourceUrls(doc);
+  std::sort(lists.begin(), lists.end());
+  CHECK(lists == std::vector<std::vector<std::string>>{{"both.x3d"},
+                                                       {"exit.png", "http://a.b/exit.png"},
+                                                       {"mill.x3d", "http://a.b/mill.x3d"},
+                                                       {"plain.png"},
+                                                       {"trees.x3d#Tree"}});
 }

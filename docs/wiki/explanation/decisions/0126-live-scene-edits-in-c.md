@@ -48,7 +48,7 @@ Two narrower answers were considered.
 
 The C ABI reaches live scene edits. Each entry point marshals one
 `RuntimeSession` edit (`childNodes`, `createNodes`, `insertNode`,
-`removeNode`, `addRoute`, `removeRoute`), built on existing runtime
+`removeNode`, `editScene`, `addRoute`, `removeRoute`), built on existing runtime
 operations, and adds no scene rule to the adapter.
 
 | Capability | C entry | Runtime call |
@@ -56,6 +56,7 @@ operations, and adds no scene rule to the adapter.
 | Walk | `x3d_session_child_count`, `x3d_session_child_at` over a node field or the roots | Reflected, author and PROTO interface node fields |
 | Create | `x3d_session_create_nodes` parses X3D text (any encoding) into detached nodes; the text's PROTO interfaces, ROUTEs and author fields join the session, and its DEF names stay local to it | `codec::parseSceneText`, the parser behind `createX3DFromString` |
 | Place and remove | `x3d_session_insert`, `x3d_session_remove` on a node slot or the roots | `writeField` with node values, `addRootNode`, `removeRootNode` |
+| Several edits at once | `x3d_session_edit` takes all of a list of edits or none, and moves nodes without taking them out of the scene | `SceneStage`: list writes checked by the rules of a single edit, committed together |
 | ROUTEs | `x3d_session_add_route`, `x3d_session_remove_route` | `routeEndpoint` (the SAI `addRoute` rules), `addRoute`, `removeRoute` |
 | Images | `X3D_SFIMAGE` and `X3D_MFIMAGE` cross `x3d_session_get_field`, `set_field` and `post_event` as `x3d_image` elements | `writeField` |
 
@@ -65,7 +66,8 @@ Further rules:
    subtree, and the parser's limits, validation and the scene's declared
    profile apply to host content as they do to files and Scripts.
 2. A created node gets an ordinary `x3d_node` handle. Until it is placed, its
-   handle reports `X3D_ERR_DETACHED` to every call but `x3d_session_insert`.
+   handle reports `X3D_ERR_DETACHED` to every call but `x3d_session_insert` and
+   `x3d_session_edit`.
 3. An edit changes the scene when it is made, so a refusal is reported by the
    call that asked. Derived state settles at the next tick, and the delta that
    follows it carries the added and removed placements.
@@ -74,6 +76,11 @@ Further rules:
    `x3d_session_insert` likewise.
 5. Session edits are not written back to a document. A host that saves its
    edits makes them on an `x3d_doc`.
+6. A list of edits is staged between ticks. The node lists are written and
+   checked in turn, and put back when one is refused; nodes attach, detach and
+   send events only once the whole list has passed. A move made of a removal and
+   an insertion would restart clocks and unbind viewpoints, and an insertion
+   followed by a removal passes through a scene in which the node stands twice.
 
 ## Consequences
 

@@ -19,7 +19,7 @@ ROOT = PYTHON.parents[2]
 sys.path.insert(0, str(PYTHON))
 sys.path.insert(0, str(ROOT))
 from tests.spec_models.multiview import stereo_cases, wall_cases
-from x3d_c import (Image, Library, OriginFrame, PENDING, ResourceKind, Status, TileLimits, TileView,
+from x3d_c import (Image, Library, OriginFrame, PENDING, ResourceKind, SceneEdit, Status, TileLimits, TileView,
                    View, ViewEye, X3D_C_API_VERSION, X3DError)
 from x3d_c import _layout, abi
 
@@ -566,6 +566,33 @@ class FeatureTests(unittest.TestCase):
             scene.create_nodes("<Group><Nope/></Group>")
             problem, = scene.create_diagnostics()
             self.assertIn("Nope", problem.message)
+
+    def test_edits_that_go_together(self):
+        with LIB.load_string("""<X3D profile="Full" version="4.0"><Scene>
+              <Group DEF="A"><Transform DEF="T"/></Group><Group DEF="B"/>
+              <TimeSensor DEF="C"/></Scene></X3D>""") as scene:
+            scene.tick(0)
+            moved, = scene.children("A", "children")
+            box, = scene.create_nodes("<Shape><Box/></Shape>")
+            scene.edit([SceneEdit("insert", box, into=moved), SceneEdit("move", moved, into="B"),
+                        SceneEdit("add_route", "C", "isActive", to=moved, to_field="visible")])
+            self.assertEqual((scene.children("A", "children"), scene.children("B", "children")), ((), (moved,)))
+            self.assertEqual(scene.children(moved, "children"), (box,))
+            with self.assertRaises(X3DError) as refused:
+                scene.edit([SceneEdit("move", moved, before="A"), SceneEdit("insert", "B", into=box)])
+            self.assertEqual(refused.exception.edit, 1)
+            self.assertEqual(scene.children("B", "children"), (moved,))
+            scene.edit([SceneEdit("insert", box, into="A")])
+            with self.assertRaises(X3DError) as twice:
+                scene.edit([SceneEdit("remove", box)])
+            self.assertEqual(twice.exception.edit, 0)
+            scene.edit([SceneEdit("remove", box, leave=("A", None, None)),
+                        SceneEdit("remove_route", "C", "isActive", to=moved, to_field="visible")])
+            self.assertEqual((scene.children("A", "children"), scene.children(moved, "children")), ((), (box,)))
+            with self.assertRaises(ValueError):
+                scene.edit([SceneEdit("swap", box)])
+            scene.edit([])
+            scene.tick(1)
 
     def test_what_a_renderer_reads(self):
         xml = """<X3D profile="Full" version="4.0"><Scene>
