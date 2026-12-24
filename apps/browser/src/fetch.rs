@@ -7,7 +7,7 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::{
     collections::HashMap,
     io::{ErrorKind, Read},
-    net::{IpAddr, SocketAddr, ToSocketAddrs},
+    net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -45,6 +45,9 @@ pub struct Load {
     expected: AtomicU64,
     // None once stopped.
     agents: Mutex<Option<Vec<Agent>>>,
+    /// The servers the document was asked from, and whether every address of
+    /// each is on this machine or the local network.
+    servers: Arc<Mutex<HashMap<String, bool>>>,
 }
 
 impl Load {
@@ -54,6 +57,7 @@ impl Load {
             received: AtomicU64::new(0),
             expected: AtomicU64::new(0),
             agents: Mutex::new(Some(Vec::new())),
+            servers: Arc::default(),
         }))
     }
     pub fn stop(&self) {
@@ -64,6 +68,20 @@ impl Load {
     }
     pub fn stopped(&self) -> bool {
         lock(&self.agents).is_none()
+    }
+    /// Whether the server that sent the document is on this machine or the
+    /// local network. It is not looked up again: its owner could answer with
+    /// another address then.
+    pub fn is_near(&self, document: &Url) -> bool {
+        if !matches!(document.scheme(), "http" | "https") {
+            return false;
+        }
+        let known = document.host_str().and_then(|host| {
+            let servers = lock(&self.servers);
+            servers.get(&host.to_ascii_lowercase()).copied()
+        });
+        // A proxy looks up the others.
+        known.unwrap_or_else(|| names_local(document))
     }
     /// The bytes the web has sent, and how many the world's own file has where
     /// its server says so.
@@ -118,6 +136,35 @@ impl Load {
 pub struct Fetched {
     pub bytes: Arc<[u8]>,
     pub url: Url,
+}
+
+// Notes where the servers it finds are.
+#[derive(Debug, Default)]
+struct Noting {
+    resolver: DefaultResolver,
+    servers: Arc<Mutex<HashMap<String, bool>>>,
+}
+impl Resolver for Noting {
+    fn resolve(
+        &self,
+        uri: &Uri,
+        config: &Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let found = self.resolver.resolve(uri, config, timeout)?;
+        if let Some(host) = uri.host()
+            && config.proxy().is_none_or(|p| p.uri() != uri)
+        {
+            note(&mut lock(&self.servers), host, &found);
+        }
+        Ok(found)
+    }
+}
+// One public address is enough: which of them has answered is not known.
+fn note(servers: &mut HashMap<String, bool>, host: &str, found: &[SocketAddr]) {
+    let near = found.iter().all(|address| !is_public(address.ip()));
+    let known = servers.entry(host.to_ascii_lowercase()).or_insert(near);
+    *known &= near;
 }
 
 // Refuses addresses on this machine or the local network.
@@ -227,7 +274,11 @@ pub fn document(url: &Url, load: &Load) -> Result<Fetched> {
         "http" | "https" => {
             let mut address = url.clone();
             address.set_fragment(None);
-            let mut found = load.get(&load.agent(DefaultResolver::default())?, &address, true)?;
+            let resolver = Noting {
+                servers: load.servers.clone(),
+                ..Default::default()
+            };
+            let mut found = load.get(&load.agent(resolver)?, &address, true)?;
             found.url.set_fragment(url.fragment());
             Ok(found)
         }
@@ -303,18 +354,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl World {
-    /// `url` is where the world came from. A world on a public server cannot
-    /// read from this machine or its network.
-    pub fn new(url: &Url, load: Arc<Load>) -> Result<Arc<Self>> {
+    /// `url` is where the world came from. A world cannot read from this machine
+    /// or its network unless it is `local`, as [`Load::is_near`] tells.
+    pub fn new(url: &Url, local: bool, load: Arc<Load>) -> Result<Arc<Self>> {
         let folder = (url.to_file_path().ok())
             .and_then(|path| dunce::canonicalize(path).ok()?.parent().map(Path::to_owned));
-        let addresses = (url.host_str(), url.port_or_known_default());
-        let local = match addresses {
-            (Some(host), Some(port)) => (host.trim_matches(['[', ']']), port)
-                .to_socket_addrs()
-                .is_ok_and(|mut found| found.any(|a: SocketAddr| !is_public(a.ip()))),
-            _ => false,
-        };
         let agent = if local {
             load.agent(DefaultResolver::default())?
         } else {
@@ -645,7 +689,8 @@ mod tests {
         (Url::parse(&url).unwrap(), count)
     }
     fn open(url: &Url) -> Arc<World> {
-        World::new(url, Load::new().unwrap()).unwrap()
+        let load = Load::new().unwrap();
+        World::new(url, load.is_near(url), load).unwrap()
     }
     fn settle(world: &World, url: &str) -> Answer {
         let start = Instant::now();
@@ -724,6 +769,28 @@ mod tests {
         }
         assert!(is_public("93.184.216.34".parse().unwrap()));
         assert!(is_public("2606:4700::1111".parse().unwrap()));
+    }
+
+    #[test]
+    fn a_server_with_a_public_address_is_not_near() {
+        let load = Load::new().unwrap();
+        let near = |text: &str| load.is_near(&Url::parse(text).unwrap());
+        let found = |host, addresses: &[&str]| {
+            let addresses: Vec<_> = addresses.iter().map(|a| a.parse().unwrap()).collect();
+            note(&mut lock(&load.servers), host, &addresses);
+        };
+        found("Lan.example", &["10.0.0.1:80", "[fd00::1]:80"]);
+        found("both.example", &["93.184.216.34:80", "127.0.0.1:80"]);
+        found("moved.example", &["93.184.216.34:80"]);
+        found("moved.example", &["127.0.0.1:80"]);
+        assert!(near("http://lan.example/a.x3d") && near("http://localhost:8000/"));
+        assert!(!near("http://both.example/") && !near("https://moved.example/"));
+        assert!(!near("http://other.example/") && !near("file:///a.x3d"));
+
+        let (server, _) =
+            serve("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+        document(&server, &load).unwrap();
+        assert!(load.is_near(&server));
     }
 
     #[test]

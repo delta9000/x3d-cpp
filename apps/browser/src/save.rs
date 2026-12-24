@@ -35,6 +35,8 @@ pub struct Original {
     /// None for a file, which is still where it was.
     pub bytes: Option<Arc<[u8]>>,
     pub world: Weak<World>,
+    /// It may read from this machine and its network.
+    pub near: bool,
     pub format: Format,
     pub changes: Vec<Change>,
 }
@@ -63,6 +65,8 @@ impl Original {
 pub struct Change {
     /// The node's place in the world, and its type.
     pub path: String,
+    /// How many nodes each list on the way there has.
+    pub counts: Vec<usize>,
     pub node_type: String,
     pub field: String,
     pub text: String,
@@ -226,13 +230,13 @@ impl Copy {
             missing: vec![format!("the files it uses: {error:#}")],
             ..Default::default()
         });
-        let mut taken = HashSet::new();
+        let (mut taken, mut folders) = (HashSet::new(), HashSet::new());
         for resource in files.found {
             // A file can lead back to the world itself. Of two addresses that
             // lead to one place, the other stays an address.
             if resource.url != self.original.address()
                 && let Some(place) = place(&self.original.url, &resource.url)
-                && taken.insert(place.to_lowercase())
+                && fits(&place.to_lowercase(), &mut taken, &mut folders)
             {
                 self.parts.push(Part { resource, place });
             }
@@ -371,6 +375,16 @@ impl Copy {
     }
 }
 
+// Whether there is room for a file: another has its place, or a folder does.
+fn fits(place: &str, files: &mut HashSet<String>, folders: &mut HashSet<String>) -> bool {
+    let above = place.match_indices('/').map(|(end, _)| &place[..end]);
+    if folders.contains(place) || above.clone().any(|folder| files.contains(folder)) {
+        return false;
+    }
+    folders.extend(above.map(str::to_owned));
+    files.insert(place.to_owned())
+}
+
 /// A size as text.
 pub fn bytes(size: u64) -> String {
     match size >> 20 {
@@ -469,10 +483,11 @@ fn moved(url: &str, document: &Url, place: &str, places: &HashMap<&Url, &str>) -
     })
 }
 
-// The panel also shows nodes that are not in the world's own file.
+// The panel also shows nodes that are not in the world's own file, or not in
+// the same place there.
 fn lost(change: &Change) -> String {
     format!(
-        "the new {} of a {} is not in the copy: the node is not in the world's own file",
+        "the new {} of a {} is not in the copy: the world's own file does not have the node there",
         change.field, change.node_type
     )
 }
@@ -490,7 +505,10 @@ fn parsed(bytes: &[u8], changes: &[Change]) -> Result<(Document, Vec<u8>, Vec<St
     let mut left = Vec::new();
     for change in changes {
         let (path, node_type) = (&change.path, &change.node_type);
-        if (document.set_field_text(path, node_type, &change.field, &change.text)).is_err() {
+        // Where the world has added or removed nodes, another one is there.
+        let moved = document.child_counts(path) != change.counts;
+        if moved || (document.set_field_text(path, node_type, &change.field, &change.text)).is_err()
+        {
             left.push(lost(change));
         }
     }
@@ -614,6 +632,17 @@ mod tests {
     }
 
     #[test]
+    fn a_file_and_a_folder_do_not_share_a_place() {
+        let (mut files, mut folders) = Default::default();
+        let mut fits = |place| fits(place, &mut files, &mut folders);
+        assert!(fits("a") && fits("b/c/d") && fits("b/e"));
+        for full in ["a", "a/b", "a/b/c", "b", "b/c", "b/e/f"] {
+            assert!(!fits(full), "{full}");
+        }
+        assert!(fits("b/c/e"));
+    }
+
+    #[test]
     fn urls_lead_to_the_copy_or_the_web() {
         let near = url("https://a.b/w/t/my%20tex.png");
         let far = url("https://c.d/lib/tree.x3d");
@@ -692,6 +721,7 @@ mod tests {
         let bytes: Arc<[u8]> = world.as_bytes().into();
         let change = |path: &str, text: &str| Change {
             path: path.into(),
+            counts: vec![1; path.matches('/').count() / 2],
             node_type: "Shape".into(),
             field: "visible".into(),
             text: text.into(),
@@ -700,6 +730,7 @@ mod tests {
             url: url("file:///a.x3d"),
             bytes: None,
             world: Weak::new(),
+            near: false,
             format: Format::X3d(Encoding::Xml, false),
             changes: Vec::new(),
         };

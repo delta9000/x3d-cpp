@@ -69,7 +69,8 @@ pub fn open(
     let watch = Watch::new(address);
     let found = fetch::document(address, &load)?;
     let Fetched { url, bytes } = found.clone();
-    let assets = World::new(&url, load.clone())?;
+    let near = load.is_near(&url);
+    let assets = World::new(&url, near, load.clone())?;
     let base = url.join(".")?;
     let mut name = crate::location::name(&url);
     let mut tiles = None;
@@ -140,6 +141,7 @@ pub fn open(
         format: Format::of(&url, &bytes, model),
         bytes: (url.scheme() != "file").then(|| bytes.clone()),
         world: Arc::downgrade(&assets),
+        near,
         url: url.clone(),
         changes: Vec::new(),
     });

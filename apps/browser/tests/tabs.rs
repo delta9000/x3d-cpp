@@ -2,7 +2,8 @@
 mod common;
 
 use common::{
-    Folder, Window, click, find, keys, open, press, redraw, save_picture, start, title, wait, world,
+    Folder, Window, asked, click, find, keys, open, press, redraw, save_picture, start, title,
+    wait, world,
 };
 use eframe::egui::{Key, Modifiers, Role};
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -83,11 +84,7 @@ fn tabs_are_counted() {
 fn a_script_gets_a_tab_only_when_the_user_agrees() {
     let mut window = open("asks.x3d");
     wait(&mut window, "the world", |r| title(r) == "Asks");
-    let from = std::time::Instant::now();
-    while window.query_by_label("Open in a new tab").is_none() {
-        assert!(from.elapsed().as_secs() < 20);
-        redraw(&mut window);
-    }
+    asked(&mut window, "Open in a new tab");
     save_picture(&mut window, "ask.png");
     assert_eq!(tabs(&window), ["Asks"]);
     press(&mut window, "Open in a new tab");

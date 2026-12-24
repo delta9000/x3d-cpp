@@ -92,7 +92,7 @@ impl Lists {
 }
 
 fn gather(original: &Original, load: Arc<Load>) -> Result<Files> {
-    let fetcher = World::new(&original.url, load.clone())?;
+    let fetcher = World::new(&original.url, original.near, load.clone())?;
     let mut found = BTreeMap::new();
     if let Some(world) = original.world.upgrade() {
         fetcher.keep_answers(&world);

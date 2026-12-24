@@ -183,6 +183,8 @@ pub struct Inspector {
     refused: Option<String>,
     // Visible before the user hid them.
     hidden: HashSet<Node>,
+    // The type of the selected node, whose row may be closed.
+    kind: Option<(Node, String)>,
     // When the next look is due.
     due: Option<Instant>,
 }
@@ -204,21 +206,24 @@ impl Inspector {
             Inspect::Open(node, false) => {
                 self.open.remove(&node);
             }
-            Inspect::Select(node) if here(node) => self.selected = Some(node),
+            Inspect::Select(node) if here(node) => {
+                self.selected = Some(node);
+                self.kind = self.kind_of(world, node)?.map(|kind| (node, kind));
+            }
             Inspect::Set { node, field, text } => {
                 if let Err(error) = world.set_field_text(node, &field, &text) {
                     self.refused = Some(format!("{field}: {error}"));
                 } else {
-                    let open: Vec<_> = self.open.iter().copied().collect();
-                    let rows = world.outline(&open, ROWS)?.rows;
-                    let row = rows.into_iter().find(|row| row.node == node);
-                    change = row.map(|row| Change {
-                        path: world.node_path(node).unwrap_or_default(),
-                        node_type: if row.proto_name.is_empty() {
-                            row.node_type
-                        } else {
-                            row.proto_name
-                        },
+                    let known = self.kind.iter().find(|(of, _)| *of == node);
+                    let kind = match known {
+                        Some((_, kind)) => Some(kind.clone()),
+                        None => self.kind_of(world, node)?,
+                    };
+                    let path = world.node_path(node).unwrap_or_default();
+                    change = Some(Change {
+                        counts: world.child_counts(&path),
+                        path,
+                        node_type: kind.unwrap_or_else(|| "node".into()),
                         field,
                         text,
                     });
@@ -252,6 +257,7 @@ impl Inspector {
                 if let Some((last, above)) = world.nodes_at_pointer()?.split_last() {
                     self.open.extend(above);
                     self.selected = Some(*last);
+                    self.kind = self.kind_of(world, *last)?.map(|kind| (*last, kind));
                     self.found += 1;
                 }
             }
@@ -259,6 +265,17 @@ impl Inspector {
         }
         self.due = None;
         Ok(change)
+    }
+
+    // The type in the node's row, or its PROTO's name. None without a row.
+    fn kind_of(&self, world: &Session, node: Node) -> x3d::Result<Option<String>> {
+        let open: Vec<_> = self.open.iter().copied().collect();
+        let mut rows = world.outline(&open, ROWS)?.rows.into_iter();
+        let row = rows.find(|row| row.node == node);
+        Ok(row.map(|row| match row.proto_name.is_empty() {
+            true => row.node_type,
+            false => row.proto_name,
+        }))
     }
 
     fn show(&mut self, world: &mut Session, node: Node) {

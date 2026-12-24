@@ -188,7 +188,11 @@ values that follow the world four times a second.
 The copy is the world as its file has it, with the values changed in the [scene panel](#scene-panel).
 Messages lists a change to a node that the file itself does not have, such as one in an
 Inline, a PROTO's body or a glTF model: it is not in the copy. What else has happened in the world,
-such as what its Scripts changed, is not in it either. A tileset cannot be saved.
+such as what its Scripts changed, is not in it either. A change is also left out, and listed, where the
+running world has added nodes beside the changed one, or beside one above it, or removed some: its place in
+the file is not known then. A node with a DEF name is always found.
+A tileset cannot be saved, nor a world that a Script has put in the place of the file's with
+`Browser.replaceWorld`.
 
 | Choice | Effect |
 |---|---|
@@ -292,9 +296,12 @@ together hold at most 1 GiB.
 
 | World from | Files | Web |
 |---|---|---|
-| A file | Its own directory and below. Other folders once the [user agrees](#permissions) | Every `http` and `https` address |
+| A file | Its own directory and below. Other folders once the [user agrees](#permissions) | Public addresses only |
 | A public server | None | Public addresses only |
 | A server on this machine or the local network | None | Every `http` and `https` address |
+
+A server counts as local when all the addresses its name had during the world's own download are on this
+machine or the local network. A name with a public address among them is a public server.
 
 A world from a file cannot name a file on another computer (`file://host/`), which Windows would sign
 in to.
@@ -309,12 +316,14 @@ for at most 20,000 addresses.
 ### Permissions
 
 A row above the world says what it wants and has the buttons to allow it, to allow it always,
-and to refuse.
+and to refuse. The buttons that allow it work once the question has stood for half a second, so that a
+question cannot slip under a click. An answer goes only to the world that asked. The address of a page
+is shown without a user name, which could pass for its site.
 
 | A world wants | It is asked about | After "No" |
 |---|---|---|
 | To read a file outside its own folder, in a world from a file | For each folder, which includes the folders below. The world waits, and does not learn whether the file exists | The files count as missing until the world is loaded again |
-| To open a web page or a new tab from a Script | Each time | Its Scripts open nothing until the world is loaded again. Messages lists what they tried |
+| To open a web page or a new tab from a Script | Each time | Its Scripts open nothing until the world is loaded again. Messages lists what they tried, and what they asked for while the question stood |
 | To hear the microphone | When a MicrophoneSource first sounds. The world is silent there until the answer | The microphone stays closed until the world is loaded again |
 | To exchange [DIS](subsystems/dis.md) messages | For each address and port. Its DIS nodes have no network until the answer | It gets no other address until it is loaded again |
 | To start an email, from a Script or an Anchor | Each time. Only the recipient, `cc`, the subject and the text reach the email program | The same for a Script. The next click on the Anchor asks again |
@@ -325,7 +334,7 @@ whatever `mediaDeviceID` says, as long as an active MicrophoneSource leads to an
 closes it a second after that. A StreamAudioSource is silent.
 
 "Always" holds for the web site a world is from, or for the one file. The settings list these
-answers and take them back. A world that opens pages within 2 seconds of each other is asked
+answers and take them back. One for a folder covers those below it. A world that opens pages within 2 seconds of each other is asked
 about again even then. An answer about a folder also holds when the world's file changes and
 loads again. A glTF file opened by itself gets no files from other folders.
 

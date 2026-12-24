@@ -1,7 +1,10 @@
 //! Drives the whole browser on whatever Vulkan device there is, without a display.
 #![allow(dead_code)] // Each test file uses its part.
 use eframe::egui::{self, Pos2, Vec2};
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -127,6 +130,19 @@ pub fn title(report: &Report) -> &str {
 pub fn press(window: &mut Window, name: &str) {
     window.get_by_label(name).click();
     window.run_steps(3);
+}
+/// Whether a click on the control with this name does something.
+pub fn enabled(window: &Window, name: &str) -> bool {
+    let control = window.query_by_label(name);
+    control.is_some_and(|control| !control.accesskit_node().is_disabled())
+}
+/// Waits until the world asks for something that this button allows.
+pub fn asked(window: &mut Window, name: &str) {
+    let from = Instant::now();
+    while !enabled(window, name) {
+        assert!(from.elapsed().as_secs() < 20, "{name} is not asked");
+        redraw(window);
+    }
 }
 pub fn keys(window: &mut Window, modifiers: egui::Modifiers, key: egui::Key) {
     window.key_press_modifiers(modifiers, key);

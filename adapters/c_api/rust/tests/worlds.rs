@@ -751,3 +751,27 @@ fn a_change_goes_into_the_document() {
     assert_eq!(text(&words, "string"), r#""a\"b", "c\\d""#);
     assert_eq!(text(&hut, "height"), "7");
 }
+
+#[test]
+fn child_counts_tell_where_a_scene_has_other_nodes() {
+    let script = |code| {
+        format!(
+            "<Group/><Transform><Shape><Box/></Shape><Shape DEF='Named'/></Transform>
+             <Script directOutput='true'><![CDATA[ecmascript: function initialize() {{ {code} }}]]></Script>"
+        )
+    };
+    let path = "/roots/1/children/0/geometry/0";
+    let mut document = world(&script(""));
+    let mut s = start(world(&script("")));
+    s.tick(0.).unwrap();
+    assert_eq!(s.child_counts(path), [3, 2, 1]);
+    assert_eq!(document.child_counts(path), [3, 2, 1]);
+    assert!(s.child_counts("Named").is_empty() && document.child_counts("Named").is_empty());
+
+    let remove = "var s = Browser.currentScene; s.removeRootNode(s.rootNodes[0]);";
+    let mut s = start(world(&script(remove)));
+    s.tick(0.).unwrap();
+    let path = "/roots/0/children/0";
+    assert_eq!(s.child_counts(path), [2, 2]);
+    assert_eq!(document.child_counts(path), [3, 0]);
+}
