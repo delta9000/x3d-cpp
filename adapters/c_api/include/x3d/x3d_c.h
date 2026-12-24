@@ -936,7 +936,8 @@ typedef struct x3d_texture_data {
   x3d_texture_source source;
   const x3d_string *urls;     /* Ordered fallbacks. */
   size_t url_count;
-  const char *base_url;       /* Directory or URL the urls are relative to. */
+  const char *base_url;       /* Directory the urls are relative to, often without a slash
+                               * at its end. Add one before joining it as a URL. */
   uint32_t texcoord_set;      /* Mesh texture coordinate set to sample: below the item mesh's
                                * texcoord_set_count, or 0 when it has none. */
   uint8_t repeat_s, repeat_t;

@@ -470,9 +470,19 @@ impl World {
     }
     /// What an address leads to from a directory.
     pub fn relative(&self, base: &str, url: &str, refresh: u64) -> Answer {
-        let joined = Url::parse(base).and_then(|base| base.join(url));
+        let joined = join(base, url);
         self.fetch(joined.as_ref().map_or(url, |u| u.as_str()), refresh)
     }
+}
+
+/// An address as seen from a directory, whose name the library gives with or
+/// without a slash at its end.
+pub fn join(base: &str, url: &str) -> Result<Url, url::ParseError> {
+    let mut base = Url::parse(base)?;
+    if !base.cannot_be_a_base() && !base.path().ends_with('/') {
+        base.set_path(&format!("{}/", base.path()));
+    }
+    base.join(url)
 }
 
 impl Drop for World {
@@ -486,8 +496,7 @@ impl Assets for World {
         match self.relative(base, url, refresh) {
             Answer::Ready { bytes, .. } => Asset::Ready(bytes.to_vec()),
             Answer::Pending => {
-                let old = Url::parse(base)
-                    .and_then(|base| base.join(url))
+                let old = join(base, url)
                     .or_else(|_| Url::parse(url))
                     .ok()
                     .and_then(|mut url| {
@@ -505,6 +514,18 @@ impl Assets for World {
 mod tests {
     use super::*;
     use std::{io::Write, net::TcpListener, time::Instant};
+
+    #[test]
+    fn addresses_are_relative_to_a_directory() {
+        for base in ["http://a.test/b/c", "http://a.test/b/c/"] {
+            let at = |url| join(base, url).unwrap().to_string();
+            assert_eq!(at("d.png"), "http://a.test/b/c/d.png");
+            assert_eq!(at("../d.png"), "http://a.test/b/d.png");
+            assert_eq!(at("/d.png"), "http://a.test/d.png");
+            assert_eq!(at("https://e.test/f"), "https://e.test/f");
+        }
+        assert!(join("", "d.png").is_err());
+    }
 
     // Serves every request the same reply. The count of requests comes back.
     fn serve(reply: &'static str) -> (Url, Arc<AtomicU64>) {
@@ -607,8 +628,8 @@ mod tests {
     #[test]
     fn file_worlds_stay_in_their_folder() {
         let world = open(&crate::location::file(Path::new("src/main.rs")).unwrap());
-        let root = crate::location::file(Path::new("src/main.rs")).unwrap();
-        let read = |name: &str| Assets::read(&*world, root.as_str(), name, 0);
+        let folder = crate::location::file(Path::new("src")).unwrap();
+        let read = |name: &str| Assets::read(&*world, folder.as_str(), name, 0);
         assert!(matches!(read("fetch.rs"), Asset::Ready(_)));
         assert!(matches!(read("../Cargo.toml"), Asset::Failed));
         assert!(matches!(read("data:,a%20b"), Asset::Ready(b) if b == b"a b"));

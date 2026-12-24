@@ -4,7 +4,7 @@
 //! world never holds up the controls. A world that does not come back from a
 //! step is left to a thread of its own, and a new thread takes over.
 use crate::{
-    fetch::{Load, World},
+    fetch::{Load, World, join},
     inspect::{Inspect, Inspector, Tree},
     location,
     remote::Remote,
@@ -965,8 +965,11 @@ impl State {
         let Some(running) = &self.running else {
             return;
         };
-        let base = Url::parse(&request.base).unwrap_or_else(|_| running.url.clone());
-        let mut found = request.urls.iter().filter_map(|url| base.join(url).ok());
+        let mut found = (request.urls.iter()).filter_map(|url| {
+            join(&request.base, url)
+                .or_else(|_| running.url.join(url))
+                .ok()
+        });
         match found.find(|url| location::may_open(&running.url, url)) {
             Some(url) => {
                 let mut report = self.outlet.report();
