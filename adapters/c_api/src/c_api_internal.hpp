@@ -5,8 +5,10 @@
 
 #include "AssetDocumentResolvers.hpp"
 #include "FieldValue.hpp"
+#include "ManagedChildren.hpp"
 #include "ShaderTranslate.hpp"
 #include "x3d/sdk.hpp"
+#include "x3d/tiles.hpp"
 
 #include <algorithm>
 #include <array>
@@ -121,6 +123,10 @@ struct x3d_node {
   mutable std::shared_ptr<sdk::X3DNode> unplaced = {};
 };
 
+struct x3d_tile_selection {
+  x3d::tiles::Selection selected;
+};
+
 struct x3d_session {
   struct PendingEvent {
     const x3d_node *node = nullptr; // null for `step`
@@ -180,6 +186,8 @@ struct x3d_session {
     std::vector<x3d_string> urls;
   };
   mutable std::optional<std::vector<MovieEntry>> movies;
+  // What x3d_session_show_tiles put under each parent.
+  std::unordered_map<sdk::NodeId, runtime::ManagedChildren> tiles;
   x3d_interaction interaction = 0;
   const sdk::AnchorActivation *anchorCandidate = nullptr;
   x3d_browser_handler browserHandler = nullptr;

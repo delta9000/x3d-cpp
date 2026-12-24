@@ -82,17 +82,19 @@ MFNode RuntimeSession::createNodes(const std::string &text, const codec::ParseLi
   X3DDocument made = codec::parseSceneText(
       text, limits, ModelCapabilities{scene.sourceProfile, scene.sourceVersion, scene.sourceComponents},
       createdText_);
-  Scene &fragment = made.scene;
-  MFNode roots;
-  for (const auto &root : fragment.rootNodes)
-    if (root) roots.push_back(root);
-  if (roots.size() > maxRoots)
-    refuse(Kind::TooManyRoots, "the text has " + std::to_string(roots.size()) + " root nodes, more than " +
+  std::erase(made.scene.rootNodes, nullptr);
+  if (made.scene.rootNodes.size() > maxRoots)
+    refuse(Kind::TooManyRoots, "the text has " + std::to_string(made.scene.rootNodes.size()) + " root nodes, more than " +
                                    std::to_string(maxRoots));
+  return createNodes(std::move(made));
+}
 
+MFNode RuntimeSession::createNodes(X3DDocument made) {
   for (auto &warning : made.protoWarnings)
     if (warning.kind == ProtoWarning::Kind::UnresolvedExtern) doc_.protoWarnings.push_back(std::move(warning));
-  adoptFragment(ctx_, scene, fragment);
+  adoptFragment(ctx_, doc_.scene, made.scene);
+  MFNode roots = std::move(made.scene.rootNodes);
+  std::erase(roots, nullptr);
   return roots;
 }
 

@@ -444,6 +444,19 @@ impl World {
     pub fn resolve(&self, request: ResourceRequest) -> Answer {
         self.fetch(request.url, request.refresh)
     }
+    /// Lets go of bytes from the web. They are fetched again if asked for.
+    pub fn forget(&self, url: &str) {
+        let Ok(mut url) = Url::parse(url) else { return };
+        url.set_fragment(None);
+        let mut entries = lock(&self.entries);
+        if let Some(entry) = entries.get(&url)
+            && let Some(State::Ready(found)) = &entry.state
+            && !entry.fetching
+        {
+            (self.kept).fetch_sub(found.bytes.len() as u64, Ordering::Relaxed);
+            entries.remove(&url);
+        }
+    }
     // The bytes from before the request that is on its way.
     fn old(&self, url: &Url) -> Option<Vec<u8>> {
         match &lock(&self.entries).get(url)?.state {
@@ -535,6 +548,10 @@ mod tests {
         }
         assert_eq!((count.load(Ordering::SeqCst), world.pending()), (1, 0));
         assert_eq!(world.arrived(), 1);
+        world.forget(url.as_str());
+        assert_eq!(world.kept.load(Ordering::Relaxed), 0);
+        settle(&world, url.as_str());
+        assert_eq!(count.load(Ordering::SeqCst), 2);
     }
 
     #[test]

@@ -36,9 +36,10 @@ function frameWorld({ center: c, radius }) {
 const absolute = new URL(tilesetURL, document.baseURI).href;
 const response = await fetch(absolute);
 if (!response.ok) throw new Error(`Could not load the tileset ${tilesetURL}: HTTP ${response.status}`);
-const json = await response.json().catch(e => { throw new Error(`${tilesetURL} is not a tileset: ${e.message}`); });
+const json = await response.text();
 document.getElementById('name').textContent = absolute.split('/').slice(-2, -1)[0] || '3D Tiles';
-const frame = tilesetFrame(json.root);
+let frame;
+try { frame = tilesetFrame(browser, json); } catch (e) { throw new Error(`${tilesetURL} is not a tileset: ${e.message}`); }
 
 browser.addEventListener('load', async () => {
   tiles?.dispose();

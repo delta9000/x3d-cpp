@@ -215,6 +215,12 @@ void setAffineTransform(Node &node, const RtMat4 &matrix) {
   node.setTranslation({trs.translation.x, trs.translation.y, trs.translation.z});
 }
 
+} // namespace
+
+void setAffine(x3d::nodes::Transform &node, const RtMat4 &matrix) { setAffineTransform(node, matrix); }
+
+namespace {
+
 float clamp01(float v) { return std::clamp(std::isfinite(v) ? v : 0.0f, 0.0f, 1.0f); }
 SFColor color3(const Vec3 &c) { return SFColor{clamp01(c.x), clamp01(c.y), clamp01(c.z)}; }
 

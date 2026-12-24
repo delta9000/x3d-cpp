@@ -17,6 +17,7 @@ mod status;
 pub mod store;
 pub mod tab;
 mod text;
+mod tiles;
 mod toolbar;
 pub mod view;
 mod watch;

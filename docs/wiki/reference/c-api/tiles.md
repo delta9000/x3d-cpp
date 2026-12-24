@@ -2,7 +2,7 @@
 title: "C API: 3D Tiles"
 summary: "Stream an OGC 3D Tiles tileset through the C ABI, select content for host views, and read tile metadata and feature properties."
 tags: [reference, c-api, sdk, 3d-tiles]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - index.md
   - ../subsystems/3d-tiles.md
@@ -44,6 +44,19 @@ governs refinement. Zero views releases all loaded content and permits NULL.
 | `x3d_tile_selection_placement_at` | Copies the indexed placement into 16 column-major doubles mapping model coordinates to X3D world coordinates. |
 | `x3d_tile_selection_document` | Copies the displayed graph, DEF bindings and scene-level ROUTEs into an independent `x3d_doc`. The copy omits PROTO declarations, Inline loader state and the controller callbacks. Pass a resource handler when creating a session that needs further resources. The host applies each placement separately. |
 | `x3d_tile_selection_free`, `x3d_tileset_destroy` | Release one selection or the controller. |
+
+## Tiles in a running scene
+
+| Function | Result |
+|---|---|
+| `x3d_tileset_frame_of` | Where to put a tileset shown by itself, from its root JSON: `origin` and `basis` for the options, and the `center` and `radius` of the root's bounding volume in the X3D world, for a first Viewpoint. A root more than 1,000 km from the earth's centre counts as earth-fixed. Its origin is its transform's translation, or the centre of its volume where the transform has none, with east, up and south as +X, +Y and +Z. Any other root keeps its origin and its +Z becomes +Y. |
+| `x3d_session_show_tiles` | Makes the children of a grouping node hold the selected contents at their placements. Call it after each `x3d_tileset_tick`. Content the last call showed keeps its nodes, new content is added and the rest removed. Children the host or the scene put there stay. A NULL selection removes the tiles. |
+
+Shown this way, the contents share the scene's lights, picking, collision,
+navigation and render feed. The alternative is a session per content, from
+`x3d_tile_selection_document`, which the host places and draws itself.
+
+## Metadata
 
 For a picked render item, `x3d_session_item_metadata_count` and
 `x3d_session_item_metadata_at` enumerate metadata along its path, outermost

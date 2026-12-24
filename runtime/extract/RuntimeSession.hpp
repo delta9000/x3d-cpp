@@ -381,6 +381,9 @@ public:
   MFNode createNodes(const std::string &text);
   MFNode createNodes(const std::string &text, const codec::ParseLimits &limits,
                      std::size_t maxRoots = static_cast<std::size_t>(-1));
+  /// The same with the root nodes of a document of the host's own making,
+  /// whatever its profile. Its PROTO instances must be expanded.
+  MFNode createNodes(X3DDocument made);
 
   /// Put `child` into node field `field` of `parent` at `index` (past the
   /// end appends), or into the root nodes for a null parent. An empty field

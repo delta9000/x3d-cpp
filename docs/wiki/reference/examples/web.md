@@ -29,7 +29,7 @@ with Emscripten and a page-script API over it. Every page draws with the
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
-| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `viewer_input.test.mjs` checks keyboard input, overlapping loads, failed files and link targets; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `tiles_frame.test.mjs` checks `tilesetFrame`; `renderer_uploads.test.mjs` counts the textures and buffers the WebGPU view creates and uploads across syncs and frames; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
+| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `viewer_input.test.mjs` checks keyboard input, overlapping loads, failed files and link targets; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `renderer_uploads.test.mjs` counts the textures and buffers the WebGPU view creates and uploads across syncs and frames; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
 | `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
 | `web/x3d-viewer-ui.js` | Shared by the viewer pages: the viewpoint and navigation pickers, the list of controls, full screen, and where an Anchor leads (`linkOf`: only `http:` and `https:` urls) |
 | `web/x3d-element.js` | `<x3d-viewer src>` element drawn with `WebGPUCanvas`, with a toolbar (viewpoint, navigation mode, view all, reset, controls, full screen; `toolbar="none"` hides it) and loading and error messages over the view; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
@@ -208,14 +208,8 @@ and side planes and has no far cutoff. A finite camera culls tiles beyond
 
 New content becomes a session of its own (`X3DBrowser.loadDocument`) with an
 `X3DWebGPUView` that the world's view draws at the content's placements, under the
-world's global lights and camera. `tilesetFrame(root)` places an earth-fixed root (a
-bounding volume centred far from the earth's centre, as a region always is) at the
-origin: its transform's translation when that is earth-fixed, otherwise its
-bounding volume's centre (a region whose west bound exceeds its east bound crosses the
-antimeridian). Its local east, up and south directions become X3D +X, +Y and +Z; any
-other tileset keeps its origin and maps its Z-up tile frame to X3D's Y-up one; the
-frame's `local(p)` maps a tileset point (earth-fixed XYZ, e.g. from
-`geodeticToEcef(lon, lat, h)`) to X3D coordinates, for placing a Viewpoint. The wasm
+world's global lights and camera. `tilesetFrame(browser, text)`
+places the tileset with [`x3d_tileset_frame_of`](../c-api/tiles.md#tiles-in-a-running-scene). The wasm
 build includes the Draco decoder, since streamed tile content is often
 Draco-compressed. Particles and volumes inside tile content are not drawn.
 

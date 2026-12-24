@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 13u
+#define X3D_C_API_MINOR 14u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -3003,6 +3003,19 @@ typedef struct x3d_tile_content {
   size_t placement_count;
 } x3d_tile_content;
 
+/* Where to put a tileset that is shown by itself. A root far from the earth's
+ * centre is taken as earth-fixed: the origin is its transform's translation, or
+ * the centre of its bounding volume where the transform has none, with east, up
+ * and south as +X, +Y and +Z. Any other root keeps its origin, and its +Z
+ * becomes +Y. */
+typedef struct x3d_tileset_frame {
+  double origin[3], basis[9];    /* For x3d_tileset_options. */
+  float center[3], radius;       /* The root's bounding volume in the X3D world. */
+} x3d_tileset_frame;
+/* ERR_PARSE for JSON that is not a tileset, ERR_LIMIT over 16 MiB. Added in
+ * minor 14. */
+X3D_C_API x3d_status x3d_tileset_frame_of(const uint8_t *json, size_t size, x3d_tileset_frame *out,
+                                          size_t out_size);
 /* A controller for the tileset of a root JSON document; `document_uri` (not
  * empty) is the base of its relative uris. Creation copies the inputs and
  * requests nothing. ERR_PARSE for JSON that is not a tileset, ERR_LIMIT when it is
@@ -3036,6 +3049,15 @@ X3D_C_API x3d_status x3d_tile_selection_at(const x3d_tile_selection *selection, 
 /* Copies one column-major model-to-world transform. */
 X3D_C_API x3d_status x3d_tile_selection_placement_at(const x3d_tile_selection *selection, size_t index,
                                                      size_t placement, double out[16]);
+/* Make the children of `parent`, a grouping node of the running scene, hold the
+ * selected contents at their placements. Content shown by the last call for this
+ * parent keeps its nodes, new content is added, and the rest is removed; other
+ * children stay. The contents then are part of the scene: its lights, picking,
+ * collision and render feed reach them at the next tick. NULL shows nothing. The
+ * selection can be freed afterwards. An edit like x3d_session_insert, with its
+ * errors. Added in minor 14. */
+X3D_C_API x3d_status x3d_session_show_tiles(x3d_session *session, const x3d_node *parent,
+                                            const x3d_tile_selection *selection);
 /* An independent document of content `index`, for x3d_session_create or
  * x3d_doc_free. The host applies the placements. */
 X3D_C_API x3d_status x3d_tile_selection_document(const x3d_tile_selection *selection, size_t index,

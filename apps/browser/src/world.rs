@@ -1,6 +1,7 @@
 //! Opens an address as a running world.
 use crate::{
-    fetch::{self, Load, World},
+    fetch::{self, Fetched, Load, World},
+    tiles::{self, Tiles},
     watch::Watch,
 };
 use anyhow::{Context, Result, bail};
@@ -24,6 +25,7 @@ pub struct Opened {
     pub title: String,
     pub session: x3d::Session,
     pub assets: Arc<World>,
+    pub tiles: Option<Tiles>,
     /// The file, where it is text.
     pub source: Option<Arc<str>>,
     pub watch: Option<Watch>,
@@ -40,10 +42,11 @@ pub fn open(
     // Before the read, so a later change is seen.
     let watch = Watch::new(address);
     let found = fetch::document(address, &load)?;
-    let (url, bytes) = (found.url, found.bytes);
+    let Fetched { url, bytes } = found.clone();
     let assets = World::new(&url, load.clone())?;
     let base = url.join(".")?;
-    let name = crate::location::name(&url);
+    let mut name = crate::location::name(&url);
+    let mut tiles = None;
     let resolver = |assets: &Arc<World>| {
         let assets = assets.clone();
         move |request: ResourceRequest| assets.resolve(request)
@@ -58,13 +61,22 @@ pub fn open(
         if start.windows(5).any(|w| w == b"<html") {
             bail!("a web page, not an X3D world");
         }
+        let mut text = bytes.clone();
+        if tiles::is_tileset(&bytes) {
+            let (set, around) = tiles::open(&found, &assets)?;
+            tiles = Some(set);
+            text = around.into_bytes().into();
+            // The file is mostly called tileset.json.
+            let folder = base.path_segments().and_then(|s| s.rev().nth(1));
+            name = folder.map_or(name, str::to_owned);
+        }
         let options = LoadOptions {
             base: base.to_string(),
             defer_extern_protos: true,
             cancel: Some(load.cancel.clone()),
             ..Default::default()
         };
-        let doc = Document::parse(&bytes, resolver(&assets), options)?;
+        let doc = Document::parse(&text, resolver(&assets), options)?;
         let notes = doc.validate()?;
         (doc, notes)
     };
@@ -84,6 +96,7 @@ pub fn open(
         title,
         session,
         assets,
+        tiles,
         source: crate::source::text(&bytes),
         watch,
         problems,

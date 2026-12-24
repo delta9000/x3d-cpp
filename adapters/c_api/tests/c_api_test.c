@@ -821,6 +821,14 @@ int x3d_c_test_tiles(void)
     CHECK_C(size > 0);
     CHECK_C(x3d_tileset_create(root, size, "city/root.json", &opts, &host.set)
             == X3D_ERR_ARGUMENT && !host.set);
+    {
+        x3d_tileset_frame frame;
+        OK(x3d_tileset_frame_of(root, size, &frame, sizeof frame));
+        CHECK_C(frame.origin[0] == 0 && frame.basis[5] == 1 && frame.basis[7] == -1 &&
+                frame.center[1] == 0 && frame.radius == 2);
+        CHECK_C(x3d_tileset_frame_of((const uint8_t *)"{}", 2, &frame, sizeof frame) == X3D_ERR_PARSE);
+        CHECK_C(x3d_tileset_frame_of(NULL, 0, &frame, sizeof frame) == X3D_ERR_ARGUMENT);
+    }
     opts.struct_size = sizeof opts;
     opts.json_bytes = 10;
     CHECK_C(x3d_tileset_create(root, size, "city/root.json", &opts, &host.set)
@@ -897,6 +905,28 @@ int x3d_c_test_tiles(void)
     OK(x3d_tile_selection_count(selected, &count));
     OK(x3d_tile_selection_at(selected, 0, &info, sizeof info));
     CHECK_C(count == 1 && equal_text(info.uri, "m/1.0.1") && host.models == 2);
+    {
+        const char *world = "<X3D profile='Immersive' version='4.1'><Scene><Group DEF='Tiles'>"
+                            "<Shape/></Group><TimeSensor DEF='Clock'/></Scene></X3D>";
+        const x3d_node *parent, *placed;
+        OK(x3d_doc_load_memory((const uint8_t *)world, strlen(world), NULL, &doc));
+        OK(x3d_session_create(&doc, NULL, &scene));
+        OK(x3d_session_find_def(scene, "Tiles", &parent));
+        CHECK_C(x3d_session_show_tiles(scene, NULL, selected) == X3D_ERR_ARGUMENT);
+        for (int i = 0; i < 2; ++i) { /* the second call changes nothing */
+            OK(x3d_session_show_tiles(scene, parent, selected));
+            OK(x3d_session_child_count(scene, parent, "children", &count));
+            CHECK_C(count == 2);
+        }
+        OK(x3d_session_child_at(scene, parent, "children", 1, &placed));
+        OK(x3d_session_tick(scene, 1));
+        OK(x3d_session_show_tiles(scene, parent, NULL));
+        OK(x3d_session_child_count(scene, parent, "children", &count));
+        CHECK_C(count == 1);
+        OK(x3d_session_find_def(scene, "Clock", &parent));
+        CHECK_C(x3d_session_show_tiles(scene, parent, selected) == X3D_ERR_NOT_FOUND);
+        OK(x3d_session_destroy(scene));
+    }
     OK(x3d_tile_selection_placement_at(selected, 0, 0, matrix));
     CHECK_C(matrix[6] == 1 && matrix[9] == -1);
     OK(x3d_tile_selection_document(selected, 0, &doc));

@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 13,
+ "minor": 14,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -213,6 +213,7 @@
   "x3d_session_set_viewer_pose",
   "x3d_session_set_views",
   "x3d_session_shader_uniforms",
+  "x3d_session_show_tiles",
   "x3d_session_snapshot",
   "x3d_session_string_key",
   "x3d_session_submit_room_frame",
@@ -264,6 +265,7 @@
   "x3d_tile_selection_placement_at",
   "x3d_tileset_create",
   "x3d_tileset_destroy",
+  "x3d_tileset_frame_of",
   "x3d_tileset_tick",
   "x3d_volume_free",
   "x3d_volume_style_at",
@@ -3979,6 +3981,29 @@
     [
      "placement_count",
      48
+    ]
+   ]
+  },
+  "x3d_tileset_frame": {
+   "growth": "size_argument",
+   "size": 112,
+   "align": 8,
+   "members": [
+    [
+     "origin",
+     0
+    ],
+    [
+     "basis",
+     24
+    ],
+    [
+     "center",
+     96
+    ],
+    [
+     "radius",
+     108
     ]
    ]
   }

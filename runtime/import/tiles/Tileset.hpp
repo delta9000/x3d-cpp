@@ -63,11 +63,27 @@ std::shared_ptr<nodes::MetadataSet> featureProperties(const nodes::MetadataSet &
 // tileset's resolvers are not carried over.
 runtime::X3DDocument documentOf(const runtime::Scene &scene);
 
+// The same graph under one root node at its placements in the world: a Transform
+// for a single placement, else a Group of Transforms that share the model.
+runtime::X3DDocument placedDocumentOf(const Content &content);
+
 struct Selection {
   std::vector<std::shared_ptr<const Content>> contents;
   std::vector<std::string> errors;
   bool pending = false;
 };
+
+// Where to put a tileset that is shown by itself.
+struct Frame {
+  runtime::geo::OriginFrame origin; // for the Tileset
+  core::SFVec3f center{};           // of the root's bounding volume, in the world
+  float radius = 0;
+};
+// A root far from the earth's centre is taken as earth-fixed: the origin is its
+// transform's translation, or the centre of its bounding volume where the
+// transform has none, with east, up and south as +X, +Y and +Z. Any other root
+// keeps its origin, and its +Z becomes +Y. Throws as the Tileset does.
+Frame frameOf(std::span<const std::uint8_t> json, const Limits &limits = {});
 
 class Tileset {
 public:

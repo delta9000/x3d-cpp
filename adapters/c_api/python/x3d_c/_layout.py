@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 13
+X3D_C_API_MINOR = 14
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -1780,6 +1780,17 @@ class x3d_tile_content(C.Structure):
 _verify(x3d_tile_content, 56, 8, (0, 16, 32, 40, 48))
 
 
+class x3d_tileset_frame(C.Structure):
+    _fields_ = [
+        ("origin", C.c_double * 3),
+        ("basis", C.c_double * 9),
+        ("center", C.c_float * 3),
+        ("radius", C.c_float),
+    ]
+
+_verify(x3d_tileset_frame, 112, 8, (0, 24, 96, 108))
+
+
 class Status(IntEnum):
     """How a native call ended: the X3D_ERR_* values."""
     OK = 0
@@ -2133,6 +2144,7 @@ FUNCTIONS = {
     "x3d_session_room_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_session_pointer_target": (C.c_int32, [C.c_void_p, C.POINTER(x3d_pointer_target), C.c_size_t]),
     "x3d_session_pick": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(x3d_pick_query), C.POINTER(x3d_pick_hit), C.c_size_t, C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_tileset_frame_of": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.POINTER(x3d_tileset_frame), C.c_size_t]),
     "x3d_tileset_create": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.c_char_p, C.POINTER(x3d_tileset_options), C.POINTER(C.c_void_p)]),
     "x3d_tileset_destroy": (C.c_int32, [C.c_void_p]),
     "x3d_tileset_tick": (C.c_int32, [C.c_void_p, C.POINTER(x3d_tile_view), C.c_size_t, C.c_double, C.POINTER(C.c_void_p)]),
@@ -2143,6 +2155,7 @@ FUNCTIONS = {
     "x3d_tile_selection_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
     "x3d_tile_selection_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_tile_content), C.c_size_t]),
     "x3d_tile_selection_placement_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.c_size_t, C.POINTER(C.c_double)]),
+    "x3d_session_show_tiles": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_void_p]),
     "x3d_tile_selection_document": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(C.c_void_p)]),
     "x3d_session_item_metadata_count": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_size_t)]),
     "x3d_session_item_metadata_at": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_size_t, C.POINTER(C.c_void_p)]),

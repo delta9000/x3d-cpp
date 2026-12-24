@@ -1,6 +1,9 @@
 #include "x3d/tiles.hpp"
 #include "../Metadata.hpp"
 #include "AssetImport.hpp"
+#include "ManagedChildren.hpp"
+#include "RuntimeSession.hpp"
+#include "math/GeoFrame.hpp"
 #include "X3DDocument.hpp"
 #include "ShaderExtract.hpp"
 #include "x3d/nodes/ColorRGBA.hpp"
@@ -14,6 +17,7 @@
 #include "x3d/nodes/MetadataString.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/Transform.hpp"
 #include "doctest/doctest.h"
 
 #include <bit>
@@ -21,6 +25,7 @@
 #include <fstream>
 #include <map>
 #include <numbers>
+#include <sstream>
 
 namespace {
 using namespace x3d::tiles;
@@ -111,6 +116,112 @@ TEST_CASE("tiles: documentOf clones the graph, keeping sharing, DEF names and RO
   REQUIRE(doc.scene.routes.size()==1);
   CHECK(doc.scene.routes[0].fromNode=="G");
   CHECK(doc.scene.routes[0].toField=="bboxSize");
+}
+
+TEST_CASE("tiles: placed contents follow the selection as children of a running scene") {
+  using namespace x3d::runtime;
+  const auto content=[](std::vector<Matrix> placements) {
+    auto scene=std::make_shared<Scene>();
+    scene->rootNodes.push_back(std::make_shared<x3d::nodes::Shape>());
+    Content made;
+    made.scene=std::move(scene);
+    made.placements=std::move(placements);
+    return std::make_shared<const Content>(std::move(made));
+  };
+  const Matrix shifted{0,0,-2,0, 0,3,0,0, 1,0,0,0, 5,6,7,1};
+  const auto one=content({shifted}), two=content({identity,shifted});
+
+  X3DDocument world;
+  auto parent=std::make_shared<x3d::nodes::Group>();
+  const auto own=std::make_shared<x3d::nodes::Shape>();
+  parent->setChildren({own});
+  world.scene.rootNodes.push_back(parent);
+  auto session=RuntimeSession::create(std::move(world));
+  ManagedChildren tiles;
+  const auto show=[&](std::vector<std::shared_ptr<const Content>> contents) {
+    std::vector<ManagedChildren::Entry> entries;
+    for (const auto &c:contents) entries.push_back({c,[&c] { return placedDocumentOf(*c); }});
+    tiles.show(*session,*parent,entries);
+    return parent->getChildren();
+  };
+
+  auto children=show({one,two});
+  REQUIRE(children.size()==3);
+  CHECK(children[0]==own);
+  const auto single=std::dynamic_pointer_cast<x3d::nodes::Transform>(children[1]);
+  REQUIRE(single);
+  CHECK(single->getTranslation().y==6);
+  CHECK(single->getScale().y==doctest::Approx(3));
+  const auto pair=std::dynamic_pointer_cast<x3d::nodes::Group>(children[2]);
+  REQUIRE(pair);
+  REQUIRE(pair->getChildren().size()==2);
+  const auto model=[&](int i) {
+    return std::dynamic_pointer_cast<x3d::nodes::Transform>(pair->getChildren()[i])->getChildren().at(0);
+  };
+  CHECK(model(0)==model(1));
+
+  const auto kept=children[2];
+  children=show({two});
+  REQUIRE(children.size()==2);
+  CHECK(children[1]==kept);
+  session->removeNode(parent.get(),"children",1); // by the host
+  CHECK(show({}).size()==1);
+  CHECK(show({one}).size()==2);
+}
+
+TEST_CASE("tiles: frameOf centres an earth-fixed root and keeps a local origin") {
+  using namespace x3d::runtime;
+  using x3d::core::SFVec3d;
+  const auto frame=[](std::string volume,std::string transform={}) {
+    return frameOf(document("{"+(transform.empty()?"":"\"transform\":["+transform+"],")+
+                            "\"boundingVolume\":{"+volume+"},\"geometricError\":1}"));
+  };
+  const auto earth=[](double lon,double lat,double height) {
+    constexpr double degree=std::numbers::pi/180;
+    SFVec3d p;
+    REQUIRE(geo::builtinProjection().geodeticToGeocentric(geo::Ellipsoid{},lat*degree,lon*degree,height,p));
+    return p;
+  };
+  const auto same=[](const SFVec3d &a,const SFVec3d &b,double tolerance) {
+    CHECK(std::hypot(a.x-b.x,a.y-b.y,a.z-b.z)<=tolerance);
+  };
+  const auto degrees=[](std::initializer_list<double> corners,std::string heights) {
+    std::ostringstream out;
+    out.precision(17);
+    out<<"\"region\":[";
+    for (double d:corners) out<<d*std::numbers::pi/180<<',';
+    return out.str()+heights+"]";
+  };
+
+  const auto region=degrees({7.7,46,7.8,46.05},"1500,4500");
+  const auto alps=frame(region);
+  same(alps.origin.origin,earth(7.75,46.025,3000),1e-6);
+  const auto up=alps.origin.basis.up, higher=earth(7.75,46.025,3001);
+  same(up,{higher.x-alps.origin.origin.x,higher.y-alps.origin.origin.y,higher.z-alps.origin.origin.z},1e-8);
+  CHECK(std::hypot(alps.center.x,alps.center.y,alps.center.z)<1e-6);
+  // A region is geographic whatever the transform.
+  same(frame(region,"1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1").origin.origin,alps.origin.origin,1e-6);
+
+  // 0.2 degrees of longitude across the antimeridian, 21.3 km by 11.1 km.
+  const auto pacific=frame(degrees({179.9,-17,-179.9,-16.9},"0,100"));
+  same(pacific.origin.origin,earth(180,-16.95,50),1e-3);
+  CHECK(pacific.radius==doctest::Approx(12010).epsilon(.002));
+
+  const auto city=earth(-75.6,40,100);
+  std::ostringstream placed;
+  placed.precision(17);
+  placed<<"1,0,0,0, 0,1,0,0, 0,0,1,0, "<<city.x<<','<<city.y<<','<<city.z<<",1";
+  const auto box=frame("\"box\":[0,0,0,50,0,0,0,50,0,0,0,20]",placed.str());
+  same(box.origin.origin,city,1e-6);
+  CHECK(box.radius==doctest::Approx(std::sqrt(5400.)));
+
+  const auto local=frame("\"sphere\":[1,2,3,10]","2,0,0,0, 0,2,0,0, 0,0,2,0, 0,0,0,1");
+  same(local.origin.origin,{0,0,0},0);
+  CHECK(local.center==x3d::core::SFVec3f{2,6,-4});
+  CHECK(local.radius==doctest::Approx(20));
+
+  CHECK_THROWS(frameOf(bytes("{}")));
+  CHECK_THROWS(frameOf(bytes("not json")));
 }
 
 TEST_CASE("tiles: screen-space error, REPLACE fallback and ADD selection") {
