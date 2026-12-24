@@ -15,7 +15,7 @@ related:
 
 X3DRC is how one program controls an X3D scene that another program runs. This page explains
 why it is a wire protocol, how it fits the runtime's tick, and what it guards. The contract is
-the [X3DRC 0.1 reference](../reference/x3drc.md).
+the [X3DRC 0.2 reference](../reference/x3drc.md).
 
 ## Two kinds of program
 
@@ -131,7 +131,7 @@ each callback ([External Script hosts](external-script-hosts.md)).
 
 ## Related
 
-- [X3DRC 0.1 wire protocol](../reference/x3drc.md)
+- [X3DRC 0.2 wire protocol](../reference/x3drc.md)
 - [The tick model](tick-model.md)
 - [External Script hosts](external-script-hosts.md)
 - [ADR-0094: External control through the X3DRC wire protocol](decisions/0094-x3drc-control-protocol.md)

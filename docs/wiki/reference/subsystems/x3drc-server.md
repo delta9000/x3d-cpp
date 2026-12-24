@@ -1,6 +1,6 @@
 ---
 title: X3DRC server
-summary: The X3DRC 0.1 server adapter — a component the host ticks, its WebSocket and stdio transports, the x3drc-serve tool, the Python client, the MCP adapter and the browser console.
+summary: The X3DRC 0.2 server adapter — a component the host ticks, its WebSocket and stdio transports, the x3drc-serve tool, the Python client, the MCP adapter and the browser console.
 tags: [subsystem, x3drc, protocol, control, websocket, mcp]
 updated: 2026-12-23
 related:
@@ -18,7 +18,7 @@ related:
 
 ## Purpose
 
-`adapters/x3drc` serves the [X3DRC 0.1 wire protocol](../x3drc.md) for a scene a host runs.
+`adapters/x3drc` serves the [X3DRC 0.2 wire protocol](../x3drc.md) for a scene a host runs.
 The server is a component the host owns and ticks on its owner thread: it reads, describes
 and watches fields between ticks, and carries at most one queued submission into each tick
 through retained ingress. Transports run their own IO threads and reach the server only
@@ -101,11 +101,13 @@ A host exception in a tick with no submission is rethrown to the host.
 | Service | Each `service()` handles one message per session, then goes round again until `Limits::serviceBudget` (4 ms) has passed. The rest stays queued and `waitForWork` returns at once, so neither the tick nor another session waits for a flood. A WebSocket peer that left loses its unhandled messages; piped input is answered to its end. |
 | Large values | `encodeValueWithin` stops at the room left in the reply or frame. One read, and one tick's frames for all sessions, encode a field once. After values that did not fit have cost four times the reply or frame, only values up to 4 KiB are tried. |
 | Session slots | A connection that has not said hello, and brought no bearer token, gives its slot to a newer one when `maxSessions` are open (oldest first, close code 4001). |
+| Structure | `scene.tree`, `scene.routes` and `scene.describe` read `RuntimeSession::authored()`, and `scene.export` writes with `writeScene`. The ROUTE list is kept until the scene's topology revision or the ROUTE table changes. A structure subscription holds the two revisions it last announced and nothing per change, so a slow peer costs no memory and loses nothing. |
+| Handles | A session's handle table drops the handles of deleted nodes each time it doubles past 1,024. A dropped handle still answers `stale_handle`. |
 | Admission | Runs on receipt in `service()`: composes ops per field into candidates and checks everything a whole write decides. |
 | Preflight | Runs at the submission's tick before any write: node identity, live index bounds, specification ranges (`validateRanges`) of the final candidate. |
 | Faults | A failure after writes started marks the world faulted: queued submissions are cancelled, selections end with `events.lost {reason: "faulted"}`, and later writes and subscriptions get `faulted`. |
 | Back-pressure | Frames are the only lossy messages. A frame is built within the soft cap (past it, `every` changes drop and `latest` values become `resource_limit` errors), so a frame that waits always goes out once the queue drains. Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`, and no frame is built for that peer until it has made room; a non-lossy message over the hard cap closes with 4008. Inbound, each channel holds at most `maxInboundBytes` of received, unserviced messages; over it the connection closes with 4008. |
-| WebSocket | Loopback unless `allowRemote`; checks Host (any letter case), path, upgrade headers, Origin (only when the header is present), subprotocol and bearer token in that order; a text message that is not UTF-8 closes with 1007. `WebSocketOptions::maxPendingHandshakes` (16) bounds connections still in the upgrade and twice that bounds closing ones, the oldest giving way, and `maxMessageFragments` (1024) the frames of one message. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. A closing connection (refused upgrade, protocol error, or a session the server ended) is dropped `WebSocketOptions::closeTimeout` (5 s) after it started closing, drained or not, so a peer that stops reading cannot keep sockets and queued bytes past its session. Until then the server ends only its own side once everything is sent and reads until the peer closes, so a peer that is still sending receives the close code instead of a reset; at most `maxPendingHandshakes` connections wait like this. Channels wake the IO thread through a shared pipe, so a server that outlives its listener stays safe. When `accept()` runs out of descriptors or memory, the listener leaves new connections in the backlog for 100 ms at a time. TCP keepalive drops a peer that vanished after about two minutes; behind a TLS proxy that covers the hop to the proxy only. Destroying the listener makes one nonblocking write of what each peer already has queued, such as a fault notice, before closing it. |
+| WebSocket | Loopback unless `allowRemote`; checks Host (any letter case), path, upgrade headers, Origin (only when the header is present), subprotocol and bearer token in that order; a text message that is not UTF-8 closes with 1007. `WebSocketOptions::maxPendingHandshakes` (16) bounds connections still in the upgrade and twice that bounds closing ones, the oldest giving way, and `maxMessageFragments` (1024) the frames of one message. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. A closing connection (refused upgrade, protocol error, or a session the server ended) is dropped `WebSocketOptions::closeTimeout` (5 s) after it started closing, drained or not, so a peer that stops reading cannot keep sockets and queued bytes past its session. Until then the server ends only its own side once everything is sent and reads until the peer closes, so a peer that is still sending receives the close code instead of a reset; at most `maxPendingHandshakes` connections wait like this. Channels wake the IO thread through a shared pipe, so a server that outlives its listener stays safe. When `accept()` runs out of descriptors or memory, the listener leaves new connections in the backlog for 100 ms at a time. TCP keepalive drops a peer that vanished after about two minutes; behind a TLS proxy that covers the hop to the proxy only. Destroying the listener makes one nonblocking write of what each peer already has queued, such as a fault notice, before closing it with code 4010. |
 | Tokens | `Policy::roleOf` compares a hello or bearer token against every policy token in full, in time independent of where a guess differs. Policy file errors name a token by position (`tokens[0]`), never by its text. |
 | stdio | A line over `maxMessageBytes` is answered with `resource_limit`, not read whole. The writer waits for POLLOUT (or shutdown) before each write of at most `PIPE_BUF` bytes, so a blocking stdout whose reader stopped never holds shutdown. |
 | Script hosts | A Script's writes to its own fields are stored before they are posted, so reads of its outputOnly fields see the last value. A Script names only node handles it was given; `sai.loadClass` fetches as `AssetKind::Script` and never climbs above the Script url's directories. |
@@ -114,7 +116,7 @@ A host exception in a tick with no submission is rethrown to the host.
 
 | Test | Covers |
 |---|---|
-| `ctest --preset ci -R x3drc_server_test` | Codec and server over loopback channels: handshake, addressing, admission, security, describe, FIFO, composition and filtered outcomes, preflight after deletion, queue caps, reads, events, detach, back-pressure (including a frame larger than the soft cap), 4008 (outgoing and inbound), turn-taking under a flood, slots of connections that never log in, stdio shutdown against a stalled reader, liveness, faults, capture cost, field growth by append; over real sockets, a server that outlives its WebSocket listener and a non-reading peer dropped after `closeTimeout` |
+| `ctest --preset ci -R x3drc_server_test` | Codec and server over loopback channels: handshake, addressing, admission, security, describe, FIFO, composition and filtered outcomes, preflight after deletion, queue caps, reads, events, detach, back-pressure (including a frame larger than the soft cap), 4008 (outgoing and inbound), turn-taking under a flood, slots of connections that never log in, stdio shutdown against a stalled reader, liveness, faults, capture cost, field growth by append, the scene's structure (a client's tree that follows `events.structure` against the whole tree after random edits, a slow client included); over real sockets, a server that outlives its WebSocket listener and a non-reading peer dropped after `closeTimeout` |
 | `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket (including hostile frame lengths, fragment floods, and idle connections past the upgrade and session caps) and stdio, the Python client (handshake checks, timeouts, disconnects), the MCP adapter (malformed arguments, both protocol generations) and the console page |
 | `uv run pytest tests/test_x3drc_registry.py` | The registry, the wire reference and the server dispatch name the same methods and notifications |
 | `x3d_extract_tests` (`control_primitives_test.cpp`) | The runtime primitives the server uses |
@@ -122,7 +124,7 @@ A host exception in a tick with no submission is rethrown to the host.
 ## Related specs and ADRs
 
 - [ADR-0094: External control through the X3DRC wire protocol](../../explanation/decisions/0094-x3drc-control-protocol.md)
-- [X3DRC 0.1 wire protocol](../x3drc.md)
+- [X3DRC 0.2 wire protocol](../x3drc.md)
 - [x3drc-serve](../x3drc-serve.md)
 - [X3DRC Python client and MCP adapter](../x3drc-python.md)
 - [Embed the X3DRC server](../../how-to/x3drc-embed-the-server.md)

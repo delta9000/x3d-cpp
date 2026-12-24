@@ -4,6 +4,7 @@
 
 #include "Aabb.hpp"
 #include "BindingStack.hpp"
+#include "ChangeLog.hpp"
 #include "CoreTypes.hpp"
 #include "DynamicField.hpp"
 #include "DirtyTracker.hpp"
@@ -217,6 +218,11 @@ public:
   /// Call after direct topology edits that bypass field writes and the cascade.
   void markSceneTopologyChanged();
   std::uint64_t sceneTopologyRevision() const;
+  /// The nodes whose child nodes changed at each sceneTopologyRevision(): an
+  /// Inline when it loads or unloads its scene, and null for the root nodes.
+  /// It does not reach back past a change that names no parent. An output that
+  /// only reports nodes (PointPickSensor.pickedGeometry) is left out.
+  const ChangeLog &structureChanges() const { return structureChanges_; }
   /// The last structural edit. It covers sceneTopologyRevision() only while
   /// its `after` equals that revision.
   const PlacementEdit &placementEdit() const { return placementEdit_; }
@@ -289,6 +295,11 @@ public:
   std::optional<ProtoInterfaceField> protoInterfaceField(const X3DNode *node,
                                                          const std::string &field,
                                                          bool asSource = false) const;
+  /// The interface fields of PROTO instances that are connected to a field of
+  /// one of their body nodes, in no order.
+  std::vector<FieldAddress> interfaceFieldsOf(const FieldAddress &bodyField) const;
+  /// The same for any field of `bodyNode`.
+  std::vector<FieldAddress> interfaceFieldsOf(const X3DNode *bodyNode) const;
   std::optional<FieldInfo> protoFieldInfo(const X3DNode &node, const std::string &field) const;
 
   /// Queue before mutating storage. Only the first output per timestamp is admitted.
@@ -712,7 +723,9 @@ private:
   bool ancestorsCurrent(std::vector<const X3DNode *> nodes) const;
   bool layersFollowEdits() const;
   void removeInlineTree(Scene &scene, const SFNode &mount, const NodeSet &nodes);
-  void finishInlineEdit(const Scene &scene);
+  void finishInlineEdit(const Scene &scene, const std::vector<InlineMount> &mounts);
+  /// markSceneTopologyChanged for content that came to or left these Inlines.
+  void markMountsChanged(const std::vector<InlineMount> &mounts);
   std::vector<X3DNode *> indexSceneTree(Scene &scene, InitialTree &tree);
   std::vector<X3DNode *> initializeSceneGraph(Scene &scene, std::string_view worldUrl,
                                              bool forSession);
@@ -795,6 +808,7 @@ private:
   std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> retiringBindingSources_;
   std::vector<std::any> retainedNodeValues_;
   std::uint64_t sceneTopologyRevision_ = 0;
+  ChangeLog structureChanges_;
   std::vector<std::function<void(X3DExecutionContext &)>> beforeInitialCascade_;
   std::array<std::vector<std::function<void(X3DExecutionContext &)>>, 3> postCascade_;
   DirtyTracker dirty_;

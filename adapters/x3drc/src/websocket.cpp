@@ -310,6 +310,8 @@ struct WebSocketListener::Impl {
       // Send what is already queued, such as the notice of a fault the host
       // is reacting to, without waiting: one nonblocking write per peer.
       pump(c);
+      if (c.state == Conn::State::Open && c.channel && c.channel->outgoingBytes() == 0)
+        c.out += closeFrame(4010, "the world ended");
       (void)writeTo(c);
       if (c.channel) c.channel->closedByPeer();
       ::close(c.fd);

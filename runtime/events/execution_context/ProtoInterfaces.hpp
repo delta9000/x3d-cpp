@@ -33,6 +33,11 @@ public:
   /// The interface field `field` or its `set_`/`_changed` alias, if connected.
   std::optional<Field> find(const X3DNode *node, const std::string &field, bool asSource) const;
 
+  /// The interface fields that are connected to `target`, in no order.
+  std::vector<FieldAddress> exposing(const FieldAddress &target) const;
+  /// The same for any field of `node`.
+  std::vector<FieldAddress> exposing(const X3DNode *node) const;
+
   /// The type of a body-supplied output, and its newest or current value.
   std::optional<X3DFieldType> outputType(const FieldAddress &output) const;
   std::any outputValue(const FieldAddress &output, const DynamicFieldStore &fields) const;
@@ -61,6 +66,7 @@ private:
             const Removed &removed, std::unordered_map<FieldAddress, Output> &previous);
 
   std::unordered_map<FieldAddress, Field> fields_;
+  std::unordered_map<const X3DNode *, std::vector<FieldAddress>> exposed_; // by target node: interface fields
   std::unordered_map<FieldAddress, Output> outputs_;
   std::unordered_map<FieldAddress, std::vector<FieldAddress>> outputsBySource_;
 };

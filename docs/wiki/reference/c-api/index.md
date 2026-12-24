@@ -133,6 +133,7 @@ or return C++ types and stay in the C++ SDK
 | `X3DExecutionContext::setHeadPose` | `x3d_session_set_viewer_pose`, which replaces navigation instead of adding to it |
 | `SoundSystem::setListener` and `setAudioOutputSink` | The scene's listener; the host plays what [`x3d_session_render_audio`](services.md#audio) returns |
 | X3DRC server limits, audit trail, remote binding and stdio (`x3drc::ServerOptions`, `WebSocketOptions`) | [`x3d_session_x3drc_listen`](sessions.md#x3drc) uses the default limits on a loopback port. The installed `x3drc-serve` has options for them |
+| `RuntimeSession::authored` and `writeScene` | Over [X3DRC](sessions.md#x3drc), `scene.tree`, `scene.routes` and `scene.export` |
 | Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](sessions.md#node-and-field-introspection)) |
 
 ## Field representations

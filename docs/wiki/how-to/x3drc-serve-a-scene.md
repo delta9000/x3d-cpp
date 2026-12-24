@@ -118,4 +118,4 @@ with Client.websocket("ws://127.0.0.1:8765/x3drc", token="op-secret") as c:
 - [x3drc-serve reference](../reference/x3drc-serve.md)
 - [Write an X3DRC policy](x3drc-write-a-policy.md)
 - [Embed the X3DRC server](x3drc-embed-the-server.md)
-- [X3DRC 0.1 wire protocol](../reference/x3drc.md)
+- [X3DRC 0.2 wire protocol](../reference/x3drc.md)

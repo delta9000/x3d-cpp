@@ -1,4 +1,4 @@
-// x3drc-serve: load a scene, tick it at a fixed rate and serve X3DRC 0.1 over
+// x3drc-serve: load a scene, tick it at a fixed rate and serve X3DRC 0.2 over
 // WebSocket and/or stdio. SIGUSR1 pauses and resumes the clock; SIGINT and
 // SIGTERM stop the server.
 #include "FromChars.hpp"

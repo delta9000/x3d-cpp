@@ -24,6 +24,8 @@ h2 { font-size: 13px; margin: 4px 0 8px; }
 #nodes li { padding: 3px 4px; border-radius: 3px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #nodes li:hover, #nodes li.on { background: var(--panel); }
 #nodes .type { color: var(--muted); }
+#nodes button { width: 18px; padding: 0; border: 0; background: none; color: var(--muted); }
+#routes { margin-top: 12px; }
 table { border-collapse: collapse; width: 100%; }
 td, th { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { color: var(--muted); font-weight: 500; }
@@ -39,19 +41,23 @@ td.value input { width: 100%; font: inherit; padding: 2px 4px; border: 1px solid
   <input id="url" aria-label="Server URL">
   <input id="token" placeholder="token" aria-label="Token">
   <button id="connect">Connect</button>
-  <input id="filter" placeholder="type filter, e.g. Transform" aria-label="Node type filter">
+  <input id="filter" placeholder="type, e.g. Transform" aria-label="Node type filter">
   <button id="refresh">Refresh</button>
   <span id="status">disconnected</span>
 </header>
 <section><h2>Nodes</h2><ul id="nodes"></ul></section>
-<section><h2 id="title">Fields</h2><table id="fields"><thead><tr><th>Field</th><th>Value</th><th></th></tr></thead><tbody></tbody></table></section>
+<section><h2 id="title">Fields</h2><table id="fields"><thead><tr><th>Field</th><th>Value</th><th></th></tr></thead><tbody></tbody></table>
+<table id="routes" hidden><thead><tr><th>ROUTE from</th><th>to</th></tr></thead><tbody></tbody></table></section>
 <section><h2>Log</h2><div id="log"></div></section>
 <script>
-// An X3DRC 0.1 client: every name and value from the server is shown as text.
+// An X3DRC 0.2 client: every name and value from the server is shown as text.
 "use strict";
 const $ = (id) => document.getElementById(id);
 let ws = null, nextId = 1, pending = new Map(), current = null, watch = null, cells = new Map();
 const submissions = new Map();
+// Editors get the scene as a tree: the rows below each node read so far, "" for
+// the roots, and which nodes are open. events.structure says what to read again.
+let tree = null;
 
 $("url").value = (location.protocol === "http:" ? "ws://" + location.host : "ws://127.0.0.1:8765") + "/x3drc";
 
@@ -88,11 +94,16 @@ function connect() {
   ws.onopen = async () => {
     opened = true;
     try {
-      const params = { protocol: { min: "0.1", max: "0.1" }, client: { name: "x3drc-console", version: "0.1" } };
+      const params = { protocol: { min: "0.1", max: "0.2" }, client: { name: "x3drc-console", version: "0.2" } };
       if ($("token").value) params.auth = { token: $("token").value };
       const h = await call("session.hello", params);
       $("status").textContent = `${h.role} · ${h.x3d.profile} ${h.x3d.version} · tick ${h.clock.tick}`;
       log(`connected as ${h.role}; granted ${h.granted.join(", ")}`, "ok");
+      tree = null;
+      if (h.protocol !== "0.1" && (h.role === "editor" || h.role === "admin") && h.granted.includes("events.subscribe")) {
+        tree = { below: new Map(), open: new Set(), names: new Map(), work: Promise.resolve() };
+        await call("events.subscribe", { structure: true });
+      }
       refresh();
     } catch (e) { log("hello: " + errorText(e), "err"); }
   };
@@ -124,16 +135,127 @@ function connect() {
       if (s.state === "processed") log(`${s.submission} ${what} processed at tick ${s.tick}: ${s.ops.join(", ")}`, "ok");
       else if (s.state === "failed" || s.state === "cancelled") log(`${s.submission} ${what} ${s.state}: ${errorText(s.error)}`, "err");
       if (s.state !== "submitted" && current) readAll();
+    } else if (m.method === "events.structure") {
+      follow(m.params);
     } else if (m.method === "events.lost") {
-      log(`${m.params.at} lost: ${m.params.reason}`, "err");
+      log(`${m.params.at || "the scene tree"} lost: ${m.params.reason}`, "err");
     } else if (m.method === "events.overflow") {
       log(`frames dropped for ticks ${m.params.fromTick}–${m.params.toTick}`, "muted");
     }
   };
 }
 
+async function pages(method, key, params) {
+  const out = [];
+  let cursor = null;
+  do {
+    const page = await call(method, cursor ? { ...params, limit: 500, cursor } : { ...params, limit: 500 });
+    out.push(...page[key]);
+    cursor = page.next;
+  } while (cursor);
+  return out;
+}
+
+/** Read the rows below node `h` again, or the roots for "". */
+async function readBelow(t, h) {
+  let rows;
+  try {
+    rows = await pages("scene.tree", "rows", h ? { at: "$" + h, depth: 1 } : { depth: 0 });
+  } catch (e) {
+    if (!e.data || e.data.kind !== "stale_handle") throw e;
+    t.below.delete(h); // it has left the scene, and its parent changed too
+    return;
+  }
+  if (h) rows = rows.filter((row) => row.depth === 1);
+  for (const row of rows) t.names.set(row.h, row.def || row.type);
+  t.below.set(h, rows);
+}
+
+/** Do tree work in order: each step reads the server and then draws. */
+function onTree(step) {
+  const t = tree;
+  t.work = t.work.then(async () => {
+    if (t !== tree) return;
+    await step(t);
+    if (t === tree && !$("filter").value.trim()) drawTree(t);
+  }).catch((e) => log("tree: " + errorText(e), "err"));
+}
+
+async function readOpen(t) {
+  t.below.clear();
+  await readBelow(t, "");
+  const shown = (t.below.get("") || []).slice();
+  for (const row of shown) {
+    if (!t.open.has(row.h) || t.below.has(row.h)) continue;
+    await readBelow(t, row.h);
+    shown.push(...(t.below.get(row.h) || []));
+  }
+}
+
+function follow(change) {
+  if (!tree) return;
+  onTree(async (t) => {
+    if (change.resync) return readOpen(t);
+    if (change.roots) await readBelow(t, "");
+    for (const h of change.parents || []) await readBelow(t, h);
+  });
+  if (current && (change.routes || change.resync)) showRoutes(current);
+}
+
+function drawTree(t) {
+  const items = [];
+  const draw = (rows, depth) => {
+    for (const row of rows) {
+      const li = document.createElement("li");
+      li.style.paddingLeft = 4 + 14 * depth + "px";
+      const below = t.below.get(row.h);
+      const open = t.open.has(row.h) && below;
+      const toggle = document.createElement("button");
+      toggle.textContent = (below ? below.length : row.more) ? (open ? "▾" : "▸") : "";
+      toggle.disabled = !toggle.textContent;
+      toggle.setAttribute("aria-label", open ? "Close" : "Open");
+      toggle.onclick = (e) => {
+        e.stopPropagation();
+        if (open) { t.open.delete(row.h); drawTree(t); return; }
+        t.open.add(row.h);
+        onTree((now) => now.below.has(row.h) ? undefined : readBelow(now, row.h));
+      };
+      const name = document.createElement("span");
+      name.textContent = (row.def || "") + " ";
+      const type = document.createElement("span");
+      type.className = "type";
+      type.textContent = (row.proto || row.type) + (row.inline ? " (loaded)" : "") +
+        (row.field && row.field !== "children" ? " · " + row.field : "");
+      li.append(toggle, name, type);
+      if (current && current.h === row.h) li.className = "on";
+      li.onclick = () => { show({ h: row.h, type: row.proto || row.type, path: row.def }); drawTree(t); };
+      items.push(li);
+      if (open) draw(below, depth + 1);
+    }
+  };
+  draw(t.below.get("") || [], 0);
+  $("nodes").replaceChildren(...items);
+}
+
+async function showRoutes(n) {
+  const table = $("routes");
+  let rows = [];
+  try { if (tree) rows = await pages("scene.routes", "routes", { at: "$" + n.h }); } catch (e) { log("routes: " + errorText(e), "err"); }
+  if (current !== n) return;
+  const body = table.tBodies[0];
+  body.replaceChildren();
+  table.hidden = !rows.length;
+  const name = (end) => (end.h === n.h ? "this" : (tree && tree.names.get(end.h)) || "$" + end.h) + "." + end.field;
+  for (const route of rows) {
+    const tr = body.insertRow();
+    tr.insertCell().textContent = name(route.from);
+    tr.insertCell().textContent = name(route.to);
+  }
+}
+
 async function refresh() {
   if (!ws) return;
+  if (tree && !$("filter").value.trim()) return onTree(readOpen);
   const list = $("nodes");
   list.replaceChildren();
   const params = { limit: 500 };
@@ -161,6 +283,7 @@ async function refresh() {
 async function show(n) {
   if (watch) { call("events.unsubscribe", { subscription: watch }).catch(() => {}); watch = null; }
   current = n;
+  showRoutes(n);
   cells = new Map();
   $("title").textContent = `${n.type} ${n.path || "$" + n.h}`;
   const body = $("fields").tBodies[0];

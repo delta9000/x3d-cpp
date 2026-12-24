@@ -190,9 +190,9 @@ public:
   using InlineScenes = std::map<SFNode, std::shared_ptr<Scene>, NodeAddressLess>;
   InlineScenes expandedInlineScenes;
 
-  // Exposed interface event fields -> IS-mapped body endpoints, keyed by the
-  // expanded primary node pointer then the interface field name. The bridge
-  // consults this to redirect external routes that target an instance.
+  // Interface fields -> IS-mapped body endpoints, keyed by the expanded primary
+  // node pointer then the interface field name. The bridge consults this to
+  // redirect external routes that target an instance.
   std::unordered_map<X3DNode *,
                      std::unordered_map<std::string, std::vector<ProtoRedirect>>>
       protoRedirects;

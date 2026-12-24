@@ -721,12 +721,13 @@ void X3DExecutionContext::recordPeerEdit(const Scene &scene, const std::vector<c
 namespace {
 constexpr std::uint64_t kPickSources = kKindPickMeshSource | kKindLayoutFrameSource | kKindDrawnWidth;
 
-FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, bool isNodeField) {
+FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, const FieldInfo *info) {
+  const bool isNodeField = info && info->isNode();
   // X3D 4.1 load reports describe the loaded image without changing what is drawn.
   if ((kind & kKindTextureLoad) &&
       (field == "width" || field == "height" || field == "depth" ||
        field == "colorDepth" || field == "hasSound"))
-    return {DirtyNone, false, false, bool(kind & kKindTransform), bool(kind & kPickSources)};
+    return {DirtyNone, false, false, false, bool(kind & kKindTransform), bool(kind & kPickSources)};
   static constexpr std::string_view kTRS[] = {
       "translation", "rotation", "scale", "center", "scaleOrientation"};
   static constexpr std::string_view kChildren[] = {"children", "addChildren", "removeChildren"};
@@ -775,12 +776,13 @@ FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, bool i
     for (std::string_view f : kBounds)
       if (field == f) { flags |= DirtyBounds; break; }
   if (flags & DirtyChildren) flags |= DirtyBounds;
-  return {flags, isNodeField, nodeReferencesChanged, isTransformNode, bool(kind & kPickSources)};
+  return {flags, isNodeField, isNodeField && reportsOnly(*info), nodeReferencesChanged, isTransformNode,
+          bool(kind & kPickSources)};
 }
 
 FieldWriteEffects prepareField(const X3DNode &node, const FieldInfo &info) {
   const auto kind = nodeKind(&node);
-  auto effects = dirtyEffect(info.x3dName, kind, info.isNode());
+  auto effects = dirtyEffect(info.x3dName, kind, &info);
   // These native animation channels have a value setter, no paired
   // initializeOnly field, and no domain-specific input constraint.
   if (info.set && !info.isNode() && !info.isEnum()) {
@@ -813,14 +815,14 @@ FieldWriteEffects fieldDirtyEffect(const FieldAddress &a, const DynamicFieldStor
   const auto kind = nodeKind(a.node);
   const auto *info = findField(*a.node, a.field);
   if (info && isEffectiveReflectedField(*a.node, *info)) {
-    const auto effect = dirtyEffect(a.field, kind, info->isNode());
+    const auto effect = dirtyEffect(a.field, kind, info);
     // Only the factory's concrete types have an immutable table. The hint
     // borrows its canonical name and never holds a node or an authored field.
     if (isGeneratedType(*a.node)) hint = {type, info->x3dName, effect};
     return effect;
   }
   const auto effective = findEffectiveField(*a.node, authorFields, a.field);
-  return dirtyEffect(a.field, kind, effective && effective->isNode());
+  return dirtyEffect(a.field, kind, effective ? &*effective : nullptr);
 }
 } // namespace
 
@@ -844,7 +846,10 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a,
     effect.pickSource = kind & kPickSources;
   }
   if (track && effect.flags != DirtyNone) {
-    if (effect.nodeField) ++sceneTopologyRevision_; // updateChildReferences follows the edges
+    if (effect.nodeField) {
+      ++sceneTopologyRevision_; // updateChildReferences follows the edges
+      if (!effect.reportsNodes) structureChanges_.add(sceneTopologyRevision_, a.node);
+    }
     dirty_.markDirty(a.node, effect.flags);
     if (!ticking_) pendingDirty_.markDirty(a.node, effect.flags);
     if (effect.pickSource && hasNodeKind(a.node, kKindGeoOrigin))

@@ -30,7 +30,7 @@ HANDSHAKE_VERSIONS = ("2025-11-25", "2025-06-18")
 # Versions a request names in its own _meta.
 REQUEST_VERSIONS = ("2026-07-28",)
 META = "io.modelcontextprotocol/"
-SERVER_INFO = {"name": "x3drc-mcp", "version": "0.1"}
+SERVER_INFO = {"name": "x3drc-mcp", "version": "0.2"}
 CAPABILITIES = {"tools": {"listChanged": False}}
 
 READ_ONLY = {"readOnlyHint": True, "openWorldHint": False}
@@ -57,7 +57,8 @@ TOOLS: list[dict] = [
         "title": "Describe a node",
         "annotations": READ_ONLY,
         "description": "List a node's fields: name, type, access, whether readable and "
-                       "writable, enum tokens, allowed range and label.",
+                       "writable, enum tokens, allowed range and label. Editors also get the "
+                       "node's placements (parent, field, index) and its world bounding box.",
         "inputSchema": {"type": "object", "required": ["at"], "additionalProperties": False, "properties": {
             "at": {"type": "string", "description": "node address: Name, $n-…, /roots/0"}}},
     },
@@ -69,6 +70,41 @@ TOOLS: list[dict] = [
                        "as Lamp#intensity or $n-1#translation. Each field has its own value or error.",
         "inputSchema": {"type": "object", "required": ["fields"], "additionalProperties": False, "properties": {
             "fields": {"type": "array", "items": {"type": "string"}}}},
+    },
+    {
+        "name": "x3d_tree",
+        "title": "Show the scene tree",
+        "annotations": READ_ONLY,
+        "description": "The nodes below a node, or below the scene's root nodes, in document "
+                       "order: handle, type, DEF name, field, index and depth. more means that a "
+                       "node has children deeper than asked for; inline marks a loaded Inline. "
+                       "Needs the editor role.",
+        "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+            "at": {"type": "string", "description": "node address; absent for the whole scene"},
+            "depth": {"type": "integer", "minimum": 0, "description": "levels below the first rows; default 2"},
+            "cursor": {"type": "string"},
+            "limit": {"type": "integer", "minimum": 1}}},
+    },
+    {
+        "name": "x3d_routes",
+        "title": "List ROUTEs",
+        "annotations": READ_ONLY,
+        "description": "The scene's ROUTEs, or those at one node, as from and to with handle and "
+                       "field. Needs the editor role.",
+        "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+            "at": {"type": "string", "description": "node address; absent for every ROUTE"},
+            "cursor": {"type": "string"},
+            "limit": {"type": "integer", "minimum": 1}}},
+    },
+    {
+        "name": "x3d_export",
+        "title": "Export as X3D text",
+        "annotations": READ_ONLY,
+        "description": "The scene as it is now, or one node with what is below it, as a complete "
+                       "X3D document that loads again. Needs the editor role.",
+        "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
+            "at": {"type": "string", "description": "node address; absent for the whole scene"},
+            "encoding": {"enum": ["XML", "ClassicVRML", "JSON"], "default": "XML"}}},
     },
     {
         "name": "x3d_write",
@@ -174,6 +210,12 @@ class Adapter:
             return c.describe(args["at"])
         if name == "x3d_read":
             return c.read(args["fields"])
+        if name == "x3d_tree":
+            return c.call("scene.tree", args)
+        if name == "x3d_routes":
+            return c.call("scene.routes", args)
+        if name == "x3d_export":
+            return c.export(**args)
         if name == "x3d_write":
             return c.submit(args["ops"]).wait(timeout=30)
         if name == "x3d_watch":
@@ -206,6 +248,8 @@ class Adapter:
             except (RpcError, ConnectionClosed, TimeoutError):
                 pass
             text += "."
+        if role in ("editor", "admin"):
+            text += " x3d_tree shows how the nodes hang together."
         if role == "observer":
             text += " You cannot write."
         return text
