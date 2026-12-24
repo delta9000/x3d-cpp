@@ -1,4 +1,4 @@
-//! The panel below the world: its messages, or the text of its file.
+//! The panel below the world: its messages, the text of its file or its nodes.
 use crate::{app::App, source::Source};
 use eframe::egui::{self, Align, Button, Layout, TextStyle, Ui};
 use std::sync::Arc;
@@ -6,10 +6,11 @@ use std::sync::Arc;
 /// The longest part of a line that is laid out.
 const LINE: usize = 2000;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Hash)]
 pub enum Panel {
     Messages,
     Source,
+    Scene,
 }
 
 /// Something a world printed or did wrong.
@@ -69,8 +70,13 @@ impl App {
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.panel, Some(Panel::Messages), "Messages");
             ui.selectable_value(&mut self.panel, Some(Panel::Source), "Source");
+            ui.selectable_value(&mut self.panel, Some(Panel::Scene), "Scene");
             ui.separator();
-            if ui.button("Copy").clicked() {
+            if panel == Panel::Scene {
+                let hint = "Click an object in the world to find its node";
+                ui.toggle_value(&mut self.tab_mut().finding, "Find")
+                    .on_hover_text(hint);
+            } else if ui.button("Copy").clicked() {
                 self.copy(ui.ctx(), panel);
             }
             if panel == Panel::Messages {
@@ -87,24 +93,22 @@ impl App {
             });
         });
         // Each tab keeps its place.
-        ui.push_id(
-            (self.tab().number, panel == Panel::Source),
-            |ui| match panel {
-                Panel::Messages => {
-                    let messages: Vec<_> = self.listed().collect();
-                    rows(ui, true, messages.len(), |i| {
-                        let message = messages[i];
-                        let mut text =
-                            start(message.text.lines().next().unwrap_or(""), LINE).to_owned();
-                        if message.count > 1 {
-                            text += &format!("  ({} times)", message.count);
-                        }
-                        (text, message.error)
-                    });
-                }
-                Panel::Source => self.source(ui),
-            },
-        );
+        ui.push_id((self.tab().number, panel), |ui| match panel {
+            Panel::Messages => {
+                let messages: Vec<_> = self.listed().collect();
+                rows(ui, true, messages.len(), |i| {
+                    let message = messages[i];
+                    let mut text =
+                        start(message.text.lines().next().unwrap_or(""), LINE).to_owned();
+                    if message.count > 1 {
+                        text += &format!("  ({} times)", message.count);
+                    }
+                    (text, message.error)
+                });
+            }
+            Panel::Source => self.source(ui),
+            Panel::Scene => self.scene(ui),
+        });
     }
 
     fn listed(&self) -> impl Iterator<Item = &Message> {
@@ -119,6 +123,7 @@ impl App {
                 let source = &self.tab().engine.report().source;
                 source.as_deref().unwrap_or_default().to_owned()
             }
+            Panel::Scene => return,
         };
         ctx.copy_text(text);
     }

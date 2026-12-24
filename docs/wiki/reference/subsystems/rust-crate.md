@@ -56,10 +56,11 @@ ABI major differs from the header's or its minor is older.
 | `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, FontLibrary list, Script output and time limit, the description, browser options and rendering properties that Scripts share with the program, Inline load problems |
 | `Movie`, `MovieTexture` | [Movies](../c-api/render-feed.md#movies): opening and decoding one on any thread, the ones a world shows, `Session::set_movie` |
 | `Session`, input | Pointer, zoom, pan, travel, look, direction keys, KeySensor and StringSensor keys, what is under the pointer |
+| `Node`, `Outline`, `Field` | Looking into a world: `Session::outline` lists the [open part of the scene](../c-api/sessions.md#outline), `fields` and `field_text` give a node's fields and their values as text, `nodes_at_pointer` the nodes down to the object under the pointer, and `node_path` and `find_path` find a node again after a reload |
 | `Tileset`, `TileSelection`, `tileset_frame` | [3D Tiles](../c-api/tiles.md): the tiles a camera needs, and `Session::show_tiles` to put them into the running world |
 | `Event` | Anchor activations, `Browser.loadURL` and `Browser.replaceWorld` |
 
-Everything else, such as the render feed, field access and live edits, is in `x3d::sys`, the
+Everything else, such as the render feed, typed field values and live edits, is in `x3d::sys`, the
 bindgen output of `x3d_c.h`. `check`, `out` and `sized` turn a status into a `Result`.
 `Document::start_with` sets session options that have no field in `SessionOptions`.
 

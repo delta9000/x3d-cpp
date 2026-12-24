@@ -920,6 +920,27 @@ int x3d_c_test_tiles(void)
         }
         OK(x3d_session_child_at(scene, parent, "children", 1, &placed));
         OK(x3d_session_tick(scene, 1));
+        {
+            x3d_outline *outline;
+            x3d_outline_row line;
+            uint8_t more;
+            const x3d_node *none = NULL;
+            CHECK_C(x3d_session_outline(scene, NULL, 1, 10, &outline, &more) == X3D_ERR_ARGUMENT);
+            CHECK_C(x3d_session_outline(scene, &none, 1, 10, &outline, NULL) == X3D_ERR_ARGUMENT);
+            OK(x3d_session_outline(scene, &parent, 1, 2, &outline, &more));
+            OK(x3d_outline_count(outline, &count));
+            CHECK_C(count == 2 && more == 1);
+            x3d_outline_free(outline);
+            OK(x3d_session_outline(scene, &parent, 1, 100, &outline, &more));
+            CHECK_C(more == 0);
+            OK(x3d_outline_at(outline, 2, &line, sizeof line));
+            CHECK_C(line.node == placed && line.depth == 1 && line.index == 1);
+            CHECK_C(line.field.size == 8 && !memcmp(line.field.data, "children", 8));
+            OK(x3d_outline_count(outline, &count));
+            CHECK_C(x3d_outline_at(outline, count, &line, sizeof line) == X3D_ERR_NOT_FOUND);
+            x3d_outline_free(outline);
+            x3d_outline_free(NULL);
+        }
         OK(x3d_session_show_tiles(scene, parent, NULL));
         OK(x3d_session_child_count(scene, parent, "children", &count));
         CHECK_C(count == 1);

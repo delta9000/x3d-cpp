@@ -100,6 +100,9 @@ impl App {
         if item(ui, world, "Source", "Ctrl+U") {
             self.toggle_panel(Panel::Source);
         }
+        if item(ui, world, "Scene", "Ctrl+I") {
+            self.toggle_panel(Panel::Scene);
+        }
         if item(ui, true, "Full screen", "F11") {
             full_screen(ui);
         }

@@ -33,6 +33,8 @@ namespace x3d::sdk {
 using x3d::runtime::RuntimeSession;
 using x3d::runtime::SessionOptions;
 using x3d::runtime::ManagedChildren; ///< children that follow a changing list, such as 3D Tiles
+using x3d::runtime::OutlineRow;       ///< a line of RuntimeSession::outline
+using x3d::runtime::SceneOutline;
 using x3d::runtime::PhysicsOptions; ///< SessionOptions::physics: engine and step clock
 using x3d::runtime::ScriptOptions;  ///< SessionOptions::scripts: engines, Browser identity, fetch, scene factory
 using x3d::runtime::DisOptions;     ///< SessionOptions::disOptions

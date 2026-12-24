@@ -46,6 +46,10 @@ pub struct Tab {
     /// What the world printed and what went wrong in it.
     pub messages: Vec<Message>,
     pub(crate) paused: bool,
+    /// The next click in the world finds a node.
+    pub(crate) finding: bool,
+    /// The nodes found that way and shown so far.
+    pub(crate) found: u64,
     /// What a Script wants to open.
     pub(crate) wanted: Option<Link>,
 }
@@ -67,6 +71,8 @@ impl Tab {
             settled: None,
             messages: Vec::new(),
             paused: false,
+            finding: false,
+            found: 0,
             wanted: None,
         }
     }
@@ -264,8 +270,10 @@ impl Tab {
         Some(texture)
     }
 
-    /// Shows the world and gives it the pointer and the keys.
-    pub fn draw(&mut self, ui: &mut egui::Ui, render: &RenderState) {
+    /// Shows the world and gives it the pointer and the keys. `tree` asks for
+    /// its nodes too.
+    pub fn draw(&mut self, ui: &mut egui::Ui, render: &RenderState, tree: bool) {
+        self.finding &= tree;
         let scale = ui.pixels_per_point();
         let room = ui.available_size();
         let limit = render.device.limits().max_texture_dimension_2d;
@@ -276,7 +284,8 @@ impl Tab {
             self.awaited = Some(number.unwrap_or(0) + 1);
             // One CSS pixel is 3/4 of a point.
             let scale = scale * 96. / 72.;
-            self.engine.send(Command::Draw(Surface { size, scale }));
+            let surface = Surface { size, scale };
+            self.engine.send(Command::Draw { surface, tree });
         }
         let rect = egui::Rect::from_min_size(ui.cursor().min, room);
         let id = ui.scope_id().with(self.number);
@@ -292,14 +301,17 @@ impl Tab {
             let target = &self.engine.report().target;
             target.anchor || target.sensor
         };
-        if hover && response.hovered() {
+        if self.finding && response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        } else if hover && response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
         let pixels = Vec2::new(
             size[0] as f32 / room.x.max(1.),
             size[1] as f32 / room.y.max(1.),
         );
-        self.input.update(ui, &response, pixels, &self.engine);
+        let finding = &mut self.finding;
+        (self.input).update(ui, &response, pixels, &self.engine, finding);
         if self.awaited.is_some() {
             // A stuck world does not wake the window that tells of it.
             ui.ctx().request_repaint_after(Duration::from_secs(1));

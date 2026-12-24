@@ -26,6 +26,7 @@ mod document;
 mod error;
 mod input;
 mod movie;
+mod nodes;
 mod resource;
 mod session;
 mod tiles;
@@ -34,6 +35,7 @@ pub use document::{Cancel, Diagnostic, Document, Encoding, LoadOptions, Severity
 pub use error::{Error, Result, Status, check, out, sized};
 pub use input::{Key, Modifiers, NavKey, Pointer, StringKey, Target};
 pub use movie::{Movie, MovieFrame, MovieInfo, MovieSource, MovieTexture};
+pub use nodes::{Access, Field, Node, Outline, OutlineRow};
 pub use resource::{Answer, NoResolver, Resolver, ResourceKind, ResourceRequest};
 pub use session::{
     Event, FontLibrary, LoadProblem, NavMode, Navigation, RenderingProperties, Request, Session,

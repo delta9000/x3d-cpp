@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 using namespace x3d::runtime;
@@ -39,6 +40,43 @@ SceneEditError::Kind kindOf(auto &&edit) {
 }
 
 } // namespace
+
+TEST_CASE("the outline lists what is open, inside Inlines and PROTO instances too") {
+  SessionOptions options;
+  options.inlineResolver = [](const std::vector<std::string> &, const std::string &) {
+    return std::make_shared<Scene>(x3d::codec::parseDocument(
+        R"(<X3D profile="Full" version="4.1"><Scene><Group DEF="Inside"/><Shape/></Scene></X3D>)").scene);
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+    <ProtoDeclare name="Hut"><ProtoBody><Transform><Shape><Box/></Shape></Transform></ProtoBody></ProtoDeclare>
+    <Group DEF="Root"><Shape DEF="S"><Box/></Shape><Shape USE="S"/></Group>
+    <ProtoInstance name="Hut"/>
+    <Inline DEF="Room" url='"a.x3d"'/>
+    <Script DEF="Code"><field name="held" type="SFNode" accessType="initializeOnly"><Box/></field></Script>
+    <StaticGroup><Shape/></StaticGroup>
+    </Scene></X3D>)"), std::move(options));
+  session->tick(0);
+  std::unordered_set<const X3DNode *> open;
+  const auto lines = [&](std::size_t most = 100) {
+    std::vector<std::string> out;
+    for (const auto &row : session->outline(open, most).rows)
+      out.push_back(std::string(row.depth, ' ') + row.field + ":" + std::to_string(row.index) + " " +
+                    row.node->nodeTypeName() + (row.hasChildren ? " +" : "") + (row.mountsScene ? " inline" : "") +
+                    (row.protoName.empty() ? "" : " " + row.protoName));
+    return out;
+  };
+  using Lines = std::vector<std::string>;
+  CHECK(lines() == Lines{":0 Group +", ":1 Transform + Hut", ":2 Inline + inline", ":3 Script +", ":4 StaticGroup"});
+
+  for (const auto &root : session->scene().rootNodes) open.insert(root.get());
+  open.insert(session->scene().resolve("S").get());
+  CHECK(lines() == Lines{":0 Group +", " children:0 Shape +", "  geometry:0 Box", " children:1 Shape +",
+                         "  geometry:0 Box", ":1 Transform + Hut", " children:0 Shape +", ":2 Inline + inline",
+                         " :0 Group", " :1 Shape", ":3 Script +", " held:0 Box", ":4 StaticGroup"});
+  CHECK(lines(3).size() == 3);
+  CHECK(session->outline(open, 3).truncated);
+  CHECK_FALSE(session->outline(open, 13).truncated);
+}
 
 TEST_CASE("created nodes join the scene when inserted and leave it when removed") {
   auto session = world();

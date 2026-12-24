@@ -8,7 +8,10 @@ use crate::{
 use std::{
     ffi::c_void,
     ptr,
-    sync::{Mutex, PoisonError},
+    sync::{
+        Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -279,6 +282,8 @@ pub struct Session {
     raw: *mut x3d_session,
     callbacks: *mut Callbacks,
     _cancel: Option<Cancel>,
+    /// Its place among the sessions there have been.
+    pub(crate) number: u64,
     pub(crate) size: [u32; 2],
     inline_cursor: usize,
 }
@@ -294,6 +299,8 @@ impl Drop for Session {
         }
     }
 }
+
+static SESSIONS: AtomicU64 = AtomicU64::new(0);
 
 impl Session {
     pub(crate) fn create(
@@ -358,6 +365,7 @@ impl Session {
             raw,
             callbacks,
             _cancel: doc.cancel.take(),
+            number: SESSIONS.fetch_add(1, Ordering::Relaxed),
             size: options.size,
             inline_cursor: 0,
         };

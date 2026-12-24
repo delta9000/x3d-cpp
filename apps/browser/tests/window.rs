@@ -258,3 +258,54 @@ fn a_tileset_shows_the_detail_the_view_needs() {
     let again = find(&mut window, FINE).0;
     assert!(again > 20_000, "{again}");
 }
+
+#[test]
+fn the_nodes_of_a_world_are_shown_and_found() {
+    let mut window = open("room.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Test room");
+    redraw(&mut window);
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
+    let rows = |n: usize| move |r: &Report| r.tree.as_ref().is_some_and(|t| t.rows.len() == n);
+    wait(&mut window, "the root nodes", rows(7));
+    redraw(&mut window);
+    press(&mut window, "Open Transform");
+    wait(&mut window, "the box's nodes", rows(9));
+    redraw(&mut window);
+    press(&mut window, "TouchSensor Touch");
+    let over = |now: &'static str| {
+        move |r: &Report| {
+            let values = r.tree.iter().flat_map(|tree| &tree.values);
+            values
+                .into_iter()
+                .any(|v| v.name == "isOver" && v.text == now)
+        }
+    };
+    wait(&mut window, "its fields", over("false"));
+    redraw(&mut window);
+    window.get_by_label("isOver");
+    let on_box = find(&mut window, [255, 0, 0]).1;
+    window.hover_at(on_box);
+    wait(&mut window, "a field that changes", over("true"));
+
+    // A click finds the node and does not follow the link.
+    press(&mut window, "Find");
+    let on_link = find(&mut window, [0, 255, 0]).1;
+    click(&mut window, on_link);
+    wait(&mut window, "the picture's nodes", rows(11));
+    redraw(&mut window);
+    window.get_by_label("Close Anchor");
+    let selected = |window: &Window| {
+        let tree = window.state().tab().engine.report().tree.clone().unwrap();
+        let row = tree.rows.iter().position(|r| Some(r.node) == tree.selected);
+        row.map(|i| (tree.rows[i].depth, tree.rows[i].node_type.clone()))
+    };
+    assert_eq!(selected(&window), Some((2, "Shape".into())));
+    save_picture(&mut window, "scene.png");
+    std::thread::sleep(Duration::from_millis(500));
+    redraw(&mut window);
+    assert_eq!(title(&window.state().tab().engine.report()), "Test room");
+
+    // Another world starts with its root nodes.
+    window.state_mut().tab_mut().reload();
+    wait(&mut window, "the root nodes again", rows(7));
+}

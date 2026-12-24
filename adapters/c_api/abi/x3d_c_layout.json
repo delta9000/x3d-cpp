@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 14,
+ "minor": 15,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -84,6 +84,9 @@
   "x3d_movie_open",
   "x3d_movie_view",
   "x3d_off_axis_projection",
+  "x3d_outline_at",
+  "x3d_outline_count",
+  "x3d_outline_free",
   "x3d_particles_free",
   "x3d_particles_view",
   "x3d_projectors_at",
@@ -177,6 +180,7 @@
   "x3d_session_navigation",
   "x3d_session_node_path",
   "x3d_session_node_type",
+  "x3d_session_outline",
   "x3d_session_pdu_visual_at",
   "x3d_session_pdu_visual_count",
   "x3d_session_pick",
@@ -2391,6 +2395,49 @@
     [
      "to_field",
      48
+    ]
+   ]
+  },
+  "x3d_outline_row": {
+   "growth": "size_argument",
+   "size": 96,
+   "align": 8,
+   "members": [
+    [
+     "node",
+     0
+    ],
+    [
+     "type",
+     8
+    ],
+    [
+     "def",
+     24
+    ],
+    [
+     "field",
+     40
+    ],
+    [
+     "index",
+     56
+    ],
+    [
+     "depth",
+     64
+    ],
+    [
+     "proto_name",
+     72
+    ],
+    [
+     "has_children",
+     88
+    ],
+    [
+     "enters_inline",
+     89
     ]
    ]
   },

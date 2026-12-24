@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 14
+X3D_C_API_MINOR = 15
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -1126,6 +1126,22 @@ class x3d_route_info(C.Structure):
 _verify(x3d_route_info, 64, 8, (0, 16, 32, 48))
 
 
+class x3d_outline_row(C.Structure):
+    _fields_ = [
+        ("node", C.c_void_p),
+        ("type", x3d_string),
+        ("def", x3d_string),
+        ("field", x3d_string),
+        ("index", C.c_size_t),
+        ("depth", C.c_size_t),
+        ("proto_name", x3d_string),
+        ("has_children", C.c_uint8),
+        ("enters_inline", C.c_uint8),
+    ]
+
+_verify(x3d_outline_row, 96, 8, (0, 8, 24, 40, 56, 64, 72, 88, 89))
+
+
 class x3d_shader_data(C.Structure):
     _fields_ = [
         ("language", C.c_char_p),
@@ -2068,6 +2084,10 @@ FUNCTIONS = {
     "x3d_doc_remove_route": (C.c_int32, [C.c_void_p, C.c_size_t]),
     "x3d_session_child_count": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.POINTER(C.c_size_t)]),
     "x3d_session_child_at": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_session_outline": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p), C.c_size_t, C.c_size_t, C.POINTER(C.c_void_p), C.POINTER(C.c_uint8)]),
+    "x3d_outline_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
+    "x3d_outline_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_outline_row), C.c_size_t]),
+    "x3d_outline_free": (None, [C.c_void_p]),
     "x3d_session_create_nodes": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_void_p), C.c_size_t, C.POINTER(C.c_size_t)]),
     "x3d_session_insert": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t, C.c_void_p]),
     "x3d_session_remove": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_size_t]),

@@ -10,6 +10,7 @@ use std::{
 };
 use x3d_browser::{
     engine::{Command, Engine, Report, Setup},
+    inspect::Inspect,
     location,
     store::Store,
     view::Controls,
@@ -144,15 +145,39 @@ fn a_changed_file_loads_again() {
     thread::sleep(Duration::from_millis(1500));
     redraw(&mut window);
     let (size_after, place_after) = find(&mut window, RED);
-    std::fs::remove_dir_all(&folder).unwrap();
     assert!(window.state().tab().engine.report().error.is_none());
     assert!(bound(1)(&window.state().tab().engine.report()));
     assert_eq!(window.state().tab().engine.report().controls, controls);
     assert!(size > 1000 && place.x < 390., "{size} {place}");
     assert!(size.abs_diff(size_after) < size / 50, "{size} {size_after}");
     assert!((place - place_after).length() < 2., "{place} {place_after}");
+
+    // The open nodes stay open, and the selected one selected.
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
+    let tree = |r: &Report| r.tree.clone();
+    wait(&mut window, "the nodes", |r| tree(r).is_some());
+    let first = tree(&window.state().tab().engine.report()).unwrap();
+    let parent = first.rows.iter().find(|r| r.has_children).unwrap().node;
+    for command in [Inspect::Open(parent, true), Inspect::Select(parent)] {
+        window.state().tab().engine.send(Command::Inspect(command));
+    }
+    let open = first.rows.len() + 1;
+    wait(&mut window, "its children", |r| {
+        tree(r).is_some_and(|t| t.rows.len() >= open && t.selected == Some(parent))
+    });
+    std::fs::write(&path, text.replace("Fly room", "Last room")).unwrap();
+    wait(&mut window, "the last world", |r| title(r) == "Last room");
+    wait(&mut window, "its nodes", |r| tree(r).is_some());
+    let last = tree(&window.state().tab().engine.report()).unwrap();
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert!(last.rows.len() >= open && last.selected.is_some_and(|node| node != parent));
 }
 
+fn draw(size: [u32; 2]) -> Command {
+    let surface = Surface { size, scale: 1. };
+    let tree = false;
+    Command::Draw { surface, tree }
+}
 fn setup() -> Setup {
     let gpu = Gpu::new().unwrap();
     Setup::new(gpu.device, gpu.queue, || {})
@@ -163,7 +188,7 @@ fn picture(engine: &Engine, setup: &Setup) -> usize {
     let from = engine.report().picture.as_ref().map_or(0, |p| p.number);
     let start = Instant::now();
     let picture = loop {
-        engine.send(Command::Draw(Surface { size, scale: 1. }));
+        engine.send(draw(size));
         thread::sleep(Duration::from_millis(20));
         let report = engine.report();
         assert!(start.elapsed().as_secs() < 60, "{:?}", report.error);
@@ -196,7 +221,7 @@ fn a_lost_device_is_replaced() {
     // The world goes on with nothing to draw on.
     for _ in 0..5 {
         let size = [320, 240];
-        engine.send(Command::Draw(Surface { size, scale: 1. }));
+        engine.send(draw(size));
         thread::sleep(Duration::from_millis(50));
     }
     assert!(first.lost.load(Ordering::Relaxed));
