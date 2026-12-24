@@ -79,6 +79,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Limits of documents loaded at run time | `SessionOptions::parseLimits` | `x3d_load_options` of the session's document | [Documents](documents.md#load-options-and-cancel) |
 | Physics clock and capacity, Script and extraction limits, tessellation, voice count | `PhysicsOptions`, `JoltOptions`, `ScriptEngine`, `MeshBuildOptions`, `SoundSystem::setMaxVoices` | `x3d_session_options` | [Sessions](sessions.md#session-options) |
 | Pointer rays per layer | `X3DExecutionContext::setPointerLayerRays` | `x3d_session_set_layer_rays` | [Sessions](sessions.md#interaction) |
+| Move the viewer in a held scene | `X3DExecutionContext::advanceViewer` | `x3d_session_advance_viewer` | [Sessions](sessions.md#interaction) |
 | View an object, level view, speed factor, collision off | `NavigationSystem::viewObject`, `levelView`, `setSpeedScale`, `setCollision` | `x3d_session_nav_view_object`, `x3d_session_nav_level`, `x3d_session_set_nav_speed`, `x3d_session_set_nav_collision` | [Sessions](sessions.md#interaction) |
 | Pan and fit across host views | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` | [Sessions](sessions.md#interaction) |
 | Host view volumes and eyes | `RuntimeSession::setViews`, `ViewVolume`, `ViewEye`, `ClipDepth` | `x3d_session_set_views`, `x3d_view` | [Views](views.md#multiple-views) |

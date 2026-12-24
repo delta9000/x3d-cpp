@@ -831,8 +831,10 @@ impl State {
             let mut world = running.view.session().world.borrow_mut();
             let Surface { size, scale } = self.surface;
             world.set_surface(size, scale)?;
-            if !self.paused {
-                running.time += elapsed;
+            // The user goes on moving in a paused world.
+            match self.paused {
+                true => world.advance_viewer(elapsed)?,
+                false => running.time += elapsed,
             }
             if running.frame_all && running.arrived_bounds != running.assets.arrived() {
                 running.arrived_bounds = running.assets.arrived();

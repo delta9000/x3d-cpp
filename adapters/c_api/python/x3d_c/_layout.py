@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 19
+X3D_C_API_MINOR = 20
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -2198,6 +2198,7 @@ FUNCTIONS = {
     "x3d_session_action_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),
     "x3d_session_modifier_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),
     "x3d_session_string_key": (C.c_int32, [C.c_void_p, C.c_uint32]),
+    "x3d_session_advance_viewer": (C.c_int32, [C.c_void_p, C.c_double]),
     "x3d_session_nav_zoom": (C.c_int32, [C.c_void_p, C.c_float]),
     "x3d_session_nav_pan": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
     "x3d_session_nav_move": (C.c_int32, [C.c_void_p, C.c_float, C.c_float, C.c_float]),

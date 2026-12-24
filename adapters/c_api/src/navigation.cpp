@@ -165,6 +165,15 @@ x3d_status x3d_session_modifier_key(x3d_session *pointer, int32_t which, uint8_t
   });
 }
 
+x3d_status x3d_session_advance_viewer(x3d_session *pointer, double seconds) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    require(std::isfinite(seconds) && seconds >= 0, X3D_ERR_ARGUMENT,
+            "viewer time must be finite and not negative");
+    session.runtime->context().advanceViewer(seconds);
+  });
+}
+
 x3d_status x3d_session_nav_zoom(x3d_session *pointer, float amount) {
   return boundary([&] {
     require(std::isfinite(amount), X3D_ERR_ARGUMENT, "zoom must be finite");

@@ -562,6 +562,7 @@ export class X3DBrowser extends EventTarget {
   /** To the object under the pointer, or viewAll where there is none. */
   viewObject() { this._check(this.b.fn.x3d_session_nav_view_object(this.session)); }
   /** To the horizon, where the eye is. */
+  advanceViewer(seconds) { this._check(this.b.fn.x3d_session_advance_viewer(this.session, seconds)); }
   levelView() { this._check(this.b.fn.x3d_session_nav_level(this.session)); }
   resetView() { this._check(this.b.fn.x3d_session_nav_reset(this.session)); }
   /** The user's offset from the bound viewpoint (16 floats, column-major) as of the last tick. */
