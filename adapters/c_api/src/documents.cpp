@@ -3,6 +3,7 @@
 #include "AssetDocumentResolvers.hpp"
 #include "FilePath.hpp"
 #include "ImportInlineResolver.hpp"
+#include "UrlLists.hpp"
 #include "io/file/FileResolver.hpp"
 
 #if defined(X3D_HAVE_EXT)
@@ -335,6 +336,18 @@ x3d_status x3d_doc_write_with(const x3d_doc *doc, const x3d_write_options *optio
       result = ownedBuffer(text);
     }
     if (omitted) *omitted = list.release();
+  });
+}
+
+x3d_status x3d_doc_resource_urls(const x3d_doc *doc, x3d_url_list_handler handler, void *user) {
+  return boundary([&] {
+    require(handler, X3D_ERR_ARGUMENT, "a handler is required");
+    std::vector<x3d_string> views;
+    for (const auto &urls : x3d::codec::resourceUrls(required(doc).doc())) {
+      views.clear();
+      for (const auto &url : urls) views.push_back(viewOf(url));
+      handler(user, views.data(), views.size());
+    }
   });
 }
 

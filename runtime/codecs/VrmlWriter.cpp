@@ -420,7 +420,7 @@ bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
       os << id(fv.name);
       writeInterfaceValue(os, pf->type, mappedUrls(
           options_, pf->type, typedFieldValue(pf->type, fv.value),
-          [&] { return isUrlListField(src, fv.name); }));
+          [&] { return urlUse(src, fv.name); }));
       os << "\n";
     } else if (const auto *text = std::any_cast<std::string>(&fv.value)) {
       // Undeclared: the authored text, in the shape an unknown node's has.
@@ -505,7 +505,7 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
     } else if (f.access == AccessType::InitializeOnly ||
                f.access == AccessType::InputOutput) {
       writeInterfaceValue(os, f.type, mappedUrls(options_, f.type, f.value, [&] {
-        return isUrlListField(d, f.name);
+        return urlUse(d, f.name);
       }));
     }
     os << "\n";
@@ -746,8 +746,8 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
       value = std::move(*authored);
       text = formatValue(valueType, value);
     }
-    if (options_.mapUrl && !f.isEnum() && isUrlListField(f.x3dName)) {
-      value = mappedUrls(options_, valueType, std::move(value), [] { return true; });
+    if (usesUrls(options_) && !f.isEnum() && isUrlListField(f.x3dName)) {
+      value = mappedUrls(options_, valueType, std::move(value), [&] { return urlUse(type, f.x3dName); });
       text = formatValue(valueType, value);
     }
     if (options_.significantDigits && !f.isEnum())
@@ -1034,7 +1034,7 @@ void VrmlWriter::writeAuthorFields(std::ostringstream &os, const X3DNode &node,
       }
     } else if (valued)
       writeInterfaceValue(os, f.type, mappedUrls(options_, f.type, f.get ? f.get(node) : std::any{}, [&] {
-        return isUrlListField(f.x3dName);
+        return urlUse("", f.x3dName);
       }));
     os << "\n";
   }

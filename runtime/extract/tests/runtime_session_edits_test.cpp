@@ -3,6 +3,7 @@
 #include "RuntimeSession.hpp"
 #include "doctest/doctest.h"
 #include "X3DParse.hpp"
+#include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 
@@ -631,6 +632,200 @@ TEST_CASE("removals leave a StaticGroup and its members as they are") {
   CHECK(write(other) == FieldWriteResult::DetachedNode);
   session->insertNode(root.get(), "children", 0, still);
   CHECK(write(other) == FieldWriteResult::Filtered);
+}
+
+TEST_CASE("a batch moves nodes without ending or starting anything") {
+  using Edit = SceneEdit;
+  for (const bool indexed : {false, true}) // the parent index exists after a first removal
+    for (const bool toRoot : {false, true}) {
+      CAPTURE(indexed);
+      CAPTURE(toRoot);
+      auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+        <Group DEF="A"><Group DEF="N"><TimeSensor DEF="Clock" loop="true"/><Viewpoint DEF="View"/>
+          <Transform DEF="Turned"/></Group><Shape DEF="S"/></Group>
+        <Group DEF="B"><Group DEF="Spare"/><Shape DEF="Last"/></Group>
+        <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="View" toField="fieldOfView"/></Scene></X3D>)"));
+      auto &scene = session->scene();
+      auto &ctx = session->context();
+      const auto at = [&](const char *name) { return scene.resolve(name); };
+      session->tick(1);
+      if (indexed) session->removeNode(at("B").get(), "children", 0);
+      session->tick(2);
+      int events = 0;
+      for (const char *field : {"isActive", "cycleTime", "startTime"}) ctx.observe(at("Clock").get(), field, [&](const auto &) { ++events; });
+      for (const char *field : {"isBound", "bindTime"}) ctx.observe(at("View").get(), field, [&](const auto &) { ++events; });
+      ctx.addNodeDetachListener([&](const X3DNode *) { ++events; });
+      const auto id = ctx.idOf(at("Turned").get());
+      REQUIRE(ctx.boundViewpoint() == at("View").get());
+
+      std::vector<Edit> edits(2);
+      edits[0].kind = Edit::Kind::Move;
+      edits[0].node = at("N");
+      if (!toRoot) edits[0].into = at("B");
+      if (!toRoot) edits[0].before = at("Last");
+      edits[1].kind = Edit::Kind::Remove;
+      edits[1].node = at("S");
+      const auto slots = session->editScene(edits);
+      REQUIRE(slots.size() == 2);
+      CHECK(slots[0].parent == (toRoot ? nullptr : at("B")));
+      CHECK(slots[0].index == (toRoot ? 2 : indexed ? 0 : 1));
+      CHECK(slots[1].parent == at("A"));
+      CHECK(session->childNodes(at("A").get(), "children").empty());
+      session->tick(2.5);
+      CHECK(events == 1); // S left the scene
+      CHECK(ctx.idOf(at("Turned").get()) == id);
+      CHECK(ctx.boundViewpoint() == at("View").get());
+      CHECK(at("View")->nodeTypeName() == "Viewpoint");
+      CHECK(ctx.graph().sinks({at("Clock").get(), "fraction_changed"}).size() == 1);
+    }
+}
+
+TEST_CASE("a batch builds, wires and names places as it goes") {
+  using Kind = SceneEdit::Kind;
+  auto session = world();
+  session->tick(0);
+  const auto root = session->scene().resolve("Root"), clock = session->scene().resolve("Clock"),
+             existing = session->scene().resolve("Existing");
+  const auto holder = session->createNodes("<Transform/>")[0], shape = session->createNodes("<Shape><Box/></Shape>")[0];
+  std::vector<SceneEdit> edits(4);
+  edits[0].node = holder; // in front of a sibling, whose parent it takes
+  edits[0].before = existing;
+  edits[1].node = shape; // into a node of the same batch
+  edits[1].into = holder;
+  edits[2].kind = Kind::Move;
+  edits[2].node = existing;
+  edits[2].into = holder;
+  edits[2].before = shape;
+  edits[3].kind = Kind::AddRoute;
+  edits[3].node = clock;
+  edits[3].field = "isActive";
+  edits[3].to = holder;
+  edits[3].toField = "visible";
+  const auto slots = session->editScene(edits);
+  CHECK(slots[1].field == "children");
+  CHECK(session->childNodes(root.get(), "children") == MFNode{holder});
+  CHECK(session->childNodes(holder.get(), "children") == MFNode{existing, shape});
+  session->tick(1);
+  CHECK(session->fullSnapshot().added.size() == 2);
+  CHECK(session->placements(existing).size() == 1);
+
+  // An SFNode field changes hands, and a ROUTE goes with the edit that says so.
+  const auto sphere = session->createNodes("<Sphere/>")[0], box = session->childNodes(shape.get(), "geometry")[0];
+  std::vector<SceneEdit> swap(3);
+  swap[0].kind = Kind::Remove;
+  swap[0].node = box;
+  swap[1].node = sphere;
+  swap[1].into = shape;
+  swap[2] = edits[3];
+  swap[2].kind = Kind::RemoveRoute;
+  session->editScene(swap);
+  CHECK(session->childNodes(shape.get(), "geometry") == MFNode{sphere});
+  CHECK(kindOf([&] { session->removeRoute(clock.get(), "isActive", holder.get(), "visible"); }) == SceneEditError::Kind::NoRoute);
+}
+
+TEST_CASE("a refused batch says which edit and changes nothing") {
+  using Kind = SceneEdit::Kind;
+  using Why = SceneEditError::Kind;
+  auto session = world();
+  session->tick(0);
+  auto &ctx = session->context();
+  const auto root = session->scene().resolve("Root"), clock = session->scene().resolve("Clock"),
+             existing = session->scene().resolve("Existing"), mover = session->scene().resolve("Mover");
+  const auto roots = session->scene().rootNodes;
+  const auto count = ctx.sceneNodes().size();
+  const auto made = session->createNodes("<Group/><Box/><StaticGroup><Group DEF='In'/></StaticGroup>");
+  const auto inside = session->createNodes("<Group/>")[0];
+  const auto refused = [&](SceneEdit second) {
+    std::vector<SceneEdit> edits(3);
+    edits[0].kind = Kind::Move;
+    edits[0].node = existing;
+    edits[0].into = mover;
+    edits[1].node = made[0];
+    edits[2] = std::move(second);
+    const auto revision = ctx.sceneTopologyRevision();
+    const Why why = kindOf([&] {
+      try {
+        session->editScene(edits);
+      } catch (const SceneEditError &error) {
+        CHECK(error.edit == 2);
+        throw;
+      }
+    });
+    CHECK(session->scene().rootNodes == roots);
+    CHECK(session->childNodes(root.get(), "children") == MFNode{existing});
+    CHECK(session->childNodes(mover.get(), "children").empty());
+    CHECK(ctx.sceneNodes().size() == count);
+    CHECK(ctx.sceneTopologyRevision() == revision);
+    return why;
+  };
+  const auto edit = [](Kind kind, const auto &node, const auto &into, std::string field = {}) {
+    SceneEdit made;
+    made.kind = kind;
+    made.node = node;
+    made.into = into;
+    made.field = std::move(field);
+    return made;
+  };
+  const SFNode none;
+  CHECK(refused(edit(Kind::Insert, made[1], root)) == Why::UnknownField); // a Group has no geometry
+  CHECK(refused(edit(Kind::Insert, made[1], root, "children")) == Why::Refused);
+  CHECK(refused(edit(Kind::Insert, made[0], none)) == Why::Refused);              // a root node already
+  CHECK(refused(edit(Kind::Insert, mover, existing, "children")) == Why::UnknownField);
+  CHECK(refused(edit(Kind::Move, mover, mover)) == Why::Contains);
+  CHECK(refused(edit(Kind::Remove, inside, none)) == Why::NoNode);
+  CHECK(refused(edit(Kind::Insert, session->createNodes("<Box/>")[0], existing)) == Why::Occupied);
+  auto before = edit(Kind::Insert, inside, root);
+  before.before = existing; // it has moved
+  CHECK(refused(before) == Why::NoNode);
+  auto route = edit(Kind::AddRoute, clock, none, "fraction_changed");
+  route.to = mover;
+  route.toField = "translation";
+  CHECK(refused(route) == Why::TypeMismatch);
+  route.to = inside; // not in the scene
+  CHECK(refused(route) == Why::Refused);
+  route.kind = Kind::RemoveRoute;
+  route.to = mover;
+  CHECK(refused(route) == Why::NoRoute);
+
+  // Two places need a choice, or all of them.
+  session->insertNode(mover.get(), "children", 0, existing);
+  CHECK(kindOf([&] { session->editScene({{edit(Kind::Remove, existing, none)}}); }) == Why::Ambiguous);
+  CHECK(session->placements(existing).size() == 2);
+  auto one = edit(Kind::Remove, existing, none);
+  one.from = SceneEdit::From{mover, {}, {}};
+  session->editScene({{one}});
+  CHECK(session->childNodes(mover.get(), "children").empty());
+  session->editScene({{edit(Kind::RemoveAll, existing, none)}});
+  CHECK_FALSE(ctx.sceneNodes().contains(existing.get()));
+
+  // The members of a StaticGroup that came in the same batch are fixed.
+  std::vector<SceneEdit> fixed{edit(Kind::Insert, made[2], none), edit(Kind::Insert, inside, SFNode{})};
+  const auto member = std::dynamic_pointer_cast<x3d::nodes::StaticGroup>(made[2])->getChildren()[0];
+  fixed[1].into = member;
+  CHECK(kindOf([&] { session->editScene(fixed); }) == Why::Refused);
+}
+
+TEST_CASE("a Script starts inside a batch and sees the finished scene") {
+  auto session = world();
+  session->tick(0);
+  const auto root = session->scene().resolve("Root");
+  int nodes = 0;
+  struct Watch : System {
+    int &nodes;
+    explicit Watch(int &n) : nodes(n) {}
+    void attach(X3DNode *node, X3DExecutionContext &ctx) override {
+      if (node->nodeTypeName() == "Script") nodes = static_cast<int>(ctx.sceneNodes().size());
+    }
+    void update(double, X3DExecutionContext &) override {}
+  };
+  session->context().addSystem(std::make_shared<Watch>(nodes));
+  const auto before = session->context().sceneNodes().size();
+  std::vector<SceneEdit> edits(2);
+  edits[0].node = session->createNodes("<Script/>")[0];
+  edits[1].node = session->createNodes("<Group/>")[0];
+  edits[1].into = root;
+  session->editScene(edits);
+  CHECK(nodes == static_cast<int>(before) + 2);
 }
 
 TEST_SUITE_END();

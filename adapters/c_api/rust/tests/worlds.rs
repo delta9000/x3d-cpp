@@ -70,6 +70,11 @@ fn a_world_loads_validates_and_writes() {
     let named = |d: &x3d::Diagnostic| d.message.contains("Arc2D");
     assert!(omitted.iter().any(named), "{omitted:?}");
 
+    let late = "<X3D><Scene><Anchor url='\"far.x3d\"'/>\
+        <Inline load='false' url='\"\u{e9}.x3d\" \"b.x3d\"'/></Scene></X3D>";
+    let doc = Document::parse(late.as_bytes(), NoResolver, LoadOptions::default()).unwrap();
+    assert_eq!(doc.resource_urls().unwrap(), [["\u{e9}.x3d", "b.x3d"]]);
+
     let bad = Document::parse(b"<X3D><Scene>", NoResolver, LoadOptions::default());
     let error = bad.err().unwrap();
     assert_eq!(error.status, Status::Parse);

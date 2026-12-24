@@ -286,7 +286,7 @@ bool TransformSystem::editRoots(const Scene &scene, std::span<const SFNode> arri
   const auto indexed = [&](const auto &nodes) {
     return std::ranges::any_of(nodes, [&](const auto &n) { return lifetime_.contains(&*n); });
   };
-  if (indexed(keptBySharing_) || indexed(added)) return false;
+  if (indexed(keptBySharing_) || indexed(added) || indexed(arrived)) return false;
   roots_.clear();
   for (const auto &root : scene.rootNodes) roots_.push_back(root.get());
   for (const auto &root : arrived) walk(root, nullptr, nullptr);

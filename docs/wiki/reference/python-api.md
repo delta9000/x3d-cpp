@@ -90,6 +90,7 @@ A parent of `None` means the root nodes. A field of `None` means the child's
 | `create_diagnostics()` | `Diagnostic` records of what the last created text lost: dropped content, and ROUTEs that do not bind. |
 | `insert(child, parent=None, field=None, index=None)` | Places a created node, or another use of one in the scene. Without an index it goes last. |
 | `remove(parent, field, index)` | Takes out the node at `index`. |
+| `edit(edits)` | Makes a list of `SceneEdit` records as one change of the scene, or none of them. A node that moves never leaves the scene, so its clocks run on. `X3DError.edit` is the index of a refused edit. |
 | `add_route(source, output, target, input)` | Adds a ROUTE. |
 | `remove_route(source, output, target, input)` | Removes a ROUTE. |
 | `rejected_routes()` | `Diagnostic` records for the authored ROUTEs that did not bind. |
@@ -278,6 +279,7 @@ The structs are in the [render feed](c-api/render-feed.md#render-feed) part of
 |---|---|
 | `View` | `world_to_clip`, `eye` (a `ViewEye`; without one a perspective matrix gives its own centre), `pixels` (width and height), `zero_to_one` for a clip depth of 0 to w |
 | `ViewEye` | `position`, `up` |
+| `SceneEdit` | `kind` (`"insert"`, `"move"`, `"remove"`, `"remove_all"`, `"add_route"` or `"remove_route"`), `node`, `field`, the parent `into`, the sibling `before`; `leave`, the place a node with several goes from, as parent, field and index; for a ROUTE `to` and `to_field` |
 | `PickHit` | `item_id` (`None` for a placement that no snapshot or delta has listed), `distance`, `point`, `normal` |
 | `PointerTarget` (C) | `hit`, `point`, `sensor`, `anchor`, `description` |
 | `Navigation` (C) | `mode` (`X3D_NAV_`), `offered_modes`, `speed`, `avatar_size`, `visibility_limit`, `near_distance`, `far_distance`, `bound_viewpoint` (an index into `viewpoints()`, or -1) |

@@ -160,7 +160,7 @@ argument order and index rules of the [document edit calls](documents.md#editing
 parent names the root nodes and ignores the field; an insert past the end, such
 as at `SIZE_MAX`, appends.
 Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
-`insertNode`, `removeNode`, `addRoute`, `removeRoute`).
+`insertNode`, `removeNode`, `addRoute`, `removeRoute`, `editScene`).
 
 | Function | Behavior |
 |---|---|
@@ -170,13 +170,15 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 | `x3d_session_insert` | Puts a created node, or a node in the scene (then shared, DEF/USE), at an index of an inputOutput node field or of the roots. An empty field takes the child's containerField. Unknown field: `ERR_NOT_FOUND`; not a node field: `ERR_TYPE`; not inputOutput: `ERR_NOT_WRITABLE`; a full SFNode field, a child that contains the parent, a node type the field does not take (a Box in `children`), or a node the scene does not allow there (a second root placement, a StaticGroup boundary): `ERR_ARGUMENT`. |
 | `x3d_session_remove` | Takes the node at an index out of a node field or the roots; `ERR_NOT_FOUND` when there is none. |
 | `x3d_session_add_route`, `x3d_session_remove_route` | ROUTEs between nodes in the scene, with the rules of a document ROUTE: output to input of one type, `set_x` and `x_changed` naming inputOutput `x`, PROTO interfaces followed. Unknown field, or no such ROUTE to remove: `ERR_NOT_FOUND`; direction or type: `ERR_TYPE`. |
+| `x3d_session_edit` | Makes a list of `x3d_scene_edit` as one change of the scene, or none of it: insert, move, remove, remove from every place, add or remove a ROUTE. A place is a parent and field, in front of a sibling (`before`) or at the end. Each edit is checked against the scene that the ones before it leave; ROUTEs are bound last. A node with several places needs `has_from` to say which one it leaves. A refused edit has the status of the single call, and its index goes to `*failed`. |
 
 | Rule | Behavior |
 |---|---|
 | Timing | An edit changes the scene when it is made. Transforms, bounds, sensors and the render feed follow at the next tick, whose delta lists the added and removed items. Values queued with `x3d_session_set_field` are delivered at that tick, after the edits. |
 | Refusals | A refused edit changes nothing. Any other failure inside an edit fails the session, as a failed tick does. |
-| Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` until it is placed. One that is never placed is freed with the session. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF and IMPORT names stay local to it. Its EXTERNPROTOs load as the scene's do, and one still pending is filled in after its nodes are placed; its Inlines load once placed. |
-| Removal | A node left with no placement leaves the scene with its subtree: their handles report `ERR_DETACHED` and their ROUTEs are deleted. To move a node, insert it at its new place before removing the old one. |
+| Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` and `x3d_session_edit` until it is placed. One that is never placed is freed with the session. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF and IMPORT names stay local to it. Its EXTERNPROTOs load as the scene's do, and one still pending is filled in after its nodes are placed; its Inlines load once placed. |
+| Removal | A node left with no placement leaves the scene with its subtree: their handles report `ERR_DETACHED` and their ROUTEs are deleted. |
+| Moves | A node that `x3d_session_edit` moves never leaves the scene: its clocks run on, a bound viewpoint stays bound, and its handle, ROUTEs and values last. |
 | Documents | A session edit is not written to any `x3d_doc`. A host that saves its edits makes them on a document as well. |
 | Callbacks | From a callback during a tick the calls are `ERR_BUSY`. |
 

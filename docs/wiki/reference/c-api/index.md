@@ -57,7 +57,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 
 | Feature | C++ entry | C entry | Page |
 |---|---|---|---|
-| Document load, validation and writers | `x3d/document.hpp`: `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write`, `x3d_doc_write_with` | [Documents](documents.md) |
+| Document load, validation and writers | `x3d/document.hpp`: `loadDocument`, `validate`, writers, `WriterOptions::seeResourceUrls` | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write`, `x3d_doc_write_with`, `x3d_doc_resource_urls` | [Documents](documents.md) |
 | Model import | `x3d/import.hpp`: `importFile`, `importGltf`, `importSplats` | `x3d_doc_import_file`, `x3d_doc_import_gltf`, `x3d_doc_import_splats` | [Documents](documents.md) |
 | Document metadata | `X3DDocument::head` | `x3d_doc_meta_count`, `x3d_doc_meta_at` | [Documents](documents.md) |
 | Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` | [Documents](documents.md) |
@@ -66,7 +66,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` | [Sessions](sessions.md) |
 | Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
 | Scene outline | `RuntimeSession::outline` | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at` | [Sessions](sessions.md#outline) |
-| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `addRoute`, `removeRoute` | `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_create_diagnostics`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
+| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `editScene`, `addRoute`, `removeRoute` | `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_create_diagnostics`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_edit`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
 | Inline and Anchor load reports | `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | `x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics` | [Sessions](sessions.md) |
 | ROUTE binding report | `RuntimeSession::routes` | `x3d_session_route_report` | [Sessions](sessions.md) |
 | Tracked viewer pose | `X3DExecutionContext::setViewerWorldPose`, `clearViewerWorldPose` | `x3d_session_set_viewer_pose` | [Sessions](sessions.md#interaction) |

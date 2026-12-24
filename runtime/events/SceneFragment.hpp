@@ -21,7 +21,8 @@ public:
     UnknownField,  ///< the node has no field of that name
     NotNodeField,  ///< the field holds no nodes
     NotWritable,   ///< the field cannot be written (outputOnly, StaticGroup)
-    NoNode,        ///< no node at that index
+    NoNode,        ///< no node at that index, or the named node is not where the edit says
+    Ambiguous,     ///< the node stands in several places and the edit names none
     Occupied,      ///< an SFNode field already holds a node
     Contains,      ///< the child is the parent or one of its ancestors
     Refused,       ///< the scene's rules refuse the node there
@@ -33,6 +34,7 @@ public:
   SceneEditError(Kind kind, const std::string &what)
       : std::invalid_argument(what), kind(kind) {}
   Kind kind;
+  std::size_t edit = 0; ///< which edit of RuntimeSession::editScene was refused
 };
 
 /// The owner of a node, or null when it has none to report.
@@ -43,6 +45,10 @@ using NodeOwnerOf = std::function<SFNode(const X3DNode *)>;
 /// outside the scene goes when the node does.
 void bindRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromField, X3DNode &to,
                const std::string &toField, const NodeOwnerOf &ownerOf);
+
+/// The checks of bindRoute without the ROUTE.
+void checkRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &fromField, X3DNode &to,
+                const std::string &toField);
 
 /// Make what `fragment` holds beside its nodes work in `scene`: author fields,
 /// PROTO interfaces, url bases, and the ROUTEs of the text and of its PROTO

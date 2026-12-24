@@ -259,8 +259,9 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
       value = std::move(*authored);
       text = policy_.formatValue(f.type, value);
     }
-    if (policy_.options.mapUrl && !f.isEnum() && isUrlListField(f.x3dName)) {
-      value = mappedUrls(policy_.options, f.type, std::move(value), [] { return true; });
+    if (usesUrls(policy_.options) && !f.isEnum() && isUrlListField(f.x3dName)) {
+      value = mappedUrls(policy_.options, f.type, std::move(value),
+                         [&] { return urlUse(node->nodeTypeName(), f.x3dName); });
       text = policy_.formatValue(f.type, value);
     }
     if (policy_.options.significantDigits && !f.isEnum())
@@ -371,7 +372,7 @@ void XmlGraphBuilder::writeAuthorFields(xml::Element &el, const X3DNode &node) {
               fe->children.push_back(std::move(child));
       } else if (v.has_value()) {
         fe->setAttr("value", formatEmittedValue(f.type, mappedUrls(policy_.options, f.type, v, [&] {
-                      return isUrlListField(f.x3dName);
+                      return urlUse("", f.x3dName);
                     })));
       }
     }
@@ -429,7 +430,7 @@ std::unique_ptr<xml::Element> XmlGraphBuilder::writeProtoInstanceElement(
       if (const runtime::ProtoField *pf = src.interfaceField(fv.name))
         fe->setAttr("value", formatEmittedValue(pf->type, mappedUrls(
             policy_.options, pf->type, typedFieldValue(pf->type, fv.value),
-            [&] { return isUrlListField(src, fv.name); })));
+            [&] { return urlUse(src, fv.name); })));
       else if (const auto *text = std::any_cast<std::string>(&fv.value))
         fe->setAttr("value", *text); // undeclared: the authored text as read
     }
@@ -466,7 +467,7 @@ XmlGraphBuilder::writeProtoFieldElement(const runtime::ProtoField &f,
   } else if (f.value.has_value() && (f.access == AccessType::InitializeOnly ||
                                      f.access == AccessType::InputOutput)) {
     fe->setAttr("value", formatEmittedValue(f.type, mappedUrls(policy_.options, f.type, f.value, [&] {
-                  return owner ? isUrlListField(*owner, f.name) : isUrlListField(f.name);
+                  return owner ? urlUse(*owner, f.name) : urlUse("", f.name);
                 })));
   }
   return fe;
