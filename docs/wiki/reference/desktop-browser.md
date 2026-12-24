@@ -77,7 +77,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 
 | Control | Effect |
 |---|---|
-| Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, also below `~`, or a site's name. The field takes up the old address, so typing replaces it, and Esc puts it back |
+| Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, also below `~`, or a site's name. The field takes up the old address, so typing replaces it, and Esc puts it back. One that cannot be read stays to be put right |
 | Open…, Ctrl+O, dropping a file | Opens a file in any [encoding](capabilities.md), glTF, a splat capture, or the JSON file of a [3D Tiles](#3d-tiles) tileset |
 | Back, Forward, Reload | Alt+Left, Alt+Right, Ctrl+R or F5 |
 | Stop, Esc | Takes the place of Reload during a load, and ends it. The world before it goes on |
@@ -119,9 +119,12 @@ and next viewpoint (ISO/IEC 19775-1 §G.2).
 A bubble in the lower left corner of the world says what happens: how much of a load has
 arrived, the description of the sensor or Anchor under the pointer, a saved picture, or
 files on their way. The pointer reaches the world through it. An error of the window
-itself, such as an address that cannot be read, stays there for 10 seconds. Until a tab has its first picture, it says which world is opening.
+itself, such as an address that cannot be read, stays there for 10 seconds, before anything else.
 
-A world that does not open leaves a page with the address, the reason, a button to try
+Until a world has its first picture, the tab says which one is opening. A world before it runs
+and shows until the new one is loaded, and then its last picture fades.
+
+A world that does not open, such as a file that is not there, leaves a page with the address, the reason, a button to try
 again and one to go back to the world before it, which keeps running. Where the file is
 text, another button shows it, at the line the reason names.
 

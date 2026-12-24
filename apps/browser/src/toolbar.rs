@@ -233,7 +233,10 @@ impl App {
 
     fn address(&mut self, ui: &mut Ui) {
         let tab = &mut self.tabs[self.front];
+        let wrong = tab.mistyped.as_ref() == Some(&tab.address);
+        let colour = wrong.then_some(ui.visuals().error_fg_color);
         let field = egui::TextEdit::singleline(&mut tab.address)
+            .text_color_opt(colour)
             .id_salt(tab.number)
             .hint_text("Address or file of a world")
             .desired_width(ui.available_width());
@@ -261,7 +264,12 @@ impl App {
         if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             match location::typed(&tab.address) {
                 Ok(url) => tab.open(url),
-                Err(error) => tab.engine.report().error = Some(format!("{error:#}")),
+                Err(error) => {
+                    // It stays to be put right, and Esc brings the old one back.
+                    tab.mistyped = Some(tab.address.clone());
+                    self.to_address = true;
+                    tab.engine.report().error = Some(format!("{error:#}"));
+                }
             }
         }
     }

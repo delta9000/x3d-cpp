@@ -178,6 +178,10 @@ impl App {
         if let Some(stuck) = report.unresponsive() {
             return Some(News::Stuck(stuck.as_secs()));
         }
+        // Nothing else hides what went wrong, and it goes away by itself.
+        if let Some(error) = &report.error {
+            return Some(News::Error(short(error)));
+        }
         // Without a picture the page itself tells of the load.
         if let Some(url) = report.loading.as_ref().filter(|_| picture) {
             let text = format!("Loading {} {}", location::name(url), progress(report));
@@ -191,9 +195,6 @@ impl App {
         }
         if !report.target.description.is_empty() {
             return Some(News::Text(short(&report.target.description)));
-        }
-        if let Some(error) = &report.error {
-            return Some(News::Error(short(error)));
         }
         let files = match report.pending {
             0 => return None,
