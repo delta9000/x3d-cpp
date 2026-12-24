@@ -270,6 +270,14 @@ done
 exit "$status"
 """
 
+[tasks.rust-check]
+description = "Format check, clippy and tests of the x3d Rust crate against the ci build of the C library."
+run = """
+cmake --preset ci
+cmake --build --preset ci --target x3d_c
+bash adapters/c_api/rust/check.sh build-ci/adapters/c_api
+"""
+
 [tasks.wgpu-pixels]
 description = "Build the native wgpu host, validate its shaders and compare pixel models and scenes with cpu_raster on Vulkan lavapipe under the Khronos validation layer."
 run = "bash examples/wgpu_host/check.sh"
