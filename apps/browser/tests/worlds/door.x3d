@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Interchange" version="4.1">
+  <!-- A picture that opens the next world in a tab of its own. -->
+  <head><meta name="title" content="Door"/></head>
+  <Scene>
+    <Viewpoint position="0 0 6"/>
+    <Anchor description="Next room" url='"next.x3d"' parameter='"target=_blank"'>
+      <Shape><Appearance><Material emissiveColor="0 1 0" diffuseColor="0 0 0"/></Appearance><Box/></Shape>
+    </Anchor>
+  </Scene>
+</X3D>

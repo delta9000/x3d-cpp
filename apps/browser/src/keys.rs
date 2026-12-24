@@ -1,0 +1,48 @@
+//! The page of keys.
+use crate::app::App;
+use eframe::egui::{self, Grid, Id, Modal, RichText};
+
+const WORLD: &[(&str, &str)] = &[
+    ("Drag", "Move, turn or use what is under the pointer"),
+    ("Right drag", "Pan"),
+    ("Wheel, pinch", "Zoom"),
+    ("Double click", "Show the whole world"),
+    ("Arrows, W A S D", "Move"),
+    ("Home, End", "First and last viewpoint"),
+    ("Page Up, Page Down", "Previous and next viewpoint"),
+];
+const WINDOW: &[(&str, &str)] = &[
+    ("Ctrl+O", "Open a file"),
+    ("Ctrl+L", "Go to the address"),
+    ("Alt+Left, Alt+Right", "Back and forward"),
+    ("Ctrl+R, F5", "Load again"),
+    ("Esc", "Stop a load, or close a stuck world"),
+    ("Ctrl+T, Ctrl+W", "Open and close a tab"),
+    ("Ctrl+Tab, Ctrl+Shift+Tab", "Next and previous tab"),
+    ("Ctrl+D", "Bookmark the world"),
+    ("Ctrl+U", "Show the world's source"),
+    ("F11", "Full screen"),
+    ("F12", "Save a picture"),
+];
+
+impl App {
+    pub(crate) fn keys(&mut self, ctx: &egui::Context) {
+        let dialog = Modal::new(Id::unique("keys")).show(ctx, |ui| {
+            for (title, keys) in [("In the world", WORLD), ("In the window", WINDOW)] {
+                ui.heading(title);
+                Grid::new(title).num_columns(2).show(ui, |ui| {
+                    for (key, effect) in keys {
+                        ui.label(RichText::new(*key).strong());
+                        ui.label(*effect);
+                        ui.end_row();
+                    }
+                });
+                ui.add_space(8.);
+            }
+            ui.button("Close").clicked()
+        });
+        if dialog.inner || dialog.should_close() {
+            self.show_keys = false;
+        }
+    }
+}
