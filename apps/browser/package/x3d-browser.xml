@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- X3D and VRML worlds. JSON, glTF and point clouds keep the types they have. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="model/x3d+xml">
+    <comment>X3D world</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.x3d"/>
+    <glob pattern="*.x3dz"/>
+    <glob pattern="*.x3d.gz"/>
+  </mime-type>
+  <mime-type type="model/x3d+vrml">
+    <comment>X3D world (Classic VRML)</comment>
+    <sub-class-of type="text/plain"/>
+    <alias type="model/x3d-vrml"/>
+    <glob pattern="*.x3dv"/>
+    <glob pattern="*.x3dvz"/>
+    <glob pattern="*.x3dv.gz"/>
+  </mime-type>
+  <mime-type type="model/x3d+json">
+    <comment>X3D world (JSON)</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.x3dj"/>
+    <glob pattern="*.x3dj.gz"/>
+  </mime-type>
+  <mime-type type="model/vrml">
+    <comment>VRML world</comment>
+    <glob pattern="*.wrl"/>
+    <glob pattern="*.wrz"/>
+    <glob pattern="*.wrl.gz"/>
+  </mime-type>
+</mime-info>

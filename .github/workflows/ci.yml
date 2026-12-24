@@ -710,7 +710,7 @@ jobs:
 
   # The desktop browser's window on Mesa software Vulkan, without a display, on
   # pull requests that change it or what it is built from (`browser` class),
-  # nightly and on dispatch.
+  # nightly and on dispatch. The nightly and dispatch runs keep the packages.
   browser:
     name: Desktop browser (lavapipe)
     needs: changes
@@ -744,6 +744,19 @@ jobs:
         run: |
           SLANGC="$(mise where conda:shader-slang)/bin/slangc" bash apps/browser/check.sh
           ccache --evict-older-than 3600s
+      - name: Package, and open a world from the packages
+        run: |
+          sudo apt-get install -y desktop-file-utils dpkg-dev imagemagick libglib2.0-bin lintian shared-mime-info \
+            xdotool xvfb libwayland-client0 libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0
+          SLANGC="$(mise where conda:shader-slang)/bin/slangc" bash apps/browser/package/package.sh
+          bash apps/browser/package/test.sh
+      - name: Upload the packages
+        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: x3d-browser-linux-x86_64
+          path: build-browser/package/
+          compression-level: 0
       - name: Save ccache
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
