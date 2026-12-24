@@ -1,3 +1,4 @@
+#include "AuthoredScene.hpp"
 #include "BrowserServices.hpp"
 
 #include "BrowserHooks.hpp"
@@ -363,36 +364,7 @@ codec::LiveInstances liveInstances(SaiContext &sai) {
   return [&sai](const X3DNode &node) -> std::shared_ptr<const ProtoInstance> {
     const auto *source = node_types::protoInstanceOf(sceneIfAny(sai), node);
     if (!source) return nullptr;
-    auto instance = std::make_shared<ProtoInstance>(*source);
-    const auto *fields = instance->externDeclaration ? &instance->externDeclaration->interface
-        : instance->declaration ? &instance->declaration->interface : nullptr;
-    if (!fields) return instance;
-    for (const auto &field : *fields) {
-      if (field.access != AccessType::InitializeOnly && field.access != AccessType::InputOutput) continue;
-      const auto mapped = sai.context().protoInterfaceField(&node, field.name);
-      if (!mapped) continue;
-      const auto &target = mapped->targets.front();
-      const auto stored = findEffectiveField(*target.node, sai.context().authorFields(), target.field);
-      if (!stored || !stored->get) continue;
-      std::any now = stored->get(*target.node);
-      if (stored->getEnumString) now = SFString(stored->getEnumString(*target.node));
-
-      std::erase_if(instance->fieldValues, [&](const auto &value) { return value.name == field.name; });
-      ProtoFieldValue value;
-      value.name = field.name;
-      if (const auto *one = std::any_cast<SFNode>(&now)) {
-        if (*one) value.nodeValue = {*one};
-      } else if (const auto *many = std::any_cast<MFNode>(&now)) {
-        value.nodeValue = *many;
-      } else {
-        const auto text = codec::formatValue(field.type, now);
-        if (field.value.has_value() && codec::formatValue(field.type, field.value) == text) continue;
-        value.value = std::move(now);
-      }
-      if (value.nodeValue.empty() && !value.value.has_value() && field.nodeDefault.empty()) continue;
-      instance->fieldValues.push_back(std::move(value));
-    }
-    return instance;
+    return std::make_shared<ProtoInstance>(liveInstance(sai.context(), *source, node));
   };
 }
 

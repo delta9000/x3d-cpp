@@ -54,6 +54,7 @@ struct FieldWriteEffects {
   using Write = void (*)(void *node, const AnimationValue &value);
   unsigned flags = 0;
   bool nodeField = false;
+  bool reportsNodes = false; // a node field for which reportsOnly() holds
   bool referencesChanged = false;
   bool transform = false;
   bool pickSource = false;

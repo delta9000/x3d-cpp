@@ -786,7 +786,7 @@ TEST_CASE("PROTO IS applies all sixteen access combinations from Table 4.4") {
       });
       CHECK(mismatch == !body.accepted[mode]);
       const auto &redirects = doc.scene.protoRedirects.at(node.get());
-      if (body.accepted[mode] && mode != 1) {
+      if (body.accepted[mode]) {
         REQUIRE(redirects.contains("value"));
         REQUIRE(redirects.at("value").size() == 1);
         CHECK(redirects.at("value").front().targetField == body.canonical);

@@ -139,6 +139,7 @@ bool X3DExecutionContext::callbacksIdle() const {
 
 void X3DExecutionContext::markSceneTopologyChanged() {
   ++sceneTopologyRevision_;
+  structureChanges_.reset(sceneTopologyRevision_);
   state_->parents_.discard();
 }
 

@@ -4,9 +4,13 @@
 
 #include "RuntimeSession.hpp"
 #include "FieldTypeMatch.hpp"
+#include "JsonWriter.hpp"
+#include "LiveDocument.hpp"
 #include "RouteDiagnostics.hpp"
 #include "SceneStage.hpp"
+#include "VrmlWriter.hpp"
 #include "X3DParse.hpp"
+#include "XmlWriter.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 
@@ -180,6 +184,21 @@ SceneOutline RuntimeSession::outline(const std::unordered_set<const X3DNode *> &
   };
   list(list, doc_.scene, {}, doc_.scene.rootNodes, 0);
   return result;
+}
+
+std::string RuntimeSession::writeScene(codec::Encoding encoding, const std::shared_ptr<X3DNode> &at,
+                                       std::vector<std::string> *omitted, std::size_t maxBytes) {
+  const LiveDocument live(ctx_, doc_, at, maxBytes);
+  if (omitted) *omitted = live.omitted();
+  std::string text;
+  switch (encoding) {
+  case codec::Encoding::XML: text = codec::XmlWriter{}.writeDocument(live.document()); break;
+  case codec::Encoding::ClassicVRML: text = codec::VrmlWriter{}.writeDocument(live.document()); break;
+  case codec::Encoding::JSON: text = codec::JsonWriter{}.writeDocument(live.document()); break;
+  default: throw std::invalid_argument("writeScene: the encoding is XML, ClassicVRML or JSON");
+  }
+  if (text.size() > maxBytes) throw std::length_error("the scene is longer than the text may be");
+  return text;
 }
 
 MFNode RuntimeSession::createNodes(const std::string &text) {

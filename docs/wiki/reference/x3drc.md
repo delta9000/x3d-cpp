@@ -1,8 +1,8 @@
 ---
-title: X3DRC 0.1 wire protocol
-summary: "Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits."
+title: X3DRC 0.2 wire protocol
+summary: "Look up X3DRC 0.2, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits."
 tags: [reference, x3drc, protocol, json-rpc, control]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - subsystems/x3drc-server.md
   - x3drc-serve.md
@@ -13,7 +13,7 @@ related:
   - subsystems/execution-context.md
 ---
 
-# X3DRC 0.1 wire protocol
+# X3DRC 0.2 wire protocol
 
 X3DRC lets a second program read, write and watch fields of a scene another program runs.
 This page is the contract. The machine-readable registry of every method and notification,
@@ -60,6 +60,7 @@ The body of a refused upgrade is one line of text that says why.
 | 4001 | No `session.hello` in time, too much data before it, or a newer connection needed the slot before it |
 | 4003 | `session.hello` failed with `auth_failed` |
 | 4008 | The peer read too slowly, so an answer did not fit under the hard outgoing cap; or it sent too fast, so its unserviced messages passed `maxInboundBytes` |
+| 4010 | The world ended: the host closed the scene or loads it again. Handles from this connection mean nothing to the next server |
 
 ## Session
 
@@ -72,19 +73,19 @@ the oldest one that has not logged in. A second `session.hello` gets `-32600`. A
 
 | Param | Rule |
 |---|---|
-| `protocol` | `{min, max}`, each `"major.minor"`. The server speaks `0.1`; outside the range gives `version_mismatch` with `data.supported`. |
+| `protocol` | `{min, max}`, each `"major.minor"`. The server speaks `0.1` and `0.2`; outside the range gives `version_mismatch` with `data.supported`. |
 | `auth.token` | Required unless the transport preauthorized the session (stdio, or a WebSocket `Authorization: Bearer` token). A missing or unknown token gives `auth_failed`, then close code 4003. |
 | `client` | `{name, version}`, for the audit log. |
 | `want` | Capabilities to grant; absent means every one the role allows. |
 
 | Result member | Content |
 |---|---|
-| `protocol` | `"0.1"` |
+| `protocol` | The newest version both sides speak, such as `"0.2"`. Every method answers whatever the version |
 | `server` | `{name, version}` |
 | `role` | From the token, never from the client |
 | `granted` | Capabilities: `scene.read`, `events.subscribe`, and `update.submit` from operator up |
 | `x3d` | `{version, profile, components}` of the loaded document |
-| `clock` | `{world, tick, time, ticking}` |
+| `clock` | `{world, tick, time, ticking}`. `world` is new for each server, so a client that reconnects can tell whether its handles still hold |
 | `limits` | `maxMessageBytes`, `maxQueuedSubmits`, `maxQueuedSubmitBytes`, `maxSelectedFields`, `maxOps`, `queryPageMax` |
 
 `session.ping` returns `{world, tick, time, ticking, lastTickAgeMs}`. `ticking` is false when
@@ -103,7 +104,7 @@ name     := a DEF or IMPORT AS name; ':' '$' '/' '%' '#' '[' ']' are written %XX
 
 | Rule | Detail |
 |---|---|
-| Handles | Issued per session (`n-1`, `n-2`, …) by `scene.query`, `scene.describe`, reads and subscriptions. A handle another session holds, or a guessed one, gives `not_found`. A handle to a deleted node gives `stale_handle`. |
+| Handles | Issued per session (`n-1`, `n-2`, …) by the `scene` methods, reads and subscriptions. A handle another session holds, or a guessed one, gives `not_found`. A handle to a deleted node gives `stale_handle`. |
 | Aliases | `set_x` and `x_changed` name field `x`. All spellings of one field are one target. |
 | Visibility | Every use re-checks the role's view of the node: a hidden node gives `denied`. |
 | Examples | `Lamp#intensity`, `Rig::Head#translation`, `$n-30#translation`, `/roots/3#translation`, `A%3A%3AB#on` (DEF name `A::B`) |
@@ -139,14 +140,60 @@ gives each field's type, so values carry no type tag.
 |---|---|---|---|
 | `scene.query` | — | `name`, `type`, `exported`, `exposed`, `cursor`, `limit` (1 to `queryPageMax`, default 100) | `{nodes: [{h, path, type}], next}`; `next` is a cursor or `null` |
 | `scene.describe` | — | `at` (a node, or a node and field) | `{h, path, type, fields: [{name, type, access, readable, writable, tokens?, range?, label?}]}`; the XML encoding attributes `DEF`, `USE`, `class`, `id`, `style` and `IS` are not fields |
+| `scene.tree` | —, editor role | `at`, `depth` (default 2), `cursor`, `limit` | `{rows, next}`, see [Structure](#structure) |
+| `scene.routes` | —, editor role | `at`, `cursor`, `limit` | `{routes: [{from: {h, field}, to: {h, field}, inline?}], next}` |
+| `scene.export` | `scene.read`, editor role | `at`, `encoding` (`XML`, `ClassicVRML` or `JSON`; default `XML`) | `{world, tick, time, text, omitted?}` |
 | `scene.read` | `scene.read` | `fields`: addresses with fields | `{world, tick, time, fields: [{value} or {error}]}` |
 | `update.submit` | `update.submit` | `ops` | `{submission, state: "accepted"}` |
 | `events.subscribe` | `events.subscribe` | `select: [{at}]`, `policy` (`latest` or `every`), `initial` | `{subscription, world, tick, initial?: [{at, h, value or error}]}` |
+| `events.subscribe` | `events.subscribe`, editor role | `structure: true` alone | `{subscription, world, tick}` |
 | `events.unsubscribe` | — | `subscription` | `{}` |
 
 `scene.read` takes every value at one boundary between ticks. Each field has its own value or
 error. An outputOnly field that was never sent reads as `null`. A value larger than
 `maxMessageBytes` gives `resource_limit`; a value naming a hidden node gives `denied`.
+
+### Structure
+
+The structure of a scene is its tree of nodes and its ROUTEs, in the terms its author wrote. These
+methods need the editor role, which sees the whole graph.
+
+| Topic | Rule |
+|---|---|
+| Rows | `scene.tree` lists `{h, type, def?, proto?, field?, index, depth, more?, inline?}` in document order: the node `at` or the root nodes at depth 0, then `depth` levels below |
+| `field`, `index` | The place in the parent, which is the nearest row above with a smaller `depth`. Without `field` the node is a root node of the scene, or of the Inline above it |
+| `more` | The node has children below the depth asked for |
+| `inline` | An Inline whose content is loaded. Its first rows are the root nodes of that content |
+| PROTO instances | One row with `proto`, the name of the declaration. The rows below are the nodes in its interface fields. The body is not listed, and a body node as `at` gives `-32602` with the handle of its instance |
+| A node in several places | One row, with everything below it, in each place, with the same handle |
+| Left out | Node fields that only report nodes, and the children of a StaticGroup |
+| Paging | `next` is a position. When the scene changes between two pages, a row can be missed or come twice; `events.structure` says which parents to read again |
+| `scene.routes` | All ROUTEs but those inside PROTO bodies, with canonical field names. With `at`, those that start or end at that node. `inline` is the Inline that brought a ROUTE. A ROUTE that waits for an Inline to load is not listed |
+| `scene.export` | A complete document that loads back into the same scene, or into the node `at`, with every change since the scene loaded. Its DEF names can carry a number where two nodes share one. An animated value is saved as it stands. `omitted` has a sentence for each thing the text cannot say. Text that does not fit in a message gives `resource_limit` |
+
+For editors `scene.describe` of a node adds:
+
+| Member | Content |
+|---|---|
+| `placements` | `[{into?, field?, index}]`, each place the node stands in. Without `into` it is a root node; with `into` and no `field`, a root node of that Inline's content. At most 64, then `morePlacements: true` |
+| `proto` | The declaration of a PROTO instance |
+| `body` | For a node inside a PROTO body, the handle of the instance, instead of `placements` |
+| `bounds` | `{min, max}`, the box around the node and what is below it in world coordinates. Absent when nothing there has a size |
+
+`events.structure` arrives at most once per tick for a structure subscription, whoever made the
+change: a client, the host, a Script or an Inline that loaded.
+
+| Member | Meaning |
+|---|---|
+| `parents` | Handles of nodes whose child nodes changed. Only nodes the session was given a handle for |
+| `roots: true` | The root nodes changed |
+| `routes: true` | A ROUTE came or went |
+| `resync: true` | The server cannot name the changes, or more than 1,000 parents changed. Read everything again |
+
+The message holds no lists: the client reads what it shows again, with `scene.tree` and
+`{at, depth: 1}` or `{depth: 0}` for the roots. Subscribe first and read after, so that nothing
+falls between. A client that reads slowly gets fewer messages, and each covers all changes since
+the last one. A structure subscription counts as one selected field.
 
 ### `update.submit`
 
@@ -188,15 +235,16 @@ learns the outcome of a submission whose connection dropped before a terminal st
 |---|---|---|
 | `update.status` | above | per state change |
 | `events.frame` | `{world, tick, time, changes: [{sub, h, field, value or error}]}` | once per tick with changes, after the tick settles (Script `eventsProcessed` output included) |
+| `events.structure` | `{sub, world, tick, parents?, roots?, routes?, resync?}` | once per tick with a [change of the structure](#structure) |
 | `events.overflow` | `{sub, fromTick, toTick}` | before the next frame, after `every` frames were dropped |
-| `events.lost` | `{sub, at, h, reason}` | when a selection ends: `deleted` or `faulted` |
+| `events.lost` | `{sub, at, h, reason}` | when a selection ends: `deleted` or `faulted`. For a structure subscription only `faulted`, without `at` and `h` |
 
 | Rule | Detail |
 |---|---|
 | Selectable fields | inputOutput and outputOnly |
 | `latest` | The field's value at the end of the tick; several writes collapse to the last |
 | `every` | Each delivered write, in delivery order |
-| Ordering | The subscribe response precedes the first frame with the subscription; the `accepted` response precedes every status; no frame after the unsubscribe response carries the subscription; a tick's frame precedes its `processed` status |
+| Ordering | The subscribe response precedes the first frame with the subscription; the `accepted` response precedes every status; no frame after the unsubscribe response carries the subscription; in one tick `events.structure` comes first, then the frame, then the `processed` status |
 | Frame size | A frame never exceeds the soft cap by itself. Past it, `every` changes drop with `events.overflow` and a `latest` change carries `error` `resource_limit` (`data.limit` `softOutgoingBytes`) in place of its value; read the field instead. |
 | Back-pressure | Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`. Responses and other notifications are never dropped: one that cannot be queued under the hard cap closes the connection with code 4008. A peer whose unserviced messages exceed `maxInboundBytes` is also closed with 4008. |
 | Faults | A faulted tick sends no frame; every selection ends with `events.lost {reason: "faulted"}`, queued submissions are cancelled, and later `update.submit` and `events.subscribe` get `faulted`. |
@@ -288,11 +336,11 @@ The `kind` is stable; the `message` is for people and may change. Submission err
 | requests handled | per session and turn: sessions take turns, one request each, so a client that sends many waits for its own answers and does not delay the others or the tick | in order |
 | outgoing queue | per session | 4 MiB soft, 16 MiB hard |
 | before hello | per connection | 64 KiB, 5 s |
-| `queryPageMax` | per query page | 500 |
+| `queryPageMax` | per page of `scene.query`, `scene.tree` and `scene.routes` | 500 |
 
-## Not in 0.1
+## Not in 0.2
 
 inputOnly writes and subscriptions, node-valued writes, structural edits, PROTO interfaces,
-ROUTE edits, world loads, reconnect and outcome recovery, clock control, scene export and log
+ROUTE edits, world loads, reconnect and outcome recovery, clock control and log
 streaming. Each waits on a runtime primitive or a design decision
 ([ADR-0094](../explanation/decisions/0094-x3drc-control-protocol.md)).

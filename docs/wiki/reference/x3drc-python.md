@@ -2,7 +2,7 @@
 title: X3DRC Python client and MCP adapter
 summary: API reference for the x3drc Python package — Client, Submission, Subscription, Writer, the transports and errors — and the x3drc.mcp tools.
 tags: [reference, x3drc, python, mcp, client]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - x3drc.md
   - ../how-to/x3drc-python-client.md
@@ -11,7 +11,7 @@ related:
 
 # X3DRC Python client and MCP adapter
 
-Package `x3drc` in `adapters/x3drc/python` (version 0.1.0, Python 3.10+, no dependencies).
+Package `x3drc` in `adapters/x3drc/python` (version 0.2.0, Python 3.10+, no dependencies).
 Modules: `x3drc.client` and `x3drc.mcp`. Install with `pip install adapters/x3drc/python`,
 which also installs the `x3drc-mcp` command. Task guides:
 [Drive a scene from Python](../how-to/x3drc-python-client.md) and
@@ -20,7 +20,7 @@ which also installs the `x3drc-mcp` command. Task guides:
 ## `Client`
 
 ```python
-Client(transport, *, token=None, name="x3drc-python", version="0.1", want=None, hello=True,
+Client(transport, *, token=None, name="x3drc-python", version="0.2", want=None, hello=True,
        max_notifications=10000)
 Client.websocket(url, *, token=None, bearer=None, origin=None, fragment_size=None, **kw)
 Client.stdio(argv, *, stderr=None, **kw)
@@ -37,10 +37,14 @@ on exit.
 | `ping()` | `session.ping` | `{world, tick, time, ticking, lastTickAgeMs}` |
 | `query(**params)` | `scene.query` | One page: `{nodes, next}` |
 | `query_all(**params)` | `scene.query`, every page | A list of nodes |
-| `describe(at)` | `scene.describe` | `{h, path, type, fields}` |
+| `describe(at)` | `scene.describe` | `{h, path, type, fields}`, and for editors where the node stands and its box |
+| `tree(at=None, depth=2)` | `scene.tree`, every page | The rows below `at` or below the root nodes, as a list |
+| `routes(at=None)` | `scene.routes`, every page | The ROUTEs of the scene or at one node, as a list |
+| `export(at=None, encoding="XML")` | `scene.export` | `{world, tick, time, text, omitted?}` |
 | `read(fields)` | `scene.read` | `{world, tick, time, fields}` |
 | `submit(ops)` | `update.submit` | A `Submission` |
 | `subscribe(select, *, policy="latest", initial=False, max_changes=10000)` | `events.subscribe` | A `Subscription` |
+| `watch_structure(*, max_changes=10000)` | `events.subscribe` with `structure` | A `Subscription` whose changes are [`events.structure`](x3drc.md#structure) params |
 | `unsubscribe(sub)` | `events.unsubscribe` | `None` |
 | `close()` | `session.close`, then closes the transport | `None` |
 | `writer()` | | A `Writer` |
@@ -98,7 +102,7 @@ writes to the same address before the next submission merge, the last value winn
 | `StdioTransport(argv, *, stderr)` | Starts `argv` and exchanges one message per line |
 | `RpcError` | `code`, `message`, `data`, and `kind` (from `data.kind`) |
 | `ConnectionClosed` | `code` (WebSocket close code when known) and `reason`: what the server said when it refused the upgrade or closed, or how the child process ended |
-| `PROTOCOL`, `SUBPROTOCOL` | `"0.1"`, `"x3drc.0"` |
+| `PROTOCOL`, `OLDEST_PROTOCOL`, `SUBPROTOCOL` | `"0.2"`, `"0.1"`, `"x3drc.0"` |
 
 The client never retries a request or a submission; only `Writer` re-sends a batch that got no answer, with its next write.
 
@@ -135,6 +139,9 @@ and whether the policy exposes nothing to it. Every tool but `x3d_write` is anno
 |---|---|---|---|
 | `x3d_query` | `name`, `type`, `exported`, `exposed`, `cursor`, `limit` | `scene.query` | One page |
 | `x3d_describe` | `at` | `scene.describe` | The description |
+| `x3d_tree` | `at`, `depth`, `cursor`, `limit` | `scene.tree` | One page |
+| `x3d_routes` | `at`, `cursor`, `limit` | `scene.routes` | One page |
+| `x3d_export` | `at`, `encoding` | `scene.export` | The text |
 | `x3d_read` | `fields` | `scene.read` | The read result |
 | `x3d_write` | `ops` | `update.submit`, then waits up to 30 s | The terminal status |
 | `x3d_watch` | `fields`, `seconds` (0 to 30, default 1), `policy` | `events.subscribe` with `initial`, then `events.unsubscribe` | `{initial, changes, lost, overflow}` |

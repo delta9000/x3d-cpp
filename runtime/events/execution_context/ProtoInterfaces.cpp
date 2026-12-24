@@ -44,6 +44,20 @@ auto ProtoInterfaces::find(const X3DNode *node, const std::string &field, bool a
   return std::nullopt;
 }
 
+std::vector<FieldAddress> ProtoInterfaces::exposing(const X3DNode *node) const {
+  const auto found = exposed_.find(node);
+  return found == exposed_.end() ? std::vector<FieldAddress>() : found->second;
+}
+
+std::vector<FieldAddress> ProtoInterfaces::exposing(const FieldAddress &target) const {
+  auto out = exposing(target.node);
+  std::erase_if(out, [&](const auto &endpoint) {
+    const auto &targets = fields_.at(endpoint).targets;
+    return std::ranges::find(targets, target) == targets.end();
+  });
+  return out;
+}
+
 void ProtoInterfaces::read(const Scene &scope, X3DNode *node, const ProtoInstance &instance,
                            const DynamicFieldStore &store, const Removed &removed,
                            std::unordered_map<FieldAddress, Output> &previous) {
@@ -74,6 +88,11 @@ void ProtoInterfaces::read(const Scene &scope, X3DNode *node, const ProtoInstanc
         }))
       iface.targets.push_back(endpoint);
     const auto [definition, inserted] = fields_.try_emplace(endpoint, std::move(iface));
+    if (inserted)
+      for (const auto &target : definition->second.targets) {
+        auto &exposed = exposed_[target.node];
+        if (std::ranges::find(exposed, endpoint) == exposed.end()) exposed.push_back(endpoint);
+      }
     if (!inserted || !mapped || field.access != AccessType::OutputOnly ||
         definition->second.targets.empty())
       continue;
@@ -99,6 +118,7 @@ void ProtoInterfaces::add(const Scene &scene, const X3DNode *node, const Dynamic
 void ProtoInterfaces::index(const Scene &scene, const DynamicFieldStore &store, const Owners &attached,
                             const std::function<bool(const X3DNode *)> &removed) {
   fields_.clear();
+  exposed_.clear();
   auto previous = std::exchange(outputs_, {});
   outputsBySource_.clear();
   const auto readAll = [&](const Scene &scope) {
@@ -130,6 +150,10 @@ void ProtoInterfaces::removeNodes(const std::unordered_set<const X3DNode *> &nod
   std::erase_if(fields_, [&](const auto &entry) { return nodes.contains(entry.first.node); });
   for (auto &[_, field] : fields_)
     std::erase_if(field.targets, [&](const auto &target) { return nodes.contains(target.node); });
+  for (auto it = exposed_.begin(); it != exposed_.end();) {
+    std::erase_if(it->second, [&](const auto &field) { return nodes.contains(field.node); });
+    it = nodes.contains(it->first) || it->second.empty() ? exposed_.erase(it) : std::next(it);
+  }
   std::erase_if(outputs_, [&](const auto &entry) { return nodes.contains(entry.first.node); });
   for (auto &[_, output] : outputs_)
     std::erase_if(output.sources, [&](const auto &source) { return nodes.contains(source.node); });

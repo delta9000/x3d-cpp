@@ -1,4 +1,4 @@
-"""X3DRC 0.1 acceptance: adversarial traces over real WebSocket and stdio.
+"""X3DRC 0.2 acceptance: adversarial traces over real WebSocket and stdio.
 
 Runs x3drc-serve (X3DRC_SERVE) on fixtures/world.x3d with fixtures/policy.json
 and drives it with the reference Python client and raw sockets. The loopback
@@ -126,10 +126,10 @@ class Handshake(AcceptanceBase):
     def test_version_negotiation(self):
         c = Client.websocket(self.server.url, hello=False)
         with self.assertRaises(RpcError) as e:
-            c.call("session.hello", {"protocol": {"min": "0.2", "max": "1.0"}, "auth": {"token": "op-token"}})
+            c.call("session.hello", {"protocol": {"min": "0.3", "max": "1.0"}, "auth": {"token": "op-token"}})
         self.assertEqual(e.exception.kind, "version_mismatch")
         r = c.call("session.hello", {"protocol": {"min": "0.0", "max": "0.9"}, "auth": {"token": "op-token"}})
-        self.assertEqual(r["protocol"], "0.1")
+        self.assertEqual(r["protocol"], "0.2")
         c.close()
 
     def test_bad_token_closes(self):
@@ -236,7 +236,7 @@ class Handshake(AcceptanceBase):
     def test_unknown_method_and_params(self):
         with self.server.connect() as c:
             with self.assertRaises(RpcError) as e:
-                c.call("scene.tree")
+                c.call("scene.nope")
             self.assertEqual(e.exception.code, -32601)
             with self.assertRaises(RpcError) as e:
                 c.call("update.submit", {"ops": [{"op": "set", "at": "Lamp#intensity", "value": 0.3, "mode": "x"}]})
@@ -509,7 +509,7 @@ class Utf8(AcceptanceBase):
                                             "value": "caf\u00e9 \U0001f600"}]).wait()["state"], "processed")
             self.assertEqual(admin.read(["Link#description"])["fields"][0]["value"], "caf\u00e9 \U0001f600")
             self.assertEqual(sub.next(timeout=5)["value"], "caf\u00e9 \U0001f600")
-            self.assertEqual(observer.ping()["world"], "w-1")
+            self.assertEqual(observer.ping()["world"], observer.session["clock"]["world"])
             self.assertFalse(observer.closed)
             observer.unsubscribe(sub)
 
@@ -518,7 +518,7 @@ class Reads(AcceptanceBase):
     def test_one_boundary_with_per_field_errors(self):
         with self.server.connect() as c:
             r = c.read(["Lamp#intensity", "Secret#transparency", "Lamp#nope", "Sh#appearance", "Lamp#on"])
-            self.assertEqual(r["world"], "w-1")
+            self.assertRegex(r["world"], "^w-[0-9a-f]{16}$")
             self.assertIsInstance(r["tick"], int)
             kinds = [f.get("error", {}).get("data", {}).get("kind") for f in r["fields"]]
             self.assertEqual(kinds, [None, "denied", "not_found", "denied", None])
@@ -773,7 +773,7 @@ class Security(AcceptanceBase):
         with self.server.connect() as c:
             c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.3}]).wait()
         lines = self.server.audit_lines()
-        self.assertTrue(any(line.startswith("accepted ") and 'client="x3drc-python 0.1"' in line for line in lines))
+        self.assertTrue(any(line.startswith("accepted ") and 'client="x3drc-python 0.2"' in line for line in lines))
         self.assertTrue(any(line.startswith("processed ") and "tick=" in line for line in lines))
 
 
@@ -832,6 +832,53 @@ class PolicyChecks(unittest.TestCase):
                 self.assertEqual(out.returncode, 2, out.stderr)
 
 
+class Structure(AcceptanceBase):
+    def test_an_editor_reads_the_tree_routes_and_text(self):
+        with self.server.connect("ed-token") as c:
+            self.assertEqual(c.session["protocol"], "0.2")
+            rows = c.tree(depth=0)
+            names = [row.get("def") for row in rows]
+            self.assertEqual(names[:2], ["Lamp", "Marker"])
+            self.assertEqual([row["index"] for row in rows], list(range(len(rows))))
+            below = c.tree("Sh")
+            self.assertEqual([(row.get("field"), row["type"], row["depth"]) for row in below],
+                             [(None, "Shape", 0), ("appearance", "Appearance", 1), ("material", "Material", 2)])
+            lamp = rows[0]["h"]
+            self.assertEqual([(r["from"], r["to"]["field"]) for r in c.routes("Lamp")],
+                             [({"h": lamp, "field": "intensity"}, "input")])
+            self.assertGreater(len(c.routes()), 3)
+            self.assertEqual(c.describe("Ap")["placements"], [{"into": below[0]["h"], "field": "appearance", "index": 0}])
+            self.assertIn("<Material", c.export("Sh")["text"])
+            self.assertTrue(json.loads(c.export("Sh", encoding="JSON")["text"])["X3D"])
+        with self.server.connect() as c:
+            with self.assertRaises(RpcError) as e:
+                c.tree()
+            self.assertEqual(e.exception.kind, "denied")
+
+    def test_a_change_by_a_script_is_announced(self):
+        srv = Server()
+        try:
+            with srv.connect("ed-token") as c:
+                sub = c.watch_structure()
+                root = c.tree("Root", depth=1)
+                self.assertEqual([row.get("def") for row in root], ["Root", "Victim"])
+                c.submit([{"op": "set", "at": "Marker#visible", "value": False}]).wait()
+                change = sub.next()
+                self.assertEqual(change["parents"], [root[0]["h"]])
+                self.assertEqual(change["world"], c.session["clock"]["world"])
+                self.assertEqual(len(c.tree("Root", depth=1)), 1)
+                sub.close()
+        finally:
+            srv.stop()
+
+    def test_the_end_of_the_world_has_its_own_close_code(self):
+        srv = Server()
+        c = srv.connect("ed-token")
+        srv.stop()
+        self.assertTrue(wait_for(lambda: c.closed))
+        self.assertEqual(c.close_code, 4010)
+
+
 class Stdio(unittest.TestCase):
     def test_session_over_stdio(self):
         c = Client.stdio([SERVE, str(WORLD), "--policy", str(POLICY), "--stdio", "--rate", "100"])
@@ -854,7 +901,7 @@ class Stdio(unittest.TestCase):
         c.send_raw(json.dumps({"jsonrpc": "2.0", "id": 5, "method": "session.ping", "params": {"pad": "x" * 5000}}))
         msg = c.notifications.get(timeout=5)
         self.assertEqual(msg["error"]["data"]["kind"], "resource_limit")
-        self.assertEqual(c.ping()["world"], "w-1")
+        self.assertEqual(c.ping()["world"], c.session["clock"]["world"])
         c.close()
 
 
@@ -875,7 +922,8 @@ class Mcp(unittest.TestCase):
             self.assertEqual(init["result"]["serverInfo"]["name"], "x3drc-mcp")
             proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
             tools = {t["name"] for t in rpc(2, "tools/list")["result"]["tools"]}
-            self.assertEqual(tools, {"x3d_query", "x3d_describe", "x3d_read", "x3d_write", "x3d_watch", "x3d_status"})
+            self.assertEqual(tools, {"x3d_query", "x3d_describe", "x3d_read", "x3d_write", "x3d_watch", "x3d_status",
+                                     "x3d_tree", "x3d_routes", "x3d_export"})
             w = rpc(3, "tools/call", {"name": "x3d_write", "arguments": {
                 "ops": [{"op": "set", "at": "Lamp#intensity", "value": 0.75}]}})
             self.assertFalse(w["result"]["isError"])
@@ -932,7 +980,7 @@ class Console(unittest.TestCase):
             # A client without an Origin header is not a browser and is not refused.
             self.assertEqual(raw_upgrade(srv.port, {"Host": host, "Sec-WebSocket-Protocol": "x3drc.0"}), 101)
             with srv.connect() as c:
-                self.assertEqual(c.ping()["world"], "w-1")
+                self.assertEqual(c.ping()["world"], c.session["clock"]["world"])
         finally:
             srv.stop()
 

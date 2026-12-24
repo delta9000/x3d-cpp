@@ -1,4 +1,4 @@
-"""X3DRC 0.1 client over WebSocket or stdio, standard library only.
+"""X3DRC 0.2 client over WebSocket or stdio, standard library only.
 
     with Client.websocket("ws://127.0.0.1:8765/x3drc", token="op") as c:
         lamp = c.query(name="Lamp")["nodes"][0]["h"]
@@ -33,7 +33,8 @@ import time
 import urllib.parse
 from typing import Any, Callable, Iterable
 
-PROTOCOL = "0.1"
+PROTOCOL = "0.2"
+OLDEST_PROTOCOL = "0.1"
 SUBPROTOCOL = "x3drc.0"
 TERMINAL = ("processed", "failed", "cancelled")
 _Selector = getattr(selectors, "PollSelector", selectors.SelectSelector)
@@ -375,7 +376,8 @@ class Submission:
 
 
 class Subscription:
-    """Changes for one subscription, from events.frame notifications. At most
+    """Changes for one subscription, from events.frame or events.structure
+    notifications. At most
     `max_changes` wait in `changes`: past that the oldest is dropped and
     counted in `dropped`, so a subscription nobody reads stays bounded."""
 
@@ -404,7 +406,9 @@ class Subscription:
             self._ready.notify_all()
 
     def next(self, timeout: float | None = 5.0) -> dict:
-        """The next change: {sub, h, field, value, tick, time}. Raises
+        """The next change: {sub, h, field, value, tick, time}, or for
+        watch_structure() {sub, world, tick} with parents, roots, routes or
+        resync. Raises
         queue.Empty on timeout, or ConnectionClosed once the connection has
         dropped and no change is left."""
         with self._ready:
@@ -427,7 +431,7 @@ class Subscription:
 
 class Client:
     def __init__(self, transport, *, token: str | None = None, name: str = "x3drc-python",
-                 version: str = "0.1", want: Iterable[str] | None = None, hello: bool = True,
+                 version: str = PROTOCOL, want: Iterable[str] | None = None, hello: bool = True,
                  max_notifications: int = 10000):
         self.transport = transport
         self.closed = False
@@ -538,6 +542,11 @@ class Client:
                     s = self._subs.get(change["sub"])
                 if s is not None:
                     s._put(dict(change, tick=params["tick"], time=params["time"]))
+        elif method == "events.structure":
+            with self._lock:
+                s = self._subs.get(params["sub"])
+            if s is not None:
+                s._put(params)
         elif method in ("events.overflow", "events.lost"):
             with self._lock:
                 s = self._subs.get(params["sub"])
@@ -595,9 +604,9 @@ class Client:
 
     # --- methods ---------------------------------------------------------------
 
-    def hello(self, *, token: str | None = None, name: str = "x3drc-python", version: str = "0.1",
+    def hello(self, *, token: str | None = None, name: str = "x3drc-python", version: str = PROTOCOL,
               want: Iterable[str] | None = None) -> dict:
-        params: dict = {"protocol": {"min": PROTOCOL, "max": PROTOCOL},
+        params: dict = {"protocol": {"min": OLDEST_PROTOCOL, "max": PROTOCOL},
                         "client": {"name": name, "version": version}}
         if token is not None:
             params["auth"] = {"token": token}
@@ -611,20 +620,36 @@ class Client:
     def query(self, **params) -> dict:
         return self.call("scene.query", params)
 
-    def query_all(self, **params) -> list[dict]:
-        nodes, cursor = [], None
+    def _pages(self, method: str, key: str, params: dict) -> list[dict]:
+        out, cursor = [], None
         while True:
-            page = self.query(**params, **({"cursor": cursor} if cursor else {}))
-            nodes += page["nodes"]
+            page = self.call(method, {**params, **({"cursor": cursor} if cursor else {})})
+            out += page[key]
             cursor = page["next"]
             if not cursor:
-                return nodes
+                return out
+
+    def query_all(self, **params) -> list[dict]:
+        return self._pages("scene.query", "nodes", params)
 
     def describe(self, at: str) -> dict:
         return self.call("scene.describe", {"at": at})
 
     def read(self, fields: list[str]) -> dict:
         return self.call("scene.read", {"fields": fields})
+
+    def tree(self, at: str | None = None, depth: int = 2) -> list[dict]:
+        """The rows of `depth` levels below the node `at`, or below the root nodes."""
+        return self._pages("scene.tree", "rows", {"depth": depth, **({"at": at} if at else {})})
+
+    def routes(self, at: str | None = None) -> list[dict]:
+        """The scene's ROUTEs, or those that start or end at the node `at`."""
+        return self._pages("scene.routes", "routes", {"at": at} if at else {})
+
+    def export(self, at: str | None = None, encoding: str = "XML") -> dict:
+        """The scene as it is now, or the node `at`, as an X3D document in `text`.
+        `omitted` lists what the text could not hold."""
+        return self.call("scene.export", {"encoding": encoding, **({"at": at} if at else {})}, timeout=30.0)
 
     def submit(self, ops: list[dict]) -> Submission:
         def accept(result: dict) -> Submission:
@@ -639,12 +664,20 @@ class Client:
 
     def subscribe(self, select: list[str], *, policy: str = "latest", initial: bool = False,
                   max_changes: int = 10000) -> Subscription:
+        return self._subscribe({"select": [{"at": a} for a in select], "policy": policy, "initial": initial},
+                               max_changes)
+
+    def watch_structure(self, *, max_changes: int = 10000) -> Subscription:
+        """Changes of the scene's structure. Subscribe first and read the tree after, so that
+        no change falls between."""
+        return self._subscribe({"structure": True}, max_changes)
+
+    def _subscribe(self, params: dict, max_changes: int) -> Subscription:
         def accept(result: dict) -> Subscription:
             s = Subscription(self, result, max_changes)
             with self._lock:
                 self._subs[s.id] = s
             return s
-        params = {"select": [{"at": a} for a in select], "policy": policy, "initial": initial}
         return self._result(self._request("events.subscribe", params, 10.0, accept))
 
     def unsubscribe(self, sub: Subscription | str) -> None:

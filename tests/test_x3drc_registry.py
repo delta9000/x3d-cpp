@@ -42,10 +42,10 @@ def test_page_documents_every_message():
 
 
 def test_capabilities_are_methods():
-    reg = _registry()
-    for name, method in reg["methods"].items():
-        cap = method["capability"]
-        assert cap is None or cap == name, name
+    methods = _registry()["methods"]
+    capabilities = {m["capability"] for m in methods.values()} - {None}
+    for cap in capabilities:
+        assert methods[cap]["capability"] == cap, cap
 
 
 def test_refs_resolve():

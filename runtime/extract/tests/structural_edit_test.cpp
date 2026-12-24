@@ -63,12 +63,7 @@ struct World {
   Node eye;                 // the viewer that edit() moves in a scene with GeoLODs
   std::shared_ptr<std::set<std::string>> pending = std::make_shared<std::set<std::string>>(); // still loading
 
-  explicit World(unsigned seed, const std::string &extra) : random(seed) {
-    std::string scene = "<X3D profile='Full' version='4.0'><Scene>" + extra;
-    for (int i = 0; i < 4; ++i)
-      scene += "<Transform DEF='G" + std::to_string(i) + "' translation='" + std::to_string(4 * i) +
-               " 0 0'><Shape><Box/></Shape><Group><Transform translation='0 2 0'><Shape><Sphere/></Shape>"
-               "</Transform></Group></Transform>";
+  SessionOptions options() const {
     SessionOptions options;
     options.inlineResolver = [waiting = pending](const MFString &urls, const std::string &) -> std::shared_ptr<Scene> {
       if (waiting->contains(urls.at(0))) throw InlinePendingError(urls.at(0));
@@ -86,7 +81,16 @@ struct World {
       const auto document = "<X3D profile='Full' version='4.0'><Scene>" + files.at(urls.at(0)) + "</Scene></X3D>";
       return std::make_shared<Scene>(std::move(x3d::codec::parseDocument(document).scene));
     };
-    session = RuntimeSession::create(x3d::codec::parseDocument(scene + "</Scene></X3D>"), std::move(options));
+    return options;
+  }
+
+  explicit World(unsigned seed, const std::string &extra) : random(seed) {
+    std::string scene = "<X3D profile='Full' version='4.0'><Scene>" + extra;
+    for (int i = 0; i < 4; ++i)
+      scene += "<Transform DEF='G" + std::to_string(i) + "' translation='" + std::to_string(4 * i) +
+               " 0 0'><Shape><Box/></Shape><Group><Transform translation='0 2 0'><Shape><Sphere/></Shape>"
+               "</Transform></Group></Transform>";
+    session = RuntimeSession::create(x3d::codec::parseDocument(scene + "</Scene></X3D>"), options());
     for (int i = 0; i < 3; ++i)
       if (auto site = session->scene().resolve("I" + std::to_string(i))) sites.push_back(site);
     if (auto holder = session->scene().resolve("H")) groups.push_back(holder);
@@ -373,6 +377,89 @@ struct World {
     return feed;
   }
 
+  // The authored tree of a reader that asks again only for the nodes that
+  // changedSince() names and for nodes it has not seen, against all of it.
+  struct Below {
+    std::weak_ptr<X3DNode> node;
+    std::vector<std::tuple<std::string, std::size_t, const X3DNode *>> rows;
+  };
+  std::map<const X3DNode *, Below> mirror;
+  std::uint64_t mirrored = 0;
+  int namedChanges = 0;
+
+  void checkTree() {
+    auto &ctx = session->context();
+    auto authored = session->authored();
+    const auto read = [&](std::map<const X3DNode *, Below> &into, const Node &at, const auto &self) -> void {
+      std::vector<Node> children;
+      auto &below = into[at.get()] = {at, {}};
+      authored.tree(at, at ? 1 : 0, "", [&](const x3d::runtime::SceneTreeRow &row) {
+        if (at && row.depth == 0) return true;
+        below.rows.emplace_back(row.field, row.index, row.node.get());
+        children.push_back(row.node);
+        return true;
+      });
+      for (const auto &child : children)
+        if (const auto seen = into.find(child.get()); seen == into.end() || seen->second.node.expired()) self(into, child, self);
+    };
+    std::map<const X3DNode *, Below> whole;
+    read(whole, nullptr, read);
+    const auto changed = authored.changedSince(mirrored);
+    if (changed && !mirror.empty()) {
+      ++namedChanges;
+      for (const auto *node : *changed)
+        if (!node) read(mirror, nullptr, read);
+        else if (const auto seen = mirror.find(node); seen != mirror.end())
+          if (const auto live = seen->second.node.lock()) read(mirror, live, read);
+    } else {
+      mirror = whole;
+    }
+    std::erase_if(mirror, [&](const auto &entry) { return !whole.contains(entry.first); });
+    CHECK(mirror.size() == whole.size());
+    for (const auto &[node, below] : whole) CHECK(mirror[node].rows == below.rows);
+    mirrored = ctx.sceneTopologyRevision();
+  }
+
+  // The tree and the ROUTEs in terms that do not depend on one session. A node
+  // that stands in two places has one number.
+  static std::vector<std::string> outline(RuntimeSession &of) {
+    std::vector<std::string> lines;
+    std::map<const X3DNode *, std::size_t> numbers;
+    auto authored = of.authored();
+    const auto number = [&](const X3DNode *node) { return std::to_string(numbers.try_emplace(node, numbers.size()).first->second); };
+    authored.tree(nullptr, 1000, "", [&](const x3d::runtime::SceneTreeRow &row) {
+      lines.push_back(std::string(row.depth, ' ') + row.field + ":" + std::to_string(row.index) + " " +
+                      row.node->nodeTypeName() + " " + number(row.node.get()));
+      return true;
+    });
+    std::vector<std::string> routes;
+    for (const auto &route : authored.routes())
+      if (!route.mount) // the rest comes with the Inline
+        routes.push_back(number(route.from.get()) + "." + route.fromField + " > " + number(route.to.get()) + "." + route.toField);
+    std::ranges::sort(routes);
+    lines.insert(lines.end(), routes.begin(), routes.end());
+    return lines;
+  }
+
+  // The scene saved and loaded again.
+  void checkSaved() {
+    pending->clear();
+    const auto settle = [&](RuntimeSession &of) { // an Inline in an Inline loads at the next tick
+      for (int i = 0; i < 4; ++i) of.tick(time += 1);
+    };
+    settle(*session);
+    const auto encoding = std::array{x3d::codec::Encoding::XML, x3d::codec::Encoding::ClassicVRML,
+                                     x3d::codec::Encoding::JSON}[below(3)];
+    const auto text = session->writeScene(encoding);
+    CAPTURE(text);
+    const auto again = RuntimeSession::create(x3d::codec::parseDocument(text), options());
+    settle(*again);
+    const auto was = outline(*session), is = outline(*again);
+    CHECK(was.size() == is.size());
+    for (std::size_t i = 0; i < std::min(was.size(), is.size()); ++i) REQUIRE(was[i] == is[i]);
+    CHECK(again->writeScene(encoding) == text);
+  }
+
   // environmentLights() and projectors() against walks of the whole scene.
   void checkEnvironment() {
     const auto &ctx = session->context();
@@ -405,6 +492,7 @@ struct World {
 
   void check() {
     checkEnvironment();
+    checkTree();
     auto &ctx = session->context();
     const auto &scene = session->scene();
     std::set<const X3DNode *> reachable, known(ctx.sceneNodes().begin(), ctx.sceneNodes().end());
@@ -491,7 +579,7 @@ struct Meddler : System {
 TEST_SUITE_BEGIN("structural_edit");
 
 TEST_CASE("indexes and the feed after random edits equal fresh builds") {
-  int scopedRemovals = 0, scopedLights = 0, scopedEnvironments = 0, scopedProjectors = 0;
+  int scopedRemovals = 0, scopedLights = 0, scopedEnvironments = 0, scopedProjectors = 0, namedChanges = 0;
   for (const std::string &extra : {std::string{},
                                    std::string{"<Inline DEF='I0' url='\"plain.x3d\"'/><Transform DEF='H' translation='0 9 0'>"
                                                "<Inline DEF='I1' url='\"shared.x3d\"' load='false'/></Transform><Inline DEF='I2' url='\"nested.x3d\"'/>"}, std::string{"<PointLight/>"},
@@ -511,17 +599,21 @@ TEST_CASE("indexes and the feed after random edits equal fresh builds") {
         world.apply(world.session->delta());
         world.check();
       }
+      world.checkSaved();
       scopedRemovals += world.scopedRemovals;
       scopedLights += world.scopedLights;
       scopedEnvironments += world.scopedEnvironments;
       scopedProjectors += world.scopedProjectors;
+      namedChanges += world.namedChanges;
     }
+  CHECK(namedChanges > 500);
   CHECK(scopedRemovals > 50);
   CHECK(scopedLights > 50);
   CHECK(scopedEnvironments > 20);
   CHECK(scopedProjectors > 20);
   MESSAGE(scopedRemovals << " scoped removals, " << scopedLights << " scoped light changes, "
-                         << scopedEnvironments << " of EnvironmentLights, " << scopedProjectors << " of projectors");
+                         << scopedEnvironments << " of EnvironmentLights, " << scopedProjectors << " of projectors, "
+                         << namedChanges << " named changes");
 }
 
 TEST_CASE("root nodes and PROTO instances that come and go keep the scene whole") {
@@ -556,6 +648,7 @@ TEST_CASE("root nodes and PROTO instances that come and go keep the scene whole"
         if (callbacks) CHECK(meddler->nodes() == std::set<const X3DNode *>(nodes.begin(), nodes.end()));
       }
       meddler->edits = 0;
+      world.checkSaved();
       scopedRemovals += world.scopedRemovals;
       scopedLights += world.scopedLights;
     }
@@ -584,6 +677,7 @@ TEST_CASE("batches of edits are taken whole or not at all") {
         world.apply(world.session->delta());
         world.check();
       }
+      world.checkSaved();
       batches += world.batches;
       refusals += world.refusals;
     }

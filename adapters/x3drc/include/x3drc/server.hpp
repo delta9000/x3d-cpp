@@ -1,4 +1,4 @@
-// X3DRC 0.1 server: a component the host ticks on its owner thread.
+// X3DRC 0.2 server: a component the host ticks on its owner thread.
 //
 // The host keeps its clock and calls service() between ticks and tick(now)
 // in place of RuntimeSession::tick. Transports (WebSocket, stdio, or a test

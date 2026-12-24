@@ -137,5 +137,5 @@ fields to find out what happened before you write again.
 ## Related
 
 - [Python client and MCP adapter reference](../reference/x3drc-python.md)
-- [X3DRC 0.1 wire protocol](../reference/x3drc.md)
+- [X3DRC 0.2 wire protocol](../reference/x3drc.md)
 - [Watch and change a running scene](../tutorials/x3drc-first-session.md)
