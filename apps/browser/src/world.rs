@@ -5,7 +5,13 @@ use crate::{
     watch::Watch,
 };
 use anyhow::{Context, Result, bail};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, UNIX_EPOCH},
+};
 use url::Url;
 use x3d::{
     Document, LoadOptions, RenderingProperties, ResourceRequest, SessionOptions, Severity,
@@ -108,6 +114,14 @@ pub fn open(
     })
 }
 
+/// The time of day as X3D counts it, in seconds since 1970, so that a clock
+/// whose one cycle ended long ago stays still. It never goes back.
+pub fn now() -> f64 {
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+    let now = UNIX_EPOCH.elapsed().unwrap_or_default().as_micros() as u64;
+    LATEST.fetch_max(now, Ordering::Relaxed).max(now) as f64 / 1e6
+}
+
 /// `drawn` is what Scripts read about the renderer.
 pub fn start(
     doc: Document,
@@ -122,6 +136,7 @@ pub fn start(
         size: surface.size,
         pixels_per_point: surface.scale,
         audio: true,
+        start_time: now(),
         script_tick_budget: Some(SCRIPTS),
         rendering: Some(drawn),
         ..Default::default()

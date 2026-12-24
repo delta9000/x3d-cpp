@@ -336,6 +336,8 @@ public:
   /// must have attached every system and initialized the Scripts.
   void sendInitialBinds(const std::function<void()> &then = {});
   double now() const;
+  /// Sets now() before the first tick. No effect after it.
+  void startAt(double now);
   /// Counts completed outer ticks, even when now() repeats.
   std::uint64_t tickGeneration() const;
   /// Most recent nonempty dirty generation before the current tick, or zero.

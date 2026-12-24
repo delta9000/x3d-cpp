@@ -398,7 +398,7 @@ struct Running {
     assets: Arc<World>,
     tiles: Option<Tiles>,
     watch: Option<Watch>,
-    time: f64,
+    time: f64, // `world::now`, less the time spent paused
     last: Instant,
     // Web answers seen by the last look at each.
     arrived_images: u64,
@@ -700,7 +700,7 @@ impl State {
             assets,
             tiles: None,
             watch: None,
-            time: 0.,
+            time: world::now(),
             last: now,
             arrived_images: 0,
             arrived_bounds: u64::MAX,

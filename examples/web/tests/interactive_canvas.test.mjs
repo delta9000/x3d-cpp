@@ -57,3 +57,20 @@ test('first frame draws one-shot and default RenderedTexture and GeneratedCubeMa
     browser.unload();
   }
 });
+
+test('the world runs on the time of day, from its first tick', async () => {
+  const browser = runtime.createBrowser();
+  const canvas = new WebGPUCanvas(fakeCanvas(), fakeDevice(), browser, {});
+  try {
+    const from = Date.now() / 1000 - 1;
+    await browser.loadString("<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>",
+      'http://localhost/', 'http://localhost/world.x3d');
+    const loaded = browser.time;
+    assert.ok(loaded >= from && loaded <= Date.now() / 1000 + 1, `loaded at ${loaded}`);
+    await canvas.ready;
+    pumpFrame();
+    assert.ok(browser.time >= loaded, 'and goes forward');
+  } finally {
+    browser.unload();
+  }
+});

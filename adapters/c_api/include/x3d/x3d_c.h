@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 15u
+#define X3D_C_API_MINOR 16u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2594,6 +2594,11 @@ typedef struct x3d_session_options {
    * them out one code point at a time. */
   x3d_text_handler text_handler;
   void *text_user;
+
+  /* Added in minor 16. The time of day, or any other time in seconds, at which
+   * the session starts: what a Script's initialize() reads, and the earliest
+   * time of a tick. Not finite is X3D_ERR_ARGUMENT. */
+  double start_time;
 } x3d_session_options;
 /* A session that runs the document. NULL options keep every default.
  *

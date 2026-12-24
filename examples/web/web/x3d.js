@@ -181,6 +181,8 @@ export class X3DBrowser extends EventTarget {
     // Text fonts: set `glyphs` before loading to a function of {family, style, codepoint, language}
     // that returns x3d_glyph_metrics fields, 'pending', or null when the font lacks the glyph.
     this.glyphs = null;
+    // The time in seconds at which a world starts, read at each load. Scripts see it in initialize().
+    this.startTime = () => 0;
     this._glyphFn = this.M.addFunction((user, req, out) => this._onGlyph(req, out), 'iiii');
     // What checks §31 shader programs for the renderer: see setShaderCompiler.
     this.shaderCompiler = null;
@@ -413,6 +415,7 @@ export class X3DBrowser extends EventTarget {
   // Make the session from `doc` (consumed, even on failure).
   _startSession(doc, worldURL) {
     const b = this.b;
+    this.time = this.startTime();
     this.session = b.scoped(a => {
       const docOut = a.out(), sessOut = a.out();
       this.M.HEAPU32[docOut >> 2] = doc;
@@ -421,7 +424,7 @@ export class X3DBrowser extends EventTarget {
         resource_handler: this._resourceFn, scripts: this.scriptEngine ? 1 : 0,
         script_host: this.scriptHost ? this.scriptHost.ptr : 0,
         browser_handler: this._browserFn, world_url: a.str(worldURL), glyph_handler: this.glyphs ? this._glyphFn : 0,
-        shader_validator: this._shaderFn, shader_stage_compiler: this._stageFn });
+        shader_validator: this._shaderFn, shader_stage_compiler: this._stageFn, start_time: this.time });
       try {
         this._check(b.fn.x3d_session_create(docOut, opts, sessOut));
         return b.u32(sessOut);
@@ -431,7 +434,7 @@ export class X3DBrowser extends EventTarget {
     });
   }
   _loaded(baseURL, worldURL) {
-    this.baseURL = baseURL; this.worldURL = worldURL; this.time = 0;
+    this.baseURL = baseURL; this.worldURL = worldURL;
     this._viewpoints = null;
     this.dispatchEvent(new CustomEvent('load', { detail: { baseURL, worldURL } }));
   }

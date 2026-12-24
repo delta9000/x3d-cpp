@@ -23,8 +23,7 @@ async function running(body) {
     for (const fn of listeners.get(type) || []) fn(ev);
     return ev;
   };
-  let time = 0;
-  const step = (n = 1) => { while (n--) browser.tick(time += 0.1); };
+  const step = (n = 1) => { while (n--) browser.tick(browser.time + 0.1); };
   return { browser, fire, step, done() { view.dispose(); browser.dispose(); } };
 }
 

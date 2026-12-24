@@ -110,7 +110,7 @@ time-dependent system) reads time only via the `now` value the embedder passes t
 `X3DExecutionContext::tick(now)` — it never calls a wall clock itself. The *consumer*
 chooses the origin:
 
-- Application-relative (the default for the bundled renderers). Both bundled consumers
+- Application-relative (the native example renderers). Both
   feed `now` starting at ≈0 at load — the OpenGL PoC feeds `glfwGetTime()`, the CPU
   rasterizer's `--animate` feeds `frame / fps`. With this feeding, `startTime=0`
   behaves as *at load* — i.e., x3d-cpp gets Castle's `timeOriginAtLoad` behaviour for
@@ -119,6 +119,12 @@ chooses the origin:
 - Absolute epoch (strict conformance). A consumer that needs literal spec
   semantics — e.g. a file authoring an absolute `startTime` as a real wall-clock
   instant — feeds Unix-epoch `now`. The SDK honours whatever it is given.
+  The desktop browser and the web viewer do this, as other X3D browsers do: a
+  one-shot `TimeSensor` with the default `startTime` ended in 1970 and waits for
+  its click, and Scripts read today's date.
+
+`SessionOptions::startTime` (`x3d_session_options.start_time`) is `now` until the
+first tick, so a Script's `initialize()` reads the same clock.
 
 A looping node in a file that declares X3D 4.1 starts its first cycle on
 activation under either origin.

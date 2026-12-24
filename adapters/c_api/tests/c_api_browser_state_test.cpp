@@ -252,4 +252,35 @@ TEST_CASE("a request made by an autoRefresh carries its number") {
   CHECK(first.front() > refresh);
 }
 
+TEST_CASE("start_time is the time Scripts initialize at and the earliest tick") {
+  auto options = sessionOptions();
+  options.start_time = std::nan("");
+  x3d_session *none = nullptr;
+  x3d_doc *doc = nullptr;
+  const auto load = [](const std::string &text, x3d_doc **out) {
+    return x3d_doc_load_memory(reinterpret_cast<const uint8_t *>(text.data()), text.size(), nullptr, out);
+  };
+  REQUIRE(load(scene(""), &doc) == X3D_OK);
+  CHECK(x3d_session_create(&doc, &options, &none) == X3D_ERR_ARGUMENT);
+  x3d_doc_free(doc);
+
+  if (!x3d_test_build().script_engine) return;
+  const std::string clocks =
+      scene("<TimeSensor DEF='Once'/>"
+            "<Script DEF='S'><field name='ran' type='SFBool' accessType='inputOnly'/><![CDATA[ecmascript:"
+            "function initialize() { Browser.setDescription(String(new Date().getUTCFullYear())); }"
+            "function ran() { Browser.setDescription('ran'); }]]></Script>"
+            "<ROUTE fromNode='Once' fromField='isActive' toNode='S' toField='ran'/>");
+  options.start_time = 1.7e9;
+  options.scripts = 1;
+  REQUIRE(load(clocks, &doc) == X3D_OK);
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  CHECK(x3d_session_tick(session, 1.0) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_tick(session, 1.7e9) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1.7e9 + 0.5) == X3D_OK);
+  CHECK(description(session) == "2023"); // the one-shot clock ended in 1970
+  x3d_session_destroy(session);
+}
+
 TEST_SUITE_END();

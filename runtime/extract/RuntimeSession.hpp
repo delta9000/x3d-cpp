@@ -159,6 +159,10 @@ struct SessionOptions {
   /// session with an assetResolver uses it for the pending declarations.
   x3d::codec::ProtoDeclarationResolver protoResolver;
 
+  /// context().now() until the first tick: the time a Script's initialize()
+  /// reads. A host that ticks on the time of day starts there.
+  double startTime = 0.0;
+
   /// Capabilities supplied by this configuration. When set, create() checks
   /// the document's edition-qualified profile and component declarations.
   /// An empty inventory advertises no capabilities. Disengaged selects the
