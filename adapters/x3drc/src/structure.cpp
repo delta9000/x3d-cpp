@@ -26,7 +26,7 @@ using runtime::SceneEditError;
 namespace {
 
 constexpr std::size_t kProblems = 50, kProblemBytes = 400;
-constexpr std::size_t kMany = std::size_t{1} << 40;
+constexpr std::size_t kMany = std::size_t{1} << 30;
 
 std::string typeOf(const X3DNode &node) { return std::string(node.nodeTypeName()); }
 

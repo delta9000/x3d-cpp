@@ -531,7 +531,7 @@ private:
   }
 
   static void join(Standing &all, const Standing &one) {
-    constexpr std::size_t kMany = std::size_t{1} << 40;
+    constexpr std::size_t kMany = std::size_t{1} << 30;
     all.copies = std::min(kMany, all.copies + one.copies);
     all.depth = std::max(all.depth, one.depth);
   }
