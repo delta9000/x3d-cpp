@@ -224,16 +224,15 @@ export const frameMethods = {
     u[73] = triangles ? it.clipCount : 0;
     u[74] = m.alpha_mode === C.X3D_ALPHA_MASK ? 2 : 0; f[75] = m.alpha_cutoff;
     u[76] = it.mesh.hasTc3 ? 1 : it.tex.boxDefault ? 2 : 0; u[77] = it.projectorMask || 0;
-    u[78] = it.mesh.glyph ? 1 : 0; u[79] = it.tex.texSlots.some(Boolean) ? 1 : 0;
+    u[78] = it.mesh.glyph ? 1 : 0; u[79] = it.mesh.ib ? 1 : 0;
     if (it.clipCount) f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 80);
-    f.set(unlit ? m.emissive : phys ? m.base_color : m.diffuse, 104); f[107] = 1 - m.transparency;
-    f.set(m.hatch_color, 108); u[111] = m.hatch_style;
-    u[112] = triangles ? m.filled : 1; u[113] = triangles ? m.hatched : 0;
-    u[114] = it.backMaterial && !it.mesh.solid ? 1 : 0; u[115] = height;
-    f.set(m.point_attenuation, 116); f[119] = m.line_applied ? m.linewidth_scale : 1;
-    f[120] = m.point_size_scale; f[121] = m.point_size_min; f[122] = m.point_size_max;
-    u[123] = it.pointSprite ? 1 : 0;
-    u[124] = blend ? 1 : 0; u[125] = it.envStart; u[126] = it.envCount; u[127] = it.mesh.ib ? 1 : 0;
+    f.set(m.hatch_color, 104); u[107] = m.hatch_style;
+    u[108] = triangles ? m.filled : 1; u[109] = triangles ? m.hatched : 0;
+    u[110] = it.backMaterial && !it.mesh.solid ? 1 : 0; u[111] = height;
+    f.set(m.point_attenuation, 112); f[115] = m.line_applied ? m.linewidth_scale : 1;
+    f[116] = m.point_size_scale; f[117] = m.point_size_min; f[118] = m.point_size_max;
+    u[119] = it.pointSprite ? 1 : 0;
+    u[120] = blend ? 1 : 0; u[121] = it.envStart; u[122] = it.envCount;
     return true;
   },
 

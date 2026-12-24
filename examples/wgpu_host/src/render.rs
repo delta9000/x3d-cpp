@@ -141,26 +141,14 @@ pub fn item_data(
             },
             it.projectors,
             mesh.glyph as _,
-            mat.textured() as _,
+            mesh.ib.is_some() as _,
         ],
     );
     put(&mut f, 80, &it.info.clip_planes);
-    put(
-        &mut f,
-        104,
-        if unlit {
-            &m.emissive
-        } else if phys {
-            &m.base_color
-        } else {
-            &m.diffuse
-        },
-    );
-    f[107] = 1. - m.transparency;
-    put(&mut f, 108, &m.hatch_color);
+    put(&mut f, 104, &m.hatch_color);
     uint(
         &mut f,
-        111,
+        107,
         &[
             m.hatch_style as _,
             (!tris || m.filled != 0) as _,
@@ -169,10 +157,10 @@ pub fn item_data(
             height,
         ],
     );
-    put(&mut f, 116, &m.point_attenuation);
+    put(&mut f, 112, &m.point_attenuation);
     put(
         &mut f,
-        119,
+        115,
         &[
             if m.line_applied != 0 {
                 m.linewidth_scale
@@ -186,13 +174,12 @@ pub fn item_data(
     );
     uint(
         &mut f,
-        123,
+        119,
         &[
             m.point_sprite as _,
             blend as _,
             it.env_range[0],
             it.env_range[1],
-            mesh.ib.is_some() as _,
         ],
     );
     f

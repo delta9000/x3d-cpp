@@ -785,7 +785,6 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
                                  mesh.texcoords3.size() == mesh.positions.size());
     const glsl::mat4 modelG(it.worldTransform);
     const glsl::mat3 normalMat = glsl::normalMatrix(viewRT * it.worldTransform);
-    const glsl::vec4 baseColor = glsl::vec4(it.material.toRGBA());
     const ex::FillPropertiesDesc &fill = it.material.fill;
 
     const auto clipEye = clipPlanes(it, viewRT);
@@ -795,16 +794,10 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     // Glyph coverage uses atlas UVs. The material shader samples the
     // independent Text appearance coordinates from the surface UV sets.
     if (mesh.isGlyphMesh && mesh.atlas && opt.glyphAtlas) {
-      const Texture *atlas = opt.glyphAtlas;
-      FragmentShader surface;
-      if (textured)
-        surface = makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), false, fog);
-      FragmentShader glyphFs = [atlas, ink = baseColor, surface = std::move(surface)](
-                                   const FragmentInput &f, glsl::vec4 &out) {
-        if (atlas->sample(f.texcoord).w < 0.5f) return false;
-        if (surface) return surface(f, out);
-        out = ink;
-        return true;
+      FragmentShader glyphFs = [atlas = opt.glyphAtlas,
+                                surface = makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), false,
+                                                             fog)](const FragmentInput &f, glsl::vec4 &out) {
+        return atlas->sample(f.texcoord).w >= 0.5f && surface(f, out);
       };
       raster.drawTriangles(verts, mesh.indices, modelG, viewG, projG, normalMat,
                            mesh.ccw, /*solid=*/false, blend,

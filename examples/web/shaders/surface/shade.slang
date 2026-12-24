@@ -88,8 +88,6 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
     }
   }
 
-  // A glyph quad draws where its atlas cell has ink: the material colour, or the textured material.
-  if (!shadowPass && I.glyph != 0u && I.glyphTextured == 0u) { return I.ink; }
   var m = I.material;
   if (!front && I.hasBack != 0u) { m = I.backMaterial; }
   let unlit = I.shading == 1u;
