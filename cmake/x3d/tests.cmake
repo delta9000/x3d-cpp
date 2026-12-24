@@ -28,6 +28,7 @@ if(X3D_CPP_BUILD_TESTS)
             c_api_hanim
             c_api_inline_batch
             c_api_interaction
+            c_api_movie
             c_api_physics
             c_api_scene_edit
             c_api_session

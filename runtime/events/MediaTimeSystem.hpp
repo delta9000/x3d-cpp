@@ -30,6 +30,7 @@
 #include <cmath>
 #include <limits>
 #include <unordered_map>
+#include <vector>
 #include "CoreTypes.hpp"
 
 namespace x3d::runtime {
@@ -69,6 +70,7 @@ public:
     }
     if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(media);
         movie && !rates_.contains(media)) {
+      movies_.push_back(movie);
       const double duration = movie->getDuration_changed();
       if (duration > 0.0 && std::isfinite(duration)) reportMovieDuration(ctx, *movie, duration);
       else movie->emitDuration_changed(-1.0);
@@ -90,8 +92,10 @@ public:
 
   void detach(X3DNode *node, X3DExecutionContext &ctx) override {
     rates_.erase(dynamic_cast<x3d::nodes::X3DTimeDependentNode *>(node));
-    if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node))
+    if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
       movieFrames_.erase(movie);
+      std::erase(movies_, movie);
+    }
     X3DTimeDependentSystem::detach(node, ctx);
   }
 
@@ -99,6 +103,9 @@ public:
     auto it = rates_.find(node);
     return it == rates_.end() ? authoredRate(node) : it->second;
   }
+
+  /// The MovieTextures in the scene, in the order they joined it.
+  const std::vector<x3d::nodes::MovieTexture *> &movies() const { return movies_; }
 
   /// Source-media seconds for the current picture, including frozen states.
   /// Positive infinity asks for the last frame when duration is still unknown.
@@ -205,6 +212,7 @@ private:
 
   X3DExecutionContext *filterContext_ = nullptr;
   std::unordered_map<const x3d::nodes::X3DTimeDependentNode *, double> rates_;
+  std::vector<x3d::nodes::MovieTexture *> movies_;
   std::unordered_map<const x3d::nodes::MovieTexture *, MovieFrameSample> movieFrames_;
 };
 

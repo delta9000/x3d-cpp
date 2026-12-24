@@ -31,7 +31,7 @@ Khronos validation layer (`vulkan-validation-layers` on Fedora,
 
 ```sh
 cmake -S . -B build-wgpu -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DX3D_CPP_BUILD_C_API=ON -DX3D_CPP_BUILD_CPURASTER=ON \
+  -DX3D_CPP_BUILD_C_API=ON -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_PLMPEG=ON \
   -DX3D_CPP_WERROR=OFF -DX3D_CPP_BUILD_TESTS=OFF
 cmake --build build-wgpu --target x3d_c x3d_cpu_raster
 export X3D_C_LIB_DIR="$PWD/build-wgpu/adapters/c_api"
@@ -97,9 +97,28 @@ to one and use a less-than test with positive slope bias.
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
 | `src/mesh.rs`, `src/material.rs`, `src/images.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
+| `src/movies.rs` | [Movies](#movies): opening and decoding on worker threads, and the textures that show them |
 | `src/program.rs` | [Author shader programs](#author-shader-programs): the session's shader callbacks, compiled programs, their textures, samplers and uniforms |
 | `src/lighting.rs`, `src/shadow.rs`, `src/occluders.rs` | Background and fog, scoped lights, projectors and the tree of their casters, shadow depth layers, environment maps and irradiance projection |
 | `src/volume.rs`, `src/splats.rs` | Packed voxel and transfer tables, style operations and isosurfaces, splat covariances, spherical harmonics, compute sorting, tile lists and the batches kept between frames |
+
+### Movies
+
+A MovieTexture draws the MPEG-1 movie its session opened, when the C library has
+`X3D_FEATURE_MOVIES`. Up to four threads read, open and decode a session's movies, so
+a tick or a frame never waits for one. A picture that is not ready yet leaves the last
+one up, and a movie that is still opening leaves the texture out.
+
+| Textures | Drawing |
+|---|---|
+| Material textures, background faces, projector images, 2D samplers of author shaders | Take each new picture in place, with its mipmaps. A movie that opens rebuilds the scene once. |
+| EnvironmentLight faces, slices of a composed volume or cube | Keep the picture of the moment they were read |
+
+A single render and `Session::tick` wait for every movie's picture at that time. A
+session's movies hold at most 1 GiB, files and pictures together.
+`Session::update_movies` keeps their sound and duration going when there is a tick but
+no frame, and `Session::take_movie_problems` says why one did not open.
+`movies_play_in_place` compares updated frames with fresh ones over a jump and a loop.
 
 ### Author shader programs
 
@@ -299,7 +318,7 @@ view.draw(&gpu, &color, &mut Times::default())?;
 | Part | Contract |
 |---|---|
 | `world` | An `x3d::Session` that the host started, with the surface size of `color`. Pass `feed::use_builtins` to `Document::start_with` for Text and author shader programs. |
-| `assets` | A `feed::Assets`, which reads the image files the world names. An answer of `Asset::Pending` draws without the image and sets `Session::awaits_images`. `Asset::Old` holds the bytes from before an `autoRefresh`, to show meanwhile. Call `WorldView::reload_images` when the image has arrived. |
+| `assets` | A `feed::Assets`, which reads the image and movie files the world names, movies on other threads. An answer of `Asset::Pending` draws without the image and sets `Session::awaits_images`. `Asset::Old` holds the bytes from before an `autoRefresh`, to show meanwhile. Call `WorldView::reload_images` when the image has arrived. |
 | `color` | A single-sampled `Rgba8Unorm` or `Bgra8Unorm` view of a whole texture. Its size can change between frames. |
 | Mode | `Live`, or `Smooth` for four samples per pixel. |
 

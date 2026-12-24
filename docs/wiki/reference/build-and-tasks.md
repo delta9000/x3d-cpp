@@ -123,7 +123,7 @@ CMake warns about a misspelled name at the end of configure
 | `X3D_CPP_BUILD_KTX2` | OFF | Basis Universal KTX2 texture decoder (fetched) |
 | `X3D_CPP_BUILD_STBTT` | OFF | stb_truetype font metrics |
 | `X3D_CPP_BUILD_CURL` | OFF | libcurl HTTP asset resolver (needs a system libcurl) |
-| `X3D_CPP_BUILD_PLMPEG` | OFF | pl_mpeg MovieTexture decoder |
+| `X3D_CPP_BUILD_PLMPEG` | OFF | pl_mpeg MPEG-1 movies with MP2 sound, in the C library too (`X3D_FEATURE_MOVIES`) |
 | `X3D_CPP_BUILD_MPG123` | OFF | MP3 audio decoder (needs a system libmpg123 and pkg-config) |
 | `X3D_CPP_BUILD_DIS` | OFF | open-dis-cpp and asio UDP DIS network backend (fetched) |
 | `X3D_CPP_BUILD_PROJ` | OFF | PROJ GeoProjection backend (needs a system PROJ) |

@@ -112,11 +112,12 @@ compression removed. The other four images are unchanged.
                      atlas (-DX3D_CPP_BUILD_POC=ON))
   pl_mpeg           runtime/io/plmpeg/vendor/pl_mpeg.h        MIT  (-DX3D_CPP_BUILD_PLMPEG=ON or -DX3D_CPP_BUILD_POC=ON)
                     (see runtime/io/plmpeg/vendor/PL_MPEG_LICENSE.txt; MovieDecoder
-                     Backend A — MPEG-1 video (royalty-free, patents expired).
+                     Backend A — MPEG-1 video and MP2 audio (royalty-free, patents expired).
                      Flag-gated OFF; the default build stays MIT / Public-Domain-
                      and patent-clean (ADR-0041). Patched at configure time with
                      runtime/io/plmpeg/vendor/pl_mpeg-bounds.patch, which keeps
-                     corrupt streams inside its buffers.)
+                     corrupt streams inside its buffers and a movie file in
+                     place while it decodes.)
 
 ===============================================================================
 3. Optional build-time dependencies (fetched / vcpkg-installed, not bundled)

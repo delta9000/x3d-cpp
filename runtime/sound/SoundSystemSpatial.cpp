@@ -171,7 +171,7 @@ void SoundSystem::pushListenerPanner(const X3DNode &emitter, NodeHandle handle,
 
 void SoundSystem::releasePlacementPanner(NodeHandle handle) {
   spatialMotion_.erase(handle);
-  releaseHandle(handle);
+  backend_->removeNode(handle);
 }
 
 void SoundSystem::updatePlacementInputs(X3DNode &emitter, PlacementVoice &placement) {

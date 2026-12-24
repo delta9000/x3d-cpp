@@ -1,12 +1,12 @@
 // Fuzzes the font and movie backends, whose vendored decoders are not written
 // for untrusted files. The first byte selects one; scripts/fuzz.sh has seeds.
-#include "PlMpegMovieDecoder.hpp"
+#include "PlMpegMovie.hpp"
 #include "StbttFontMetrics.hpp"
 #include "StbttGlyphAtlas.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
-#include <string>
 #include <vector>
 
 namespace rt = x3d::runtime;
@@ -22,12 +22,17 @@ static void font(const std::vector<std::uint8_t> &bytes) {
 }
 
 static void movie(const std::vector<std::uint8_t> &bytes) {
-  const auto decode = rt::io::plmpeg::makePlMpegMovieDecoder([&](const std::string &, rt::extract::AssetKind) {
-    return rt::extract::AssetResult::makeReady(bytes);
-  });
-  for (const double t : {0.0, 0.1, 1.0, 0.05, 5.0})
-    if (decode("movie.mpg", t).failed()) break;
-  (void)rt::io::plmpeg::makePlMpegMovieAudioDecoder()(bytes);
+  const auto movie = rt::io::plmpeg::Movie::open(bytes);
+  if (!movie) return;
+  const double end = movie->duration();
+  // On, back to an earlier picture, and out of both ends.
+  for (const double t : {0.0, 0.1, end / 2, 0.05, end - 0.05, end + 1.0, -1.0}) (void)movie->frame(t);
+  const auto sound = movie->sound();
+  if (!sound) return;
+  std::vector<float> pcm(std::min<std::size_t>(sound.frames, 4096) * sound.channels);
+  const std::size_t count = pcm.size() / sound.channels;
+  for (const std::size_t first : {std::size_t{0}, sound.frames - count, (sound.frames - count) / 2})
+    sound.read(first, count, pcm.data());
 }
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size) {

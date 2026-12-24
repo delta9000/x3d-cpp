@@ -168,6 +168,12 @@ struct x3d_session {
     std::string baseUrl;
   };
   mutable std::unordered_map<std::size_t, RenderedTextureUrls> renderedTextureUrls;
+  // The movies as x3d_session_movie_at lists them, until the next tick or edit.
+  struct MovieEntry {
+    runtime::extract::MovieDesc desc;
+    std::vector<x3d_string> urls;
+  };
+  mutable std::optional<std::vector<MovieEntry>> movies;
   x3d_interaction interaction = 0;
   const sdk::AnchorActivation *anchorCandidate = nullptr;
   x3d_browser_handler browserHandler = nullptr;
@@ -203,6 +209,7 @@ struct TextureCopy {
   uint32_t width = 0, height = 0, depth = 0;
   uint32_t components = 0;
   uint64_t target = 0;
+  uint64_t movie = 0;
   std::string multiMode;
   std::string multiSource, multiFunction;
   std::array<float, 3> multiColor{1, 1, 1};
@@ -345,6 +352,7 @@ template <class Session> Session &checkedSession(Session *pointer) {
 inline void dropBorrowedText(x3d_session &session) {
   session.text.transients.clear();
   session.renderedTextureUrls.clear();
+  session.movies.reset();
 }
 
 inline void requireIdle(const x3d_session &session) {

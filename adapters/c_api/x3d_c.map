@@ -79,6 +79,10 @@ X3D_C_7 {
     x3d_mesh_texcoord_set_at;
     x3d_mesh_vertex_attribute_at;
     x3d_mesh_view;
+    x3d_movie_frame_at;
+    x3d_movie_free;
+    x3d_movie_open;
+    x3d_movie_view;
     x3d_off_axis_projection;
     x3d_particles_free;
     x3d_particles_view;
@@ -159,6 +163,8 @@ X3D_C_7 {
     x3d_session_metadata_at;
     x3d_session_metadata_count;
     x3d_session_modifier_key;
+    x3d_session_movie_at;
+    x3d_session_movie_count;
     x3d_session_nav_look;
     x3d_session_nav_move;
     x3d_session_nav_pan;
@@ -192,6 +198,7 @@ X3D_C_7 {
     x3d_session_set_description;
     x3d_session_set_field;
     x3d_session_set_layer_rays;
+    x3d_session_set_movie;
     x3d_session_set_nav_key;
     x3d_session_set_nav_mode;
     x3d_session_set_pointer;

@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 10u
+#define X3D_C_API_MINOR 11u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -122,6 +122,7 @@ typedef struct x3d_node x3d_node;
 typedef struct x3d_field_value x3d_field_value;
 typedef struct x3d_mesh x3d_mesh;
 typedef struct x3d_delta x3d_delta;
+typedef struct x3d_movie x3d_movie;
 typedef struct x3d_tileset x3d_tileset;
 typedef struct x3d_tile_selection x3d_tile_selection;
 
@@ -139,7 +140,8 @@ enum {
   X3D_FEATURE_PHYSICS = 4,         /* a rigid-body backend */
   X3D_FEATURE_EXTENSIONS = 8,      /* x3d_load_options.extensions */
   X3D_FEATURE_DRACO = 16,          /* KHR_draco_mesh_compression in glTF import */
-  X3D_FEATURE_X3DRC = 32           /* loopback control of a live session */
+  X3D_FEATURE_X3DRC = 32,          /* loopback control of a live session */
+  X3D_FEATURE_MOVIES = 64          /* x3d_movie_open (added in minor 11) */
 };
 typedef struct x3d_build_info {
   uint32_t abi_major;          /* X3D_C_API_VERSION of the library. */
@@ -877,7 +879,7 @@ typedef uint32_t x3d_texture_source;
 enum {
   X3D_TEXTURE_URL = 1,      /* ImageTexture: resolve urls against base_url. */
   X3D_TEXTURE_PIXELS = 2,   /* PixelTexture: RGBA8 pixels below. */
-  X3D_TEXTURE_MOVIE = 3,    /* MovieTexture: urls. */
+  X3D_TEXTURE_MOVIE = 3,    /* MovieTexture: urls, and `movie`. */
   X3D_TEXTURE_MULTI = 4,    /* MultiTexture outside a material (a Background face, a
                              * projector): x3d_material_texture_stage_at. A material's
                              * MultiTexture arrives as one texture per stage instead,
@@ -995,6 +997,9 @@ typedef struct x3d_texture_data {
   /* Added in minor 10: the number x3d_resource_reply_refresh gives for this
    * texture's url, for a host that fetches `urls` itself. */
   uint64_t refresh;
+  /* MOVIE: the x3d_session_movie_data.key of its MovieTexture. 0 otherwise.
+   * Added in minor 11. */
+  uint64_t movie;
 } x3d_texture_data;
 
 /* An owned copy of the placement's material and texture descriptors. */
@@ -1020,7 +1025,68 @@ X3D_C_API x3d_status x3d_material_back(const x3d_material *material, const x3d_m
 X3D_C_API x3d_status x3d_material_texture_node(const x3d_material *material,
                                               const x3d_session *session, size_t index,
                                               size_t stage, const x3d_node **out);
-/* What a host's decoder found in a MovieTexture (§18.4.5 and the X3D 4.1
+/* ---- Movies (§18.4.2 MovieTexture) ------------------------------------------
+ * Each frame, x3d_session_movie_at says which movies the scene has and what
+ * time each shows. The host loads a movie's first url that opens, gives it to
+ * the session with x3d_session_set_movie, and draws x3d_movie_frame_at. */
+
+/* A MovieTexture in the session's scene, whether or not anything draws it. */
+typedef struct x3d_session_movie_data {
+  const x3d_node *node;
+  uint64_t key;               /* Equals x3d_texture_data.movie of the textures that show it. */
+  const x3d_string *urls;     /* Ordered fallbacks; none while `load` is FALSE. */
+  size_t url_count;
+  const char *base_url;       /* Directory or URL the urls are relative to. */
+  /* §9.3.2 autoRefresh: load the urls again when this changes. The movie in
+   * use stays until then. */
+  uint64_t refresh_generation;
+  uint64_t refresh;           /* As x3d_texture_data.refresh. */
+  double time;                /* Seconds into the movie to show; infinity: its last picture. */
+} x3d_session_movie_data;
+/* Added in minor 11, as is the rest of this section but x3d_movie_report. The
+ * list and its strings are valid until the next tick or edit. */
+X3D_C_API x3d_status x3d_session_movie_count(const x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_movie_at(const x3d_session *session, size_t index,
+                                          x3d_session_movie_data *out, size_t out_size);
+
+typedef struct x3d_movie_data {
+  uint32_t width, height;
+  uint32_t sound_channels;    /* 0 without a sound track. */
+  double frame_rate;          /* Pictures a second. */
+  double duration;            /* Seconds. */
+  float sound_rate;           /* Samples a second. */
+} x3d_movie_data;
+/* An RGBA8 picture, rows from the bottom. */
+typedef struct x3d_movie_frame {
+  const uint8_t *rgba;
+  uint32_t width, height;
+  double time;                /* When it starts, in seconds: equal for an unchanged picture. */
+} x3d_movie_frame;
+/* Opens an MPEG-1 movie: a program stream (.mpg) or a video stream (.m1v), with
+ * an MP2 sound track if it has one. Copies what it needs of `bytes`. ERR_PARSE
+ * for anything else, ERR_UNSUPPORTED without X3D_FEATURE_MOVIES.
+ *
+ * A movie belongs to no session. Any thread may use it, one at a time (another
+ * gets ERR_BUSY), so a host can open and decode away from the thread that
+ * ticks. x3d_movie_view and x3d_session_set_movie may run at any time. */
+X3D_C_API x3d_status x3d_movie_open(const uint8_t *bytes, size_t size, x3d_movie **out);
+X3D_C_API void x3d_movie_free(x3d_movie *movie);
+X3D_C_API x3d_status x3d_movie_view(const x3d_movie *movie, x3d_movie_data *out, size_t out_size);
+/* The picture shown at `seconds`, which a time before the start or past the end
+ * (infinity too) clamps to. Going on costs one picture's decoding for each one
+ * passed; a jump starts from the nearest intra picture before it. `out->rgba`
+ * is valid until the next call with this movie. ERR_PARSE when nothing decodes. */
+X3D_C_API x3d_status x3d_movie_frame_at(x3d_movie *movie, double seconds, x3d_movie_frame *out,
+                                        size_t out_size);
+/* The movie `node` shows from now on. Sends what x3d_session_report_movie sends,
+ * from the movie, and plays its sound track where the scene hears `node`, when
+ * the session has audio. The session keeps what it needs, so the movie may be
+ * freed. NULL is no movie: hasSound FALSE and silence. ERR_TYPE for a node that
+ * is not a MovieTexture. */
+X3D_C_API x3d_status x3d_session_set_movie(x3d_session *session, const x3d_node *node,
+                                           const x3d_movie *movie);
+
+/* What a host's own decoder found in a MovieTexture (§18.4.5 and the X3D 4.1
  * outputs). */
 typedef struct x3d_movie_report {
   uint32_t struct_size;
@@ -1030,7 +1096,8 @@ typedef struct x3d_movie_report {
                                 * finite; 0 or -1: unknown, nothing sent. */
   uint8_t has_sound;           /* hasSound: 1 when the movie has an audio track. */
 } x3d_movie_report;
-/* Sends the report's outputs from `movie`, delivered on the next tick.
+/* For a host that decodes movies itself, in place of x3d_session_set_movie:
+ * sends the report's outputs from `movie`, delivered on the next tick.
  * ERR_TYPE for a node that is not a MovieTexture, ERR_ARGUMENT for components
  * above 4 or another duration. */
 X3D_C_API x3d_status x3d_session_report_movie(x3d_session *session, const x3d_node *movie,

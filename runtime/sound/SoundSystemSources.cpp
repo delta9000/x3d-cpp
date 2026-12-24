@@ -26,7 +26,11 @@ void SoundSystem::setAssetResolver(extract::AssetResolver r) { resolver_ = std::
 
 void SoundSystem::setAudioDecoder(AudioDecoder d) { decoder_ = std::move(d); }
 
-void SoundSystem::setMovieAudioDecoder(AudioDecoder d) { movieAudioDecoder_ = std::move(d); }
+void SoundSystem::setMovieTrack(x3d::nodes::MovieTexture &movie, PcmTrack track) {
+  if (track) movieTracks_.insert_or_assign(&movie, std::move(track));
+  else if (movieTracks_.erase(&movie) == 0) return;
+  if (backend_ && map_.contains(&movie)) replaceMediaBuffer(&movie, createMovieBuffer(movie));
+}
 
 void SoundSystem::setAudioInputOpener(AudioInputOpener opener) {
   inputOpener_ = std::move(opener);
@@ -45,38 +49,6 @@ bool SoundSystem::loadsFromUrl(const x3d::nodes::BufferAudioSource &node) {
   return node.getBuffer().empty() && !node.getUrl().empty();
 }
 
-/// Remember the refresh generation for a newly loaded AudioClip or MovieTexture.
-void SoundSystem::noteLoaded(X3DNode *node) {
-  mediaGeneration_[node] = refreshGeneration(node);
-}
-
-/**
- * @brief §9.3.2 autoRefresh (UrlRefreshSystem): decode a refreshed
- *        MovieTexture audio track again
- *        and swap the new Buffer in.
- * @details The url list is fetched from the top. A Pending fetch keeps the
- *          old Buffer and asks again next tick; a failed one keeps it. The
- *          nodes that take the media as an input are rewired to the new
- *          Buffer, which starts from the media's current lifecycle state.
- */
-void SoundSystem::refreshMedia() {
-  if (mediaGeneration_.empty()) return;
-  std::vector<X3DNode *> due;
-  for (const auto &[node, generation] : mediaGeneration_)
-    if (generation != refreshGeneration(node) && map_.count(node)) due.push_back(node);
-  std::sort(due.begin(), due.end(), [this](X3DNode *a, X3DNode *b) {
-    return map_.at(a) < map_.at(b);
-  });
-  for (X3DNode *node : due) {
-    NodeHandle fresh = kInvalidNodeHandle;
-    const auto result = loadMovieAudio(dynamic_cast<x3d::nodes::MovieTexture *>(node), fresh);
-    if (result == ClipLoad::Pending) continue;
-    mediaGeneration_[node] = refreshGeneration(node);
-    if (result != ClipLoad::Ready) continue;
-    replaceMediaBuffer(node, fresh);
-  }
-}
-
 void SoundSystem::replaceMediaBuffer(X3DNode *node, NodeHandle fresh) {
   const NodeHandle old = map_.at(node);
   map_[node] = fresh;
@@ -88,7 +60,7 @@ void SoundSystem::replaceMediaBuffer(X3DNode *node, NodeHandle fresh) {
     return inputHandle(a) < inputHandle(b);
   });
   for (X3DNode *receiver : receivers) rewire(receiver);
-  releaseHandle(old);
+  backend_->removeNode(old);
 }
 
 /**
@@ -279,20 +251,19 @@ NodeHandle SoundSystem::createBuffer(x3d::nodes::BufferAudioSource *bas, std::ve
 
 // A pending candidate keeps precedence. Fetch and decode failures make
 // only that candidate uninterpretable and allow the remaining URLs.
-SoundSystem::ClipLoad SoundSystem::decodeAudioUrls(const X3DNode *source, const MFString &urls, extract::AssetKind kind,
-                                                   const AudioDecoder &decoder, DecodedAudio &audio,
-                                                   std::string *selected) {
-  if (!resolver_ || !decoder) return ClipLoad::Pending;
+SoundSystem::ClipLoad SoundSystem::decodeAudioUrls(const X3DNode *source, const MFString &urls,
+                                                   DecodedAudio &audio, std::string &selected) {
+  if (!resolver_ || !decoder_) return ClipLoad::Pending;
   const extract::RefreshScope refreshing(ctx_ ? refreshTickOf(*ctx_, source) : 0);
   for (const auto &url : urls) {
     if (url.empty()) continue;
     try {
-      const auto result = resolver_(url, kind);
+      const auto result = resolver_(url, extract::AssetKind::Audio);
       if (result.pending()) return ClipLoad::Pending;
       if (!result.ready()) continue;
-      audio = decoder(result.bytes);
+      audio = decoder_(result.bytes);
       if (audio.duration() > 0.0 && std::isfinite(audio.sampleRate)) {
-        if (selected) *selected = url;
+        selected = url;
         return ClipLoad::Ready;
       }
     } catch (const std::bad_alloc &) {
@@ -337,33 +308,17 @@ NodeHandle SoundSystem::createUrlBuffer(x3d::nodes::AudioClip *clip, DecodedAudi
   return handle;
 }
 
-SoundSystem::ClipLoad SoundSystem::loadMovieAudio(x3d::nodes::MovieTexture *movie, NodeHandle &out) {
-  if (!movie->getLoad()) return ClipLoad::Pending;
-  DecodedAudio audio;
-  const auto status = decodeAudioUrls(movie, movie->getUrl(), extract::AssetKind::Movie,
-                                      movieAudioDecoder_, audio);
-  if (status != ClipLoad::Ready) return status;
+/// A Buffer that reads the movie's track, or a silent one until the host has opened it.
+NodeHandle SoundSystem::createMovieBuffer(const x3d::nodes::MovieTexture &movie) {
   NodeParams bp;
-  bp.sampleChannels = audio.channels;
-  bp.samples = std::move(audio.samples);
-  bp.sampleRate = audio.sampleRate;
-  bp.gain = movie->getGain();
-  out = backend_->createNode(NodeKind::Buffer, bp);
-  // X3D 4.1 MovieTexture.hasSound: an audio track decoded, so the file
-  // has one. FALSE is the host's to report (reportMovieHasSound): a decode
-  // failure does not prove the file has no audio.
-  if (ctx_ && !movie->getHasSound())
-    ctx_->postOutputEvent(movie, "hasSound", std::any(SFBool{true}));
-  return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
-}
-
-/** @brief A loading asset no longer connects to `handle` when it is ready. */
-void SoundSystem::forgetPendingParent(NodeHandle handle) {
-  const auto forgetParent = [handle](auto &pending) {
-    for (auto &entry : pending) std::erase(entry.parents, handle);
-    std::erase_if(pending, [](const auto &entry) { return entry.parents.empty(); });
-  };
-  forgetParent(pendingMovies_);
+  if (const auto it = movieTracks_.find(&movie); it != movieTracks_.end()) {
+    bp.track = it->second;
+    bp.sampleRate = bp.track.sampleRate;
+  }
+  bp.gain = movie.getGain();
+  bp.loop = movie.getLoop();
+  bp.stopAtEnd = true;
+  return backend_->createNode(NodeKind::Buffer, bp);
 }
 
 } // namespace x3d::runtime

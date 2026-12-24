@@ -14,8 +14,8 @@
 // itself: a due refresh bumps the node's generation() and marks the node
 // DirtyField. The loaders act on that:
 //   * InlineRuntimeSystem unloads and reloads the Inline / InlineGeometry.
-//   * SoundSystem decodes AudioClip, BufferAudioSource url and MovieTexture
-//     audio again and swaps the buffer in once it is Ready.
+//   * SoundSystem decodes AudioClip and BufferAudioSource url again and swaps
+//     the buffer in once it is Ready.
 //   * SceneExtractor re-resolves the url textures (TextureRef::refreshGeneration),
 //     re-selects the shaders of the Appearances using the node (their part urls
 //     are fetched again), and stamps FontLibraryDesc::refreshGeneration so the

@@ -406,9 +406,16 @@ pub fn apply_delta(
     mode: Mode,
 ) -> Result<Apply> {
     let s = scene.session.raw;
+    scene.session.update_movies()?;
+    scene.session.movies.paint(g);
     unsafe {
         let d = sized(|p, n| x3d_delta_view(delta.0, p, n))?;
-        if d.truncated != 0 || out(|p| x3d_session_layer_count(s, p))? != scene.layers.len() {
+        // A movie on screen has opened.
+        let opened = scene.movies != scene.session.movies.epoch();
+        if opened
+            || d.truncated != 0
+            || out(|p| x3d_session_layer_count(s, p))? != scene.layers.len()
+        {
             return Ok(Apply::SnapshotRequired);
         }
         // Cameras move and a ROUTE can toggle NavigationInfo.headlight without

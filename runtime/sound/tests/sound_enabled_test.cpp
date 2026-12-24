@@ -199,7 +199,6 @@ TEST_CASE("a disabled PeriodicWave leaves its oscillator a sine") {
 TEST_CASE("MovieTexture gain scales and pitch speeds up its sound track") {
   constexpr double tone = 1000.0;
   auto movie = std::make_shared<MovieTexture>();
-  movie->setUrl(MFString{"movie.mpg"});
   movie->setLoop(true);
   auto sound = std::make_shared<Sound>();
   sound->setSource(movie);
@@ -211,18 +210,14 @@ TEST_CASE("MovieTexture gain scales and pitch speeds up its sound track") {
     X3DExecutionContext ctx;
     ctx.setViewerWorldPose(Mat4::identity());
     SoundSystem system(std::make_shared<BuiltinDspBackend>());
-    system.setAssetResolver([](const std::string &, extract::AssetKind) {
-      return extract::AssetResult::makeReady({1});
-    });
-    system.setMovieAudioDecoder([](const std::vector<std::uint8_t> &) {
-      DecodedAudio audio;
-      audio.ok = true;
-      audio.sampleRate = kRate;
-      audio.samples.resize(48000);
-      for (std::size_t i = 0; i < audio.samples.size(); ++i)
-        audio.samples[i] = 0.5f * static_cast<float>(std::sin(2.0 * 3.141592653589793 * tone * i / kRate));
-      return audio;
-    });
+    PcmTrack track;
+    track.sampleRate = kRate;
+    track.frames = 48000;
+    track.read = [](std::size_t first, std::size_t count, float *out) {
+      for (std::size_t i = 0; i < count; ++i)
+        out[i] = 0.5f * static_cast<float>(std::sin(2.0 * 3.141592653589793 * tone * double(first + i) / kRate));
+    };
+    system.setMovieTrack(*movie, std::move(track));
     auto media = std::make_shared<MediaTimeSystem>();
     media->attach(movie.get(), ctx);
     ctx.addSystem(media);

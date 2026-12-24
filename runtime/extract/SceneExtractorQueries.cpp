@@ -5,6 +5,7 @@
 #include "GeometryFields.hpp"
 #include "HAnimSkinImpl.hpp"
 #include "LocalFogSystem.hpp"
+#include "MediaTimeSystem.hpp"
 #include "PackedMeshView.hpp"
 #include "RenderedTextureSystem.hpp"
 #include "TextureExtract.hpp"
@@ -659,6 +660,27 @@ std::vector<FontLibraryDesc> SceneExtractor::fontLibraries() const {
     d.baseUrl = impl_->baseUrlOf(n);
     if (const auto *refresh = context().findSystem<UrlRefreshSystem>())
       d.refreshGeneration = refresh->generation(n);
+    out.push_back(std::move(d));
+  }
+  return out;
+}
+
+std::vector<MovieDesc> SceneExtractor::movies() const {
+  std::vector<MovieDesc> out;
+  const auto *media = context().findSystem<MediaTimeSystem>();
+  if (!media) return out;
+  const auto *refresh = context().findSystem<UrlRefreshSystem>();
+  out.reserve(media->movies().size());
+  for (nodes::MovieTexture *movie : media->movies()) {
+    MovieDesc d;
+    d.node = movie;
+    if (movie->getLoad()) d.urls = movie->getUrl();
+    d.baseUrl = impl_->baseUrlOf(movie);
+    if (refresh) {
+      d.refreshGeneration = refresh->generation(movie);
+      d.refresh = refresh->refreshTick(movie);
+    }
+    d.time = media->movieFrameTime(*movie);
     out.push_back(std::move(d));
   }
   return out;

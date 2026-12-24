@@ -778,6 +778,16 @@ impl State {
                 return Err(error);
             }
         }
+        if let Some(running) = &self.running {
+            let session = running.view.session();
+            if !draw {
+                // The movies of a hidden window are still heard.
+                session.update_movies()?;
+            }
+            for problem in session.take_movie_problems() {
+                self.message(problem);
+            }
+        }
         self.follow(events)?;
         match changed {
             Some(url) if self.opening.is_none() => self.open(url, true),

@@ -195,7 +195,7 @@ struct Callbacks {
 }
 
 /// SAFETY: `count` strings are live for the call.
-unsafe fn strings(list: *const x3d_string, count: usize) -> Vec<String> {
+pub(crate) unsafe fn strings(list: *const x3d_string, count: usize) -> Vec<String> {
     if list.is_null() {
         return Vec::new();
     }

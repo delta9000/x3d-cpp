@@ -92,6 +92,24 @@ function(_x3d_c_link_mpg123)
 endfunction()
 cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_mpg123)
 
+# X3D_CPP_BUILD_PLMPEG adds x3d_movie_open, for MPEG-1 movies.
+function(_x3d_c_link_plmpeg)
+    if(TARGET x3d_plmpeg)
+        set_target_properties(x3d_plmpeg PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        foreach(_target IN ITEMS x3d_c_objects x3d_c x3d_c_static)
+            if(TARGET ${_target})
+                target_link_libraries(${_target} PRIVATE x3d_plmpeg)
+                target_compile_definitions(${_target} PRIVATE X3D_HAVE_PLMPEG=1)
+            endif()
+        endforeach()
+        if(TARGET x3d_c_api_doctest)
+            target_compile_definitions(x3d_c_api_doctest PRIVATE X3D_HAVE_PLMPEG=1
+                X3D_C_TEST_MOVIES="${PROJECT_SOURCE_DIR}/runtime/io/plmpeg/tests/fixtures")
+        endif()
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL _x3d_c_link_plmpeg)
+
 # x3d_get_build_info reports Draco when the glTF importer links the decoder.
 function(_x3d_c_report_draco)
     if(TARGET x3d_draco_decoder)

@@ -178,14 +178,38 @@ void BuiltinDspBackend::Impl::renderOscillator(Node &n, Voice &voice, const Pull
   }
 }
 
+namespace {
+
+// How far a Buffer may drift from the scene clock before it jumps to it. A
+// host renders ahead of the scene by up to its device queue, but sound that
+// falls behind is a pull it skipped.
+constexpr double kMostAhead = 0.25, kMostBehind = 0.05;
+
+// Frame `at` of a track, through a window read in the direction of play.
+const float *trackFrame(const PcmTrack &track, Voice &voice, std::size_t at, bool backwards) {
+  constexpr std::size_t kWindow = 1024;
+  const auto channels = static_cast<std::size_t>(track.channels);
+  if (at < voice.windowStart || (at - voice.windowStart) * channels >= voice.window.size()) {
+    // The neighbour to interpolate with is the next frame either way.
+    const std::size_t start = !backwards ? at : at < kWindow - 2 ? 0 : at - (kWindow - 2);
+    const std::size_t count = std::min(kWindow, track.frames - start);
+    voice.window.assign(count * channels, 0.0f);
+    voice.windowStart = start;
+    track.read(start, count, voice.window.data());
+  }
+  return voice.window.data() + (at - voice.windowStart) * channels;
+}
+
+} // namespace
+
 void BuiltinDspBackend::Impl::renderBuffer(Node &n, Voice &voice, const Pull &pull) {
   const NodeParams &p = n.params;
   AudioBlock &out = voice.block;
-  const int sourceChannels = std::max(1, p.sampleChannels);
+  const int sourceChannels = std::max(1, p.track ? p.track.channels : p.sampleChannels);
   const int channels = clampChannels(sourceChannels);
   out.clear(pull.frames, channels);
   const auto &src = p.samples;
-  const std::size_t sourceFrames = src.size() / sourceChannels;
+  const std::size_t sourceFrames = p.track ? p.track.frames : src.size() / sourceChannels;
   if (n.playState != 1 || sourceFrames == 0 || p.sampleRate <= 0.0f) return;
   const double step = n.rate * p.sampleRate * pull.pitch / pull.sampleRate;
   if (!std::isfinite(step)) return;
@@ -204,15 +228,18 @@ void BuiltinDspBackend::Impl::renderBuffer(Node &n, Voice &voice, const Pull &pu
   const bool oneShot = p.stopAtEnd && !p.loop;
   if (n.bufferClock && n.bufferClock != voice.observedBufferClock) {
     const double elapsed = *n.bufferClock;
-    // Keep the cursor (including Doppler phase) when the audio and scene
-    // clocks agree to the nearest output sample.
-    if (!voice.observedBufferClock || std::abs(elapsed - voice.renderedTo) > 0.5 / pull.sampleRate) {
-      const double frame = elapsed * n.rate * p.sampleRate;
-      voice.cursor = oneShot ? std::min(frame, length)
-                             : std::isfinite(frame) ? std::fmod(frame, length) : 0.0;
+    // A cursor that goes on keeps its Doppler phase.
+    const double ahead = voice.renderedTo - elapsed;
+    const bool restarted = !voice.observedBufferClock || elapsed < *voice.observedBufferClock;
+    if (restarted || ahead > kMostAhead || ahead < -kMostBehind) {
+      double frame = elapsed * n.rate * p.sampleRate;
+      if (!oneShot) frame = std::isfinite(frame) ? std::fmod(frame, length) : 0.0;
+      // Played backwards, it starts at the last frame.
+      if (n.rate < 0.0) frame += length - 1.0;
+      voice.cursor = oneShot ? std::clamp(frame, -1.0, length) : frame;
+      voice.renderedTo = elapsed;
     }
     voice.observedBufferClock = n.bufferClock;
-    voice.renderedTo = elapsed;
   }
   if (voice.observedBufferClock)
     voice.renderedTo += double(pull.frames) / pull.sampleRate;
@@ -227,9 +254,16 @@ void BuiltinDspBackend::Impl::renderBuffer(Node &n, Voice &voice, const Pull &pu
     const auto next = (loopAtEnd || oneShot) && i == sourceFrames - 1 ? i : (i + 1) % sourceFrames;
     const double frac = voice.cursor - static_cast<double>(i);
     for (int channel = 0; channel < channels; ++channel) {
-      const auto plane = channel * sourceFrames;
-      const auto a = src[plane + i];
-      const auto b = src[plane + next];
+      float a, b;
+      if (p.track) {
+        // Copied first: reading the second frame can move the window.
+        a = trackFrame(p.track, voice, i, step < 0.0)[channel];
+        b = frac == 0.0 ? a : trackFrame(p.track, voice, next, step < 0.0)[channel];
+      } else {
+        const auto plane = channel * sourceFrames;
+        a = src[plane + i];
+        b = src[plane + next];
+      }
       out.samples[frame + channel] = static_cast<float>(p.gain * (a + (b - a) * frac));
     }
     voice.cursor += step;
