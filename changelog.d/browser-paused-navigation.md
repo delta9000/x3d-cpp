@@ -1,6 +1,6 @@
 ### Added
 
-- `x3d_session_advance_viewer` (C ABI minor 20), with `X3DExecutionContext::advanceViewer`,
+- `x3d_session_advance_viewer` (C ABI minor 22), with `X3DExecutionContext::advanceViewer`,
   `Session::advance_viewer` in the Rust crate and `advanceViewer()` in `x3d.js`: time for the
   viewer alone, while a host holds the scene's time.
 

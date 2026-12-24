@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 20u
+#define X3D_C_API_MINOR 22u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2861,7 +2861,7 @@ enum {
  * that held keys, x3d_session_nav_move, x3d_session_nav_look, WALK's fall and
  * the transitions to a viewpoint or an object go on in the still scene. Events
  * keep the scene's time. ERR_ARGUMENT unless finite and not negative. Added in
- * minor 20. */
+ * minor 22. */
 X3D_C_API x3d_status x3d_session_advance_viewer(x3d_session *session, double seconds);
 /* Browser gestures for the next tick. Zoom > 0 moves toward the point of
  * rotation (distance times exp(-zoom)) or forward (FLY/WALK: zoom * 10 s of
