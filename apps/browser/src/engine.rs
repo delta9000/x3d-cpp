@@ -390,6 +390,16 @@ impl State<'_> {
         if draw {
             self.draw()?;
         }
+        if let Some(running) = &self.running {
+            let session = running.view.session();
+            if !draw {
+                // The movies of a hidden window are still heard.
+                session.update_movies()?;
+            }
+            for problem in session.take_movie_problems() {
+                self.message(problem);
+            }
+        }
         self.follow(events)
     }
 

@@ -54,6 +54,7 @@ ABI major differs from the header's or its minor is older.
 | `Resolver`, `Answer` | The bytes of every url, with pending answers and redirects |
 | `Cancel` | Stopping a load or a tick from another thread |
 | `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, Script output, Inline load problems |
+| `Movie`, `MovieTexture` | [Movies](../c-api/render-feed.md#movies): opening and decoding one on any thread, the ones a world shows, `Session::set_movie` |
 | `Session`, input | Pointer, zoom, pan, travel, direction keys, KeySensor and StringSensor keys, what is under the pointer |
 | `Event` | Anchor activations, `Browser.loadURL` and `Browser.replaceWorld` |
 
@@ -64,7 +65,7 @@ bindgen output of `x3d_c.h`. `check`, `out` and `sized` turn a status into a `Re
 ## Rules
 
 - **Threads:** a `Document` or `Session` can move to another thread and is used by one at a
-  time. Neither is `Sync`. A resolver must be `Send`.
+  time. Neither is `Sync`. A `Movie` belongs to no session and decodes on any thread. A resolver must be `Send`.
 - **Resolver:** it runs inside the load or the tick that needs the bytes, so answer
   `Pending` while a fetch runs elsewhere. A document, its session and the worlds its Scripts
   make share one resolver. A panic in it ends the process.

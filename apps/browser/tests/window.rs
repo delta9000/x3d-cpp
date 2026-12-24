@@ -132,6 +132,26 @@ fn a_world_is_seen_clicked_and_left() {
 }
 
 #[test]
+fn a_movie_plays_with_its_sound() {
+    let mut window = open("movie.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Cinema");
+    // Red, then blue, then from the start again.
+    for colour in [[255, 0, 0], [0, 0, 255], [255, 0, 0]] {
+        let start = Instant::now();
+        while find(&mut window, colour).0 < 10_000 {
+            assert!(start.elapsed().as_secs() < 30, "{colour:?} is not shown");
+            redraw(&mut window);
+        }
+    }
+    if std::env::var_os("X3D_BROWSER_SOUND").is_some() {
+        wait(&mut window, "sound", |r| r.loudness > 0.05);
+    }
+    let messages = &window.state().messages;
+    let told = messages.iter().filter(|m| m.contains("green.png")).count();
+    assert_eq!(told, 1, "{messages:?}");
+}
+
+#[test]
 fn a_bad_address_leaves_the_world_running() {
     let mut window = open("room.x3d");
     wait(&mut window, "the world", |r| title(r) == "Test room");

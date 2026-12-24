@@ -119,7 +119,7 @@ A delta's change flags:
 
 | Texture source | What the descriptor carries |
 |---|---|
-| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba`, `width`, `height`, `depth` and `components` are set once the session's [texture decoder](#texture-decoding) decoded an image url; a MovieTexture is decoded by the host. |
+| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba`, `width`, `height`, `depth` and `components` are set once the session's [texture decoder](#texture-decoding) decoded an image url; a MovieTexture's pictures come from its [movie](#movies), which `movie` names (minor 10). |
 | `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
 | `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
 | `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5 and ImageCubeMapTexture as `urls`. For a material, sample along the world axes with the generator's direction, else `x3d_mesh_texcoord_set3_at`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../../explanation/decisions/0108-world-fixed-cube-maps.md)). For an EnvironmentLight, transform world directions by the inverse of `environment_to_world`. |
@@ -261,10 +261,34 @@ base until the next full snapshot. The decoder runs inside ticks and
 extraction on the calling thread; session calls from it return
 `X3D_ERR_BUSY`.
 
-The host decodes MovieTexture itself. `x3d_material_texture_node(material,
-session, index, stage)` names the node behind a texture (stage `SIZE_MAX` for
-the texture itself), and `x3d_session_report_movie(session, movie, &report)`
-sends what the host found, delivered on the next tick:
+## Movies
+
+A library built with `X3D_CPP_BUILD_PLMPEG` (`X3D_FEATURE_MOVIES`) decodes MPEG-1
+movies with MP2 sound, from minor 10. The host fetches the files, chooses the thread that
+decodes, and draws the pictures:
+
+1. After each tick, read the scene's MovieTextures with
+   `x3d_session_movie_count` and `x3d_session_movie_at`: urls, refresh
+   generation, and the time to show, which already accounts for `speed`, loops and pauses.
+2. For a new node, other urls or another generation, fetch the first url that
+   `x3d_movie_open` accepts. This can run on any thread.
+3. Pass the movie to `x3d_session_set_movie`. The next tick sends
+   `duration_changed`, `width`, `height`, `colorDepth` and `hasSound`, and
+   [`x3d_session_render_audio`](services.md#audio) includes its sound where the scene plays it.
+4. Call `x3d_movie_frame_at` with the time to show and upload the picture when
+   `time` in the answer changed. Textures whose `x3d_texture_data.movie` equals
+   the entry's `key` show it.
+5. Release the movie with `x3d_movie_free`. The session keeps the sound it was given.
+
+One thread at a time uses a movie, and another gets `X3D_ERR_BUSY`.
+`x3d_movie_view` and `x3d_session_set_movie` may run at any time.
+`x3d_movie_frame_at` decodes every picture between the last one and the one
+asked for, or from the nearest intra picture before it, so keep it off the thread that ticks.
+
+A host with a decoder of its own calls `x3d_session_report_movie(session, movie,
+&report)` instead of `x3d_session_set_movie`, and mixes the sound itself.
+`x3d_material_texture_node(material, session, index, stage)` names the node behind a
+texture (stage `SIZE_MAX` for the texture itself).
 
 | `x3d_movie_report` field | Output |
 |---|---|

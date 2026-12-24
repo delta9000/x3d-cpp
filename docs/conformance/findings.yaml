@@ -3431,7 +3431,7 @@
   severity: major
   status: closed
   summary: "Sound.source may be a MovieTexture, but SoundSystem builds only AudioClip sources."
-  note: "SoundSystem resolves MovieTexture media through an injected movie-audio decoder and creates a PCM Buffer driven by isActive/isPaused and activation speed (ADR-0052). Tests: testMovieTextureSourceLifecycle and pl_mpeg decodes a movie MP2 track to mono PCM."
+  note: "The host gives SoundSystem the sound of each movie it opens (setMovieTrack, x3d_session_set_movie), which plays as a Buffer driven by isActive/isPaused, the activation speed and the movie's position (ADR-0052). Tests: sound_movie_texture_test, movie_decoder_tests and c_api_movie_test."
 
 # ── X3D 4.0 requirements audit (baseline a8aefc5) ─────────────────────────────
 # Scope: docs/wiki/reference/x3d4-requirements-audit.md.
@@ -4278,9 +4278,8 @@
     runtime/extract/TextureOutputs.hpp. RuntimeSession sends ImageTexture
     width/height/colorDepth from the surfaces the extractor resolved (colorDepth
     = channel count, from TexturePixels::components or inferred from RGBA8).
-    SoundSystem sends MovieTexture.hasSound TRUE when it decodes the audio
-    track. Movie frame size and ImageTexture3D are decoded by the host, which
-    reports them with reportTextureLoaded / reportMovieHasSound. hasSound is
+    Movies are decoded by the host, which reports their size and sound with
+    reportTextureLoaded / reportMovieHasSound, or x3d_session_set_movie. hasSound is
     SFBool through a cited UOM erratum (the UOM says SFInt32). Tests:
     x3d_extract_tests texture_outputs_test, x3d_sound_immersive.
 
@@ -6122,13 +6121,13 @@
     autoRefresh seconds until autoRefreshTimeLimit has passed since then (0 =
     no limit), and a url change or load FALSE closes it. A due refresh bumps
     the node's generation and marks it DirtyField. InlineRuntimeSystem unloads
-    and reloads Inline and InlineGeometry; SoundSystem decodes AudioClip,
-    url BufferAudioSource and MovieTexture audio again and rewires the new
+    and reloads Inline and InlineGeometry; SoundSystem decodes AudioClip
+    and url BufferAudioSource again and rewires the new
     Buffer in when Ready; SceneExtractor re-resolves ImageTexture,
     ImageTexture3D and ImageCubeMapTexture urls (the previous surface stays
     while Pending or Failed) and re-selects shaders, fetching ShaderPart,
     ShaderProgram and PackagedShader urls again, and ShaderSystem re-reports
-    validity. MovieTexture video and FontLibrary are host-loaded:
+    validity. MovieTexture and FontLibrary are host-loaded:
     TextureRef::refreshGeneration and FontLibraryDesc::refreshGeneration
     change so the host loads them again (StbttFontLibrary does); C hosts read
     x3d_texture_data.refresh_generation (C ABI major 3). Tests: url_refresh_test

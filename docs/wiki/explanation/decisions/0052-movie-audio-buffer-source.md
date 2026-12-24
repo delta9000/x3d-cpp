@@ -2,7 +2,7 @@
 title: "ADR-0052: Movie audio uses the existing PCM Buffer source"
 summary: A MovieTexture used as a Sound source plays its audio track through the clip mechanism of ADR-0050.
 tags: [adr, sound, movie, audio, seam]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - 0041-moviedecoder-seam-royalty-free-defaults.md
   - 0050-audio-pcm-and-ellipsoid-seam.md
@@ -25,33 +25,32 @@ renderer frame rate.
 
 ## Decision
 
-SoundSystem has a separate `setMovieAudioDecoder(AudioDecoder)` injection. It
-resolves MovieTexture URLs with `AssetKind::Movie`, passes the bytes to that
-decoder, and creates one Buffer node from the returned mono PCM. Pending
-resolution retries on later ticks. `load=FALSE` defers the fetch. The decoder
-is optional; without one, the source stays silent. No public SDK header
-includes a codec or opens media.
+The host opens a movie once, for its pictures and its sound, and hands the sound
+to `SoundSystem::setMovieTrack(movie, PcmTrack)`. The track becomes one Buffer
+node that keeps its channels. Without a track the source stays silent. No public
+SDK header includes a codec or opens media.
+
+A `PcmTrack` is a function that writes any range of frames. The Buffer reads a
+short window ahead of its playhead, so a long movie is never held decoded.
 
 The Buffer follows MovieTexture `isActive` and `isPaused`. Its PlaybackRate is
 the speed captured by MediaTimeSystem at activation, including the active
-`set_speed` rule. The consumer reports the movie's duration with
-`reportMovieDuration`; SoundSystem does not infer video duration from the audio
-track. The existing AudioBackend interface and both backend Buffer
-implementations remain unchanged.
+`set_speed` rule, and its position follows the movie's clock, so a seek, a loop
+and reverse playback keep sound and picture together. The host reports the
+movie's duration with `reportMovieDuration`; SoundSystem does not infer it from
+the track.
 
-`runtime/io/plmpeg/` supplies `makePlMpegMovieAudioDecoder()` for MPEG program
-streams with MP2 audio. It decodes the first audio stream to mono PCM. Raw
-elementary video has no audio track and returns an unsuccessful result. A
-consumer can inject another decoder for other formats.
+`runtime/io/plmpeg/` supplies `Movie`, whose `sound()` reads the MP2 stream of an
+MPEG program stream. Raw elementary video has no sound. A host can pass a track
+of its own decoder for other formats.
 
 ## Consequences
 
-The whole decoded track is held in memory once per Sound source, matching the
-AudioClip Buffer contract. Video and audio decoders may read the same URL
-independently through the consumer's resolver. Long streaming movies would
-need a separate streaming audio contract. Tests cover a Sound with synthetic
-PCM across activation, pause, resume, and stop, and an MP2 program-stream
-fixture through the pl_mpeg adapter.
+The compressed movie stays in memory while it plays. Sound decodes on the thread
+that renders it, and pictures can decode on another. Fetching, `load` and
+autoRefresh are the host's work for the whole movie. Tests cover a Sound with a
+synthetic track across activation, pause, resume, stop, loops and reverse
+playback, and MP2 program-stream fixtures through the pl_mpeg adapter.
 
 ## Related
 

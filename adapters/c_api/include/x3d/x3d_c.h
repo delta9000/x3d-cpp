@@ -1015,7 +1015,7 @@ X3D_C_API x3d_status x3d_material_back(const x3d_material *material, const x3d_m
 X3D_C_API x3d_status x3d_material_texture_node(const x3d_material *material,
                                               const x3d_session *session, size_t index,
                                               size_t stage, const x3d_node **out);
-/* ---- Movies (§18.4.6 MovieTexture) ------------------------------------------
+/* ---- Movies (§18.4.2 MovieTexture) ------------------------------------------
  * Each frame, x3d_session_movie_at says which movies the scene has and what
  * time each shows. The host loads a movie's first url that opens, gives it to
  * the session with x3d_session_set_movie, and draws x3d_movie_frame_at. */

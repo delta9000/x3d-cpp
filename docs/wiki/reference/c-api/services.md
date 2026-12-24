@@ -83,9 +83,9 @@ beyond the destination's channel capacity are silent. See
 The adapter resolves audio URLs against the session's document directory. It
 fetches WAV bytes through `resource_handler` with `X3D_RESOURCE_AUDIO`, or from
 the local file system when no handler is set. A library built with
-`X3D_CPP_BUILD_MPG123` also decodes MP3.
-Movie audio and live audio input and output require additional host hooks in
-the C++ SDK.
+`X3D_CPP_BUILD_MPG123` also decodes MP3. A MovieTexture sounds once the host has
+given it a [movie](render-feed.md#movies).
+Live audio input and output require additional host hooks in the C++ SDK.
 
 ## Scripts
 

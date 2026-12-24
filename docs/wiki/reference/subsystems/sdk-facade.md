@@ -81,7 +81,7 @@ Applications supply resource policy through these interfaces:
 | PhysicsBackend | [Rigid-body physics](physics.md) |
 | GeoProjection | [Context-owned geospatial conversion](geospatial.md) |
 | AudioBackend | [Sound](sound.md) |
-| MovieDecoder | [Movie frames](extract-textures.md#movie-frame-decoding) |
+| MovieDecoder | [Movies](extract-textures.md#movies) |
 
 `AssetResolverWithBase` and `TextureResolverWithBase` are experimental
 variants that receive the requesting node's source base URL with the authored

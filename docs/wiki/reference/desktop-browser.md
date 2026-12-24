@@ -48,6 +48,10 @@ An Anchor that names a world opens it in the window. One that names a web page
 opens the system's web browser. A Script that asks for a web page gets it only
 after the user agrees. A hidden window's world keeps running.
 
+A MovieTexture plays with its sound, and seeks, loops and changes speed as the world
+says. A movie appears when its whole file has arrived, and a world's movies
+together hold at most 1 GiB.
+
 ## What a world may reach
 
 | World from | Files | Web |
@@ -63,7 +67,8 @@ driver resets it.
 
 ## Not covered
 
-- Movies, a microphone, DIS, gamepads and 3D Tiles.
+- Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
+- A microphone, DIS, gamepads and 3D Tiles.
 - Text beyond ASCII, which draws as question marks: the renderer has one built-in font.
 - `Browser.setDescription`, frames, and the `parameter` field of an Anchor.
 - Bookmarks, tabs, downloads and a cache between runs.
@@ -74,7 +79,7 @@ driver resets it.
 | Source | Responsibility |
 |---|---|
 | `src/app.rs`, `src/input.rs` | The window, and its pointer and keys for the world |
-| `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Two pictures take turns, so a slow world does not hold up the window |
+| `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
 | `src/fetch.rs` | Files and web addresses, on six threads for each world |
 | `src/sound.rs` | A tenth of a second of sound, rendered ahead |

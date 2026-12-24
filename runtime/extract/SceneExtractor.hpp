@@ -52,7 +52,7 @@ struct GeoMetadataDesc {
   bool appliesToScene() const;
 };
 
-/// A MovieTexture (§18.4.6) for the host's decoder. Borrows the node.
+/// A MovieTexture (§18.4.2) for the host's decoder. Borrows the node.
 struct MovieDesc {
   nodes::MovieTexture *node = nullptr;
   std::vector<std::string> urls; ///< In preference order; empty while load is FALSE.
