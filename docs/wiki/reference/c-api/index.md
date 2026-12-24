@@ -213,3 +213,4 @@ agree on the size depends on who fills the struct:
 - [ADR-0089: C API ABI](../../explanation/decisions/0089-c-api-abi.md) and
   [ADR-0122: API roles](../../explanation/decisions/0122-api-roles.md)
 - [Python API](../python-api.md) and its [C API binding](../subsystems/python-c-api.md)
+- [Rust crate](../subsystems/rust-crate.md)

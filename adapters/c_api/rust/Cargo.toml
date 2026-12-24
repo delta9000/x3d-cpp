@@ -1,0 +1,14 @@
+[package]
+name = "x3d"
+version = "0.1.0"
+edition = "2024"
+description = "Load, run and edit X3D worlds through the x3d-cpp C ABI"
+license = "MIT"
+links = "x3d_c"
+publish = false
+
+[build-dependencies]
+bindgen = "0.73"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"

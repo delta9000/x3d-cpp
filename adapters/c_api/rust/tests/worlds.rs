@@ -1,0 +1,331 @@
+use std::sync::{Arc, Mutex};
+use x3d::*;
+
+fn world(scene: &str) -> Document {
+    parse(scene, NoResolver)
+}
+fn parse(scene: &str, resolver: impl Resolver + 'static) -> Document {
+    let text = format!("<X3D version='4.0' profile='Full'><Scene>{scene}</Scene></X3D>");
+    Document::parse(text.as_bytes(), resolver, LoadOptions::default()).unwrap()
+}
+fn start(doc: Document) -> Session {
+    let options = SessionOptions {
+        url: "file:///w/world.x3d".into(),
+        size: [400, 200],
+        ..Default::default()
+    };
+    doc.start(options).unwrap()
+}
+fn at(x: f32, y: f32, button: bool) -> Pointer {
+    Pointer {
+        position: [x, y],
+        present: true,
+        button,
+        ..Default::default()
+    }
+}
+fn click(s: &mut Session, x: f32, y: f32, time: &mut f64) {
+    for button in [false, true, false] {
+        s.set_pointer(at(x, y, button)).unwrap();
+        *time += 0.1;
+        s.tick(*time).unwrap();
+    }
+}
+
+#[test]
+fn a_world_loads_validates_and_writes() {
+    let doc = Document::parse(
+        b"<X3D version='4.0' profile='Immersive'><head><meta name='title' content='T \xc3\xa9'/></head>\
+          <Scene><Shape><Appearance><Material transparency='2'/></Appearance><Box/></Shape></Scene></X3D>",
+        NoResolver,
+        LoadOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(doc.meta().unwrap(), [("title".into(), "T \u{e9}".into())]);
+    let problems = doc.validate().unwrap();
+    assert!(
+        problems.iter().any(|d| d.message.contains("transparency")),
+        "{problems:?}"
+    );
+    let classic = doc.write(Encoding::ClassicVrml).unwrap();
+    assert!(String::from_utf8(classic).unwrap().contains("Box"));
+    assert_eq!(
+        doc.write(Encoding::Auto).unwrap_err().status,
+        Status::Argument
+    );
+
+    let bad = Document::parse(b"<X3D><Scene>", NoResolver, LoadOptions::default());
+    let error = bad.err().unwrap();
+    assert_eq!(error.status, Status::Parse);
+    assert!(!error.message.is_empty());
+}
+
+#[test]
+fn a_cancelled_load_stops() {
+    let cancel = Cancel::new().unwrap();
+    cancel.request();
+    let load = || {
+        let options = LoadOptions {
+            cancel: Some(cancel.clone()),
+            ..Default::default()
+        };
+        Document::parse(b"<X3D><Scene><Group/></Scene></X3D>", NoResolver, options)
+    };
+    assert_eq!(load().err().unwrap().status, Status::Cancelled);
+    cancel.reset();
+    let mut s = start(load().unwrap());
+    s.tick(0.).unwrap();
+    cancel.request();
+    assert_eq!(s.tick(1.).unwrap_err().status, Status::Cancelled);
+    cancel.reset();
+    drop(cancel);
+    s.tick(1.).unwrap();
+}
+
+#[test]
+fn a_pending_inline_arrives_on_another_thread() {
+    let ready = Arc::new(Mutex::new(false));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let resolver = {
+        let (ready, seen) = (ready.clone(), seen.clone());
+        move |url: &str, kind| {
+            seen.lock().unwrap().push((url.to_owned(), kind));
+            if !*ready.lock().unwrap() {
+                return Answer::Pending;
+            }
+            Answer::Ready {
+                bytes: b"<X3D><Scene><Viewpoint description='inside'/><Inline url='\"next.x3d\"'/></Scene></X3D>"
+                    .as_slice()
+                    .into(),
+                final_url: Some("https://b.example/moved/a.x3d".into()),
+            }
+        }
+    };
+    let options = LoadOptions {
+        base: "https://a.example/worlds/".into(),
+        ..Default::default()
+    };
+    let doc = Document::parse(
+        b"<X3D><Scene><Inline url='\"a.x3d\"'/></Scene></X3D>",
+        resolver,
+        options,
+    )
+    .unwrap();
+    let mut s = start(doc);
+    s.tick(0.).unwrap();
+    assert!(s.viewpoints().unwrap().is_empty());
+    *ready.lock().unwrap() = true;
+    std::thread::spawn(move || {
+        s.tick(1.).unwrap();
+        s.tick(2.).unwrap();
+    })
+    .join()
+    .unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(
+        seen[0],
+        (
+            "https://a.example/worlds/a.x3d".into(),
+            ResourceKind::Inline
+        )
+    );
+    // The redirect moved the base of the nested url.
+    assert!(
+        seen.iter()
+            .any(|(u, _)| u == "https://b.example/moved/next.x3d"),
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn a_failed_inline_is_reported_once() {
+    let mut s = start(world("<Inline DEF='I' url='\"gone.x3d\"'/>"));
+    s.tick(0.).unwrap();
+    let problems = s.take_load_problems().unwrap();
+    assert!(problems.iter().any(|p| p.node_def == "I"), "{problems:?}");
+    assert!(s.take_load_problems().unwrap().is_empty());
+}
+
+#[test]
+fn clicking_an_anchor_makes_an_event() {
+    let mut s = start(world(
+        "<Anchor url='\"a.x3d\" \"b.x3d\"' parameter='\"target=_blank\"' description='go'>\
+         <Shape><Box/></Shape></Anchor>",
+    ));
+    let mut time = 0.;
+    s.tick(time).unwrap();
+    s.set_pointer(at(200., 100., false)).unwrap();
+    let target = s.target().unwrap();
+    assert!(target.anchor && !target.sensor && target.point.is_some());
+    assert_eq!(target.description, "go");
+    // The default view is 10 m from a 2 m box: x = 20 is far to its left.
+    s.set_pointer(at(20., 100., false)).unwrap();
+    assert!(s.target().unwrap().point.is_none());
+    click(&mut s, 200., 100., &mut time);
+    let events = s.take_events();
+    let [Event::Anchor(request)] = &events[..] else {
+        panic!("{} events", events.len())
+    };
+    assert_eq!(request.urls, ["a.x3d", "b.x3d"]);
+    assert_eq!(request.parameters, ["target=_blank"]);
+    assert!(s.take_events().is_empty());
+}
+
+#[test]
+fn pointers_reach_the_layer_they_are_over() {
+    let layer = |left, right, name: &str| {
+        format!(
+            "<Layer><Viewport containerField='viewport' clipBoundary='{left} {right} 0 1'/>\
+             <Viewpoint position='0 0 {}'/><Anchor url='\"{name}.x3d\"'><Shape><Box/></Shape></Anchor></Layer>",
+            if name == "left" { 10 } else { 40 }
+        )
+    };
+    let scene = format!(
+        "<LayerSet activeLayer='1' order='1 2'>{}{}</LayerSet>",
+        layer("0", "0.5", "left"),
+        layer("0.5", "1", "right")
+    );
+    let mut s = start(world(&scene));
+    let mut time = 0.;
+    s.tick(time).unwrap();
+    for (x, name) in [(100., "left.x3d"), (300., "right.x3d")] {
+        click(&mut s, x, 100., &mut time);
+        let events = s.take_events();
+        let [Event::Anchor(request)] = &events[..] else {
+            panic!("{name}: {} events", events.len())
+        };
+        assert_eq!(request.urls, [name]);
+    }
+}
+
+#[test]
+fn navigation_moves_the_camera_and_comes_back() {
+    let mut s = start(world(
+        "<Viewpoint description='near' position='0 0 10'/>\
+         <ViewpointGroup description='far away' center='0 0 9999' size='1 1 1'>\
+         <Viewpoint description='hidden'/></ViewpointGroup>\
+         <Viewpoint description='far' position='0 0 50'/>\
+         <NavigationInfo type='\"EXAMINE\" \"FLY\"'/><Shape><Box/></Shape>",
+    ));
+    s.tick(0.).unwrap();
+    let views = s.viewpoints().unwrap();
+    let listed: Vec<_> = views
+        .iter()
+        .filter(|v| v.listed)
+        .map(|v| &v.description[..])
+        .collect();
+    assert_eq!(listed, ["near", "far"]);
+    assert_eq!(views[1].groups, ["far away"]);
+    let nav = s.navigation().unwrap();
+    assert_eq!((nav.mode, nav.viewpoint), (NavMode::Examine, Some(0)));
+    assert!(nav.offered.contains(&NavMode::Fly) && !nav.offered.contains(&NavMode::Walk));
+
+    let depth = |s: &Session| s.camera().unwrap().view[14];
+    let first = depth(&s);
+    s.zoom(0.5).unwrap();
+    s.tick(1.).unwrap();
+    assert!(depth(&s) > first, "zooming in moves the eye closer");
+    let offset = s.view_offset().unwrap();
+    s.reset_view().unwrap();
+    s.tick(2.).unwrap();
+    assert!((depth(&s) - first).abs() < 1e-4);
+    s.set_view_offset(&offset).unwrap();
+    s.tick(3.).unwrap();
+    assert!(depth(&s) > first);
+    s.set_navigation(Some(NavMode::Fly)).unwrap();
+    s.tick(4.).unwrap();
+    assert_eq!(s.navigation().unwrap().mode, NavMode::Fly);
+    s.nav_key(NavKey::Forward, true).unwrap();
+    s.tick(5.).unwrap();
+    let flown = depth(&s);
+    s.tick(6.).unwrap();
+    assert!(depth(&s) > flown);
+    assert_eq!(s.bind_viewpoint(9).unwrap_err().status, Status::NotFound);
+}
+
+#[test]
+fn scripts_read_keys_print_and_ask_for_worlds() {
+    if !has_feature(sys::X3D_FEATURE_SCRIPT_ENGINE) {
+        return;
+    }
+    let mut s = start(world(
+        "<KeySensor DEF='K'/><Script DEF='S' directOutput='true'>\
+         <field name='key' type='SFString' accessType='inputOnly'/>\
+         <field name='act' type='SFInt32' accessType='inputOnly'/><![CDATA[ecmascript:\
+         function key(v) { Browser.print('key ' + v); Browser.loadURL(new MFString('n.x3d'), new MFString('target=t')); }\
+         function act(v) { Browser.print('act ' + v); \
+           Browser.replaceWorld(Browser.createVrmlFromString(\"Viewpoint { description 'made' }\".replace(/'/g, '\"'))); }\
+         ]]></Script>\
+         <ROUTE fromNode='K' fromField='keyPress' toNode='S' toField='key'/>\
+         <ROUTE fromNode='K' fromField='actionKeyPress' toNode='S' toField='act'/>",
+    ));
+    s.tick(0.).unwrap();
+    s.key(Key::Char('\u{e9}'), true).unwrap();
+    s.tick(1.).unwrap();
+    s.key(Key::Home, true).unwrap();
+    s.tick(2.).unwrap();
+    assert_eq!(
+        s.key(Key::Function(13), true).unwrap_err().status,
+        Status::Argument
+    );
+    let log = s.take_script_log().unwrap();
+    assert!(
+        log.contains("key \u{e9}") && log.contains("act 13"),
+        "{log}"
+    );
+    let mut events = s.take_events().into_iter();
+    let Some(Event::LoadUrl(request)) = events.next() else {
+        panic!("no loadURL: {log}")
+    };
+    assert_eq!(
+        (&request.urls[0][..], &request.parameters[0][..]),
+        ("n.x3d", "target=t")
+    );
+    let Some(Event::ReplaceWorld(next)) = events.next() else {
+        panic!("no replaceWorld: {log}")
+    };
+    // The new world outlives the session that made it.
+    drop(s);
+    let mut next = start(next.unwrap());
+    next.tick(0.).unwrap();
+    assert_eq!(next.viewpoints().unwrap()[0].description, "made");
+}
+
+#[test]
+fn sound_needs_the_audio_option() {
+    let mut samples = [1.; 2 * 512 + 1];
+    let mut quiet = start(world("<Group/>"));
+    assert_eq!(
+        quiet
+            .render_audio(&mut samples, 2, 48000.)
+            .unwrap_err()
+            .status,
+        Status::Unsupported
+    );
+    let mut s = world(
+        "<Transform translation='0 0 9'><Sound maxBack='100' maxFront='100' minBack='50' minFront='50'>\
+         <AudioClip DEF='A' loop='true' url='\"tone.wav\"'/></Sound></Transform>",
+    )
+    .start(SessionOptions { audio: true, ..Default::default() })
+    .unwrap();
+    s.tick(0.).unwrap();
+    s.render_audio(&mut samples, 2, 48000.).unwrap();
+    assert_eq!(samples, [0.; 2 * 512 + 1]);
+}
+
+#[test]
+fn imports_report_bad_bytes() {
+    let error = Document::import_gltf(b"{}", "m", "", NoResolver)
+        .err()
+        .unwrap();
+    assert_eq!(error.status, Status::Parse);
+    assert_eq!(
+        Document::import_splats(b"no", "s").err().unwrap().status,
+        Status::Parse
+    );
+    let gltf =
+        br#"{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"name":"N"}]}"#;
+    start(Document::import_gltf(gltf, "m", "", NoResolver).unwrap().0)
+        .tick(0.)
+        .unwrap();
+}

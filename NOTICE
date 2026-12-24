@@ -152,6 +152,8 @@ binaries you distribute that link it.
                      its Cargo.lock; compiled into webgpu/glsl.wasm)
   Emscripten        emscripten.org                           MIT / UIUC   (examples/web, `mise run web`;
                     its JavaScript runtime is emitted into x3d_viewer.js)
+  Rust crate over the C ABI (adapters/c_api/rust, crates.io, build time only)
+    bindgen         github.com/rust-lang/rust-bindgen         BSD-3-Clause
   Native wgpu host (examples/wgpu_host, crates.io, versions in Cargo.lock)
     wgpu, naga      github.com/gfx-rs/wgpu                    MIT OR Apache-2.0
     bindgen         github.com/rust-lang/rust-bindgen         BSD-3-Clause
