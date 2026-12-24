@@ -32,7 +32,7 @@ ShaderTranslation fragment(const std::string &source, const std::vector<std::str
   return translate(kVertex, source, fields);
 }
 
-bool has(const std::string &text, const std::string &part) { return text.find(part) != std::string::npos; }
+bool includesText(const std::string &text, const std::string &part) { return text.find(part) != std::string::npos; }
 
 const TranslatedUniform &uniform(const ShaderTranslation &t, const std::string &name) {
   const auto it = std::ranges::find(t.uniforms, name, &TranslatedUniform::name);
@@ -65,9 +65,9 @@ TEST_CASE("shader translation: loose uniforms share one std430 buffer") {
   CHECK(uniform(t, "on").offset == 192);
   CHECK(uniform(t, "on").scalar == ShaderScalar::Bool);
   CHECK(t.uniformBytes == 208);
-  CHECK(has(t.fragment, "#version 450\n"));
-  CHECK(has(t.fragment, "readonly buffer"));
-  CHECK_FALSE(has(t.fragment, "mediump"));
+  CHECK(includesText(t.fragment, "#version 450\n"));
+  CHECK(includesText(t.fragment, "readonly buffer"));
+  CHECK_FALSE(includesText(t.fragment, "mediump"));
 }
 
 TEST_CASE("shader translation: struct uniforms report each member") {
@@ -109,7 +109,7 @@ TEST_CASE("shader translation: X_ITE, Castle and OpenGL 2 names resolve") {
   REQUIRE_MESSAGE(legacy.error.empty(), legacy.error);
   CHECK(uniform(legacy, "gl_ModelViewProjectionMatrix").source ==
         vocab::UniformSource::ModelViewProjectionMatrix);
-  CHECK(has(legacy.fragment, "in vec4"));
+  CHECK(includesText(legacy.fragment, "in vec4"));
 
   const auto castle = translate(
       "uniform mat4 castle_ModelViewMatrix, castle_ProjectionMatrix; attribute vec4 castle_Vertex;"
@@ -138,11 +138,11 @@ TEST_CASE("shader translation: varyings match by name, one location per vector")
       "varying float w[2]; varying mat3 m; varying vec3 missing;"
       "void main() { gl_FragColor = vec4(m[0] * w[1] + missing, 1.0); }");
   REQUIRE_MESSAGE(t.error.empty(), t.error);
-  CHECK(has(t.vertex, "layout(location = 4) out vec3"));
-  CHECK_FALSE(has(t.vertex, "layout(location = 5)"));
-  CHECK(has(t.fragment, "layout(location = 4) in vec3"));
+  CHECK(includesText(t.vertex, "layout(location = 4) out vec3"));
+  CHECK_FALSE(includesText(t.vertex, "layout(location = 5)"));
+  CHECK(includesText(t.fragment, "layout(location = 4) in vec3"));
 
-  CHECK(has(translate("varying vec3 a; void main() { a = vec3(0.0); gl_Position = vec4(0.0); }",
+  CHECK(includesText(translate("varying vec3 a; void main() { a = vec3(0.0); gl_Position = vec4(0.0); }",
                       "varying vec2 a; void main() { gl_FragColor = a.xyxy; }")
                 .error,
             "declared differently"));
@@ -171,7 +171,7 @@ TEST_CASE("shader translation: samplers become texture and sampler pairs") {
   CHECK(t.textures[1].field == "sky");
   CHECK(t.textures[3].name == "set[1]");
   CHECK(t.textures[3].element == 1);
-  CHECK(has(t.fragment, "layout(set = 1, binding = 7) uniform sampler set_1_s;"));
+  CHECK(includesText(t.fragment, "layout(set = 1, binding = 7) uniform sampler set_1_s;"));
 }
 
 TEST_CASE("shader translation: a section that falls through repeats what follows") {
@@ -190,7 +190,7 @@ TEST_CASE("shader translation: points with a size draw as squares") {
                            "void main() { gl_FragColor = vec4(gl_PointCoord, 0.0, 1.0); }");
   REQUIRE_MESSAGE(t.error.empty(), t.error);
   CHECK(t.pointSprites);
-  CHECK(has(t.pointVertex, "gl_VertexIndex"));
+  CHECK(includesText(t.pointVertex, "gl_VertexIndex"));
 }
 
 TEST_CASE("shader translation: glyph quads take their coverage from the atlas") {
@@ -198,10 +198,10 @@ TEST_CASE("shader translation: glyph quads take their coverage from the atlas") 
                            "varying vec2 at; void main() { gl_FragColor = vec4(at, 0.0, 1.0); }");
   REQUIRE_MESSAGE(t.error.empty(), t.error);
   CHECK(t.glyphLocation == 1);
-  CHECK(has(t.glyphVertex, "layout(location = 1) in vec2 x3di_glyph;"));
-  CHECK(has(t.glyphFragment, "layout(location = 1) in vec2 x3di_glyphUv;"));
-  CHECK(has(t.glyphFragment, "layout(set = 2, binding = 0)"));
-  CHECK_FALSE(has(t.fragment, "set = 2"));
+  CHECK(includesText(t.glyphVertex, "layout(location = 1) in vec2 x3di_glyph;"));
+  CHECK(includesText(t.glyphFragment, "layout(location = 1) in vec2 x3di_glyphUv;"));
+  CHECK(includesText(t.glyphFragment, "layout(set = 2, binding = 0)"));
+  CHECK_FALSE(includesText(t.fragment, "set = 2"));
 
   // Sixteen textures leave no room for the atlas.
   std::string samplers, sum = "vec4(1.0)";
@@ -223,7 +223,7 @@ TEST_CASE("shader translation: one part compiles on its own") {
 
 TEST_CASE("shader translation: programs without a rewritten form are refused") {
   const auto error = [](const std::string &source) { return fragment(source).error; };
-  CHECK(has(error("uniform B { float a; }; void main() { gl_FragColor = vec4(a); }"), "uniform blocks"));
+  CHECK(includesText(error("uniform B { float a; }; void main() { gl_FragColor = vec4(a); }"), "uniform blocks"));
   CHECK_FALSE(error("uniform sampler2DShadow s; void main() { gl_FragColor = vec4(1.0); }").empty());
   CHECK_FALSE(error("uniform float").empty());
   CHECK_FALSE(error("void main() { gl_FragColor = vec4(1.0);").empty());
@@ -235,7 +235,7 @@ TEST_CASE("shader translation: programs without a rewritten form are refused") {
                   .error.empty());
   ShaderProgramDesc program;
   program.stages = {{Stage::Vertex, kVertex}, {Stage::Geometry, "void main() {}"}, {Stage::Fragment, kFragment}};
-  CHECK(has(translateShader(program).error, "VERTEX and FRAGMENT"));
+  CHECK(includesText(translateShader(program).error, "VERTEX and FRAGMENT"));
   CHECK_FALSE(translateShader({}).error.empty());
 }
 

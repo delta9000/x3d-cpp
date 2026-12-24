@@ -21,7 +21,7 @@ using glsl::evaluateInteger;
 using glsl::GlslError;
 using glsl::Token;
 using glsl::Tokens;
-using Kind = Token::Kind;
+using TokenKind = Token::Kind;
 using Range = std::span<const Token>;
 using Stage = ShaderStageDesc::Stage;
 
@@ -369,7 +369,7 @@ void checkShape(const Tokens &tokens) {
   };
   for (std::size_t i = 0; i < tokens.size(); ++i) {
     const Token &t = tokens[i];
-    if (t.kind == Kind::Punctuator) {
+    if (t.kind == TokenKind::Punctuator) {
       if (t.is("(") || t.is("[") || t.is("{")) {
         ++depth;
         if (t.is("{")) outer.push_back(nested);
@@ -430,7 +430,7 @@ private:
   std::size_t closing(std::size_t open) const {
     int depth = 0;
     for (std::size_t i = open; i < t_.size(); ++i) {
-      if (t_[i].kind != Kind::Punctuator) continue;
+      if (t_[i].kind != TokenKind::Punctuator) continue;
       if (t_[i].is("(") || t_[i].is("[") || t_[i].is("{")) ++depth;
       else if (t_[i].is(")") || t_[i].is("]") || t_[i].is("}")) {
         if (--depth == 0) return i;
@@ -695,7 +695,7 @@ private:
     if (type != "void" && !u_.isType(type)) fail("unknown type " + type);
     Function f;
     f.name = identifier();
-    f.signature = {{Kind::Identifier, type}, {Kind::Identifier, f.name}};
+    f.signature = {{TokenKind::Identifier, type}, {TokenKind::Identifier, f.name}};
     const auto close = closing(at_);
     ++at_;
     if (is("void") && at_ + 1 == close) ++at_;
@@ -845,7 +845,7 @@ private:
     bool lod = false; // a lookup without derivatives: add the level
   };
 
-  void put(Tokens &out, Kind kind, std::string text) {
+  void put(Tokens &out, TokenKind kind, std::string text) {
     if (out.size() >= glsl::kMaxTokens) fail("the shader is too long");
     out.push_back({kind, std::move(text)});
   }
@@ -891,11 +891,11 @@ private:
       const auto next = [&](std::string_view s, std::size_t ahead = 1) {
         return i + ahead < in.size() && in[i + ahead].is(s);
       };
-      if (t.kind == Kind::Number) {
+      if (t.kind == TokenKind::Number) {
         put(out, t.kind, t.text);
         continue;
       }
-      if (t.kind == Kind::Punctuator) {
+      if (t.kind == TokenKind::Punctuator) {
         if (t.is("{")) scopes_.emplace_back();
         else if (t.is("}") && scopes_.size() > 1) scopes_.pop_back();
         else if (t.is(";")) declaring = false;
@@ -947,7 +947,7 @@ private:
           scopes_.back().insert(in[name].text);
           if (name + 2 < in.size() && in[name + 1].is("[") && in[name + 2].is("]")) {
             for (std::size_t k = i + 1; k < name; ++k) put(out, in[k].kind, in[k].text);
-            put(out, Kind::Identifier, emitted(in[name].text));
+            put(out, TokenKind::Identifier, emitted(in[name].text));
             unsizedArray(in, name + 3, out);
             i = name + 2;
           }
@@ -1029,7 +1029,7 @@ private:
     }
     if (called) {
       if (u_.functions.contains(name)) {
-        put(out, Kind::Identifier, functionName(name));
+        put(out, TokenKind::Identifier, functionName(name));
         put(out, "(");
         frames.push_back({Call::User});
         ++i;
@@ -1047,7 +1047,7 @@ private:
       for (const Helper &h : kHelpers)
         if (h.name == name) {
           helpers.insert(h.name);
-          put(out, Kind::Identifier, "x3dh_" + name);
+          put(out, TokenKind::Identifier, "x3dh_" + name);
           return true;
         }
       return false;
@@ -1126,7 +1126,7 @@ private:
         if (in[k].is("case") || in[k].is("default")) {
           if (sections.empty() || !sections.back().statements.empty()) sections.emplace_back();
           for (; k < close && !in[k].is(":"); ++k) sections.back().labels.push_back(in[k]);
-          sections.back().labels.push_back({Kind::Punctuator, ":"});
+          sections.back().labels.push_back({TokenKind::Punctuator, ":"});
           ++k;
           continue;
         }
@@ -1339,7 +1339,7 @@ std::vector<float> literalComponents(Range tokens, const Type &type) {
     float value = 0;
     if (t.is("true") || t.is("false")) {
       value = t.is("true") ? 1.0f : 0.0f;
-    } else if (t.kind == Kind::Number) {
+    } else if (t.kind == TokenKind::Number) {
       const auto [end, error] = std::from_chars(t.text.data(), t.text.data() + t.text.size(), value);
       if (error != std::errc{}) return {};
     } else {
@@ -1459,9 +1459,9 @@ std::vector<Varying> matchVaryings(const Unit &vertex, const Unit &fragment) {
   return matched;
 }
 
-class Writer {
+class StageWriter {
 public:
-  Writer(const Unit &unit, const Block &block, ShaderTranslation &result)
+  StageWriter(const Unit &unit, const Block &block, ShaderTranslation &result)
       : u_(unit), block_(block), r_(result), rewriter_(unit) {}
 
   void interface(const std::vector<Varying> &varyings) {
@@ -1855,22 +1855,22 @@ void translate(const ShaderProgramDesc &program, ShaderTranslation &result) {
   result.pointSprites = pointCoord || (v && v->words.contains("gl_PointSize"));
   bool glyphs = false;
   if (v) {
-    Writer w(*v, block, result);
+    StageWriter w(*v, block, result);
     w.pointCoord = pointCoord;
     w.interface(varyings);
     w.attributes();
     result.vertex = w.text();
-    if (result.pointSprites) result.pointVertex = w.text(Writer::Form::Points);
+    if (result.pointSprites) result.pointVertex = w.text(StageWriter::Form::Points);
     glyphs = f && result.glyphLocation < kMaxShaderAttributes && w.glyphVarying() < kMaxShaderVaryings &&
              result.textures.size() < kMaxShaderTextures;
-    if (glyphs) result.glyphVertex = w.text(Writer::Form::Glyphs);
+    if (glyphs) result.glyphVertex = w.text(StageWriter::Form::Glyphs);
   }
   if (f) {
-    Writer w(*f, block, result);
+    StageWriter w(*f, block, result);
     w.pointCoord = pointCoord;
     w.interface(varyings);
     result.fragment = w.text();
-    if (glyphs) result.glyphFragment = w.text(Writer::Form::Glyphs);
+    if (glyphs) result.glyphFragment = w.text(StageWriter::Form::Glyphs);
   }
 }
 

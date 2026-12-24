@@ -205,14 +205,14 @@ private:
 };
 
 // A field value in the form glUniform* takes, with its GLSL type.
-struct FieldValue {
+struct PackedField {
   Value value;
   ShaderScalar scalar = ShaderScalar::Float;
 };
 
-FieldValue fieldValue(const X3DFieldValue &from) {
+PackedField fieldValue(const X3DFieldValue &from) {
   return std::visit(
-      [](const auto &x) -> FieldValue {
+      [](const auto &x) -> PackedField {
         using T = std::decay_t<decltype(x)>;
         if constexpr (std::is_same_v<T, float>) return {scalar(x)};
         else if constexpr (std::is_same_v<T, SFColor>) return {color(x)};
@@ -234,9 +234,9 @@ FieldValue fieldValue(const X3DFieldValue &from) {
       from.value);
 }
 
-class Writer {
+class UniformWriter {
 public:
-  explicit Writer(std::span<std::byte> out) : out_(out) {}
+  explicit UniformWriter(std::span<std::byte> out) : out_(out) {}
 
   void host(const ShaderFrame &frame) {
     const float values[8] = {frame.depth[0], frame.depth[1], frame.targetHeight, 0,
@@ -282,7 +282,7 @@ private:
 
 // The author's field value. False when it does not have the uniform's type, as
 // glUniform* then leaves the uniform alone.
-bool putField(Writer &out, const TranslatedUniform &u, const ShaderFieldBinding &field) {
+bool putField(UniformWriter &out, const TranslatedUniform &u, const ShaderFieldBinding &field) {
   const std::uint32_t room = std::max(u.count, 1u);
   const auto put = [&](std::uint32_t element, const X3DFieldValue &from) {
     if (const int *i = std::get_if<int>(&from.value)) {
@@ -290,7 +290,7 @@ bool putField(Writer &out, const TranslatedUniform &u, const ShaderFieldBinding 
       out.integer(u, element, *i);
       return true;
     }
-    const FieldValue v = fieldValue(from);
+    const PackedField v = fieldValue(from);
     const bool floats = v.scalar == ShaderScalar::Float;
     if (floats && u.scalar != ShaderScalar::Float && u.scalar != ShaderScalar::Bool) return false;
     if (!floats && u.scalar == ShaderScalar::Float) return false;
@@ -309,7 +309,7 @@ void fillShaderUniforms(const ShaderTranslation &translation, const ShaderPlacem
                         const ShaderFrame &frame, std::span<std::byte> out) {
   if (out.size() < translation.uniformBytes || translation.uniformBytes < 32) return;
   std::fill(out.begin(), out.end(), std::byte{0});
-  Writer writer(out);
+  UniformWriter writer(out);
   writer.host(frame);
   const Sources sources(placement, frame);
   static const ShaderProgramDesc kNone;
