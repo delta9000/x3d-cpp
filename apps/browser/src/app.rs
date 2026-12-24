@@ -1,7 +1,7 @@
 //! The window: its tabs, its keys and what fills it.
 use crate::{
     engine::{Command, Engine, Link, Setup},
-    keys, location,
+    input, keys, location,
     pad::Pad,
     panel::{self, Message, Panel},
     permit::Grant,
@@ -72,6 +72,8 @@ pub struct App {
     setup: Setup,
     pad: Pad,
     title: String,
+    // The front world has the mouse.
+    captured: bool,
     // Brings the front tab's button and the address field into play.
     pub(crate) reveal: bool,
     pub(crate) to_address: bool,
@@ -127,6 +129,7 @@ impl App {
             render,
             pad: Pad::default(),
             title: String::new(),
+            captured: false,
             reveal: false,
             to_address: false,
             new_focus: false,
@@ -637,6 +640,12 @@ impl eframe::App for App {
                 self.statistics(ui, world);
                 self.bubble(ui, world);
             });
+        let tab = &mut self.tabs[self.front];
+        let captured = tab.input.captures(&tab.engine);
+        if captured != self.captured {
+            input::capture(ui.ctx(), captured);
+            self.captured = captured;
+        }
         self.keep(ui);
     }
 

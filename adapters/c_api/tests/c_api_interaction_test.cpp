@@ -842,6 +842,8 @@ TEST_CASE("C API navigation and input calls refuse values that are not finite or
     CHECK(x3d_session_nav_move(s, 0, 0, bad) == X3D_ERR_ARGUMENT);
     CHECK(x3d_session_nav_look(s, bad, 0) == X3D_ERR_ARGUMENT);
     CHECK(x3d_session_nav_look(s, 0, bad) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_nav_look_delta(s, bad, 0) == X3D_ERR_ARGUMENT);
+    CHECK(x3d_session_nav_look_delta(s, 0, bad) == X3D_ERR_ARGUMENT);
     x3d_pointer good{};
     good.struct_size = sizeof good;
     good.present = 1;

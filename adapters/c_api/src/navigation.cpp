@@ -196,6 +196,13 @@ x3d_status x3d_session_nav_move(x3d_session *pointer, float forward, float right
   });
 }
 
+x3d_status x3d_session_nav_look_delta(x3d_session *pointer, float right, float up) {
+  return boundary([&] {
+    require(std::isfinite(right) && std::isfinite(up), X3D_ERR_ARGUMENT, "look delta must be finite");
+    navigationOf(checkedSession(pointer)).lookDelta(right, up);
+  });
+}
+
 x3d_status x3d_session_nav_look(x3d_session *pointer, float right, float up) {
   return boundary([&] {
     require(std::isfinite(right) && std::isfinite(up), X3D_ERR_ARGUMENT, "look must be finite");
