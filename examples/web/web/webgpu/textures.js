@@ -141,7 +141,7 @@ export function contentKey(bytes) {
   contentKeys.set(bytes, key = `${n}:${a >>> 0}:${b >>> 0}`);
   return key;
 }
-const imageKey = im => im && im.rgba && im.width && im.height ? `${im.width}x${im.height}:${contentKey(im.rgba)}` : '-';
+export const imageKey = im => im && im.rgba && im.width && im.height ? `${im.width}x${im.height}:${contentKey(im.rgba)}` : '-';
 
 export const textureMethods = {
   // Reference-counted uploads shared by everything that samples the same source.
@@ -257,6 +257,7 @@ export const textureMethods = {
       }
     }
     const t = this.device.createTexture({ size: [w, h], format: 'rgba8unorm', mipLevelCount: levels.length,
+      viewFormats: ['rgba8unorm-srgb'],
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     levels.forEach((data, level) => {
       const lw = Math.max(1, w >> level), lh = Math.max(1, h >> level);
@@ -302,19 +303,25 @@ export const textureMethods = {
     return t;
   },
 
-  // A volume (RGBA8, x fastest, then y, then z) as its slices stacked bottom to top. A
+  // A volume's pixels (RGBA8, x fastest, then y, then z), or null without them. A
   // ComposedTexture3D takes the first slice's size; others are sampled to it (nearest).
-  _uploadVolume(vol) {
+  _volumePixels(vol) {
     let { width: w, height: h, depth: d, rgba } = vol;
     if (vol.slices) {
       const sl = vol.slices;
-      if (!sl.length || sl.some(x => !x || !x.rgba || !x.width || !x.height)) return this.white;
+      if (!sl.length || sl.some(x => !x || !x.rgba || !x.width || !x.height)) return null;
       w = sl[0].width; h = sl[0].height; d = sl.length; rgba = new Uint8Array(w * h * d * 4);
       sl.forEach((p, z) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const sx = Math.floor(x * p.width / w), sy = Math.floor(y * p.height / h);
         rgba.set(p.rgba.subarray((sy * p.width + sx) * 4, (sy * p.width + sx) * 4 + 4), ((z * h + y) * w + x) * 4); } });
     }
-    if (!w || !h || !d || !rgba) return this.white;
+    return w && h && d && rgba ? { width: w, height: h, depth: d, rgba } : null;
+  },
+  // A volume as its slices stacked bottom to top.
+  _uploadVolume(vol) {
+    const pixels = this._volumePixels(vol);
+    if (!pixels) return this.white;
+    const { width: w, height: h, depth: d, rgba } = pixels;
     const t = this.device.createTexture({ size: [w, h * d], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     this.device.queue.writeTexture({ texture: t }, rgba, { bytesPerRow: w * 4 }, [w, h * d]);
     t.levels = 1; t.volume = [w, h, d, 1];

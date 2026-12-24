@@ -22,6 +22,7 @@ use crate::{
     lighting::{Illumination, Lights},
     material::{Captures, Requests},
     mesh::Mesh,
+    program::Pass,
     render::{Draw, FOG_WORD, SKY, fog_words, item_data},
     shadow::{ShadowMaps, ShadowVisibility},
 };
@@ -538,8 +539,10 @@ impl Cache {
         let clip = rect.intersect(r.region(it.info.clip, true));
         let triangles = mesh.topology == X3D_TRIANGLES;
         let viewport = self.viewport(g, s, rect, triangles);
-        // Particles face each eye, and captured images are redrawn each frame.
-        if it.info.kind != X3D_ITEM_MESH || mat.captured() {
+        // Particles face each eye, captured images are redrawn each frame, and
+        // an author's program takes its uniforms from the session for each eye.
+        if it.info.kind != X3D_ITEM_MESH || mat.captured() || mat.program.is_some()
+        {
             if self.drop_placement(it.id) {
                 self.reindex();
             }
@@ -680,6 +683,7 @@ impl Cache {
         let p = &self.placements[i];
         if mat.blended(mesh)
             || mat.captured()
+            || mat.program.is_some()
             || p.blend
             || mesh.topology == X3D_LINES
             || self.shape(it, mesh, mat) != p.shape
@@ -987,12 +991,14 @@ impl Cache {
                     textures: p.material.clone(),
                     slot: Some(p.slot),
                     viewport: None,
+                    author: None,
                 }
             })
             .collect();
         draws.extend(extras.iter().map(|d| Draw {
             item: d.item.clone(),
             textures: d.textures.clone(),
+            author: None,
             ..*d
         }));
         let depth = self.shadows.depth.clone();
@@ -1139,6 +1145,7 @@ impl Cache {
             };
             ids.push((i, particles, rect, shown.then_some((rect, clip))));
         }
+        let head = layer.headlight(camera, s.lights.head, false);
         let mut draws = Vec::new();
         let mut extras = Vec::new();
         for &(i, ref particles, rect, viewport) in &ids {
@@ -1158,6 +1165,27 @@ impl Cache {
             }
             let blend = mat.blended(base);
             let f = item_data(scene, &scene.layers[0], h, it, mesh, mat, blend);
+            let author = match (&mat.program, viewport) {
+                (Some(author), Some(_)) => author.prepare(
+                    g,
+                    &mut enc,
+                    &scene.session,
+                    it,
+                    mesh,
+                    &self.captured,
+                    Pass {
+                        layer,
+                        camera,
+                        rect,
+                        height: h,
+                        headlight: head.is_some(),
+                        format: self.format,
+                        samples: 1,
+                        blend,
+                    },
+                )?,
+                _ => None,
+            };
             let frame = self.viewport(g, scene, rect, triangles);
             extras.push(Extra {
                 frame,
@@ -1184,6 +1212,7 @@ impl Cache {
                 textures: mat.group(g, &self.captured),
                 slot: None,
                 viewport,
+                author,
             });
         }
         if shadowed
@@ -1238,7 +1267,6 @@ impl Cache {
         }
         self.transparent
             .sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        let head = layer.headlight(camera, s.lights.head, false);
         let mut matrices = Vec::new();
         if !s.lights.list.is_empty() || head.is_some() {
             let mut data = s.lights.light_data(view, head);
@@ -1270,7 +1298,9 @@ impl Cache {
                 eye.previous = data;
             }
         }
-        if self.mode == Mode::Exact && self.transparent.len() > 1 {
+        // An author's colours are not rounded to bytes in the shader.
+        let unrounded = draws.iter().any(|d| d.author.is_some() && !d.blend);
+        if self.mode == Mode::Exact && self.transparent.len() + unrounded as usize > 1 {
             self.ensure_quantize(g);
         }
         let color_view = match &self.live_color {
@@ -1327,12 +1357,16 @@ impl Cache {
                     return;
                 };
                 r.set(clip, pass, self.full.h);
-                pass.set_pipeline(&e.pipeline);
-                pass.set_bind_group(0, &self.frames[e.frame].camera.group, &[]);
-                pass.set_bind_group(1, &d.item, &[]);
-                pass.set_bind_group(2, &d.textures, &[]);
-                pass.set_bind_group(3, &e.primitive, &[]);
-                d.mesh.shape(&d.mat.front).draw(pass, d.mesh.count(), r, 1);
+                if let Some(author) = &d.author {
+                    author.draw(pass, d.mesh);
+                } else {
+                    pass.set_pipeline(&e.pipeline);
+                    pass.set_bind_group(0, &self.frames[e.frame].camera.group, &[]);
+                    pass.set_bind_group(1, &d.item, &[]);
+                    pass.set_bind_group(2, &d.textures, &[]);
+                    pass.set_bind_group(3, &e.primitive, &[]);
+                    d.mesh.shape(&d.mat.front).draw(pass, d.mesh.count(), r, 1);
+                }
                 times.prepared += 1;
                 times.drawn += 1;
                 times.pipelines += 1;
@@ -1346,7 +1380,7 @@ impl Cache {
             }
             // Quantization between transparent draws starts a fresh pass.
             for (order, &(_, _, blended)) in self.transparent.iter().enumerate() {
-                if order != 0 && self.mode == Mode::Exact {
+                if (order != 0 || unrounded) && self.mode == Mode::Exact {
                     drop(pass);
                     let q = self.quantize.as_ref().unwrap();
                     for (target, group) in [&q.temp, color_view].into_iter().zip(&q.groups) {
@@ -2373,14 +2407,15 @@ fn mixed_cave_views() -> Result<()> {
     Ok(())
 }
 
-// Shadowed projectors, an EnvironmentLight lit by drawn cube maps and a first
-// layer with its own camera keep their surfaces from frame to frame.
+// Shadowed projectors, an EnvironmentLight lit by drawn cube maps, a first
+// layer with its own camera and scene shader programs keep their surfaces from
+// frame to frame.
 #[test]
 #[ignore = "requires Vulkan"]
 fn dependent_cave_views() -> Result<()> {
     let g = Gpu::new()?;
     let side = 256;
-    for name in ["projectors", "environment", "backdrop"] {
+    for name in ["projectors", "environment", "backdrop", "programs"] {
         let path = std::path::PathBuf::from(format!("tests/{name}.x3d"));
         for mode in [Mode::Exact, Mode::Live] {
             let open = || -> Result<std::rc::Rc<Session>> {
@@ -2476,7 +2511,7 @@ fn dependent_cave_views() -> Result<()> {
                         continue;
                     }
                     assert!(expected != previous, "{label}: nothing moved");
-                    // A shared failure to shadow or light would pass equality.
+                    // A shared failure to shadow, light or run a program would pass equality.
                     let kept: Vec<_> = snapshot
                         .items
                         .iter_mut()
@@ -2488,8 +2523,21 @@ fn dependent_cave_views() -> Result<()> {
                             .iter_mut()
                             .for_each(|it| it.env_range = [0; 2]);
                     }
+                    let programs: Vec<_> = snapshot
+                        .items
+                        .iter_mut()
+                        .map(|it| match &mut it.content {
+                            Content::Surface(surface) => surface.1.program.take(),
+                            _ => None,
+                        })
+                        .collect();
                     let plain =
                         snapshot.pixels(&g, side, side, 1, camera, &mut before.clone(), None)?;
+                    for (it, program) in snapshot.items.iter_mut().zip(programs) {
+                        if let Content::Surface(surface) = &mut it.content {
+                            surface.1.program = program;
+                        }
+                    }
                     for (it, (cast, env)) in snapshot.items.iter_mut().zip(kept) {
                         (it.info.cast_shadow, it.env_range) = (cast, env);
                     }
@@ -2716,6 +2764,30 @@ fn unflagged_edits() -> Result<()> {
                 }
                 None => assert!(!rebuilt),
             }
+            previous = picture;
+        },
+    )
+}
+
+// A field and a texture of a program change what it draws and keep the cache.
+#[test]
+#[ignore = "requires Vulkan"]
+fn program_edits() -> Result<()> {
+    let edits: [(_, _, _, &[f32]); 2] = [
+        (c"Swell", c"tint", X3D_SFCOLOR, &[1., 0.2, 0.6]),
+        (c"Swell", c"fraction", X3D_SFFLOAT, &[2.]),
+    ];
+    let mut previous = Vec::new();
+    compare_edits(
+        "programs",
+        edits.len() + 1,
+        |i, s| match edits.get(i) {
+            Some(&(def, field, type_, value)) => set(s, def, field, type_, value),
+            None => Ok(()),
+        },
+        |_| true,
+        |i, picture, _| {
+            assert!(picture != previous, "frame {i} changed nothing");
             previous = picture;
         },
     )

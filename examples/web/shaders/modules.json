@@ -4,6 +4,7 @@
     "background": { "source": "background.slang" },
     "clear": { "source": "clear.slang" },
     "capture": { "source": "capture.slang" },
+    "cube": { "source": "cube.slang" },
     "irradiance": { "source": "irradiance.slang" },
     "skin": { "source": "skin.slang" },
     "resolve": { "source": "resolve.slang" },

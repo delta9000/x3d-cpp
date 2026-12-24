@@ -35,6 +35,7 @@ pub enum Kind {
     Encode,
     Store,
     Mip,
+    Cube,
 }
 #[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
 pub enum Shape {
@@ -84,6 +85,7 @@ pub struct Gpu {
     /// Mesh buffers by content, shared while any mesh holds one.
     pub(crate) uploads: RefCell<crate::mesh::Uploads>,
     pub(crate) splats: RefCell<crate::splats::Cache>,
+    pub(crate) programs: RefCell<crate::program::Programs>,
 }
 
 fn layout(device: &Device, name: &str, entries: &[(ShaderStages, BindingType)]) -> BindGroupLayout {
@@ -327,6 +329,7 @@ impl Gpu {
             images: Default::default(),
             uploads: Default::default(),
             splats: Default::default(),
+            programs: Default::default(),
         })
     }
 
@@ -381,7 +384,7 @@ impl Gpu {
     }
     pub fn pipeline(&self, kind: Kind, samples: u32) -> RenderPipeline {
         use Kind::*;
-        let format = if matches!(kind, Splat { .. } | Resolve | Encode | Store | Mip) {
+        let format = if matches!(kind, Splat { .. } | Resolve | Encode | Store | Mip | Cube) {
             COLOR
         } else {
             TARGET
@@ -541,6 +544,7 @@ impl Gpu {
                 frag = "mip";
                 "capture"
             }
+            Cube => "cube",
         };
         record_creation();
         let module = &self.modules[module];
@@ -594,7 +598,7 @@ impl Gpu {
                 },
                 depth_stencil: (!matches!(
                     kind,
-                    Splat { .. } | Resolve | Encode | Store | Mip | Quantize
+                    Splat { .. } | Resolve | Encode | Store | Mip | Cube | Quantize
                 ))
                 .then_some(DepthStencilState {
                     format: DEPTH,

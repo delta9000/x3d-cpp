@@ -12,6 +12,7 @@ import { captureMethods } from './captures.js';
 import { splatMethods } from './splats.js';
 import { volumeMethods } from './volumes.js';
 import { frameMethods } from './frame.js';
+import { programMethods } from './programs.js';
 
 export class X3DWebGPUView {
   /** Draws `browser` into colour targets of `format`; `render(view)` encodes one frame. */
@@ -51,9 +52,12 @@ export class X3DWebGPUView {
     this.items = new Map(); this.particleMeshes = [];
     this.attached = new Map();
     this.slotsByPass = new Map(); this.freeSlots = []; this.slotCount = 0;
+    this.programPool = []; this.programGroups = new WeakMap(); this.cubeTextures = new Map(); this.whites = {};
+    this.stages = new Map(); this.compiling = new Set();
     this.itemsChanged = true;
     this.inverseModel = new Float32Array(16);
     this.itemCap = 0; this._ensureItemBuffer(64);
+    browser.setShaderCompiler(this);
   }
 
   /** Also draw `view`'s items (another X3DWebGPUView on this device, synced by its owner), once per
@@ -116,6 +120,8 @@ export class X3DWebGPUView {
 
   destroy() {
     this.destroyed = true;
+    if (this.browser.shaderCompiler === this) this.browser.setShaderCompiler(null);
+    this._destroyPrograms();
     this.emptyEnvironment.destroy(); this.envIndices?.destroy();
     for (const r of [...this.splatPool.values(), ...this.splatScratch.values()]) r.destroy();
     this.emptyDepth.destroy(); this.shadowDepth?.destroy();
@@ -127,11 +133,11 @@ export class X3DWebGPUView {
     if (this.glyphAtlas !== this.white) this.glyphAtlas.destroy();
     for (const target of [...this.retiredCaptures, ...this.captureTargets.values()]) this._releaseCapture(target);
     for (const b of [...this.framePool, ...this.bgPool, ...this.capturePool, ...this.volumePool, ...this.captureParams, ...this.slotPool]) b.destroy();
-    for (const it of this.items.values()) this._releaseTextures(it.tex);
+    for (const it of this.items.values()) this._releaseItem(it);
     this._releaseTexGroup(this.untextured?.texRecord);
     for (const rec of this.texCache.values()) rec.texture.destroy();
     this.texCache.clear();
-    for (const g of [...this.meshes.values(), ...this.particleMeshes]) { g.vb.destroy(); g.ib?.destroy(); this._releaseSkin(g.skin); }
+    for (const g of [...this.meshes.values(), ...this.particleMeshes]) this._destroyMesh(g);
     this.meshes.clear(); this.meshAliases.clear(); this.sharedMeshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
     this.itemSlots.length = 0; this.itemData = this.itemOffsets = null;
     this.batchPlans.clear();
@@ -172,6 +178,27 @@ export class X3DWebGPUView {
     });
   }
 
+  // The image and sampling of an x3d_texture_data. `stage(k)` reads its stage k.
+  _readTexture(t, stage) {
+    const { M } = this.browser, n = t.width * t.height * 4;
+    const faces = t.source === C.X3D_TEXTURE_CUBE && (t.rgba || t.stage_count) ? this._cubeFaces(t, stage) : null;
+    const wrap = [t.repeat_s, t.repeat_t, t.repeat_r].map((r, a) => t.boundary_mode[a] || (r ? 1 : 3));
+    let volume = null;
+    if (t.source === C.X3D_TEXTURE_3D) {
+      if (t.rgba && n && t.depth >= 1) volume = { width: t.width, height: t.height, depth: t.depth, rgba: M.HEAPU8.slice(t.rgba, t.rgba + n * t.depth) };
+      else {
+        const slices = Array.from({ length: t.stage_count }, (_, k) => {
+          const slice = stage(k);
+          return slice && this._textureImage(slice);
+        });
+        if (slices.length) volume = { slices };
+      }
+      if (volume) volume.wrap = wrap;
+    }
+    return { slot: t.slot, source: t.source, target: t.target, ...this._textureImage(t), faces, volume, wrap: wrap.slice(0, 2),
+      min: t.min_filter, mipmaps: !!t.generate_mipmaps, aniso: t.anisotropic_degree || 1 };
+  }
+
   _readMaterial(id, includeBack) {
     const br = this.browser, b = br.b, M = br.M;
     return b.scoped(a => {
@@ -181,29 +208,13 @@ export class X3DWebGPUView {
       try {
         const m = br._read('x3d_material_data', b.fn.x3d_material_view, mp), list = [];
         for (let i = 0; i < m.texture_count; i++) {
-          const t = br._read('x3d_texture_data', b.fn.x3d_material_texture_at, mp, i), n = t.width * t.height * 4;
+          const t = br._read('x3d_texture_data', b.fn.x3d_material_texture_at, mp, i);
           const stage = k => b.fill('x3d_texture_data', b.fn.x3d_material_texture_stage_at, mp, i, k)[1];
-          const faces = t.source === C.X3D_TEXTURE_CUBE && (t.rgba || t.stage_count)
-            ? this._cubeFaces(t, stage) : null;
-          let volume = null;
-          if (t.source === C.X3D_TEXTURE_3D) {
-            if (t.rgba && n && t.depth >= 1) volume = { width: t.width, height: t.height, depth: t.depth, rgba: M.HEAPU8.slice(t.rgba, t.rgba + n * t.depth) };
-            else {
-              const slices = Array.from({ length: t.stage_count }, (_, k) => {
-                const slice = stage(k);
-                return slice && this._textureImage(slice);
-              });
-              if (slices.length) volume = { slices };
-            }
-            if (volume) volume.wrap = [t.repeat_s, t.repeat_t, t.repeat_r].map((r, a) => t.boundary_mode[a] || (r ? 1 : 3));
-          }
           const P = t.tex_coord_gen_parameter ? Array.from(M.HEAPF32.subarray(t.tex_coord_gen_parameter >> 2, (t.tex_coord_gen_parameter >> 2) + t.tex_coord_gen_parameter_count)) : [];
-          list.push({ slot: t.slot, source: t.source, target: t.target, channel: t.texcoord_set, ...this._textureImage(t), components: t.components, faces, volume,
+          list.push({ ...this._readTexture(t, stage), channel: t.texcoord_set, components: t.components,
             genMode: t.has_tex_coord_gen ? (t.tex_coord_gen_mode || 1) : 0, genParams: P,
             genXform: Array.from(t.generated_transform), m3d: Array.from(t.texture3d_matrix),
-            wrap: [t.boundary_mode[0] || (t.repeat_s ? 1 : 3), t.boundary_mode[1] || (t.repeat_t ? 1 : 3)],
-            border: t.border_color, min: t.min_filter, mipmaps: !!t.generate_mipmaps,
-            aniso: t.anisotropic_degree || 1, mode: b.str(t.multi_mode), sourceArg: b.str(t.multi_source),
+            border: t.border_color, mode: b.str(t.multi_mode), sourceArg: b.str(t.multi_source),
             func: b.str(t.multi_function), factor: [...t.multi_color, t.multi_alpha] });
         }
         let backMaterial = null;
@@ -316,6 +327,7 @@ export class X3DWebGPUView {
     if (!list.length) this.untextured = entry;
     return entry;
   }
+  _releaseItem(it) { this._releaseTextures(it.tex); this._releaseProgram(it.program); }
   _releaseTextures(entry) {
     if (entry === this.untextured) return;        // owned by the view
     if (entry.gpu) for (const g of entry.gpu) g.destroy();
@@ -363,8 +375,8 @@ export class X3DWebGPUView {
       this.lights = br.lights();
       this.fitShadows = this.lights.some(l => l.type === C.X3D_LIGHT_DIRECTIONAL && shadowEnabled(l));
     }
-    if (full) { for (const it of this.items.values()) this._releaseTextures(it.tex); this.items.clear(); }
-    for (const id of d.removed) { const it = this.items.get(id); if (it) this._releaseTextures(it.tex); this.items.delete(id); }
+    if (full) { for (const it of this.items.values()) this._releaseItem(it); this.items.clear(); }
+    for (const id of d.removed) { const it = this.items.get(id); if (it) this._releaseItem(it); this.items.delete(id); }
     const changedMeshes = new Set([...d.added, ...d.geometry]);
     const touched = new Set([...changedMeshes, ...d.material]);
     for (const id of d.skin) {
@@ -393,21 +405,22 @@ export class X3DWebGPUView {
       if (info.role !== C.X3D_ITEM_VISUAL) continue;
       if (info.kind === C.X3D_ITEM_SPLATS || info.kind === C.X3D_ITEM_VOLUME) {
         const old = this.items.get(id);
-        if (old) this._releaseTextures(old.tex);
+        if (old) this._releaseItem(old);
         this.items.set(id, info.kind === C.X3D_ITEM_SPLATS ? this._readSplats(id, info) : this._readVolume(id, info));
         continue;
       }
       const particles = info.kind === C.X3D_ITEM_PARTICLES;
       if (!particles && info.kind !== C.X3D_ITEM_MESH) continue;
       const old = this.items.get(id);
-      if (old) this._releaseTextures(old.tex);
+      if (old) this._releaseItem(old);
       const lights = this._itemLights(id);
       const mesh = !old || changedMeshes.has(id) ? this._mesh(id) : old.mesh;
       if (this.fitShadows && !particles) mesh.positions ??= br.itemMesh(id, true).positions;
       const surface = this._readMaterial(id, particles || mesh.topology === C.X3D_TRIANGLES && !mesh.solid);
       const m = surface.material;
       const pointSprite = !!m.point_sprite;
-      this.items.set(id, { id, mesh, particles, pointSprite, model: br.itemTransform(id), material: m, backMaterial: surface.backMaterial,
+      const program = this._readProgram(id, m);
+      this.items.set(id, { id, mesh, particles, pointSprite, model: br.itemTransform(id), material: m, backMaterial: surface.backMaterial, program,
         tex: this._itemTextures(surface, pointSprite && !mesh.hasNormals ? C.X3D_MATERIAL_UNLIT : m.model),
         lights, castShadow: !!info.cast_shadow, localFog: info.local_fog, layer: info.layer, target: info.render_target, viewport: info.viewport, clip: info.clip,
         ...this._clipPlanes(info) });
@@ -463,7 +476,7 @@ function sameEnvironment(a, b) {
 
 // Keep the view's methods non-enumerable, like methods declared in the class.
 for (const methods of [pipelineMethods, meshMethods, skinMethods, textureMethods, lightingMethods, environmentMethods,
-  backgroundMethods, captureMethods, splatMethods, volumeMethods, frameMethods]) {
+  backgroundMethods, captureMethods, splatMethods, volumeMethods, frameMethods, programMethods]) {
   for (const [name, value] of Object.entries(methods))
     Object.defineProperty(X3DWebGPUView.prototype, name, { value, writable: true, configurable: true });
 }

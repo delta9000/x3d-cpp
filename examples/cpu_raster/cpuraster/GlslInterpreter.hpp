@@ -1222,12 +1222,12 @@ makeInterpretedShader(const InterpretedProgram &prog,
                       const std::vector<EyeLight> &lights, bool hasColors,
                       const std::vector<x3d::runtime::extract::ShaderFieldBinding> *fields =
                           nullptr) {
-  // Author shaders (usd_preview_surface, author_lambert) encode their own
-  // output, so they sample colour textures sRGB-decoded (linear workflow).
-  auto tx = std::make_shared<MaterialTextures>(buildTextures(material, /*linearWorkflow=*/true));
+  // The material's textures are decoded as its own shader has them.
+  auto tx = std::make_shared<MaterialTextures>(
+      buildTextures(material, material.model == x3d::runtime::extract::MaterialModel::Physical));
   auto base = seedUniforms(material, lights, *tx);
-  // Texture fields sample through Textures kept alive with the closure; they
-  // are sRGB-decoded like the material textures above.
+  // Texture fields sample through Textures kept alive with the closure, as
+  // stored: only the author knows whether one holds colours or other data.
   auto fieldTextures = std::make_shared<std::deque<Texture>>();
   if (fields)
     for (const auto &f : *fields) {
@@ -1237,7 +1237,7 @@ makeInterpretedShader(const InterpretedProgram &prog,
         // the 2D, cube or 3D lookup from each texture.
         auto arr = std::make_shared<std::vector<Value>>();
         for (const auto &ref : f.textures) {
-          fieldTextures->push_back(Texture::fromRef(ref, /*srgb=*/true));
+          fieldTextures->push_back(Texture::fromRef(ref, /*srgb=*/false));
           arr->push_back(Value::samp(&fieldTextures->back()));
         }
         if (f.type == x3d::core::X3DFieldType::SFNode) v = arr->front();

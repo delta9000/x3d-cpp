@@ -3,6 +3,7 @@ use crate::{
     ffi::*,
     gpu::*,
     occluders::{self, Triangle},
+    program::Attributes,
 };
 use anyhow::{Result, ensure};
 use glam::{Mat4, Vec3};
@@ -204,6 +205,8 @@ pub struct Mesh {
     pub glyph: bool,
     pub tc3: bool,
     pub colors: u32,
+    pub fog_depths: bool,
+    pub(crate) attributes: Option<Attributes>,
     // A skinned or particle mesh owns its upload.
     upload: Arc<Upload>,
     pub skin: Option<Box<Skin>>,
@@ -374,6 +377,8 @@ impl Mesh {
                 } else {
                     1 + m.color_alpha as u32
                 },
+                fog_depths: !fog.is_empty(),
+                attributes: Attributes::read(g, &mesh, &m)?,
                 upload,
                 skin,
                 triangle_order: OnceLock::new(),

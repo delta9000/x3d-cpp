@@ -53,32 +53,34 @@ SourceState resolveStageSource(const x3d::nodes::X3DUrlObject &part, const SFStr
     stage.source = std::move(source);
     if (opts.compiler) {
       auto result = opts.compiler(stage);
-      if (!result.valid) {
-        error = result.error.empty() ? "part compilation failed" : std::move(result.error);
+      if (result.pending || !result.valid) {
         stage.source.clear();
-        return false;
+        if (result.pending) return SourceState::Pending;
+        error = result.error.empty() ? "part compilation failed" : std::move(result.error);
+        return SourceState::Failed;
       }
     }
     error.clear();
-    return true;
+    return SourceState::Ready;
   };
-  if (!inlineSource.empty())
-    return accept(inlineSource) ? SourceState::Ready : SourceState::Failed;
+  if (!inlineSource.empty()) return accept(inlineSource);
   if (!part.getLoad()) return SourceState::Failed;
   const auto &urls = part.getUrl();
   for (; next < urls.size(); ++next) {
     const auto &url = urls[next];
     if (url.empty()) continue;
     if (url.size() >= 5 && upperAscii(url.substr(0, 5)) == "DATA:") {
-      if (auto text = decodeDataUrl(url); text && accept(std::move(*text)))
-        return SourceState::Ready;
+      if (auto text = decodeDataUrl(url))
+        if (const auto state = accept(std::move(*text)); state != SourceState::Failed) return state;
       continue;
     }
     if (!opts.resolver) continue;
     const auto resource = opts.resolver(url, AssetKind::Shader);
     if (resource.pending()) return SourceState::Pending;
-    if (resource.ready() && accept({resource.bytes.begin(), resource.bytes.end()}))
-      return SourceState::Ready;
+    if (resource.ready())
+      if (const auto state = accept({resource.bytes.begin(), resource.bytes.end()});
+          state != SourceState::Failed)
+        return state;
   }
   return SourceState::Failed;
 }
@@ -305,7 +307,8 @@ void evaluate(const X3DNode &shader, const DynamicFieldStore *store,
   }
   const ShaderValidation v =
       opts.validator ? opts.validator(desc) : structuralShaderValidation(desc);
-  cand.valid = v.valid;
+  cand.pending = v.pending;
+  cand.valid = v.valid && !v.pending;
   cand.error = v.error;
 }
 

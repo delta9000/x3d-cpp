@@ -222,9 +222,9 @@ void uploadAuthorArray(GLint loc, const std::vector<ex::X3DFieldValue> &elements
   else if (is(SFVec2f{})) glUniform2fv(loc, n, f.data());
   else if (is(SFColor{}) || is(SFVec3f{})) glUniform3fv(loc, n, f.data());
   else if (is(SFColorRGBA{}) || is(SFVec4f{})) glUniform4fv(loc, n, f.data());
-  // SFMatrix fields are stored row-major (matrix[row][col]); GL expects columns.
-  else if (is(SFMatrix3f{})) glUniformMatrix3fv(loc, n, GL_TRUE, f.data());
-  else if (is(SFMatrix4f{})) glUniformMatrix4fv(loc, n, GL_TRUE, f.data());
+  // The n-th row of an SFMatrix value is the n-th column of the GLSL matrix.
+  else if (is(SFMatrix3f{})) glUniformMatrix3fv(loc, n, GL_FALSE, f.data());
+  else if (is(SFMatrix4f{})) glUniformMatrix4fv(loc, n, GL_FALSE, f.data());
 }
 
 } // namespace poc::detail

@@ -3,6 +3,9 @@ import { C } from '../x3d_c.js';
 import { ITEM_BYTES, SLOTS, STRIDE } from './layout.js';
 
 const FRAME_STORAGE_BUFFERS = 5;       // in the frame bind group's fragment entries below
+// Blended surfaces, those of authors' programs too.
+export const SURFACE_BLEND = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+  alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
 const SHARED = new WeakMap();         // device -> shader module, layouts, pipelines
 
 export function sharedPipelines(device) {
@@ -147,8 +150,7 @@ export const pipelineMethods = {
     let p = variants.get(key);
     if (p) return p;
     const tris = topology === C.X3D_TRIANGLES;
-    const blendState = blend ? { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
-      alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } } : undefined;
+    const blendState = blend ? SURFACE_BLEND : undefined;
     if (!tris) {
       p = this.device.createRenderPipeline({ layout: this.shared.primPipelineLayout, multisample: { count: samples },
         vertex: { module: this.module, entryPoint: topology === C.X3D_LINES ? 'vsLine' : 'vsPoint', constants: { wideLine, environmentLighting } },

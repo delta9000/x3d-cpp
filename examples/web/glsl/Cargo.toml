@@ -1,0 +1,20 @@
+[package]
+name = "x3d-web-glsl"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "naga's GLSL front end and WGSL writer as a WebAssembly module, for authors' shader programs"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The version examples/wgpu_host runs. Both read the same text.
+naga = { version = "=31.0.1", default-features = false, features = ["glsl-in", "wgsl-out"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

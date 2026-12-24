@@ -1,4 +1,4 @@
-use crate::{feed::*, ffi::*, gpu::*, images::*, mesh::Mesh};
+use crate::{feed::*, ffi::*, gpu::*, images::*, mesh::Mesh, program::Author};
 use anyhow::Result;
 use std::{collections::HashMap, sync::Arc};
 use wgpu::{BindGroup, BindingResource, Texture};
@@ -12,6 +12,8 @@ pub struct Material {
     pub back: Option<x3d_material_data>,
     pub alpha: bool,
     pub(crate) classic: bool,
+    /// An author's shader program, drawn in place of the material.
+    pub(crate) program: Option<Box<Author>>,
     slots: [Option<Slot>; SLOTS],
     stages: u32,
 }
@@ -79,6 +81,7 @@ impl Material {
                 slots: Default::default(),
                 stages: 0,
                 alpha: false,
+                program: Author::read(g, s, id, &front)?.map(Box::new),
                 classic: matches!(front.model, X3D_MATERIAL_PHONG | X3D_MATERIAL_UNLIT),
             };
             let limit = g.device.limits().max_texture_dimension_2d;
@@ -295,6 +298,7 @@ impl Material {
             .iter()
             .flatten()
             .filter_map(|s| s.texture.clone())
+            .chain(self.program.iter().flat_map(|p| p.images()))
     }
     pub fn textured(&self) -> bool {
         self.slots.iter().any(Option::is_some)
@@ -304,6 +308,7 @@ impl Material {
             .iter()
             .flatten()
             .any(|s| s.target == target && s.mip)
+            || self.program.as_ref().is_some_and(|p| p.uses_mips(target))
     }
     pub fn blended(&self, mesh: &Mesh) -> bool {
         self.front.alpha_mode == X3D_ALPHA_BLEND

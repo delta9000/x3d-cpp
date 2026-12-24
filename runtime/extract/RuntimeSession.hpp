@@ -242,6 +242,10 @@ public:
   extract::SceneExtractor &extractor() { return extractor_; }
   const extract::SceneExtractor &extractor() const { return extractor_; }
 
+  /// Compile and link every §31 shader again on the next tick, after the
+  /// callbacks in SessionOptions::meshOptions.shaders changed their answer.
+  void revalidateShaders();
+
   Scene &scene() { return doc_.scene; }
   const Scene &scene() const { return doc_.scene; }
 

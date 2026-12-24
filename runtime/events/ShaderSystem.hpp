@@ -11,6 +11,7 @@
 //     skipped because its language is unsupported (§31.2.2.3).
 //   * Annex I GLSL parts are staged after source or part-list edits. The
 //     executable is linked on initial availability and on activate TRUE.
+//   * A host verdict of pending is asked for again on each tick.
 //   * A §9.3.2 autoRefresh of any url node (UrlRefreshSystem) re-evaluates,
 //     so a refreshed part's source is fetched and validated again.
 // ShaderExtract.hpp declares the selection API. ShaderOptions.hpp defines the host callbacks.
@@ -107,6 +108,13 @@ public:
     bool compiled;
     std::uint64_t refreshGeneration;
   };
+  /// Compile and link every program again on the next update, for a host whose
+  /// compiler changed. A ComposedShader keeps its program until the verdict.
+  void revalidate() {
+    for (auto &[shader, state] : composed_) state.linkRequested = state.recheck = true;
+    stages_.clear();
+    dirty_ = true;
+  }
   std::optional<PartLoad> partLoad(const X3DNode *part) const {
     if (!options_.compiler) return std::nullopt;
     const auto entry = stages_.find(part);
@@ -143,6 +151,7 @@ private:
     bool linkRequested = true;
     bool explicitLink = false;
     bool reportLink = false;
+    bool recheck = false; // revalidate(): a failure also drops `linked`
   };
 
   inline const StagedPart &stageFor(const x3d::nodes::ShaderPart &part, const X3DExecutionContext &ctx);
@@ -209,21 +218,27 @@ inline bool ShaderSystem::selectComposed(const x3d::nodes::ComposedShader &shade
       else if (stage.status == SourceState::Pending) pending = true;
       else if (failure.empty()) failure = stage.error.empty() ? "part source unavailable" : stage.error;
     }
-    if (pending && failure.empty()) {
+    extract::ShaderValidation link;
+    if (!failure.empty()) link.error = std::move(failure);
+    else if (pending) link.pending = true;
+    else if (replacement.stages.empty()) link.error = "no parts";
+    else {
+      extract::shader_detail::appendFields(shader, &ctx.authorFields(), replacement.fields);
+      link = options_.validator ? options_.validator(replacement)
+                                : extract::structuralShaderValidation(replacement);
+    }
+    if (link.pending) {
       candidate.pending = true;
     } else {
       state.linkRequested = false;
       state.reportLink = std::exchange(state.explicitLink, false);
-      if (!failure.empty()) state.lastLink = {false, std::move(failure)};
-      else if (replacement.stages.empty()) state.lastLink = {false, "no parts"};
-      else {
-        extract::shader_detail::appendFields(shader, &ctx.authorFields(), replacement.fields);
-        state.lastLink = options_.validator ? options_.validator(replacement)
-                                           : extract::structuralShaderValidation(replacement);
-        if (state.lastLink.valid) {
-          replacement.fields.clear();  // values are live, independent of link lifetime
-          state.linked = std::move(replacement);
-        }
+      state.lastLink = std::move(link);
+      const bool recheck = std::exchange(state.recheck, false);
+      if (state.lastLink.valid) {
+        replacement.fields.clear();  // values are live, independent of link lifetime
+        state.linked = std::move(replacement);
+      } else if (recheck) {
+        state.linked.reset();
       }
     }
   }

@@ -3,7 +3,8 @@
 //
 // The vocabulary maps well-known uniform names (modelViewMatrix, baseColor,
 // lightColor[], etc.) to their semantic source in the extraction descriptors,
-// their GLSL type, and whether they are array-typed. A consumer calls
+// their GLSL type, and whether they are array-typed. kAliases adds the names
+// other browsers define, and findUniform() resolves either kind. A consumer calls
 // buildBindingPlan() (ShaderBindingPlan.hpp) to classify each uniform declared
 // in a ComposedShader into vocab / author-field / unrecognized buckets.
 //
@@ -37,6 +38,12 @@ enum class UniformSource : uint8_t {
   FogColor, FogType, FogRange, FogVisibilityRange,
   Time, ViewportSize, NearFar,
   NumClipPlanes, ClipPlane,
+  // Reached only through kAliases: values other browsers define for authors.
+  Identity, ViewProjectionMatrix, InverseViewMatrix, EyePosition, Viewport,
+  LightKind, LightPlainColor, LightIntensity, LightMatrix, FogKind, FogMatrix, One,
+  PointSizeScale, PointSizeMin, PointSizeMax, PointAttenuation,
+  Filled, Hatched, HatchColor,
+  NumTextures, StageTexture, StageMatrix,
   Unrecognized,
 };
 
@@ -187,6 +194,148 @@ inline constexpr VocabEntry kVocabulary[] = {
   {"nearFar",             UniformSource::NearFar,             X3DFieldType::SFVec2f,   false,
    "CameraDesc.nearPlane, farPlane"},
 };
+
+// Names that scenes written for other browsers use. An alias of a struct
+// member names the member; `[]` stands for an element index.
+struct AliasEntry {
+  std::string_view name;
+  UniformSource source;
+};
+
+inline constexpr AliasEntry kAliases[] = {
+  // X3DOM
+  {"viewProjectionMatrix", UniformSource::ViewProjectionMatrix},
+  {"viewMatrixInverse", UniformSource::InverseViewMatrix},
+  {"eyePosition", UniformSource::EyePosition},
+  // Castle Model Viewer
+  {"castle_ModelViewMatrix", UniformSource::ModelViewMatrix},
+  {"castle_ProjectionMatrix", UniformSource::ProjectionMatrix},
+  {"castle_NormalMatrix", UniformSource::NormalMatrix},
+  // OpenGL 2 built-ins (ShaderTranslate declares them under these names)
+  {"gl_ModelViewMatrix", UniformSource::ModelViewMatrix},
+  {"gl_ProjectionMatrix", UniformSource::ProjectionMatrix},
+  {"gl_ModelViewProjectionMatrix", UniformSource::ModelViewProjectionMatrix},
+  {"gl_NormalMatrix", UniformSource::NormalMatrix},
+  {"gl_TextureMatrix[]", UniformSource::StageMatrix},
+  // X_ITE. Its light and fog types count from 1, with 0 for none.
+  {"x3d_ModelViewMatrix", UniformSource::ModelViewMatrix},
+  {"x3d_ProjectionMatrix", UniformSource::ProjectionMatrix},
+  {"x3d_NormalMatrix", UniformSource::NormalMatrix},
+  {"x3d_ViewMatrix", UniformSource::ViewMatrix},
+  {"x3d_CameraSpaceMatrix", UniformSource::InverseViewMatrix},
+  {"x3d_EyeMatrix", UniformSource::Identity},
+  {"x3d_Viewport", UniformSource::Viewport},
+  {"x3d_AlphaCutoff", UniformSource::AlphaCutoff},
+  {"x3d_Exposure", UniformSource::One},
+  {"x3d_NumLights", UniformSource::NumLights},
+  {"x3d_LightSource[].type", UniformSource::LightKind},
+  {"x3d_LightSource[].color", UniformSource::LightPlainColor},
+  {"x3d_LightSource[].intensity", UniformSource::LightIntensity},
+  {"x3d_LightSource[].ambientIntensity", UniformSource::LightAmbientIntensity},
+  {"x3d_LightSource[].attenuation", UniformSource::LightAttenuation},
+  {"x3d_LightSource[].location", UniformSource::LightLocation},
+  {"x3d_LightSource[].direction", UniformSource::LightDirection},
+  {"x3d_LightSource[].radius", UniformSource::LightRadius},
+  {"x3d_LightSource[].beamWidth", UniformSource::LightBeamWidth},
+  {"x3d_LightSource[].cutOffAngle", UniformSource::LightCutOffAngle},
+  {"x3d_LightSource[].matrix", UniformSource::LightMatrix},
+  {"x3d_LightType[]", UniformSource::LightKind},
+  {"x3d_LightColor[]", UniformSource::LightPlainColor},
+  {"x3d_LightIntensity[]", UniformSource::LightIntensity},
+  {"x3d_LightAmbientIntensity[]", UniformSource::LightAmbientIntensity},
+  {"x3d_LightAttenuation[]", UniformSource::LightAttenuation},
+  {"x3d_LightLocation[]", UniformSource::LightLocation},
+  {"x3d_LightDirection[]", UniformSource::LightDirection},
+  {"x3d_LightRadius[]", UniformSource::LightRadius},
+  {"x3d_LightBeamWidth[]", UniformSource::LightBeamWidth},
+  {"x3d_LightCutOffAngle[]", UniformSource::LightCutOffAngle},
+  {"x3d_LightMatrix[]", UniformSource::LightMatrix},
+  {"x3d_Material.ambientIntensity", UniformSource::AmbientIntensity},
+  {"x3d_Material.diffuseColor", UniformSource::DiffuseColor},
+  {"x3d_Material.specularColor", UniformSource::SpecularColor},
+  {"x3d_Material.emissiveColor", UniformSource::EmissiveColor},
+  {"x3d_Material.shininess", UniformSource::Shininess},
+  {"x3d_Material.baseColor", UniformSource::BaseColor},
+  {"x3d_Material.metallic", UniformSource::Metallic},
+  {"x3d_Material.roughness", UniformSource::Roughness},
+  {"x3d_Material.occlusionStrength", UniformSource::OcclusionStrength},
+  {"x3d_Material.normalScale", UniformSource::NormalScale},
+  {"x3d_Material.transparency", UniformSource::Transparency},
+  {"x3d_FrontMaterial.ambientIntensity", UniformSource::AmbientIntensity},
+  {"x3d_FrontMaterial.diffuseColor", UniformSource::DiffuseColor},
+  {"x3d_FrontMaterial.specularColor", UniformSource::SpecularColor},
+  {"x3d_FrontMaterial.emissiveColor", UniformSource::EmissiveColor},
+  {"x3d_FrontMaterial.shininess", UniformSource::Shininess},
+  {"x3d_FrontMaterial.transparency", UniformSource::Transparency},
+  {"x3d_Fog.type", UniformSource::FogKind},
+  {"x3d_Fog.color", UniformSource::FogColor},
+  {"x3d_Fog.visibilityRange", UniformSource::FogVisibilityRange},
+  {"x3d_Fog.matrix", UniformSource::FogMatrix},
+  {"x3d_FogType", UniformSource::FogKind},
+  {"x3d_FogColor", UniformSource::FogColor},
+  {"x3d_FogVisibilityRange", UniformSource::FogVisibilityRange},
+  {"x3d_FogMatrix", UniformSource::FogMatrix},
+  {"x3d_NumClipPlanes", UniformSource::NumClipPlanes},
+  {"x3d_ClipPlane[]", UniformSource::ClipPlane},
+  {"x3d_PointProperties.pointSizeScaleFactor", UniformSource::PointSizeScale},
+  {"x3d_PointProperties.pointSizeMinValue", UniformSource::PointSizeMin},
+  {"x3d_PointProperties.pointSizeMaxValue", UniformSource::PointSizeMax},
+  {"x3d_PointProperties.attenuation", UniformSource::PointAttenuation},
+  {"x3d_FillProperties.filled", UniformSource::Filled},
+  {"x3d_FillProperties.hatched", UniformSource::Hatched},
+  {"x3d_FillProperties.hatchColor", UniformSource::HatchColor},
+  {"x3d_NumTextures", UniformSource::NumTextures},
+  {"x3d_TextureMatrix[]", UniformSource::StageMatrix},
+  {"x3d_Texture2D[]", UniformSource::StageTexture},
+  {"x3d_Texture3D[]", UniformSource::StageTexture},
+  {"x3d_TextureCube[]", UniformSource::StageTexture},
+  {"x3d_CubeMapTexture[]", UniformSource::StageTexture},
+};
+
+struct NamedUniform {
+  UniformSource source = UniformSource::Unrecognized;
+  std::uint32_t index = 0; // the element an array name selects
+};
+
+/// What a uniform name stands for, as glGetActiveUniform spells it
+/// (`lightColor[0]`, `x3d_LightSource[2].color`): a kVocabulary name or an
+/// alias. Unrecognized when it is neither.
+constexpr NamedUniform findUniform(std::string_view name) {
+  NamedUniform found;
+  // Leave out the first element index: "a[12].b" compares as "a[].b".
+  std::string_view head = name, tail;
+  bool indexed = false;
+  if (const auto open = name.find('['); open != std::string_view::npos) {
+    const auto close = name.find(']', open);
+    if (close == std::string_view::npos || close == open + 1 || close > open + 6) return found;
+    for (std::size_t i = open + 1; i < close; ++i) {
+      if (name[i] < '0' || name[i] > '9') return found;
+      found.index = found.index * 10 + static_cast<std::uint32_t>(name[i] - '0');
+    }
+    head = name.substr(0, open);
+    tail = name.substr(close + 1);
+    indexed = true;
+  }
+  if (tail.empty())
+    for (const VocabEntry &e : kVocabulary)
+      if (e.name == head && (!indexed || e.is_array || e.source == UniformSource::EnvSH)) {
+        found.source = e.source;
+        return found;
+      }
+  for (const AliasEntry &e : kAliases) {
+    const auto open = e.name.find("[]");
+    const bool array = open != std::string_view::npos;
+    const std::string_view first = e.name.substr(0, open);
+    const std::string_view rest = array ? e.name.substr(open + 2) : std::string_view{};
+    // `x3d_ClipPlane` alone also names the array.
+    if (first == head && rest == tail && (array || !indexed)) {
+      found.source = e.source;
+      return found;
+    }
+  }
+  found.index = 0;
+  return found;
+}
 
 } // namespace x3d::runtime::extract::vocab
 #endif // X3D_RUNTIME_EXTRACT_SHADER_UNIFORM_VOCABULARY_HPP

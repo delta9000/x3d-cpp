@@ -1,7 +1,8 @@
 use crate::cave::{Eye, Times, cpu};
 use crate::{
     camera::*, feed::*, ffi::*, gpu::*, images::mipmaps, lighting::Illumination, material::*,
-    mesh::Mesh, splats::LodView,
+    mesh::Mesh, program,
+    splats::LodView,
 };
 use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
@@ -40,6 +41,7 @@ pub struct Draw<'a> {
     pub textures: BindGroup,
     pub(crate) slot: Option<u32>,
     pub(crate) viewport: Option<(Rect, Rect)>,
+    pub(crate) author: Option<program::Prepared>,
 }
 fn pack_surface(f: &mut [f32], m: &x3d_material_data, physical: bool) {
     put(f, 0, if physical { &m.base_color } else { &m.diffuse });
@@ -269,6 +271,27 @@ impl View<'_> {
                     let f = item_data(self.scene, self.layer, self.height, it, mesh, mat, blend);
                     let item = g.group(&g.item, &[g.uniform(&f).as_entire_binding()]);
                     let textures = mat.group(g, images);
+                    let author = match (&mat.program, viewport) {
+                        (Some(author), Some((rect, _))) => author.prepare(
+                            g,
+                            enc,
+                            &self.scene.session,
+                            it,
+                            mesh,
+                            images,
+                            program::Pass {
+                                layer: self.layer,
+                                camera: self.camera,
+                                rect,
+                                height: self.height,
+                                headlight: headlight.is_some(),
+                                format: TARGET,
+                                samples: self.samples,
+                                blend,
+                            },
+                        )?,
+                        _ => None,
+                    };
                     draws.push(Draw {
                         it,
                         mesh,
@@ -278,6 +301,7 @@ impl View<'_> {
                         textures,
                         slot: None,
                         viewport,
+                        author,
                     });
                 }
             }
@@ -408,8 +432,13 @@ impl View<'_> {
                     ..Default::default()
                 });
             }
-            blended |= d.blend;
+            // An author's colours are not rounded to bytes in the shader.
+            blended |= d.blend || d.author.is_some();
             r.set(clip, &mut pass, self.height);
+            if let Some(author) = &d.author {
+                author.draw(&mut pass, mesh);
+                continue;
+            }
             let per_sample = mesh.topology == X3D_TRIANGLES;
             let frame = frames.entry((r, per_sample)).or_insert_with(|| {
                 let mut f = lights.camera(self.camera, r, headlight.is_some(), per_sample, scale);

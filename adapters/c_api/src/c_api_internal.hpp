@@ -5,6 +5,7 @@
 
 #include "AssetDocumentResolvers.hpp"
 #include "FieldValue.hpp"
+#include "ShaderTranslate.hpp"
 #include "x3d/sdk.hpp"
 
 #include <algorithm>
@@ -224,6 +225,12 @@ struct x3d_shader {
   };
   runtime::extract::ShaderProgramDesc desc;
   std::vector<Field> fields;
+  runtime::extract::MaterialDesc material; // the placement's textures only
+};
+
+struct x3d_shader_translation {
+  runtime::extract::ShaderTranslation text;
+  std::vector<std::optional<x3d::c_api::TextureCopy>> textures; // one per sampler
 };
 
 namespace x3d::c_api {
@@ -475,6 +482,8 @@ const sdk::RenderItem &checkedItem(const x3d_session &session, uint32_t id);
 TextureCopy copyTexture(const runtime::extract::TextureRef &ref);
 x3d_texture_data textureView(const TextureCopy &t);
 std::unique_ptr<x3d_shader> copyShader(const runtime::extract::ShaderProgramDesc &desc);
+/// What an x3d_shader_validator or x3d_shader_stage_compiler returned.
+runtime::extract::ShaderValidation shaderVerdict(uint8_t verdict, const char *error);
 x3d_shader_stage_data shaderStageView(const runtime::extract::ShaderStageDesc &stage);
 
 inline void copy3(float out[3], const x3d::core::SFColor &c) { out[0] = c.r; out[1] = c.g; out[2] = c.b; }

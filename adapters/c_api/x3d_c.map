@@ -179,6 +179,7 @@ X3D_C_7 {
     x3d_session_rendered_texture_count;
     x3d_session_rendered_texture_environment;
     x3d_session_report_movie;
+    x3d_session_revalidate_shaders;
     x3d_session_room_diagnostics;
     x3d_session_route_report;
     x3d_session_script_log;
@@ -191,6 +192,7 @@ X3D_C_7 {
     x3d_session_set_view_offset;
     x3d_session_set_viewer_pose;
     x3d_session_set_views;
+    x3d_session_shader_uniforms;
     x3d_session_snapshot;
     x3d_session_string_key;
     x3d_session_submit_room_frame;
@@ -211,6 +213,14 @@ X3D_C_7 {
     x3d_shader_field_texture_stage_at;
     x3d_shader_free;
     x3d_shader_stage_at;
+    x3d_shader_stage_translate;
+    x3d_shader_translate;
+    x3d_shader_translation_attribute_at;
+    x3d_shader_translation_free;
+    x3d_shader_translation_sampler_at;
+    x3d_shader_translation_texture;
+    x3d_shader_translation_texture_stage;
+    x3d_shader_translation_view;
     x3d_shader_view;
     x3d_shortfalls_at;
     x3d_shortfalls_count;
