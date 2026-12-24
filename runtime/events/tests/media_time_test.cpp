@@ -75,6 +75,35 @@ TEST_CASE("media time: AudioClip with unknown duration plays until stopTime") { 
   CHECK_MESSAGE((!r.active()), ("audio: stopTime stops it"));
 }
 
+TEST_CASE("media time: a run from before the session waits for its duration") {
+  Rig<AudioClip> r;
+  r.ctx.startAt(1000.0);
+  r.ctx.tick(1000.0);
+  CHECK_MESSAGE(!r.active(), "the run may have ended in the past");
+
+  SUBCASE("the run ended before the session") {
+    r.node->emitDuration_changed(4.0);
+    r.ctx.tick(1001.0);
+    CHECK(!r.active());
+  }
+  SUBCASE("the run is still going on") {
+    r.node->emitDuration_changed(2000.0);
+    r.ctx.tick(1001.0);
+    CHECK(r.active());
+    CHECK(deq(r.elapsed(), 1001.0));
+  }
+  SUBCASE("a new run starts at once") {
+    r.node->setStartTime(1001.0);
+    r.ctx.tick(1001.0);
+    CHECK(r.active());
+  }
+  SUBCASE("a loop starts at once") {
+    r.node->setLoop(true);
+    r.ctx.tick(1001.0);
+    CHECK(r.active());
+  }
+}
+
 TEST_CASE("media time: MovieTexture pass length is duration over speed") { // MovieTexture: duration / speed, disabled nodes never start.
   Rig<MovieTexture> r;
   r.node->emitDuration_changed(6.0);
