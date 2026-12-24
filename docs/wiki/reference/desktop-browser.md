@@ -1,9 +1,11 @@
 ---
 title: Desktop browser
-summary: Build and use x3d-browser, a Linux, macOS and Windows window for worlds from files and the web, and what its worlds may reach.
+summary: The packages, controls and stored files of x3d-browser, a Linux, macOS and Windows window for worlds, and what its worlds may reach.
 tags: [reference, rendering, rust, navigation]
 updated: 2026-12-24
 related:
+  - ../how-to/use-the-desktop-browser.md
+  - ../how-to/build-the-desktop-browser.md
   - examples/wgpu-host.md
   - examples/web.md
   - subsystems/rust-crate.md
@@ -17,61 +19,45 @@ related:
 [native wgpu host](examples/wgpu-host.md#drawing-a-window) draws it with four
 samples per pixel, and [egui](https://github.com/emilk/egui) draws the window.
 
-```sh
-mise run browser examples/web/web/worlds/village.x3d
-```
+The guides say how to [install and start](../how-to/use-the-desktop-browser.md) it and how to
+[build](../how-to/build-the-desktop-browser.md) it.
 
-## Build
-
-The build needs the tools of the [wgpu host](examples/wgpu-host.md#build-and-render),
-curl and `patch`, and what the system adds:
-
-| System | Also needs | Draws with |
-|---|---|---|
-| Linux | The ALSA and udev headers (`libasound2-dev` and `libudev-dev` on Debian, `alsa-lib-devel` and `systemd-devel` on Fedora) | A Vulkan driver that blends into RGBA32Float |
-| macOS 13.3 or later | Xcode's command line tools | Metal |
-| Windows 10 1809 or later | Git Bash at a Visual Studio 2022 developer prompt for x64, and LLVM for bindgen | Direct3D 12. Without a graphics card Windows draws with the processor. The first picture can take half a minute then |
-
-The program ends up in `build-browser/cargo/release/` and takes an address or a file.
-
-## Install
+## Packages
 
 Nightly and manual runs of the [CI workflow](https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml)
-on `main` keep the packages as the artifacts `x3d-browser-linux-x86_64`, `x3d-browser-macos-arm64` and
-`x3d-browser-windows-x86_64`, which GitHub gives to signed-in users. `mise run browser-package` builds
-those of the system it runs on in `build-browser/package/`. It needs `dpkg-dev` on Linux and
-[Inno Setup 6](https://jrsoftware.org/isinfo.php) on Windows.
+on `main` keep them as artifacts, and `mise run browser-package` builds those of the system it runs on.
 
-| Package | Install |
-|---|---|
-| `x3d-browser_0.1.0_amd64.deb` | `sudo apt install ./x3d-browser_0.1.0_amd64.deb` |
-| `x3d-browser-0.1.0-linux-x86_64.tar.gz` | Unpack it anywhere and run `bin/x3d-browser` |
-| `x3d-browser-0.1.0-macos-arm64.dmg` | Open it and drag X3D Browser to Applications |
-| `x3d-browser-0.1.0-windows-x86_64-setup.exe` | Run it. It installs for the user, or for everyone with `/ALLUSERS` |
-| `x3d-browser-0.1.0-windows-x86_64.zip` | Unpack it anywhere and run `x3d-browser.exe` |
+| Artifact | Package | What it is |
+|---|---|---|
+| `x3d-browser-linux-x86_64` | `x3d-browser_0.1.0_amd64.deb` | Declares the libraries it needs |
+| | `x3d-browser-0.1.0-linux-x86_64.tar.gz` | One directory that runs from anywhere |
+| `x3d-browser-macos-arm64` | `x3d-browser-0.1.0-macos-arm64.dmg` | X3D Browser for the Applications folder |
+| `x3d-browser-windows-x86_64` | `x3d-browser-0.1.0-windows-x86_64-setup.exe` | Installs for the user, or for everyone with `/ALLUSERS` |
+| | `x3d-browser-0.1.0-windows-x86_64.zip` | One directory that runs from anywhere |
 
-No certificate signs the packages. macOS refuses the first start of a downloaded copy until
-System Settings, Privacy & Security, has Open Anyway pressed. Windows shows a SmartScreen warning with
-More info, Run anyway.
+No certificate signs them. The version stays at 0.1.0 until there is a release. The About window and
+`x3d-browser --version` add the day and the commit of the build. The `.deb` has them in its version, so that
+a later one replaces an earlier one.
 
-The Linux packages run on x86_64 with glibc 2.39 or later: Ubuntu 24.04, Debian 13, Fedora 40.
-The archive holds one relocatable directory. To have its menu entry and file types too,
-unpack it into `~/.local`, with `~/.local/bin` on the `PATH`:
+| System | Needs | Draws with |
+|---|---|---|
+| Linux | x86_64, glibc 2.39 | A Vulkan driver that blends into RGBA32Float |
+| macOS | 13.3 on Apple silicon | Metal |
+| Windows | 10 version 1809, x86_64 | Direct3D 12. Without a graphics card Windows draws with the processor |
 
-```sh
-tar -xzf x3d-browser-0.1.0-linux-x86_64.tar.gz --strip-components=1 --no-overwrite-dir -C ~/.local
-update-mime-database ~/.local/share/mime
-update-desktop-database ~/.local/share/applications
-```
-
-It uses the system's Vulkan loader and driver, ALSA, `libudev`, `libxkbcommon`, `libxkbcommon-x11`, and the
-Wayland client or X11 libraries (`libX11`, `libX11-xcb`, `libxcb`, `libXcursor`, `libXi`). The `.deb` declares them.
+The Linux program uses the system's Vulkan loader and driver, ALSA, `libudev`, `libxkbcommon`, `libxkbcommon-x11`, and the
+Wayland client or X11 libraries (`libX11`, `libX11-xcb`, `libxcb`, `libXcursor`, `libXi`).
 The macOS and Windows packages use nothing that the system lacks.
 
 The system opens `.x3d`, `.x3dv`, `.x3dj` and `.wrl` files and `.x3dz`, `.x3dvz` and `.wrz` with the
 browser, and Linux their `.gz` forms too. On Windows a type that another program has stays with it.
 `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs they had.
 `third-party.txt` in the package has the licences of what is linked in.
+
+## Command line
+
+`x3d-browser [ADDRESS or FILE]` takes what the address field takes. Without it the window opens empty.
+`--help` and `--version` print and exit. On Windows the program has no terminal to print to.
 
 ## Window
 
@@ -87,7 +73,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | Scene, Ctrl+I | The [nodes of the world](#scene-panel) and their fields |
 | Save a copy, Ctrl+S | Saves the world as [files of its own](#saving-a-copy) |
 | Remote control…, in the Menu on Linux and macOS | Lets [other programs](#remote-control) see and change the world |
-| Menu | A picture of the world or one [from each viewpoint](#pictures), a copy of the world, its source, its nodes, remote control, full screen, the keys and the settings |
+| Menu | A picture of the world or one [from each viewpoint](#pictures), a copy of the world, its source, its nodes, remote control, full screen, the keys, the settings, the guide to this program, and About with the version and the graphics driver |
 | F1 | Lists the keys |
 | F11 | Full screen |
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for [pictures](#pictures) |
@@ -358,6 +344,7 @@ program ends. The program can always be closed.
 | Source | Responsibility |
 |---|---|
 | `src/app.rs`, `src/tab.rs` | The window with its keys, and one tab with its engine and history |
+| `src/about.rs` | The version of the build and the links to the guide and the issues |
 | `src/shell.rs` | Opening the window again on a new device |
 | `src/finder.rs` | The files that Finder opens, which macOS sends as events |
 | `src/style.rs` | The colors of problems and the font with the signs on the buttons |

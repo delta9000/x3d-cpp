@@ -8,7 +8,11 @@ use std::{
     collections::BTreeSet,
     time::{Duration, Instant},
 };
-use x3d_browser::engine::{Command, Report};
+use x3d_browser::{
+    about,
+    engine::{Command, Report},
+    store::Store,
+};
 
 fn copied(window: &mut Window) -> String {
     window.get_by_label("Copy").click();
@@ -318,4 +322,23 @@ fn time_is_the_time_of_day() {
         redraw(&mut window);
     }
     assert!(!says(&window, "ran"));
+}
+
+#[test]
+fn about_names_the_build_and_the_graphics() {
+    let mut window = start(None, Store::default());
+    press(&mut window, "Menu");
+    window.get_by_label("Help");
+    press(&mut window, "About");
+    save_picture(&mut window, "about.png");
+    let version = about::version();
+    window.get_by_label(&version);
+    let copied = copied(&mut window);
+    let device = window.state().render.adapter.get_info().name;
+    assert!(
+        copied.contains(&version) && copied.contains(&device),
+        "{copied}"
+    );
+    keys(&mut window, Modifiers::NONE, Key::Escape);
+    assert!(window.query_by_label(&version).is_none());
 }

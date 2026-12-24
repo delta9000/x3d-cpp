@@ -1,4 +1,5 @@
 //! A desktop browser for X3D worlds on the x3d-cpp runtime.
+pub mod about;
 pub mod app;
 pub mod engine;
 pub mod exercise;
