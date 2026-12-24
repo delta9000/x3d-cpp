@@ -1,7 +1,7 @@
 [project]
 name = "x3drc"
-version = "0.1.0"
-description = "X3DRC 0.1 client and MCP adapter for x3d-cpp's control protocol"
+version = "0.2.0"
+description = "X3DRC 0.2 client and MCP adapter for x3d-cpp's control protocol"
 requires-python = ">=3.10"
 dependencies = []
 

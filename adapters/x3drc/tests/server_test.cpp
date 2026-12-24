@@ -46,8 +46,9 @@ TEST_CASE("x3drc handshake: hello first, version, token, role, batches") {
   CHECK(errorCode(c.call("scene.query")) == -32002);
   CHECK(errorKind(c.call("scene.query")) == "not_initialized");
 
-  auto v = c.call("session.hello", R"({"protocol":{"min":"0.2","max":"0.3"},"auth":{"token":"op"}})");
+  auto v = c.call("session.hello", R"({"protocol":{"min":"0.3","max":"0.4"},"auth":{"token":"op"}})");
   CHECK(errorKind(v) == "version_mismatch");
+  CHECK(error(v)->member("data")->member("supported")->array().size() == 2);
 
   auto batch = c.raw(R"([{"jsonrpc":"2.0","id":1,"method":"session.ping"}])");
   REQUIRE(batch.size() == 1);
@@ -62,7 +63,14 @@ TEST_CASE("x3drc handshake: hello first, version, token, role, batches") {
   CHECK(str(result(ok), "role") == "operator");
   CHECK(result(ok)->member("granted")->array().size() == 3);
   CHECK(str(result(ok)->member("x3d"), "profile") == "Immersive");
-  CHECK(str(result(ok)->member("clock"), "world") == "w-1");
+  // A client that reconnects to another server can tell.
+  const auto world = str(result(ok)->member("clock"), "world");
+  CHECK(world.size() == 18);
+  Harness other;
+  Client there(other);
+  auto newer = there.call("session.hello", R"({"protocol":{"min":"0.1","max":"0.7"},"auth":{"token":"op"}})");
+  CHECK(str(result(newer), "protocol") == "0.2");
+  CHECK(str(result(newer)->member("clock"), "world") != world);
   CHECK(num(result(ok)->member("limits"), "maxOps") == 1024);
   CHECK(errorCode(c.hello("op")) == -32600);
 
@@ -622,15 +630,16 @@ TEST_CASE("x3drc read: reflected and authored aliases retain their wire values")
   </Scene></X3D>)";
   Harness h({}, scene, R"({"tokens":{"ed":"editor"}})");
   Client ed(h);
-  REQUIRE(result(ed.hello("ed")));
+  const auto hello = ed.hello("ed");
+  REQUIRE(result(hello));
 
   ed.ch->receive(R"({"jsonrpc":"2.0","id":-0.0e+00,"method":"scene.read","params":{"fields":)"
                  R"(["Lamp#set_intensity","Logic#description","Logic#description_changed"]}})");
   h.server->service();
   std::string wire;
   REQUIRE(ed.ch->popOutgoing(wire));
-  CHECK(wire == R"({"jsonrpc":"2.0","id":-0.0e+00,"result":{"world":"w-1","tick":0,"time":0,)"
-                R"("fields":[{"value":0.5},{"value":0.25},{"value":0.25}]}})");
+  CHECK(wire == R"({"jsonrpc":"2.0","id":-0.0e+00,"result":{"world":")" + str(result(hello)->member("clock"), "world") +
+                R"(","tick":0,"time":0,"fields":[{"value":0.5},{"value":0.25},{"value":0.25}]}})");
   CHECK_FALSE(ed.ch->popOutgoing(wire));
 }
 
@@ -784,11 +793,11 @@ TEST_CASE("x3drc reads: one stamped boundary, per-field errors, hidden nodes, si
   l.maxMessageBytes = 4096;
   Harness h(l);
   Client c(h);
-  c.hello("op");
+  const auto hello = c.hello("op");
   h.tick();
   auto r = c.call("scene.read", R"({"fields":["Lamp#intensity","Secret#transparency","Lamp#nope","Sh#appearance","Lamp#set_on"]})");
   const auto *res = result(r);
-  CHECK(str(res, "world") == "w-1");
+  CHECK(str(res, "world") == str(result(hello)->member("clock"), "world"));
   CHECK(num(res, "tick") == 1);
   const auto &f = res->member("fields")->array();
   CHECK(f[0].member("value"));

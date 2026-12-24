@@ -139,11 +139,18 @@ bool X3DExecutionContext::appendInlineTrees(Scene &scene, std::vector<InlineMoun
   return true;
 }
 
-void X3DExecutionContext::finishInlineEdit(const Scene &scene) {
+void X3DExecutionContext::markMountsChanged(const std::vector<InlineMount> &mounts) {
+  ++sceneTopologyRevision_;
+  state_->parents_.discard();
+  for (const auto &mount : mounts)
+    structureChanges_.add(sceneTopologyRevision_, mount.geometryParent ? mount.geometryParent : mount.node.get());
+}
+
+void X3DExecutionContext::finishInlineEdit(const Scene &scene, const std::vector<InlineMount> &mounts) {
   state_->pick_.refreshInlineScenes(scene);
   state_->viewpointFrame_.invalidate();
   state_->viewpointPaths_.invalidate();
-  markSceneTopologyChanged();
+  markMountsChanged(mounts);
   layersTopology_ = sceneTopologyRevision_;
 }
 
@@ -242,7 +249,7 @@ std::vector<X3DNode *> X3DExecutionContext::refreshInlineMounts(
   bindSceneAuthorFields(scene);
   InitialTree tree;
   if (appendInlineTrees(scene, mounts, tree)) {
-    finishInlineEdit(scene);
+    finishInlineEdit(scene, mounts);
     return std::move(tree.order);
   }
   // Take back what a rejected tree enrolled: a graph allows shared nodes.
@@ -252,7 +259,7 @@ std::vector<X3DNode *> X3DExecutionContext::refreshInlineMounts(
   }
   tree = {};
   if (appendInlineGraphs(scene, mounts, tree)) {
-    finishInlineEdit(scene);
+    finishInlineEdit(scene, mounts);
     return std::move(tree.order);
   }
   // A rejected prefix may have inserted membership and identity unit marks.
@@ -264,7 +271,7 @@ std::vector<X3DNode *> X3DExecutionContext::refreshInlineMounts(
   state_->pick_.build(scene);
   state_->viewpointFrame_.invalidate();
   state_->viewpointPaths_.invalidate();
-  markSceneTopologyChanged();
+  markMountsChanged(mounts);
   layersTopology_ = sceneTopologyRevision_;
   return {};
 }
@@ -300,7 +307,7 @@ bool X3DExecutionContext::removeInlineGraph(
     state_->nodeRefs_.erase(node);
   }
   state_->layersValid_ = layers;
-  finishInlineEdit(scene);
+  finishInlineEdit(scene, {{nullptr, mount}});
   return true;
 }
 
@@ -317,7 +324,7 @@ void X3DExecutionContext::removeInlineTree(
   if (!oneSite || !canEditInlineTree(scene) || !inlineDepth(mount.get()) || !sameNodes) {
     if (oneSite && removeInlineGraph(scene, mount, nodes)) return;
     refreshSceneTopology(scene);
-    markSceneTopologyChanged();
+    markMountsChanged({{nullptr, mount}});
     return;
   }
   state_->transforms_.removeMount(mount.get());
@@ -328,7 +335,7 @@ void X3DExecutionContext::removeInlineTree(
     state_->nodeRefs_.erase(node);
   }
   inlineScenes_.erase(mount);
-  finishInlineEdit(scene);
+  finishInlineEdit(scene, {{nullptr, mount}});
 }
 
 } // namespace x3d::runtime

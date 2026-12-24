@@ -4,6 +4,7 @@
 #ifndef X3D_RUNTIME_SESSION_HPP
 #define X3D_RUNTIME_SESSION_HPP
 
+#include "AuthoredScene.hpp"
 #include "BrowserState.hpp"
 #include "AssetResolver.hpp"
 #include "DisSystem.hpp"
@@ -194,14 +195,6 @@ struct OutlineRow {
 struct SceneOutline {
   std::vector<OutlineRow> rows;
   bool truncated = false; ///< Rows past the limit are left out.
-};
-
-/// A place that holds a node: a slot of a node field, or of the root nodes for
-/// a null parent.
-struct NodeSlot {
-  std::shared_ptr<X3DNode> parent;
-  std::string field;
-  std::size_t index = 0;
 };
 
 /// One edit of RuntimeSession::editScene.
@@ -431,6 +424,24 @@ public:
   /// scene. A PROTO instance shows the body it became. A node placed twice
   /// has a row in each place. StaticGroup children are left out.
   SceneOutline outline(const std::unordered_set<const X3DNode *> &open, std::size_t maxRows) const;
+
+  /// The scene as its author can edit it, for reading trees, places and ROUTEs
+  /// (AuthoredScene.hpp). Good until the next tick or edit.
+  AuthoredScene authored() { return {ctx_, doc_.scene}; }
+
+  /// The scene as it is now, as text that loads back into the same scene: with
+  /// the edits, field writes and ROUTEs of anyone since the document loaded.
+  /// With `at`, that node, the ROUTEs below it and the PROTO declarations it
+  /// needs, in a document of their own. Comments and layout are lost, an
+  /// animated value is saved as it stands, and a node that a Script built is
+  /// saved like any other. A DEF name that two nodes share gets a number, and
+  /// so does the name of a PROTO that differs from another of that name.
+  /// `omitted`, when given, receives a sentence for each thing the text cannot
+  /// say. Throws std::length_error when the text is longer than `maxBytes`.
+  /// `encoding` is XML, ClassicVRML or JSON.
+  std::string writeScene(codec::Encoding encoding = codec::Encoding::XML, const std::shared_ptr<X3DNode> &at = nullptr,
+                         std::vector<std::string> *omitted = nullptr,
+                         std::size_t maxBytes = static_cast<std::size_t>(-1));
 
   /// Parse scene text (codec::parseSceneText, within the scene's declared
   /// profile and components) into new root nodes outside the scene. The

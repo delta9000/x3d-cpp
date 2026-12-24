@@ -1320,13 +1320,12 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     scene.deferredProtoRoutes.push_back(std::move(route));
   }
   primary->setDEF(inst.DEF);
-  // Interface event redirects: an exposed event interface field maps to the
-  // IS-connected body field(s). initializeOnly is value-only (handled above).
+  // Interface redirects: an interface field maps to the IS-connected body
+  // field(s). An initializeOnly one says where its value went (handled above).
   InterfaceTargets outerTargets;
   for (const IsConnection &is : decl->body.isConnections) {
     const ProtoField *pf = proto_detail::interfaceField(*decl, is.protoField);
     if (!pf) continue;
-    if (pf->access == AccessType::InitializeOnly) continue;
     auto cit = cloneMap.find(is.node.get());
     if (cit == cloneMap.end() || !cit->second) continue;
     const auto fi = proto_detail::findIsBodyField(
@@ -1334,8 +1333,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     if (!fi) continue;
     if (!isValidIsMapping(fi->access, pf->access) ||
         !sameWireType(fi->type, pf->type)) {
-      // An inputOutput mapping was already reported by the value pass.
-      if (pf->access != AccessType::InputOutput)
+      // A mapping that carries a value was already reported by the value pass.
+      if (pf->access != AccessType::InputOutput && pf->access != AccessType::InitializeOnly)
         warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
                             isMismatch(is, fi->type, fi->access, *pf)});
       continue;
@@ -1355,7 +1354,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     for (const auto &is : connections) {
       const ProtoField *outerPf =
           proto_detail::interfaceField(*decl, is.protoField);
-      if (!outerPf || outerPf->access == AccessType::InitializeOnly) continue;
+      if (!outerPf) continue;
       const ProtoField *innerPf =
           proto_detail::findNestedIsField(*innerFields, is.nodeField, outerPf->access);
       if (!innerPf) continue;

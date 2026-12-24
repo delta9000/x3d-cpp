@@ -1,4 +1,4 @@
-// X3DRC 0.1 server core: sessions, admission, the one-submission-per-tick
+// X3DRC 0.2 server core: sessions, admission, the one-submission-per-tick
 // gate and event frames. The wire contract is docs/wiki/reference/x3drc.md.
 #include "x3drc/server.hpp"
 
@@ -19,6 +19,7 @@
 #include <exception>
 #include <new>
 #include <optional>
+#include <random>
 #include <set>
 #include <stdexcept>
 #include <string_view>
@@ -37,13 +38,18 @@ using x3d::core::FieldInfo;
 using x3d::nodes::X3DNode;
 using ListenerId = runtime::X3DExecutionContext::ListenerId;
 
-constexpr const char *kProtocol = "0.1";
-constexpr const char *kWorld = "w-1";
+/// The versions spoken, oldest first. A later one only adds to an earlier one,
+/// so a session's version changes nothing but what hello answers.
+constexpr std::pair<int, int> kVersions[] = {{0, 1}, {0, 2}};
 /// A host that has not ticked for this long reports `ticking: false`.
 constexpr auto kTickingWindow = std::chrono::milliseconds(1000);
 
 /// How much of a client's name and version the audit log keeps.
 constexpr std::size_t kClientNameBytes = 128;
+
+/// events.structure names at most this many parents, and scene.describe lists
+/// at most this many placements.
+constexpr std::size_t kNamedParents = 1000, kPlacements = 64;
 
 namespace code {
 constexpr int ParseError = -32700, InvalidRequest = -32600, MethodNotFound = -32601,
@@ -199,6 +205,31 @@ std::pair<int, int> parseVersion(const std::string &s) {
   return {major, minor};
 }
 
+std::string versionText(const std::pair<int, int> &version) {
+  return std::to_string(version.first) + "." + std::to_string(version.second);
+}
+
+/// A name for this server's world that no other server's has, so that a client
+/// that reconnects can tell whether its handles still mean anything.
+std::string newWorldId() {
+  std::random_device random;
+  char hex[17];
+  std::snprintf(hex, sizeof hex, "%08x%08x", unsigned(random()), unsigned(random()));
+  return std::string("w-") + hex;
+}
+
+/// The offset a list cursor `<prefix>N` stands for; an empty cursor is the start.
+std::size_t cursorOffset(const std::string &cursor, std::string_view prefix) {
+  if (cursor.empty()) return 0;
+  std::size_t offset = 0;
+  if (cursor.starts_with(prefix)) {
+    const auto end = cursor.data() + cursor.size();
+    const auto r = std::from_chars(cursor.data() + prefix.size(), end, offset);
+    if (r.ec == std::errc{} && r.ptr == end) return offset;
+  }
+  throw invalidParams("unknown cursor");
+}
+
 /// The id echoed in a response; null when absent or not a string or number
 /// (JSON-RPC 2.0 §5: the id of an invalid request is null).
 std::string idText(const JsonValue *id) {
@@ -351,6 +382,8 @@ struct Selection {
 struct Subscription {
   std::string id;
   bool every = false;
+  bool structure = false; ///< events.structure; has no selections
+  std::uint64_t seenScene = 0, seenRoutes = 0; ///< structure: the revisions last announced
   std::vector<Selection> selections;
   bool dropped = false; ///< every: frames dropped since the last overflow notice
   std::uint64_t dropFrom = 0, dropTo = 0;
@@ -400,6 +433,7 @@ struct Session {
   std::unordered_map<std::string, NodeId> handles;
   std::unordered_map<std::uint64_t, std::string> handleOf;
   std::uint64_t nextHandle = 1;
+  std::size_t sweepAt = 1024; ///< the table size at which dead handles are dropped
   std::map<std::string, std::unique_ptr<Subscription>> subs;
   std::uint64_t nextSub = 1;
   std::size_t selected = 0;
@@ -469,6 +503,7 @@ struct RouteWalk {
 
 struct Server::Impl {
   RuntimeSession &rt;
+  const std::string world = newWorldId();
   ServerOptions options;
   std::shared_ptr<Wakeup> wake = std::make_shared<Wakeup>();
 
@@ -585,7 +620,7 @@ struct Server::Impl {
 
   std::string clock() {
     return Obj()
-        .str("world", kWorld)
+        .str("world", world)
         .num("tick", ctx().tickGeneration())
         .num("time", ctx().now())
         .flag("ticking", ticking())
@@ -722,10 +757,25 @@ struct Server::Impl {
 
   std::string handleFor(Session &s, NodeId id) {
     if (auto it = s.handleOf.find(key(id)); it != s.handleOf.end()) return it->second;
+    if (s.handles.size() >= s.sweepAt) {
+      std::erase_if(s.handles, [&](const auto &entry) {
+        return !ctx().nodeById(entry.second) && s.handleOf.erase(key(entry.second));
+      });
+      s.sweepAt = std::max<std::size_t>(1024, 2 * s.handles.size());
+    }
     std::string h = "n-" + std::to_string(s.nextHandle++);
     s.handleOf.emplace(key(id), h);
     s.handles.emplace(h, id);
     return h;
+  }
+
+  /// Whether this session was once given `handle`: a dead one is not kept.
+  static bool gaveHandle(const Session &s, const std::string &handle) {
+    std::uint64_t n = 0;
+    const auto end = handle.data() + handle.size();
+    if (!handle.starts_with("n-") || handle.size() < 3 || handle[2] == '0') return false;
+    const auto r = std::from_chars(handle.data() + 2, end, n);
+    return r.ec == std::errc{} && r.ptr == end && n < s.nextHandle;
   }
 
   struct NodeTarget {
@@ -738,9 +788,10 @@ struct Server::Impl {
     NodeId id;
     if (!a.handle.empty()) {
       auto it = s.handles.find(a.handle);
-      if (it == s.handles.end()) throw notFound("no handle $" + a.handle + " in this session");
-      id = it->second;
-      node = ctx().nodeById(id);
+      if (it == s.handles.end() && !gaveHandle(s, a.handle))
+        throw notFound("no handle $" + a.handle + " in this session");
+      if (it != s.handles.end()) id = it->second;
+      node = it != s.handles.end() ? ctx().nodeById(id) : nullptr;
       if (!node) throw err(code::StaleHandle, "stale_handle", "$" + a.handle + " names a deleted node");
     } else {
       node = rt.findByPath(a.path);
@@ -1163,6 +1214,9 @@ struct Server::Impl {
       else if (m == "scene.query") result = query(s, *params);
       else if (m == "scene.describe") result = describe(s, *params);
       else if (m == "scene.read") result = read(s, *params);
+      else if (m == "scene.tree") result = tree(s, *params);
+      else if (m == "scene.routes") result = routes(s, *params);
+      else if (m == "scene.export") result = exportText(s, *params);
       else if (m == "update.submit") result = submit(s, *params, text.size(), id, isRequest);
       else if (m == "events.subscribe") result = subscribe(s, *params);
       else if (m == "events.unsubscribe") result = unsubscribe(s, *params);
@@ -1193,10 +1247,15 @@ struct Server::Impl {
     if (!protocol || !protocol->isObject()) throw invalidParams("protocol {min, max} is required");
     const auto lo = parseVersion(stringMember(*protocol, "min", true));
     const auto hi = parseVersion(stringMember(*protocol, "max", true));
-    const std::pair<int, int> ours{0, 1};
-    if (!(lo <= ours && ours <= hi))
-      throw err(code::VersionMismatch, "version_mismatch", "this server speaks X3DRC 0.1 only")
-          .with("supported", Arr().str(kProtocol).done());
+    std::string version;
+    Arr supported;
+    for (const auto &ours : kVersions) {
+      supported.str(versionText(ours));
+      if (lo <= ours && ours <= hi) version = versionText(ours);
+    }
+    if (version.empty())
+      throw err(code::VersionMismatch, "version_mismatch", "this server speaks X3DRC " + versionText(std::begin(kVersions)[0]) + " to " + versionText(std::end(kVersions)[-1]))
+          .with("supported", supported.done());
 
     std::optional<Role> role = s.channel->info().preauthorized;
     bool sentToken = false;
@@ -1250,7 +1309,7 @@ struct Server::Impl {
     for (const auto &g : granted) grantedJson.str(g);
     const auto &l = options.limits;
     return Obj()
-        .str("protocol", kProtocol)
+        .str("protocol", version)
         .raw("server", serverInfo())
         .str("role", roleName(s.role))
         .raw("granted", grantedJson.done())
@@ -1280,7 +1339,7 @@ struct Server::Impl {
 
   std::string ping() {
     Obj o;
-    o.str("world", kWorld)
+    o.str("world", world)
         .num("tick", ctx().tickGeneration())
         .num("time", ctx().now())
         .flag("ticking", ticking());
@@ -1297,7 +1356,160 @@ struct Server::Impl {
       throw denied(std::string(capability) + " was not granted to this session");
   }
 
+  /// Methods about the structure of the scene show all of it.
+  static void needEditor(const Session &s, const char *method) {
+    if (s.role < Role::Editor) throw denied(std::string(method) + " needs the editor role");
+  }
+
   // --- scene.* -------------------------------------------------------------------
+
+  std::size_t pageLimit(const JsonValue &p) const {
+    const std::size_t limit = indexMember(p, "limit").value_or(std::min<std::size_t>(100, options.limits.queryPageMax));
+    if (limit == 0 || limit > options.limits.queryPageMax)
+      throw invalidParams("limit must be 1 to " + std::to_string(options.limits.queryPageMax));
+    return limit;
+  }
+
+  /// The node that `at` names, or null when absent.
+  X3DNode *optionalNode(Session &s, const JsonValue &p) {
+    const JsonValue *at = member(p, "at");
+    if (!at) return nullptr;
+    const Address a = parse(at, false);
+    if (a.hasField) throw invalidParams("at must name a node, not a field");
+    return resolveNode(s, a, at->str()).node;
+  }
+
+  std::string handleOf(Session &s, const X3DNode *node) { return handleFor(s, ctx().idOf(node)); }
+
+  std::string tree(Session &s, const JsonValue &p) {
+    needEditor(s, "scene.tree");
+    const std::size_t limit = pageLimit(p), depth = indexMember(p, "depth").value_or(2);
+    X3DNode *at = optionalNode(s, p);
+    auto authored = rt.authored();
+    if (const X3DNode *instance = at ? authored.bodyOf(at) : nullptr)
+      throw invalidParams("the node is in the body of the PROTO instance $" + handleOf(s, instance) + "; read the instance");
+    Arr rows;
+    std::size_t count = 0;
+    std::string next;
+    try {
+      next = authored.tree(at ? ctx().sceneNodeRef(at) : nullptr, depth, stringMember(p, "cursor", false),
+                           [&](const runtime::SceneTreeRow &row) {
+                             if (count == limit) return false;
+                             Obj o;
+                             o.str("h", handleOf(s, row.node.get())).str("type", row.node->nodeTypeName());
+                             if (!row.node->getDEF().empty()) o.str("def", row.node->getDEF());
+                             if (row.instance) o.str("proto", row.instance->name);
+                             if (!row.field.empty()) o.str("field", row.field);
+                             o.num("index", row.index).num("depth", row.depth);
+                             if (row.more) o.flag("more", true);
+                             if (row.mountsScene) o.flag("inline", true);
+                             const std::string text = o.done();
+                             if (rows.size() + text.size() + 1 > readBudget()) return false;
+                             rows.raw(text);
+                             ++count;
+                             return true;
+                           });
+    } catch (const std::invalid_argument &) {
+      throw invalidParams("unknown cursor");
+    }
+    if (!count && !next.empty()) throw resourceLimit("maxMessageBytes", "one row is larger than a message");
+    return Obj().raw("rows", rows.done()).raw("next", next.empty() ? "null" : quote(next)).done();
+  }
+
+  /// One end of a ROUTE. Its node is kept by identity, so that the list does
+  /// not keep a removed node alive.
+  struct RouteEnd {
+    NodeId node;
+    std::string field;
+  };
+  struct ListedRoute {
+    RouteEnd from, to;
+    NodeId mount;
+  };
+  /// The ROUTEs in listing order, built again when the scene or a ROUTE changed.
+  struct RouteList {
+    std::vector<ListedRoute> routes;
+    std::uint64_t scene = 0, edits = 0;
+    bool built = false;
+  } routeList;
+
+  const std::vector<ListedRoute> &listedRoutes() {
+    const auto scene = ctx().sceneTopologyRevision(), edits = ctx().graph().edits();
+    if (!routeList.built || routeList.scene != scene || routeList.edits != edits) {
+      std::vector<ListedRoute> list;
+      for (const auto &r : rt.authored().routes())
+        list.push_back({{ctx().idOf(r.from.get()), r.fromField},
+                        {ctx().idOf(r.to.get()), r.toField},
+                        r.mount ? ctx().idOf(r.mount.get()) : NodeId{}});
+      routeList = {std::move(list), scene, edits, true};
+    }
+    return routeList.routes;
+  }
+
+  std::string routes(Session &s, const JsonValue &p) {
+    needEditor(s, "scene.routes");
+    const std::size_t limit = pageLimit(p);
+    std::size_t i = cursorOffset(stringMember(p, "cursor", false), "r-");
+    const X3DNode *at = optionalNode(s, p);
+    const auto &list = listedRoutes();
+    const std::uint64_t only = at ? key(ctx().idOf(at)) : 0;
+    Arr out;
+    std::size_t count = 0;
+    const auto matches = [&](const ListedRoute &r) { return !at || key(r.from.node) == only || key(r.to.node) == only; };
+    for (; i < list.size(); ++i) {
+      const auto &r = list[i];
+      if (!matches(r)) continue;
+      if (count == limit) break;
+      const auto end = [&](const RouteEnd &e) { return Obj().str("h", handleFor(s, e.node)).str("field", e.field).done(); };
+      Obj o;
+      o.raw("from", end(r.from)).raw("to", end(r.to));
+      if (r.mount) o.str("inline", handleFor(s, r.mount));
+      const std::string text = o.done();
+      if (out.size() + text.size() + 1 > readBudget()) {
+        if (!count) throw resourceLimit("maxMessageBytes", "one ROUTE is larger than a message");
+        break;
+      }
+      out.raw(text);
+      ++count;
+    }
+    return Obj()
+        .raw("routes", out.done())
+        .raw("next", i < list.size() ? quote("r-" + std::to_string(i)) : "null")
+        .done();
+  }
+
+  std::string exportText(Session &s, const JsonValue &p) {
+    needEditor(s, "scene.export");
+    need(s, "scene.read");
+    const std::string name = stringMember(p, "encoding", false);
+    auto encoding = codec::Encoding::XML;
+    if (name == "ClassicVRML") encoding = codec::Encoding::ClassicVRML;
+    else if (name == "JSON") encoding = codec::Encoding::JSON;
+    else if (!name.empty() && name != "XML") throw invalidParams("encoding is XML, ClassicVRML or JSON");
+    X3DNode *at = optionalNode(s, p);
+    if (const X3DNode *instance = at ? rt.authored().bodyOf(at) : nullptr)
+      throw invalidParams("the node is in the body of the PROTO instance $" + handleOf(s, instance) + "; export the instance");
+    std::vector<std::string> omitted;
+    std::optional<std::string> text;
+    try {
+      text = quote(rt.writeScene(encoding, at ? ctx().sceneNodeRef(at) : nullptr, &omitted, readBudget()));
+    } catch (const std::length_error &) {
+    }
+    std::string result;
+    if (text) {
+      Obj o;
+      o.str("world", world).num("tick", ctx().tickGeneration()).num("time", ctx().now());
+      o.raw("text", *text);
+      Arr left;
+      for (const auto &sentence : omitted) left.str(sentence);
+      if (!left.empty()) o.raw("omitted", left.done());
+      result = o.done();
+    }
+    if (!text || result.size() > readBudget())
+      throw resourceLimit("maxMessageBytes", at ? "the text is larger than a message; export the nodes below this one"
+                                                : "the text is larger than a message; name a part of the scene with at");
+    return result;
+  }
 
   std::string query(Session &s, const JsonValue &p) {
     const std::string name = stringMember(p, "name", false);
@@ -1305,16 +1517,7 @@ struct Server::Impl {
     const bool exported = boolMember(p, "exported").value_or(false);
     const bool exposed = boolMember(p, "exposed").value_or(false);
     const std::string cursor = stringMember(p, "cursor", false);
-    const std::size_t limit = indexMember(p, "limit").value_or(100);
-    if (limit == 0 || limit > options.limits.queryPageMax)
-      throw invalidParams("limit must be 1 to " + std::to_string(options.limits.queryPageMax));
-    std::size_t offset = 0;
-    if (!cursor.empty()) {
-      auto r = std::from_chars(cursor.data() + std::min<std::size_t>(2, cursor.size()),
-                               cursor.data() + cursor.size(), offset);
-      if (cursor.rfind("q-", 0) != 0 || r.ec != std::errc{} || r.ptr != cursor.data() + cursor.size())
-        throw invalidParams("unknown cursor");
-    }
+    const std::size_t limit = pageLimit(p), offset = cursorOffset(cursor, "q-");
     const X3DNode *named = nullptr;
     if (!name.empty()) {
       std::string why;
@@ -1392,12 +1595,39 @@ struct Server::Impl {
         if (fieldExposed(s, t.node, f.x3dName)) fields.raw(describeField(s, t.node, f, walk));
     }
     auto path = rt.pathOf(t.node);
-    return Obj()
-        .str("h", handleFor(s, t.id))
+    Obj o;
+    o.str("h", handleFor(s, t.id))
         .raw("path", path ? quote(runtime::formatNodePath(*path)) : "null")
-        .str("type", t.node->nodeTypeName())
-        .raw("fields", fields.done())
-        .done();
+        .str("type", t.node->nodeTypeName());
+    if (s.role >= Role::Editor && !a.hasField) describeStructure(s, o, t.node);
+    return o.raw("fields", fields.done()).done();
+  }
+
+  /// Where a node stands and how large it is, for editors.
+  void describeStructure(Session &s, Obj &o, X3DNode *node) {
+    auto authored = rt.authored();
+    const auto place = authored.placeOf(ctx().sceneNodeRef(node));
+    if (place.instance) {
+      o.str("body", handleOf(s, place.instance.get()));
+    } else {
+      if (const auto *instance = authored.instanceOf(*node)) o.str("proto", instance->name);
+      Arr placements;
+      for (std::size_t i = 0; i < std::min(place.slots.size(), kPlacements); ++i) {
+        const auto &slot = place.slots[i];
+        Obj one;
+        if (slot.parent) one.str("into", handleOf(s, slot.parent.get()));
+        if (!slot.field.empty()) one.str("field", slot.field);
+        placements.raw(one.num("index", slot.index).done());
+      }
+      o.raw("placements", placements.done());
+      if (place.slots.size() > kPlacements) o.flag("morePlacements", true);
+    }
+    if (const auto box = ctx().worldBounds(node); !box.empty) {
+      const auto point = [](const x3d::core::SFVec3f &v) {
+        return Arr().raw(number(v.x)).raw(number(v.y)).raw(number(v.z)).done();
+      };
+      o.raw("bounds", Obj().raw("min", point(box.min)).raw("max", point(box.max)).done());
+    }
   }
 
   std::string read(Session &s, const JsonValue &p) {
@@ -1428,7 +1658,7 @@ struct Server::Impl {
       out.raw(std::move(one));
     }
     return Obj()
-        .str("world", kWorld)
+        .str("world", world)
         .num("tick", ctx().tickGeneration())
         .num("time", ctx().now())
         .raw("fields", out.done())
@@ -1522,9 +1752,9 @@ struct Server::Impl {
     if (auto why = writeDenied(s.role, node.node, field.name, walk)) throw *why;
     if (info.access != AccessType::InputOutput)
       throw accessError(field.name + " is " + accessName(info.access) +
-                        "; X3DRC 0.1 writes inputOutput fields only");
-    if (info.isNode()) throw accessError(field.name + " is node-valued; X3DRC 0.1 does not write nodes");
-    if (field.author) throw accessError(field.name + " is a Script author field; X3DRC 0.1 does not write those");
+                        "; X3DRC writes inputOutput fields only");
+    if (info.isNode()) throw accessError(field.name + " is node-valued; X3DRC does not write nodes");
+    if (field.author) throw accessError(field.name + " is a Script author field; X3DRC does not write those");
     if (!(info.isEnum() ? static_cast<bool>(info.setEnumString) : info.isWritable()))
       throw accessError(field.name + " has no setter");
     if (plan.kind != OpPlan::Set && !isMF(info.type))
@@ -1650,6 +1880,7 @@ struct Server::Impl {
   std::string subscribe(Session &s, const JsonValue &p) {
     need(s, "events.subscribe");
     if (faulted) throw err(code::Faulted, "faulted", "the world faulted; it needs a reload");
+    if (boolMember(p, "structure").value_or(false)) return subscribeStructure(s, p);
     const JsonValue *select = member(p, "select");
     if (!select || !select->isArray() || select->array().empty())
       throw invalidParams("select must be a non-empty array");
@@ -1720,10 +1951,28 @@ struct Server::Impl {
       }
     }
     Obj result;
-    result.str("subscription", sub->id).str("world", kWorld).num("tick", ctx().tickGeneration());
+    result.str("subscription", sub->id).str("world", world).num("tick", ctx().tickGeneration());
     if (initial) result.raw("initial", initialJson.done());
     s.subs.emplace(sub->id, std::move(sub));
     return result.done();
+  }
+
+  std::string subscribeStructure(Session &s, const JsonValue &p) {
+    needEditor(s, "events.structure");
+    for (const char *other : {"select", "policy", "initial"})
+      if (member(p, other)) throw invalidParams(std::string("a structure subscription takes no ") + other);
+    if (s.selected + 1 > options.limits.maxSelectedFields)
+      throw resourceLimit("maxSelectedFields", "too many subscribed fields in this session");
+    auto sub = std::make_unique<Subscription>();
+    sub->id = "o-" + std::to_string(s.nextSub++);
+    sub->structure = true;
+    sub->seenScene = ctx().sceneTopologyRevision();
+    sub->seenRoutes = ctx().graph().edits();
+    ++s.selected;
+    const std::string result =
+        Obj().str("subscription", sub->id).str("world", world).num("tick", ctx().tickGeneration()).done();
+    s.subs.emplace(sub->id, std::move(sub));
+    return result;
   }
 
   std::string unsubscribe(Session &s, const JsonValue &p) {
@@ -1735,6 +1984,7 @@ struct Server::Impl {
         ctx().removeListener(sel.listener);
         --s.selected;
       }
+    if (it->second->structure) --s.selected;
     s.captured.erase(std::remove_if(s.captured.begin(), s.captured.end(),
                                     [&](const auto &c) { return c.first == id; }),
                      s.captured.end());
@@ -1836,8 +2086,63 @@ struct Server::Impl {
     }
   }
 
-  /// After a tick: one frame per session with changes, overflow notices first.
+  /// What changed since a revision, looked up once for all sessions.
+  using StructureChanges = std::map<std::uint64_t, std::optional<std::vector<const X3DNode *>>>;
+
+  /// One events.structure per structure subscription with something to say. It
+  /// names parents to read again and holds no list itself, so a message that a
+  /// slow peer has no room for is not lost: the next one covers both.
+  void sendStructure(Session &s, StructureChanges &changes) {
+    const auto scene = ctx().sceneTopologyRevision(), edits = ctx().graph().edits();
+    std::vector<std::string> out;
+    std::size_t queued = s.channel->outgoingBytes();
+    for (auto &[id, sub] : s.subs) {
+      if (!sub->structure || (sub->seenScene == scene && sub->seenRoutes == edits)) continue;
+      Obj o;
+      o.str("sub", id).str("world", world).num("tick", ctx().tickGeneration());
+      bool relevant = sub->seenRoutes != edits;
+      if (sub->seenScene != scene) {
+        const auto [found, isNew] = changes.try_emplace(sub->seenScene);
+        if (isNew) found->second = rt.authored().changedSince(sub->seenScene);
+        const auto &nodes = found->second;
+        Arr parents;
+        bool roots = false;
+        std::size_t named = 0;
+        if (nodes)
+          for (const X3DNode *node : *nodes) {
+            if (!node) roots = true;
+            else if (const auto known = s.handleOf.find(key(ctx().idOf(node)));
+                     known != s.handleOf.end() && ++named <= kNamedParents)
+              parents.str(known->second);
+          }
+        if (!nodes || named > kNamedParents) {
+          relevant = true;
+          o.flag("resync", true);
+        } else {
+          relevant = relevant || roots || named;
+          if (named) o.raw("parents", parents.done());
+          if (roots) o.flag("roots", true);
+          if (sub->seenRoutes != edits) o.flag("routes", true);
+        }
+      } else {
+        o.flag("routes", true);
+      }
+      if (relevant) {
+        std::string message = notification("events.structure", o.done());
+        if (queued && queued + message.size() > options.limits.softOutgoingBytes) continue;
+        queued += message.size();
+        out.push_back(std::move(message));
+      }
+      sub->seenScene = scene;
+      sub->seenRoutes = edits;
+    }
+    sendAll(s, out);
+  }
+
+  /// After a tick: what changed in the structure, then one frame per session
+  /// with changes, overflow notices first.
   void sendFrames() {
+    StructureChanges structure;
     const auto tick = ctx().tickGeneration();
     const double time = ctx().now();
     ValueTexts cache; // shared: many sessions often watch the same fields
@@ -1859,6 +2164,8 @@ struct Server::Impl {
         continue;
       }
       s.waitingFrame = 0;
+      sendStructure(s, structure);
+      if (s.ended) continue;
       // A frame never exceeds the soft cap on its own, so one that waits for
       // the queue to drain is always sent once it has: past the budget,
       // `every` changes drop with events.overflow (onWrite) and `latest` values
@@ -1896,7 +2203,7 @@ struct Server::Impl {
       }
       std::string frame = notification(
           "events.frame",
-          Obj().str("world", kWorld).num("tick", tick).num("time", time).raw("changes", changes.done()).done());
+          Obj().str("world", world).num("tick", tick).num("time", time).raw("changes", changes.done()).done());
       if (s.channel->outgoingBytes() > 0 &&
           s.channel->outgoingBytes() + frame.size() > options.limits.softOutgoingBytes) {
         // Over the soft cap: latest selections coalesce into the next frame,
@@ -1943,9 +2250,11 @@ struct Server::Impl {
     for (auto &[sid, sp] : sessions) {
       Session &s = *sp;
       if (s.ended) continue;
-      for (auto &[id, sub] : s.subs)
+      for (auto &[id, sub] : s.subs) {
+        if (sub->structure) out.push_back(notification("events.lost", Obj().str("sub", id).str("reason", "faulted").done()));
         for (auto &sel : sub->selections)
           if (sel.live) out.push_back(lost(*sub, sel, "faulted"));
+      }
       dropSubscriptions(s);
       sendAll(s, out);
     }
@@ -2033,7 +2342,7 @@ struct Server::Impl {
                                   Obj()
                                       .str("submission", sub->id)
                                       .str("state", "failed")
-                                      .str("world", kWorld)
+                                      .str("world", world)
                                       .num("tick", tickNo)
                                       .num("time", time)
                                       .str("effects", "partialOrUnknown")
@@ -2059,7 +2368,7 @@ struct Server::Impl {
         send(*owner, notification("update.status", Obj()
                                                        .str("submission", sub->id)
                                                        .str("state", "failed")
-                                                       .str("world", kWorld)
+                                                       .str("world", world)
                                                        .num("tick", tickNo)
                                                        .num("time", time)
                                                        .str("effects", "none")
@@ -2078,7 +2387,7 @@ struct Server::Impl {
         send(*owner, notification("update.status", Obj()
                                                        .str("submission", sub->id)
                                                        .str("state", "processed")
-                                                       .str("world", kWorld)
+                                                       .str("world", world)
                                                        .num("tick", tickNo)
                                                        .num("time", time)
                                                        .raw("ops", ops.done())

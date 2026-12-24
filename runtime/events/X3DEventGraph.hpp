@@ -7,6 +7,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -70,12 +71,16 @@ public:
       NodeRoutes nodes;
       nodes.try_emplace(from.node, normTo);
       routes_.emplace(std::move(field), std::move(nodes));
+      ++edits_;
       return;
     }
     auto [source, inserted] = sources->second.try_emplace(from.node, normTo);
     const auto &sinks = *source->second.sinks;
-    if (!inserted && std::find(sinks.begin(), sinks.end(), normTo) == sinks.end())
+    if (!inserted) {
+      if (std::find(sinks.begin(), sinks.end(), normTo) != sinks.end()) return;
       source->second.edit().push_back(std::move(normTo));
+    }
+    ++edits_;
   }
 
   /**
@@ -92,7 +97,7 @@ public:
     const FieldAddress normTo{to.node, resolveFieldAlias(to.node, to.field)};
     routesChanged();
     auto &sinks = source->second.edit();
-    std::erase(sinks, normTo);
+    edits_ += std::erase(sinks, normTo);
     if (sinks.empty()) sources->second.erase(source);
     if (sources->second.empty()) routes_.erase(sources);
   }
@@ -122,9 +127,13 @@ public:
     return n;
   }
 
+  /// Moves when a ROUTE was added or removed, not for an edit without effect.
+  std::uint64_t edits() const { return edits_; }
+
   /// Clear before referenced nodes die to avoid dangling route endpoints.
   void clear() {
     routesChanged();
+    edits_ += !routes_.empty();
     routes_.clear();
   }
 
@@ -135,10 +144,11 @@ public:
       for (auto source = sources.begin(); source != sources.end();) {
         if (nodes.contains(source->first)) {
           source = sources.erase(source);
+          ++edits_;
           continue;
         }
         auto &sinks = source->second.edit();
-        std::erase_if(sinks, [&](const FieldAddress &sink) { return nodes.contains(sink.node); });
+        edits_ += std::erase_if(sinks, [&](const FieldAddress &sink) { return nodes.contains(sink.node); });
         if (sinks.empty()) source = sources.erase(source);
         else ++source;
       }
@@ -191,6 +201,7 @@ private:
   }
 
   std::shared_ptr<const char> revision_ = std::make_shared<const char>();
+  std::uint64_t edits_ = 0;
 
   // Many nodes route the same fields. A field name with no ROUTEs can miss
   // before touching a node table. A hit then needs only a pointer lookup.

@@ -24,7 +24,7 @@ and [Run Java Scripts](../how-to/run-java-scripts.md) shows how to use it.
 | `adapters/x3drc/ecmascript/ecmascript_host.js` | `ecmascript` | ECMAScript Script programs (ISO/IEC 19777-1) in whatever JavaScript engine loads it: in browser Workers for the page-engine build ([ADR-0111](../explanation/decisions/0111-page-engine-scripts.md), [Browser viewer](examples/web.md#scripts-on-the-page-engine)), and under Node (`node_host.js`, a parity tool, not a sandbox) |
 
 The messages here are additions to X3DRC and are not part of the
-[X3DRC 0.1 contract](x3drc.md).
+[X3DRC 0.2 contract](x3drc.md).
 
 ## Behaviour
 
@@ -33,7 +33,7 @@ The messages here are additions to X3DRC and are not part of the
 | Engine choice | A `ScriptSystem` can hold `ProxyScriptEngine` next to QuickJS or Duktape. Each Script runs on the engine that loads the first usable entry of its url, so `url ["Spinner.class" "ecmascript:…"]` runs Java where a JVM starts and ECMAScript where none does, and the reverse order prefers ECMAScript. The proxy takes `java:` and `.class` entries only (`.jar` entries fall through to the next). See [Engine selection](subsystems/system-script.md#engine-selection). |
 | Start | The engine starts the host on the first `load` through a `ScriptHostLink`: by default a child process (argv from `ScriptHostOptions::command`) over a socket pair on its stdin and stdout, inheriting stderr and no other descriptor; or the link `ScriptHostOptions::link` makes, such as the C ABI's `x3d_script_host` callbacks. The host sends `session.hello` with `want: ["script.host"]` first. With `hostPerScript` each Script gets its own host. When the host does not start, the reason goes to the log of the Script being loaded. |
 | ECMAScript | The runtime sends the program as `source` with the preludes the in-process engines evaluate (`ecmascript.fieldTypes`, `browserPrelude`, `dateShim`, `clockName`), the Browser ops table (`ecmascript.ops`) and a default value per field type, so the host evaluates the same prelude text as QuickJS. Calls carry `now` and `frameRate` for `Browser.currentTime` and the Date shim. The host follows `QuickJsBackend.cpp`: author fields are globals, outputOnly fields remember assignments, and readback emits fields whose value changed. An SFNode's field value written element by element writes back as the in-process engines do (`sai.getField` with `pending`). |
-| Framing, values, addresses | X3DRC 0.1: one JSON-RPC 2.0 message per line, the strict value codec over `FieldValue`, the address grammar. Node values travel as `{"$ref": "n-<slot>-<generation>"}`, from the runtime's `NodeId`. |
+| Framing, values, addresses | X3DRC 0.2: one JSON-RPC 2.0 message per line, the strict value codec over `FieldValue`, the address grammar. Node values travel as `{"$ref": "n-<slot>-<generation>"}`, from the runtime's `NodeId`. |
 | Code | For a `.class` url the runtime fetches the bytes through the `ScriptSystem`'s asset resolver and sends them in `script.load`. The host defines the class in a loader of its own for that Script; every other class it needs comes back through `sai.loadClass`, resolved next to the Script's url by the same resolver. The host checks that the class implements `X3DScriptImplementation` before any of its code runs. `java:Name` names a class on the host's own classpath. |
 | Outputs | The host keeps one output per field, the last value written, in first-write order. The runtime posts them through `SaiContext::setField(self, …)`, so they enter the current cascade at the request's timestamp. A Script reads its own fields locally, so it sees its own writes. |
 | Self-writes | The runtime accepts writes to the Script's own outputOnly and inputOutput author fields only, as in-process script code can; never `directOutput`, `url`, `load` or `mustEvaluate`. |
@@ -199,7 +199,7 @@ ECMAScript host.
 
 ## Related
 
-- [X3DRC 0.1 wire protocol](x3drc.md)
+- [X3DRC 0.2 wire protocol](x3drc.md)
 - [Script API](script-api.md)
 - [X3DRC server](subsystems/x3drc-server.md)
 - [External Script hosts](../explanation/external-script-hosts.md)

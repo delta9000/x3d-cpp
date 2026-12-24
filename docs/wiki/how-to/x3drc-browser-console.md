@@ -2,7 +2,7 @@
 title: Use the browser console
 summary: Serve the X3DRC browser console with x3drc-serve, browse nodes, watch field values live and edit writable fields.
 tags: [how-to, x3drc, console, browser]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - x3drc-serve-a-scene.md
   - x3drc-write-a-policy.md
@@ -41,9 +41,10 @@ press **Connect**. The log shows the role the token gave.
 
 | Action | Result |
 |---|---|
-| **Refresh** | Lists every node the role can see (all pages of `scene.query`) |
+| Connect as an editor or admin | Shows the scene as a tree. ▸ opens a node. The tree follows changes by anyone |
+| Connect as an observer or operator, or press **Refresh** | Lists every node the role can see |
 | Type a node type in the filter, then Enter | Lists only that type, for example `Transform` |
-| Click a node | Shows its fields with current values and subscribes to them; values update every tick while it stays selected |
+| Click a node | Shows its fields with current values and subscribes to them; values update every tick while it stays selected. An editor also sees the ROUTEs at the node |
 | Hover a field name | Shows its type, access, range and enum tokens |
 
 Fields show `write`, `read` or their access type in the last column. A field with a policy

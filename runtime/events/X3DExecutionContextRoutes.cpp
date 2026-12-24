@@ -259,6 +259,14 @@ auto X3DExecutionContext::protoInterfaceField(const X3DNode *node, const std::st
   return state_->protoInterfaces_.find(node, field, asSource);
 }
 
+std::vector<FieldAddress> X3DExecutionContext::interfaceFieldsOf(const FieldAddress &bodyField) const {
+  return state_->protoInterfaces_.exposing(bodyField);
+}
+
+std::vector<FieldAddress> X3DExecutionContext::interfaceFieldsOf(const X3DNode *bodyNode) const {
+  return state_->protoInterfaces_.exposing(bodyNode);
+}
+
 void X3DExecutionContext::indexProtoInterfaces(const Scene &scene) {
   state_->protoInterfaces_.index(scene, *authorFields_, attachedOwners_,
                                  [this](const X3DNode *node) { return removedNode(node); });

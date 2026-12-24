@@ -1,4 +1,4 @@
-# cmake/x3d/x3drc.cmake — the X3DRC 0.1 control-protocol server (adapters/x3drc):
+# cmake/x3d/x3drc.cmake — the X3DRC 0.2 control-protocol server (adapters/x3drc):
 # the server library, its WebSocket and stdio transports, x3drc-serve, the Java
 # Script host jar, and the loopback and real-transport acceptance tests. POSIX
 # sockets only.
@@ -100,7 +100,8 @@ if(X3D_CPP_BUILD_X3DRC)
     if(X3D_CPP_BUILD_TESTS)
         add_executable(x3drc_server_test
             "${_x3drc}/tests/codec_test.cpp"
-            "${_x3drc}/tests/server_test.cpp")
+            "${_x3drc}/tests/server_test.cpp"
+            "${_x3drc}/tests/structure_test.cpp")
         target_include_directories(x3drc_server_test PRIVATE "${_x3drc}/src")
         target_link_libraries(x3drc_server_test PRIVATE x3drc x3d_cpp::sdk x3d_doctest_main)
         add_test(NAME x3drc_server_test COMMAND x3drc_server_test)

@@ -174,7 +174,7 @@ retains its opaque attributes, text, container field and child order.
 
 - `Scene` expansion tables — `expandScene` writes to three `Scene` fields that other subsystems consume:
     - `Scene::resolvedProtoRoutes` — body-internal ROUTEs pre-resolved to concrete cloned endpoints; the event cascade (`X3DEventCascade`) picks these up alongside scene-level ROUTEs.
-    - `Scene::protoRedirects` — maps each expanded primary node's interface event field to the IS-connected body endpoints; the scene bridge (`X3DSceneBridge`) consults this map when resolving external ROUTEs that target a proto instance, and the execution context consults it for host writes, events, type queries, observers and retained ingress on an instance's interface fields ([PROTO interface fields](execution-context.md#proto-interface-fields)).
+    - `Scene::protoRedirects` — maps each expanded primary node's interface field to the IS-connected body endpoints; the scene bridge (`X3DSceneBridge`) consults this map when resolving external ROUTEs that target a proto instance, and the execution context consults it for host writes, events, type queries, observers and retained ingress on an instance's interface fields ([PROTO interface fields](execution-context.md#proto-interface-fields)).
     - `Scene::expandedSources` — maps each expanded primary node back to its source `ProtoInstance`; codec writers consult this to re-emit `<ProtoInstance>` rather than the cloned body.
 
 `Scene::protoPeerNodes` retains non-rendered body peers. Standard runtime systems and the CLI's ScriptSystem enroll them alongside reachable scene nodes; extraction still traverses only rendered roots (§4.4.4.3). `syncProtoPeers` (`runtime/events/SceneFragment.hpp`) follows live edits: the peers of an instance that leaves the scene leave too and wait in `Scene::pendingProtoPeers`, which drops them once the instance is destroyed. `adoptFragment` releases the removed instances that only the scene's own tables and their own nodes still own; it looks each time the number of run-time instances has doubled.
@@ -331,9 +331,9 @@ except inherited `metadata`, which currently uses the primary's storage.
   inputOnly and outputOnly interface fields respectively, including across
   nested prototypes.
 - Only `initializeOnly` and `inputOutput` connections forward values at
-  expansion time; event-only connections (`inputOnly`/`outputOnly`) are
-  registered as redirect entries in `Scene::protoRedirects` for runtime
-  dispatch.
+  expansion time. Every connection has a redirect entry in
+  `Scene::protoRedirects`: for events to follow at run time, and for an
+  `initializeOnly` field to say where its value went.
 
 ## Related
 

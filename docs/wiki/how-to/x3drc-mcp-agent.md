@@ -11,7 +11,7 @@ related:
 
 # Connect an MCP agent
 
-`x3drc.mcp` is an MCP server over stdio. It turns six agent tools into X3DRC calls, so an
+`x3drc.mcp` is an MCP server over stdio. It turns nine agent tools into X3DRC calls, so an
 agent acts on the scene with the role and exposed surface its policy allows. The tools and
 their arguments are in the [MCP adapter reference](../reference/x3drc-python.md#mcp-adapter).
 

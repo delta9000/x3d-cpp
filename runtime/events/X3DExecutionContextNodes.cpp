@@ -547,6 +547,7 @@ void X3DExecutionContext::finishRoots(const Scene &scene, RootChange &change, Ch
   const bool sameRoots = before.size() == roots.size() &&
       std::ranges::all_of(before, [&](const auto &root) { return roots.contains(root.get()); });
   if (!sameRoots) {
+    structureChanges_.add(sceneTopologyRevision_, nullptr);
     std::erase_if(arrived, [&](const auto &root) { return !roots.contains(root.get()); });
     std::erase_if(departed, [&](const auto *root) { return !spatial.contains(root); });
     indexRoots(scene, arrived, departed, edit.added);

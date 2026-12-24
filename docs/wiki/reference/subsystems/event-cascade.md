@@ -148,6 +148,8 @@ reports `xxx` to the field observer, so the mesh is rebuilt
 | `runtime/events/X3DExecutionContextRoutes.cpp` | Resolves ROUTE endpoints, PROTO fields and observed fields, and reports each write to the listeners. |
 | `runtime/events/X3DExecutionContextNodes.cpp` | Attaches and detaches nodes as scene membership changes. |
 | `runtime/events/SceneFragment.hpp`, `.cpp` | `adoptFragment` joins nodes made at run time (session edits, Script text, PROTO instances) to the scene's author fields, ROUTEs and PROTO interfaces; `joinProtoPeers` starts a PROTO body's other nodes once their instance is in the scene. |
+| `runtime/events/AuthoredScene.hpp`, `.cpp` | `AuthoredScene` reads the running scene in its author's terms: tree, places, ROUTEs, and which parents changed since a revision |
+| `runtime/events/LiveDocument.hpp`, `.cpp` | `LiveDocument` makes an `X3DDocument` of the running scene for `RuntimeSession::writeScene` |
 | `runtime/events/SceneStage.hpp`, `.cpp` | `SceneStage` holds the node-list writes of several edits (`RuntimeSession::editScene`). The scene checks each write as it is made; `commit()` attaches, detaches and reports them together, and a stage that is dropped puts the lists back. |
 | `runtime/events/X3DExecutionContextInline.cpp` | Updates the scene indexes when Inline subtrees load or unload and follows the bounds index to recover each edited site’s unique placement path. |
 | `runtime/events/X3DExecutionContextSpatial.cpp` | Supplies pointer and keyboard state, transforms, bounds and picking to scene systems. |
