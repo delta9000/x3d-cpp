@@ -3,7 +3,7 @@ use crate::{
     engine::{Command, Engine, Link, Setup},
     location,
     pad::Pad,
-    panel::{Message, Panel},
+    panel::{self, Message, Panel},
     shot,
     source::Source,
     store::{self, Item, Place, Session, Settings, Store},
@@ -66,7 +66,7 @@ pub struct App {
     pub(crate) reveal: bool,
     pub(crate) to_address: bool,
     pub(crate) panel: Option<Panel>,
-    pub(crate) errors_only: bool,
+    pub(crate) problems_only: bool,
     // The text in the panel, split into lines.
     pub(crate) source: Option<Source>,
     pub(crate) notice: Option<(String, Instant)>,
@@ -117,7 +117,7 @@ impl App {
             reveal: false,
             to_address: false,
             panel: None,
-            errors_only: false,
+            problems_only: false,
             source: None,
             notice: None,
             saved: mpsc::channel(),
@@ -164,7 +164,7 @@ impl App {
             tab.renew(&self.setup);
         }
         let text = "the graphics device was lost and is replaced";
-        self.tab_mut().messages.push(Message::problem(text));
+        panel::add(&mut self.tab_mut().messages, Message::problem(text));
         Ok(())
     }
 

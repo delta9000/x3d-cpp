@@ -78,7 +78,7 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it |
 | View | A menu with the headlight, collision with walls, the speed at 0.1 to 10 times the world's own, and a copy of where the user is as a Viewpoint |
 | Pause | Stops the world's time and sound |
-| Messages | What the world printed, and what is wrong in its files, with a filter for errors. The button counts the errors, and a repeated message shows once with its count |
+| Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. "Problems only" leaves out what Scripts print. Another world starts with none |
 | Source, Ctrl+U | The text of the world's file, up to 4 MiB, to read and copy |
 | Window title | The world's title, or the description a Script sets |
 
@@ -95,6 +95,9 @@ and next viewpoint (ISO/IEC 19775-1 §G.2).
 | Gamepad, right stick | Turns the head in WALK and FLY, else goes round the world |
 | Gamepad, shoulder buttons | Previous and next viewpoint |
 | Gamepad, top button (Y or triangle) | Shows the whole world |
+
+An error of the window itself, such as an address that cannot be read, stays in the status
+row for 10 seconds. Until a tab has its first picture, it says which world is opening.
 
 A world that does not open leaves a page with the address, the reason, a button to try
 again and one to go back to the world before it, which keeps running.

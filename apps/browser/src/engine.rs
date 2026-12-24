@@ -9,7 +9,7 @@ use crate::{
     location,
     remote::Remote,
     sound::Sound,
-    text,
+    source, text,
     tiles::Tiles,
     view::{Controls, View},
     watch::Watch,
@@ -30,7 +30,8 @@ use std::{
 use url::Url;
 use x3d::{
     Event, Key, NavKey, Navigation, Pointer, RenderingProperties, Request, StringKey, Target,
-    Viewpoint, ViewpointStep, sys::x3d_camera_data,
+    Viewpoint, ViewpointStep,
+    sys::{X3D_RESOURCE_REASON_UNRESOLVED, x3d_camera_data},
 };
 use x3d_wgpu::{
     cave::Mode,
@@ -170,6 +171,9 @@ pub struct Report {
     pub pending: usize,
     /// The loudest sample since the last tick, from 0 to 1.
     pub loudness: f32,
+    /// Another world is here since the window last looked. What was said before
+    /// is not about it.
+    pub fresh: bool,
     /// Taken by the window.
     pub messages: Vec<String>,
     /// What the world's Scripts printed. Taken by the window too.
@@ -646,6 +650,8 @@ impl State {
                 report.source = source;
                 report.tree = None;
                 report.messages = messages;
+                report.printed.clear();
+                report.fresh = true;
                 drop(report);
                 // The window may still wait for a picture of a world that ended.
                 self.advance(true, false);
@@ -653,6 +659,7 @@ impl State {
             Err(error) => {
                 let error = Some(format!("{error:#}"));
                 if again {
+                    report.messages.extend(error.clone());
                     report.error = error;
                 } else {
                     report.failed = error;
@@ -802,11 +809,25 @@ impl State {
                 _ => 0.,
             };
             let mut messages = running.assets.take_problems();
+            if !messages.is_empty()
+                && let Some(source) = self.outlet.report().source.clone()
+            {
+                // Each looks through the whole text.
+                for message in messages.iter_mut().take(32) {
+                    source::locate(&source, message);
+                }
+            }
             messages.append(&mut failures);
             let log = world.take_script_log()?;
             for p in world.take_load_problems()? {
-                let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
-                messages.push(format!("{}: {}: {}", place.trim(), p.url, p.detail));
+                // The fetch that failed has told why.
+                let told = p.detail.starts_with("could not load '");
+                if p.reason != X3D_RESOURCE_REASON_UNRESOLVED || !told {
+                    let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
+                    let parts = [place.trim(), &p.url, &p.detail];
+                    let parts: Vec<_> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+                    messages.push(parts.join(": "));
+                }
             }
             let tree = match inspect {
                 true => running.inspector.look(&world)?,
