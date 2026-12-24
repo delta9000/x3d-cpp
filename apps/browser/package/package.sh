@@ -55,7 +55,7 @@ mv "$tree" "$deb/usr"
 doc=$deb/usr/share/doc/x3d-browser
 mv "$doc/LICENSE" "$doc/copyright"
 printf 'x3d-browser (%s) unstable; urgency=medium\n\n  * Built from x3d-cpp %s.\n\n -- %s  %s\n' \
-  "$version" "$(git -C "$root" rev-parse --short=12 HEAD)" "Ben Sandbrook <sandbrookvt@gmail.com>" \
+  "$version" "$(git -C "$root" rev-parse --short=12 HEAD)" "delta9000 <delta9000@users.noreply.github.com>" \
   "$(date -Rud "@$SOURCE_DATE_EPOCH")" | gzip -9n > "$doc/changelog.gz"
 
 # What the program links, with versions.
@@ -71,7 +71,7 @@ cat > "$deb/DEBIAN/control" <<EOF
 Package: x3d-browser
 Version: $version
 Architecture: amd64
-Maintainer: Ben Sandbrook <sandbrookvt@gmail.com>
+Maintainer: delta9000 <delta9000@users.noreply.github.com>
 Installed-Size: $(du -sk --apparent-size "$deb/usr" | cut -f1)
 Depends: ${linked#shlibs:Depends=}, libvulkan1, libwayland-client0, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0
 Recommends: libdbus-1-3, libfontconfig1, mesa-vulkan-drivers | vulkan-icd, xdg-desktop-portal | zenity, xdg-utils
