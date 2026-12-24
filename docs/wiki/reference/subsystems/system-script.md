@@ -304,7 +304,8 @@ The next tick starts with the first Script that had to wait, so each gets its
 turn. The first Script to wait logs that the time ran out, once for a session.
 Until the first tick the limit is the larger of the tick and call budgets, so
 that a world's Scripts can start together. Each entry of a `url` that is tried gets
-a call budget of its own.
+a call budget of its own. What the engine sets up before the program runs does not count
+towards the call budget.
 
 #### Errors
 
