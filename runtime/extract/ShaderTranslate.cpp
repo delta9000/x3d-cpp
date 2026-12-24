@@ -1,10 +1,10 @@
 #include "ShaderTranslate.hpp"
 
 #include "GlslPreprocessor.hpp"
+#include "codecs/FromChars.hpp"
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <optional>
 #include <set>
@@ -1340,7 +1340,7 @@ std::vector<float> literalComponents(Range tokens, const Type &type) {
     if (t.is("true") || t.is("false")) {
       value = t.is("true") ? 1.0f : 0.0f;
     } else if (t.kind == TokenKind::Number) {
-      const auto [end, error] = std::from_chars(t.text.data(), t.text.data() + t.text.size(), value);
+      const auto [end, error] = codec::fromChars(t.text.data(), t.text.data() + t.text.size(), value);
       if (error != std::errc{}) return {};
     } else {
       return {};
