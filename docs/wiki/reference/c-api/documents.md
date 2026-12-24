@@ -23,12 +23,13 @@ every default.
 | Function | Behavior |
 |---|---|
 | `x3d_doc_load_file` | Loads a file using SDK encoding detection, including gzip input. Its Inline and EXTERNPROTO files come from the local file system. `X3D_ERR_IO` for a file that cannot be read. |
-| `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. `X3D_ENCODING_AUTO`, the default, sniffs the content. The `base_dir` option anchors relative includes, and with a `resource_handler` every Inline and EXTERNPROTO document comes from it. An empty input is `X3D_ERR_ARGUMENT`. |
+| `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. Gzip input is unpacked. `X3D_ENCODING_AUTO`, the default, sniffs the content. The `base_dir` option anchors relative includes, and with a `resource_handler` every Inline and EXTERNPROTO document comes from it. An empty input is `X3D_ERR_ARGUMENT`. |
 | `x3d_cancel_create`, `x3d_cancel_request`, `x3d_cancel_reset`, `x3d_cancel_free` | A cancel flag for loads and sessions. `x3d_cancel_request` may be called from any thread. |
 | `x3d_doc_validate` | Reports every [`sdk::validate`](../subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, `IMPORT` (import warnings only, see `x3d_doc_import_file`), and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
 | `x3d_diagnostics_count`, `x3d_diagnostics_at` | Count or read diagnostics by zero-based index. |
 | `x3d_doc_meta_count`, `x3d_doc_meta_at` | The head's `<meta>` statements in document order: `name`, `content`, `dir`, `http_equiv`, `lang` and `scheme`, empty when absent. Names may repeat. An index past the end is `X3D_ERR_NOT_FOUND`. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. `X3D_ENCODING_AUTO` is `X3D_ERR_ARGUMENT`. |
+| `x3d_doc_write_with` (minor 16) | Serializes with `x3d_write_options`: the encoding, `significant_digits` for floating-point fields, and a `url_handler` that may give each url another text. It takes `X3D_ENCODING_VRML97` too, and then lists what VRML97 has no place for in the optional `omitted` diagnostics, category `X3D_DIAGNOSTIC_OMITTED`. |
 | `x3d_doc_fitting_profile` | The first of Core, Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange and Full whose components cover the scene (`fittingProfile`), as a static name; `X3D_ERR_NOT_FOUND` when none does. |
 | `x3d_doc_required_version` | The lowest X3D version whose nodes and fields cover the authored content (`requiredVersion`), 3.0 at least. |
 | `x3d_doc_profile_shortfalls`, `x3d_shortfalls_count`, `x3d_shortfalls_at`, `x3d_shortfalls_free` | The components the scene uses above a profile (NULL: the declared one) plus the document's `component` statements, for its declared version (`profileShortfalls`): component, level and up to three node types. An unknown profile name is `X3D_ERR_ARGUMENT`. |
@@ -55,6 +56,15 @@ at load time when `base_dir` is NULL or empty, and an empty base when the host
 has no working directory (WebAssembly without a filesystem). A `base_dir` that
 contains `://` is kept as written: it is a URL, and the base reported with
 textures and Anchor activations, not a local directory.
+
+### Urls of a written document
+
+The `url_handler` is asked once for each entry of every url list: `url` and the fields that
+end in `Url`, on nodes, in the fields a Script declares, in PROTO interfaces and instances,
+and in EXTERNPROTO statements. An interface field with another name counts when IS leads to
+such a field. The text is the entry as the document has it, so it may be relative, a `#`
+name or a Script's own code. NULL keeps it. The handler is not asked for the fields of
+unknown nodes, for urls in the code of a Script, or for an entry with an embedded NUL.
 
 ## Editing a document
 

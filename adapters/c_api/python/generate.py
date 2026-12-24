@@ -35,7 +35,7 @@ def declared(header):
     """Every struct and callback type in header order: name -> member text, or (result, parameters)."""
     found = {}
     for match in re.finditer(r"typedef struct (x3d_\w+) \{([^}]*)\} \1;|"
-                             r"typedef (\w+) \(\*(x3d_\w+)\)\(([^;]*)\);", header):
+                             r"typedef ((?:const )?\w+(?: \*)?) ?\(\*(x3d_\w+)\)\(([^;]*)\);", header):
         struct, body, result, callback, params = match.groups()
         found[struct or callback] = body if struct else (result, params)
     return found

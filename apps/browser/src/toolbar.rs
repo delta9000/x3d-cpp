@@ -1,6 +1,12 @@
 //! The rows above the world: the tabs, the address and what a Script asks.
-use crate::{app::App, location, panel::Panel};
+use crate::{
+    app::App,
+    location,
+    panel::Panel,
+    save::{ENCODINGS, Format, bytes},
+};
 use eframe::egui::{self, Align, Button, Key, Layout, RichText, Role, Ui, WidgetInfo, vec2};
+use x3d::Encoding;
 
 pub fn full_screen(ui: &Ui) {
     let full = ui.input(|i| i.viewport().fullscreen.unwrap_or(false));
@@ -97,6 +103,9 @@ impl App {
         if item(ui, world, "Save a picture", "F12") {
             self.save_picture();
         }
+        if item(ui, self.can_copy(), "Save a copy…", "Ctrl+S") {
+            self.start_copy();
+        }
         if item(ui, world, "Source", "Ctrl+U") {
             self.toggle_panel(Panel::Source);
         }
@@ -133,6 +142,61 @@ impl App {
         });
         if dialog.inner || dialog.should_close() {
             self.show_settings = false;
+        }
+    }
+
+    pub(crate) fn ask_copy(&mut self, ctx: &egui::Context) {
+        let Some(copy) = &mut self.copy else { return };
+        let (mut save, mut cancel) = (false, false);
+        let dialog = egui::Modal::new(egui::Id::unique("copy")).show(ctx, |ui| {
+            ui.set_width(340.);
+            ui.heading("Save a copy");
+            ui.add_space(8.);
+            let files = copy.files();
+            match &mut copy.format {
+                Format::X3d(encoding, _) => {
+                    let name = |encoding| {
+                        let known = ENCODINGS.iter().find(|(e, ..)| *e == encoding);
+                        known.map_or("", |(_, name, _)| name)
+                    };
+                    ui.horizontal(|ui| {
+                        let label = ui.label("Format").id;
+                        egui::ComboBox::from_id_salt("format")
+                            .selected_text(name(*encoding))
+                            .show_ui(ui, |ui| {
+                                for (choice, name, _) in ENCODINGS {
+                                    ui.selectable_value(encoding, choice, name);
+                                }
+                            })
+                            .response
+                            .labelled_by(label);
+                    });
+                    if *encoding == Encoding::Vrml97 {
+                        ui.label("VRML97 has no place for much of X3D. The messages will list what is left out.");
+                    }
+                }
+                Format::Model(extension) => {
+                    ui.label(format!("Format: .{extension}"));
+                }
+            }
+            let with = match files {
+                0 => "The world uses no other files".into(),
+                1 => format!("With the file it uses ({})", bytes(copy.size)),
+                _ => format!("With the {files} files it uses ({})", bytes(copy.size)),
+            };
+            ui.add_enabled(files > 0, egui::Checkbox::new(&mut copy.with_files, with));
+            ui.add_space(4.);
+            ui.label("The copy is the world as its author wrote it, without what has happened in it since.");
+            ui.add_space(8.);
+            ui.horizontal(|ui| {
+                save = ui.button("Save…").clicked();
+                cancel = ui.button("Cancel").clicked();
+            });
+        });
+        if save {
+            self.pick_copy();
+        } else if cancel || dialog.should_close() {
+            self.copy = None;
         }
     }
 

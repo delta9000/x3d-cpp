@@ -57,7 +57,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 
 | Feature | C++ entry | C entry | Page |
 |---|---|---|---|
-| Document load, validation and writers | `x3d/document.hpp`: `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write` | [Documents](documents.md) |
+| Document load, validation and writers | `x3d/document.hpp`: `loadDocument`, `validate`, writers | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write`, `x3d_doc_write_with` | [Documents](documents.md) |
 | Model import | `x3d/import.hpp`: `importFile`, `importGltf`, `importSplats` | `x3d_doc_import_file`, `x3d_doc_import_gltf`, `x3d_doc_import_splats` | [Documents](documents.md) |
 | Document metadata | `X3DDocument::head` | `x3d_doc_meta_count`, `x3d_doc_meta_at` | [Documents](documents.md) |
 | Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` | [Documents](documents.md) |
@@ -122,7 +122,7 @@ or return C++ types and stay in the C++ SDK
 | Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver` and `GeoProjection` | The backends linked into the library (`x3d_build_info.script_engine` and `physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | No native class registration. For foreign geometry, see [host document adaptation](render-feed.md#host-document-adaptation). |
 | `loadFile` with a `confineRoot` above the file's directory | `x3d_doc_load_file` reads includes only under the file's own directory. To read `../` urls, load from memory with a `resource_handler` |
-| `WriterOptions::significantDigits`, `Vrml97Writer`, `CanonicalXmlWriter` | `x3d_doc_write` emits XML, ClassicVRML and JSON with shortest round-trip numbers. The installed `x3d convert` covers the rest |
+| `CanonicalXmlWriter` | The installed `x3d convert` writes canonical XML |
 | `ValidateOptions` (`fileHeader`, `resourceResolver`, `assetFiles`) | `x3d_doc_validate` checks the document alone. The installed `x3d validate --assets` checks its files |
 | `ImportOptions::recompress` and `decoder` | `x3d_doc_import_file` keeps the model's own images. The installed `x3d import --recompress` rewrites them |
 | `MeshBuildOptions::nurbsWeightMode` | Premultiplied control points, as the X3D standard gives them |

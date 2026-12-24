@@ -5,6 +5,7 @@
 #include "ProtoNameMaps.hpp"
 #include "SceneNames.hpp"
 #include "UnitConversion.hpp"
+#include "UrlLists.hpp"
 #include "Utf8.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DVersionFit.hpp"
@@ -495,11 +496,6 @@ std::string assetBase(const Scene &scene, const core::SFNode &node, const std::s
   return origin == scene.nodeBaseUrls.end() ? fallback : origin->second;
 }
 
-bool isUrlListField(std::string_view name) {
-  // Standard URL-list fields are named url, or end in Url (Background and GeoLOD).
-  return name == "url" || name.ends_with("Url");
-}
-
 std::string urlListProfileIssue(Profile profile, std::string_view field, const core::MFString &urls) {
   // Annex A's Core profile has no URL-list capacity row.
   if (profile == Profile::Core || urls.size() <= 10) return {};
@@ -510,7 +506,7 @@ template <class Report>
 void visitProfileUrlLists(Profile profile, const X3DNode &node, Report &&report) {
   if (profile == Profile::Core) return;
   for (const auto &field : node.fields()) {
-    if (field.type != core::X3DFieldType::MFString || !isUrlListField(field.x3dName) ||
+    if (field.type != core::X3DFieldType::MFString || !codec::isUrlListField(field.x3dName) ||
         !field.isReadable() || !field.get)
       continue;
     const auto urls = field.get(node);
@@ -548,7 +544,7 @@ void visitAnnexStringLimits(Profile profile, const X3DNode &node, std::string_vi
     check(string->size(), 30'000, "UTF-8 octets");
   } else if (const auto *strings = std::any_cast<core::MFString>(&value)) {
     const bool text = !authorField && node.nodeTypeName() == "Text" && field == "string";
-    const bool url = !authorField && isUrlListField(field);
+    const bool url = !authorField && codec::isUrlListField(field);
     if (!url) check(strings->size(), text ? 100 : 10, "strings");
     std::size_t longest = 0;
     for (const auto &entry : *strings)
@@ -985,9 +981,9 @@ void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &
                 *connection.node, profile, connection.nodeField, limit.count, limit.unit));
         }
       }
-      if (connection.nodeField != "image" && !isUrlListField(connection.nodeField)) continue;
+      if (connection.nodeField != "image" && !codec::isUrlListField(connection.nodeField)) continue;
       std::string issue;
-      if (isUrlListField(connection.nodeField)) {
+      if (codec::isUrlListField(connection.nodeField)) {
         const auto *target = findField(*connection.node, connection.nodeField);
         if (target && target->type == core::X3DFieldType::MFString) {
           if (const auto *urls = std::any_cast<core::MFString>(&field->value)) {

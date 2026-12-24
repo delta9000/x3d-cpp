@@ -10,6 +10,7 @@
 #include "FieldRead.hpp"
 #include "FieldValueIO.hpp"
 #include "ProtoNameMaps.hpp"
+#include "UrlLists.hpp"
 #include "VersionHeader.hpp"
 #include "X3DRuntime.hpp"
 #include "parse/NodeBuilder.hpp"
@@ -268,7 +269,8 @@ void JsonWriter::writeJsonProtoInstance(std::ostringstream &os,
       const runtime::ProtoField *pf = src.interfaceField(fv.name);
       if (pf) {
         std::string valStr =
-            formatValue(pf->type, typedFieldValue(pf->type, fv.value), options_);
+            formatValue(pf->type, mappedUrls(options_, pf->type, typedFieldValue(pf->type, fv.value),
+                                             [&] { return isUrlListField(src, fv.name); }), options_);
         fvElements.push_back("{ \"@name\": " + jstr(fv.name) +
                              ", \"@value\": " + jstr(valStr) + " }");
       } else if (const auto *text = std::any_cast<std::string>(&fv.value)) {
@@ -316,7 +318,8 @@ void JsonWriter::writeJsonProtoInstance(std::ostringstream &os,
   os << "} }";
 }
 
-std::string JsonWriter::jsonProtoField(const runtime::ProtoField &f) {
+std::string JsonWriter::jsonProtoField(const runtime::ProtoField &f,
+                                       const runtime::ProtoDeclaration *owner) {
   std::ostringstream os;
   os << "{ \"@name\": " << jstr(f.name)
      << ", \"@type\": " << jstr(fieldTypeName(f.type))
@@ -342,7 +345,9 @@ std::string JsonWriter::jsonProtoField(const runtime::ProtoField &f) {
     os << "]";
   } else if (f.value.has_value() && (f.access == AccessType::InitializeOnly ||
                                      f.access == AccessType::InputOutput)) {
-    os << ", \"@value\": " << jstr(formatValue(f.type, f.value, options_));
+    os << ", \"@value\": " << jstr(formatValue(f.type, mappedUrls(options_, f.type, f.value, [&] {
+      return owner ? isUrlListField(*owner, f.name) : isUrlListField(f.name);
+    }), options_));
   }
   os << " }";
   return os.str();
@@ -389,7 +394,7 @@ void JsonWriter::writeJsonProtoDeclare(std::ostringstream &os,
     os << "\"field\": [\n";
     for (std::size_t i = 0; i < d.interface.size(); ++i) {
       pad(os, depth + 3);
-      os << bodyWriter.jsonProtoField(d.interface[i]);
+      os << bodyWriter.jsonProtoField(d.interface[i], &d);
       if (i + 1 < d.interface.size())
         os << ",";
       os << "\n";
@@ -466,10 +471,11 @@ void JsonWriter::writeJsonExternProtoDeclare(
     pad(os, depth + 1);
     // Emit url as a JSON array of strings.
     os << "\"@url\": [";
-    for (std::size_t i = 0; i < d.url.size(); ++i) {
+    const auto urls = mappedUrls(options_, d.url);
+    for (std::size_t i = 0; i < urls.size(); ++i) {
       if (i)
         os << ", ";
-      os << jstr(d.url[i]);
+      os << jstr(urls[i]);
     }
     os << "]";
   }
@@ -609,6 +615,10 @@ void JsonWriter::writeNode(std::ostringstream &os,
         val = jsonValue(*node, f, options_, &*authored);
       else if (options_.significantDigits && !f.isEnum())
         val = jsonValue(*node, f, options_);
+      else if (options_.mapUrl && !f.isEnum() && isUrlListField(f.x3dName)) {
+        const auto urls = mappedUrls(options_, f.type, f.get(*node), [] { return true; });
+        val = jsonValue(*node, f, options_, &urls);
+      }
       beginMember();
       os << "\"@" << f.x3dName << "\": " << val;
     }
@@ -897,7 +907,9 @@ std::string JsonWriter::jsonAuthorFields(const X3DNode &node) {
         }
         out += "]";
       } else if (v.has_value()) {
-        std::string wire = formatValue(f.type, v, options_);
+        std::string wire = formatValue(f.type, mappedUrls(options_, f.type, std::move(v), [&] {
+          return isUrlListField(f.x3dName);
+        }), options_);
         out += ", \"@value\": " + jstr(wire);
       }
     }

@@ -2,7 +2,7 @@
 //!
 //! Files are read at once. Web addresses go to a few worker threads, and the
 //! world sees them as pending until they arrive.
-use crate::text::WorldFonts;
+use crate::{location, text::WorldFonts};
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::{
     collections::HashMap,
@@ -204,16 +204,18 @@ fn read(path: &Path) -> Result<Arc<[u8]>> {
     Ok(bytes.into())
 }
 
+/// Reads a file the user opened, or one [`World::used`] tells of.
+pub fn file(url: &Url) -> Result<Arc<[u8]>> {
+    read(&url.to_file_path().ok().context("not a file address")?)
+}
+
 /// Fetches the world itself: whatever address the user chose.
 pub fn document(url: &Url, load: &Load) -> Result<Fetched> {
     match url.scheme() {
-        "file" => {
-            let path = url.to_file_path().ok().context("not a file address")?;
-            Ok(Fetched {
-                bytes: read(&path)?,
-                url: url.clone(),
-            })
-        }
+        "file" => Ok(Fetched {
+            bytes: file(url)?,
+            url: url.clone(),
+        }),
         "http" | "https" => {
             let mut address = url.clone();
             address.set_fragment(None);
@@ -238,9 +240,19 @@ struct Entry {
     refresh: u64,
 }
 
+/// A file that a world has read.
+pub struct Resource {
+    pub url: Url,
+    pub size: u64,
+    /// None for a file on this machine.
+    pub found: Option<Fetched>,
+}
+
 /// What one world has asked for. It lives as long as the world.
 pub struct World {
     entries: Mutex<HashMap<Url, Entry>>,
+    // The files that were read, and their sizes.
+    files: Mutex<HashMap<Url, u64>>,
     problems: Mutex<Vec<String>>,
     arrived: AtomicU64,
     kept: AtomicU64,
@@ -278,6 +290,7 @@ impl World {
         let queue = Arc::new(Mutex::new(queue));
         let world = Arc::new(Self {
             entries: Mutex::default(),
+            files: Mutex::default(),
             problems: Mutex::default(),
             arrived: AtomicU64::new(0),
             kept: AtomicU64::new(0),
@@ -427,7 +440,13 @@ impl World {
                 Answer::Pending
             }
             "file" => match self.file(&url) {
-                Ok(bytes) => Answer::ready(bytes),
+                Ok(bytes) => {
+                    let mut files = lock(&self.files);
+                    if files.len() < ADDRESSES || files.contains_key(&url) {
+                        files.insert(url, bytes.len() as u64);
+                    }
+                    Answer::ready(bytes)
+                }
                 Err(error) => {
                     entries.insert(url, failed);
                     self.report(format!("{text}: {error:#}"));
@@ -440,6 +459,28 @@ impl World {
                 Answer::Failed
             }
         }
+    }
+    /// The files the world has read so far, in the order of their addresses.
+    pub fn used(&self) -> Vec<Resource> {
+        let entries = lock(&self.entries);
+        let web = entries.iter().filter_map(|(url, entry)| {
+            let Some(State::Ready(found)) = &entry.state else {
+                return None;
+            };
+            Some(Resource {
+                url: url.clone(),
+                size: found.bytes.len() as u64,
+                found: Some(found.clone()),
+            })
+        });
+        let mut used: Vec<_> = web.collect();
+        used.extend(lock(&self.files).iter().map(|(url, &size)| Resource {
+            url: url.clone(),
+            size,
+            found: None,
+        }));
+        used.sort_by(|a, b| a.url.cmp(&b.url));
+        used
     }
     pub fn resolve(&self, request: ResourceRequest) -> Answer {
         self.fetch(request.url, request.refresh)
@@ -466,7 +507,7 @@ impl World {
     }
     /// What an address leads to from a directory.
     pub fn relative(&self, base: &str, url: &str, refresh: u64) -> Answer {
-        let joined = Url::parse(base).and_then(|base| base.join(url));
+        let joined = location::resolve(base, url);
         self.fetch(joined.as_ref().map_or(url, |u| u.as_str()), refresh)
     }
 }
@@ -482,14 +523,10 @@ impl Assets for World {
         match self.relative(base, url, refresh) {
             Answer::Ready { bytes, .. } => Asset::Ready(bytes.to_vec()),
             Answer::Pending => {
-                let old = Url::parse(base)
-                    .and_then(|base| base.join(url))
-                    .or_else(|_| Url::parse(url))
-                    .ok()
-                    .and_then(|mut url| {
-                        url.set_fragment(None);
-                        self.old(&url)
-                    });
+                let old = location::resolve(base, url).ok().and_then(|mut url| {
+                    url.set_fragment(None);
+                    self.old(&url)
+                });
                 old.map_or(Asset::Pending, Asset::Old)
             }
             Answer::Failed => Asset::Failed,
@@ -603,7 +640,7 @@ mod tests {
     #[test]
     fn file_worlds_stay_in_their_folder() {
         let world = open(&crate::location::file(Path::new("src/main.rs")).unwrap());
-        let root = crate::location::file(Path::new("src/main.rs")).unwrap();
+        let root = crate::location::file(Path::new("src")).unwrap();
         let read = |name: &str| Assets::read(&*world, root.as_str(), name, 0);
         assert!(matches!(read("fetch.rs"), Asset::Ready(_)));
         assert!(matches!(read("../Cargo.toml"), Asset::Failed));

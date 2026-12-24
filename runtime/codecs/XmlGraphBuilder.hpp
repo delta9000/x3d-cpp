@@ -95,7 +95,8 @@ private:
   writeProtoInstanceElement(const runtime::ProtoInstance &source,
                             const std::string &containerOverride);
   std::unique_ptr<xml::Element>
-  writeProtoFieldElement(const runtime::ProtoField &field);
+  writeProtoFieldElement(const runtime::ProtoField &f,
+                         const runtime::ProtoDeclaration *owner = nullptr);
   std::unique_ptr<xml::Element>
   writeProtoDeclareElement(const runtime::ProtoDeclaration &declaration);
   std::unique_ptr<xml::Element> writeExternProtoDeclareElement(

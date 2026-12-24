@@ -13,6 +13,7 @@
 #include "FieldValueIO.hpp"
 #include "InlineSource.hpp"
 #include "ProtoNameMaps.hpp"
+#include "UrlLists.hpp"
 #include "VersionHeader.hpp"
 #include "X3DRuntime.hpp"
 #include "parse/NodeBuilder.hpp"
@@ -417,7 +418,9 @@ bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
     } else if (pf && fv.value.has_value()) {
       pad(os, depth + 1);
       os << id(fv.name);
-      writeInterfaceValue(os, pf->type, typedFieldValue(pf->type, fv.value));
+      writeInterfaceValue(os, pf->type, mappedUrls(
+          options_, pf->type, typedFieldValue(pf->type, fv.value),
+          [&] { return isUrlListField(src, fv.name); }));
       os << "\n";
     } else if (const auto *text = std::any_cast<std::string>(&fv.value)) {
       // Undeclared: the authored text, in the shape an unknown node's has.
@@ -501,7 +504,9 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
         os << "  ]";
     } else if (f.access == AccessType::InitializeOnly ||
                f.access == AccessType::InputOutput) {
-      writeInterfaceValue(os, f.type, f.value);
+      writeInterfaceValue(os, f.type, mappedUrls(options_, f.type, f.value, [&] {
+        return isUrlListField(d, f.name);
+      }));
     }
     os << "\n";
   }
@@ -577,10 +582,11 @@ void VrmlWriter::writeVrmlExternProtoDeclare(
        << " " << id(f.name) << "\n";
   }
   os << "] [";
-  for (std::size_t i = 0; i < d.url.size(); ++i) {
+  const auto urls = mappedUrls(options_, d.url);
+  for (std::size_t i = 0; i < urls.size(); ++i) {
     if (i)
       os << ", ";
-    os << "\"" << vrmlEscapeString(d.url[i]) << "\"";
+    os << "\"" << vrmlEscapeString(urls[i]) << "\"";
   }
   os << "]\n\n";
 }
@@ -738,6 +744,10 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
       continue;
     if (auto authored = authoringValue(scene_, units_, *node, f)) {
       value = std::move(*authored);
+      text = formatValue(valueType, value);
+    }
+    if (options_.mapUrl && !f.isEnum() && isUrlListField(f.x3dName)) {
+      value = mappedUrls(options_, valueType, std::move(value), [] { return true; });
       text = formatValue(valueType, value);
     }
     if (options_.significantDigits && !f.isEnum())
@@ -1023,7 +1033,9 @@ void VrmlWriter::writeAuthorFields(std::ostringstream &os, const X3DNode &node,
         os << "]";
       }
     } else if (valued)
-      writeInterfaceValue(os, f.type, f.get ? f.get(node) : std::any{});
+      writeInterfaceValue(os, f.type, mappedUrls(options_, f.type, f.get ? f.get(node) : std::any{}, [&] {
+        return isUrlListField(f.x3dName);
+      }));
     os << "\n";
   }
 }
