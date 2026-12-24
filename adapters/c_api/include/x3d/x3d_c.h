@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 14u
+#define X3D_C_API_MINOR 15u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -117,6 +117,7 @@ enum {
 
 typedef struct x3d_doc x3d_doc;
 typedef struct x3d_diagnostics x3d_diagnostics;
+typedef struct x3d_outline x3d_outline;
 typedef struct x3d_session x3d_session;
 typedef struct x3d_node x3d_node;
 typedef struct x3d_field_value x3d_field_value;
@@ -1725,14 +1726,14 @@ typedef struct x3d_field_desc {
 /* The node's X3D type name, valid until the session is destroyed. */
 X3D_C_API x3d_status x3d_session_node_type(const x3d_session *session, const x3d_node *node,
                                           x3d_string *out);
-/* The node's fields: its reflected fields, then any author-declared
- * (Script, PROTO interface) fields. */
+/* The node's fields: its reflected fields, then the ones a Script or shader
+ * declares. A PROTO instance has metadata and the fields of its interface. */
 X3D_C_API x3d_status x3d_session_field_count(const x3d_session *session, const x3d_node *node,
                                             size_t *out);
 X3D_C_API x3d_status x3d_session_field_at(const x3d_session *session, const x3d_node *node,
                                           size_t index, x3d_field_desc *out, size_t out_size);
-/* One field by name, also a PROTO interface field that x3d_session_field_at does
- * not list. ERR_NOT_FOUND for an unknown name. */
+/* One field by name. A PROTO instance answers for its interface and for the
+ * node its body begins with. ERR_NOT_FOUND for an unknown name. */
 X3D_C_API x3d_status x3d_session_find_field(const x3d_session *session, const x3d_node *node,
                                            const char *field, x3d_field_desc *out, size_t out_size);
 
@@ -1845,6 +1846,34 @@ X3D_C_API x3d_status x3d_session_child_count(const x3d_session *session, const x
                                             const char *field, size_t *out);
 X3D_C_API x3d_status x3d_session_child_at(const x3d_session *session, const x3d_node *parent,
                                           const char *field, size_t index, const x3d_node **out);
+/* One line of the running scene as an indented list, for a scene tree. The
+ * strings are valid until the outline is freed. */
+typedef struct x3d_outline_row {
+  const x3d_node *node;
+  x3d_string type;             /* X3D node type. */
+  x3d_string def;              /* Local DEF, empty for an unnamed node. */
+  x3d_string field;            /* Parent field, empty for a scene root. */
+  size_t index;                /* Root or MFNode index, 0 for SFNode. */
+  size_t depth;                /* 0 for the root nodes of the scene. */
+  x3d_string proto_name;       /* Nonempty when node is a PROTO instance, whose
+                                * type and children are those of its body. */
+  uint8_t has_children;        /* It has rows below it when it is open. */
+  uint8_t enters_inline;       /* A loaded Inline: the scene roots below it are
+                                * the ones of its scene. */
+} x3d_outline_row;
+/* The root nodes, and below each node of `open` its children in every node
+ * field and the loaded scene of an Inline, depth first. A node placed twice
+ * has a row in each place. The children of a StaticGroup are left out. Nodes
+ * of `open` that have left the scene are ignored. At most max_rows rows;
+ * *truncated, which may be NULL, is 1 when there are more. Free the result with
+ * x3d_outline_free, before or after the session. */
+X3D_C_API x3d_status x3d_session_outline(const x3d_session *session, const x3d_node *const *open,
+                                         size_t open_count, size_t max_rows, x3d_outline **out,
+                                         uint8_t *truncated);
+X3D_C_API x3d_status x3d_outline_count(const x3d_outline *outline, size_t *out);
+X3D_C_API x3d_status x3d_outline_at(const x3d_outline *outline, size_t index, x3d_outline_row *out,
+                                    size_t out_size);
+X3D_C_API void x3d_outline_free(x3d_outline *outline);
 /* Parse X3D text (XML, ClassicVRML or JSON; a whole document or a fragment
  * of nodes) into new nodes outside the scene, under the load limits of the
  * session's document (ERR_LIMIT) and within the scene's declared profile and

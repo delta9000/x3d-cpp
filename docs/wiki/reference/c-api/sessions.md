@@ -125,8 +125,8 @@ by ID.
 | Function | Behavior |
 |---|---|
 | `x3d_session_node_type` | The node's X3D type name. |
-| `x3d_session_field_count`, `x3d_session_field_at` | The node's fields by index: reflected fields, then author-declared Script fields and PROTO interface fields with no IS connection. IS-connected interface fields are not listed; `x3d_session_find_field` finds them by name. |
-| `x3d_session_find_field` | The description of one field by name. |
+| `x3d_session_field_count`, `x3d_session_field_at` | The node's fields by index: reflected fields, then the fields a Script or shader declares. A PROTO instance lists `metadata` and the fields of its interface. |
+| `x3d_session_find_field` | The description of one field by name. A PROTO instance also answers for the fields of the node its body begins with. |
 
 `x3d_field_desc` gives the `name`, the `type` tag and the `access`
 (`X3D_ACCESS_INITIALIZE_ONLY`, `_INPUT_ONLY`, `_OUTPUT_ONLY`,
@@ -135,6 +135,19 @@ by ID.
 scene](#editing-a-running-scene)). A type
 the C API cannot carry reports 0. Field and type names last until the session
 is destroyed.
+
+### Outline
+
+A scene tree shows the part of the scene the user has opened. One call lists it (minor 15):
+
+| Function | Behavior |
+|---|---|
+| `x3d_session_outline` | The root nodes, and below each node of `open` its children in every node field, depth first. Below an open Inline are the root nodes of its loaded scene, and below an open PROTO instance the children of the node its body begins with. A node placed twice has a row in each place. The children of a StaticGroup are left out, and nodes of `open` that have left the scene are ignored. At most `max_rows` rows, with `*truncated` set to 1 when there are more. |
+| `x3d_outline_count`, `x3d_outline_at` | The rows: the `node`, its `type`, `def` and `proto_name`, the parent's `field` and the `index` in it, the `depth`, and whether it `has_children` or `enters_inline`. |
+| `x3d_outline_free` | Frees the list and its strings. The node handles stay valid until the session is destroyed. |
+
+To open the tree down to what the user clicked, pass the nodes of a [pick path](#selecting-placements) as
+`open`.
 
 ## Editing a running scene
 

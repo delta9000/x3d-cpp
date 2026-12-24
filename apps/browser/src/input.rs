@@ -1,5 +1,8 @@
 //! Pointer and keys from the window to the world.
-use crate::engine::{Command, Engine};
+use crate::{
+    engine::{Command, Engine},
+    inspect::Inspect,
+};
 use eframe::egui::{Event, EventFilter, Key, PointerButton, Pos2, Response, Ui, Vec2};
 use std::collections::HashMap;
 use x3d::{Key as WorldKey, Modifiers, NavKey, Pointer, StringKey, ViewpointStep};
@@ -52,9 +55,17 @@ fn action_key(key: Key) -> Option<WorldKey> {
 
 impl Input {
     /// `pixels` is how many pixels of the world one unit of the window has.
-    pub fn update(&mut self, ui: &Ui, area: &Response, pixels: Vec2, engine: &Engine) {
+    /// While `finding`, a click is not for the world: it finds a node.
+    pub fn update(
+        &mut self,
+        ui: &Ui,
+        area: &Response,
+        pixels: Vec2,
+        engine: &Engine,
+        finding: &mut bool,
+    ) {
         if !self.touch(ui, area, pixels, engine) {
-            self.point(ui, area, pixels, engine);
+            self.point(ui, area, pixels, engine, finding);
         }
         if area.clicked() || area.drag_started() || area.is_pointer_button_down_on() {
             area.request_focus();
@@ -101,7 +112,14 @@ impl Input {
         true
     }
 
-    fn point(&mut self, ui: &Ui, area: &Response, pixels: Vec2, engine: &Engine) {
+    fn point(
+        &mut self,
+        ui: &Ui,
+        area: &Response,
+        pixels: Vec2,
+        engine: &Engine,
+        finding: &mut bool,
+    ) {
         let place = |at: Pos2| {
             let at = (at - area.rect.min) * pixels;
             [at.x, at.y]
@@ -142,6 +160,12 @@ impl Input {
                     // pointer over a sensor before it is pressed.
                     let button = false;
                     send(&mut self.pointer, Pointer { button, ..next });
+                }
+                if pressed && std::mem::take(finding) {
+                    let button = false;
+                    send(&mut self.pointer, Pointer { button, ..next });
+                    engine.send(Command::Inspect(Inspect::Find));
+                    continue;
                 }
                 send(&mut self.pointer, next);
             }

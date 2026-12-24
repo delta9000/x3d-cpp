@@ -176,6 +176,22 @@ struct PickPathStep {
   const ProtoInstance *protoInstance = nullptr;
 };
 
+/// One line of RuntimeSession::outline.
+struct OutlineRow {
+  std::shared_ptr<X3DNode> node;
+  std::string field;     ///< The parent's field, empty for a root node.
+  std::size_t index = 0; ///< In that field, or among the root nodes of its scene.
+  std::size_t depth = 0;
+  bool hasChildren = false;
+  /// An Inline: rows without a field below it are the root nodes of its scene.
+  bool mountsScene = false;
+  std::string protoName; ///< Of the PROTO this node stands for, else empty.
+};
+struct SceneOutline {
+  std::vector<OutlineRow> rows;
+  bool truncated = false; ///< Rows past the limit are left out.
+};
+
 /// One surface from RuntimeSession::pickAll or pickPixel.
 struct PickHit : PickResult {
   /// The placement in the last extraction, else kInvalidRenderItemId.
@@ -366,6 +382,12 @@ public:
   /// or one), or the root nodes for a null parent. A PROTO instance answers
   /// for its interface fields.
   MFNode childNodes(const X3DNode *parent, const std::string &field) const;
+
+  /// The scene as an indented list: the root nodes, and below each node of
+  /// `open` its children in every node field and, for an Inline, its loaded
+  /// scene. A PROTO instance shows the body it became. A node placed twice
+  /// has a row in each place. StaticGroup children are left out.
+  SceneOutline outline(const std::unordered_set<const X3DNode *> &open, std::size_t maxRows) const;
 
   /// Parse scene text (codec::parseSceneText, within the scene's declared
   /// profile and components) into new root nodes outside the scene. The

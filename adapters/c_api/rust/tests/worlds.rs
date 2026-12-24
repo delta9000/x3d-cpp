@@ -526,3 +526,96 @@ fn a_tileset_streams_into_a_running_world() {
     let missing = s.show_tiles("Nowhere", Some(&shown)).unwrap_err();
     assert_eq!(missing.status, Status::NotFound);
 }
+
+#[test]
+fn the_nodes_of_a_world_are_listed_and_read() {
+    const WORLD: &str = "
+        <ProtoDeclare name='Hut'><ProtoInterface>
+            <field name='height' type='SFFloat' accessType='inputOutput' value='3'/>
+            <field name='place' type='SFVec3f' accessType='inputOutput' value='0 7 0'/>
+          </ProtoInterface><ProtoBody><Transform><IS>
+            <connect nodeField='translation' protoField='place'/></IS></Transform></ProtoBody></ProtoDeclare>
+        <Transform DEF='Mover' translation='1 2.5 0'>
+          <Shape><IndexedFaceSet coordIndex='0 1 2 -1'>
+            <Coordinate DEF='Points' point='0 0 0 1 0 0 0 1 0'/></IndexedFaceSet></Shape>
+        </Transform>
+        <ProtoInstance name='Hut'/>
+        <TimeSensor DEF='Clock' cycleInterval='4' loop='true'/>
+        <Script DEF='Code'><field name='words' type='MFString' accessType='initializeOnly' value='\"a\" \"b\"'/></Script>";
+    let mut s = start(world(WORLD));
+    s.tick(0.).unwrap();
+    let list = |s: &Session, open: &[Node]| {
+        let line =
+            |r: &OutlineRow| format!("{}{}{}", " ".repeat(r.depth), r.node_type, r.proto_name);
+        s.outline(open, 100)
+            .unwrap()
+            .rows
+            .iter()
+            .map(line)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        list(&s, &[]),
+        ["Transform", "TransformHut", "TimeSensor", "Script"]
+    );
+    let find = |path| s.find_path(path).unwrap();
+    let mover = find("Mover");
+    let first = s.outline(&[], 1).unwrap();
+    assert!(first.truncated && first.rows[0].has_children);
+    assert_eq!(
+        (first.rows[0].node, first.rows[0].def.as_str()),
+        (mover, "Mover")
+    );
+    assert_eq!(s.node_path(mover).unwrap(), "Mover");
+    let shape = s.outline(&[mover], 100).unwrap().rows[1].clone();
+    assert_eq!(
+        (shape.field.as_str(), shape.index, shape.depth),
+        ("children", 0, 1)
+    );
+
+    let fields = s.fields(mover).unwrap();
+    let translation = fields.iter().find(|f| f.name == "translation").unwrap();
+    assert_eq!(
+        (translation.field_type, translation.access),
+        ("SFVec3f", Access::InputOutput)
+    );
+    let text = |node, field, most| s.field_text(node, field, most).unwrap();
+    assert_eq!(text(mover, "translation", 9), "1 2.5 0");
+    assert_eq!(
+        text(find("Points"), "point", 2),
+        "0 0 0, 1 0 0, … (3 in all)"
+    );
+    assert_eq!(text(find("Clock"), "loop", 9), "true");
+    assert_eq!(text(find("Code"), "words", 9), r#""a", "b""#);
+    assert!(
+        s.fields(find("Code"))
+            .unwrap()
+            .iter()
+            .any(|f| f.name == "words")
+    );
+    let of_nodes = s.field_text(mover, "children", 9).unwrap_err();
+    assert_eq!(of_nodes.status, Status::Unsupported);
+    let hut = s.outline(&[], 100).unwrap().rows[1].node;
+    let names: Vec<_> = s.fields(hut).unwrap().into_iter().map(|f| f.name).collect();
+    assert_eq!(names, ["metadata", "height", "place"]);
+    assert_eq!(text(hut, "height", 9), "3");
+    assert_eq!(text(hut, "place", 9), "0 7 0");
+
+    let other = start(world(WORLD));
+    assert_eq!(other.fields(mover).unwrap_err().status, Status::Argument);
+}
+
+#[test]
+fn the_node_under_the_pointer_is_found() {
+    let mut s = start(world(
+        "<Viewpoint position='0 0 5'/><Group DEF='Outer'><Shape DEF='Seen'><Box/></Shape></Group>",
+    ));
+    s.tick(0.).unwrap();
+    assert!(s.nodes_at_pointer().unwrap().is_empty());
+    s.set_pointer(at(200., 100., false)).unwrap();
+    let path = s.nodes_at_pointer().unwrap();
+    let names: Vec<_> = path.iter().map(|n| s.node_path(*n).unwrap()).collect();
+    assert_eq!(names, ["Outer", "Seen"]);
+    s.set_pointer(at(2., 2., false)).unwrap();
+    assert!(s.nodes_at_pointer().unwrap().is_empty());
+}

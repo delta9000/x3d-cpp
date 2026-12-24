@@ -68,7 +68,8 @@ browser. `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs the
 | Close the world, Esc | Leaves a world that has not responded for 3 seconds |
 | Tabs, Ctrl+T, Ctrl+W, Ctrl+Tab, Ctrl+Shift+Tab | A new tab, closing one, the next and the previous one. Closing the last tab closes the window |
 | Bookmark, Ctrl+D | Keeps the address, or forgets it |
-| Menu | A picture of the world, its source, full screen, the keys and the settings |
+| Scene, Ctrl+I | The [nodes of the world](#scene-panel) and their fields |
+| Menu | A picture of the world, its source, its nodes, full screen, the keys and the settings |
 | F1 | Lists the keys |
 | F11 | Full screen |
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for pictures |
@@ -113,6 +114,18 @@ keeps running, with its sound. There are at most 32 tabs.
 
 An empty tab lists the bookmarks and the recent worlds. The Tab key reaches every
 control, and each has a name for screen readers.
+
+## Scene panel
+
+The panel lists the nodes of the running world and the fields of the selected one, with
+values that follow the world four times a second.
+
+| Part | Behaviour |
+|---|---|
+| Tree | A node opens to its children in every field, an Inline to its loaded scene, and a PROTO instance to its body. A node used twice stands in both places. Up to 5,000 rows |
+| Find, then a click in the world | Opens the tree down to the object and selects it. The world does not see the click. Esc cancels |
+| Fields | Every field that can be read, except those of nodes. A PROTO instance shows its interface, and a Script the fields it declares. The type shows under the pointer. At most 100 elements and 1,000 bytes of a value |
+| A changed file | What was open stays open, up to 200 nodes |
 
 ## Text
 
@@ -195,6 +208,7 @@ program ends. The program can always be closed.
 
 - Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
 - A microphone and DIS.
+- Changing fields in the scene panel, and the inside of a StaticGroup.
 - 3D Tiles inside another world, and servers of tiles that need a key.
 - Enter as a click on what is under the pointer (ISO/IEC 19775-1 §G.4).
 - Colour fonts. Emoji are drawn in the Text's colour, from another font.
@@ -214,6 +228,7 @@ program ends. The program can always be closed.
 | `src/store.rs` | The files kept between runs |
 | `src/source.rs`, `src/shot.rs` | The text of a world's file, and the saved picture |
 | `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
+| `src/inspect.rs`, `src/tree.rs` | What the scene panel knows of the world, and how it is shown |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
 | `src/tiles.rs` | The world around a tileset, and the tiles that come and go in it |
 | `src/fetch.rs` | Files and web addresses, on six threads for each world. An `autoRefresh` fetches again and shows the old image meanwhile |

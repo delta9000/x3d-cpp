@@ -6,8 +6,12 @@
 
 #include <cstdint>
 #include <limits>
+#include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
+#include <vector>
 
 using namespace x3d::c_api;
 
@@ -63,7 +67,57 @@ sdk::X3DNode *parentOf(const x3d_session &session, const x3d_node *parent,
 
 } // namespace
 
+struct x3d_outline {
+  struct Row {
+    const x3d_node *node;
+    std::string type, def, field, protoName;
+    std::size_t index, depth;
+    bool hasChildren, entersInline;
+  };
+  std::vector<Row> rows;
+};
+
 extern "C" {
+
+x3d_status x3d_session_outline(const x3d_session *pointer, const x3d_node *const *open, size_t open_count,
+                               size_t max_rows, x3d_outline **out, uint8_t *truncated) {
+  return boundary([&] {
+    if (truncated) *truncated = 0;
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    require(open || !open_count, X3D_ERR_ARGUMENT, "open nodes are null");
+    std::unordered_set<const sdk::X3DNode *> nodes;
+    for (const auto *handle : std::span(open, open_count)) {
+      require(required(handle).session == &session, X3D_ERR_ARGUMENT, "node belongs to another session");
+      if (const auto node = resolve(session, *handle)) nodes.insert(node.get());
+    }
+    auto outline = session.runtime->outline(nodes, max_rows);
+    auto list = std::make_unique<x3d_outline>();
+    list->rows.reserve(outline.rows.size());
+    for (auto &row : outline.rows)
+      list->rows.push_back({handleFor(session, row.node), std::string(row.node->nodeTypeName()), row.node->getDEF(),
+                            std::move(row.field), std::move(row.protoName), row.index, row.depth, row.hasChildren,
+                            row.mountsScene});
+    if (truncated) *truncated = outline.truncated;
+    result = list.release();
+  });
+}
+
+x3d_status x3d_outline_count(const x3d_outline *outline, size_t *out) {
+  return boundary([&] { output(out) = required(outline).rows.size(); });
+}
+
+x3d_status x3d_outline_at(const x3d_outline *outline, size_t index, x3d_outline_row *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
+    const auto &rows = required(outline).rows;
+    require(index < rows.size(), X3D_ERR_NOT_FOUND, "row index is out of range");
+    const auto &row = rows[index];
+    result = {row.node,         viewOf(row.type),      viewOf(row.def), viewOf(row.field), row.index, row.depth,
+              viewOf(row.protoName), row.hasChildren, row.entersInline};
+  });
+}
+
+void x3d_outline_free(x3d_outline *outline) { delete outline; }
 
 x3d_status x3d_session_child_count(const x3d_session *pointer, const x3d_node *parent,
                                    const char *field, size_t *out) {

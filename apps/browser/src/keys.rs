@@ -24,6 +24,7 @@ const WINDOW: &[(&str, &str)] = &[
     ("Ctrl+Tab, Ctrl+Shift+Tab", "Next and previous tab"),
     ("Ctrl+D", "Bookmark the world"),
     ("Ctrl+U", "Show the world's source"),
+    ("Ctrl+I", "Show the world's nodes and their fields"),
     ("F11", "Full screen"),
     ("F12", "Save a picture"),
 ];

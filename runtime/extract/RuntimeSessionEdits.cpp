@@ -72,6 +72,54 @@ MFNode RuntimeSession::childNodes(const X3DNode *parent, const std::string &fiel
   return currentNodes(*parent, info);
 }
 
+SceneOutline RuntimeSession::outline(const std::unordered_set<const X3DNode *> &open,
+                                     std::size_t maxRows) const {
+  SceneOutline result;
+  const auto &mounts = doc_.scene.expandedInlineScenes;
+  // Calls visit(field, nodes) until it returns false.
+  const auto eachField = [&](const X3DNode &node, auto &&visit) {
+    if (const auto *roots = inlineRoots(mounts, node))
+      if (!visit(std::string(), *roots)) return;
+    for (const auto &info : effectiveFields(node, ctx_.authorFields())) {
+      if (!info.isNode() || info.access == AccessType::OutputOnly || isStaticChildren(node, info.x3dName)) continue;
+      if (!visit(info.x3dName, currentNodes(node, info))) return;
+    }
+  };
+  const auto list = [&](auto &self, const Scene &scope, const std::string &field, const MFNode &nodes,
+                        std::size_t depth) -> bool {
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+      const auto &node = nodes[i];
+      if (!node) continue;
+      if (result.rows.size() >= maxRows) {
+        result.truncated = true;
+        return false;
+      }
+      const auto at = result.rows.size();
+      result.rows.push_back({node, field, i, depth, false, false, {}});
+      const Scene *inside = &scope;
+      if (const auto mount = mounts.find(node); mount != mounts.end() && mount->second) {
+        result.rows[at].mountsScene = true;
+        inside = mount->second.get();
+      }
+      if (const auto proto = scope.expandedSources.find(node.get()); proto != scope.expandedSources.end())
+        result.rows[at].protoName = proto->second.name;
+      const bool descend = depth < kMaxNestingDepth && open.contains(node.get());
+      bool more = true;
+      eachField(*node, [&](const std::string &name, const MFNode &children) {
+        const bool any = std::ranges::any_of(children, [](const auto &child) { return child != nullptr; });
+        result.rows[at].hasChildren |= any;
+        if (!descend) return !any;
+        more = self(self, name.empty() ? *inside : scope, name, children, depth + 1);
+        return more;
+      });
+      if (!more) return false;
+    }
+    return true;
+  };
+  list(list, doc_.scene, {}, doc_.scene.rootNodes, 0);
+  return result;
+}
+
 MFNode RuntimeSession::createNodes(const std::string &text) {
   return createNodes(text, parseLimits_);
 }

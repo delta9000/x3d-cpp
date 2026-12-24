@@ -5,6 +5,7 @@
 //! step is left to a thread of its own, and a new thread takes over.
 use crate::{
     fetch::{Load, World},
+    inspect::{Inspect, Inspector, Tree},
     location,
     sound::Sound,
     text,
@@ -43,8 +44,13 @@ pub enum Command {
     Stop,
     /// What a load came to. Only the engine sends it.
     Opened(u64, Box<Result<Opened>>),
-    /// Advance the world to now and draw it.
-    Draw(Surface),
+    /// Advance the world to now and draw it. With `tree`, keep
+    /// [`Report::tree`] up to date.
+    Draw {
+        surface: Surface,
+        tree: bool,
+    },
+    Inspect(Inspect),
     Pointer(Pointer),
     Zoom(f32),
     /// By a distance in pixels, right and down.
@@ -153,6 +159,8 @@ pub struct Report {
     pub headlight: bool,
     pub camera: Option<x3d_camera_data>,
     pub target: Target,
+    /// While it is asked for with each [`Command::Draw`].
+    pub tree: Option<Arc<Tree>>,
     /// Resources on their way.
     pub pending: usize,
     /// The loudest sample since the last tick, from 0 to 1.
@@ -393,6 +401,7 @@ struct Running {
     controls: Controls,
     /// The last Travel or Look.
     steered: Option<Instant>,
+    inspector: Inspector,
 }
 
 // A load under way.
@@ -426,7 +435,7 @@ impl State {
     fn run(mut self, inbox: &Receiver<Command>) {
         let mut advanced = Instant::now();
         loop {
-            let mut draw = false;
+            let (mut draw, mut inspect) = (false, false);
             self.outlet.report().busy = None;
             let next = inbox.recv_timeout(HIDDEN.saturating_sub(advanced.elapsed()));
             self.outlet.report().busy = Some((Instant::now(), STEP));
@@ -438,8 +447,8 @@ impl State {
             while let Some(command) = next {
                 match command {
                     Command::Quit => return,
-                    Command::Draw(surface) => {
-                        draw = true;
+                    Command::Draw { surface, tree } => {
+                        (draw, inspect) = (true, tree);
                         self.surface = surface;
                     }
                     command => {
@@ -453,7 +462,7 @@ impl State {
             // Input alone does not hold up a world nobody draws.
             if draw || advanced.elapsed() >= HIDDEN {
                 advanced = Instant::now();
-                self.advance(draw);
+                self.advance(draw, inspect);
             }
         }
     }
@@ -546,6 +555,7 @@ impl State {
             Command::ViewAll => world.view_all()?,
             Command::ViewObject => world.view_object()?,
             Command::ResetView => world.reset_view()?,
+            Command::Inspect(command) => running.inspector.apply(&world, command)?,
             _ => {}
         }
         Ok(())
@@ -588,18 +598,22 @@ impl State {
         let (mut messages, mut source) = (Vec::new(), None);
         let result = opened.and_then(|opened| {
             (messages, source) = (opened.problems, opened.source);
-            let view = match &self.running {
-                Some(running) if again => Some(View::of(
-                    &running.view.session().world.borrow(),
-                    running.frame_all,
-                    running.controls,
-                )?),
-                _ => None,
-            };
+            let (mut view, mut inspected) = (None, None);
+            if let Some(running) = &self.running
+                && again
+            {
+                let world = running.view.session().world.borrow();
+                view = Some(View::of(&world, running.frame_all, running.controls)?);
+                inspected = Some(running.inspector.paths(&world));
+            }
             self.show(opened.session, opened.assets, &opened.url, view)?;
             if let Some(running) = &mut self.running {
                 running.watch = opened.watch;
                 running.tiles = opened.tiles;
+                if let Some(inspected) = inspected {
+                    let world = running.view.session().world.borrow();
+                    running.inspector = Inspector::at(&world, inspected);
+                }
             }
             Ok((opened.url, opened.title))
         });
@@ -610,10 +624,11 @@ impl State {
             Ok(world) => {
                 report.world = Some(world);
                 report.source = source;
+                report.tree = None;
                 report.messages = messages;
                 drop(report);
                 // The window may still wait for a picture of a world that ended.
-                self.advance(true);
+                self.advance(true, false);
             }
             Err(error) => {
                 let error = Some(format!("{error:#}"));
@@ -663,6 +678,7 @@ impl State {
             listed: None,
             controls,
             steered: None,
+            inspector: Inspector::default(),
         });
         Ok(())
     }
@@ -681,7 +697,7 @@ impl State {
         } else if let Some(running) = &mut self.running {
             (running.assets.fonts).draw_on(&self.gpu.queue, &self.gpu.glyphs);
             running.view = WorldView::new(running.view.session().clone(), Mode::Smooth);
-            self.advance(true);
+            self.advance(true, false);
         }
         Ok(())
     }
@@ -692,6 +708,7 @@ impl State {
         report.failed = Some(error);
         report.world = None;
         report.running = None;
+        report.tree = None;
     }
 
     // A device that goes away, or was never there, is tried again now and then.
@@ -712,8 +729,8 @@ impl State {
     }
 
     // One step of the world. A failure ends it, and the window says why.
-    fn advance(&mut self, draw: bool) {
-        if let Err(error) = self.step(draw) {
+    fn advance(&mut self, draw: bool, tree: bool) {
+        if let Err(error) = self.step(draw, tree) {
             self.end(format!("the world stopped: {error:#}"));
         }
         if draw {
@@ -721,7 +738,7 @@ impl State {
         }
     }
 
-    fn step(&mut self, draw: bool) -> Result<()> {
+    fn step(&mut self, draw: bool, inspect: bool) -> Result<()> {
         if self.running.is_none() {
             return Ok(());
         }
@@ -766,6 +783,10 @@ impl State {
                 let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
                 messages.push(format!("{}: {}: {}", place.trim(), p.url, p.detail));
             }
+            let tree = match inspect {
+                true => running.inspector.look(&world)?,
+                false => None,
+            };
             let description = world.description()?;
             let mut report = self.outlet.report();
             if !description.is_empty()
@@ -778,6 +799,9 @@ impl State {
             report.pending = running.assets.pending().max(decoding.into());
             report.target = world.target()?;
             report.camera = Some(world.camera()?);
+            if tree.is_some() {
+                report.tree = tree;
+            }
             report.controls = running.controls;
             report.headlight = running.view.headlight();
             if (running.listed).is_none_or(|at| at.elapsed() > Duration::from_millis(250)) {

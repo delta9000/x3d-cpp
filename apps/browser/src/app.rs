@@ -345,6 +345,12 @@ impl App {
         if pressed(CTRL, Key::U) {
             self.toggle_panel(Panel::Source);
         }
+        if pressed(CTRL, Key::I) {
+            self.toggle_panel(Panel::Scene);
+        }
+        if self.tab().finding && pressed(Modifiers::NONE, Key::Escape) {
+            self.tab_mut().finding = false;
+        }
         if pressed(Modifiers::NONE, Key::F1) {
             self.show_keys = true;
         }
@@ -461,9 +467,14 @@ impl eframe::App for App {
             egui::Panel::top("ask").show(ui, |ui| self.ask(ui));
         }
         if let Some(panel) = self.panel {
-            egui::Panel::bottom("panel")
+            // The tree needs more room, and both keep the user's size.
+            let (id, height) = match panel {
+                Panel::Scene => ("scene", 240.),
+                _ => ("panel", 160.),
+            };
+            egui::Panel::bottom(id)
                 .resizable(true)
-                .default_size(160.)
+                .default_size(height)
                 .min_size(60.)
                 .show(ui, |ui| self.panel(ui, panel));
         }
@@ -475,7 +486,7 @@ impl eframe::App for App {
                 if let Some(reason) = failed {
                     tab.failure(ui, &reason);
                 } else if tab.url().is_some() {
-                    tab.draw(ui, &self.render);
+                    tab.draw(ui, &self.render, self.panel == Some(Panel::Scene));
                     self.pad.update(ui, &tab.engine);
                 } else {
                     self.start_page(ui);
