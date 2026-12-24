@@ -1,6 +1,6 @@
 // The feed supplies bottom-up RGBA or URL candidates. Confine external
 // reads to the content root, including after symlink resolution.
-use crate::{feed::*, ffi::*, gpu::*, movies::Player};
+use crate::{decoding::*, feed::*, ffi::*, gpu::*, movies::Player};
 use anyhow::{Result, ensure};
 use std::{
     cell::RefCell,
@@ -38,7 +38,7 @@ fn translucent(rgba: &[u8]) -> bool {
     rgba.as_chunks::<4>().0.iter().any(|p| p[3] < 255)
 }
 
-fn decode(bytes: &[u8], limit: u32) -> Option<Image> {
+pub(crate) fn decode(bytes: &[u8], limit: u32) -> Option<Image> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -125,6 +125,17 @@ pub unsafe fn string(p: *const std::ffi::c_char) -> String {
 // SAFETY: t and its borrowed streams belong to a live material,
 // environment, projector, or volume handle.
 pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Image> {
+    unsafe { find(s, t, limit, false) }
+}
+/// As `image`, but a session that decodes in the background answers None and
+/// has the item that is being read wait for the file.
+// SAFETY: as `image`.
+pub unsafe fn image_or_wait(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Image> {
+    // A refreshed image shows its old picture until the new one is there.
+    let background = s.decoder.background.get() && t.refresh == 0;
+    unsafe { find(s, t, limit, background) }
+}
+unsafe fn find(s: &Session, t: &x3d_texture_data, limit: u32, background: bool) -> Option<Image> {
     let (w, h, d) = (t.width, t.height, t.depth.max(1));
     let cube = t.source == X3D_TEXTURE_CUBE;
     if !t.rgba.is_null() && w != 0 && h != 0 {
@@ -161,9 +172,22 @@ pub unsafe fn image(s: &Session, t: &x3d_texture_data, limit: u32) -> Option<Ima
         else {
             continue;
         };
-        let bytes = match s.asset(&base, name, t.refresh) {
+        let read = || s.asset(&base, name, t.refresh);
+        if background && !cube {
+            let name = Name {
+                base: base.clone(),
+                url: name.to_owned(),
+                generation: t.refresh_generation as _,
+            };
+            match s.decoder.find(name, limit, read) {
+                Found::Image(im) => return Some(im),
+                // The next url counts only once this one has failed.
+                Found::Decoding => return None,
+                Found::Nothing => continue,
+            }
+        }
+        let bytes = match read() {
             Asset::Ready(bytes) | Asset::Old(bytes) => bytes,
-            // The next url counts only once this one has failed.
             Asset::Pending => return None,
             Asset::Failed => continue,
         };
@@ -381,11 +405,14 @@ mod tests {
             ..Default::default()
         };
         let asked = || {
-            assert!(unsafe { image(&session, &texture, 64) }.is_none());
+            assert!(unsafe { image_or_wait(&session, &texture, 64) }.is_none());
             std::mem::take(&mut *web.0.lock().unwrap())
         };
-        assert_eq!(asked(), ["gone.png", "late.png"]);
-        assert!(session.awaits_images());
+        for background in [false, true] {
+            session.decoder.background.set(background);
+            assert_eq!(asked(), ["gone.png", "late.png"]);
+            assert!(session.awaits_images());
+        }
         *web.1.lock().unwrap() = true;
         assert_eq!(asked(), ["gone.png", "late.png", "last.png"]);
         Ok(())

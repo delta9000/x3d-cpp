@@ -398,7 +398,7 @@ fn lock(report: &Mutex<Report>) -> MutexGuard<'_, Report> {
 /// How long the world stands still when no picture is asked for: a hidden
 /// window's world keeps its sound.
 const HIDDEN: Duration = Duration::from_millis(30);
-/// The shortest time between two rebuilds for images that have arrived.
+/// The shortest time between two looks for images that have arrived.
 const IMAGES: Duration = Duration::from_millis(500);
 /// How long a Travel or a Look lasts.
 const STEERED: Duration = Duration::from_millis(300);
@@ -422,6 +422,8 @@ struct Running {
     arrived_images: u64,
     arrived_bounds: u64,
     images_at: Instant,
+    /// How long the last draw that looked for them took.
+    images_took: Duration,
     // Without a Viewpoint the whole world is shown until the user moves.
     frame_all: bool,
     listed: Option<Instant>,
@@ -732,10 +734,12 @@ impl State {
         }
         self.sound_at = None;
         assets.fonts.draw_on(&self.gpu.queue, &self.gpu.glyphs);
+        let session = Session::attach(world, assets.clone());
+        session.decode_in_background();
         let now = Instant::now();
         self.running = Some(Running {
             url: url.clone(),
-            view: WorldView::new(Session::attach(world, assets.clone()), Mode::Smooth),
+            view: WorldView::new(session, Mode::Smooth),
             assets,
             tiles: None,
             watch: None,
@@ -744,6 +748,7 @@ impl State {
             arrived_images: 0,
             arrived_bounds: u64::MAX,
             images_at: now,
+            images_took: Duration::ZERO,
             frame_all,
             listed: None,
             controls,
@@ -890,7 +895,8 @@ impl State {
             report.microphone = microphone;
             report.exercise = running.assets.exercise.asking();
             report.asking = running.assets.asking();
-            report.pending = running.assets.pending().max(decoding.into());
+            report.pending =
+                (running.assets.pending() + running.view.session().decoding()).max(decoding.into());
             report.target = world.target()?;
             report.camera = Some(world.camera()?);
             if tree.is_some() {
@@ -958,10 +964,12 @@ impl State {
             gpu::level(&texture, 0, 0)
         }));
         let arrived = running.assets.arrived();
-        if running.view.session().awaits_images()
+        // In a large world a look can take long. Most frames go without one.
+        let pause = IMAGES.max(running.images_took * 4);
+        let look = running.view.session().awaits_images()
             && running.arrived_images != arrived
-            && (running.assets.pending() == 0 || running.images_at.elapsed() > IMAGES)
-        {
+            && (running.assets.pending() == 0 || running.images_at.elapsed() > pause);
+        if look {
             running.arrived_images = arrived;
             running.images_at = Instant::now();
             running.view.reload_images();
@@ -974,6 +982,9 @@ impl State {
                 Some(false) => Headlight::Off,
             });
         running.view.draw(gpu, color, &mut Default::default())?;
+        if look {
+            running.images_took = running.images_at.elapsed();
+        }
         let mut world = running.view.session().world.borrow_mut();
         running.assets.fonts.load(&mut world, &running.assets)?;
         drop(world);
