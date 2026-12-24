@@ -200,6 +200,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
   state_->bindings_.bindDefaults();
   state_->pick_.build(scene);
   state_->viewpointFrame_.invalidate();
+  state_->viewpointPaths_.invalidate();
   return ordered;
 }
 
@@ -236,6 +237,7 @@ void X3DExecutionContext::refreshSceneTopology(Scene &scene) {
   state_->layersValid_ = false;
   state_->pick_.build(scene);
   state_->viewpointFrame_.invalidate();
+  state_->viewpointPaths_.invalidate();
 }
 
 namespace {

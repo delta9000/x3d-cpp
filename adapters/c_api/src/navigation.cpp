@@ -19,10 +19,17 @@ void requireKeys(const x3d_session &session) {
           "session was created without X3D_INTERACTION_SENSORS");
 }
 
-sdk::ViewpointDesc viewpointAt(const x3d_session &session, size_t index) {
-  auto views = session.runtime->context().sceneViewpoints();
+const std::vector<sdk::ViewpointDesc> &viewpointsOf(const x3d_session &session) {
+  // A callback of a running operation sees the scene change without a call.
+  if (!session.viewpoints || session.busy)
+    session.viewpoints = session.runtime->context().sceneViewpoints();
+  return *session.viewpoints;
+}
+
+const sdk::ViewpointDesc &viewpointAt(const x3d_session &session, size_t index) {
+  const auto &views = viewpointsOf(session);
   require(index < views.size(), X3D_ERR_NOT_FOUND, "viewpoint index is out of range");
-  return std::move(views[index]);
+  return views[index];
 }
 
 x3d_nav_mode navModeOf(runtime::NavigationMode mode) {
@@ -280,7 +287,7 @@ x3d_status x3d_session_viewpoint_count(const x3d_session *pointer, size_t *out) 
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
-    result = session.runtime->context().sceneViewpoints().size();
+    result = viewpointsOf(session).size();
   });
 }
 
@@ -288,7 +295,7 @@ x3d_status x3d_session_viewpoint_at(const x3d_session *pointer, size_t index,
                                     x3d_viewpoint_data *out, size_t size) {
   return fill(out, size, [&](auto &result) {
     auto &session = checkedSession(pointer);
-    const auto view = viewpointAt(session, index);
+    const auto &view = viewpointAt(session, index);
     const auto node = session.runtime->context().sceneNodeRef(view.node);
     require(node != nullptr, X3D_ERR_INTERNAL, "viewpoint is not in the scene");
     result = {handleFor(session, node), session.text.transient(view.description).c_str(),
@@ -302,7 +309,7 @@ x3d_status x3d_session_viewpoint_group_count(const x3d_session *pointer, size_t 
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
-    const auto view = viewpointAt(session, index);
+    const auto &view = viewpointAt(session, index);
     result = view.groups.size();
   });
 }
@@ -311,7 +318,7 @@ x3d_status x3d_session_viewpoint_group_at(const x3d_session *pointer, size_t ind
                                        x3d_viewpoint_group_data *out, size_t size) {
   return fill(out, size, [&](auto &result) {
     auto &session = checkedSession(pointer);
-    const auto view = viewpointAt(session, index);
+    const auto &view = viewpointAt(session, index);
     auto &ctx = session.runtime->context();
     const auto &groups = view.groups;
     require(depth < groups.size(), X3D_ERR_NOT_FOUND, "viewpoint group depth is out of range");
@@ -327,7 +334,7 @@ x3d_status x3d_session_viewpoint_group_at(const x3d_session *pointer, size_t ind
 x3d_status x3d_session_bind_viewpoint(x3d_session *pointer, size_t index) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
-    const auto view = viewpointAt(session, index);
+    const auto &view = viewpointAt(session, index);
     require(view.usable, X3D_ERR_ARGUMENT,
             "viewpoint is in a ViewpointGroup the viewer is outside of");
     const auto node = session.runtime->context().sceneNodeRef(view.node);

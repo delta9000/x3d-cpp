@@ -185,6 +185,9 @@ struct x3d_session {
     std::vector<x3d_string> urls;
   };
   mutable std::optional<std::vector<MovieEntry>> movies;
+  // What sceneViewpoints() returned, until the next call that can change the
+  // session: a host reads the list with several calls per viewpoint.
+  mutable std::optional<std::vector<sdk::ViewpointDesc>> viewpoints;
   // What x3d_session_show_tiles put under each parent.
   std::unordered_map<sdk::NodeId, runtime::ManagedChildren> tiles;
   x3d_interaction interaction = 0;
@@ -358,6 +361,7 @@ template <class Session> Session &checkedSession(Session *pointer) {
   if (session.failed)
     throw OwnedError{X3D_ERR_SESSION_FAILED,
                      "session failed and must be destroyed: " + session.failureMessage};
+  if constexpr (!std::is_const_v<Session>) session.viewpoints.reset();
   return session;
 }
 
@@ -384,6 +388,7 @@ public:
   ~SessionOperation() {
     session_.failed = !completed_;
     session_.busy = false;
+    session_.viewpoints.reset();
   }
 
   void complete() { completed_ = true; }
