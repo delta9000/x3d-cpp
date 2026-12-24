@@ -1,13 +1,12 @@
 use crate::{
     document::{Cancel, Document, c_string, ptr_out, take_buffer, text, view_text},
-    error::{Error, Result, Status, check, out, sized},
+    error::{Result, check, out, sized},
     resource::{self, Shared},
     sys::*,
     tiles::TileSelection,
 };
 use std::{
     ffi::{c_int, c_void},
-    path::Path,
     ptr,
     sync::{
         Mutex, PoisonError,
