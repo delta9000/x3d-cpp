@@ -471,7 +471,7 @@ fn the_user_lights_and_crosses_a_world_their_own_way() {
     save_picture(&mut window, "view.png");
     press(&mut window, "Collision");
     wait(&mut window, "no collision", |r| !r.controls.collision);
-    press(&mut window, "Reset to the world's");
+    press(&mut window, "Back to the world's own settings");
     wait(&mut window, "the world's own light", |r| {
         !r.headlight && r.controls == Controls::default()
     });
@@ -682,4 +682,106 @@ fn a_field_is_changed_by_hand() {
     assert!(half > 1000 && half < whole / 2, "{whole} then {half}");
     let report = window.state().tab().engine.report();
     assert!(report.tree.as_ref().unwrap().refused.is_none());
+}
+
+#[test]
+fn a_file_that_is_no_world_says_what_it_is() {
+    let folder = Folder::new("no-world");
+    std::fs::create_dir(folder.0.join("folder.x3d")).unwrap();
+    std::fs::write(folder.0.join("empty.x3d"), "").unwrap();
+    std::fs::write(folder.0.join("notes.txt"), "Buy milk").unwrap();
+    let mut window = open("next.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Next room");
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
+    wait(&mut window, "the nodes", |r| r.tree.is_some());
+    for (name, reason) in [
+        ("folder.x3d", "this is a folder, not a file"),
+        ("empty.x3d", "the file is empty"),
+        ("notes.txt", "neither an X3D nor a VRML world"),
+    ] {
+        let url = location::file(&folder.0.join(name)).unwrap();
+        window.state_mut().tab_mut().open(url);
+        wait_past_errors(&mut window, reason, |r| r.failed.as_deref() == Some(reason));
+        window.run_steps(3);
+        window.get_by_label(reason);
+        // The world before it still runs, but is not the one shown.
+        window.get_by_label("There is no world here.");
+    }
+    let server = serve(Default::default());
+    window
+        .state_mut()
+        .tab_mut()
+        .open(server.join("a.x3d").unwrap());
+    let reason = "the server has no such file";
+    wait_past_errors(&mut window, reason, |r| r.failed.as_deref() == Some(reason));
+}
+
+#[test]
+fn a_small_window_has_every_control() {
+    let mut window = egui_kittest::Harness::builder()
+        .with_size([400., 300.])
+        .wgpu_setup(x3d_browser::app::wgpu_setup())
+        .build_eframe(|cc| x3d_browser::app::App::new(cc, Some(world("room.x3d"))).unwrap());
+    wait(&mut window, "the world", |r| {
+        title(r) == "Test room" && r.viewpoints.len() == 2
+    });
+    redraw(&mut window);
+    let inside = |window: &Window, name: &str| {
+        let all = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400., 300.));
+        let rect = window.get_by_label(name).rect();
+        assert!(all.contains_rect(rect), "{name} is at {rect}");
+        rect
+    };
+    let names = [
+        "Pause",
+        "Viewpoint",
+        "Next viewpoint",
+        "Navigation type",
+        "View",
+        "View all",
+        "Messages (0)",
+        "Sound",
+    ];
+    let rects = names.map(|name| inside(&window, name));
+    for (i, rect) in rects.iter().enumerate() {
+        let over = rects[..i].iter().position(|other| other.intersects(*rect));
+        assert_eq!(over.map(|over| names[over]), None, "under {}", names[i]);
+    }
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
+    assert!(window.get_by_label("World").rect().height() > 40.);
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
+
+    keys(&mut window, egui::Modifiers::NONE, egui::Key::F1);
+    inside(&window, "In the world");
+    inside(&window, "Close");
+    save_picture(&mut window, "small.png");
+    keys(&mut window, egui::Modifiers::NONE, egui::Key::Escape);
+    press(&mut window, "Menu");
+    press(&mut window, "Settings…");
+    inside(&window, "Play sound");
+    inside(&window, "Close");
+}
+
+#[derive(Debug)]
+struct Dropped(std::path::PathBuf);
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|error| error.to_string())
+    }
+}
+
+#[test]
+fn a_file_takes_the_keys_from_the_address() {
+    let mut window = open("next.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Next room");
+    keys(&mut window, egui::Modifiers::COMMAND, egui::Key::L);
+    assert!(window.get_by_label("Address").is_focused());
+    let path = std::fs::canonicalize("tests/worlds/fly.x3d").unwrap();
+    let file = std::sync::Arc::new(Dropped(path));
+    window.input_mut().dropped_files.push(file);
+    wait(&mut window, "the dropped world", |r| title(r) == "Fly room");
+    assert!(!window.get_by_label("Address").is_focused());
 }

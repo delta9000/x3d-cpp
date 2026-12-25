@@ -251,7 +251,7 @@ fn the_keyboard_reaches_every_control() {
         "Reload",
         "Open a file",
         "Address",
-        "Bookmark",
+        "Remove the bookmark",
         "Menu",
         "World",
         "Viewpoint",

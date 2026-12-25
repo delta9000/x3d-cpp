@@ -1,6 +1,6 @@
 //! Other programs on this computer that look into the world and change it,
 //! over X3DRC.
-use crate::{app::App, engine::Command};
+use crate::{app::App, engine::Command, style};
 use anyhow::Result;
 use eframe::egui::{self, Label, RichText};
 use x3d::{Session, sys::X3D_FEATURE_X3DRC};
@@ -46,7 +46,7 @@ impl App {
     pub(crate) fn remote(&mut self, ctx: &egui::Context) {
         let remote = self.tab().engine.report().remote.clone();
         let dialog = egui::Modal::new(egui::Id::unique("remote")).show(ctx, |ui| {
-            ui.set_width(420.);
+            style::set_width(ui, 420.);
             ui.heading("Remote control");
             ui.add_space(8.);
             let mut on = remote.is_some();
@@ -70,7 +70,7 @@ impl App {
                     }
                 });
             }
-            ui.weak("It ends when another world opens in this tab.");
+            ui.weak("Remote control ends when another world opens in this tab.");
             ui.add_space(8.);
             ui.button("Close").clicked()
         });

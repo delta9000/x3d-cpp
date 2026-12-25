@@ -34,7 +34,8 @@ pub fn typed(text: &str) -> Result<Url> {
         _ => {
             let local = text.starts_with("localhost") || text.starts_with("127.");
             let scheme = if local { "http" } else { "https" };
-            Url::parse(&format!("{scheme}://{text}")).with_context(|| text.to_owned())
+            Url::parse(&format!("{scheme}://{text}"))
+                .map_err(|_| anyhow::anyhow!("{text}: neither a file nor a web address"))
         }
     }
 }
@@ -187,7 +188,7 @@ mod tests {
             assert_eq!(open(r"C:\a\missing.x3d"), "file:///C:/a/missing.x3d");
         }
         assert!(open("./missing.x3d").ends_with("/browser/missing.x3d"));
-        for bad in ["", "ftp://a.b/c.x3d"] {
+        for bad in ["", "ftp://a.b/c.x3d", "a file.x3d", "x3d:a"] {
             assert!(typed(bad).is_err(), "{bad}");
         }
     }

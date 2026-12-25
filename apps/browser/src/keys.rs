@@ -1,5 +1,5 @@
 //! The page of keys.
-use crate::app::App;
+use crate::{app::App, style};
 use eframe::egui::{self, Grid, Id, Modal, RichText};
 
 pub(crate) const MAC: bool = cfg!(target_os = "macos");
@@ -56,31 +56,36 @@ impl App {
     pub(crate) fn keys(&mut self, ctx: &egui::Context) {
         let dialog = Modal::new(Id::unique("keys")).show(ctx, |ui| {
             // A small window scrolls, with the button in sight.
-            let room = ui.ctx().content_rect().height() - 90.;
-            egui::ScrollArea::vertical()
-                .max_height(room)
+            let room = style::room(ui.ctx());
+            ui.set_max_width(room.x);
+            egui::ScrollArea::both()
+                .max_width(room.x)
+                .max_height(room.y)
                 .show(ui, |ui| {
                     // Beside the scroll bar.
-                    egui::Frame::new()
-                        .inner_margin(egui::Margin {
-                            right: 12,
-                            ..Default::default()
-                        })
-                        .show(ui, |ui| {
+                    let margin = egui::Margin {
+                        right: 12,
+                        bottom: 12,
+                        ..Default::default()
+                    };
+                    egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+                        Grid::new("keys").num_columns(2).show(ui, |ui| {
                             for (title, keys) in
                                 [("In the world", WORLD), ("In the window", WINDOW)]
                             {
-                                ui.heading(title);
-                                Grid::new(title).num_columns(2).show(ui, |ui| {
-                                    for (key, effect) in keys {
-                                        ui.label(RichText::new(name(key)).strong());
-                                        ui.label(*effect);
-                                        ui.end_row();
-                                    }
+                                ui.vertical(|ui| {
+                                    ui.add_space(8.);
+                                    ui.heading(title);
                                 });
-                                ui.add_space(8.);
+                                ui.end_row();
+                                for (key, effect) in keys {
+                                    ui.label(RichText::new(name(key)).strong());
+                                    ui.label(*effect);
+                                    ui.end_row();
+                                }
                             }
                         });
+                    });
                 });
             ui.add_space(4.);
             ui.button("Close").clicked()

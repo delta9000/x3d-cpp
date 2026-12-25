@@ -8,6 +8,7 @@ use eframe::egui::{
     self, Align, FontSelection, Key, Label, RichText, Role, ScrollArea, TextStyle, Ui, WidgetInfo,
     text::LayoutJob,
 };
+use std::sync::Arc;
 use x3d::{Node, OutlineRow};
 
 /// What a row says, in the parts drawn faint, plain and strong.
@@ -49,9 +50,15 @@ fn text(ui: &Ui, row: &OutlineRow, hidden: bool) -> LayoutJob {
 }
 
 impl App {
+    /// The nodes of the world that is shown.
+    pub(crate) fn tree(&self) -> Option<Arc<Tree>> {
+        let report = self.tab().engine.report();
+        // Behind a world that did not open the one before it still runs.
+        report.tree.clone().filter(|_| report.failed.is_none())
+    }
+
     pub(crate) fn scene(&mut self, ui: &mut Ui) {
-        let tree = self.tab().engine.report().tree.clone();
-        let Some(tree) = tree else {
+        let Some(tree) = self.tree() else {
             ui.label("There is no world here.");
             ui.take_available_space();
             return;
