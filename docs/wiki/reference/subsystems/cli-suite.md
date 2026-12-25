@@ -50,7 +50,7 @@ Rules shared by every command:
 |---|---|
 | 0 | Done, warnings included |
 | 1 | Usage error; also a scenario error in `run`, and no viewer site in `view` |
-| 2 | The input cannot be read or parsed, the run fails, the output (stdout too) cannot be written, or `convert` would lose content |
+| 2 | The input cannot be read or parsed, the run fails, the output (stdout too) cannot be written, `convert` would lose content, or `extract` hits a walk or vertex limit |
 | 3 | `validate` found something, or `import --verify` did |
 
 ## Options
@@ -64,6 +64,7 @@ Rules shared by every command:
 | | `--assets` | Also check local files. See [Validation](#validation) |
 | `extract` | `-o <output>` | Output file |
 | | `-f stl\|glb` | Output format |
+| | `--allow-partial` | Write a partial snapshot if extraction reaches a walk or vertex limit |
 | `import` | See [Mesh import](asset-import.md#cli) | |
 | `canonicalize` | `-o <output>` | Output file |
 | `sim` | `--fps F` | Ticks per second, default 30 |
@@ -82,11 +83,16 @@ Rules shared by every command:
 Any other output name without `-f` is a usage error. Without `-o` it writes STL
 (or `-f glb`) to stdout, and refuses with exit 1 when stdout is a terminal.
 
-Extraction uses the geometry supported by [MeshBuilder](extract.md). Line and
-point items do not become STL triangles; `extract` counts them in its skipped
-notes. A triangle with an out-of-range index is dropped whole. STL facet normals
-average the authored normals after the inverse-transpose of the world transform,
-or use the geometric normal when there are none.
+If a walk or vertex limit truncates the snapshot, `extract` reports the limit
+and exits 2 before opening the output or writing to stdout. Pass
+`--allow-partial` to write the available items and get a warning instead.
+This applies to both STL and GLB.
+
+Extraction uses the geometry supported by [MeshBuilder](extract.md). The CLI
+reports lines and points skipped in STL. It drops a triangle with an out-of-range
+index whole. STL faces wind counterclockwise when seen from the front, accounting
+for both the authored `ccw` field and reflections in the world transform. Each
+facet normal comes from the final world-space triangle.
 
 `extract -f glb` embeds a texture file only under the local-file rules of
 [ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md): a relative url,

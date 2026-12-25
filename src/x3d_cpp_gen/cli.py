@@ -220,6 +220,8 @@ def _generate(args) -> int:
             raise GeneratorError(str(e)) from e
         write_node_factory(staging, nodes)
         write_interface_registry(staging, nodes, dependency_graph)
+        if not args.no_test and not compile_and_run_test(staging, args.compiler):
+            return 1
         try:
             published = publish(Path(staging), out_dir)
         except OSError as e:
@@ -230,16 +232,12 @@ def _generate(args) -> int:
     if args.verbose:
         for name in published.changed:
             print(f"  {name}")
+        for name in published.removed:
+            print(f"  removed {name}")
     if published.leftover:
         print(f"WARNING: {out_dir} also holds {len(published.leftover)} C++ file(s) this "
-              "run did not generate, perhaps from another UOM version. Delete them "
-              "if you compile the whole directory:"
+              "run did not generate. Review these files before compiling the whole directory:"
               + "".join(f"\n  {name}" for name in published.leftover), file=sys.stderr)
-
-    if not args.no_test and not compile_and_run_test(
-            str(out_dir), args.compiler,
-            [name for name in published.written if name.endswith(".cpp")]):
-        return 1
     return 0
 
 
