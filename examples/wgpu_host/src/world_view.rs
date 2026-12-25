@@ -697,6 +697,7 @@ mod tests {
                 .filter(|p| **p != [0; 3])
                 .count()
         };
+        let covered = |image: &[u8]| image.iter().step_by(3).filter(|r| **r > 127).count();
         let red = "<Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>";
         let white = "<Appearance><Material/></Appearance>";
 
@@ -774,8 +775,9 @@ mod tests {
             turn(&view, angle)?;
             let coarse = picture(&mut view)?;
             assert!(view.moving() && !view.still() && coarse != still);
-            let off = drawn(&coarse).abs_diff(drawn(&still));
-            assert!(angle != 0. || off < drawn(&still) / 20, "{off}");
+            // Its edges are wider, but half red at the same places.
+            let off = covered(&coarse).abs_diff(covered(&still));
+            assert!(angle != 0. || off < covered(&still) / 100, "{off}");
         }
         std::thread::sleep(REST);
         assert!(picture(&mut view)? == still && !view.moving() && view.still());
