@@ -25,11 +25,11 @@ with Emscripten and a page-script API over it. Every page draws with the
 | `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
 | `gen_bindings.py` | Reads `x3d_c.h` and writes `x3d_c.js` (constants, wasm32 struct layouts, signatures), `x3d_c.exports` and `layout_check.c` (a `_Static_assert` per struct field, compiled into the build so a layout drift fails it) |
 | `gen_preloads.py` | Adds a preload link for the wasm runtime and every module a staged page imports (`index.html`, `embed.html`, `playground.html`, `tiles.html`) |
-| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`, `startTime`; events `load`, `unload`, `anchor`, `loadurl`, `error`, `resource` when a file the world asked for arrives or fails, and `shader` when a shader program fails to compile). When loads overlap the latest wins and the older one rejects with a `SupersededError`; also `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
+| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`, `startTime`, [`browserOptions`](#browser-options), `browserOption`, `setBrowserOption`; events `load`, `unload`, `anchor`, `loadurl`, `error`, `resource` when a file the world asked for arrives or fails, and `shader` when a shader program fails to compile). When loads overlap the latest wins and the older one rejects with a `SupersededError`; also `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
-| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load and frames; `viewer_input.test.mjs` checks keyboard input, overlapping loads, failed files and link targets; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `tileset_frame.test.mjs` checks `tilesetFrame`; `renderer_uploads.test.mjs` counts the textures and buffers the WebGPU view creates and uploads across syncs and frames; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
+| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load, frames and browser options; `viewer_input.test.mjs` checks keyboard input, overlapping loads, failed files and link targets; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `tileset_frame.test.mjs` checks `tilesetFrame`; `renderer_uploads.test.mjs` counts the textures and buffers the WebGPU view creates and uploads across syncs and frames; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
 | `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
 | `web/x3d-viewer-ui.js` | Shared by the viewer pages: the viewpoint and navigation pickers, the list of controls, full screen, and where an Anchor leads (`linkOf`: only `http:` and `https:` urls) |
 | `web/x3d-element.js` | `<x3d-viewer src>` element drawn with `WebGPUCanvas`, with a toolbar (viewpoint, navigation mode, view all, reset, controls, full screen; `toolbar="none"` hides it) and loading and error messages over the view; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
@@ -132,6 +132,30 @@ Ctrl, Alt and Command combinations never navigate, so the browser's own
 shortcuts keep working. A canvas that loses focus releases the keys it held.
 In a LayerSet scene the pointer picks in each layer with that layer's camera
 and viewport.
+
+## Browser options
+
+`X3DBrowser.browserOptions` names the options of ISO/IEC 19775-1 Table 9.2 that
+the page honours, with the values a world starts with. `WebGPUCanvas` sets the
+first two and follows what a world's Scripts make of them.
+
+| Option | Values and effect |
+|---|---|
+| `Antialiased` | `TRUE`: four samples per pixel. `FALSE`: one |
+| `TextureQuality` | `Medium`, `Low` or `High`, as in the [desktop browser](../desktop-browser.md#browser-options) |
+| `EnableInlineViewpoints`, `PrimitiveQuality` | The runtime honours these on every page |
+
+`Browser.setBrowserOption` returns `false` for the others:
+
+| Option | Why it has no effect |
+|---|---|
+| `Shading` | WebGPU does not draw a surface as lines, which `Wireframe` needs |
+| `QualityWhenMoving` | The canvas is drawn at its full size in every frame |
+| `Dashboard` | The controls belong to the page around the canvas |
+| `MotionBlur`, `SplashScreen` | The viewer has neither |
+
+`render.html` offers no option, because its pictures are compared pixel by pixel
+with the CPU rasterizer.
 
 ## Playground and lessons
 

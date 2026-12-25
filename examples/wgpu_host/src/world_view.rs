@@ -1,26 +1,46 @@
 //! A running world in a window: every layer through its own camera.
 use crate::{
     cave::{Cache, Eye, Mode, Target, Times, Visibility, replace, update},
-    feed::{Headlight, Scene, Session},
+    feed::{Document, Headlight, LoadOptions, Scene, Session},
     gpu::{COLOR, DEPTH, Gpu, Polygons, level, texture},
     material::Captures,
+    options::{Drawing, offered},
 };
 use anyhow::{Context, Result, ensure};
 use glam::Mat4;
-use std::{path::Path, rc::Rc, time::Instant};
-use wgpu::{PollType, SubmissionIndex, TextureView};
+use std::{
+    path::Path,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+use wgpu::{
+    Features, FilterMode, PollType, SubmissionIndex, TextureFormat, TextureView,
+    util::{TextureBlitter, TextureBlitterBuilder},
+};
+use x3d::Shading;
+
+/// How long after the camera's last movement it still counts as moving, so that
+/// a slow hand does not switch the quality to and fro.
+const REST: Duration = Duration::from_millis(200);
 
 /// Keeps a world's meshes, images and pipelines on one device between frames.
 ///
 /// Tick the session, then draw. The session's surface has the size of the
-/// targets.
+/// targets. The drawing follows the [`options`](crate::options) of the session.
 pub struct WorldView {
     session: Rc<Session>,
     scene: Option<Scene>,
     mode: Mode,
-    // One target, once its size and format are known, and its depth.
+    // The options at the last draw.
+    drawing: Drawing,
+    // The target, once its size and format are known, and then a smaller one for
+    // while the camera moves, where the world asks for that.
     target: Vec<Target>,
-    depth: Option<TextureView>,
+    depth: Vec<TextureView>,
+    smaller: Option<Smaller>,
+    // The cameras of the last draw, and when they last moved.
+    cameras: Vec<[f32; 16]>,
+    moved: Option<Instant>,
     // Images the full renderer drew, for RenderedTexture and generated cubes.
     images: Captures,
     stale: bool,
@@ -28,6 +48,13 @@ pub struct WorldView {
     still: bool,
     headlight: Headlight,
     polygons: Polygons,
+    drawn_polygons: Polygons,
+}
+
+/// A picture of the size of the second target, and what draws it into the first.
+struct Smaller {
+    color: TextureView,
+    blitter: TextureBlitter,
 }
 
 impl WorldView {
@@ -37,13 +64,18 @@ impl WorldView {
             session,
             scene: None,
             mode,
+            drawing: Drawing::default(),
             target: Vec::new(),
-            depth: None,
+            depth: Vec::new(),
+            smaller: None,
+            cameras: Vec::new(),
+            moved: None,
             images: Captures::new(),
             stale: false,
             still: false,
             headlight: Headlight::Scene,
             polygons: Polygons::Filled,
+            drawn_polygons: Polygons::Filled,
         }
     }
 
@@ -66,14 +98,94 @@ impl WorldView {
         }
     }
 
-    /// Draws surfaces filled, as lines or as points from the next draw on.
+    /// Draws surfaces filled, as lines or as points from the next draw on. Filled
+    /// ones are lines while the world's option `Shading` is `Wireframe`.
     pub fn set_polygons(&mut self, polygons: Polygons) {
-        if polygons != self.polygons {
-            self.polygons = polygons;
-            self.still = false;
-            // It holds pipelines.
-            self.target.clear();
+        self.polygons = polygons;
+    }
+
+    /// The options that the last draw followed.
+    pub fn drawing(&self) -> Drawing {
+        self.drawing
+    }
+    /// Whether the last draw was of less than the whole size.
+    pub fn moving(&self) -> bool {
+        self.moved.is_some() && self.drawing.moving < 1.
+    }
+
+    fn drawn_mode(&self) -> Mode {
+        match self.mode {
+            Mode::Smooth if !self.drawing.antialiased => Mode::Live,
+            mode => mode,
         }
+    }
+
+    // Takes up the options. What was made for the old ones goes.
+    fn follow_options(&mut self, g: &Gpu) {
+        let new = Drawing::of(&self.session.world.borrow());
+        let old = std::mem::replace(&mut self.drawing, new);
+        let lines = new.shading == Shading::Wireframe
+            && self.polygons == Polygons::Filled
+            && g.device.features().contains(Features::POLYGON_MODE_LINE);
+        let polygons = if lines {
+            Polygons::Lines
+        } else {
+            self.polygons
+        };
+        g.polygons.set(polygons);
+        // A cache holds pipelines and the items' uniforms.
+        if self.drawn_polygons != polygons
+            || old.antialiased != new.antialiased
+            || old.shading != new.shading
+            || old.moving != new.moving
+        {
+            self.drop_targets();
+            self.still = false;
+        }
+        self.drawn_polygons = polygons;
+        self.session.flat.set(new.shading == Shading::Flat);
+        // A material holds its filters.
+        self.stale |= self.session.textures.replace(new.textures) != new.textures;
+    }
+    // A RenderedTexture that is drawn once is not drawn again for the next target.
+    fn drop_targets(&mut self) {
+        for cache in self.target.drain(..).filter_map(|t| t.cache) {
+            self.images.extend(cache.captures().clone());
+        }
+        self.depth.clear();
+        self.smaller = None;
+    }
+    fn add_target(
+        &mut self,
+        g: &Gpu,
+        size: [u32; 2],
+        format: TextureFormat,
+        mode: Mode,
+    ) -> Result<()> {
+        let scene = self.scene.as_ref().context("no scene")?;
+        let mut images = self.images.clone();
+        for cache in self.target.iter().filter_map(|t| t.cache.as_ref()) {
+            images.extend(cache.captures().clone());
+        }
+        self.target.push(Target {
+            size,
+            format,
+            eyes: 0..1,
+            cache: Cache::new(g, scene, &images, mode, size, format)?,
+        });
+        let depth = texture(&g.device, [size[0], size[1], 1], DEPTH, mode.samples(), 1);
+        self.depth.push(level(&depth, 0, 0));
+        Ok(())
+    }
+    // Whether a camera has moved between two draws a moment ago.
+    fn follow_cameras(&mut self) {
+        let layers = self.scene.iter().flat_map(|scene| &scene.layers);
+        let cameras: Vec<_> = layers.map(|layer| layer.camera.view).collect();
+        if !self.cameras.is_empty() && cameras != self.cameras {
+            self.moved = Some(Instant::now());
+        }
+        self.cameras = cameras;
+        self.moved = self.moved.filter(|at| at.elapsed() < REST);
     }
 
     /// The world as it was drawn last.
@@ -90,21 +202,22 @@ impl WorldView {
     /// Whether a new picture of the same size would be the one drawn last, as of
     /// the last [`WorldView::update`]. False if in doubt.
     pub fn still(&self) -> bool {
-        self.still && !self.stale
+        self.still && !self.stale && !self.moving()
     }
 
     /// Takes in the last tick without drawing it.
     pub fn update(&mut self, g: &Gpu) -> Result<()> {
-        g.polygons.set(self.polygons);
+        self.follow_options(g);
+        let mode = self.drawn_mode();
         match &mut self.scene {
             Some(scene) if !self.stale => {
-                update(g, scene, &mut self.target, &self.images, self.mode)?;
+                update(g, scene, &mut self.target, &self.images, mode)?;
                 self.still &= scene.still;
             }
             Some(scene) => {
                 g.splats.borrow_mut().begin_frame();
                 let full = self.session.full()?;
-                replace(g, scene, &mut self.target, &self.images, &full, self.mode)?;
+                replace(g, scene, &mut self.target, &self.images, &full, mode)?;
                 self.still = false;
             }
             None => {
@@ -139,7 +252,8 @@ impl WorldView {
         times: &mut Times,
     ) -> Result<SubmissionIndex> {
         self.still = true;
-        g.polygons.set(self.polygons);
+        g.polygons.set(self.drawn_polygons);
+        let mode = self.drawn_mode();
         let output = color.texture();
         let (size, format) = ([output.width(), output.height()], output.format());
         let scene = self.scene.as_mut().context("no scene")?;
@@ -147,29 +261,51 @@ impl WorldView {
             layer.lighting = self.headlight;
         }
         if (self.target.first()).is_none_or(|t| t.size != size || t.format != format) {
-            self.target = vec![Target {
-                size,
-                format,
-                eyes: 0..1,
-                cache: Cache::new(g, scene, &self.images, self.mode, size, format)?,
-            }];
-            self.depth = None;
+            self.drop_targets();
+            self.add_target(g, size, format, mode)?;
         }
-        let depth = self.depth.get_or_insert_with(|| {
-            let samples = self.mode.samples();
-            level(
-                &texture(&g.device, [size[0], size[1], 1], DEPTH, samples, 1),
-                0,
-                0,
-            )
-        });
+        self.follow_cameras();
+        if !self.moving() {
+            return self.draw_target(g, 0, color, times);
+        }
+        if self.target.len() == 1 {
+            let part = |n: u32| ((n as f32 * self.drawing.moving) as u32).max(1);
+            let size = size.map(part);
+            self.add_target(g, size, format, mode)?;
+            let color = texture(&g.device, [size[0], size[1], 1], format, 1, 1);
+            self.smaller = Some(Smaller {
+                color: level(&color, 0, 0),
+                blitter: TextureBlitterBuilder::new(&g.device, format)
+                    .sample_type(FilterMode::Linear)
+                    .build(),
+            });
+        }
+        let smaller = self.smaller.take().context("no smaller picture")?;
+        self.draw_target(g, 1, &smaller.color, times)?;
+        let mut encoder = g.device.create_command_encoder(&Default::default());
+        (smaller.blitter).copy(&g.device, &mut encoder, &smaller.color, color);
+        self.smaller = Some(smaller);
+        g.queue
+            .submit([encoder.finish()])
+            .context("nothing was drawn")
+    }
+
+    fn draw_target(
+        &mut self,
+        g: &Gpu,
+        index: usize,
+        color: &TextureView,
+        times: &mut Times,
+    ) -> Result<SubmissionIndex> {
+        let scene = self.scene.as_mut().context("no scene")?;
+        let depth = &self.depth[index];
         // The session's cameras draw, so the eye only carries the size.
-        let eye = Eye::new(Mat4::IDENTITY, Mat4::IDENTITY, size)?;
-        if self.target[0].cache.is_none() {
+        let eye = Eye::new(Mat4::IDENTITY, Mat4::IDENTITY, self.target[index].size)?;
+        if self.target[index].cache.is_none() {
             return scene.draw_into(g, &eye, &mut self.images, times, color, depth);
         }
         let visibility = Visibility::query(scene, &[], &self.target)?;
-        let cache = self.target[0].cache.as_mut().context("no cache")?;
+        let cache = self.target[index].cache.as_mut().context("no cache")?;
         cache.draw_into(g, &*scene, 0, &eye, &visibility, times, color, depth)
     }
 }
@@ -184,7 +320,17 @@ pub fn run(g: &Gpu, path: &Path, seconds: u32, size: [u32; 2]) -> Result<()> {
         "--window needs at least two seconds and a size the device can draw"
     );
     let start = Instant::now();
-    let session = Session::load_with_input(path, size[0], size[1], true)?;
+    let options = x3d::SessionOptions {
+        size,
+        pixels_per_point: 1.,
+        browser_options: offered(&g.device),
+        ..Default::default()
+    };
+    let scene = LoadOptions {
+        allow_script_resources: true,
+        ..Default::default()
+    };
+    let session = Document::parse(path, scene)?.start(options)?;
     let load = start.elapsed().as_secs_f64();
     let mut view = WorldView::new(session, Mode::Smooth);
     let color = texture(&g.device, [size[0], size[1], 1], COLOR, 1, 1);
@@ -498,6 +644,197 @@ mod tests {
         assert!(!views[2].stale);
         assert!(settle(&mut views[2])? == expected);
         assert!(!views[2].session().awaits_images());
+        std::fs::remove_dir_all(&folder)?;
+        assert_eq!(validation_errors(), 0);
+        Ok(())
+    }
+
+    // What each browser option does to the picture, set and taken back in a
+    // running world.
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn browser_options() -> Result<()> {
+        const SIZE: [u32; 2] = [240, 240];
+        let g = Gpu::new()?;
+        let color = texture(&g.device, [SIZE[0], SIZE[1], 1], COLOR, 1, 1);
+        let folder = std::env::temp_dir().join(format!("x3d-options-{}", std::process::id()));
+        std::fs::create_dir_all(&folder)?;
+        let open = |body: &str| -> Result<WorldView> {
+            let path = folder.join("scene.x3d");
+            let head = "<X3D profile='Full' version='4.1'><Scene><NavigationInfo headlight='false' transitionType='TELEPORT'/>
+                <DirectionalLight direction='-0.3 -0.5 -1'/>
+                <DirectionalLight direction='0.4 0.2 1' color='0 1 0'/>";
+            std::fs::write(&path, format!("{head}{body}</Scene></X3D>"))?;
+            let options = x3d::SessionOptions {
+                size: SIZE,
+                browser_options: offered(&g.device),
+                ..Default::default()
+            };
+            let session = Document::parse(&path, LoadOptions::default())?.start(options)?;
+            session.fit.set(false);
+            Ok(WorldView::new(session, Mode::Smooth))
+        };
+        let mut time = 0.;
+        let mut picture = |view: &mut WorldView| -> Result<Vec<u8>> {
+            time += 0.01;
+            view.session().world.borrow_mut().tick(time)?;
+            view.draw(&g, &level(&color, 0, 0), &mut Times::default())?;
+            let encoder = g.device.create_command_encoder(&Default::default());
+            Scene::readback(&g, encoder, &color)
+        };
+        let set = |view: &WorldView, name: &str, value: &str| -> Result<()> {
+            Ok((view.session().world.borrow_mut()).set_browser_option(name, value)?)
+        };
+        let colours = |image: &[u8]| {
+            let all: std::collections::BTreeSet<_> = image.as_chunks::<3>().0.iter().collect();
+            all.len()
+        };
+        let drawn = |image: &[u8]| {
+            image
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|p| **p != [0; 3])
+                .count()
+        };
+        let red = "<Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance>";
+        let white = "<Appearance><Material/></Appearance>";
+
+        // A box and both sides of a face already have the normals of their triangles.
+        let faces = |shape: &str| {
+            format!(
+                "<Transform rotation='1 2 0 0.8'><Shape>{white}{shape}</Shape></Transform>
+                <Viewpoint position='0 0 6'/><Viewpoint position='0 0 -6' orientation='0 1 0 3.14159'/>"
+            )
+        };
+        let face = "<IndexedFaceSet solid='false' coordIndex='0 1 2 3'>
+            <Coordinate point='-1 -1 0 1 -1 0 1 1 0 -1 1 0'/></IndexedFaceSet>";
+        for shape in ["<Box/>", face] {
+            let mut view = open(&faces(shape))?;
+            for viewpoint in 0..2 {
+                (view.session().world.borrow_mut()).bind_viewpoint(viewpoint)?;
+                set(&view, "Shading", "Phong")?;
+                picture(&mut view)?;
+                let smooth = picture(&mut view)?;
+                set(&view, "Shading", "Flat")?;
+                let flat = picture(&mut view)?;
+                assert!(drawn(&smooth) > 3000, "{shape} {viewpoint}");
+                let most = smooth.iter().zip(&flat).map(|(a, b)| a.abs_diff(*b)).max();
+                assert!(most <= Some(1), "{shape} {viewpoint}: {most:?}");
+            }
+        }
+
+        // A sphere's do not. At Low quality it has 8 bands of 8 faces.
+        let mut view = open(&format!(
+            "<Shape>{white}<Sphere radius='2'/></Shape><Viewpoint position='0 0 6'/>"
+        ))?;
+        let smooth = picture(&mut view)?;
+        set(&view, "Antialiased", "FALSE")?;
+        set(&view, "PrimitiveQuality", "Low")?;
+        let sharp = picture(&mut view)?;
+        set(&view, "Shading", "Flat")?;
+        let flat = picture(&mut view)?;
+        assert!(colours(&sharp) > 150, "{}", colours(&sharp));
+        assert!((10..=65).contains(&colours(&flat)), "{}", colours(&flat));
+        if g.device.features().contains(Features::POLYGON_MODE_LINE) {
+            set(&view, "Shading", "Wireframe")?;
+            let lines = drawn(&picture(&mut view)?);
+            assert!(lines > 200 && lines < drawn(&flat) / 3, "{lines}");
+        }
+        for (name, value) in [("Shading", "Gouraud"), ("Antialiased", "TRUE")] {
+            set(&view, name, value)?;
+        }
+        let low = drawn(&picture(&mut view)?);
+        set(&view, "PrimitiveQuality", "High")?;
+        let high = drawn(&picture(&mut view)?);
+        set(&view, "PrimitiveQuality", "Medium")?;
+        assert!(picture(&mut view)? == smooth);
+        let medium = drawn(&smooth);
+        assert!(low < medium && medium < high, "{low} {medium} {high}");
+
+        // Only edges have other colours than the shape's own.
+        let mut view = open(&format!(
+            "<Transform rotation='0 0 1 0.3'><Shape>{red}<Box/></Shape></Transform><Viewpoint position='0 0 6'/>"
+        ))?;
+        let still = picture(&mut view)?;
+        assert!(colours(&still) > 2);
+        set(&view, "Antialiased", "FALSE")?;
+        assert_eq!(colours(&picture(&mut view)?), 2);
+        set(&view, "Antialiased", "TRUE")?;
+        assert!(picture(&mut view)? == still);
+
+        // Half the size shows in the picture of a moving camera, until it rests.
+        set(&view, "QualityWhenMoving", "Low")?;
+        assert!(picture(&mut view)? == still && !view.moving());
+        let turn = |view: &WorldView, angle: f32| -> Result<()> {
+            let turn = Mat4::from_rotation_y(angle).to_cols_array();
+            Ok((view.session().world.borrow_mut()).set_view_offset(&turn)?)
+        };
+        for angle in [0.1, 0.] {
+            turn(&view, angle)?;
+            let coarse = picture(&mut view)?;
+            assert!(view.moving() && !view.still() && coarse != still);
+            let off = drawn(&coarse).abs_diff(drawn(&still));
+            assert!(angle != 0. || off < drawn(&still) / 20, "{off}");
+        }
+        std::thread::sleep(REST);
+        assert!(picture(&mut view)? == still && !view.moving() && view.still());
+        set(&view, "QualityWhenMoving", "High")?;
+        view.update(&g)?;
+        assert!(!view.still());
+        turn(&view, 0.1)?;
+        picture(&mut view)?;
+        assert!(!view.moving());
+
+        // A chessboard of 128 by 128 texels, from near and far.
+        let texels: String = (0..128 * 128)
+            .map(|i| {
+                if (i / 128 + i % 128) % 2 == 0 {
+                    "0 "
+                } else {
+                    "255 "
+                }
+            })
+            .collect();
+        let board = |filters: &str| {
+            format!(
+                "<Shape><Appearance><PixelTexture image='128 128 1 {texels}'>{filters}</PixelTexture></Appearance>
+                <Box size='4 4 0.01'/></Shape>
+                <Viewpoint position='0 0 0.2'/><Viewpoint position='0 0 20'/>"
+            )
+        };
+        // The middle of the picture, all of it on the board.
+        let middle = |image: Vec<u8>| -> Vec<u8> {
+            let rows = image.chunks_exact(SIZE[0] as usize * 3).skip(105).take(30);
+            rows.flat_map(|row| row[105 * 3..135 * 3].to_vec())
+                .collect()
+        };
+        let mut view = open(&board(""))?;
+        let mut looks = |view: &mut WorldView, quality: &str| -> Result<[Vec<u8>; 2]> {
+            set(view, "TextureQuality", quality)?;
+            let mut look = |viewpoint| -> Result<_> {
+                (view.session().world.borrow_mut()).bind_viewpoint(viewpoint)?;
+                picture(view)?;
+                Ok(middle(picture(view)?))
+            };
+            Ok([look(0)?, look(1)?])
+        };
+        let medium = looks(&mut view, "Medium")?;
+        let low = looks(&mut view, "Low")?;
+        let high = looks(&mut view, "High")?;
+        let spread = |image: &[u8]| image.iter().max().unwrap() - image.iter().min().unwrap();
+        assert!(colours(&low[0]) == 2 && colours(&medium[0]) > 20);
+        assert!(high[0] == medium[0]);
+        let far = [&low, &medium, &high].map(|look| spread(&look[1]));
+        assert!(far[0] > 200 && far[1] > 60 && far[2] < 40, "{far:?}");
+        assert!(looks(&mut view, "Medium")? == medium);
+        // The filters the world names stay.
+        let named =
+            "<TextureProperties magnificationFilter='AVG_PIXEL' minificationFilter='AVG_PIXEL'/>";
+        let mut view = open(&board(named))?;
+        for quality in ["Low", "High", "Medium"] {
+            assert!(looks(&mut view, quality)? == medium, "{quality}");
+        }
         std::fs::remove_dir_all(&folder)?;
         assert_eq!(validation_errors(), 0);
         Ok(())

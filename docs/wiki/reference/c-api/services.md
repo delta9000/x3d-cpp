@@ -158,8 +158,15 @@ A session and its Scripts share these values (minor 10). What a Script sees is i
 | `x3d_session_set_browser_option` | Declares that the host honours an option of ISO/IEC 19775-1 Table 9.2, and sets it. Scripts can change only such options. `x3d_session_options.browser_options` declares them before the Scripts start. `X3D_ERR_ARGUMENT` for a name or value the table lacks |
 | `x3d_session_browser_option` | The value now, which a Script may have changed. `X3D_ERR_NOT_FOUND` for an option the host has not declared |
 
-The runtime itself honours `EnableInlineViewpoints`: with `FALSE` the viewpoint
-list leaves out the viewpoints of Inlines.
+The runtime itself honours two options, which every host has:
+
+| Option | Effect |
+|---|---|
+| `EnableInlineViewpoints` (`TRUE`) | With `FALSE` the viewpoint list leaves out the viewpoints of Inlines |
+| `PrimitiveQuality` (`Medium`) | `Low` halves and `High` doubles the faces of a Sphere, Cone and Cylinder in each direction. The next delta reports their meshes as changed geometry |
+
+The renderer has to act on the others. The
+[desktop browser](../desktop-browser.md#browser-options) shows what each can mean.
 
 ### Script hosts
 

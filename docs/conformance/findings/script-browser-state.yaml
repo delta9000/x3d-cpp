@@ -7,7 +7,7 @@
   note: >-
     BrowserState (runtime/events/BrowserState.hpp) holds them for the scene, and the shared op table
     serves ECMAScript and Java. Table 9.2 options work once the host offers them;
-    EnableInlineViewpoints the runtime applies itself. A viewpoint step replaces the bound viewpoint
+    EnableInlineViewpoints and PrimitiveQuality the runtime applies itself. A viewpoint step replaces the bound viewpoint
     on the stack (6.3.23). browser_services_test.cpp, c_api_browser_state_test.cpp,
     x3drc_java_hosts.
 
@@ -20,4 +20,7 @@
   summary: "setBrowserOption returns FALSE for an option of Table 9.2 that the host has not offered."
   note: >-
     Most options, such as Antialiased and TextureQuality, are for the renderer. A Script learns from
-    FALSE that nothing changes. The in-tree hosts offer none.
+    FALSE that nothing changes. The desktop browser honours all but MotionBlur and SplashScreen, and
+    the web viewer Antialiased and TextureQuality beside the runtime's two (desktop-browser.md and
+    web.md say why). The still renderers offer none. Test browser_options in
+    examples/wgpu_host/src/world_view.rs, apps/browser/tests/window.rs, interactive_canvas.test.mjs.

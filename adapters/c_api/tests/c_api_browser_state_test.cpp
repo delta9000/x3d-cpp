@@ -86,6 +86,7 @@ TEST_CASE("the description, options and rendering properties go both ways") {
   REQUIRE(x3d_session_set_browser_option(s.session, "Shading", "flat") == X3D_OK);
   CHECK(option(s.session, "Shading") == "Flat");
   CHECK(option(s.session, "EnableInlineViewpoints") == "TRUE");
+  CHECK(option(s.session, "PrimitiveQuality") == "Medium");
 
   REQUIRE(x3d_session_set_description(s.session, "mine") == X3D_OK);
   CHECK(description(s.session) == "mine");

@@ -1,0 +1,19 @@
+[
+  {"file": "materials.x3d", "title": "Materials", "shows": "Metal, plastic and bronze", "try": "Drag to look round. Each pile goes from smooth to rough, and all of it mirrors the garden."},
+  {"file": "lights.x3d", "title": "Lights and shadows", "shows": "Spotlights, shadows, a projector", "try": "Click the four lamps to switch the lights. Where two shadows cross, the colours show how light adds up."},
+  {"file": "textures.x3d", "title": "Textures", "shows": "A film, a mirror, a camera", "try": "Watch the ball: it mirrors the room as it is now. The screen on the right shows the room from another camera."},
+  {"file": "shapes.x3d", "title": "Shapes", "shows": "Curved, swept and drawn surfaces", "try": "Drag the red balls to bend the pink surface."},
+  {"file": "animation.x3d", "title": "Animation", "shows": "A model railway, day and night", "try": "Click the train to stop it. Press Page Down for a seat beside the line and one on the engine."},
+  {"file": "controls.x3d", "title": "Controls", "shows": "Things to drag, turn and press", "try": "Drag the joints of the lamp, turn the dial, move the slider and press the green button."},
+  {"file": "scripts.x3d", "title": "Scripts", "shows": "The game of life", "try": "Draw cells with the mouse. The buttons are part of the world, and a Script runs it all."},
+  {"file": "physics.x3d", "title": "Physics", "shows": "A wrecking ball and a wall", "try": "Click Let go. Build again puts everything back."},
+  {"file": "walk.x3d", "title": "A walk", "shows": "Ground, walls, stairs and doors", "try": "Walk with the arrow keys or W, A, S and D, and drag to turn. Go into the house and up the stairs on its right."},
+  {"file": "person.x3d", "title": "A walking person", "shows": "A skeleton that moves a skin", "try": "Drag to look round the walker. The joints of a skeleton bend one single surface."},
+  {"file": "particles.x3d", "title": "Particles", "shows": "Fire, smoke, water and snow", "try": "Click the logs to put the fire out, and the fountain to turn the water off."},
+  {"file": "shaders.x3d", "title": "Shaders", "shows": "A sea in a GLSL program", "try": "Look at the buoy. A program works out the waves for the graphics processor, and a Script floats the buoy on them."},
+  {"file": "volumes.x3d", "title": "Volumes", "shows": "One body scan, four ways", "try": "Drag a figure to turn it. All four are the same made-up scan, drawn in different styles."},
+  {"file": "splats.x3d", "title": "Gaussian splats", "shows": "A capture beside its model", "try": "Go close to the head on the left: it is a cloud of 90,000 soft spots and has no surface."},
+  {"file": "globe.x3d", "title": "The globe", "shows": "Places by latitude and longitude", "try": "Point at the globe to read where you are. The aircraft follows a list of places."},
+  {"file": "sound.x3d", "title": "Sound", "shows": "A keyboard and a bee", "try": "Click the keys, or play with A to K on the keyboard. The red button plays the tune again. Listen for where the bee is."},
+  {"file": "layers.x3d", "title": "Layers", "shows": "Four views of one robot", "try": "Drag the arm in any of the four views."}
+]

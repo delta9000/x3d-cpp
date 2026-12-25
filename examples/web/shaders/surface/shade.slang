@@ -121,8 +121,9 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
     return float4(clamp(applyFog(base, v.posEye, v.fogDepth), float3(0.0), float3(1.0)), alpha);
   }
   var Ngeo = normalize(v.normalEye);
-  if (I.hasNormals == 0u) { Ngeo = normalize(cross(dPx, dPy)); }
   if (!front) { Ngeo = -Ngeo; }
+  // The facet's own normal. Pixel rows go down, so this order faces the viewer on both sides.
+  if (I.hasNormals == 0u) { Ngeo = normalize(cross(dPy, dPx)); }
   var N = Ngeo;
   if (mapped(4u)) {                     // tangent-space normal map, derivative TBN
     var tsN = texels[4].xyz * 2.0 - float3(1.0);

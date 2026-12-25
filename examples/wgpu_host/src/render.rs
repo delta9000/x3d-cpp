@@ -95,6 +95,8 @@ pub fn item_data(
     if let Some(back) = &mat.back {
         pack_surface(&mut f[48..], back, phys);
     }
+    // Without normals the shader takes the triangle's own.
+    let normals = mesh.normals && !(tris && scene.session.flat.get());
     let model = if unlit || (!tris && !mesh.normals) {
         1
     } else if phys {
@@ -105,7 +107,7 @@ pub fn item_data(
     uint(
         &mut f,
         64,
-        &[model, mesh.colors, it.light_start, mesh.normals as _],
+        &[model, mesh.colors, it.light_start, normals as _],
     );
     put(&mut f, FOG_WORD, &fog_words(scene, layer, it));
     uint(

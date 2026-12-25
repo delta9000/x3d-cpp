@@ -50,6 +50,7 @@ export class WebGPUCanvas {
     this._bindInput();
     // X3D time is seconds since 1970, so a clock whose one cycle ended long ago stays still.
     browser.startTime = () => Date.now() / 1000;
+    browser.browserOptions = { ...browser.browserOptions, Antialiased: 'TRUE', TextureQuality: 'Medium' };
     browser.addEventListener('load', () => this._onLoad());
     browser.addEventListener('unload', () => this._drop());
     this._raf = requestAnimationFrame(() => this._frame());
@@ -60,15 +61,23 @@ export class WebGPUCanvas {
   _onLoad() {
     if (this.disposed) return;
     this._drop();
+    this._readOptions();
     this._t0 = this.browser.time - performance.now() / 1000; this._sized = false;
     this._resize();
     this._tick();
-    this.view = new X3DWebGPUView(this.device, this.browser, this.format, { fitCamera: false, glyphAtlas: this.glyphAtlas, samples: 4 });
+    this.view = new X3DWebGPUView(this.device, this.browser, this.format, { fitCamera: false, glyphAtlas: this.glyphAtlas, samples: this.samples });
     this.view.sync(true);
     // Hold the first frame until the world's shaders have compiled and its images have decoded (their GPU readback waits on the queue).
     const view = this.view;
     this.waiting = true;
     this.ready = Promise.all([view.programsReady(), view.texturesReady()]).finally(() => { if (this.view === view) this.waiting = false; });
+  }
+  // Antialiased as the world has it now. The view follows TextureQuality itself.
+  _readOptions() {
+    const samples = this.browser.browserOption('Antialiased') === 'FALSE' ? 1 : 4;
+    if (samples === this.samples) return;
+    this.samples = samples; this._sized = false;
+    if (this.view) this.view.samples = samples;
   }
   _resize() {
     const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.max(1, this.canvas.clientWidth), ch = Math.max(1, this.canvas.clientHeight);
@@ -77,9 +86,11 @@ export class WebGPUCanvas {
     this.size = [w, h]; this._sized = true;
     this.canvas.width = w; this.canvas.height = h;
     this.depth?.destroy(); this.msaa?.destroy();
-    // 4x MSAA: draw into a multisampled colour target that resolves into the canvas.
-    this.depth = this.device.createTexture({ size: [w, h], format: 'depth32float', sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-    this.msaa = this.device.createTexture({ size: [w, h], format: this.format, sampleCount: 4, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    // 4x MSAA: draw into a multisampled colour target that resolves into the canvas. With one
+    // sample a frame goes to the canvas itself.
+    const { samples } = this;
+    this.depth = this.device.createTexture({ size: [w, h], format: 'depth32float', sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    this.msaa = samples === 1 ? null : this.device.createTexture({ size: [w, h], format: this.format, sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT });
     if (this.browser.session) this.browser.setSurface(cw, ch);   // Layout PIXEL units are CSS pixels
   }
   _tick() {
@@ -98,9 +109,11 @@ export class WebGPUCanvas {
     this._resize();
     if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
     this._tick();
+    this._readOptions(); this._resize();
     this.view.sync(false);
     const enc = this.device.createCommandEncoder();
-    this.view.render(enc, this.msaa.createView(), this.depth.createView(), this.size[0], this.size[1], this.ctx.getCurrentTexture().createView());
+    const canvas = this.ctx.getCurrentTexture().createView();
+    this.view.render(enc, this.msaa?.createView() ?? canvas, this.depth.createView(), this.size[0], this.size[1], this.msaa ? canvas : undefined);
     this.device.queue.submit([enc.finish()]);
     this._inFlight = (this._inFlight || 0) + 1;
     Promise.resolve(this.device.queue.onSubmittedWorkDone()).finally(() => { this._inFlight--; });

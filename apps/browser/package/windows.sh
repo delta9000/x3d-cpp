@@ -22,6 +22,7 @@ for file in x3d-browser.exe x3d_c.dll; do
     exit 1
   fi
 done
+bash "$here/../worlds/stage.sh" "$out/$name/worlds"
 cp "$root/LICENSE" "$root/NOTICE" "$out/$name/licences/"
 python "$here/licences.py" x86_64-pc-windows-msvc > "$out/$name/licences/third-party.txt"
 cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$out/$name/licences/rust-library.html"

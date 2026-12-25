@@ -28,6 +28,14 @@ pub struct Surface {
     pub scale: f32,
 }
 
+/// What a world's Scripts can read about the drawing, and the browser options
+/// they can change, with the values these start at.
+#[derive(Clone, Default)]
+pub struct Drawn {
+    pub properties: RenderingProperties,
+    pub options: Vec<(String, String)>,
+}
+
 /// The most time a world's Scripts take from one frame.
 const SCRIPTS: Duration = Duration::from_millis(100);
 
@@ -61,12 +69,7 @@ impl std::fmt::Display for Rejected {
 }
 impl std::error::Error for Rejected {}
 
-pub fn open(
-    address: &Url,
-    surface: Surface,
-    drawn: RenderingProperties,
-    load: Arc<Load>,
-) -> Result<Opened> {
+pub fn open(address: &Url, surface: Surface, drawn: Drawn, load: Arc<Load>) -> Result<Opened> {
     // Before the read, so a later change is seen.
     let watch = Watch::new(address);
     let found = fetch::document(address, &load)?;
@@ -177,12 +180,11 @@ pub fn now() -> f64 {
     LATEST.fetch_max(now, Ordering::Relaxed).max(now) as f64 / 1e6
 }
 
-/// `drawn` is what Scripts read about the renderer.
 pub fn start(
     doc: Document,
     url: &Url,
     surface: Surface,
-    drawn: RenderingProperties,
+    drawn: Drawn,
     assets: &World,
 ) -> Result<x3d::Session> {
     let doc = doc.with_cancel(assets.load.cancel.clone());
@@ -195,7 +197,8 @@ pub fn start(
         dis: x3d::has_feature(X3D_FEATURE_DIS).then(|| assets.exercise.handler()),
         start_time: now(),
         script_tick_budget: Some(SCRIPTS),
-        rendering: Some(drawn),
+        rendering: Some(drawn.properties),
+        browser_options: drawn.options,
         ..Default::default()
     };
     // SAFETY: the callbacks for text find their fonts by a number.

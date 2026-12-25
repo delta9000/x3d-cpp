@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <head>
+    <meta name="title" content="Materials"/>
+    <meta name="description" content="Physically based materials lit by the sky around them: a scanned lion's head, and spheres from mirror to matt."/>
+    <meta name="reference" content="Lion Head and Suburban Garden, Poly Haven, CC0"/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background frontUrl='"materials/front.jpg"' backUrl='"materials/back.jpg"' leftUrl='"materials/left.jpg"'
+                rightUrl='"materials/right.jpg"' topUrl='"materials/top.jpg"' bottomUrl='"materials/bottom.jpg"'/>
+    <Viewpoint description="All of it" position="0 1.75 6.6" orientation="1 0 0 -0.08" centerOfRotation="0 1.2 0"/>
+    <Viewpoint description="The lion" position="1.1 1.85 2.7" orientation="0 1 0 0.38" centerOfRotation="0 1.5 0"/>
+    <Viewpoint description="Metals" position="-2.3 1.3 2.9" orientation="0 1 0 0.05" centerOfRotation="-2.35 1 0"/>
+    <Viewpoint description="Paints and plastics" position="2.3 1.3 2.9" orientation="0 1 0 -0.05" centerOfRotation="2.35 1 0"/>
+
+    <EnvironmentLight intensity="1">
+      <ComposedCubeMapTexture DEF="Sky" containerField="specularTexture">
+        <ImageTexture containerField="frontTexture" url='"materials/front.jpg"'/>
+        <ImageTexture containerField="backTexture" url='"materials/back.jpg"'/>
+        <ImageTexture containerField="leftTexture" url='"materials/left.jpg"'/>
+        <ImageTexture containerField="rightTexture" url='"materials/right.jpg"'/>
+        <ImageTexture containerField="topTexture" url='"materials/top.jpg"'/>
+        <ImageTexture containerField="bottomTexture" url='"materials/bottom.jpg"'/>
+      </ComposedCubeMapTexture>
+      <ComposedCubeMapTexture USE="Sky" containerField="diffuseTexture"/>
+    </EnvironmentLight>
+    <DirectionalLight direction="-0.5 -0.8 -0.45" color="1 0.95 0.86" intensity="2" shadows="true"/>
+
+    <!-- The plinth turns with the lion. Drag it. -->
+    <Transform DEF="Turntable">
+      <CylinderSensor DEF="Turn" description="Drag to turn the lion"/>
+      <Transform translation="0 0.45 0">
+        <Shape>
+          <Appearance><PhysicalMaterial baseColor="0.62 0.6 0.56" metallic="0" roughness="0.75"/></Appearance>
+          <Cylinder radius="0.75" height="0.9"/>
+        </Shape>
+      </Transform>
+      <Transform translation="0 0.9 0" scale="3.2 3.2 3.2">
+        <Inline url='"lion/lion_head.x3d"'/>
+      </Transform>
+    </Transform>
+    <ROUTE fromNode="Turn" fromField="rotation_changed" toNode="Turntable" toField="rotation"/>
+
+    <!-- A sphere for each roughness: a row of gold, copper and steel, a row of paint. -->
+    <ProtoDeclare name="Ball">
+      <ProtoInterface>
+        <field name="at" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
+        <field name="colour" type="SFColor" accessType="initializeOnly" value="1 1 1"/>
+        <field name="metal" type="SFFloat" accessType="initializeOnly" value="0"/>
+        <field name="rough" type="SFFloat" accessType="initializeOnly" value="0.5"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS><connect nodeField="translation" protoField="at"/></IS>
+          <Shape>
+            <Appearance>
+              <PhysicalMaterial>
+                <IS>
+                  <connect nodeField="baseColor" protoField="colour"/>
+                  <connect nodeField="metallic" protoField="metal"/>
+                  <connect nodeField="roughness" protoField="rough"/>
+                </IS>
+              </PhysicalMaterial>
+            </Appearance>
+            <Sphere DEF="Round" radius="0.32"/>
+          </Shape>
+        </Transform>
+      </ProtoBody>
+    </ProtoDeclare>
+    <Transform DEF="Shelf" translation="-2.35 0 0">
+      <Transform translation="0 0.16 0">
+        <Shape>
+          <Appearance DEF="Stone"><PhysicalMaterial baseColor="0.62 0.6 0.56" metallic="0" roughness="0.75"/></Appearance>
+          <Box size="2.4 0.32 0.8"/>
+        </Shape>
+      </Transform>
+    </Transform>
+    <Transform translation="4.7 0 0"><Transform USE="Shelf"/></Transform>
+    <Transform translation="-2.35 0 0">
+      <ProtoInstance name="Ball"><fieldValue name="at" value="-0.78 0.64 0"/><fieldValue name="colour" value="1 0.77 0.34"/><fieldValue name="metal" value="1"/><fieldValue name="rough" value="0.05"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="0 0.64 0"/><fieldValue name="colour" value="1 0.77 0.34"/><fieldValue name="metal" value="1"/><fieldValue name="rough" value="0.3"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="0.78 0.64 0"/><fieldValue name="colour" value="1 0.77 0.34"/><fieldValue name="metal" value="1"/><fieldValue name="rough" value="0.6"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="-0.39 1.19 0"/><fieldValue name="colour" value="0.95 0.64 0.54"/><fieldValue name="metal" value="1"/><fieldValue name="rough" value="0.12"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="0.39 1.19 0"/><fieldValue name="colour" value="0.95 0.64 0.54"/><fieldValue name="metal" value="1"/><fieldValue name="rough" value="0.45"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="0 1.74 0"/><fieldValue name="colour" value="0.93 0.94 0.95"/><fieldValue name="metal" value="1"/><fieldValue name="rough" value="0"/></ProtoInstance>
+    </Transform>
+    <Transform translation="2.35 0 0">
+      <ProtoInstance name="Ball"><fieldValue name="at" value="-0.78 0.64 0"/><fieldValue name="colour" value="0.75 0.05 0.04"/><fieldValue name="rough" value="0.05"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="0 0.64 0"/><fieldValue name="colour" value="0.75 0.05 0.04"/><fieldValue name="rough" value="0.35"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="0.78 0.64 0"/><fieldValue name="colour" value="0.75 0.05 0.04"/><fieldValue name="rough" value="0.9"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="-0.39 1.19 0"/><fieldValue name="colour" value="0.03 0.2 0.45"/><fieldValue name="rough" value="0.1"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="0.39 1.19 0"/><fieldValue name="colour" value="0.03 0.2 0.45"/><fieldValue name="rough" value="0.6"/></ProtoInstance>
+      <ProtoInstance name="Ball"><fieldValue name="at" value="0 1.74 0"/><fieldValue name="colour" value="0.9 0.9 0.88"/><fieldValue name="rough" value="0.2"/></ProtoInstance>
+    </Transform>
+
+    <Transform translation="0 -0.05 0">
+      <Shape>
+        <Appearance><PhysicalMaterial baseColor="0.42 0.4 0.37" metallic="0" roughness="0.85"/></Appearance>
+        <Cylinder radius="4.6" height="0.1"/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

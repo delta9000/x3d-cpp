@@ -1,12 +1,14 @@
-//! What an empty tab shows: the bookmarks and the recent worlds.
+//! What an empty tab shows: the bookmarks, the recent and the example worlds.
 use crate::{
     app::App,
     location,
     store::{Item, Place},
 };
 use eframe::egui::{self, Align, Button, Label, Layout, RichText, Ui, vec2};
+use url::Url;
 
 enum Choice {
+    Example(Url),
     Open(Place),
     Remove(Item, Place),
     Clear,
@@ -45,13 +47,14 @@ impl App {
             .auto_shrink(false)
             .show(ui, |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.set_max_width(640_f32.min(ui.available_width() - 32.));
+                    ui.set_max_width(848_f32.min(ui.available_width() - 32.));
                     ui.with_layout(Layout::top_down(Align::Min), |ui| {
                         self.lists(ui, &mut choice);
                     });
                 });
             });
         match choice {
+            Some(Choice::Example(url)) => self.tab_mut().open(url),
             Some(Choice::Open(place)) => self.tab_mut().open(place.url),
             Some(Choice::Remove(item, place)) => self.change(item, |places| {
                 places.retain(|p| *p != place);
@@ -65,9 +68,11 @@ impl App {
         }
     }
 
-    fn lists(&self, ui: &mut Ui, choice: &mut Option<Choice>) {
+    fn lists(&mut self, ui: &mut Ui, choice: &mut Option<Choice>) {
         ui.add_space(24.);
         ui.label("Open a world, or drop its file here.");
+        let keys = "In a world, drag to turn, move with the arrow keys or WASD, and press F1 for every key.";
+        ui.label(RichText::new(keys).weak());
         if !self.bookmarks.is_empty() {
             ui.add_space(16.);
             ui.heading("Bookmarks");
@@ -85,6 +90,14 @@ impl App {
                 }
             });
             ui.push_id("recent", |ui| list(ui, Item::Recent, &self.recent, choice));
+        }
+        if !self.examples.list.is_empty() {
+            ui.add_space(16.);
+            ui.heading("Example worlds");
+            ui.add_space(4.);
+            if let Some(url) = self.examples.gallery(ui) {
+                *choice = Some(Choice::Example(url));
+            }
         }
         ui.add_space(24.);
     }

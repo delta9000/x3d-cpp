@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="title" content="Controls"/>
+    <meta name="description" content="A desk lamp to work by hand: its joints, a dial, a slider, a button and a ball are pointing-device sensors, and dampers give them weight."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.1 0.12 0.17, 0.24 0.27 0.34" skyAngle="1.57" groundColor="0.1 0.1 0.12"/>
+    <Viewpoint description="The desk" position="0 2.6 6.4" orientation="1 0 0 -0.23" centerOfRotation="0 1.1 0"/>
+    <Viewpoint description="The controls" position="1.5 1.9 3.6" orientation="1 0 0 -0.62" centerOfRotation="1.5 0.2 1.2"/>
+    <DirectionalLight direction="-0.4 -0.8 -0.6" intensity="0.7" color="0.8 0.88 1" global="true"/>
+    <DirectionalLight direction="0.6 -0.3 -0.5" intensity="0.3" global="true"/>
+
+    <!-- The desk and the wall. -->
+    <Transform translation="0 -0.1 0"><Shape><Appearance><PhysicalMaterial baseColor="0.34 0.2 0.11" metallic="0" roughness="0.5"/></Appearance><Box size="7.5 0.2 4.4"/></Shape></Transform>
+    <Transform translation="0 1.9 -2.25"><Shape><Appearance><PhysicalMaterial baseColor="0.5 0.52 0.55" metallic="0" roughness="0.9"/></Appearance><Box size="7.5 4.2 0.1"/></Shape></Transform>
+
+    <!-- The lamp. A CylinderSensor turns about its Y axis, so each joint lies on its side and what it
+         carries is set upright again. A damper between the sensor and the arm gives the arm weight. -->
+    <Transform translation="-1.9 0 0">
+      <Transform translation="0 0.08 0"><Shape><Appearance DEF="Enamel"><PhysicalMaterial baseColor="0.72 0.1 0.06" metallic="0" roughness="0.25"/></Appearance><Cylinder radius="0.55" height="0.16"/></Shape></Transform>
+      <Transform translation="0 0.2 0" rotation="1 0 0 1.5708">
+        <CylinderSensor DEF="LowerJoint" description="Drag to tilt the lower arm" diskAngle="1.5708" minAngle="-0.8" maxAngle="0.9" offset="0.45"/>
+        <Transform DEF="Lower" rotation="0 1 0 0.45">
+          <Transform rotation="1 0 0 -1.5708">
+            <Transform translation="0 0.7 0"><Shape><Appearance DEF="Steel"><PhysicalMaterial baseColor="0.62 0.63 0.65" metallic="0.6" roughness="0.4"/></Appearance><Cylinder radius="0.055" height="1.4"/></Shape></Transform>
+            <Transform rotation="1 0 0 1.5708"><Shape><Appearance USE="Enamel"/><Cylinder DEF="Joint" radius="0.13" height="0.2"/></Shape></Transform>
+            <Transform translation="0 1.4 0" rotation="1 0 0 1.5708">
+              <CylinderSensor DEF="UpperJoint" description="Drag to swing the upper arm" diskAngle="1.5708" minAngle="-2.4" maxAngle="0.4" offset="-1.55"/>
+              <Transform DEF="Upper" rotation="0 1 0 -1.55">
+                <Transform rotation="1 0 0 -1.5708">
+                  <Transform translation="0 0.65 0"><Shape><Appearance USE="Steel"/><Cylinder radius="0.05" height="1.3"/></Shape></Transform>
+                  <Transform rotation="1 0 0 1.5708"><Shape><Appearance USE="Enamel"/><Cylinder USE="Joint"/></Shape></Transform>
+                  <Transform translation="0 1.3 0">
+                    <SphereSensor DEF="HeadJoint" description="Drag to aim the lamp" offset="0 0 1 -1.35"/>
+                    <Transform DEF="Head" rotation="0 0 1 -1.35">
+                      <Shape>
+                        <Appearance USE="Enamel"/>
+                        <Extrusion solid="false" endCap="false" creaseAngle="1.3"
+                          crossSection="1 0, 0.924 0.383, 0.707 0.707, 0.383 0.924, 0 1, -0.383 0.924, -0.707 0.707, -0.924 0.383, -1 0, -0.924 -0.383, -0.707 -0.707, -0.383 -0.924, 0 -1, 0.383 -0.924, 0.707 -0.707, 0.924 -0.383, 1 0"
+                          spine="0 -0.12 0, 0 0 0, 0 0.12 0, 0 0.42 0" scale="0.14 0.14, 0.18 0.18, 0.24 0.24, 0.42 0.42"/>
+                      </Shape>
+                      <Transform translation="0 0.26 0">
+                        <Shape castShadow="false"><Appearance><UnlitMaterial DEF="Bulb" emissiveColor="1 0.86 0.6"/></Appearance><Sphere radius="0.14"/></Shape>
+                      </Transform>
+                      <SpotLight DEF="Lamp" global="true" shadows="true" location="0 0.3 0" direction="0 1 0" color="1 0.86 0.6" intensity="8" attenuation="1 0 0.25" beamWidth="0.6" cutOffAngle="0.95" radius="20"/>
+                    </Transform>
+                  </Transform>
+                </Transform>
+              </Transform>
+            </Transform>
+          </Transform>
+        </Transform>
+      </Transform>
+    </Transform>
+
+    <!-- The control box: a dial for the brightness, a slider for the colour of the light, a button. -->
+    <Transform translation="1.5 0.1 1.2">
+      <Shape><Appearance><PhysicalMaterial baseColor="0.12 0.13 0.15" metallic="0" roughness="0.5"/></Appearance><Box size="2.4 0.2 1.1"/></Shape>
+      <Transform translation="-0.8 0.1 0">
+        <CylinderSensor DEF="DialTurn" description="Turn: brightness" minAngle="-2.4" maxAngle="0" offset="-1.2" diskAngle="1.5708"/>
+        <Transform DEF="Dial" rotation="0 1 0 -1.2">
+          <Transform translation="0 0.09 0"><Shape><Appearance USE="Steel"/><Cylinder radius="0.24" height="0.18"/></Shape></Transform>
+          <Transform translation="0 0.185 -0.15"><Shape><Appearance><UnlitMaterial emissiveColor="0.9 0.1 0.05"/></Appearance><Box size="0.04 0.02 0.16"/></Shape></Transform>
+        </Transform>
+      </Transform>
+      <Transform translation="0 0.1 0" rotation="1 0 0 -1.5708">
+        <Transform translation="0.05 0 0"><Shape><Appearance><PhysicalMaterial baseColor="0.03 0.03 0.03" metallic="0" roughness="0.6"/></Appearance><Box size="0.9 0.05 0.02"/></Shape></Transform>
+        <PlaneSensor DEF="Slide" description="Slide: from warm to cold" minPosition="-0.35 0" maxPosition="0.45 0" offset="-0.2 0 0"/>
+        <Transform DEF="Slider" translation="-0.2 0 0"><Transform translation="0 0 0.07"><Shape><Appearance USE="Steel"/><Box size="0.12 0.3 0.14"/></Shape></Transform></Transform>
+      </Transform>
+      <Transform translation="0.85 0.1 0">
+        <TouchSensor DEF="Press" description="Press: on and off"/>
+        <Transform DEF="Button" translation="0 0.05 0">
+          <Shape><Appearance><PhysicalMaterial baseColor="0.1 0.6 0.2" metallic="0" roughness="0.4"/></Appearance><Cylinder radius="0.17" height="0.12"/></Shape>
+        </Transform>
+      </Transform>
+    </Transform>
+
+    <!-- Something to light: a ball that comes to where it is dragged. -->
+    <Transform translation="0.7 0.32 -0.6">
+      <Transform rotation="1 0 0 -1.5708">
+        <PlaneSensor DEF="Move" description="Drag the ball over the desk" minPosition="-1.6 -0.9" maxPosition="2.4 0.9"/>
+        <Transform DEF="Ball"><Shape><Appearance><PhysicalMaterial baseColor="0.9 0.9 0.88" metallic="0" roughness="0.3"/></Appearance><Sphere radius="0.32"/></Shape></Transform>
+      </Transform>
+    </Transform>
+    <PositionDamper DEF="BallLag" tau="0.25" order="2"/>
+    <ROUTE fromNode="Move" fromField="translation_changed" toNode="BallLag" toField="set_destination"/>
+    <ROUTE fromNode="BallLag" fromField="value_changed" toNode="Ball" toField="translation"/>
+
+    <!-- The joints. -->
+    <OrientationDamper DEF="LowerLag" tau="0.12" order="2" initialValue="0 1 0 0.45" initialDestination="0 1 0 0.45"/>
+    <ROUTE fromNode="LowerJoint" fromField="rotation_changed" toNode="LowerLag" toField="set_destination"/>
+    <ROUTE fromNode="LowerLag" fromField="value_changed" toNode="Lower" toField="rotation"/>
+    <OrientationDamper DEF="UpperLag" tau="0.12" order="2" initialValue="0 1 0 -1.55" initialDestination="0 1 0 -1.55"/>
+    <ROUTE fromNode="UpperJoint" fromField="rotation_changed" toNode="UpperLag" toField="set_destination"/>
+    <ROUTE fromNode="UpperLag" fromField="value_changed" toNode="Upper" toField="rotation"/>
+    <ROUTE fromNode="HeadJoint" fromField="rotation_changed" toNode="Head" toField="rotation"/>
+
+    <!-- The box. The Script turns an angle, a place and a press into light. -->
+    <ROUTE fromNode="DialTurn" fromField="rotation_changed" toNode="Dial" toField="rotation"/>
+    <ROUTE fromNode="Slide" fromField="translation_changed" toNode="Slider" toField="translation"/>
+    <Script DEF="Wiring">
+      <field name="turned" type="SFRotation" accessType="inputOnly"/>
+      <field name="slid" type="SFVec3f" accessType="inputOnly"/>
+      <field name="pressed" type="SFBool" accessType="inputOnly"/>
+      <field name="intensity_changed" type="SFFloat" accessType="outputOnly"/>
+      <field name="colour_changed" type="SFColor" accessType="outputOnly"/>
+      <field name="glow_changed" type="SFColor" accessType="outputOnly"/>
+      <field name="button_changed" type="SFVec3f" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        var level = 0.5, cold = 0.19, lit = true;
+        function show() {
+          var tint = [1 - 0.45 * cold, 0.83 + 0.02 * cold, 0.5 + 0.5 * cold];
+          var k = lit ? level : 0;
+          intensity_changed = 16 * k;
+          colour_changed = new SFColor(tint[0], tint[1], tint[2]);
+          k = lit ? 0.35 + 0.65 * level : 0.08;
+          glow_changed = new SFColor(tint[0] * k, tint[1] * k, tint[2] * k);
+        }
+        function turned(value) { level = Math.min(1, Math.abs(value.angle * value.y) / 2.4); show(); }
+        function slid(value) { cold = (value.x + 0.35) / 0.8; show(); }
+        function pressed(down) {
+          button_changed = new SFVec3f(0, down ? 0.01 : 0.05, 0);
+          if (down) { lit = !lit; show(); }
+        }
+        function initialize() { show(); }
+      ]]>
+    </Script>
+    <ROUTE fromNode="DialTurn" fromField="rotation_changed" toNode="Wiring" toField="turned"/>
+    <ROUTE fromNode="Slide" fromField="translation_changed" toNode="Wiring" toField="slid"/>
+    <ROUTE fromNode="Press" fromField="isActive" toNode="Wiring" toField="pressed"/>
+    <ROUTE fromNode="Wiring" fromField="intensity_changed" toNode="Lamp" toField="intensity"/>
+    <ROUTE fromNode="Wiring" fromField="colour_changed" toNode="Lamp" toField="color"/>
+    <ROUTE fromNode="Wiring" fromField="glow_changed" toNode="Bulb" toField="emissiveColor"/>
+    <ROUTE fromNode="Wiring" fromField="button_changed" toNode="Button" toField="translation"/>
+  </Scene>
+</X3D>

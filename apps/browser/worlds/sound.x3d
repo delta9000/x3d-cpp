@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <head>
+    <component name="Sound" level="3"/>
+    <meta name="title" content="Sound"/>
+    <meta name="description" content="A keyboard whose notes are made in the world by oscillators, a filter and an echo, and a buzzing bee that is heard where it flies."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.16 0.12 0.24, 0.5 0.34 0.42, 0.85 0.6 0.46" skyAngle="1.1 1.57" groundColor="0.12 0.1 0.16"/>
+    <Viewpoint description="The keyboard" position="0 3.4 6.8" orientation="1 0 0 -0.36" centerOfRotation="0 0.8 0"/>
+    <Viewpoint description="Under the bee" position="0 1.5 3.4" orientation="1 0 0 0.05" centerOfRotation="0 1.5 0"/>
+    <DirectionalLight direction="-0.4 -0.8 -0.6" intensity="1.8" color="1 0.88 0.76" global="true" shadows="true"/>
+    <DirectionalLight direction="0.5 -0.4 0.3" intensity="0.6" color="0.6 0.6 1" global="true"/>
+
+    <Transform translation="0 -0.1 0"><Shape><Appearance><PhysicalMaterial baseColor="0.3 0.24 0.34" metallic="0" roughness="0.85"/></Appearance><Cylinder radius="7" height="0.2"/></Shape></Transform>
+    <Transform translation="0 0.2 1.3"><Shape><Appearance><PhysicalMaterial baseColor="0.08 0.06 0.07" metallic="0" roughness="0.2"/></Appearance><Box size="5.6 0.4 2.1"/></Shape></Transform>
+
+    <!-- A voice: two oscillators whose loudness follows a curve from the moment it is struck. -->
+    <ProtoDeclare name="Voice">
+      <ProtoInterface>
+        <field name="frequency" type="SFFloat" accessType="initializeOnly" value="440"/>
+        <field name="strike" type="SFTime" accessType="inputOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Gain DEF="Volume" gain="0">
+          <OscillatorSource gain="0.55"><IS><connect nodeField="frequency" protoField="frequency"/></IS><PeriodicWave containerField="periodicWave" type="TRIANGLE"/></OscillatorSource>
+          <OscillatorSource gain="0.18" detune="1200"><IS><connect nodeField="frequency" protoField="frequency"/></IS><PeriodicWave containerField="periodicWave" type="SINE"/></OscillatorSource>
+        </Gain>
+        <TimeSensor DEF="Life" cycleInterval="1.6"><IS><connect nodeField="startTime" protoField="strike"/></IS></TimeSensor>
+        <ScalarInterpolator DEF="Curve" key="0 0.015 0.08 0.3 0.6 1" keyValue="0 0.3 0.2 0.08 0.025 0"/>
+        <ROUTE fromNode="Life" fromField="fraction_changed" toNode="Curve" toField="set_fraction"/>
+        <ROUTE fromNode="Curve" fromField="value_changed" toNode="Volume" toField="gain"/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <AudioDestination gain="0.8">
+      <BiquadFilter DEF="Tone" type="LOWPASS" frequency="2600" qualityFactor="0.7">
+        <ProtoInstance DEF="Voice0" name="Voice"><fieldValue name="frequency" value="261.63"/></ProtoInstance>
+        <ProtoInstance DEF="Voice1" name="Voice"><fieldValue name="frequency" value="277.18"/></ProtoInstance>
+        <ProtoInstance DEF="Voice2" name="Voice"><fieldValue name="frequency" value="293.67"/></ProtoInstance>
+        <ProtoInstance DEF="Voice3" name="Voice"><fieldValue name="frequency" value="311.13"/></ProtoInstance>
+        <ProtoInstance DEF="Voice4" name="Voice"><fieldValue name="frequency" value="329.63"/></ProtoInstance>
+        <ProtoInstance DEF="Voice5" name="Voice"><fieldValue name="frequency" value="349.23"/></ProtoInstance>
+        <ProtoInstance DEF="Voice6" name="Voice"><fieldValue name="frequency" value="370.00"/></ProtoInstance>
+        <ProtoInstance DEF="Voice7" name="Voice"><fieldValue name="frequency" value="392.00"/></ProtoInstance>
+        <ProtoInstance DEF="Voice8" name="Voice"><fieldValue name="frequency" value="415.31"/></ProtoInstance>
+        <ProtoInstance DEF="Voice9" name="Voice"><fieldValue name="frequency" value="440.00"/></ProtoInstance>
+        <ProtoInstance DEF="Voice10" name="Voice"><fieldValue name="frequency" value="466.16"/></ProtoInstance>
+        <ProtoInstance DEF="Voice11" name="Voice"><fieldValue name="frequency" value="493.88"/></ProtoInstance>
+        <ProtoInstance DEF="Voice12" name="Voice"><fieldValue name="frequency" value="523.25"/></ProtoInstance>
+      </BiquadFilter>
+      <Delay delayTime="0.28" gain="0.3"><BiquadFilter USE="Tone"/></Delay>
+      <Delay delayTime="0.56" gain="0.12"><BiquadFilter USE="Tone"/></Delay>
+    </AudioDestination>
+
+    <!-- A key goes down, and its ball hops. -->
+    <ProtoDeclare name="Key">
+      <ProtoInterface>
+        <field name="at" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
+        <field name="size" type="SFVec3f" accessType="initializeOnly" value="1 1 1"/>
+        <field name="colour" type="SFColor" accessType="initializeOnly" value="1 1 1"/>
+        <field name="ball" type="SFColor" accessType="initializeOnly" value="1 1 1"/>
+        <field name="tip" type="SFString" accessType="initializeOnly" value=""/>
+        <field name="pressed" type="SFTime" accessType="outputOnly"/>
+        <field name="strike" type="SFTime" accessType="inputOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS><connect nodeField="translation" protoField="at"/></IS>
+          <TouchSensor DEF="Finger"><IS><connect nodeField="description" protoField="tip"/></IS></TouchSensor>
+          <Script DEF="Early">
+            <field name="over" type="SFBool" accessType="inputOnly"/>
+            <field name="time_changed" type="SFTime" accessType="outputOnly"/>
+            <IS><connect nodeField="time_changed" protoField="pressed"/></IS>
+            <![CDATA[ecmascript: function over(down, when) { if (down) time_changed = when; }]]>
+          </Script>
+          <ROUTE fromNode="Finger" fromField="isActive" toNode="Early" toField="over"/>
+          <Transform DEF="Lever">
+            <Transform>
+              <IS><connect nodeField="scale" protoField="size"/></IS>
+              <Shape><Appearance><PhysicalMaterial metallic="0" roughness="0.25"><IS><connect nodeField="baseColor" protoField="colour"/></IS></PhysicalMaterial></Appearance><Box size="1 1 1"/></Shape>
+            </Transform>
+          </Transform>
+          <Transform translation="0 0.2 -0.75">
+            <Transform DEF="Hop"><Shape><Appearance><PhysicalMaterial metallic="0" roughness="0.3"><IS><connect nodeField="baseColor" protoField="ball"/></IS></PhysicalMaterial></Appearance><Sphere radius="0.13"/></Shape></Transform>
+          </Transform>
+        </Transform>
+        <TimeSensor DEF="Life" cycleInterval="0.9"><IS><connect nodeField="startTime" protoField="strike"/></IS></TimeSensor>
+        <PositionInterpolator DEF="Dip" key="0 0.08 0.35 0.5" keyValue="0 0 0, 0 -0.07 0, 0 -0.06 0, 0 0 0"/>
+        <PositionInterpolator DEF="Jump" key="0 0.1 0.2 0.3 0.4 0.5 0.6 0.7 0.8 0.9 1" keyValue="0 0 0, 0 0.5 0, 0 0.9 0, 0 1.17 0, 0 1.33 0, 0 1.38 0, 0 1.33 0, 0 1.17 0, 0 0.9 0, 0 0.5 0, 0 0 0"/>
+        <ROUTE fromNode="Life" fromField="fraction_changed" toNode="Dip" toField="set_fraction"/>
+        <ROUTE fromNode="Dip" fromField="value_changed" toNode="Lever" toField="translation"/>
+        <ROUTE fromNode="Life" fromField="fraction_changed" toNode="Jump" toField="set_fraction"/>
+        <ROUTE fromNode="Jump" fromField="value_changed" toNode="Hop" toField="translation"/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance DEF="Key0" name="Key"><fieldValue name="at" value="-2.17 0.45 1.3"/><fieldValue name="size" value="0.58 0.16 1.8"/><fieldValue name="colour" value="0.88 0.86 0.8"/><fieldValue name="ball" value="0.90 0.23 0.23"/><fieldValue name="tip" value="C, or the key A"/></ProtoInstance>
+    <ProtoInstance DEF="Key1" name="Key"><fieldValue name="at" value="-1.86 0.56 0.92"/><fieldValue name="size" value="0.34 0.22 1.1"/><fieldValue name="colour" value="0.03 0.03 0.035"/><fieldValue name="ball" value="0.90 0.54 0.23"/><fieldValue name="tip" value="C♯, or the key W"/></ProtoInstance>
+    <ProtoInstance DEF="Key2" name="Key"><fieldValue name="at" value="-1.55 0.45 1.3"/><fieldValue name="size" value="0.58 0.16 1.8"/><fieldValue name="colour" value="0.88 0.86 0.8"/><fieldValue name="ball" value="0.90 0.85 0.23"/><fieldValue name="tip" value="D, or the key S"/></ProtoInstance>
+    <ProtoInstance DEF="Key3" name="Key"><fieldValue name="at" value="-1.24 0.56 0.92"/><fieldValue name="size" value="0.34 0.22 1.1"/><fieldValue name="colour" value="0.03 0.03 0.035"/><fieldValue name="ball" value="0.64 0.90 0.23"/><fieldValue name="tip" value="D♯, or the key E"/></ProtoInstance>
+    <ProtoInstance DEF="Key4" name="Key"><fieldValue name="at" value="-0.93 0.45 1.3"/><fieldValue name="size" value="0.58 0.16 1.8"/><fieldValue name="colour" value="0.88 0.86 0.8"/><fieldValue name="ball" value="0.33 0.90 0.23"/><fieldValue name="tip" value="E, or the key D"/></ProtoInstance>
+    <ProtoInstance DEF="Key5" name="Key"><fieldValue name="at" value="-0.31 0.45 1.3"/><fieldValue name="size" value="0.58 0.16 1.8"/><fieldValue name="colour" value="0.88 0.86 0.8"/><fieldValue name="ball" value="0.23 0.90 0.43"/><fieldValue name="tip" value="F, or the key F"/></ProtoInstance>
+    <ProtoInstance DEF="Key6" name="Key"><fieldValue name="at" value="0.00 0.56 0.92"/><fieldValue name="size" value="0.34 0.22 1.1"/><fieldValue name="colour" value="0.03 0.03 0.035"/><fieldValue name="ball" value="0.23 0.90 0.74"/><fieldValue name="tip" value="F♯, or the key T"/></ProtoInstance>
+    <ProtoInstance DEF="Key7" name="Key"><fieldValue name="at" value="0.31 0.45 1.3"/><fieldValue name="size" value="0.58 0.16 1.8"/><fieldValue name="colour" value="0.88 0.86 0.8"/><fieldValue name="ball" value="0.23 0.74 0.90"/><fieldValue name="tip" value="G, or the key G"/></ProtoInstance>
+    <ProtoInstance DEF="Key8" name="Key"><fieldValue name="at" value="0.62 0.56 0.92"/><fieldValue name="size" value="0.34 0.22 1.1"/><fieldValue name="colour" value="0.03 0.03 0.035"/><fieldValue name="ball" value="0.23 0.43 0.90"/><fieldValue name="tip" value="G♯, or the key Y"/></ProtoInstance>
+    <ProtoInstance DEF="Key9" name="Key"><fieldValue name="at" value="0.93 0.45 1.3"/><fieldValue name="size" value="0.58 0.16 1.8"/><fieldValue name="colour" value="0.88 0.86 0.8"/><fieldValue name="ball" value="0.33 0.23 0.90"/><fieldValue name="tip" value="A, or the key H"/></ProtoInstance>
+    <ProtoInstance DEF="Key10" name="Key"><fieldValue name="at" value="1.24 0.56 0.92"/><fieldValue name="size" value="0.34 0.22 1.1"/><fieldValue name="colour" value="0.03 0.03 0.035"/><fieldValue name="ball" value="0.64 0.23 0.90"/><fieldValue name="tip" value="A♯, or the key U"/></ProtoInstance>
+    <ProtoInstance DEF="Key11" name="Key"><fieldValue name="at" value="1.55 0.45 1.3"/><fieldValue name="size" value="0.58 0.16 1.8"/><fieldValue name="colour" value="0.88 0.86 0.8"/><fieldValue name="ball" value="0.90 0.23 0.85"/><fieldValue name="tip" value="B, or the key J"/></ProtoInstance>
+    <ProtoInstance DEF="Key12" name="Key"><fieldValue name="at" value="2.17 0.45 1.3"/><fieldValue name="size" value="0.58 0.16 1.8"/><fieldValue name="colour" value="0.88 0.86 0.8"/><fieldValue name="ball" value="0.90 0.23 0.54"/><fieldValue name="tip" value="C, or the key K"/></ProtoInstance>
+
+    <!-- The computer's keyboard plays too, and a music box starts it off. -->
+    <KeySensor DEF="Letters"/>
+    <Transform translation="2.5 0.45 1.9">
+      <TouchSensor DEF="Again" description="Play the tune"/>
+      <Shape><Appearance><PhysicalMaterial baseColor="0.7 0.1 0.12" metallic="0" roughness="0.3"/></Appearance><Cylinder radius="0.15" height="0.14"/></Shape>
+    </Transform>
+    <TimeSensor DEF="Beat" loop="true" cycleInterval="0.14"/>
+    <Script DEF="Player">
+      <field name="letter" type="SFString" accessType="inputOnly"/>
+      <field name="beat" type="SFTime" accessType="inputOnly"/>
+      <field name="again" type="SFTime" accessType="inputOnly"/>
+      <field name="strike0" type="SFTime" accessType="outputOnly"/>
+      <field name="strike1" type="SFTime" accessType="outputOnly"/>
+      <field name="strike2" type="SFTime" accessType="outputOnly"/>
+      <field name="strike3" type="SFTime" accessType="outputOnly"/>
+      <field name="strike4" type="SFTime" accessType="outputOnly"/>
+      <field name="strike5" type="SFTime" accessType="outputOnly"/>
+      <field name="strike6" type="SFTime" accessType="outputOnly"/>
+      <field name="strike7" type="SFTime" accessType="outputOnly"/>
+      <field name="strike8" type="SFTime" accessType="outputOnly"/>
+      <field name="strike9" type="SFTime" accessType="outputOnly"/>
+      <field name="strike10" type="SFTime" accessType="outputOnly"/>
+      <field name="strike11" type="SFTime" accessType="outputOnly"/>
+      <field name="strike12" type="SFTime" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        // Ode to Joy, a letter for each half beat. A dot holds the note.
+        var tune = 'd.d.f.g.g.f.d.s.a.a.s.d.d..ss...d.d.f.g.g.f.d.s.a.a.s.d.s..aa...', at = -6, keys = 'awsedftgyhujk';
+        function letter(value, when) { strike(keys.indexOf(value.toLowerCase()), when); }
+        function beat(value, when) {
+          if (at >= tune.length) return;
+          if (at >= 0) strike(keys.indexOf(tune.charAt(at)), when);
+          at++;
+        }
+        function again() { at = 0; }
+        function strike(i, when) {
+          switch (i) {
+            case 0: strike0 = when; break;
+            case 1: strike1 = when; break;
+            case 2: strike2 = when; break;
+            case 3: strike3 = when; break;
+            case 4: strike4 = when; break;
+            case 5: strike5 = when; break;
+            case 6: strike6 = when; break;
+            case 7: strike7 = when; break;
+            case 8: strike8 = when; break;
+            case 9: strike9 = when; break;
+            case 10: strike10 = when; break;
+            case 11: strike11 = when; break;
+            case 12: strike12 = when; break;
+          }
+        }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Letters" fromField="keyPress" toNode="Player" toField="letter"/>
+    <ROUTE fromNode="Beat" fromField="cycleTime" toNode="Player" toField="beat"/>
+    <ROUTE fromNode="Again" fromField="touchTime" toNode="Player" toField="again"/>
+    <ROUTE fromNode="Key0" fromField="pressed" toNode="Key0" toField="strike"/>
+    <ROUTE fromNode="Key0" fromField="pressed" toNode="Voice0" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike0" toNode="Key0" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike0" toNode="Voice0" toField="strike"/>
+    <ROUTE fromNode="Key1" fromField="pressed" toNode="Key1" toField="strike"/>
+    <ROUTE fromNode="Key1" fromField="pressed" toNode="Voice1" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike1" toNode="Key1" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike1" toNode="Voice1" toField="strike"/>
+    <ROUTE fromNode="Key2" fromField="pressed" toNode="Key2" toField="strike"/>
+    <ROUTE fromNode="Key2" fromField="pressed" toNode="Voice2" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike2" toNode="Key2" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike2" toNode="Voice2" toField="strike"/>
+    <ROUTE fromNode="Key3" fromField="pressed" toNode="Key3" toField="strike"/>
+    <ROUTE fromNode="Key3" fromField="pressed" toNode="Voice3" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike3" toNode="Key3" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike3" toNode="Voice3" toField="strike"/>
+    <ROUTE fromNode="Key4" fromField="pressed" toNode="Key4" toField="strike"/>
+    <ROUTE fromNode="Key4" fromField="pressed" toNode="Voice4" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike4" toNode="Key4" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike4" toNode="Voice4" toField="strike"/>
+    <ROUTE fromNode="Key5" fromField="pressed" toNode="Key5" toField="strike"/>
+    <ROUTE fromNode="Key5" fromField="pressed" toNode="Voice5" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike5" toNode="Key5" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike5" toNode="Voice5" toField="strike"/>
+    <ROUTE fromNode="Key6" fromField="pressed" toNode="Key6" toField="strike"/>
+    <ROUTE fromNode="Key6" fromField="pressed" toNode="Voice6" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike6" toNode="Key6" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike6" toNode="Voice6" toField="strike"/>
+    <ROUTE fromNode="Key7" fromField="pressed" toNode="Key7" toField="strike"/>
+    <ROUTE fromNode="Key7" fromField="pressed" toNode="Voice7" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike7" toNode="Key7" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike7" toNode="Voice7" toField="strike"/>
+    <ROUTE fromNode="Key8" fromField="pressed" toNode="Key8" toField="strike"/>
+    <ROUTE fromNode="Key8" fromField="pressed" toNode="Voice8" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike8" toNode="Key8" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike8" toNode="Voice8" toField="strike"/>
+    <ROUTE fromNode="Key9" fromField="pressed" toNode="Key9" toField="strike"/>
+    <ROUTE fromNode="Key9" fromField="pressed" toNode="Voice9" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike9" toNode="Key9" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike9" toNode="Voice9" toField="strike"/>
+    <ROUTE fromNode="Key10" fromField="pressed" toNode="Key10" toField="strike"/>
+    <ROUTE fromNode="Key10" fromField="pressed" toNode="Voice10" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike10" toNode="Key10" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike10" toNode="Voice10" toField="strike"/>
+    <ROUTE fromNode="Key11" fromField="pressed" toNode="Key11" toField="strike"/>
+    <ROUTE fromNode="Key11" fromField="pressed" toNode="Voice11" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike11" toNode="Key11" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike11" toNode="Voice11" toField="strike"/>
+    <ROUTE fromNode="Key12" fromField="pressed" toNode="Key12" toField="strike"/>
+    <ROUTE fromNode="Key12" fromField="pressed" toNode="Voice12" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike12" toNode="Key12" toField="strike"/>
+    <ROUTE fromNode="Player" fromField="strike12" toNode="Voice12" toField="strike"/>
+
+    <!-- The bee: its buzz comes from where it is, for each ear, and drops as it flies away. -->
+    <Transform DEF="Bee" translation="3 2 -1">
+      <Shape><Appearance><PhysicalMaterial baseColor="0.95 0.65 0.05" metallic="0" roughness="0.5"/></Appearance><Sphere radius="0.13"/></Shape>
+      <Transform scale="0.55 1.08 1.08"><Shape><Appearance><PhysicalMaterial baseColor="0.05 0.04 0.03" metallic="0" roughness="0.5"/></Appearance><Sphere radius="0.122"/></Shape></Transform>
+      <Transform translation="0 0.14 0.09" rotation="1 0 0 0.6" scale="0.5 0.1 1"><Shape DEF="Wing"><Appearance><PhysicalMaterial baseColor="0.9 0.95 1" metallic="0" roughness="0.2" transparency="0.4"/></Appearance><Sphere radius="0.13"/></Shape></Transform>
+      <Transform translation="0 0.14 -0.09" rotation="1 0 0 -0.6" scale="0.5 0.1 1"><Shape USE="Wing"/></Transform>
+      <SpatialSound enableHRTF="true" dopplerEnabled="true" referenceDistance="1.2" rolloffFactor="1.4" gain="0.35">
+        <BiquadFilter type="LOWPASS" frequency="1500">
+          <OscillatorSource frequency="196" gain="0.35"><PeriodicWave containerField="periodicWave" type="SAWTOOTH"/></OscillatorSource>
+          <OscillatorSource frequency="203" gain="0.3"><PeriodicWave containerField="periodicWave" type="SAWTOOTH"/></OscillatorSource>
+        </BiquadFilter>
+      </SpatialSound>
+    </Transform>
+    <TimeSensor DEF="Flight" cycleInterval="14" loop="true"/>
+    <SplinePositionInterpolator DEF="Path" closed="true" key="0 0.12 0.25 0.37 0.5 0.62 0.75 0.87 1"
+      keyValue="3.4 1.6 -1, 2 2.6 1.6, 0 1.9 3, -2.4 2.7 1.8, -3.6 1.5 -0.6, -2 2.8 -2.6, 0.2 2 -3.4, 2.6 2.7 -2.8, 3.4 1.6 -1"/>
+    <ROUTE fromNode="Flight" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+    <ROUTE fromNode="Path" fromField="value_changed" toNode="Bee" toField="translation"/>
+  </Scene>
+</X3D>
