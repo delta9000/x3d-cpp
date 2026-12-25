@@ -268,6 +268,8 @@ Each Script has a heap of its own, so each one pays for the constructors and `Br
 | `Browser`, exceptions, `print` and the other globals | At load |
 | A field type (`SFVec3f`, `MFColor`, ...): constructor, prototype and functions | At its first use, by the script or by a value the runtime passes to it. Until then its global is an accessor. This runs inside the call that needs it, under that call's budget and the heap cap; if it fails, the next use tries again |
 
+The prelude captures `Array` and `Proxy` at load. A Script can replace either global or freeze `Object.prototype` before its first field constructor runs. This also applies when a handler receives the first value of a type from the runtime.
+
 A small Script that uses one or two field types holds about 0.3 MB on QuickJS (64-bit Linux).
 
 ### Limits

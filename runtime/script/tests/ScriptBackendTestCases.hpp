@@ -305,6 +305,30 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK(fix.sai.log() == "3;7;assigned;3;function;function;true;2 3 4;true;true;0 0 0;4 5;3;");
   }
 
+  SUBCASE("field arrays use their original built-ins even on first use by a handler") {
+    Fixture fix;
+    ScriptHandle h = loadSource(backend, fix,
+        "var Proxy = 3, Array = 4;"
+        "function show(v) {"
+        "  v[1].x = 5;"
+        "  Browser.print(v[0].add(v[1]) + ';' + new MFFloat(6, 7).join(',') + ';' + (Proxy + Array));"
+        "}");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "show", std::any(MFVec3f{{1, 2, 3}}), X3DFieldType::MFVec3f, 0.0);
+    CHECK(fix.sai.log() == "6 2 3;6,7;7");
+  }
+
+  SUBCASE("freezing Object.prototype before first use preserves field methods") {
+    Fixture fix;
+    ScriptHandle h = loadSource(backend, fix,
+        "Object.freeze(Object.prototype);"
+        "function initialize() { Browser.print(new SFVec3f(1, 2, 3).multiply(2).toString()); }");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    CHECK(fix.sai.log() == "2 4 6");
+  }
+
   SUBCASE("a frozen global object still offers the field types") {
     Fixture fix;
     ScriptHandle h = loadSource(backend, fix,

@@ -47,7 +47,7 @@ template <typename Element> Element mfElementDefault(x3d::core::X3DFieldType typ
 }
 
 inline constexpr const char *kFieldTypesPrelude = R"JS(
-(function (global) {
+(function (global, Array, Proxy) {
   'use strict';
   // Taken now, so a script that replaces them does not change a later build.
   var defineProperty = Object.defineProperty, create = Object.create;
@@ -101,7 +101,10 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   function define(ctor, keys, methods) {
     var proto = ctor.prototype;
     for (var i = 0; i < keys.length; ++i) defineProperty(proto, '' + i, accessor(keys[i]));
-    methods.toString = function () { return fmt(this, keys); };
+    // The script may already have frozen Object.prototype.toString.
+    defineProperty(proto, 'toString', {
+      value: function () { return fmt(this, keys); }, writable: true, configurable: true
+    });
     for (var m in methods)
       defineProperty(proto, m,
           { value: methods[m], enumerable: false, writable: true,
@@ -557,8 +560,7 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   // Defaults of the element types (ISO/IEC 19775-1 5.3); 0 where none is given.
   function made(Type, a, b, c, d) { return function () { return new Type(a, b, c, d); }; }
   function identity(Matrix) { return function () { return new Matrix(); }; }
-  function unassigned(name) {
-    var element = 'S' + name.substring(1);
+  function unassigned(name, element) {
     switch (name) {
       case 'MFBool': return false;
       case 'MFNode': return null;
@@ -601,8 +603,9 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
     });
   }
   function offerMF(name) {
+    var element = 'S' + name.substring(1);
     offer(name, function () {
-      var proto = mfPrototype(unassigned(name));
+      var proto = mfPrototype(unassigned(name, element));
       function MF() { return setPrototypeOf(slice.call(arguments), proto); }
       MF.prototype = proto;
       return MF;
@@ -611,7 +614,7 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   for (var i = 0; i < mf.length; ++i) offerMF(mf[i]);
 
   return protos;
-})(this)
+})(this, Array, Proxy)
 )JS";
 
 } // namespace x3d::runtime
