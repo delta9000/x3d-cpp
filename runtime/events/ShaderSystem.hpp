@@ -55,9 +55,9 @@ public:
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (!hasNodeKind(node, kKindShaderAttachment)) return;
-    if (dynamic_cast<x3d::nodes::Appearance *>(node)) {
+    if (const auto *appearance = dynamic_cast<x3d::nodes::Appearance *>(node)) {
       appearances_.try_emplace(node);
-      dirty_ = true;
+      if (!appearance->getShaders().empty()) dirty_ = true;
       static constexpr std::string_view appearanceFields[]{"shaders"};
       listen(node, ctx, appearanceFields);
     } else if (auto *shader = dynamic_cast<x3d::nodes::X3DShaderNode *>(node)) {
@@ -93,7 +93,9 @@ public:
     if (const auto *composed = dynamic_cast<const x3d::nodes::ComposedShader *>(node))
       composed_.erase(composed);
     stages_.erase(node);
-    if (appearances_.erase(node)) dirty_ = true;
+    if (const auto *appearance = dynamic_cast<const x3d::nodes::Appearance *>(node);
+        appearances_.erase(node) && !appearance->getShaders().empty())
+      dirty_ = true;
     if (std::size_t{lastSelected_.erase(node)} | lastValid_.erase(node) | lastUnsupported_.erase(node))
       dirty_ = true;
     forced_.erase(node);

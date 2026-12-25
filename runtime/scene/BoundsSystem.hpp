@@ -142,10 +142,15 @@ private:
     // The propagation that last queued this entry, and the one that last
     // compared its child list. fieldsChanged belongs to the queued update.
     std::uint64_t queuedBy = 0, checkedBy = 0;
+    // The syncChildren that found it in the old child list, plus one once found
+    // in the new list too.
+    std::uint64_t listedBy = 0;
     bool fieldsChanged = false;
+    bool placedCurrent = false; // `placed` follows from the box and the local matrix
     Edges parents, children;
     Aabb box;
     Aabb geometry;
+    Aabb placed; // the box in a parent's frame, as the parents last read it
   };
 
   // Repeated animation writes often arrive in the same order. A root matrix
@@ -209,7 +214,7 @@ private:
     Edge target;
   };
   std::vector<Update> pending_;
-  std::uint64_t propagation_ = 0;
+  std::uint64_t propagation_ = 0, listing_ = 0;
   void schedule(const Edge &target, bool fieldsChanged);
   void scheduleParents(const Entry &entry, bool fieldsChanged);
   std::vector<const X3DNode *> postorder_;

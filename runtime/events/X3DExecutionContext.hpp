@@ -634,9 +634,8 @@ public:
   void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
   /// Whether a node of `value` (SFNode or MFNode) contains `node`, or is it. A
-  /// Script field that names an ancestor does not count, nor do the members of
-  /// `held`, the list that `value` replaces.
-  bool wouldContain(const X3DNode &node, const std::any &value, const std::any &held = {}) const;
+  /// Script field that names an ancestor does not count.
+  bool wouldContain(const X3DNode &node, const std::any &value) const;
   /// The scene nodes that name `node` in a field, each once. The first call
   /// after a load reads the whole scene.
   std::vector<const X3DNode *> parentsOf(const X3DNode *node);
@@ -650,6 +649,9 @@ private:
   std::optional<FieldInfo> protoOutputField(const X3DNode &node, const std::string &field) const;
   bool isUnboundLayoutLayer(const X3DNode *layer) const;
   bool mayBecomeRoot(const Scene &scene, const std::shared_ptr<X3DNode> &node) const;
+  /// The nodes that `value` adds to a field of `node`. All of `value` when the
+  /// others have to be looked at too.
+  std::any addedNodes(const X3DNode &node, const FieldInfo &field, const std::any &value) const;
   bool wouldCrossStaticGroup(const std::any &value, const NodeSet *stagedNodes = nullptr,
                              const NodeSet *stagedFrozen = nullptr) const;
 
@@ -715,7 +717,7 @@ private:
   };
   struct Deferring;
   ChildEdit *draining_ = nullptr; // the edit whose removals drain or whose nodes attach
-  void recordChildEdit(const X3DNode *parent, const MFNode &before, const MFNode &now,
+  void recordChildEdit(const X3DNode *parent, const std::vector<const X3DNode *> &before, const MFNode &now,
                        std::uint64_t revision, ChildEdit &&edit);
   void recordPeerEdit(const Scene &scene, const std::vector<const X3DNode *> &peers,
                       std::uint64_t revision, ChildEdit &&edit);
@@ -769,10 +771,11 @@ private:
   void classifyDirty(const FieldAddress &a, ChildEdit *edit,
                      const FieldWriteEffects *prepared);
   void updateChildReferences(const FieldAddress &a, ChildEdit *edit);
-  // One node's child list, or the root list for a null node, and what it held.
+  // One node's child list, or `roots` for a null node, and what it held.
   struct ChildList {
     const X3DNode *node;
     std::vector<const X3DNode *> replaced;
+    const MFNode *roots = nullptr;
   };
   // What a set of new child lists brings into the scene and takes out of it.
   struct ListChange {
@@ -780,11 +783,13 @@ private:
   };
   std::optional<ListChange> planLists(std::span<const ChildList> lists, ChildEdit &edit);
   bool applyLists(ChildEdit &edit, const ListChange &change);
-  bool editChildren(const X3DNode *node, ChildEdit &edit);
+  bool editChildren(const X3DNode *node, ChildEdit &edit, const MFNode *roots = nullptr);
   // The root nodes and PROTO peers before and after an edit of the root lists.
   struct RootChange {
-    MFNode before, after, arrived;
-    NodeSet old, current, departed;
+    std::vector<const X3DNode *> before;
+    MFNode after, arrived;
+    NodeSet departed;
+    MFNode owners; // of the departed ones, alive until their removal is recorded
   };
   bool readRoots(const Scene &scene, RootChange &change) const;
   void finishRoots(const Scene &scene, RootChange &change, ChildEdit &edit, std::uint64_t revision);

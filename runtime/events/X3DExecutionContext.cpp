@@ -427,6 +427,7 @@ void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTr
     }
   }
   sceneGraphBuilt_ = true;
+  state_->rootsDistinct_ = false;
   sceneRoots_.clear();
   sceneRoots_.reserve(scene.rootNodes.size() + scene.protoPeerNodes.size());
   for (const auto &root : scene.rootNodes) sceneRoots_.push_back(root);

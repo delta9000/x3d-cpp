@@ -106,6 +106,7 @@ void BoundsSystem::propagate(DirtyTracker &dirty, const TransformSystem &ts) {
     auto it = local_.find(n);
     if (it == local_.end()) continue;
     Entry &entry = it->second;
+    entry.placedCurrent = false;
     if (!matrixOnly) {
       // Unclassified field writes can replace node references too. Validate
       // all such seeds before recomputing through any cached child pointer.
@@ -379,28 +380,54 @@ bool BoundsSystem::syncChildren(const X3DNode *n, const TransformSystem &ts,
   // Fields several references below such a node affect its extent.
   if (entry.fieldsReadAbove || entry.kind.geometry || entry.geoFrame) return false;
 
-  std::vector<std::shared_ptr<X3DNode>> now;
-  std::unordered_set<const X3DNode *> current;
-  forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
-    if (!reportsOnly(f) && current.insert(c.get()).second) now.push_back(c);
-  });
   const std::vector<Edge> before(entry.children.begin(), entry.children.end());
-  std::unordered_set<const X3DNode *> kept;
-  for (const auto &[c, child] : before) {
-    // A new node can reuse a destroyed child's address.
-    if (current.contains(c) && !child->lifetime.expired()) kept.insert(c);
-    else dropEdge(n, c);
-  }
+  const auto stays = listing_ += 2;
+  // A new node can reuse a destroyed child's address.
+  for (const auto &[c, child] : before)
+    if (!child->lifetime.expired()) child->listedBy = stays;
+  // Most children keep their neighbours, so the old edges name their entries.
+  std::vector<Edge> now; // no entry yet for a node that joins the list
+  std::vector<std::shared_ptr<X3DNode>> joined;
+  std::unordered_set<const X3DNode *> joining;
+  now.reserve(before.size() + 1);
+  std::size_t at = 0;
+  forEachSceneChild(inlineScenes_, *n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+    if (reportsOnly(f)) return;
+    Entry *child = nullptr;
+    if (at < before.size() && before[at].node == c.get()) {
+      child = before[at++].entry;
+    } else if (at + 1 < before.size() && before[at + 1].node == c.get()) {
+      child = before[at + 1].entry;
+      at += 2;
+    } else if (const auto it = local_.find(c.get()); it != local_.end()) {
+      child = &it->second;
+    }
+    if (child && child->listedBy == stays + 1) return; // named before
+    if (child && child->listedBy == stays) {
+      child->listedBy = stays + 1;
+      now.push_back({c.get(), child});
+    } else if (joining.insert(c.get()).second) {
+      now.push_back({c.get(), nullptr});
+      joined.push_back(c);
+    }
+  });
+  // A drop erases only the entry it drops and what no other node holds.
+  std::vector<const X3DNode *> left;
+  for (const auto &[c, child] : before)
+    if (child->listedBy != stays + 1) left.push_back(c);
+  for (const auto *c : left) dropEdge(n, c);
 
   entry.children = {};
   entry.baseLeaf = entry.kind.baseChildrenOnly && now.empty();
   const auto size = local_.size();
   std::vector<const X3DNode *> arrivals;
-  for (const auto &c : now) {
-    if (kept.contains(c.get())) {
-      entry.children.append({c.get(), &local_.at(c.get())});
+  auto next = joined.begin();
+  for (const auto &edge : now) {
+    if (edge.entry) {
+      entry.children.append(edge);
       continue;
     }
+    const auto &c = *next++;
     if (const auto it = local_.find(c.get()); it != local_.end()) {
       // A USE of a node that now sorts after this parent needs a new order.
       if (it->second.lifetime.expired() || it->second.order >= entry.order) return false;
@@ -503,27 +530,27 @@ bool BoundsSystem::childrenChanged(const Entry &entry) const {
   // distinct set on a mismatch (including a repeated USE of one child).
   auto next = entry.children.begin();
   const auto end = entry.children.end();
-  std::unordered_set<const X3DNode *> now;
-  bool expired = false;
+  std::size_t count = 0;
+  bool ordered = true, changed = false;
   forEachSceneChild(inlineScenes_, n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
-    if (reportsOnly(f)) return;
-    if (now.empty() && next != end && next->node == c.get()) {
-      if (next->entry->lifetime.expired()) expired = true;
-      ++next;
+    if (changed || reportsOnly(f)) return;
+    ++count;
+    ordered = ordered && next != end && next->node == c.get();
+    if (ordered) {
+      changed = next++->entry->lifetime.expired();
       return;
     }
-    auto it = local_.find(c.get());
-    if (it == local_.end() || it->second.lifetime.expired()) expired = true;
-    if (now.empty())
-      for (auto seen = entry.children.begin(); seen != next; ++seen) now.insert(seen->node);
-    now.insert(c.get());
+    const auto it = local_.find(c.get());
+    changed = it == local_.end() || it->second.lifetime.expired();
   });
-  if (expired) return true;
-  if (now.empty()) return next != end;
-  if (entry.children.size() != now.size()) return true;
-  for (const auto &c : entry.children)
-    if (!now.count(c.node)) return true;
-  return false;
+  if (changed || count < entry.children.size()) return true;
+  if (ordered) return false;
+  std::unordered_set<const X3DNode *> now;
+  forEachSceneChild(inlineScenes_, n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+    if (!reportsOnly(f)) now.insert(c.get());
+  });
+  return entry.children.size() != now.size() ||
+         std::ranges::any_of(entry.children, [&](const Edge &c) { return !now.contains(c.node); });
 }
 
 void BoundsSystem::clearIndex() {
@@ -681,6 +708,7 @@ Aabb BoundsSystem::geometryBounds(const X3DNode &n, const TransformSystem &ts) c
 }
 
 void BoundsSystem::refresh(const X3DNode *n, Entry &entry, const TransformSystem &ts, bool fieldsChanged) {
+  entry.placedCurrent = false;
   if (entry.kind.author && authorBounds(n, entry.kind, entry.box)) return;
   if (entry.kind.particles) {
     entry.box = particleSource_ ? particleSource_(n) : Aabb{};
@@ -712,13 +740,17 @@ void BoundsSystem::refresh(const X3DNode *n, Entry &entry, const TransformSystem
       proxyOnly = proxy.get();
   }
   for (const auto &[c, childEntry] : entry.children) {
-    const Entry &child = *childEntry;
+    Entry &child = *childEntry;
     // A DFS back edge contributed an empty box during the initial build.
     if (child.order >= entry.order || child.box.empty || c == proxyOnly) continue;
     if (entry.kind.names && std::find(placed.begin(), placed.end(), c) == placed.end()) continue;
-    Aabb cb = child.box;
-    if (child.transform) cb = cb.transformed(TransformSystem::localMatrix(c, ts.geoProjection()));
-    childUnion.unionWith(cb);
+    // A geographic frame also follows its GeoOrigin.
+    if (!child.placedCurrent || child.geoFrame) {
+      child.placed = child.transform
+          ? child.box.transformed(TransformSystem::localMatrix(c, ts.geoProjection())) : child.box;
+      child.placedCurrent = true;
+    }
+    childUnion.unionWith(child.placed);
   }
   // The union already contains the finite extrema in child order.
   if (entry.geometry.empty) {

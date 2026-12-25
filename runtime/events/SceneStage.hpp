@@ -65,7 +65,7 @@ private:
   X3DExecutionContext::ChildEdit edit_;
   X3DExecutionContext::RootChange roots_;
   bool rootsChanged_ = false, planned_ = false, committed_ = false;
-  std::vector<std::weak_ptr<X3DNode>> contextRoots_; // the context's own list before plan()
+  std::optional<std::vector<std::weak_ptr<X3DNode>>> contextRoots_; // the context's own list, once plan() replaced it
   std::optional<X3DExecutionContext::ListChange> change_;
   std::unordered_set<const X3DNode *> reached_; // when only a walk of the scene can tell
 };

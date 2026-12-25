@@ -2,6 +2,7 @@
 #include "SceneStage.hpp"
 
 #include "FieldRead.hpp"
+#include "NodeListDiff.hpp"
 #include "X3DScene.hpp"
 #include "execution_context/X3DExecutionContextDetail.hpp"
 #include "x3d/nodes/Group.hpp"
@@ -29,7 +30,7 @@ void SceneStage::putBack() noexcept {
   if (rootsBefore_) scene_.rootNodes.swap(*rootsBefore_);
   // plan() brought it up to these lists.
   if (!planned_) return;
-  ctx_.sceneRoots_ = std::move(contextRoots_);
+  if (contextRoots_) ctx_.sceneRoots_ = std::move(*contextRoots_);
   ctx_.state_->parents_.discard();
 }
 
@@ -48,20 +49,22 @@ FieldWriteResult SceneStage::write(X3DNode *node, const std::string &field, cons
 
 FieldWriteResult SceneStage::store(const FieldAddress &target, const std::any &value) {
   if (const auto r = ctx_.nodeWriteResult(target.node, target.field, value); r != FieldWriteResult::Ok) return r;
-  if (frozen_.contains(target.node) || ctx_.wouldCrossStaticGroup(value, &placed_, &frozen_))
+  const FieldAddress at{target.node, resolveFieldAlias(target.node, ctx_.authorFields(), target.field)};
+  auto info = findEffectiveField(*at.node, ctx_.authorFields(), at.field);
+  const std::any added = info ? ctx_.addedNodes(*at.node, *info, value) : value;
+  const bool frozen = !frozen_.empty() || !ctx_.cascade_.frozen_.empty();
+  if (frozen_.contains(target.node) || ctx_.wouldCrossStaticGroup(frozen ? value : added, &placed_, &frozen_))
     return FieldWriteResult::Filtered;
   if (planned_) throw std::logic_error("SceneStage: written after its result was read");
-  const FieldAddress at{target.node, resolveFieldAlias(target.node, ctx_.authorFields(), target.field)};
   auto known = std::ranges::find(writes_, at, &Write::at);
   if (known == writes_.end()) {
-    auto info = findEffectiveField(*at.node, ctx_.authorFields(), at.field);
     if (!info || !info->get) return FieldWriteResult::NotWritable;
     auto before = info->get(*at.node);
     writes_.push_back({at, std::move(*info), std::move(before)});
     known = writes_.end() - 1;
   }
   known->info.set(*at.node, value);
-  track(value);
+  track(added);
   return FieldWriteResult::Ok;
 }
 
@@ -114,8 +117,6 @@ std::vector<X3DNode *> SceneStage::written() const {
 
 void SceneStage::plan() {
   if (std::exchange(planned_, true)) return;
-  auto &sceneRoots = ctx_.sceneRoots_;
-  contextRoots_ = sceneRoots;
   bool followed = true;
   if (rootsBefore_ && *rootsBefore_ != scene_.rootNodes) {
     rootsChanged_ = true;
@@ -126,7 +127,7 @@ void SceneStage::plan() {
     for (const auto &write : writes_) {
       if (!ctx_.sceneNodes().contains(write.at.node)) continue;
       auto list = std::ranges::find(lists, write.at.node, &X3DExecutionContext::ChildList::node);
-      if (list == lists.end()) list = lists.insert(lists.end(), {write.at.node, {}});
+      if (list == lists.end()) list = lists.insert(lists.end(), {write.at.node, {}, nullptr});
       if (const auto *one = std::any_cast<SFNode>(&write.before)) {
         if (*one) list->replaced.push_back(one->get());
       } else if (const auto *many = std::any_cast<MFNode>(&write.before)) {
@@ -135,8 +136,8 @@ void SceneStage::plan() {
       }
     }
     if (rootsChanged_) {
-      sceneRoots.assign(roots_.after.begin(), roots_.after.end());
-      lists.push_back({nullptr, {roots_.old.begin(), roots_.old.end()}});
+      contextRoots_ = std::exchange(ctx_.sceneRoots_, {roots_.after.begin(), roots_.after.end()});
+      lists.push_back({nullptr, roots_.before, &roots_.after});
     }
     change_ = ctx_.planLists(lists, edit_);
   }
@@ -186,7 +187,7 @@ void SceneStage::commit() {
   } else if (only && ctx_.sceneTopologyRevision_ == revision + 1 + edit_.steps) {
     const auto &node = *only->at.node;
     if (only->at.field == "children" && (typeid(node) == typeid(nodes::Group) || typeid(node) == typeid(nodes::Transform)))
-      ctx_.recordChildEdit(&node, std::any_cast<const MFNode &>(only->before),
+      ctx_.recordChildEdit(&node, rawNodes(std::any_cast<const MFNode &>(only->before)),
                            core::nodeCast<const nodes::X3DGroupingNode>(node).getChildren(), revision, std::move(edit_));
   }
   if (ctx_.state_->fieldListeners_.empty() && !ctx_.state_->protoInterfaces_.hasSources()) return;
