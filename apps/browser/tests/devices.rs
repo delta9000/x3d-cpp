@@ -96,14 +96,15 @@ fn keys_move_the_user() {
 fn travel_ends_by_itself() {
     let mut window = enter("fly.x3d");
     let (size, _) = red(&mut window);
-    window
-        .state()
-        .tab()
-        .engine
-        .send(Command::Travel([1., 0., 0.]));
+    // How far one goes depends on how fast the pictures come.
+    let start = Instant::now();
+    while red(&mut window).0 < size * 1.05 {
+        assert!(start.elapsed().as_secs() < 60);
+        let travel = Command::Travel([1., 0., 0.]);
+        window.state().tab().engine.send(travel);
+    }
     thread::sleep(Duration::from_millis(500));
     let near = red(&mut window).0;
-    assert!(near > size * 1.05, "{near} {size}");
     thread::sleep(Duration::from_millis(300));
     let later = red(&mut window).0;
     assert!((later / near - 1.).abs() < 0.01, "{near} {later}");
