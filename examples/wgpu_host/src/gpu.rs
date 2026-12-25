@@ -32,6 +32,7 @@ pub enum Kind {
     Surface {
         retained: bool,
         shape: Shape,
+        polygons: Polygons,
         solid: bool,
         ccw: bool,
         blend: bool,
@@ -50,9 +51,34 @@ pub enum Kind {
     Mip,
     Cube,
 }
+/// How the triangles of surfaces are drawn. Lines and points show both sides.
+#[derive(Clone, Copy, Default, Hash, PartialEq, Eq, Debug)]
+pub enum Polygons {
+    #[default]
+    Filled,
+    /// Their edges. The device needs [`Gpu::OUTLINES`].
+    Lines,
+    /// Their corners, as squares with sides of so many pixels. An author's
+    /// program draws one pixel each.
+    Points(u32),
+}
+impl Polygons {
+    /// The far side shows through lines and points.
+    pub(crate) fn outline(self, primitive: &mut PrimitiveState) {
+        match self {
+            Polygons::Filled => return,
+            Polygons::Lines => primitive.polygon_mode = PolygonMode::Line,
+            // Only Vulkan has a polygon mode for points.
+            Polygons::Points(_) => primitive.topology = PrimitiveTopology::PointList,
+        }
+        primitive.cull_mode = None;
+    }
+}
 #[derive(Clone, Copy, Hash, PartialEq, Eq, Debug)]
 pub enum Shape {
     Capture,
+    /// A square with this side for each vertex of a triangle mesh.
+    Corners(u32),
     // Live vertex-buffer triangles drawn with the browser's vs and fs.
     Triangles {
         classic: bool,
@@ -67,6 +93,16 @@ pub enum Shape {
     Points,
     Shadow,
     Depth,
+}
+
+impl Shape {
+    /// Whether it draws a mesh of triangles, many placements at once.
+    pub fn surface(self) -> bool {
+        matches!(
+            self,
+            Shape::Capture | Shape::Corners(_) | Shape::Triangles { .. }
+        )
+    }
 }
 
 // Count resource creation on the host thread, including resources dropped
@@ -101,16 +137,15 @@ impl<K: Eq + Hash, V: Clone> Made<K, V> {
 #[derive(Default)]
 pub struct Shaders {
     modules: Made<&'static str, ShaderModule>,
-    render: Made<(Kind, u32, TextureFormat, PolygonMode), RenderPipeline>,
+    render: Made<(Kind, u32, TextureFormat), RenderPipeline>,
     compute: Made<(&'static str, &'static str), ComputePipeline>,
 }
 
 pub struct Gpu {
     /// Set before creating pipelines. The host owns persistence and reuse.
     pub pipeline_cache: Option<PipelineCache>,
-    /// How the triangles of surfaces are drawn by the pipelines made next.
-    /// Lines and points need their part of [`Gpu::OUTLINES`].
-    pub polygons: Cell<PolygonMode>,
+    /// For the pipelines and draws made next. Text stays filled.
+    pub polygons: Cell<Polygons>,
     pub device: Device,
     pub queue: Queue,
     shaders: Arc<Shaders>,
@@ -224,9 +259,9 @@ impl Gpu {
     pub const FEATURES: Features =
         Features::FLOAT32_BLENDABLE.union(Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
 
-    /// Features for drawing surfaces as lines and as points. Optional: ask an
-    /// adapter for those it has. Metal and DirectX 12 have no points.
-    pub const OUTLINES: Features = Features::POLYGON_MODE_LINE.union(Features::POLYGON_MODE_POINT);
+    /// The feature for drawing surfaces as lines. Optional: ask an adapter
+    /// whether it has it.
+    pub const OUTLINES: Features = Features::POLYGON_MODE_LINE;
 
     // Use a device and queue the host already owns, for example one shared
     // with its compositor. Shader modules, layouts and pipelines are created
@@ -441,7 +476,7 @@ impl Gpu {
     // The key holds the colour format and every shader specialization:
     // Kind selects the module, entry points and override constants.
     pub fn pipeline_for(&self, kind: Kind, samples: u32, format: TextureFormat) -> RenderPipeline {
-        let key = (kind, samples, format, self.polygons.get());
+        let key = (kind, samples, format);
         self.shaders
             .render
             .get(key, || self.make_pipeline(kind, samples, format))
@@ -467,6 +502,7 @@ impl Gpu {
                 full_coverage: true,
                 smooth_text: false,
             },
+            polygons: Polygons::Filled,
             solid: true,
             ccw: true,
             blend: false,
@@ -480,13 +516,6 @@ impl Gpu {
             if going() {
                 self.pipeline_for(kind, samples, format);
             }
-        }
-    }
-    /// The far side shows through lines and points.
-    pub(crate) fn outline(&self, primitive: &mut PrimitiveState) {
-        primitive.polygon_mode = self.polygons.get();
-        if primitive.polygon_mode != PolygonMode::Fill {
-            primitive.cull_mode = None;
         }
     }
     fn make_pipeline(&self, kind: Kind, n: u32, format: TextureFormat) -> RenderPipeline {
@@ -504,14 +533,14 @@ impl Gpu {
             Kind::Surface {
                 retained,
                 shape,
+                polygons,
                 solid,
                 ccw,
                 blend: alpha,
                 env,
             } => {
                 shadow = matches!(shape, Depth | Shadow);
-                let instanced =
-                    retained && (shadow || matches!(shape, Capture | Triangles { .. })) && !alpha;
+                let instanced = retained && (shadow || shape.surface()) && !alpha;
                 groups.extend([
                     Some(&self.frame),
                     Some(if instanced {
@@ -525,7 +554,10 @@ impl Gpu {
                 if shape != Depth {
                     groups.push(Some(&self.material));
                 }
-                if matches!(shape, Capture | Lines(_) | Segments(_) | Points) {
+                if matches!(
+                    shape,
+                    Capture | Corners(_) | Lines(_) | Segments(_) | Points
+                ) {
                     groups.push(Some(&self.prim));
                 }
                 let bytes = matches!(
@@ -544,20 +576,19 @@ impl Gpu {
                 if !ccw {
                     primitive.front_face = FrontFace::Cw;
                 }
-                if matches!(
-                    shape,
-                    Capture
-                        | Triangles {
-                            smooth_text: false,
-                            ..
-                        }
-                ) {
-                    self.outline(&mut primitive);
+                if matches!(shape, Capture | Triangles { .. }) {
+                    polygons.outline(&mut primitive);
                 }
                 match shape {
                     Capture => {
                         vert = "vsCapture";
                         frag = "fsCapture";
+                    }
+                    Corners(side) => {
+                        vert = "vsCorner";
+                        frag = "fsCorner";
+                        primitive.cull_mode = None;
+                        constants.push(("cornerSide", side as f64));
                     }
                     Triangles {
                         classic,

@@ -41,6 +41,16 @@ float4 fs(VOut v, bool front : SV_IsFrontFace) : SV_Target {
 #endif
   return primColor(triangleColor(v, front));
 }
+#ifdef CORNER_SQUARES
+// The square faces the viewer. The normal tells which side of the surface does.
+[shader("fragment")]
+float4 fsCorner(VOut v) : SV_Target {
+#ifdef INSTANCED
+  placement = v.slot;
+#endif
+  return primColor(triangleColor(v, dot(v.normalEye, v.posEye) <= 0.0));
+}
+#endif
 #ifdef SMOOTH_TEXT
 // A glyph quad on a target of four samples: each sample tests the ink where it lies.
 [shader("fragment")]

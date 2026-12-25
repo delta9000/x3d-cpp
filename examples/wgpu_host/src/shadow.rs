@@ -333,6 +333,7 @@ impl Lights {
                     Kind::Surface {
                         retained: d.slot.is_some(),
                         shape: if discard { Shape::Shadow } else { Shape::Depth },
+                        polygons: Polygons::Filled,
                         solid: false,
                         ccw: d.mesh.ccw,
                         blend: false,

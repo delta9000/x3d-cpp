@@ -235,12 +235,13 @@ impl Placement {
                     }
                 }
                 Shape::Capture => pass.draw(0..part.count * 2, instances.clone()),
-                shape => shape.draw(pass, part.count, r, 1),
+                Shape::Corners(_) => pass.draw(part.corners(), instances.clone()),
+                shape => shape.draw(pass, part, r, 1),
             }
         }
     }
     fn instanced(&self) -> bool {
-        !self.blend && matches!(self.shape, Shape::Capture | Shape::Triangles { .. })
+        !self.blend && self.shape.surface()
     }
 }
 pub struct Cache {
@@ -552,7 +553,7 @@ impl Cache {
         let clip = rect.intersect(r.region(it.info.clip, true));
         let triangles = mesh.topology == X3D_TRIANGLES;
         let viewport = self.viewport(g, s, rect, triangles);
-        let shape = self.shape(it, mesh, mat);
+        let shape = self.shape(g, it, mesh, mat);
         // Particles face each eye, captured images are redrawn each frame, and
         // an author's program takes its uniforms from the session for each eye.
         // Exact triangles take an instance for every sample.
@@ -618,6 +619,7 @@ impl Cache {
         let kind = Kind::Surface {
             retained: true,
             shape,
+            polygons: mesh.polygons(g),
             solid: triangles && mesh.solid,
             ccw: !triangles || mesh.ccw != flipped,
             blend,
@@ -679,8 +681,14 @@ impl Cache {
             shape => shape,
         }
     }
-    fn shape(&self, it: &Item, mesh: &crate::mesh::Mesh, mat: &crate::material::Material) -> Shape {
-        let shape = self.stroke(mesh.shape(&mat.front));
+    fn shape(
+        &self,
+        g: &Gpu,
+        it: &Item,
+        mesh: &crate::mesh::Mesh,
+        mat: &crate::material::Material,
+    ) -> Shape {
+        let shape = self.stroke(mesh.shape(g, &mat.front));
         if self.mode != Mode::Exact && shape == Shape::Capture && it.env_range[1] == 0 && mat.live()
         {
             Shape::Triangles {
@@ -710,7 +718,7 @@ impl Cache {
             || mat.program.is_some()
             || p.blend
             || mesh.topology == X3D_LINES
-            || self.shape(it, mesh, mat) != p.shape
+            || self.shape(g, it, mesh, mat) != p.shape
         {
             return self.insert(g, s, it, images);
         }
@@ -788,8 +796,8 @@ impl Cache {
         let flip = it.model.determinant() < 0.;
         if flip != p.flipped {
             p.flipped = flip;
-            if let (Kind::Surface { ccw, .. }, Shape::Capture | Shape::Triangles { .. }) =
-                (&mut p.kind, p.shape)
+            if let Kind::Surface { ccw, .. } = &mut p.kind
+                && p.shape.surface()
             {
                 *ccw = !*ccw;
                 p.pipeline = g.pipeline_for(p.kind, self.mode.samples(), self.format);
@@ -1230,7 +1238,8 @@ impl Cache {
                 pipeline: g.pipeline_for(
                     Kind::Surface {
                         retained: false,
-                        shape: self.stroke(mesh.shape(&mat.front)),
+                        shape: self.stroke(mesh.shape(g, &mat.front)),
+                        polygons: mesh.polygons(g),
                         solid: triangles && mesh.solid,
                         ccw: !triangles || (mesh.ccw != (it.model.determinant() < 0.)),
                         blend,
@@ -1403,10 +1412,10 @@ impl Cache {
                     pass.set_bind_group(0, &self.frames[e.frame].camera.group, &[]);
                     pass.set_bind_group(1, &d.item, &[]);
                     pass.set_bind_group(2, &d.textures, &[]);
-                    let shape = self.stroke(d.mesh.shape(&d.mat.front));
+                    let shape = self.stroke(d.mesh.shape(g, &d.mat.front));
                     for (part, group) in d.mesh.parts.iter().zip(&e.primitives) {
                         pass.set_bind_group(3, group, &[]);
-                        shape.draw(pass, part.count, r, samples);
+                        shape.draw(pass, part, r, samples);
                     }
                 }
                 times.prepared += 1;

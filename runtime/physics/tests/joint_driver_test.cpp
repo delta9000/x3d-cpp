@@ -231,7 +231,7 @@ TEST_CASE("sliderForce pushes the bodies apart along the axis") {
   CHECK(near(r.backend->lastForce[1].first, {0, -5, 0}));
   CHECK(near(r.backend->lastForce[2].first, {0, 5, 0}));
   REQUIRE(r.backend->added.size() == 1);
-  CHECK(near(r.backend->added[0].anchor, {0, 0, 0})); // body1's centre
+  CHECK(near(r.backend->added[0].anchor, {0, 1, 0})); // both move: halfway
 }
 
 TEST_CASE("MotorJoint applies its enabled axis torques, equal and opposite") {

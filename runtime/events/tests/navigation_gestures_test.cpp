@@ -49,6 +49,7 @@ SFVec3f camFwd(X3DExecutionContext &ctx) {
 struct World {
   std::shared_ptr<X3DNode> vp, nav, xf, shape, box, touch;
   std::shared_ptr<NavigationSystem> navSys = std::make_shared<NavigationSystem>();
+  Scene scene; // the context reads it on later ticks
   X3DExecutionContext ctx;
 };
 
@@ -69,7 +70,7 @@ std::shared_ptr<World> makeWorld(std::vector<std::string> types, SFVec3f vpPos =
   setF(w->vp, "position", std::any(vpPos));
   w->nav = createX3DNode("NavigationInfo");
   dynamic_cast<NavigationInfo &>(*w->nav).setType(std::move(types));
-  Scene scene;
+  Scene &scene = w->scene;
   scene.addRootNode(w->xf);
   scene.addRootNode(w->vp);
   scene.addRootNode(w->nav);

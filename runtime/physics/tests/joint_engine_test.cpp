@@ -230,6 +230,31 @@ TEST_CASE("MotorJoint motor1Axis stays put in the world while body1 turns (§37.
   CHECK(spin.z > 0.05f);
 }
 
+TEST_CASE("a SliderJoint holds a body that is far from the origin and from body1") {
+  // The joint catches a body that already moves across its axis.
+  auto stray = [](const SFNode &base) {
+    auto slide = sphereBody({6, 2, 0});
+    slide->setLinearVelocity({0, 1, 1});
+    auto s = std::make_shared<SliderJoint>();
+    s->setBody1(base);
+    s->setBody2(slide);
+    s->setAxis({0, 1, 0});
+    s->setMinSeparation(-90.0f);
+    s->setMaxSeparation(90.0f);
+    Sim sim(base ? MFNode{base, slide} : MFNode{slide}, MFNode{s}, {0, 0, 0});
+    float most = 0.0f;
+    for (int i = 0; i < 60; ++i) {
+      sim.run(1);
+      const SFVec3f p = slide->getPosition();
+      most = std::max({most, std::fabs(p.x - 6.0f), std::fabs(p.z)});
+    }
+    CHECK(slide->getPosition().y == doctest::Approx(3.0f).epsilon(0.01));
+    return most;
+  };
+  CHECK(stray(nullptr) < 2e-3f);
+  CHECK(stray(fixedBody({1, -4, 5})) < 2e-3f);
+}
+
 TEST_CASE("SliderJoint sliderForce drives the body to the stop") {
   auto travel = [](float bounce, float *peak) {
     auto base = fixedBody({-0.6f, 0, 0}); // behind the slide, on the axis

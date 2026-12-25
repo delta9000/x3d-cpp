@@ -10,7 +10,7 @@ use glam::{Mat4, Vec3};
 use std::{
     cell::RefCell,
     collections::HashMap,
-    ops::Deref,
+    ops::{Deref, Range},
     sync::{Arc, OnceLock, Weak},
 };
 use wgpu::{BindGroup, Buffer, BufferUsages as Usage, IndexFormat, RenderPass};
@@ -118,6 +118,7 @@ pub struct Part {
     pub vb: Buffer,
     pub ib: Option<Buffer>,
     pub count: u32,
+    vertices: u32,
     // The bindings of `prim` without a line pattern.
     primitive: OnceLock<BindGroup>,
 }
@@ -133,8 +134,14 @@ impl Part {
             vb,
             ib,
             count: corners(vertices, indices),
+            vertices: vertices.len() as u32,
             primitive: OnceLock::new(),
         }
+    }
+    /// The vertices that draw [`Shape::Corners`]. A mesh has no vertex that is
+    /// not a corner.
+    pub fn corners(&self) -> Range<u32> {
+        0..6 * self.vertices
     }
     pub fn primitive(&self, g: &Gpu, mesh: &Mesh, m: &x3d_material_data) -> BindGroup {
         let group = |dash: &Buffer| {
@@ -624,16 +631,26 @@ impl Mesh {
     pub fn indexed(&self) -> bool {
         !self.indices.is_empty()
     }
-    pub fn shape(&self, m: &x3d_material_data) -> Shape {
+    pub fn polygons(&self, g: &Gpu) -> Polygons {
+        match self.topology {
+            X3D_TRIANGLES if !self.glyph => g.polygons.get(),
+            _ => Polygons::Filled,
+        }
+    }
+    pub fn shape(&self, g: &Gpu, m: &x3d_material_data) -> Shape {
         match self.topology {
             X3D_LINES => Shape::Lines(m.line_applied != 0 && m.linewidth_scale >= 1.5),
             X3D_POINTS => Shape::Points,
-            _ => Shape::Capture,
+            _ => match self.polygons(g) {
+                Polygons::Points(side) => Shape::Corners(side),
+                _ => Shape::Capture,
+            },
         }
     }
 }
 impl Shape {
-    pub fn draw(self, pass: &mut RenderPass, count: u32, r: crate::camera::Rect, samples: u32) {
+    pub fn draw(self, pass: &mut RenderPass, part: &Part, r: crate::camera::Rect, samples: u32) {
+        let count = part.count;
         match self {
             Shape::Lines(wide) => pass.draw(
                 0..(r.w.max(r.h) + 2) * if wide { 6 } else { 1 },
@@ -642,6 +659,7 @@ impl Shape {
             Shape::Segments(wide) => pass.draw(0..if wide { 12 } else { 6 }, 0..count / 2),
             Shape::Points => pass.draw(0..4, 0..count),
             Shape::Capture => pass.draw(0..count * 2, 0..samples),
+            Shape::Corners(_) => pass.draw(part.corners(), 0..1),
             _ => unreachable!(),
         }
     }

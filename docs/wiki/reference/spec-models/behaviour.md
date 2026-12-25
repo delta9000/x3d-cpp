@@ -62,9 +62,11 @@ from the formulas of the W3C Web Audio API, to which the clause refers.
 |---|---|
 | `BiquadFilterSignal` | The eight filter types, `detune`, a disabled filter |
 | `ProcessorSignal` | Delay and its tail, WaveShaper, Convolver, Gain |
-| `CompressorSignal` | Threshold, ratio, attack, release and `reduction` |
+| `CompressorSignal` | Threshold, ratio, knee, attack, release and `reduction` |
 | `OscillatorSignal` | Built-in and PeriodicWave waveforms, `detune` |
 | `BufferPlayback` | Rate, `detune`, loop bounds and the end of the buffer |
+| `BufferLoopChange` | `loop`, `loopStart` and `loopEnd` changed ahead of the playhead |
+| `OversampledTone` | A harmonic above half the sample rate, folded back at `NONE` and removed at `2X` and `4X` |
 | `ChannelSignal` | Speaker and discrete mixing, splitting, merging and selection |
 | `DownmixSignal` | Quad and 5.1 mixed to stereo and mono at a destination, a processor and a merger |
 | `ProcessorMixSignal` | The mixing of two inputs under each `channelCountMode` and `channelInterpretation`, at all seven processors |
@@ -131,6 +133,11 @@ The models below run on the Jolt backend, 64 ticks a second, without gravity.
 | `MotorTorques` | A MotorJoint's torques on two spinning bodies: axis 1 fixed in the world, axis 2 carried by body 1, axis 3 by body 2 |
 | `MassDensity` | The spin a torque gives a body whose `massDensityModel` is a Box, Sphere or Cone |
 | `HingeLimitChange`, `SliderLimitChange` | A limit moved ahead of the body or past it, with `stopErrorCorrection` 0 and 1 |
+| `BodyEdits` | A torque after a new `inertia` or `massDensityModel`, a body made free, a turn about a `centerOfMass` off the position |
+| `Membership` | Bodies and SliderJoints put into the collection and taken out |
+| `Suspension` | The anchor along `axis1` under a load, with `suspensionForce` 0 and above |
+| `ColliderPlacement` | Where a solid in a CollidableShape in a CollidableOffset lies on a turned body, by what it touches |
+| `ColliderSwitches` | `enabled` at each level from collidable to sensor, and `useGeometry` |
 | `ContactValues` | Normal, position, depth and response parameters of the Contact a CollisionSensor sends, read by a Script |
 
 ## DIS
@@ -178,7 +185,7 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | EaseInEaseOut | Fractions outside the key range; fewer than two keys |
 | Sequencers | The first fraction in the first interval; a fraction after `next` or `previous` that selects the same value |
 | TimeSensor | `pauseTime` and `resumeTime` (in TimeSensorPause); `cycleInterval` changed while active; a `startTime` whose run is over when it is set; two inputs in one tick; the cycle outputs a sensor sends when it is activated in a later cycle (open) |
-| Pointing sensors | Whether disabling a sensor under the pointer sends `isOver` FALSE; the over state of a sensor enabled under a still pointer until it moves; an event to the sensor in the tick of a pointer change; rays within 0.2% of a box edge; two presses or releases in one tick; geometry other than Box; DEF/USE and tied sensors (in the scene suite) |
+| Pointing sensors | Whether disabling a sensor under the pointer sends `isOver` FALSE; the over state of a sensor enabled under a still pointer until it moves; an event to the sensor in the tick of a pointer change; rays within 0.2% of a box edge; two presses or releases in one tick; geometry other than Box, or for TouchSensor also Sphere, Cone, Cylinder, IndexedFaceSet, triangle sets and ElevationGrid; smooth normals on a mesh; DEF/USE and tied sensors (in the scene suite) |
 | TouchSensor | What disabling an active TouchSensor sends |
 | Drag sensors | `trackPoint_changed` and the value at the press; a bearing that leaves the virtual geometry, grazes a sphere or cylinder within 5% of its radius, or lies within about 11 degrees of the tracking plane; whether `set_enabled` FALSE applies `autoOffset` |
 | CylinderSensor | A press bearing within 0.02 rad of `diskAngle`; a press point or disk intersection within 0.05 of the axis; a press on the far side of its cylinder; a drag carried within 0.3 rad of a half turn |
@@ -195,7 +202,7 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
 | RigidBody | Time: each frame's interval or whole fixed steps that trail it (finding `CONF-RBP-STEP-CLOCK`); the velocity a fixed body reports; collisions, collidables and more than one body |
 | Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, `stopErrorCorrection`, and `stopBounce` of joints other than SingleAxisHingeJoint |
-| MotorJoint, DoubleAxisHingeJoint motors | The angle and rate about an axis the torque does not turn (open); a body with unequal moments of inertia; torques on two axes at once; suspension fields; a motor against a stop or under `constantForceMix` above 0 |
+| MotorJoint, DoubleAxisHingeJoint motors | The angle and rate about an axis the torque does not turn (open); a body with unequal moments of inertia; torques on two axes at once; how far a suspension gives way, and `suspensionErrorCorrection`; a motor against a stop or under `constantForceMix` above 0 |
 | Binding stacks | Two inputs in one tick whose orders give different events; whether a node removed from the scene graph, which the host still references, stays in its stack; `bindTime` at load; content outside the LayerSet (layer 0) beside layers; Inline and PROTO candidates for the first bind |
 | EventCascade | The value of an event whose orders differ (open, `order`); whether an input that comes after its node's outputs have sent their events changes the node's state (open, `drop-state`: the runtime's BooleanToggle flips and shows the new value, its ROUTEs keep the first); type-mismatched routes; routes added or deleted at run time; PROTO interface fields |
 | ScriptEvents | `mustEvaluate` FALSE; Script outputs routed back into the script; shutdown(); `url` changes; Java scripts; two inputs whose orders give different values (open) |
@@ -208,7 +215,7 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | Dampers | `tolerance` -1 (the browser chooses the end) and 0; a difference within 0.01% of the tolerance; `set_value` with `order` or `tau` 0; `set_destination` to the value already reached; `isActive` at a frame that ends one transition and starts another; whether the first frame of an initial transition sends `initialValue`; length changes in CoordinateDamper and TexCoordDamper2D |
 | Chasers | A destination equal to the one set (open: whether a zero transition starts or prolongs one); `duration` 0; more than 1024 overlapping events; length changes in CoordinateChaser and TexCoordChaser2D |
 | TimeSensorPause | Activation while the pause condition holds; a pause and a resume, an end of cycle and a pause, or a report and an input to the same field in one tick; `cycleTime` after a pause; `stopTime`, `enabled` and `cycleInterval` inputs |
-| LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); the points, normals and texture coordinates for sortOrder ANY and BOUNDS; several segments; other targets |
+| LinePickSensor | Whether an unchanged result is sent again (open); a segment end inside a box or within 0.1% of a face, a crossing within 0.1% of an edge; coplanar segments (in the scene suite); the points for sortOrder ANY; where a segment leaves a target under BOUNDS; several segments; targets other than Box and IndexedFaceSet |
 | PointPickSensor | Whether an unchanged result is sent again (open); a point within 0.1% of a target face; the points for non-Box targets; non-uniform scale |
 | PrimitivePickSensor, VolumePickSensor | A target sphere within 8% of its radius of touching a primitive, or a target vertex near a hull plane / edge overlap without a vertex inside (open); non-uniform scale; non-convex or non-manifold VolumePickSensor geometry |
 | LinePickTargets, PointPickTargets, PrimitivePickTargets, VolumePickTargets | A target within 0.1% of a face or 8% of a sphere's radius of touching the picking geometry (open); which point of a target a PrimitivePickSensor measures to (every order the nearest point or the centre allows is accepted); `pickedGeometry` while disabled; rotated or scaled targets; targets other than Box, Sphere and Inline; a pick sensor or a PickableGroup inside a target |
@@ -223,7 +230,7 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | AudioNodeTimeline | A stop while paused; activation while the pause condition holds; a transition and an input in one tick; a `stopTime` sent after the node stopped; what `enabled` does to the clock; AudioClip (in `AudioClipTimeline`) |
 | SquadOrientationInterpolator | Unevenly spaced keys; turns above 1.2 rad between keys; `normalizeVelocity`; `key` and `keyValue` changed at run time |
 | HAnimAttachment | The `joints`, `segments`, `sites` and `viewpoints` lists, which name nodes without placing them; joint limits, which are hints |
-| Sound signals | The tail of a DynamicsCompressor; a Convolver or DynamicsCompressor with more than two channels (open); `priority`; ListenerPointSource `gain`; HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; compressor `knee`; alias rejection of `oversample` |
+| Sound signals | The tail of a DynamicsCompressor; a Convolver or DynamicsCompressor with more than two channels (open); `priority`; ListenerPointSource `gain`; HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; loop fields changed behind the playhead |
 | ContactResponse | SLIP and SPEED-2; bodies with off-diagonal inertia; removing a body while in contact |
 | PrototypeNodes | Node-valued interface fields other than inputOutput; prototype instances as their values |
 | ScriptValues, ScriptSceneServices, ScriptScenes | The function form of createX3DFromURL; imported and exported nodes; print |

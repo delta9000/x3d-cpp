@@ -42,7 +42,7 @@ use x3d::{
 use x3d_wgpu::{
     cave::{Mode, Times},
     feed::{Headlight, Session},
-    gpu::{self, Gpu, Shaders},
+    gpu::{self, Gpu, Polygons, Shaders},
     world_view::WorldView,
 };
 
@@ -1199,9 +1199,12 @@ impl State {
                 Some(false) => Headlight::Off,
             });
         running.view.set_polygons(match self.shown.surfaces {
-            Surfaces::Filled => wgpu::PolygonMode::Fill,
-            Surfaces::Wireframe => wgpu::PolygonMode::Line,
-            Surfaces::Points => wgpu::PolygonMode::Point,
+            Surfaces::Filled => Polygons::Filled,
+            Surfaces::Wireframe => Polygons::Lines,
+            // 3 pixels of a display without scaling.
+            Surfaces::Points => {
+                Polygons::Points((3. * self.surface.scale * 72. / 96.).round().max(1.) as u32)
+            }
         });
         let from = Instant::now();
         let mut times = Times::default();
