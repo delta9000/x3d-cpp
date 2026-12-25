@@ -59,6 +59,7 @@ sys->attach(timeSensorNode, ctx);
 | `timeBase` | Effective activation origin, shifted forward by any paused spans so that `elapsed = now - timeBase` excludes paused intervals. |
 | `cycleBase` / `baseCycle` / `cycleInterval` / `lastCycleTick` | Start and index of the cycle that phase is counted from, and last evaluated tick. Changing `cycleInterval` rebases on the current cycle without changing elapsed time or the cycle count, so the clock keeps its resolution after any number of cycles; an interval shorter than the elapsed cycle completes that cycle. |
 | `pausedAt` | Tick when pausing took effect; the resume shift excludes the entire observed paused span. |
+| `pausedCycle` / `pausedCycleStart` | Cycle reached at the pause tick and its original start time. When the pause crosses a loop boundary, the clock reports it on resume with the time it happened. Changing the interval preserves that time. Turning off looping during the pause lets the sensor finish the cycle it reached. |
 | `activeStartTime` | `startTime` snapshotted at activation; the lifecycle uses this frozen value while active (spec §8.2.4.3 requires `set_startTime` to be ignored mid-run). |
 | `completed` / `completedStartTime` | Re-activation guard: a finished single-shot must not auto-restart unless a new `startTime` is set. |
 | `fresh` | No enabled evaluation has seen the node yet: it was just read or added, or it is disabled. Decides the read rule below. |

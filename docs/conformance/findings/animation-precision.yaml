@@ -10,6 +10,19 @@
     The count and fraction use the same cycle start. The decimal interval case in
     timesensor_test.cpp checks the samples immediately before and after each boundary too.
 
+- id: TIMESENSOR-PAUSED-CYCLE
+  nodes: [TimeSensor]
+  component: Time
+  clause: "8.2.4.3, 8.2.4.4, 8.4.1"
+  severity: major
+  status: fixed
+  fields: [TimeSensor.cycleTime, TimeSensor.cycleCount, TimeSensor.cycleCompleteTime, TimeSensor.elapsedTime]
+  summary: "Changing the interval while paused could backdate a completed cycle. Turning off looping before resuming could also end the run too early."
+  note: >-
+    The clock remembers which cycle it reached at the pause and when that cycle started.
+    The paused interval and loop changes in timesensor_test.cpp check both the deferred
+    boundary and the remaining time through completion.
+
 - id: INTERP-SMALL-ANGLE
   nodes: [OrientationInterpolator]
   component: Interpolation
