@@ -1,6 +1,7 @@
 //! What the browser keeps between runs, as JSON in the user's folders.
 //!
 //! Lists are read again before they change, so two windows can share them.
+use crate::sites::Policy;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
@@ -40,6 +41,8 @@ pub struct Settings {
     pub volume: f32,
     /// Open the tabs of the last run at start.
     pub restore_tabs: bool,
+    /// The other web sites that worlds load from.
+    pub sites: Policy,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -47,6 +50,7 @@ impl Default for Settings {
             sound: true,
             volume: 1.,
             restore_tabs: false,
+            sites: Policy::default(),
         }
     }
 }

@@ -23,7 +23,14 @@ pub fn typed(text: &str) -> Result<Url> {
             let path = std::path::absolute(text)?;
             Url::from_file_path(path).map_err(|()| anyhow::anyhow!("{text}: not a file"))
         }
-        _ if text.contains("://") => bail!("{text}: only http, https and file addresses open"),
+        // What follows the site can have an address of its own.
+        _ if text
+            .split(['/', '?', '#'])
+            .next()
+            .is_some_and(|start| start.ends_with(':')) =>
+        {
+            bail!("{text}: only http, https and file addresses open")
+        }
         _ => {
             let local = text.starts_with("localhost") || text.starts_with("127.");
             let scheme = if local { "http" } else { "https" };
@@ -103,7 +110,21 @@ pub fn may_open(from: &Url, to: &Url) -> bool {
 /// The people an email address leads to.
 pub fn recipient(email: &Url) -> String {
     let to = percent_encoding::percent_decode_str(email.path());
-    to.decode_utf8_lossy().into_owned()
+    // On one line, in the order it is written.
+    let plain = |c: char| match c {
+        '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => ' ',
+        c if c.is_control() => ' ',
+        c => c,
+    };
+    to.decode_utf8_lossy().chars().map(plain).collect()
+}
+
+/// Where a link leads, beginning with its site: `https://a.b@c.d/` is at c.d.
+pub fn destination(url: &Url) -> String {
+    let mut url = url.clone();
+    // Addresses without a site have no user either.
+    let _ = url.set_username("").and_then(|()| url.set_password(None));
+    url.into()
 }
 
 // Some email programs attach any file that an address names.
@@ -157,6 +178,8 @@ mod tests {
         assert_eq!(open(" example.com/a.x3d "), "https://example.com/a.x3d");
         assert_eq!(open("localhost:8000/a.x3d"), "http://localhost:8000/a.x3d");
         assert_eq!(open("http://a.b/c d.x3d"), "http://a.b/c%20d.x3d");
+        let viewer = "a.b/view?world=https://c.d/e.x3d";
+        assert_eq!(open(viewer), format!("https://{viewer}"));
         assert!(open("Cargo.toml").starts_with("file:///"));
         let missing = open("/missing.x3d");
         assert!(missing.starts_with("file:///") && missing.ends_with("/missing.x3d"));
@@ -206,6 +229,15 @@ mod tests {
         let plain = "mailto:a%40b.c?subject=Hi%20you&body=x";
         assert_eq!(plain_email(&url).as_str(), plain);
         assert_eq!(recipient(&url), "a@b.c");
+        let url = Url::parse("mailto:a@b.c%0A%E2%80%AEd").unwrap();
+        assert_eq!(recipient(&url), "a@b.c  d");
+    }
+
+    #[test]
+    fn a_destination_begins_with_its_site() {
+        let to = |text| destination(&Url::parse(text).unwrap());
+        assert_eq!(to("https://bank.example:x@c.d/e?f"), "https://c.d/e?f");
+        assert_eq!(to("https://c.d/@e"), "https://c.d/@e");
     }
 
     #[test]

@@ -228,6 +228,7 @@ TEST_CASE("shader translation: programs without a rewritten form are refused") {
   CHECK_FALSE(error("uniform float").empty());
   CHECK_FALSE(error("void main() { gl_FragColor = vec4(1.0);").empty());
   CHECK_FALSE(error("void main() { ) }").empty());
+  CHECK(includesText(error("float f() { switch ) void main() { gl_FragColor = vec4(1.0); }"), "unbalanced )"));
   CHECK_FALSE(error("float f() { return 1.0; }").empty()); // no main
   CHECK_FALSE(error("").empty());
   CHECK_FALSE(translate("uniform float a; void main() { gl_Position = vec4(a); }",

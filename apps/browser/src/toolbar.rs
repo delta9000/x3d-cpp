@@ -163,6 +163,7 @@ impl App {
                 ui.add_enabled(settings.sound, volume).labelled_by(name);
             });
             ui.checkbox(&mut settings.restore_tabs, "Open the last tabs at start");
+            self.sites(ui);
             self.permissions(ui);
             ui.add_space(8.);
             ui.button("Close").clicked()
@@ -186,8 +187,10 @@ impl App {
                 0 => "The world's file",
                 _ => "The world's file, with your changes in the scene panel",
             };
-            ui.radio_value(&mut live, false, file);
-            ui.radio_value(&mut live, true, "The world as it is now");
+            if copy.has_file() {
+                ui.radio_value(&mut live, false, file);
+                ui.radio_value(&mut live, true, "The world as it is now");
+            }
             if live != copy.is_live() {
                 copy.set_live(live);
             }

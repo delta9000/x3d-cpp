@@ -287,3 +287,31 @@ def test_a_geo_proximity_sensor_reports_world_positions_25_3_8() -> None:
     turn = geospatial_proximity.axes_rotation((0, 1, 0), (1, 0, 0), (0, 0, -1))
     frame = geospatial_proximity.transform((10, 0, 0), turn, (1, 1, 1))
     assert geospatial_proximity.point(frame, (1, 2, 3)) == pytest.approx((12, 1, -3), abs=1e-6)
+
+
+def test_a_patch_mixes_texture_coordinates_across_its_triangle_20_4_4() -> None:
+    from tests.spec_models._pointing_detail import IDENTITY
+    from tests.spec_models.pointing_mesh import Patch
+
+    patch = Patch([(0, 0, 0), (2, 0, 0), (0, 2, 0)], [(0, 1, 2)], [(0, 0), (1, 0), (0, 4)], "authored-texcoord",
+                  IDENTITY)
+    t, face, p = patch.hit((0.5, 1.0, 5.0), (0.0, 0.0, -1.0))
+    assert (t, face, p) == (5.0, 0, (0.5, 1.0, 0.0))
+    assert patch.normal(p, face) == (0.0, 0.0, 1.0)
+    assert patch.texcoord(p, face)[0] == pytest.approx((0.25, 2.0))
+    assert patch.hit((1.5, 1.0, 5.0), (0.0, 0.0, -1.0)) is None
+
+
+def test_a_line_crosses_a_tetrahedron_twice_38_4_1() -> None:
+    from tests.spec_models.picking_mesh import LinePickMesh
+
+    model = instance(LinePickMesh)
+    model.bounds, model.turns = False, [(0.0, 0.0, 1.0, 0.0)] * 3
+    corners = [(0.0, 0.0, 0.0), (4.0, 0.0, 0.0), (0.0, 0.0, -4.0), (0.0, 4.0, 0.0)]
+    model.meshes = [(corners, [(0, 0), (1, 0), (0, 1), (1, 1)])] * 3
+    # x = y = 2t and z = 4 - 8t: in at the front face z = 0, out where x + y - z = 4.
+    first, last = model.crossings(0, (0.0, 0.0, 0.0), (0.0, 0.0, 4.0), (2.0, 2.0, -4.0))
+    assert first == (0.5, (1.0, 1.0, 0.0), (0.0, 0.0, 1.0), pytest.approx((0.5, 0.25, 0.0)))
+    assert last[0] == pytest.approx(2 / 3)
+    assert last[1] == pytest.approx((4 / 3, 4 / 3, -4 / 3))
+    assert last[2] == pytest.approx((3 ** -0.5, 3 ** -0.5, -(3 ** -0.5)))

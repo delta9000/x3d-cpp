@@ -175,6 +175,15 @@ pub struct Tree {
     pub found: u64,
 }
 
+#[derive(Clone)]
+struct Known {
+    node: Node,
+    /// Its type, or its PROTO's name.
+    kind: String,
+    /// It is in an Inline or a PROTO instance.
+    inside: bool,
+}
+
 #[derive(Default)]
 pub struct Inspector {
     open: HashSet<Node>,
@@ -183,6 +192,8 @@ pub struct Inspector {
     refused: Option<String>,
     // Visible before the user hid them.
     hidden: HashSet<Node>,
+    // The selected node, whose row may be closed.
+    known: Option<Known>,
     // When the next look is due.
     due: Option<Instant>,
 }
@@ -204,31 +215,25 @@ impl Inspector {
             Inspect::Open(node, false) => {
                 self.open.remove(&node);
             }
-            Inspect::Select(node) if here(node) => self.selected = Some(node),
+            Inspect::Select(node) if here(node) => {
+                self.selected = Some(node);
+                self.known = self.about(world, node)?;
+            }
             Inspect::Set { node, field, text } => {
                 if let Err(error) = world.set_field_text(node, &field, &text) {
                     self.refused = Some(format!("{field}: {error}"));
                 } else {
-                    let open: Vec<_> = self.open.iter().copied().collect();
-                    let rows = world.outline(&open, ROWS)?.rows;
-                    let at = rows.iter().position(|row| row.node == node);
-                    let inside = at.is_some_and(|at| {
-                        let mut depth = rows[at].depth;
-                        rows[..at].iter().rev().any(|row| {
-                            let above = row.depth < depth;
-                            depth = depth.min(row.depth);
-                            above && (row.enters_inline || !row.proto_name.is_empty())
-                        })
-                    });
-                    let row = at.and_then(|at| rows.into_iter().nth(at));
-                    change = row.map(|row| Change {
-                        inside,
-                        path: world.node_path(node).unwrap_or_default(),
-                        node_type: if row.proto_name.is_empty() {
-                            row.node_type
-                        } else {
-                            row.proto_name
-                        },
+                    let known = self.known.iter().find(|known| known.node == node);
+                    let known = match known {
+                        Some(known) => Some(known.clone()),
+                        None => self.about(world, node)?,
+                    };
+                    let path = world.node_path(node).unwrap_or_default();
+                    change = Some(Change {
+                        inside: known.as_ref().is_none_or(|known| known.inside),
+                        counts: world.child_counts(&path),
+                        path,
+                        node_type: known.map_or_else(|| "node".into(), |known| known.kind),
                         field,
                         text,
                     });
@@ -262,6 +267,7 @@ impl Inspector {
                 if let Some((last, above)) = world.nodes_at_pointer()?.split_last() {
                     self.open.extend(above);
                     self.selected = Some(*last);
+                    self.known = self.about(world, *last)?;
                     self.found += 1;
                 }
             }
@@ -269,6 +275,31 @@ impl Inspector {
         }
         self.due = None;
         Ok(change)
+    }
+
+    // What the node's row tells. None without a row.
+    fn about(&self, world: &Session, node: Node) -> x3d::Result<Option<Known>> {
+        let open: Vec<_> = self.open.iter().copied().collect();
+        let rows = world.outline(&open, ROWS)?.rows;
+        let Some(at) = rows.iter().position(|row| row.node == node) else {
+            return Ok(None);
+        };
+        let row = &rows[at];
+        let mut depth = row.depth;
+        let inside = rows[..at].iter().rev().any(|row| {
+            let above = row.depth < depth;
+            depth = depth.min(row.depth);
+            above && (row.enters_inline || !row.proto_name.is_empty())
+        });
+        let kind = match row.proto_name.is_empty() {
+            true => &row.node_type,
+            false => &row.proto_name,
+        };
+        Ok(Some(Known {
+            node,
+            kind: kind.clone(),
+            inside,
+        }))
     }
 
     fn show(&mut self, world: &mut Session, node: Node) {

@@ -361,7 +361,7 @@ relative to body1 along the axis.
 |---|---|---|---|
 | BallJoint | `Ball` at anchorPoint | none | body1/body2AnchorPoint |
 | SingleAxisHingeJoint | `Hinge`: axis (0 0 0 does not turn), min/maxAngle, stopBounce, stopErrorCorrection | none | angle, angleRate, body1/body2AnchorPoint |
-| SliderJoint | `Slider` through body1's centre: axis, min/maxSeparation (min > max frees it), stopBounce, stopErrorCorrection | sliderForce: +F on body2 and -F on body1 along the axis | separation, separationRate |
+| SliderJoint | `Slider` held at the centre of the one body that moves, or halfway between two that do: axis, min/maxSeparation (min > max frees it), stopBounce, stopErrorCorrection | sliderForce: +F on body2 and -F on body1 along the axis | separation, separationRate |
 | UniversalJoint | `Universal`: free about axis1 and axis2, locked about their cross product | none | body1/body2AnchorPoint, body1/body2Axis |
 | DoubleAxisHingeJoint | `DoubleAxisHinge`: axis1 limited by min/maxAngle1, axis2 free, velocity motors from desiredAngularVelocity1/2 and maxTorque1/2, suspensionForce and suspensionErrorCorrection as a spring along axis1 | none | hinge1/hinge2Angle and rates, body1/body2AnchorPoint, body1/body2Axis |
 | MotorJoint | none | axis1/2/3Torque about motor1/2/3Axis for the first enabledAxes axes: +torque on body1, -torque on body2 | motor1/2/3Angle (computed when autoCalc is TRUE, else axis1/2/3Angle) and motor1/2/3AngleRate |

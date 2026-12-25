@@ -352,7 +352,7 @@ class ProcessorSignal(SignalModel):
 # ------------------------------------------------------- DynamicsCompressor
 
 class CompressorSignal(SignalModel):
-    """A loud constant level through a hard-knee compressor, then a quiet one.
+    """A loud constant level through a compressor, then a quiet one.
 
     16.4.11 gives the time to reduce or increase the gain by 10 dB, so the gain
     moves linearly in decibels until it reaches the curve.
@@ -370,6 +370,8 @@ class CompressorSignal(SignalModel):
         "source-start": START,
         "below": Rule("16.4.11", "A level below the threshold is not compressed."),
         "ratio": Rule("16.4.11", "Above the threshold and knee, ratio dB more input gives 1 dB more output."),
+        "knee": Rule("16.4.11", "Over knee dB above the threshold the curve bends from no compression to "
+                                "ratio: a parabola that meets both lines without a corner.", "reading"),
         "attack": Rule("16.4.11", "The gain falls by 10 dB in attack seconds."),
         "release": Rule("16.4.11", "The gain rises by 10 dB in release seconds."),
         "reduction": Rule("16.4.11", "reduction is the current gain reduction in dB."),
@@ -379,18 +381,26 @@ class CompressorSignal(SignalModel):
         self.level = rng.choice((0.03125, 0.25, 0.5, 1.0))
         self.now = {"threshold": rng.choice((-24.0, -18.0, -10.0)), "ratio": rng.choice((2.0, 4.0, 12.0, 20.0)),
                     "attack": rng.choice((0.003, 0.016, 0.032)), "release": rng.choice((0.01, 0.05, 0.25)),
-                    "gain": rng.choice((1.0, 0.5, -1.0))}
+                    "gain": rng.choice((1.0, 0.5, -1.0)),
+                    "knee": rng.choice((0.0, 0.0, 6.0, 12.0, 30.0))}
         if rng.random() < 0.6:
             field, value = rng.choice((("threshold", -20.0), ("ratio", 8.0), ("attack", 0.008),
-                                       ("release", 0.025), ("gain", 0.75)))
-            self.sends.append(Send(1, f"Comp.{field}", "SFFloat" if field in ("threshold", "ratio", "gain")
-                                   else "SFTime", value))
+                                       ("release", 0.025), ("gain", 0.75), ("knee", 9.0)))
+            self.sends.append(Send(1, f"Comp.{field}", "SFTime" if field in ("attack", "release")
+                                   else "SFFloat", value))
         self.planes = [[self.level] * self.loud + [0.03125] * (self.length - self.loud)]
 
     def xml(self, name: str) -> str:
         fields = " ".join(f'{k}="{v}"' for k, v in self.now.items())
-        return (f'<AudioDestination DEF="{name}"><DynamicsCompressor DEF="{name}_Comp" knee="0" {fields}>'
+        return (f'<AudioDestination DEF="{name}"><DynamicsCompressor DEF="{name}_Comp" {fields}>'
                 f'{self.pcm(self.planes)}</DynamicsCompressor></AudioDestination>')
+
+    @staticmethod
+    def reduction(above: float, knee: float, ratio: float) -> float:
+        """How many dB a steady level `above` dB over the threshold loses."""
+        if above <= 0:
+            return 0.0
+        return (1 - 1 / ratio) * (above ** 2 / (2 * knee) if above < knee else above - knee / 2)
 
     def envelope(self, sends: list[Send]) -> tuple[dict, list[tuple[float, float]]]:
         """The settings, and the reduction in dB before and after each frame."""
@@ -398,7 +408,7 @@ class CompressorSignal(SignalModel):
         down, out = 0.0, []
         for level in self.planes[0]:
             above = 20 * math.log10(level) - now["threshold"]
-            target = max(0.0, above - above / now["ratio"])
+            target = self.reduction(above, now["knee"], now["ratio"])
             before = down
             down = (min(target, down + 10 / (now["attack"] * RATE)) if target > down
                     else max(target, down - 10 / (now["release"] * RATE)))
@@ -423,7 +433,7 @@ class CompressorSignal(SignalModel):
                 continue
             block, moves = out[first:first + FRAMES], envelope[first:first + FRAMES]
             rule = ("release" if moves[0][1] < moves[0][0] else "attack" if moves[0][1] > moves[0][0]
-                    else "ratio" if moves[0][1] else "below")
+                    else "below" if not moves[0][1] else "knee" if now["knee"] else "ratio")
             step = max(abs(a - b) for a, b in moves)
             atol = 1e-4 + max(map(abs, block)) * (10 ** (step / 40) - 1) * 1.01
             p.frames[tick] = [samples_match("", rule, block, block, atol)]
