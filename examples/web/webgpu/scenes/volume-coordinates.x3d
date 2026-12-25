@@ -1,0 +1,68 @@
+<X3D profile="Full" version="4.1">
+  <Scene>
+    <OrthoViewpoint fieldOfView="-3 -3 3 3"/>
+    <NavigationInfo headlight="false"/>
+    <DirectionalLight direction="-0.3 -0.2 -1" global="true" shadows="true"/>
+    <!-- Two sets of 3D coordinates and one of 2D, read by a volume, a cube map and an image. -->
+    <Transform translation="-1.4 1.4 0"><Shape DEF="Quad">
+      <Appearance>
+        <Material diffuseColor="1 1 1"/>
+        <MultiTexture mode='"REPLACE" "ADD" "MODULATE"'>
+          <PixelTexture image="2 2 3 0xFFFFFF 0xC0E0FF 0xFFE0C0 0xE0FFE0">
+            <TextureProperties DEF="Nearest" minificationFilter="NEAREST_PIXEL" magnificationFilter="NEAREST_PIXEL"/>
+          </PixelTexture>
+          <ImageCubeMapTexture url='"faces.dds"'/>
+          <PixelTexture3D image="3 2 2 2 0xFF0000 0x00FF00 0x0000FF 0xFFFF00 0x00FFFF 0xFF00FF 0xFFFFFF 0x404040">
+            <TextureProperties USE="Nearest"/>
+          </PixelTexture3D>
+        </MultiTexture>
+      </Appearance>
+      <IndexedFaceSet solid="false" coordIndex="0 1 2 3 -1">
+        <Coordinate point="-1.2 -1.2 0  1.2 -1.2 0  1.2 1.2 0  -1.2 1.2 0"/>
+        <Normal vector="0 0 1 0 0 1 0 0 1 0 0 1"/>
+        <MultiTextureCoordinate>
+          <TextureCoordinate point="0 0 1 0 1 1 0 1"/>
+          <TextureCoordinate3D point="-1 -1 -0.4  1 -1 -0.4  1 1 0.6  -1 1 0.6"/>
+          <TextureCoordinate4D point="0 0 0 2  2 0 0.4 2  2 2 2 2  0 2 1.2 2"/>
+        </MultiTextureCoordinate>
+      </IndexedFaceSet>
+    </Shape></Transform>
+    <Transform translation="1.4 1.4 0" rotation="0 1 0 3.14159"><Shape USE="Quad"/></Transform>
+    <!-- One set of 3D coordinates in the second place: the first texture has none. -->
+    <Transform translation="-1.4 -1.4 0"><Shape>
+      <Appearance>
+        <UnlitMaterial emissiveColor="1 1 1"/>
+        <MultiTexture mode='"REPLACE" "MODULATE"'>
+          <PixelTexture3D DEF="Volume" image="3 2 2 2 0xFF0000 0x00FF00 0x0000FF 0xFFFF00 0x00FFFF 0xFF00FF 0xFFFFFF 0x404040">
+            <TextureProperties USE="Nearest"/>
+          </PixelTexture3D>
+          <PixelTexture3D USE="Volume"/>
+        </MultiTexture>
+      </Appearance>
+      <IndexedFaceSet coordIndex="0 1 2 3 -1">
+        <Coordinate point="-1.2 -1.2 0  1.2 -1.2 0  1.2 1.2 0  -1.2 1.2 0"/>
+        <MultiTextureCoordinate>
+          <TextureCoordinate point="0 0 1 0 1 1 0 1"/>
+          <TextureCoordinate3D point="0 1 0  1 1 0  1 0 1  0 0 1"/>
+        </MultiTextureCoordinate>
+      </IndexedFaceSet>
+    </Shape></Transform>
+    <!-- The same on a grid, whose back face shows through hatching. -->
+    <Transform translation="0.2 -0.2 0" rotation="1 0 0 1.5708"><Shape>
+      <Appearance>
+        <UnlitMaterial emissiveColor="1 1 1"/>
+        <FillProperties hatchColor="0 0 0" hatchStyle="3"/>
+        <MultiTexture mode='"REPLACE" "MODULATE"'>
+          <PixelTexture3D USE="Volume"/>
+          <PixelTexture3D USE="Volume"/>
+        </MultiTexture>
+      </Appearance>
+      <ElevationGrid solid="false" xDimension="2" zDimension="2" xSpacing="2.4" zSpacing="2.4" height="0 0 0 0">
+        <MultiTextureCoordinate>
+          <TextureCoordinate3D point="0 0 0  1 0 0  0 1 0  1 1 0"/>
+          <TextureCoordinate3D point="0 1 1  0 0 1  1 1 0  1 0 0"/>
+        </MultiTextureCoordinate>
+      </ElevationGrid>
+    </Shape></Transform>
+  </Scene>
+</X3D>

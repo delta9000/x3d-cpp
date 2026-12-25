@@ -630,6 +630,7 @@ impl Cache {
             ccw: !triangles || mesh.ccw != flipped,
             blend,
             env: it.env_range[1] > 0,
+            wide: mesh.wide(),
         };
         let placement = Placement {
             slot,
@@ -1250,6 +1251,7 @@ impl Cache {
                         ccw: !triangles || (mesh.ccw != (it.model.determinant() < 0.)),
                         blend,
                         env: it.env_range[1] > 0,
+                        wide: mesh.wide(),
                     },
                     samples,
                     self.format,
@@ -2305,7 +2307,9 @@ fn small_edits() -> Result<()> {
             .items
             .iter()
             .map(|it| match &it.content {
-                Content::Surface(s) => s.0.vertices.len() * STRIDE * 4 + s.0.indices.len() * 4,
+                Content::Surface(s) => {
+                    s.0.vertices.len() * s.0.vertices.stride * 4 + s.0.indices.len() * 4
+                }
                 _ => 0,
             })
             .sum();
@@ -3259,7 +3263,7 @@ fn skinned_poses() -> Result<()> {
                     skin.normals && skin.displacers,
                     "{label}: test covers normals and displacers"
                 );
-                let full = mesh.vertices.len() * STRIDE * 4;
+                let full = mesh.vertices.len() * mesh.vertices.stride * 4;
                 assert!(
                     skin.uploaded > 0 && skin.uploaded * 10 < full as u64,
                     "{label}: uploaded {} of {full}",
@@ -3278,7 +3282,7 @@ fn skinned_poses() -> Result<()> {
                 let positions = unsafe { slice(&cpu, m.positions, 3 * n) };
                 let normals = unsafe { slice(&cpu, m.normals, 3 * n) };
                 for i in 0..n {
-                    let v = &gpu[i * STRIDE..];
+                    let v = &gpu[i * mesh.vertices.stride..];
                     assert_eq!(v[..3], positions[3 * i..3 * i + 3], "{label}: position {i}");
                     assert_eq!(mesh.vertices[i][..3], positions[3 * i..3 * i + 3]);
                     assert_eq!(v[3..6], normals[3 * i..3 * i + 3], "{label}: normal {i}");

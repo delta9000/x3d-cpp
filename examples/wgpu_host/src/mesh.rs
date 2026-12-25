@@ -10,7 +10,7 @@ use glam::{Mat4, Vec2, Vec3, Vec4, Vec4Swizzles};
 use std::{
     cell::RefCell,
     collections::HashMap,
-    ops::{Deref, Range},
+    ops::{Deref, Index, Range},
     sync::{Arc, OnceLock, Weak},
 };
 use wgpu::{BindGroup, Buffer, BufferUsages as Usage, IndexFormat, RenderPass};
@@ -59,7 +59,7 @@ impl Skin {
             if v >= u32::MAX as usize
                 || v + n + 1 + 2 * k > cap
                 || 3 * (n + v) > cap
-                || STRIDE * v > cap
+                || WIDE_STRIDE * v > cap
                 || 32 * j + 6 * n > cap
                 || v.div_ceil(64) > limits.max_compute_workgroups_per_dimension as usize
             {
@@ -113,6 +113,27 @@ impl Skin {
     }
 }
 
+/// Vertices of `stride` floats each: STRIDE, or WIDE_STRIDE with several sets
+/// of 3D texture coordinates.
+pub struct Vertices {
+    data: Vec<f32>,
+    pub stride: usize,
+}
+impl Vertices {
+    pub fn len(&self) -> usize {
+        self.data.len() / self.stride
+    }
+    pub fn iter(&self) -> std::slice::ChunksExact<'_, f32> {
+        self.data.chunks_exact(self.stride)
+    }
+}
+impl Index<usize> for Vertices {
+    type Output = [f32];
+    fn index(&self, i: usize) -> &[f32] {
+        &self.data[i * self.stride..][..self.stride]
+    }
+}
+
 /// Buffers that hold some primitives of a mesh, mostly all of them.
 pub struct Part {
     pub vb: Buffer,
@@ -123,18 +144,19 @@ pub struct Part {
     primitive: OnceLock<BindGroup>,
 }
 impl Part {
-    fn new(g: &Gpu, vertices: &[[f32; STRIDE]], indices: &[u32], usage: Usage) -> Self {
+    fn new(g: &Gpu, vertices: &[f32], stride: usize, indices: &[u32], usage: Usage) -> Self {
         let vb = if vertices.is_empty() {
             g.buffer(&[0u32; 4], usage)
         } else {
-            g.buffer(bytemuck::cast_slice::<_, f32>(vertices), usage)
+            g.buffer(vertices, usage)
         };
+        let count = vertices.len() / stride;
         let ib = (!indices.is_empty()).then(|| g.buffer(indices, Usage::STORAGE | Usage::INDEX));
         Self {
             vb,
             ib,
-            count: corners(vertices, indices),
-            vertices: vertices.len() as u32,
+            count: corners(count, indices),
+            vertices: count as u32,
             primitive: OnceLock::new(),
         }
     }
@@ -185,7 +207,7 @@ fn longest_chain(indices: &[u32]) -> usize {
 }
 // The pixels of its chain before each segment, as Rasterizer::drawLines counts
 // them: the length inside the view volume.
-fn pattern_offsets(vertices: &[[f32; STRIDE]], indices: &[u32], screen: Screen) -> Vec<f32> {
+fn pattern_offsets(vertices: &Vertices, indices: &[u32], screen: Screen) -> Vec<f32> {
     let clip = |i: u32| screen.clip * Vec3::from_slice(&vertices[i as usize]).extend(1.);
     let half = Vec2::from(screen.size.map(|n| n as f32)) * 0.5;
     let mut along = 0.;
@@ -222,9 +244,9 @@ fn pattern_offsets(vertices: &[[f32; STRIDE]], indices: &[u32], screen: Screen) 
         })
         .collect()
 }
-fn corners(vertices: &[[f32; STRIDE]], indices: &[u32]) -> u32 {
+fn corners(vertices: usize, indices: &[u32]) -> u32 {
     (if indices.is_empty() {
-        vertices.len()
+        vertices
     } else {
         indices.len()
     }) as u32
@@ -233,24 +255,26 @@ fn corners(vertices: &[[f32; STRIDE]], indices: &[u32]) -> u32 {
 // Cuts a mesh into pieces of so many vertices and indices at most, whole
 // primitives of `corners` vertices each. The indices are inside the vertices.
 fn pieces(
-    vertices: &[[f32; STRIDE]],
+    vertices: &Vertices,
     indices: &[u32],
     corners: usize,
     [most_vertices, most_indices]: [usize; 2],
-    mut each: impl FnMut(&[[f32; STRIDE]], &[u32]),
+    mut each: impl FnMut(&[f32], &[u32]),
 ) {
     if vertices.len() <= most_vertices && indices.len() <= most_indices {
-        return each(vertices, indices);
+        return each(&vertices.data, indices);
     }
     if indices.is_empty() {
         let size = most_vertices / corners * corners;
-        return vertices.chunks(size).for_each(|piece| each(piece, &[]));
+        let pieces = vertices.data.chunks(size * vertices.stride);
+        return pieces.for_each(|piece| each(piece, &[]));
     }
     // Where a vertex is in the piece, if it is the piece's own.
     let mut placed = vec![(u32::MAX, 0); vertices.len()];
     let (mut own, mut picked, mut number) = (Vec::new(), Vec::new(), 0);
+    let stride = vertices.stride;
     for primitive in indices.chunks(corners) {
-        if own.len() + corners > most_vertices || picked.len() + corners > most_indices {
+        if own.len() / stride + corners > most_vertices || picked.len() + corners > most_indices {
             each(&own, &picked);
             own.clear();
             picked.clear();
@@ -259,8 +283,8 @@ fn pieces(
         for &i in primitive {
             let place = &mut placed[i as usize];
             if place.0 != number {
-                *place = (number, own.len() as u32);
-                own.push(vertices[i as usize]);
+                *place = (number, (own.len() / stride) as u32);
+                own.extend_from_slice(&vertices[i as usize]);
             }
             picked.push(place.1);
         }
@@ -272,7 +296,7 @@ fn pieces(
 
 /// Packed vertices and indices with their buffers. Equal meshes share one.
 pub struct Upload {
-    pub vertices: Vec<[f32; STRIDE]>,
+    pub vertices: Vertices,
     pub indices: Vec<u32>,
     // Hash of the packed vertices and indices, taken once per immutable
     // upload. Equal meshes share instanced draws; a hit still compares bytes.
@@ -289,7 +313,7 @@ pub struct Upload {
 impl Upload {
     fn new(
         g: &Gpu,
-        vertices: Vec<[f32; STRIDE]>,
+        vertices: Vertices,
         indices: Vec<u32>,
         topology: u32,
         fingerprint: u64,
@@ -308,9 +332,10 @@ impl Upload {
             0
         };
         let mut parts = Vec::new();
-        let most = [cap / (4 * STRIDE), cap / 4];
+        let stride = vertices.stride;
+        let most = [cap / (4 * stride), cap / 4];
         pieces(&vertices, &indices, corners, most, |vertices, indices| {
-            parts.push(Part::new(g, vertices, indices, usage));
+            parts.push(Part::new(g, vertices, stride, indices, usage));
         });
         Self {
             vertices,
@@ -328,17 +353,19 @@ impl Upload {
             return Some(part);
         }
         let whole = self.whole.get_or_init(|| {
-            let size = size_of_val(&self.vertices[..]).max(size_of_val(&self.indices[..]));
+            let Vertices { data, stride } = &self.vertices;
+            let size = size_of_val(&data[..]).max(size_of_val(&self.indices[..]));
             let fits = size as u64 <= g.device.limits().max_buffer_size;
-            fits.then(|| Part::new(g, &self.vertices, &self.indices, Usage::VERTEX))
+            fits.then(|| Part::new(g, data, *stride, &self.indices, Usage::VERTEX))
         });
         whole.as_ref()
     }
-    fn holds(&self, vertices: &[[f32; STRIDE]], indices: &[u32], topology: u32) -> bool {
+    fn holds(&self, vertices: &Vertices, indices: &[u32], topology: u32) -> bool {
         self.topology == topology
             && self.indices == indices
-            && bytemuck::cast_slice::<_, u8>(&self.vertices)
-                == bytemuck::cast_slice::<_, u8>(vertices)
+            && self.vertices.stride == vertices.stride
+            && bytemuck::cast_slice::<_, u8>(&self.vertices.data)
+                == bytemuck::cast_slice::<_, u8>(&vertices.data)
     }
 }
 
@@ -360,7 +387,7 @@ impl Uploads {
     fn share(
         table: &RefCell<Self>,
         g: &Gpu,
-        vertices: Vec<[f32; STRIDE]>,
+        vertices: Vertices,
         indices: Vec<u32>,
         topology: u32,
     ) -> Arc<Upload> {
@@ -400,7 +427,8 @@ pub struct Mesh {
     pub ccw: bool,
     pub normals: bool,
     pub glyph: bool,
-    pub tc3: bool,
+    /// Bit k for authored 3D texture coordinates in set k.
+    pub coords3: u32,
     pub colors: u32,
     pub fog_depths: bool,
     pub(crate) attributes: Option<Attributes>,
@@ -422,9 +450,9 @@ thread_local! { static HASHED: std::cell::Cell<u64> = const { std::cell::Cell::n
 pub fn hashed() -> u64 {
     HASHED.get()
 }
-fn fingerprint(vertices: &[[f32; STRIDE]], indices: &[u32]) -> u64 {
+fn fingerprint(vertices: &Vertices, indices: &[u32]) -> u64 {
     use std::hash::{Hash, Hasher};
-    let bytes: &[u8] = bytemuck::cast_slice(vertices);
+    let bytes: &[u8] = bytemuck::cast_slice(&vertices.data);
     let index_bytes: &[u8] = bytemuck::cast_slice(indices);
     HASHED.set(hashed() + (bytes.len() + index_bytes.len()) as u64);
     let mut h = std::hash::DefaultHasher::new();
@@ -456,17 +484,17 @@ impl Mesh {
     /// Line segments without normals or colours.
     pub(crate) fn lines(g: &Gpu, points: &[Vec3], segments: &[u32]) -> Self {
         let mut bounds = (Vec3::INFINITY, Vec3::NEG_INFINITY);
-        let vertices = points
-            .iter()
-            .map(|p| {
-                bounds = (bounds.0.min(*p), bounds.1.max(*p));
-                let mut v = [0.; STRIDE];
-                put(&mut v, 0, &p.to_array());
-                put(&mut v, 6, &[1.; 4]);
-                v[10] = -1.;
-                v
-            })
-            .collect();
+        let mut data = Vec::with_capacity(points.len() * STRIDE);
+        for p in points {
+            bounds = (bounds.0.min(*p), bounds.1.max(*p));
+            let mut v = [0.; STRIDE];
+            put(&mut v, 0, &p.to_array());
+            put(&mut v, 6, &[1.; 4]);
+            v[10] = -1.;
+            data.extend_from_slice(&v);
+        }
+        let stride = STRIDE;
+        let vertices = Vertices { data, stride };
         let topology = X3D_LINES;
         Self {
             bounds,
@@ -475,7 +503,7 @@ impl Mesh {
             ccw: true,
             normals: false,
             glyph: false,
-            tc3: false,
+            coords3: 0,
             colors: 0,
             fog_depths: false,
             attributes: None,
@@ -528,19 +556,34 @@ impl Mesh {
             if sets.is_empty() {
                 sets.push(uv);
             }
-            let mut p = std::ptr::null();
-            if x3d_mesh_texcoord_set3_at(mesh.0, 0, &mut p) != X3D_OK as x3d_status {
-                p = std::ptr::null();
-            }
-            let coords = slice(&mesh, p.cast::<[f32; 3]>(), n);
+            // The authored 3D coordinates of each channel, whose set is the last
+            // one past the mesh's own.
+            let last = m.texcoord_set_count.max(1) - 1;
+            let coords = std::array::from_fn::<_, 4, _>(|k| {
+                let mut p = std::ptr::null();
+                let status = x3d_mesh_texcoord_set3_at(mesh.0, k.min(last), &mut p);
+                let p = if status == X3D_OK as x3d_status {
+                    p
+                } else {
+                    std::ptr::null()
+                };
+                slice(&mesh, p.cast::<[f32; 3]>(), n)
+            });
+            let mut authored = coords.iter().filter(|set| !set.is_empty());
+            let first = authored.next().copied();
+            // One set of 3D coordinates serves every channel that has any.
+            let wide = m.topology == X3D_TRIANGLES
+                && authored.any(|set| Some(set.as_ptr()) != first.map(<[_]>::as_ptr));
+            let coords3 = (0..4).fold(0, |mask, k| mask | (!coords[k].is_empty() as u32) << k);
             let mut lo = Vec3::INFINITY;
             let mut hi = Vec3::NEG_INFINITY;
             for &v in positions {
                 lo = lo.min(v.into());
                 hi = hi.max(v.into());
             }
-            let mut vertices = vec![[0.; STRIDE]; n];
-            for (i, v) in vertices.iter_mut().enumerate() {
+            let stride = if wide { WIDE_STRIDE } else { STRIDE };
+            let mut data = vec![0.; n * stride];
+            for (i, v) in data.chunks_exact_mut(stride).enumerate() {
                 put(v, 0, &positions[i]);
                 if let Some(normal) = normals.get(i) {
                     put(v, 3, normal);
@@ -557,17 +600,24 @@ impl Mesh {
                         put(v, 11 + k * 2, tc);
                     }
                 }
-                if let Some(tc) = coords.get(i) {
-                    put(v, 19, tc);
+                if wide {
+                    for (k, set) in coords.iter().enumerate() {
+                        if let Some(tc) = set.get(i) {
+                            put(v, TC3 + k * 3, tc);
+                        }
+                    }
+                } else if let Some(set) = first {
+                    put(v, TC3, &set[i]);
                 } else {
                     for k in 0..3 {
                         if hi[k] > lo[k] {
                             let num = if k == 2 { hi[k] - v[k] } else { v[k] - lo[k] };
-                            v[19 + k] = num / (hi[k] - lo[k]);
+                            v[TC3 + k] = num / (hi[k] - lo[k]);
                         }
                     }
                 }
             }
+            let vertices = Vertices { data, stride };
             let indices = slice(&mesh, m.indices, m.index_count).to_vec();
             ensure!(
                 indices.iter().all(|&i| (i as usize) < n),
@@ -599,7 +649,7 @@ impl Mesh {
                 solid: m.solid != 0 && m.glyph_mesh == 0,
                 normals: !normals.is_empty(),
                 glyph: m.glyph_mesh != 0,
-                tc3: !coords.is_empty(),
+                coords3,
                 colors: if colors.is_empty() {
                     0
                 } else {
@@ -679,7 +729,8 @@ impl Mesh {
             }
             let flags = skin.normals as u32 | (displaced as u32) << 1;
             // The native module's `zero` (params[5]) must stay zero.
-            let params = [v as u32, STRIDE as u32, j as u32, n as u32, flags, 0, 0, 0];
+            let stride = self.upload.vertices.stride as u32;
+            let params = [v as u32, stride, j as u32, n as u32, flags, 0, 0, 0];
             g.queue
                 .write_buffer(&skin.params, 0, bytemuck::cast_slice(&params));
             skin.uploaded = 4 * values.len() as u64 + 32;
@@ -696,7 +747,12 @@ impl Mesh {
             // The positions the shader writes: posed sources by corner.
             let (mut lo, mut hi) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
             let upload = Arc::get_mut(&mut self.upload).expect("a skinned mesh owns its upload");
-            for (i, vertex) in upload.vertices.iter_mut().enumerate() {
+            for (i, vertex) in upload
+                .vertices
+                .data
+                .chunks_exact_mut(stride as usize)
+                .enumerate()
+            {
                 let s = skin.sources[i];
                 let xyz = if s == X3D_SKIN_KEEP {
                     skin.rest[i]
@@ -712,7 +768,10 @@ impl Mesh {
         Ok(())
     }
     pub fn count(&self) -> u32 {
-        corners(&self.vertices, &self.indices)
+        corners(self.vertices.len(), &self.indices)
+    }
+    pub fn wide(&self) -> bool {
+        self.vertices.stride == WIDE_STRIDE
     }
     pub(crate) fn triangles_at(&self, pass: &mut RenderPass, slot: u32) {
         for part in self.parts.iter() {
@@ -802,25 +861,23 @@ impl Shape {
 
 #[test]
 fn pieces_keep_every_primitive() {
-    let vertex = |i: usize| {
-        let mut v = [0.; STRIDE];
-        v[0] = i as f32;
-        v
-    };
-    let vertices: Vec<_> = (0..100).map(vertex).collect();
-    for corners in 1..=3 {
+    for (stride, corners) in [(STRIDE, 1), (STRIDE, 2), (STRIDE, 3), (WIDE_STRIDE, 3)] {
         // Each primitive reaches far back, so pieces have to copy vertices.
         let shared: Vec<u32> = (0..300).map(|i| i * 37 % 100).collect();
         for indices in [&shared[..], &[]] {
-            let usable = vertices.len() / corners * corners;
-            let vertices = &vertices[..if indices.is_empty() { usable } else { 100 }];
+            let usable = 100 / corners * corners;
+            let mut data = vec![0.; stride * if indices.is_empty() { usable } else { 100 }];
+            for (i, v) in data.chunks_exact_mut(stride).enumerate() {
+                v[0] = i as f32;
+            }
+            let vertices = &Vertices { data, stride };
             for most in [[1000, 1000], [10, 1000], [1000, 10], [7, 8]] {
                 let (mut drawn, mut count) = (Vec::new(), 0);
                 pieces(vertices, indices, corners, most, |own, picked| {
-                    assert!(own.len() <= most[0] && picked.len() <= most[1]);
-                    let place = |i: &u32| own[*i as usize][0] as u32;
+                    assert!(own.len() / stride <= most[0] && picked.len() <= most[1]);
+                    let place = |i: &u32| own[*i as usize * stride] as u32;
                     if picked.is_empty() {
-                        drawn.extend(own.iter().map(|v| v[0] as u32));
+                        drawn.extend(own.iter().step_by(stride).map(|&v| v as u32));
                     } else {
                         drawn.extend(picked.iter().map(place));
                     }

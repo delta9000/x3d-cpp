@@ -12,9 +12,9 @@ const layout = await load('layout.js');
 const source = file => readFileSync(new URL(`../shaders/${file}.slang`, import.meta.url), 'utf8');
 
 test('the surface shader and the uploads share their sizes', () => {
-  const constants = Object.fromEntries([...source('surface/data').matchAll(/^static const u?int ([A-Z_]+) = (\d+)u?;/gm)]
+  const constants = Object.fromEntries([...source('surface/data').matchAll(/^static const u?int ([A-Z0-9_]+) = (\d+)u?;/gm)]
     .map(([, name, value]) => [name, Number(value)]));
-  for (const name of ['STRIDE', 'SLOTS', 'SHADOW_SIDE', 'MAX_SHADOW_FACES', 'MAX_PROJECTORS'])
+  for (const name of ['STRIDE', 'WIDE_STRIDE', 'TC3', 'BOX_COORDS', 'SLOTS', 'SHADOW_SIDE', 'MAX_SHADOW_FACES', 'MAX_PROJECTORS'])
     assert.equal(constants[name], layout[name], name);
   assert.equal(SHADERS.surface.match(/^@binding\(\d+\) @group\(2\) .*texture_2d_array/gm).length, layout.SLOTS);
   assert.equal(source('surface/textures').match(/^ +case \d+u: \{ return t\d+\.Load\(/gm).length, layout.SLOTS);
@@ -22,7 +22,7 @@ test('the surface shader and the uploads share their sizes', () => {
 
 test('the constants that pipelines set keep their names', () => {
   const names = [...SHADERS.surface.matchAll(/^override (\w+) : bool/gm)].map(m => m[1]).sort();
-  assert.deepEqual(names, ['byteTarget', 'classicSurface', 'environmentLighting', 'fullCoverage', 'msaa', 'shadowPass', 'wideLine']);
+  assert.deepEqual(names, ['byteTarget', 'classicSurface', 'environmentLighting', 'fullCoverage', 'msaa', 'shadowPass', 'wideLine', 'wideVertex']);
 });
 
 test('the splat LOD encoder table holds the sRGB half-byte boundaries', () => {

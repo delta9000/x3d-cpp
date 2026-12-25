@@ -380,13 +380,13 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
       }
       glUniform1i(loc("uStageIsVolume"), volumeTex ? 1 : 0);
       // §33.2.4: without authored 3D coordinates, the bounding-box
-      // default (aVolumeCoord) applies only to an Appearance.texture 3D
-      // texture or a first MultiTexture stage there; otherwise the
-      // stage's 2D coordinates with r = 0.
+      // default applies only to an Appearance.texture 3D texture or a
+      // first MultiTexture stage there; otherwise the stage's 2D
+      // coordinates with r = 0.
       if (volumeTex)
-        glUniform1i(glGetUniformLocation(program, "uVolumeFromUv"),
-                    !mesh.hasTexcoords3 && !ex::texture3DBoxDefault(m.textures) ? 1
-                                                                                : 0);
+        glUniform1i(glGetUniformLocation(program, "uVolumeBoxCoords"),
+                    std::ranges::all_of(mesh.volumeSets, [](int s) { return s < 0; }) &&
+                        ex::texture3DBoxDefault(m.textures));
       const auto comma = t.multiMode.find(',');
       const int rgbMode = multiTextureModeCode(t.multiMode.substr(0, comma));
       const int alphaMode = comma == std::string::npos
@@ -408,12 +408,12 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
   };
 
   // (texgen.glsl): the vertex shaders' first-generator fallback,
-  // the eye-to-world rotation cube lookups use, whether the mesh has
-  // authored 3D coordinates, the mappings of the material slots (`slots`,
+  // the eye-to-world rotation cube lookups use, the mesh's authored
+  // 3D coordinates, the mappings of the material slots (`slots`,
   // null where nothing is bound; texgen.glsl lists them) and the cube
   // maps of slots 1-4 (the base colour slot's cube is a stage,
   // uploadStages).
-  auto uploadTexGen = [&](GLuint program, const ex::RenderItem &item,
+  auto uploadTexGen = [&](GLuint program, const ex::RenderItem &item, const GpuMesh &mesh,
                           const std::array<const ex::TextureRef *, kSlotMappings> &slots) {
     const ex::MaterialDesc &m = item.material;
     glUniform1i(glGetUniformLocation(program, "uPointSprite"), m.point.sprite);
@@ -422,9 +422,8 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
     const std::array<float, 9> eyeToWorld = poc::eyeToWorld3(view);
     glUniformMatrix3fv(glGetUniformLocation(program, "uEyeToWorld"), 1, GL_FALSE,
                        eyeToWorld.data());
-    const auto gpu = gpuMeshes.find(item.geometry);
-    glUniform1i(glGetUniformLocation(program, "uTexcoords3Authored"),
-                gpu != gpuMeshes.end() && gpu->second.hasTexcoords3 ? 1 : 0);
+    glUniform1iv(glGetUniformLocation(program, "uVolumeSets"), kMaxUvSets,
+                 mesh.volumeSets.data());
     // §34: this draw's cube maps start empty; slots fill the bank first,
     // then uploadStages (multitexture.glsl uSlotCube, uStageIsCube).
     drawCubes.clear();
@@ -603,7 +602,7 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
       } else {
         bindTex(0, uUnlitTexture, uUnlitHasTexture, 0);
       }
-      uploadTexGen(unlitProg, it,
+      uploadTexGen(unlitProg, it, g,
                    {g.isGlyphMesh ? nullptr
                                   : findTexSlot(mat, {ex::TextureRef::Slot::Emissive,
                                                       ex::TextureRef::Slot::BaseColor,
@@ -645,9 +644,9 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
       glUniform1i(uHasColors, vertexColorMode(g));
       // §18.4.8 TextureCoordinateGenerator (texgen.glsl).
       if (g.isGlyphMesh)
-        uploadTexGen(phongProg, it, {});
+        uploadTexGen(phongProg, it, g, {});
       else
-        uploadTexGen(phongProg, it,
+        uploadTexGen(phongProg, it, g,
                      {findTexSlot(mat, {ex::TextureRef::Slot::Diffuse,
                                         ex::TextureRef::Slot::BaseColor}),
                       findTexSlot(mat, {ex::TextureRef::Slot::Normal}),
@@ -752,7 +751,7 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
       if (uPbrAlphaMode   >= 0) glUniform1i(uPbrAlphaMode, static_cast<int>(mat.alphaMode));
       if (uPbrAlphaCutoff >= 0) glUniform1f(uPbrAlphaCutoff, mat.alphaCutoff);
       if (uPbrHasColors   >= 0) glUniform1i(uPbrHasColors, vertexColorMode(g));
-      uploadTexGen(pbrProg, it,
+      uploadTexGen(pbrProg, it, g,
                    {findTexSlot(mat, {ex::TextureRef::Slot::BaseColor}),
                     findTexSlot(mat, {ex::TextureRef::Slot::Normal}),
                     findTexSlot(mat, {ex::TextureRef::Slot::Emissive}),

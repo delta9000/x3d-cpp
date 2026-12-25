@@ -1,5 +1,5 @@
 import { C, STRUCTS } from '../x3d_c.js';
-import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES } from './layout.js';
+import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES, WIDE_STRIDE, BOX_COORDS } from './layout.js';
 import { mul, invert, transpose, xformPoint, cubeFaceViews, f32, rowDot3, pointCoord32, eyeDepth, perspectiveProjection, mirrored } from './math.js';
 import { BG_BYTES } from './background.js';
 import { shadowEnabled } from './lighting.js';
@@ -223,7 +223,7 @@ export const frameMethods = {
     if (fog.visibility_range > 0) { f.set(fog.color, 68); f[71] = fog.fog_type === C.X3D_FOG_EXPONENTIAL ? 2 : 1; f[72] = fog.visibility_range; }
     u[73] = triangles ? it.clipCount : 0;
     u[74] = m.alpha_mode === C.X3D_ALPHA_MASK ? 2 : 0; f[75] = m.alpha_cutoff;
-    u[76] = it.mesh.hasTc3 ? 1 : it.tex.boxDefault ? 2 : 0; u[77] = it.projectorMask || 0;
+    u[76] = it.mesh.coords3 || (it.tex.boxDefault ? BOX_COORDS : 0); u[77] = it.projectorMask || 0;
     u[78] = it.mesh.glyph ? 1 : 0; u[79] = it.mesh.ib ? 1 : 0;
     if (it.clipCount) f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 80);
     f.set(m.hatch_color, 104); u[107] = m.hatch_style;
@@ -565,7 +565,7 @@ export const frameMethods = {
           continue;
         }
         const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
-        const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0);
+        const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0, g.stride === WIDE_STRIDE);
         if (pipeline !== lastPipeline) { pass.setPipeline(pipeline); lastPipeline = pipeline; }
         if (!count) { pass.setBindGroup(1, this.itemGroup, this.itemOffsets, i, 1); itemsBound = false; }
         else if (!itemsBound) { pass.setBindGroup(1, this.itemArrayGroup); itemsBound = true; }

@@ -196,6 +196,10 @@ export class X3DWebGPUView {
           return slice && this._textureImage(slice);
         });
         if (slices.length) volume = { slices };
+        else if (t.url_count) {
+          const { urls, base, refresh } = this._textureImage(t);
+          volume = { urls, base, refresh };
+        }
       }
       if (volume) volume.wrap = wrap;
     }
@@ -311,12 +315,11 @@ export class X3DWebGPUView {
       if (!t) return;
       const mip = t.mipmaps && [3, 4, 6, 7].includes(t.min);
       if (t.volume) {
-        const sl = t.volume.slices;
-        if (!sl || !sl.some(x => x && !x.rgba && x.urls.length)) { entry.texViews[k] = this._sharedVolume(t.volume); return; }
-        const p = Promise.all(sl.map(x => x && !x.rgba && x.urls.length ? this._decodeURL(x.urls, x.base) : x)).then(imgs => {
-          if (!this.destroyed && !entry.released) { entry.texViews[k] = this._sharedVolume({ ...t.volume, slices: imgs }); write(); }
-        }).finally(() => this.pending.delete(p));
-        this.pending.add(p);
+        this._whenVolume(t.volume, volume => {
+          if (this.destroyed || entry.released) return;
+          entry.texViews[k] = this._sharedVolume(volume);
+          if (entry.texGroup) write();
+        });
         return;
       }
       if (t.faces) {

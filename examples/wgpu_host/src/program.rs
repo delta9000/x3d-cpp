@@ -26,7 +26,6 @@ use wgpu::*;
 const MAX_PROGRAMS: usize = 256;
 /// First floats of a vertex's glyph atlas and 3D texture coordinates.
 const GLYPH_UV: u32 = 17;
-const TEXCOORD3: u32 = 19;
 
 // Sources are untrusted. The front end recurses over them, so it gets a stack
 // that holds the nesting a translation allows, whichever thread the host ticks
@@ -142,6 +141,7 @@ type Streams = [Vec<VertexAttribute>; 3];
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct State {
     streams: Streams,
+    stride: u64,
     named_stride: u64,
     topology: PrimitiveTopology,
     format: TextureFormat,
@@ -430,7 +430,7 @@ impl Program {
         } else {
             VertexStepMode::Vertex
         };
-        let strides = [4 * STRIDE as u64, s.named_stride, 0];
+        let strides = [s.stride, s.named_stride, 0];
         let buffers: Vec<_> = (s.streams.iter().zip(strides))
             .map(|(attributes, array_stride)| {
                 (!attributes.is_empty()).then_some(VertexBufferLayout {
@@ -521,7 +521,9 @@ impl Program {
                 X3D_SHADER_STREAM_NORMAL if mesh.normals => Some((3, 3)),
                 X3D_SHADER_STREAM_COLOR if mesh.colors > 0 => Some((6, 4)),
                 X3D_SHADER_STREAM_FOG_DEPTH if mesh.fog_depths => Some((10, 1)),
-                X3D_SHADER_STREAM_TEXCOORD if mesh.tc3 && set == 0 => Some((TEXCOORD3, 3)),
+                X3D_SHADER_STREAM_TEXCOORD if set < 4 && mesh.coords3 >> set & 1 != 0 => {
+                    Some((TC3 as u32 + if mesh.wide() { 3 * set } else { 0 }, 3))
+                }
                 X3D_SHADER_STREAM_TEXCOORD if set < if mesh.glyph { 3 } else { 4 } => {
                     Some((11 + 2 * set, 2))
                 }
@@ -686,6 +688,7 @@ impl Author {
         let squares = mesh.topology == X3D_POINTS && has(Stage::PointVertex);
         let state = State {
             streams: self.program.streams(mesh),
+            stride: 4 * mesh.vertices.stride as u64,
             named_stride: mesh.attributes.as_ref().map_or(0, |a| a.stride()),
             topology: match mesh.topology {
                 X3D_LINES => PrimitiveTopology::LineList,

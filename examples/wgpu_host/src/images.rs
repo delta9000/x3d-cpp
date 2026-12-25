@@ -332,12 +332,28 @@ pub fn mipmaps(g: &Gpu, enc: &mut CommandEncoder, tex: &Texture) {
         );
     }
 }
-pub fn upload(g: &Gpu, im: &Image, mip: bool, volume: bool) -> Result<Arc<Texture>> {
-    let (w, h, d) = if volume {
-        (im.w, im.h * im.d, 1)
-    } else {
-        (im.w, im.h, im.d)
-    };
+/// Slices that a layer of a volume's texture holds, or None for one too big.
+pub fn slices_per_layer([w, h, d]: [u32; 3], limits: &wgpu::Limits) -> Option<u32> {
+    let max = limits.max_texture_dimension_2d;
+    if w == 0 || h == 0 || d == 0 || w > max || h > max {
+        return None;
+    }
+    let slices = d.min(max / h);
+    (d.div_ceil(slices) <= limits.max_texture_array_layers).then_some(slices)
+}
+/// A volume as its slices stacked bottom to top, in as many layers as they need.
+pub fn upload_volume(g: &Gpu, im: &Image, slices: u32) -> Arc<Texture> {
+    let (w, h, slice) = (im.w, im.h, (im.w * im.h * 4) as usize);
+    let layers = im.d.div_ceil(slices);
+    let t = texture(&g.device, [w, h * slices, layers], COLOR, 1, 1);
+    for (layer, data) in im.data.chunks(slice * slices as usize).enumerate() {
+        let rows = h * (data.len() / slice) as u32;
+        write(&g.queue, &t, [0, 0, layer as u32], [w, rows, 1], data);
+    }
+    Arc::new(t)
+}
+pub fn upload(g: &Gpu, im: &Image, mip: bool) -> Result<Arc<Texture>> {
+    let (w, h, d) = (im.w, im.h, im.d);
     ensure!(
         h <= g.device.limits().max_texture_dimension_2d
             && d <= g.device.limits().max_texture_array_layers,
@@ -383,7 +399,7 @@ pub fn atlas(g: &Gpu, images: &[Option<Image>]) -> Result<(Arc<Texture>, Vec<[f3
 pub fn stacked(slices: &[Option<Image>], limit: u32) -> Option<Image> {
     let first = slices.first()?.as_ref()?;
     let (w, h, d) = (first.w, first.h, slices.len() as u32);
-    if h.checked_mul(d)? > limit || w as u64 * h as u64 * d as u64 > 1 << 28 {
+    if h > limit || (w as u64 * h as u64).checked_mul(d as u64)? > 1 << 28 {
         return None;
     }
     let mut data = Vec::with_capacity((w * h * d * 4) as usize);

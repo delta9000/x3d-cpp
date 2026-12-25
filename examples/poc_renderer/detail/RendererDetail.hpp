@@ -83,6 +83,9 @@ ex::ShaderValidator makeGlShaderValidator(std::shared_ptr<bool> glReady);
 ex::ShaderValidation compileAuthorStage(const ex::ShaderStageDesc &stage);
 void uploadAuthorArray(GLint loc, const std::vector<ex::X3DFieldValue> &elements);
 
+inline constexpr int kMaxUvSets = 8;     // texgen.glsl
+inline constexpr int kMaxVolumeSets = 4; // distinct sets of 3D coordinates per mesh
+
 // GPU buffers are shared by all instances with the same GeomId.
 struct GpuMesh {
   GLuint vao = 0;
@@ -96,7 +99,9 @@ struct GpuMesh {
   bool hasColors = false; // per-vertex Color present => overrides Material diffuse.
   bool colorsHaveAlpha = false; // ColorRGBA: the colours' alpha replaces the material's.
   bool hasTexcoords = false; // Authored TextureCoordinate present => sampleable.
-  bool hasTexcoords3 = false; // Authored TextureCoordinate3D/4D (aVolumeCoord).
+  // The authored TextureCoordinate3D/4D of each UV set: which of the vertex's
+  // aVolumeCoords it is, or -1 without one.
+  std::array<int, kMaxUvSets> volumeSets{};
   bool isGlyphMesh = false;  // Texcoords index the font atlas, not a material slot.
   // the mesh's local-frame centroid (mean of positions). Transformed by the
   // per-path worldTransform at draw time to get a world-space sort key for the
