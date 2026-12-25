@@ -32,7 +32,7 @@ uniform sampler2DArray uCube1;
 uniform sampler2DArray uCube2;
 uniform sampler2DArray uCube3;
 // §33 3D texture: a stage with uStageIsVolume set samples uStageVolume (unit
-// 20) at the vertex shaders' vVolumeCoord (s, t, r) after uStageVolumeMatrix
+// 20) at its mapping's volumeCoord (s, t, r) after uStageVolumeMatrix
 // (TextureTransform3D / TextureTransformMatrix3D). One 3D texture per material;
 // eight-stage contexts only (main.cpp kVolumeUnit).
 uniform int uStageIsVolume[kMaxStages];
@@ -40,12 +40,13 @@ uniform int uStageIsVolume[kMaxStages];
 uniform sampler3D uStageVolume;
 uniform mat4      uStageVolumeMatrix;
 uniform ivec3     uStageVolumeClamp; // 1: boundary mode CLAMP holds s, t or r in [0, 1].
-uniform int       uVolumeFromUv; // 1: (stage uv, 0) instead of vVolumeCoord (§33.2.4).
+uniform bool      uVolumeBoxCoords; // without a set, the §33.2.4 default instead of (stage uv, 0).
 #endif
 
-vec4 sampleVolumeStage(vec2 uv) {
+vec4 sampleVolumeStage(int k, vec3 posEye, vec3 normalEye) {
 #if POC_MAX_STAGES > 4
-    vec3 str = uVolumeFromUv != 0 ? vec3(uv, 0.0) : vVolumeCoord;
+    int set = uVolumeBoxCoords ? 0 : volumeSet(k);
+    vec3 str = set >= 0 ? volumeCoord(set) : vec3(mapUv(k, posEye, normalEye), 0.0);
     vec4 c = uStageVolumeMatrix * vec4(str, 1.0);
     str = c.xyz / (c.w != 0.0 ? c.w : 1.0);
     return texture(uStageVolume, mix(str, clamp(str, 0.0, 1.0), bvec3(uStageVolumeClamp)));
@@ -128,7 +129,7 @@ vec4 mtStage(int i, vec4 texel, vec4 acc, vec3 diffuse, vec3 specular,
              float alpha0, vec3 posEye, vec3 normalEye) {
     if (uStageIsCube[i] > 0)
         texel = sampleCubeFaces(envDirection(kSlotMappings + i, posEye, normalEye), uStageIsCube[i] - 1);
-    else if (uStageIsVolume[i] != 0) texel = sampleVolumeStage(mapUv(kSlotMappings + i, posEye, normalEye));
+    else if (uStageIsVolume[i] != 0) texel = sampleVolumeStage(kSlotMappings + i, posEye, normalEye);
     else if (uStageHasTex[i] == 0) texel = vec4(1.0);
     int s = uStageSource[i];
     vec4 arg2 = s == 3 ? uStageFactor[i]

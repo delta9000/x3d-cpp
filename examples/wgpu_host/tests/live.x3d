@@ -29,6 +29,26 @@
     <Appearance><Material emissiveColor="1 1 0.6" diffuseColor="0 0 0"/></Appearance>
     <Text string='"Live 1234" "ABCabc"'><FontStyle size="0.5"/></Text>
   </Shape></Transform>
+  <!-- Two placements of a mesh with two sets of 3D texture coordinates. -->
+  <Transform translation="-0.6 -1.3 0.8"><Shape DEF="Volumes">
+    <Appearance>
+      <Material diffuseColor="1 1 1"/>
+      <MultiTexture mode='"MODULATE" "ADD"'>
+        <PixelTexture3D image="3 2 1 2 0xC00000 0x00C000 0x0000C0 0xC0C000">
+          <TextureProperties DEF="Nearest" magnificationFilter="NEAREST_PIXEL" minificationFilter="NEAREST_PIXEL"/>
+        </PixelTexture3D>
+        <PixelTexture3D image="1 1 2 2 0 40 80 20"><TextureProperties USE="Nearest"/></PixelTexture3D>
+      </MultiTexture>
+    </Appearance>
+    <IndexedFaceSet coordIndex="0 1 2 3 -1">
+      <Coordinate point="-0.4 -0.4 0  0.4 -0.4 0  0.4 0.4 0  -0.4 0.4 0"/>
+      <MultiTextureCoordinate>
+        <TextureCoordinate3D point="0 0 0  1 0 0  1 0 1  0 0 1"/>
+        <TextureCoordinate3D point="0 0 0  0 0 1  0 1 1  0 1 0"/>
+      </MultiTextureCoordinate>
+    </IndexedFaceSet>
+  </Shape></Transform>
+  <Transform translation="0.6 -1.3 0.8"><Shape USE="Volumes"/></Transform>
   <TimeSensor DEF="Clock" loop="true" cycleInterval="1"/>
   <PositionInterpolator DEF="Path" key="0 1" keyValue="0.6 0.3 0.6, -0.4 0.3 0.6"/>
   <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>

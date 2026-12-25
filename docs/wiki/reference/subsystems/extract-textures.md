@@ -100,6 +100,9 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
   TextureCoordinate4D divided by w) per emitted position, through
   `texCoordIndex` like 2D coordinates, for the indexed and non-indexed face
   sets and ElevationGrid/GeoElevationGrid; `texcoords` keeps their (s, t).
+  `texcoordSets3` holds those of each child of a MultiTextureCoordinate, empty
+  for a child without 3D coordinates; without it `texcoords3` serves every
+  channel.
 
 `runtime/events/Texture3D.hpp` is what a renderer needs to draw one:
 
@@ -117,7 +120,7 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
 Both bundled renderers sample 3D textures in the base-colour slot and as
 MultiTexture stages: `cpu_raster` (`Texture::sample3D`, trilinear unless the
 magnification filter is nearest) and the OpenGL PoC (a `GL_TEXTURE_3D` on
-unit 20 sampled at the `aVolumeCoord` attribute, one 3D texture per material,
+unit 20 sampled at the `aVolumeCoords` attribute, one 3D texture per material,
 in contexts with at least 21 texture units).
 
 Null/default rules:

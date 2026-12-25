@@ -149,7 +149,7 @@ float4 sampleCube(uint slot, float3 dir) {
   let b = hi + (faceTexel(slot, f, x0 + 1, y0 + 1) - hi) * t.x;
   return a + (b - a) * t.y;
 }
-// §33 3D texture: slices stacked in one atlas (faces[0] = width, height, depth, bound;
+// §33 3D texture: slices stacked in the layers of an atlas (faces[0] = width, height, depth, slices per layer;
 // faces[1] = boundary mode of s, t, r, nearest). Texture3D.hpp volumeLookup and sampleVolume
 // after texture3d_matrix.
 float4 volTexel(uint slot, int3 i) {
@@ -158,7 +158,8 @@ float4 volTexel(uint slot, int3 i) {
   for (int a = 0; a < 3; a++) {
     if (r[a] == 1.0) { j[a] = ((i[a] % d[a]) + d[a]) % d[a]; } else { j[a] = clamp(i[a], 0, d[a] - 1); }
   }
-  return load(slot, int2(j.x, j.y + j.z * d.y), 0u, 0u);
+  let perLayer = int(T.t[slot].faces[0].w);
+  return load(slot, int2(j.x, j.y + j.z % perLayer * d.y), 0u, uint(j.z / perLayer));
 }
 float4 sample3D(uint slot, float3 strIn) {
   if (T.t[slot].bound == 0u) { return float4(1.0); }

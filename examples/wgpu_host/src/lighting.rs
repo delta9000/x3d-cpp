@@ -417,7 +417,7 @@ impl Lights {
                     if t.stage_count == 0 || (!t.rgba.is_null() && t.depth == 6) {
                         cube.texture = image(s, &t, limit)
                             .filter(|im| im.d == 6)
-                            .map(|im| upload(g, &im, false, false))
+                            .map(|im| upload(g, &im, false))
                             .transpose()?;
                         return Ok(cube);
                     }

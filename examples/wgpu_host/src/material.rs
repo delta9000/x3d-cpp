@@ -21,6 +21,7 @@ struct Slot {
     texture: Option<Arc<Shared>>,
     target: u64,
     mip: bool,
+    cube: bool,
     words: [f32; TEX_BYTES / 4],
 }
 fn mode(s: &str) -> u32 {
@@ -142,6 +143,7 @@ impl Material {
                     target: t.target,
                     texture: None,
                     mip,
+                    cube,
                     words: [0.; TEX_BYTES / 4],
                 };
                 let f = &mut slot.words;
@@ -257,11 +259,20 @@ impl Material {
                     let Some(im) = im.filter(|im| !cube || im.d == 6) else {
                         return Ok(None);
                     };
+                    let size = [im.w, im.h, im.d];
+                    let texture = if volume {
+                        let Some(slices) = slices_per_layer(size, &g.device.limits()) else {
+                            return Ok(None);
+                        };
+                        upload_volume(g, &im, slices)
+                    } else {
+                        upload(g, &im, mip)?
+                    };
                     Ok(Some(Shared {
-                        texture: upload(g, &im, mip, volume)?,
+                        texture,
                         alpha: im.alpha,
                         channel: im.channel,
-                        size: [im.w, im.h, im.d],
+                        size,
                         rects: Vec::new(),
                     }))
                 })?;
@@ -293,7 +304,7 @@ impl Material {
                                 width as _,
                                 height as _,
                                 depth as _,
-                                1.,
+                                (im.texture.height() / height) as _,
                                 u as _,
                                 v as _,
                                 w as _,
@@ -314,9 +325,8 @@ impl Material {
         self.back.is_none()
             && self.front.hatched == 0
             && !self.slots.iter().flatten().any(|s| {
-                s.texture
-                    .as_ref()
-                    .is_some_and(|t| t.texture.depth_or_array_layers() == 6)
+                let layered = |t: &Arc<Shared>| t.texture.depth_or_array_layers() == 6;
+                s.cube && s.texture.as_ref().is_some_and(layered)
             })
     }
     /// Samples a RenderedTexture or generated cube map.
@@ -366,7 +376,7 @@ impl Material {
                         bound.is_some() as u32,
                     ],
                 );
-                if texture.depth_or_array_layers() == 6 {
+                if s.cube && texture.depth_or_array_layers() == 6 {
                     for j in 0..6 {
                         put(
                             &mut data,

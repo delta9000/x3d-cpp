@@ -72,7 +72,7 @@ in these CTests (label `gl_pixel_models`):
 | `x3d_poc_spec_volume_pixels_gl` | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, EdgeAndSilhouette, BlendedVolumes, ProjectedIntensity, WeightTables, BoundaryOpacity, ComposedStyles, IsoContours, ShadedVoxel | 1.02 |
 | `x3d_poc_spec_background_pixels_gl` | BackgroundPanorama | 1.02 |
 | `x3d_poc_spec_image_and_shader_pixels_gl` | PngTextureFormats, ShaderProgramSources | 1.52 |
-| `x3d_poc_spec_texture_nodes_pixels_gl` | MultiTextureBlending, MaterialTextureMapping, VolumeTexture, ProjectedLight | 1.52 |
+| `x3d_poc_spec_texture_nodes_pixels_gl` | MultiTextureBlending, MaterialTextureMapping, VolumeTexture, NamedVolumeTexture, ProjectedLight | 1.52 |
 
 The [WebGPU renderer](../examples/webgpu.md#pixel-models) runs through
 `mise run web-webgpu`. Where each set runs in CI is on [Gate system](../gates.md).
@@ -220,8 +220,7 @@ a ComposedTexture3D, at 3D, 4D or default coordinates, with a
 TextureTransform3D or TextureTransformMatrix3D, the repeat fields and the
 boundary modes of TextureProperties. `NamedVolumeTexture` draws the same scenes
 with ImageTexture3D (an NRRD file) and with mapping names that pick one of two
-coordinate nodes and transforms. Only the CPU rasterizer runs it: the other
-renderers read one set of 3D coordinates (finding `VOLUME-COORDINATE-SETS`).
+coordinate nodes and transforms.
 
 | Left open or not modelled | |
 |---|---|

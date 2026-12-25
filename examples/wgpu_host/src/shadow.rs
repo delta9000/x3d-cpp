@@ -57,7 +57,7 @@ fn frusta(l: &x3d_light_data, scoped: &[&Draw], clip: Option<Mat4>) -> Vec<(Mat4
     if l.type_ == X3D_LIGHT_DIRECTIONAL {
         let (mut lo, mut hi) = (Vec3::INFINITY, Vec3::NEG_INFINITY);
         for draw in scoped {
-            for v in &draw.mesh.vertices {
+            for v in draw.mesh.vertices.iter() {
                 let pos = draw.it.model.transform_point3(Vec3::from_slice(v));
                 if pos.is_finite() {
                     lo = lo.min(pos);
@@ -338,6 +338,7 @@ impl Lights {
                         ccw: d.mesh.ccw,
                         blend: false,
                         env: false,
+                        wide: d.mesh.wide(),
                     },
                     1,
                 ));

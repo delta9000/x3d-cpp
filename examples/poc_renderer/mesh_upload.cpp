@@ -27,10 +27,31 @@ struct GpuVertex {
   // cpu_raster clamps it.
   SFVec2f texcoordSet[7];
   float fogDepth; // §24.4.3 FogCoordinate depth (aFogDepth); -1 = none.
-  // §33 3D texture coordinate (aVolumeCoord): authored TextureCoordinate3D/4D
-  // or the §33.2.4 bounding-box default (Texture3D.hpp texCoords3Of).
-  SFVec3f volumeCoord;
+  // §33 3D texture coordinates (aVolumeCoords): GpuMesh::volumeSets, or the
+  // §33.2.4 bounding-box default first (Texture3D.hpp texCoords3Of).
+  SFVec3f volumeCoords[kMaxVolumeSets];
 };
+
+// The mesh's authored 3D coordinates, and in `volumeSets` which of them each UV
+// set has. Every set shares MeshData::texcoords3 unless the sets have their own.
+std::vector<const std::vector<SFVec3f> *>
+authoredVolumeSets(const ex::MeshData &m, std::array<int, kMaxUvSets> &volumeSets) {
+  volumeSets.fill(-1);
+  std::vector<const std::vector<SFVec3f> *> sets;
+  for (std::size_t c = 0; c < volumeSets.size(); ++c) {
+    const auto &set = m.texcoordSets3.empty()
+                          ? m.texcoords3
+                          : m.texcoordSets3[std::min(c, m.texcoordSets3.size() - 1)];
+    if (set.empty()) continue;
+    auto at = std::find(sets.begin(), sets.end(), &set);
+    if (at == sets.end()) {
+      if (sets.size() == kMaxVolumeSets) continue;
+      at = sets.insert(sets.end(), &set);
+    }
+    volumeSets[c] = static_cast<int>(at - sets.begin());
+  }
+  return sets;
+}
 
 } // namespace
 
@@ -116,7 +137,6 @@ GpuMesh uploadMesh(const ex::MeshData &m) {
   g.hasColors = m.hasColors;
   g.colorsHaveAlpha = m.hasColors && m.colorsHaveAlpha;
   g.hasTexcoords = !m.texcoords.empty();
-  g.hasTexcoords3 = !m.texcoords3.empty();
   g.isGlyphMesh = m.isGlyphMesh;
 
   // local-frame centroid for the transparency back-to-front sort.
@@ -131,7 +151,9 @@ GpuMesh uploadMesh(const ex::MeshData &m) {
   // with defaults so the attribute layout is uniform across every mesh.
   const std::size_t n = m.positions.size();
   std::vector<GpuVertex> verts(n);
-  const std::vector<SFVec3f> volumeCoords = ex::texCoords3Of(m);
+  auto volumeSets = authoredVolumeSets(m, g.volumeSets);
+  const auto boxCoords = volumeSets.empty() ? ex::texCoords3Of(m) : std::vector<SFVec3f>{};
+  if (volumeSets.empty()) volumeSets.push_back(&boxCoords);
   for (std::size_t i = 0; i < n; ++i) {
     verts[i].pos = m.positions[i];
     verts[i].normal = (i < m.normals.size()) ? m.normals[i]
@@ -151,7 +173,8 @@ GpuMesh uploadMesh(const ex::MeshData &m) {
           set && i < set->size() ? (*set)[i] : verts[i].texcoord;
     }
     verts[i].fogDepth = i < m.fogDepths.size() ? m.fogDepths[i] : -1.0f;
-    verts[i].volumeCoord = i < volumeCoords.size() ? volumeCoords[i] : SFVec3f{0, 0, 0};
+    for (std::size_t s = 0; s < volumeSets.size(); ++s)
+      if (i < volumeSets[s]->size()) verts[i].volumeCoords[s] = (*volumeSets[s])[i];
   }
 
   glGenVertexArrays(1, &g.vao);
@@ -186,9 +209,12 @@ GpuMesh uploadMesh(const ex::MeshData &m) {
   glEnableVertexAttribArray(12); // aFogDepth (§24.4.3)
   glVertexAttribPointer(12, 1, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
                         reinterpret_cast<void *>(offsetof(GpuVertex, fogDepth)));
-  glEnableVertexAttribArray(13); // aVolumeCoord (§33)
-  glVertexAttribPointer(13, 3, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
-                        reinterpret_cast<void *>(offsetof(GpuVertex, volumeCoord)));
+  for (GLuint k = 0; k < 3; ++k) { // aVolumeCoords (§33)
+    glEnableVertexAttribArray(13 + k);
+    glVertexAttribPointer(13 + k, 4, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
+                          reinterpret_cast<void *>(offsetof(GpuVertex, volumeCoords) +
+                                                   k * 4 * sizeof(float)));
+  }
 
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ebo);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
