@@ -21,7 +21,13 @@
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/TextureBackground.hpp"
+#include "x3d/nodes/X3DBoundedObject.hpp"
+#include "x3d/nodes/X3DGroupingNode.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
+#include "x3d/nodes/X3DNBodyCollidableNode.hpp"
+#include "x3d/nodes/X3DNBodyCollisionSpaceNode.hpp"
+#include "x3d/nodes/X3DShapeNode.hpp"
+#include "x3d/nodes/X3DVolumeDataNode.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -837,7 +843,30 @@ bool SceneExtractor::visitVisiblePlacements(const VisiblePlacementVisitor &visit
        .budget = WalkBudget(meshOptions().maxWalkVisits, &meshOptions().budget)});
 }
 
+// Hosts ask every frame, so a scene without a displayed box skips the walk.
+bool SceneExtractor::Impl::displaysBoundingBox() const {
+  if (const auto revision = ctx_.sceneTopologyRevision(); boxFlagsRevision_ != revision) {
+    boxFlags_.clear();
+    x3d::runtime::detail::forEachNode(scene_, [&](const X3DNode *n) {
+      const auto note = [&](const auto *node) {
+        if (node) boxFlags_.push_back(&node->getBboxDisplay());
+        return node != nullptr;
+      };
+      // The classes that hold a bboxDisplay of their own, before the X3DBoundedObject some derive from.
+      note(dynamic_cast<const nodes::X3DShapeNode *>(n)) ||
+          note(dynamic_cast<const nodes::X3DGroupingNode *>(n)) ||
+          note(dynamic_cast<const nodes::X3DVolumeDataNode *>(n)) ||
+          note(dynamic_cast<const nodes::X3DNBodyCollidableNode *>(n)) ||
+          note(dynamic_cast<const nodes::X3DNBodyCollisionSpaceNode *>(n)) ||
+          note(dynamic_cast<const nodes::X3DBoundedObject *>(n));
+    });
+    boxFlagsRevision_ = revision;
+  }
+  return std::any_of(boxFlags_.begin(), boxFlags_.end(), [](const SFBool *flag) { return *flag; });
+}
+
 std::vector<BoundingBoxDisplayDesc> SceneExtractor::Impl::boundingBoxDisplays() const {
+  if (!displaysBoundingBox()) return {};
   struct Entry {
     BoundingBoxDisplayDesc desc;
     Aabb computed;

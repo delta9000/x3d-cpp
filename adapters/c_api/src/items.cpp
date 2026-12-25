@@ -416,10 +416,17 @@ x3d_status x3d_session_item_info(const x3d_session *pointer, uint32_t id, x3d_it
   });
 }
 
+static const std::vector<runtime::extract::BoundingBoxDisplayDesc> &boxesOf(const x3d_session &session) {
+  // A callback of a running operation sees the scene change without a call.
+  if (!session.boxes || session.busy)
+    session.boxes = session.runtime->extractor().boundingBoxDisplays();
+  return *session.boxes;
+}
+
 x3d_status x3d_session_bbox_display_count(const x3d_session *pointer, size_t *out) {
   return boundary([&] {
     auto &result = output(out);
-    result = checkedSession(pointer).runtime->extractor().boundingBoxDisplays().size();
+    result = boxesOf(checkedSession(pointer)).size();
   });
 }
 
@@ -427,7 +434,7 @@ x3d_status x3d_session_bbox_display_at(const x3d_session *pointer, size_t index,
                                     x3d_bbox_display_data *out, size_t size) {
   return fill(out, size, [&](auto &result) {
     auto &session = checkedSession(pointer);
-    const auto boxes = session.runtime->extractor().boundingBoxDisplays();
+    const auto &boxes = boxesOf(session);
     require(index < boxes.size(), X3D_ERR_NOT_FOUND, "no such bounding box display");
     const auto &box = boxes[index];
     result.node = handleFor(session, box.node);

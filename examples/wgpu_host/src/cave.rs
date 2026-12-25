@@ -1,5 +1,5 @@
 //! Shared room feed, retained drawing and the twelve-view Linux benchmark.
-mod cache;
+pub(crate) mod cache;
 #[cfg(test)]
 mod host;
 use crate::{
@@ -500,8 +500,19 @@ pub fn apply_delta(
             }
         }
         let ids = |list: x3d_item_ids| slice(delta, list.data, list.count);
-        let removed: BTreeSet<u32> = ids(d.removed).iter().copied().collect();
+        let mut removed: BTreeSet<u32> = ids(d.removed).iter().copied().collect();
         let mut changed = BTreeSet::new();
+        // No delta lists the boxes to display. They mostly move.
+        let boxes = scene.session.boxes()?;
+        let shown = &scene.items[scene.items.partition_point(|it| it.id < BOXES)..];
+        if shown.len() != boxes.len()
+            || (shown.iter().zip(&boxes))
+                .any(|(it, b)| (it.info.layer, it.info.render_target) != (b.layer, b.target))
+        {
+            still = false;
+            removed.extend(shown.iter().map(|it| it.id));
+            changed.extend((BOXES..).take(boxes.len()));
+        }
         for list in [d.added, d.updated_geometry] {
             changed.extend(ids(list).iter().copied());
         }
@@ -705,6 +716,16 @@ pub fn apply_delta(
             it.model = model;
             for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
                 c.transform_at(g, i, it);
+            }
+        }
+        let first = scene.items.partition_point(|it| it.id < BOXES);
+        for (i, (it, b)) in (first..).zip(scene.items[first..].iter_mut().zip(&boxes)) {
+            if it.model != b.model {
+                still = false;
+                it.model = b.model;
+                for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
+                    c.transform_at(g, i, it);
+                }
             }
         }
         if fog {

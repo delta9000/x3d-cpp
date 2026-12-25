@@ -350,6 +350,35 @@ pub struct Scene {
     /// [`Movies::epoch`] when the scene was read.
     pub(crate) movies: u64,
 }
+/// The first ID of the items that show bounding boxes, above the session's own.
+pub(crate) const BOXES: u32 = 1 << 31;
+const CORNERS: [Vec3; 8] = [
+    Vec3::new(-1., -1., -1.),
+    Vec3::new(1., -1., -1.),
+    Vec3::new(-1., 1., -1.),
+    Vec3::new(1., 1., -1.),
+    Vec3::new(-1., -1., 1.),
+    Vec3::new(1., -1., 1.),
+    Vec3::new(-1., 1., 1.),
+    Vec3::new(1., 1., 1.),
+];
+const EDGES: [u32; 24] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7,
+];
+/// A box to display. The model places a box of side 1.
+pub(crate) struct Bounds {
+    pub layer: i32,
+    pub target: u64,
+    pub model: Mat4,
+}
+/// The views that see an item, from [`Session::visibility`]. Boxes are not
+/// among its items and always count as seen.
+pub(crate) fn seen(masks: &[u16], id: u32) -> u16 {
+    if id >= BOXES {
+        return u16::MAX;
+    }
+    masks.get(id as usize).copied().unwrap_or(0)
+}
 impl Session {
     /// Everything there is to draw, whatever the last delta held.
     pub(crate) fn full(&self) -> Result<Owned<x3d_delta>> {
@@ -649,7 +678,70 @@ impl Session {
         read.map_err(|error| self.left_out("a shape keeps its old material", error))
             .ok()
     }
+    /// The boxes that bboxDisplay asks for (10.3.1), around their nodes and
+    /// aligned with the world. Items from [`BOXES`] on draw them.
+    pub(crate) fn boxes(&self) -> Result<Vec<Bounds>> {
+        let count = out(|p| unsafe { x3d_session_bbox_display_count(self.raw, p) })?;
+        (0..count)
+            .map(|i| {
+                let b = sized(|p, n| unsafe { x3d_session_bbox_display_at(self.raw, i, p, n) })?;
+                let world = Mat4::from_cols_array(&b.world);
+                let (center, half) = (Vec3::from(b.center), Vec3::from(b.size) * 0.5);
+                let corners = CORNERS.map(|c| world.transform_point3(center + half * c));
+                let lo = corners.into_iter().reduce(Vec3::min).unwrap();
+                let hi = corners.into_iter().reduce(Vec3::max).unwrap();
+                let (size, center) = (hi - lo, (lo + hi) * 0.5);
+                Ok(Bounds {
+                    layer: b.layer,
+                    target: b.target,
+                    model: Mat4::from_translation(center) * Mat4::from_scale(size),
+                })
+            })
+            .collect()
+    }
+    fn box_item(&self, g: &Gpu, id: u32) -> Result<Option<Item>> {
+        let Some(bounds) = self.boxes()?.into_iter().nth((id - BOXES) as usize) else {
+            return Ok(None);
+        };
+        let mut info = x3d_item_info {
+            kind: X3D_ITEM_MESH,
+            role: X3D_ITEM_VISUAL,
+            layer: bounds.layer,
+            render_target: bounds.target,
+            viewport: [0., 1., 0., 1.],
+            local_fog: -1,
+            ..Default::default()
+        };
+        for i in 0..out(|p| unsafe { x3d_session_layer_count(self.raw, p) })? {
+            let layer = sized(|p, n| unsafe { x3d_session_layer_at(self.raw, i, p, n) })?;
+            if bounds.target == 0 && layer.ordinal == bounds.layer {
+                info.viewport = layer.viewport;
+            }
+        }
+        info.clip = info.viewport;
+        let half = Vec3::splat(0.5);
+        Ok(Some(Item {
+            id,
+            rank: id, // after every item of the session
+            info,
+            model: bounds.model,
+            lo: -half,
+            hi: half,
+            center: Vec3::ZERO,
+            lights: Vec::new(),
+            light_start: 0,
+            env_range: [0; 2],
+            projectors: 0,
+            content: Content::Surface(Box::new((
+                Mesh::lines(g, &CORNERS.map(|c| c * 0.5), &EDGES),
+                Material::white(),
+            ))),
+        }))
+    }
     fn read_item(&self, g: &Gpu, id: u32) -> Result<Option<Item>> {
+        if id >= BOXES {
+            return self.box_item(g, id);
+        }
         let s = self.raw;
         unsafe {
             let info = sized(|p, n| x3d_session_item_info(s, id, p, n))?;
@@ -756,6 +848,9 @@ impl Session {
                 if let Some(item) = self.item(g, id) {
                     items.push(item);
                 }
+            }
+            for i in 0..self.boxes()?.len() {
+                items.extend(self.item(g, BOXES + i as u32));
             }
             items.sort_unstable_by_key(|it| it.id);
             self.rank(&mut items)?;

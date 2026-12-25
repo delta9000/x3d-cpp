@@ -628,7 +628,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   fb.clearDepth(region.x, region.y, region.width, region.height);
   const auto projection = hostProjection ? *hostProjection : reverseProjection(camera, region.aspect);
   drawBackground(fb, pass.layer.background, region, viewRT, projection);
-  if (pass.items.empty()) return;
+  if (pass.items.empty() && pass.boxes.empty()) return;
 
   const auto &lights = pass.lights;
   std::vector<EyeLight> eyeLights = buildEyeLights(lights, viewRT, pass.layer.headlight);
@@ -856,6 +856,14 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   };
 
   for (ex::RenderItemId id : opaque) drawOne(id, BlendMode::Opaque);
+  if (!pass.boxes.empty()) {
+    std::vector<Vertex> corners;
+    for (const SFVec3f &corner : examples::kBoxCorners) corners.push_back({.pos = glsl::vec3(corner)});
+    const std::vector<std::uint32_t> edges(examples::kBoxEdges.begin(), examples::kBoxEdges.end());
+    for (const rt::Mat4 &box : pass.boxes)
+      Rasterizer(fb, region).drawLines(corners, edges, glsl::mat4(box), viewG,
+                                       glsl::mat4(projection), glsl::vec4(1), false);
+  }
   for (const auto &kv : blended) drawOne(kv.second, BlendMode::Blend);
   drawVolumes(fb, volumes, pass.lights, pass.layer.headlight, pass.layer.fog, localFogs, viewRT, projection, region);
   drawSplats(fb, splats, viewRT, projection, region);

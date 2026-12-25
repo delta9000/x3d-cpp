@@ -5,7 +5,9 @@
 #include "SceneExtractor.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <span>
 #include <unordered_map>
@@ -23,7 +25,23 @@ struct LayerPass {
   std::vector<ex::LightDesc> lights;
   std::vector<ex::ProjectorDesc> projectors;
   std::vector<ex::EnvironmentLightDesc> environmentLights; // X3D 4.1 IBL
+  std::vector<runtime::Mat4> boxes; // bboxDisplay (§10.3.1): each places kBoxCorners in the world
 };
+
+// A box of side 1 around the origin and its edges, drawn as white lines.
+inline constexpr std::array<runtime::SFVec3f, 8> kBoxCorners = {{{-.5f, -.5f, -.5f}, {.5f, -.5f, -.5f},
+                                                        {-.5f, .5f, -.5f}, {.5f, .5f, -.5f},
+                                                        {-.5f, -.5f, .5f}, {.5f, -.5f, .5f},
+                                                        {-.5f, .5f, .5f}, {.5f, .5f, .5f}}};
+inline constexpr std::array<std::uint32_t, 24> kBoxEdges = {0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3,
+                                                            4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7};
+
+// The displayed box is aligned with the world, around the authored or
+// computed box in its node's frame.
+inline runtime::Mat4 boxPlacement(const ex::BoundingBoxDisplayDesc &box) {
+  const auto bounds = runtime::Aabb::fromCenterSize(box.center, box.size).transformed(box.world);
+  return runtime::Mat4::translation(bounds.center()) * runtime::Mat4::scale(bounds.size());
+}
 
 // Use the extractor's live order verbatim, including repeated ordinals and
 // layers that only have a background. An incremental consumer supplies its
@@ -56,6 +74,11 @@ std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
       if (!runtime::rendered::sceneOfPath(projector.scopePath))
         projectors[runtime::layering::layerOfPath(projector.scopePath)].push_back(std::move(projector));
   }
+  std::unordered_map<const nodes::X3DNode *, std::vector<runtime::Mat4>> boxes;
+  for (const auto &box : extractor.boundingBoxDisplays())
+    if (!box.renderedTexture)
+      boxes[runtime::layering::layerOfPath(box.path)].push_back(boxPlacement(box));
+
   std::vector<LayerPass> passes;
   for (auto &layer : extractor.layers()) {
     const auto region = ex::viewportRegion(layer.viewport, width, height);
@@ -63,7 +86,7 @@ std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
       continue;
     const auto *node = layer.node;
     passes.push_back({std::move(layer), region, itemsByLayer[node], lights[node], projectors[node],
-                      environment[node]});
+                      environment[node], boxes[node]});
   }
   return passes;
 }
@@ -147,6 +170,8 @@ inline runtime::Aabb layerBounds(const ex::SceneExtractor &extractor,
         local.expand(p);
     if (!local.empty) bounds.unionWith(local.transformed(item.worldTransform));
   }
+  for (const auto &box : pass.boxes)
+    for (const auto &corner : kBoxCorners) bounds.expand(box.transformPoint(corner));
   return bounds;
 }
 
@@ -197,6 +222,8 @@ LayerPass renderedTexturePass(ex::SceneExtractor &extractor,
       pass.projectors.push_back(std::move(projector));
   for (auto &light : extractor.environmentLights())
     if (light.renderedScene == texture.node) pass.environmentLights.push_back(std::move(light));
+  for (const auto &box : extractor.boundingBoxDisplays())
+    if (box.renderedTexture == texture.node) pass.boxes.push_back(boxPlacement(box));
   if (const auto bounds = layerBounds(extractor, pass); !bounds.empty)
     ex::fitClipPlanes(pass.layer.camera, bounds);
   return pass;

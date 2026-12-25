@@ -777,3 +777,41 @@ TEST_CASE("layer pointer uses the off-axis near plane and wall clip range exactl
     CHECK(ctx.pickPointer().hit == infinite);
   }
 }
+
+TEST_CASE("bboxDisplay draws a white box aligned with the world, also around hidden content") {
+  // The Group's box is 2 units across at the origin, whatever the rotation above it.
+  const auto scene = [](const std::string &rotation, const std::string &fields) {
+    return "<X3D version='4.1' profile='Full'><Scene><OrthoViewpoint position='0 0 10' fieldOfView='-2 -2 2 2'/>"
+           "<Transform rotation='" + rotation + "'><Group bboxCenter='0 0 0' bboxSize='2 2 2' " + fields + ">"
+           "<Shape><Appearance><UnlitMaterial emissiveColor='1 0 0'/></Appearance><Box size='1 1 1'/></Shape>"
+           "</Group></Transform></Scene></X3D>";
+  };
+  const auto lit = [](const cr::Framebuffer &frame, int x, int y) {
+    const auto c = frame.colorAt(x, y);
+    return c.x > 0.9f && c.y > 0.9f && c.z > 0.9f;
+  };
+  // One unit is 16 pixels, so an edge at x = 1 falls on column 47 or 48.
+  const auto edgeAt = [&](const cr::Framebuffer &frame, int x) {
+    return lit(frame, x - 1, 32) || lit(frame, x, 32);
+  };
+
+  const auto off = render(scene("0 0 1 0", ""), 64, 64);
+  CHECK_FALSE(edgeAt(off, 48));
+  checkPixel(off, 32, 32, {1, 0, 0});
+
+  const auto on = render(scene("0 0 1 0", "bboxDisplay='true'"), 64, 64);
+  CHECK(edgeAt(on, 48));
+  CHECK(edgeAt(on, 16));
+  checkPixel(on, 32, 32, {1, 0, 0}); // Lines only: the content shows through.
+  checkPixel(on, 44, 32, {0, 0, 0});
+
+  const auto hidden = render(scene("0 0 1 0", "bboxDisplay='true' visible='false'"), 64, 64);
+  CHECK(edgeAt(hidden, 48));
+  checkPixel(hidden, 32, 32, {0, 0, 0});
+
+  // Turned by 45 degrees the box reaches 1.414 units, and its sides stay upright.
+  const auto turned = render(scene("0 0 1 0.785398", "bboxDisplay='true'"), 64, 64);
+  CHECK_FALSE(edgeAt(turned, 48));
+  CHECK((lit(turned, 54, 12) || lit(turned, 55, 12)));
+  CHECK((lit(turned, 54, 50) || lit(turned, 55, 50)));
+}

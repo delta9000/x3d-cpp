@@ -1,0 +1,7 @@
+- id: BBOX-DISPLAY-NOT-DRAWN
+  nodes: [Group, Shape, Transform]
+  clause: "10.3.1"
+  severity: minor
+  status: fixed
+  summary: "No in-tree renderer drew the bounding box that bboxDisplay TRUE asks for, although the render feed lists it."
+  note: "White lines along the edges of the world-aligned box. Tests: layer_compositing_test.cpp, render_hints_test.cpp and the wgpu host's displayed_boxes."
