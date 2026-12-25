@@ -5,6 +5,8 @@
   universal joints failed the same way. Each joint now solves all the directions it holds together.
 - A spinning wheel on a DoubleAxisHingeJoint with no body1 now respects the steering limits
   and keeps its suspension along the world's axis1.
+- A chain of four horizontal 4 m hinges under gravity no longer gains energy from the gap
+  between anchors. Long chains can still stretch and some combinations can still gain energy.
 
 ### Changed
 

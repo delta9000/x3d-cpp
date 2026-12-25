@@ -142,6 +142,13 @@ int JointConstraint::Rows(float deltaTime, Row (&out)[kMaxRows]) const {
     gap += frame.Multiply3x3(turn).Cross(point - lever1);
     lever1 = point;
     lever2 = point - centres;
+  } else if (lock_[0] && lock_[1] && lock_[2]) {
+    // Equate the two anchor velocities. Unlike a suspension, a joint that
+    // locks all translations needs no rotating axis to measure the gap.
+    // Extending either arm across a residual gap adds a spurious torque
+    // that can feed energy into the next joint in a chain.
+    lever1 = arm1;
+    lever2 = arm2;
   }
   for (int i = 0; i < 3; ++i) {
     const bool spring = i == 1 && !lock_[i] && stiffness_ > 0.0f && invStep > 0.0f;

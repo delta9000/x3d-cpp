@@ -395,6 +395,12 @@ from its anchor) the rows oppose each other so strongly that solving them one
 after another does not converge in the solver's iterations, and the remainder
 throws the body.
 
+When a hinge or ball joint holds both anchors together, JoltBackend compares
+each anchor's velocity at its own position. Measuring at a point across the
+gap between them would add a torque whenever an earlier step left them
+slightly apart. On four horizontal 4 m hinges carrying a load across their
+axes, that torque could add thousands of joules in seconds.
+
 Joints that share a body are still solved in turn, `iterations` times a step.
 Chains of three or more hinges, sliders or universal joints whose links are
 many times longer than their bodies can therefore gain speed, most of all with
