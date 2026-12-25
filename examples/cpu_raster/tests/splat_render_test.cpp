@@ -54,6 +54,7 @@ static Framebuffer draw(const std::string &body, int samples = 1, const std::str
   RenderOptions opt;
   opt.width = opt.height = 128;
   opt.samples = samples;
+  opt.clearColor = {0.10f, 0.12f, 0.18f};
   return renderScene(s->context(), s->extractor(), opt);
 }
 

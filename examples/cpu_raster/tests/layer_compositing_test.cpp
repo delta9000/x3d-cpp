@@ -259,7 +259,7 @@ TEST_CASE("CPU renderer composites LayerSet backgrounds and geometry in "
   }
   SUBCASE("invisible and empty layers preserve the accumulated frame") {
     replace(scene, "<Layer>", "<Layer visible='false'>");
-    checkPixel(render(scene), 16, 24, {0.1f, 0.12f, 0.18f});
+    checkPixel(render(scene), 16, 24, {0, 0, 0});
     replace(scene, "<Layer visible='false'>", "<Layer>");
     replace(scene, "<LayoutLayer>", "<LayoutLayer visible='false'>");
     const auto hidden = render(scene);
@@ -696,10 +696,10 @@ TEST_CASE("pixel layouts use the integer height of a thin viewport") {
           <Rectangle2D size='8 2'/></Shape>
       </LayoutGroup>
     </LayoutLayer></LayerSet></Scene></X3D>)xml", 100, 80);
-  checkPixel(frame, 45, 19, {0.1f, 0.12f, 0.18f});
+  checkPixel(frame, 45, 19, {0, 0, 0});
   checkPixel(frame, 46, 19, {1, 1, 1});
   checkPixel(frame, 53, 19, {1, 1, 1});
-  checkPixel(frame, 54, 19, {0.1f, 0.12f, 0.18f});
+  checkPixel(frame, 54, 19, {0, 0, 0});
 }
 
 TEST_CASE("nested empty viewports stay empty and full extents fit an int") {

@@ -3,6 +3,7 @@
 <X3D profile="Immersive" version="4.0">
   <head><component name="Texturing" level="3"/></head>
   <Scene>
+    <Background skyColor="0.1 0.12 0.18"/>
     <Shape DEF="Object"><Appearance><Material/><MultiTexture DEF="Subject"><PixelTexture image="1 1 3 16711680"/><PixelTexture image="1 1 3 255"/></MultiTexture></Appearance><Box/></Shape>
   </Scene>
 </X3D>

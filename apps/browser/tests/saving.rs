@@ -585,6 +585,9 @@ fn a_model_is_saved_as_the_world_made_of_it() {
     assert_eq!(save(&mut window, &copy), "saved");
     assert_eq!(below(&folder.0), std::slice::from_ref(&copy));
     open_copy(&mut window, &copy);
+    // The copy is a world without a Viewpoint, so it starts at the default one.
+    window.state().tab().engine.send(Command::ViewAll);
+    redraw(&mut window);
     let again = find(&mut window, [255, 0, 0]).0;
     assert!(again.abs_diff(red) < red / 100, "{red} {again}");
 }
