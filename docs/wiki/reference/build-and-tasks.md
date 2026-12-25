@@ -348,7 +348,10 @@ snapshot, item ids stay small and are never added twice, handles of nodes that
 stayed are unchanged, those of removed nodes report `X3D_ERR_DETACHED`, and no
 file descriptor or thread is left over. Over the run neither the heap nor the
 resident set may keep growing, apart from the node handles and load warnings
-that a session keeps until it is destroyed. `ctest` runs 6,000 ticks as `x3d_kiosk_soak_smoke`.
+that a session keeps until it is destroyed. The first
+60 visits, in which the tables of a session fill, do not count, and a run of
+fewer than 120 visits does not judge the memory at all. `ctest` runs 6,000 ticks
+as `x3d_kiosk_soak_smoke`, for the other checks.
 
 ## Floating-point determinism
 
