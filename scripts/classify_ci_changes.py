@@ -42,6 +42,7 @@ CPP_PATTERNS = (
     r"^runtime/",
     r"^adapters/",
     r"^examples/",
+    r"^apps/browser/worlds/shaders\.x3d$",  # Also read by check_shader_translations.py.
     r"^third_party/",
     r"^tools/",
     r"^tests/(?:cmake|install_hosts|shader_translation)/",
