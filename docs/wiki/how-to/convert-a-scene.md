@@ -34,3 +34,14 @@ x3d convert scene.x3d -f vrml97
 Use `x3d convert scene.x3d -o scene.x3dv` for X3D ClassicVRML. The
 [CLI reference](../reference/subsystems/cli-suite.md#convert) lists the
 other output extensions and flags.
+
+## When it stops with an error
+
+| Message | Do |
+|---|---|
+| `failed to parse 'scene.x3d': ...` | Fix the scene at the line and column the message names |
+| `conversion would lose ...` | Correct the misspelt node or field, or pass `--allow-lossy` to write the file without that content |
+| `cannot tell the output format from ...` | Use one of the extensions the message lists, or pass `-f` |
+
+A `warning:` line does not stop the conversion. `x3d validate scene.x3d` lists
+every problem in the scene at once.

@@ -144,7 +144,7 @@ version fit:   3.0
 valid:         no
 
 [route]
-  error: ROUTE Turn.value_changed TO Spinn.rotation: no node is DEF'd as 'Spinn'
+  error: ROUTE Turn.value_changed TO Spinn.rotation: no node is DEF'd as 'Spinn' (line 14)
 
 Total: 1 diagnostic(s)
 ```
@@ -280,7 +280,7 @@ profile: Immersive
 transforms: 2
 shapes: 1
 materials: 1
-textures: 0 nodes, 0 files (0 reused, 0 re-encoded)
+textures: 0 nodes, 0 files (0 reused, 0 re-encoded, 0 packed)
 viewpoints: 0
 lights: 0
 humanoids: 0 (0 joints)
