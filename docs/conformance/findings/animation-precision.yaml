@@ -30,5 +30,5 @@
   status: fixed
   summary: "Blending finite values of opposite signs could overflow when their difference exceeded the float range."
   note: >-
-    The runtime uses std::lerp for each component. The opposite-sign case in
+    Each component takes the difference in double precision (lerpf in Interpolation.hpp). The opposite-sign case in
     interpolator_test.cpp checks scalar and vector midpoints.
