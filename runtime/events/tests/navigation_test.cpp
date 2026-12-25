@@ -70,6 +70,7 @@ NavigationInfo *navOf(X3DExecutionContext &ctx) {
 // NavigationSystem. Returns the context (held by value-ptr keepalives below).
 struct World {
   std::shared_ptr<X3DNode> vp, nav, shape, box;
+  Scene scene; // the context reads it on later ticks
   X3DExecutionContext ctx;
 };
 
@@ -84,7 +85,7 @@ std::shared_ptr<World> makeWorld(std::vector<std::string> types,
   w->nav = createX3DNode("NavigationInfo");
   dynamic_cast<NavigationInfo &>(*w->nav).setType(std::move(types));
 
-  Scene scene;
+  Scene &scene = w->scene;
   scene.addRootNode(w->shape);
   scene.addRootNode(w->vp);
   scene.addRootNode(w->nav);

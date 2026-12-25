@@ -40,6 +40,7 @@ float dist(const SFVec3f &a, const SFVec3f &b) {
 // pointers; the nodes must outlive it — mirror navigation_test's World).
 struct World {
   std::vector<std::shared_ptr<X3DNode>> nodes;
+  Scene scene; // the context reads it on later ticks
   X3DExecutionContext ctx;
 };
 
@@ -55,7 +56,7 @@ std::shared_ptr<World> examineWorld(SFVec3f vpPos) {
   dynamic_cast<NavigationInfo &>(*nav).setType({"EXAMINE"});
   w->nodes = {box, shape, vp, nav};
 
-  Scene scene;
+  Scene &scene = w->scene;
   scene.addRootNode(shape);
   scene.addRootNode(vp);
   scene.addRootNode(nav);
