@@ -27,9 +27,9 @@ python3 scripts/gen_bench_scenes.py "$X3D_BENCH_DIR" city100 inline80 animated50
 env -u X3D_VULKAN_VALIDATION cargo test --locked --release --manifest-path examples/wgpu_host/Cargo.toml \
   -- --ignored --nocapture --test-threads=1 retained_cave_views live_cave_views room_targets \
   headlight_follows_head small_edits draw_into_host_targets skinned_poses shadowed_cave_views host_driven_frame \
-  mixed_cave_views dependent_cave_views cube_light_switched_on unflagged_edits undrawn_frames undrawn_captures program_edits \
+  mixed_cave_views dependent_cave_views cube_light_switched_on unflagged_edits undrawn_frames mirrored_shapes undrawn_captures program_edits \
   draw_order_after_edits \
-  shared_images shared_meshes movies_play_in_place moved_splats splat_cuts splat_lod_eyes window_views line_views oversized_meshes undrawable_shapes background_images || status=1
+  shared_images shared_meshes movies_play_in_place moved_splats splat_cuts splat_lod_eyes window_views still_views line_views corner_views oversized_meshes undrawable_shapes background_images || status=1
 python3 examples/web/webgpu/off_axis.py "$build/examples/cpu_raster/x3d_cpu_raster" "$CARGO_TARGET_DIR/release/x3d-wgpu" || status=1
 "${check[@]}" || status=1
 "${check[@]}" --suite examples/web/webgpu/scenes || status=1

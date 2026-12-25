@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import random
 
 import pytest
 
@@ -114,3 +115,26 @@ def test_a_hinge_turns_back_from_its_stop_37_4_12() -> None:
     assert model.swing((0.5, -0.25), 2.0)[:2] == pytest.approx((0.25, -0.25))
     model.stop_bounce = 0.0
     assert model.swing((0.5, -0.25), 9.0)[:2] == (0.5, 0.0)
+
+
+def test_a_body_turns_about_its_centre_of_mass_37_2_3() -> None:
+    from tests.spec_models.physics_bodies import BodyEdits
+
+    model = BodyEdits(random.Random(0), fw.Clock(64, 0.0, 65))
+    model.rule, model.sends = "centre-spin", []
+    model.start, model.centre, model.axis = (1.0, 0.0, 0.0), (1.0, 0.0, 0.0), 2
+    model.spin = math.pi / 2        # a quarter turn a second about z, for one second, about (2, 0, 0)
+    want = model.predict([]).stored[64]["B.position"][0]
+    assert want.accepts("SFVec3f", (2.0, -1.0, 0.0))
+    assert not want.accepts("SFVec3f", (1.0, 0.0, 0.0))
+
+
+def test_a_nested_collidable_is_placed_from_the_inside_out_37_3_1() -> None:
+    from tests.spec_models.physics_bodies import ColliderPlacement
+
+    model = instance(ColliderPlacement)
+    quarter = (0.0, 0.0, 1.0, math.pi / 2)
+    model.inner, model.outer = ((1.0, 0.0, 0.0), quarter), ((0.0, 2.0, 0.0), quarter)
+    model.body = (0.0, 0.0, 3.0), (0.0, 0.0, 1.0, 0.0)
+    # (1 0 0) turns to (0 1 0), moves to (1 1 0), turns to (-1 1 0) and moves to (-1 3 3).
+    assert model.world((1.0, 0.0, 0.0)) == pytest.approx((-1.0, 3.0, 3.0))

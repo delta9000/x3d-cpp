@@ -112,6 +112,7 @@ private:
   static joint_math::V motorAxisAt(const Rec &rec, int i, const joint_math::Pose &p1,
                                    const joint_math::Pose &p2);
 
+  static joint_math::V sliderAnchor(const Rec &rec);
   joint_math::Pose authoredPose(const x3d::core::SFNode &n, BodyHandle h) const;
 
   joint_math::Pose currentPose(BodyHandle h, WorldHandle world) const;

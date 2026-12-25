@@ -108,6 +108,9 @@ nav:
           - Watch and change a running scene: tutorials/x3drc-first-session.md
   - How-to guides:
       - how-to/index.md
+      - Use the desktop browser:
+          - Install and start it: how-to/use-the-desktop-browser.md
+          - Build it: how-to/build-the-desktop-browser.md
       - Embed the runtime:
           - Build, embed and install x3d-cpp: how-to/build-and-install.md
           - Integrate a native host: how-to/integrate-a-native-host.md

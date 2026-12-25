@@ -109,7 +109,8 @@ declaration.
 checks by default. The cli-gate verdict omits them, and the import verifier
 enables only `routes` among these four checks. The `x3d validate` command
 also enables `fileHeader`. Set this option when validating a complete file
-through the SDK. Regular scene validation accepts supported headerless
+through the SDK. Without `fits` the report has no `profileFit` and
+`versionFit`, which take a walk of the scene each. Regular scene validation accepts supported headerless
 fragments recovered by the parser.
 
 For X3D 4.0 Immersive and Full, supplying

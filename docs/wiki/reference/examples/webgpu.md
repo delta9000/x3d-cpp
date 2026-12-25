@@ -69,6 +69,7 @@ modules of a host. A new host adds an entry under `hosts` and picks from these.
 | `LINE_PATTERN_WALK` | `vsLine` sums a line pattern's offset over the preceding segments, instead of reading it from the host | `vulkan` |
 | `PER_SAMPLE_CAPTURE` | `fsCapture` runs per sample and discards the others, instead of writing a sample mask | `vulkan` |
 | `LATE_DISCARD` | Clip-plane and glyph tests run after shading | `vulkan` |
+| `CORNER_SQUARES` | `surface` gains `vsCorner` and `fsCorner`, which draw a square for each corner of a mesh of triangles | `vulkan` |
 | `LINE_QUADS` | `surface` gains `vsSegment` and `fsSegment`, which draw a line segment as one polygon | `vulkan` |
 | `SMOOTH_TEXT` | `surface` gains `fsText`, which tests the glyph atlas for each of four samples | `vulkan` |
 | `SPLIT_PRODUCTS` | `skin` keeps the compiler from fusing products with sums | `vulkan` |

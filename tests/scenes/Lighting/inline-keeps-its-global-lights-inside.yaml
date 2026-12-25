@@ -1,0 +1,23 @@
+title: Inline.global decides whether the global lights of the Inline scene reach outside it
+component: Lighting
+spec:
+  - "§9.4.2 Inline"
+  - "§17.2.1.2 Scoping of lights"
+covers: [Inline]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Lamp.global, value: true}
+  - {at: 0.4, send: Lamp.global, value: false}
+expect:
+  - feed: items.Outside.lights
+    at: 0
+    equals: 0
+    why: "§9.4.2: global is FALSE by default, so the PointLight of the Inline scene has no lighting effect outside the Inline"
+  - feed: items.Outside.lights
+    at: 0.2
+    equals: 1
+    why: "§9.4.2 and §17.2.1.2: with Inline.global TRUE the global PointLight illuminates every object within its radius"
+  - feed: items.Outside.lights
+    at: 0.4
+    equals: 0
+    why: "§9.4.2: global is FALSE again"

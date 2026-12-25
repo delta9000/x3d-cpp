@@ -153,12 +153,10 @@ fn a_changed_file_loads_again() {
     assert!((place - place_after).length() < 2., "{place} {place_after}");
 
     // The open nodes stay open, the selected one selected, and a program that
-    // was let in may come back. Windows has no listener.
-    window.state().tab().engine.send(Command::Serve(cfg!(unix)));
+    // was let in may come back.
+    window.state().tab().engine.send(Command::Serve(true));
     let token = |r: &Report| r.remote.as_ref().map(|remote| remote.token.clone());
-    wait(&mut window, "the listener", |r| {
-        token(r).is_some() == cfg!(unix)
-    });
+    wait(&mut window, "the listener", |r| token(r).is_some());
     let let_in = token(&window.state().tab().engine.report());
     keys(&mut window, egui::Modifiers::COMMAND, egui::Key::I);
     let tree = |r: &Report| r.tree.clone();
@@ -282,4 +280,65 @@ fn an_old_picture_is_known_as_one() {
         thread::sleep(Duration::from_micros(100));
     }
     assert!(seen);
+}
+
+// Asks for a picture as often as this for two seconds. How many came, and the
+// lines the world printed meanwhile.
+fn watch(engine: &Engine, every: u64) -> (u64, usize) {
+    let seen = |r: &Report| (r.picture.as_ref().unwrap().number, r.printed.len());
+    let (pictures, lines) = seen(&engine.report());
+    let start = Instant::now();
+    while start.elapsed().as_secs() < 2 {
+        engine.send(draw([320, 240]));
+        thread::sleep(Duration::from_millis(every));
+    }
+    let now = seen(&engine.report());
+    (now.0 - pictures, now.1 - lines)
+}
+
+#[test]
+fn a_still_world_is_drawn_again_only_for_a_change() {
+    let setup = setup();
+    let engine = Engine::new(setup.clone());
+    engine.send(Command::Open(world("look.x3d")));
+    picture(&engine, &setup);
+    // The headlight may still go on or off in the first pictures.
+    let (pictures, _) = watch(&engine, 16);
+    assert!((4..=9).contains(&pictures), "{pictures}");
+
+    // What the user does shows at once.
+    let number = |engine: &Engine| engine.report().picture.as_ref().unwrap().number;
+    let mut waits = Vec::new();
+    for _ in 0..10 {
+        let (before, start) = (number(&engine), Instant::now());
+        engine.send(Command::Viewpoint(0));
+        engine.send(draw([320, 240]));
+        while number(&engine) == before {
+            assert!(start.elapsed().as_secs() < 60);
+            thread::sleep(Duration::from_millis(1));
+        }
+        waits.push(start.elapsed());
+    }
+    waits.sort();
+    assert!(waits[5].as_millis() < 150, "{waits:?}");
+}
+
+#[test]
+fn a_slow_window_gets_one_tick_for_each_picture() {
+    let setup = setup();
+    let engine = Engine::new(setup.clone());
+    engine.send(Command::Open(world("ticks.x3d")));
+    picture(&engine, &setup);
+    let (pictures, ticks) = watch(&engine, 100);
+    assert!(pictures >= 10, "{pictures}");
+    assert!(
+        ticks > 0 && ticks as u64 <= pictures + 2,
+        "{ticks} {pictures}"
+    );
+
+    // A world nobody looks at goes on without pictures.
+    let ticks = |engine: &Engine| engine.report().printed.len();
+    let before = ticks(&engine);
+    thread::sleep(Duration::from_secs(2));
+    assert!(ticks(&engine) > before + 10);
 }

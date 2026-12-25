@@ -8,7 +8,7 @@
 // SaiContext at once. Framing (one JSON-RPC 2.0 message per line), values (the
 // X3DRC codec) and addresses are X3DRC 0.2's. The wire is described in
 // docs/wiki/reference/script-host-wire.md. A ScriptHostLink carries
-// the bytes: a child process on POSIX, or whatever the embedder supplies (the
+// the bytes: a child process, or whatever the embedder supplies (the
 // C ABI's x3d_script_host, which the browser build backs with Workers).
 #ifndef X3DRC_SCRIPT_HOST_HPP
 #define X3DRC_SCRIPT_HOST_HPP
@@ -55,16 +55,15 @@ public:
   virtual std::string close(bool kill) = 0;
 };
 
-/// A link to a child process started from `argv`, over a socket pair bound to
-/// its stdin and stdout; it inherits stderr and no other descriptor. POSIX
-/// only (X3DRC_HAVE_PROCESS_LINK).
+/// A link to a child process started from `argv`, over a socket pair (Windows:
+/// two pipes) bound to its stdin and stdout; it inherits stderr and no other
+/// descriptor. The program is a path, or a name looked up on PATH only. Not in
+/// the browser build (X3DRC_HAVE_PROCESS_LINK).
 std::unique_ptr<ScriptHostLink> makeProcessLink(std::vector<std::string> argv);
 
 struct ScriptHostOptions {
   /// argv of the host process. The engine starts it on the first load and
-  /// talks to it over a socket pair bound to the child's stdin and stdout.
-  /// The child inherits stderr and no other descriptor. Ignored when `link`
-  /// is set.
+  /// talks to it with makeProcessLink. Ignored when `link` is set.
   std::vector<std::string> command;
   /// Makes the link to a new host, in place of `command`.
   std::function<std::unique_ptr<ScriptHostLink>()> link;
@@ -119,7 +118,7 @@ struct ScriptHostOptions {
 /// $JAVA_HOME/bin when that exists, else from PATH, with `-cp classpath` and
 /// the host's main class. `classpath` is the host jar, then any directories or
 /// jars that `java:` url entries name classes in.
-std::vector<std::string> javaHostCommand(const std::string &classpath);
+std::vector<std::string> javaHostCommand(const std::vector<std::string> &classpath);
 
 /// Round-trip counters, for the latency smoke test.
 struct ScriptHostStats {

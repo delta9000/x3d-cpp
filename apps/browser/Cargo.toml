@@ -15,6 +15,7 @@ eframe = { version = "0.38.1", default-features = false, features = ["accesskit"
 epaint_default_fonts = { version = "=0.38.1", features = ["monochrome_emoji_fonts"] }
 flate2 = "1"
 fontique = "0.13"
+getrandom = "0.4"
 gilrs = "0.11"
 glam = "0.34"
 harfrust = "0.15"

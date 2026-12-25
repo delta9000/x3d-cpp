@@ -81,7 +81,8 @@ struct World {
     rt = sdk::RuntimeSession::create(sdk::parseDocument(doc, sdk::Encoding::XML, baseUrl, codec::localFileProtoResolver,
                                                         codec::localFileInlineResolver, baseUrl));
     ScriptHostOptions o;
-    o.command = {X3DRC_JAVA, "-cp", X3DRC_SCRIPT_CLASSPATH, "x3drc.script.ScriptHost"};
+    o.command = x3drc::javaHostCommand({X3DRC_JAVA_HOST_JAR, X3DRC_TEST_CLASSES});
+    o.command[0] = X3DRC_JAVA;
     o.scene = &rt->scene();
     o.document = &rt->document();
     o.resolver = resolve;
@@ -649,7 +650,8 @@ TEST_CASE("each Script runs on the engine that loads the first usable url entry"
     CHECK(w.engineOf("S2") == "ecmascript");
     CHECK(w.engineOf("S3") == "none"); // Java only: inert, the scene runs on
     CHECK_FALSE(w.engine->hostAlive());
-    CHECK(w.logged("no session.hello"));
+    // A child process may start and end at once, or not start at all (Windows).
+    CHECK((w.logged("no session.hello") || w.logged("no program ")));
     const auto calls = w.engine->stats().calls;
     w.rt->tick(1.0);
     CHECK(w.engine->stats().calls == calls);

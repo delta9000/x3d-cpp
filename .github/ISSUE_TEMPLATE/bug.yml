@@ -29,6 +29,6 @@ body:
     id: environment
     attributes:
       label: Version and platform
-      description: The commit (`git rev-parse --short HEAD`), operating system, compiler and any optional backends. For the browser viewer, the browser and its version.
+      description: The commit (`git rev-parse --short HEAD`), operating system, compiler and any optional backends. For the browser viewer, the browser and its version. For the desktop browser, what Menu, About, Copy gives.
     validations:
       required: true

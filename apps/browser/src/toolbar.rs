@@ -148,6 +148,14 @@ impl App {
         if ui.button("Settings…").clicked() {
             self.show_settings = true;
         }
+        ui.separator();
+        let help = ui.button("Help").on_hover_text("Opens in your web browser");
+        if help.clicked() {
+            self.help();
+        }
+        if ui.button("About").clicked() {
+            self.show_about = true;
+        }
     }
 
     pub(crate) fn settings(&mut self, ctx: &egui::Context) {

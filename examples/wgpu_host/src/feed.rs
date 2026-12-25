@@ -340,6 +340,8 @@ pub struct Scene {
     pub rendered: Vec<Rendered>,
     pub cubes: Vec<Cube>,
     pub(crate) has_captures: bool,
+    /// The last delta left the picture as it was.
+    pub(crate) still: bool,
     /// [`Movies::epoch`] when the scene was read.
     pub(crate) movies: u64,
 }
@@ -784,6 +786,7 @@ impl Session {
                 rendered,
                 cubes,
                 has_captures,
+                still: false,
                 movies,
             })
         }

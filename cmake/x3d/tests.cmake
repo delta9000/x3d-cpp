@@ -57,6 +57,9 @@ if(X3D_CPP_BUILD_TESTS)
         target_include_directories(x3d_c_api_doctest PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/c_api_tests")
         find_package(Threads REQUIRED)
         target_link_libraries(x3d_c_api_doctest PRIVATE x3d_cpp::c_api_static x3d_doctest_main Threads::Threads)
+        if(WIN32)
+            target_link_libraries(x3d_c_api_doctest PRIVATE ws2_32) # its WebSocket client
+        endif()
 
         add_executable(x3d_c_header_test "${_c_api_tests}/header_test.c")
         target_include_directories(x3d_c_header_test PRIVATE

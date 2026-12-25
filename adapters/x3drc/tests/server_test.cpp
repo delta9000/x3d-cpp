@@ -8,19 +8,20 @@
 #include <x3d/nodes/PointLight.hpp>
 #include <x3d/nodes/Transform.hpp>
 
-#include <arpa/inet.h>
-#include <cerrno>
+#include "socket.hpp" // last: Windows headers define macros that X3D names collide with
+
 #include <chrono>
-#include <fcntl.h>
 #include <algorithm>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
 #include <future>
-#include <unistd.h>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 using namespace x3drc_test;
 namespace rc = x3d::x3drc;
+namespace net = x3d::x3drc::net;
 
 namespace {
 
@@ -157,15 +158,15 @@ TEST_CASE("x3drc service: a peer that floods requests takes turns with the other
   CHECK(result(calm.call("session.ping")));
   CHECK(answered(flood) == 1);
   // The rest waits, and waitForWork does not sleep on it.
-  const auto far = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(60);
   std::size_t later = 0;
   for (int i = 0; i < 49; ++i) {
-    h.server->waitForWork(far);
+    h.server->waitForWork(limit);
     h.server->service();
     later += answered(flood);
   }
   CHECK(later == 49);
-  CHECK(std::chrono::steady_clock::now() < far);
+  CHECK(std::chrono::steady_clock::now() < limit);
 }
 
 TEST_CASE("x3drc service: messages a departed peer left behind") {
@@ -248,25 +249,87 @@ TEST_CASE("x3drc stdio and bearer sessions take their preauthorized role") {
   CHECK(str(result(c.call("session.hello", R"({"protocol":{"min":"0.1","max":"0.1"}})")), "role") == "admin");
 }
 
+namespace {
+
+/// A blocking pipe, as a host's stdin and stdout usually are.
+struct TestPipe {
+  int fds[2] = {-1, -1};
+#ifdef _WIN32
+  TestPipe() { REQUIRE(::_pipe(fds, 4096, _O_BINARY | _O_NOINHERIT) == 0); }
+  static auto write(int fd, const char *data, std::size_t n) { return ::_write(fd, data, static_cast<unsigned>(n)); }
+  static auto read(int fd, char *data, std::size_t n) { return ::_read(fd, data, static_cast<unsigned>(n)); }
+  static void closeEnd(int fd) { ::_close(fd); }
+  static bool pending(int fd) {
+    DWORD n = 0;
+    return !::PeekNamedPipe(reinterpret_cast<HANDLE>(::_get_osfhandle(fd)), nullptr, 0, nullptr, &n, nullptr) || n > 0;
+  }
+#else
+  TestPipe() { REQUIRE(::pipe(fds) == 0); }
+  static auto write(int fd, const char *data, std::size_t n) { return ::write(fd, data, n); }
+  static auto read(int fd, char *data, std::size_t n) { return ::read(fd, data, n); }
+  static void closeEnd(int fd) { ::close(fd); }
+  static bool pending(int fd) {
+    pollfd p{fd, POLLIN, 0};
+    return ::poll(&p, 1, 0) > 0;
+  }
+#endif
+  ~TestPipe() {
+    for (int fd : fds)
+      if (fd >= 0) closeEnd(fd);
+  }
+  /// Write until the pipe is full.
+  void fill() {
+#ifdef _WIN32
+    const std::string block(4096, 'x'); // the size of the pipe
+    REQUIRE(write(fds[1], block.data(), block.size()) == static_cast<int>(block.size()));
+#else
+    const int flags = ::fcntl(fds[1], F_GETFL);
+    REQUIRE(::fcntl(fds[1], F_SETFL, flags | O_NONBLOCK) == 0);
+    const std::string block(4096, 'x');
+    while (::write(fds[1], block.data(), block.size()) > 0) {
+    }
+    REQUIRE(::fcntl(fds[1], F_SETFL, flags) == 0);
+#endif
+  }
+};
+
+} // namespace
+
+TEST_CASE("x3drc stdio: a line comes in and its answer goes out") {
+  Harness h;
+  TestPipe in, out;
+  rc::StdioTransport transport(*h.server, rc::Role::Operator, in.fds[0], out.fds[1]);
+  const std::string hello =
+      R"({"jsonrpc":"2.0","id":1,"method":"session.hello","params":{"protocol":{"min":"0.1","max":"0.1"}}})" "\r\n";
+  REQUIRE(TestPipe::write(in.fds[1], hello.data(), hello.size()) == static_cast<int>(hello.size()));
+  REQUIRE(waitUntil([&] {
+    h.server->service();
+    return TestPipe::pending(out.fds[0]);
+  }));
+  std::string answer;
+  char c = 0;
+  while (c != '\n' && TestPipe::read(out.fds[0], &c, 1) == 1) answer += c;
+  CHECK(answer.find(R"("role":"operator")") != std::string::npos);
+  CHECK_FALSE(transport.finished());
+  // The end of the input ends the session.
+  TestPipe::closeEnd(std::exchange(in.fds[1], -1));
+  CHECK(waitUntil([&] {
+    h.server->service();
+    return transport.finished();
+  }));
+}
+
 TEST_CASE("x3drc stdio: a peer that stops reading a blocking stdout does not hang shutdown") {
   bool greeted = false;
   Harness h({}, kScene, kPolicy, [&](const std::string &line) {
     if (line.starts_with("hello ")) greeted = true;
   });
-  int in[2], out[2];
-  REQUIRE(::pipe(in) == 0);
-  REQUIRE(::pipe(out) == 0);
-  // Fill the output pipe; then leave it blocking, as a host's stdout usually is.
-  const int flags = ::fcntl(out[1], F_GETFL);
-  REQUIRE(::fcntl(out[1], F_SETFL, flags | O_NONBLOCK) == 0);
-  const std::string block(4096, 'x');
-  while (::write(out[1], block.data(), block.size()) > 0) {
-  }
-  REQUIRE(::fcntl(out[1], F_SETFL, flags) == 0);
-  auto transport = std::make_unique<rc::StdioTransport>(*h.server, rc::Role::Operator, in[0], out[1]);
+  TestPipe in, out;
+  out.fill();
+  auto transport = std::make_unique<rc::StdioTransport>(*h.server, rc::Role::Operator, in.fds[0], out.fds[1]);
   const std::string hello =
       R"({"jsonrpc":"2.0","id":1,"method":"session.hello","params":{"protocol":{"min":"0.1","max":"0.1"}}})" "\n";
-  REQUIRE(::write(in[1], hello.data(), hello.size()) == static_cast<ssize_t>(hello.size()));
+  REQUIRE(TestPipe::write(in.fds[1], hello.data(), hello.size()) == static_cast<int>(hello.size()));
   // The hello audit entry confirms service() handled the request.
   REQUIRE(waitUntil([&] {
     h.server->service();
@@ -276,13 +339,11 @@ TEST_CASE("x3drc stdio: a peer that stops reading a blocking stdout does not han
   const bool finished = closing.wait_for(std::chrono::seconds(30)) == std::future_status::ready;
   if (!finished) {
     // Unblock the writer so the test can end, then fail.
-    ::fcntl(out[0], F_SETFL, ::fcntl(out[0], F_GETFL) | O_NONBLOCK);
     std::vector<char> sink(1 << 16);
     while (closing.wait_for(std::chrono::milliseconds(10)) != std::future_status::ready)
-      [[maybe_unused]] auto n = ::read(out[0], sink.data(), sink.size());
+      if (TestPipe::pending(out.fds[0])) (void)!TestPipe::read(out.fds[0], sink.data(), sink.size());
   }
   CHECK(finished);
-  for (int fd : {in[0], in[1], out[0], out[1]}) ::close(fd);
 }
 
 TEST_CASE("x3drc addressing: handles per session, guesses, hostile names, aliases") {
@@ -1155,9 +1216,10 @@ namespace {
 /// A raw WebSocket client socket on 127.0.0.1:`port`, upgraded to x3drc.0.
 /// `rcvbuf` is set before connecting, so the kernel holds little for a peer
 /// that stops reading.
-int wsConnect(std::uint16_t port, int rcvbuf = 0) {
-  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-  if (rcvbuf) ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof rcvbuf);
+net::Socket wsConnect(std::uint16_t port, int rcvbuf = 0) {
+  static const net::Library library;
+  const net::Socket fd = net::open(AF_INET, SOCK_STREAM, 0);
+  if (rcvbuf) net::setOption(fd, SOL_SOCKET, SO_RCVBUF, rcvbuf);
   sockaddr_in a{};
   a.sin_family = AF_INET;
   a.sin_port = htons(port);
@@ -1166,16 +1228,16 @@ int wsConnect(std::uint16_t port, int rcvbuf = 0) {
   const std::string req = "GET /x3drc HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                           "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
                           "Sec-WebSocket-Protocol: x3drc.0\r\n\r\n";
-  REQUIRE(::send(fd, req.data(), req.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(req.size()));
+  REQUIRE(net::send(fd, req.data(), req.size()) == static_cast<std::ptrdiff_t>(req.size()));
   std::string head;
   char c;
-  while (head.find("\r\n\r\n") == std::string::npos && ::recv(fd, &c, 1, 0) == 1) head += c;
+  while (head.find("\r\n\r\n") == std::string::npos && net::recv(fd, &c, 1) == 1) head += c;
   REQUIRE(head.find(" 101 ") != std::string::npos);
   return fd;
 }
 
 /// Send one masked text frame (an all-zero mask).
-void wsSend(int fd, const std::string &payload) {
+void wsSend(net::Socket fd, const std::string &payload) {
   std::string f(1, static_cast<char>(0x81));
   const std::size_t n = payload.size();
   if (n < 126) {
@@ -1187,7 +1249,7 @@ void wsSend(int fd, const std::string &payload) {
   }
   f.append(4, '\0');
   f += payload;
-  REQUIRE(::send(fd, f.data(), f.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(f.size()));
+  REQUIRE(net::send(fd, f.data(), f.size()) == static_cast<std::ptrdiff_t>(f.size()));
 }
 
 template <class F> bool serviceUntil(Harness &h, F done) {
@@ -1199,13 +1261,17 @@ template <class F> bool serviceUntil(Harness &h, F done) {
 
 // Find the listener's end of this loopback connection. The client's TCP
 // receive window can keep the FIN behind unread data even after close().
-int acceptedSocket(int client, std::uint16_t port) {
+net::Socket acceptedSocket(net::Socket client, std::uint16_t port) {
   sockaddr_in local{};
   socklen_t len = sizeof local;
   REQUIRE(::getsockname(client, reinterpret_cast<sockaddr *>(&local), &len) == 0);
   // Probe descriptors directly: /proc/self/fd is Linux-only.
-  const long maxFd = std::clamp(::sysconf(_SC_OPEN_MAX), 1024L, 65536L);
-  for (int fd = 0; fd < maxFd; ++fd) {
+#ifdef _WIN32
+  constexpr net::Socket maxFd = 65536, step = 4; // handles are multiples of four
+#else
+  const int maxFd = static_cast<int>(std::clamp(::sysconf(_SC_OPEN_MAX), 1024L, 65536L)), step = 1;
+#endif
+  for (net::Socket fd = 0; fd < maxFd; fd += step) {
     sockaddr_in peer{}, server{};
     len = sizeof peer;
     if (::getpeername(fd, reinterpret_cast<sockaddr *>(&peer), &len) != 0 ||
@@ -1214,7 +1280,13 @@ int acceptedSocket(int client, std::uint16_t port) {
     if (::getsockname(fd, reinterpret_cast<sockaddr *>(&server), &len) == 0 &&
         server.sin_family == AF_INET && ntohs(server.sin_port) == port) return fd;
   }
-  return -1;
+  return net::kNoSocket;
+}
+
+bool isSocket(net::Socket fd) {
+  int type = 0;
+  socklen_t len = sizeof type;
+  return ::getsockopt(fd, SOL_SOCKET, SO_TYPE, reinterpret_cast<char *>(&type), &len) == 0;
 }
 
 } // namespace
@@ -1224,7 +1296,7 @@ TEST_CASE("x3drc websocket: a server that outlives its listener ends the listene
   rc::WebSocketOptions wo;
   wo.port = 0;
   auto ws = std::make_unique<rc::WebSocketListener>(*h.server, rc::Policy::parse(kPolicy), wo);
-  const int fd = wsConnect(ws->port());
+  const net::Socket fd = wsConnect(ws->port());
   REQUIRE(serviceUntil(h, [&] { return h.server->sessionCount() == 1; }));
   // The host stops listening and keeps ticking: ending the session wakes the
   // transport, which must not reach the destroyed listener.
@@ -1232,7 +1304,25 @@ TEST_CASE("x3drc websocket: a server that outlives its listener ends the listene
   h.server->service();
   h.tick();
   CHECK(h.server->sessionCount() == 0);
-  ::close(fd);
+  net::close(fd);
+}
+
+TEST_CASE("x3drc websocket: no other program can take the listener's port") {
+  Harness h;
+  rc::WebSocketOptions wo;
+  wo.port = 0;
+  rc::WebSocketListener ws(*h.server, rc::Policy::parse(kPolicy), wo);
+  // On Windows SO_REUSEADDR takes over a port that did not claim it, and this
+  // program would then collect the tokens that clients send.
+  const net::Socket thief = net::open(AF_INET, SOCK_STREAM, 0);
+  net::setOption(thief, SOL_SOCKET, SO_REUSEADDR, 1);
+  sockaddr_in a{};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(ws.port());
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  CHECK(::bind(thief, reinterpret_cast<sockaddr *>(&a), sizeof a) != 0);
+  net::close(thief);
+  net::close(wsConnect(ws.port()));
 }
 
 TEST_CASE("x3drc websocket: a peer that stops reading is dropped closeTimeout after its session ends") {
@@ -1249,9 +1339,9 @@ TEST_CASE("x3drc websocket: a peer that stops reading is dropped closeTimeout af
   wo.port = 0;
   wo.closeTimeout = std::chrono::milliseconds(200);
   rc::WebSocketListener ws(*h.server, rc::Policy::parse(R"({"tokens": {"ed": "editor"}})"), wo);
-  const int fd = wsConnect(ws.port(), 4096);
-  const int accepted = acceptedSocket(fd, ws.port());
-  REQUIRE(accepted >= 0);
+  const net::Socket fd = wsConnect(ws.port(), 4096);
+  const net::Socket accepted = acceptedSocket(fd, ws.port());
+  REQUIRE(accepted != net::kNoSocket);
   REQUIRE(serviceUntil(h, [&] { return h.server->sessionCount() == 1; }));
   wsSend(fd, R"({"jsonrpc":"2.0","id":0,"method":"session.hello","params":{"protocol":{"min":"0.1","max":"0.1"},"auth":{"token":"ed"}}})");
   // Each read answers with about 60 KB; the peer never reads them, so the
@@ -1262,22 +1352,22 @@ TEST_CASE("x3drc websocket: a peer that stops reading is dropped closeTimeout af
   REQUIRE(serviceUntil(h, [&] { return h.server->sessionCount() == 0; }));
   // The session slot is free at once; the socket goes closeTimeout later,
   // with what it had queued, while the peer still reads nothing.
-  REQUIRE(waitUntil([&] { return ::fcntl(accepted, F_GETFD) == -1 && errno == EBADF; }));
+  REQUIRE(waitUntil([&] { return !isSocket(accepted); }));
   std::size_t received = 0;
   bool ended = false;
   char buf[65536];
   const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(30);
   while (!ended && std::chrono::steady_clock::now() < end) {
-    pollfd p{fd, POLLIN, 0};
-    if (::poll(&p, 1, 100) <= 0) continue;
-    const ssize_t n = ::recv(fd, buf, sizeof buf, 0);
+    net::PollEntry p{fd, POLLIN, 0};
+    if (net::poll(&p, 1, 100) <= 0) continue;
+    const std::ptrdiff_t n = net::recv(fd, buf, sizeof buf);
     if (n <= 0) ended = true;
     else received += static_cast<std::size_t>(n);
   }
   CHECK(ended);
   // Kept open, the connection would deliver the whole queue (past the hard cap) first.
   CHECK(received < limits.hardOutgoingBytes);
-  ::close(fd);
+  net::close(fd);
 }
 
 TEST_CASE("x3drc websocket: a peer that is still sending gets the close code") {
@@ -1286,30 +1376,30 @@ TEST_CASE("x3drc websocket: a peer that is still sending gets the close code") {
   wo.port = 0;
   wo.closeTimeout = std::chrono::milliseconds(1000);
   rc::WebSocketListener ws(*h.server, rc::Policy::parse(kPolicy), wo);
-  const int fd = wsConnect(ws.port());
-  const int accepted = acceptedSocket(fd, ws.port());
-  REQUIRE(accepted >= 0);
+  const net::Socket fd = wsConnect(ws.port());
+  const net::Socket accepted = acceptedSocket(fd, ws.port());
+  REQUIRE(accepted != net::kNoSocket);
   // An unmasked frame is a protocol error (1002). The peer reads nothing until
   // the server has answered, and sends more after that.
-  REQUIRE(::send(fd, "\x81\x01x", 3, MSG_NOSIGNAL) == 3);
-  pollfd p{fd, POLLIN, 0};
-  REQUIRE(::poll(&p, 1, 5000) == 1);
+  REQUIRE(net::send(fd, "\x81\x01x", 3) == 3);
+  net::PollEntry p{fd, POLLIN, 0};
+  REQUIRE(net::poll(&p, 1, 5000) == 1);
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
   for (int i = 0; i < 3; ++i) {
-    CHECK(::send(fd, "more", 4, MSG_NOSIGNAL) == 4);
+    CHECK(net::send(fd, "more", 4) == 4);
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
   std::string got;
   char buf[256];
-  ssize_t n = 0;
-  while ((n = ::recv(fd, buf, sizeof buf, 0)) > 0) got.append(buf, static_cast<std::size_t>(n));
+  std::ptrdiff_t n = 0;
+  while ((n = net::recv(fd, buf, sizeof buf)) > 0) got.append(buf, static_cast<std::size_t>(n));
   CHECK(n == 0); // an orderly end, not a reset
   REQUIRE(got.size() >= 4);
   CHECK(got[0] == '\x88');
   CHECK(((std::uint8_t(got[2]) << 8) | std::uint8_t(got[3])) == 1002);
   // A peer that never closes its side is dropped closeTimeout later.
-  CHECK(waitUntil([&] { return ::fcntl(accepted, F_GETFD) == -1 && errno == EBADF; }));
-  ::close(fd);
+  CHECK(waitUntil([&] { return !isSocket(accepted); }));
+  net::close(fd);
 }
 
 TEST_CASE("x3drc submit: appends cannot grow a field past maxMessageBytes") {

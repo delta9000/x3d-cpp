@@ -2,13 +2,13 @@
 use crate::{
     cave::{Cache, Eye, Mode, Target, Times, Visibility, replace, update},
     feed::{Headlight, Scene, Session},
-    gpu::{COLOR, DEPTH, Gpu, level, texture},
+    gpu::{COLOR, DEPTH, Gpu, Polygons, level, texture},
     material::Captures,
 };
 use anyhow::{Context, Result, ensure};
 use glam::Mat4;
 use std::{path::Path, rc::Rc, time::Instant};
-use wgpu::{PollType, PolygonMode, SubmissionIndex, TextureView};
+use wgpu::{PollType, SubmissionIndex, TextureView};
 
 /// Keeps a world's meshes, images and pipelines on one device between frames.
 ///
@@ -24,8 +24,10 @@ pub struct WorldView {
     // Images the full renderer drew, for RenderedTexture and generated cubes.
     images: Captures,
     stale: bool,
+    // Nothing has changed since the last picture.
+    still: bool,
     headlight: Headlight,
-    polygons: PolygonMode,
+    polygons: Polygons,
 }
 
 impl WorldView {
@@ -39,8 +41,9 @@ impl WorldView {
             depth: None,
             images: Captures::new(),
             stale: false,
+            still: false,
             headlight: Headlight::Scene,
-            polygons: PolygonMode::Fill,
+            polygons: Polygons::Filled,
         }
     }
 
@@ -51,6 +54,7 @@ impl WorldView {
     /// Draws with this headlight instead of the world's from the next draw on.
     /// A RenderedTexture keeps its own.
     pub fn set_headlight(&mut self, headlight: Headlight) {
+        self.still &= headlight == self.headlight;
         self.headlight = headlight;
     }
     /// Whether the last draw had a headlight in the layer the user moves in.
@@ -62,11 +66,11 @@ impl WorldView {
         }
     }
 
-    /// Draws surfaces filled, as lines or as points from the next draw on. Those
-    /// not filled need a device with their part of [`Gpu::OUTLINES`].
-    pub fn set_polygons(&mut self, polygons: PolygonMode) {
+    /// Draws surfaces filled, as lines or as points from the next draw on.
+    pub fn set_polygons(&mut self, polygons: Polygons) {
         if polygons != self.polygons {
             self.polygons = polygons;
+            self.still = false;
             // It holds pipelines.
             self.target.clear();
         }
@@ -83,6 +87,37 @@ impl WorldView {
         self.stale |= !self.session.recheck_images();
     }
 
+    /// Whether a new picture of the same size would be the one drawn last, as of
+    /// the last [`WorldView::update`]. False if in doubt.
+    pub fn still(&self) -> bool {
+        self.still && !self.stale
+    }
+
+    /// Takes in the last tick without drawing it.
+    pub fn update(&mut self, g: &Gpu) -> Result<()> {
+        g.polygons.set(self.polygons);
+        match &mut self.scene {
+            Some(scene) if !self.stale => {
+                update(g, scene, &mut self.target, &self.images, self.mode)?;
+                self.still &= scene.still;
+            }
+            Some(scene) => {
+                g.splats.borrow_mut().begin_frame();
+                let full = self.session.full()?;
+                replace(g, scene, &mut self.target, &self.images, &full, self.mode)?;
+                self.still = false;
+            }
+            None => {
+                g.splats.borrow_mut().begin_frame();
+                let full = self.session.full()?;
+                self.scene = Some(self.session.snapshot(g, &full)?);
+                self.still = false;
+            }
+        }
+        self.stale = false;
+        Ok(())
+    }
+
     /// Draws the last tick's world into a whole, single-sampled Rgba8Unorm or
     /// Bgra8Unorm texture.
     pub fn draw(
@@ -91,25 +126,22 @@ impl WorldView {
         color: &TextureView,
         times: &mut Times,
     ) -> Result<SubmissionIndex> {
+        self.update(g)?;
+        self.draw_updated(g, color, times)
+    }
+
+    /// As [`WorldView::draw`], for a world that [`WorldView::update`] has just
+    /// taken in.
+    pub fn draw_updated(
+        &mut self,
+        g: &Gpu,
+        color: &TextureView,
+        times: &mut Times,
+    ) -> Result<SubmissionIndex> {
+        self.still = true;
         g.polygons.set(self.polygons);
         let output = color.texture();
         let (size, format) = ([output.width(), output.height()], output.format());
-        match &mut self.scene {
-            Some(scene) if !self.stale => {
-                update(g, scene, &mut self.target, &self.images, self.mode)?;
-            }
-            Some(scene) => {
-                g.splats.borrow_mut().begin_frame();
-                let full = self.session.full()?;
-                replace(g, scene, &mut self.target, &self.images, &full, self.mode)?;
-            }
-            None => {
-                g.splats.borrow_mut().begin_frame();
-                let full = self.session.full()?;
-                self.scene = Some(self.session.snapshot(g, &full)?);
-            }
-        }
-        self.stale = false;
         let scene = self.scene.as_mut().context("no scene")?;
         for layer in &mut scene.layers {
             layer.lighting = self.headlight;
@@ -254,15 +286,23 @@ mod tests {
     #[test]
     #[ignore = "requires Vulkan"]
     fn window_views() -> Result<()> {
-        views(&["window", "overlay", "backdrop", "live", "programs"])
+        views(
+            &["window", "overlay", "backdrop", "live", "programs"],
+            Polygons::Filled,
+        )
     }
     // Thin, wide, patterned, coloured and see-through lines.
     #[test]
     #[ignore = "requires Vulkan"]
     fn line_views() -> Result<()> {
-        views(&["lines"])
+        views(&["lines"], Polygons::Filled)
     }
-    fn views(names: &[&str]) -> Result<()> {
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn corner_views() -> Result<()> {
+        views(&["overlay", "live", "programs"], Polygons::Points(3))
+    }
+    fn views(names: &[&str], polygons: Polygons) -> Result<()> {
         let g = Gpu::new()?;
         for &name in names {
             let path = format!("tests/{name}.x3d");
@@ -274,7 +314,9 @@ mod tests {
             let reference = open()?;
             let mut views = Vec::new();
             for mode in [Mode::Live, Mode::Smooth] {
-                views.push((mode, WorldView::new(open()?, mode)));
+                let mut view = WorldView::new(open()?, mode);
+                view.set_polygons(polygons);
+                views.push((mode, view));
             }
             for (t, [w, h]) in [(0., [640, 320]), (0.1, [640, 320]), (0.4, [300, 500])] {
                 let tick = |s: &Session| -> Result<()> {
@@ -297,7 +339,7 @@ mod tests {
                     let images = &mut Captures::new();
                     let expected = scene.pixels(&g, w, h, mode.samples(), None, images, None)?;
                     differs(&format!("{name} t={t}"), *mode, &actual, &expected, w);
-                    if name == "window" && *mode == Mode::Live {
+                    if name == "window" && *mode == Mode::Live && polygons == Polygons::Filled {
                         for channel in [0, 1] {
                             let [across, down] = extent(&actual, w as usize, channel);
                             let round = across.abs_diff(down) * 20 <= down;
@@ -306,6 +348,43 @@ mod tests {
                     }
                 }
             }
+        }
+        assert_eq!(validation_errors(), 0);
+        Ok(())
+    }
+
+    // A world is still when the next picture would be the last one again.
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn still_views() -> Result<()> {
+        let g = Gpu::new()?;
+        let color = texture(&g.device, [320, 160, 1], COLOR, 1, 1);
+        let color = level(&color, 0, 0);
+        for (name, moves) in [("lines", false), ("window", true)] {
+            let path = format!("tests/{name}.x3d");
+            let session = Session::load_with_input(Path::new(&path), 320, 160, true)?;
+            let mut view = WorldView::new(session, Mode::Smooth);
+            let still = |view: &mut WorldView, t| -> Result<bool> {
+                view.session().world.borrow_mut().tick(t)?;
+                view.update(&g)?;
+                Ok(view.still())
+            };
+            let draw = |view: &mut WorldView| view.draw(&g, &color, &mut Times::default());
+            assert!(!still(&mut view, 0.1)?, "{name} was never drawn");
+            draw(&mut view)?;
+            assert!(still(&mut view, 0.1)?, "{name}");
+            assert_eq!(still(&mut view, 0.3)?, !moves, "{name}");
+            // A change stays one until it is drawn.
+            assert_eq!(still(&mut view, 0.3)?, !moves, "{name}");
+            draw(&mut view)?;
+            assert!(still(&mut view, 0.3)?, "{name}");
+            view.set_headlight(Headlight::Off);
+            assert!(!still(&mut view, 0.3)?, "{name}");
+            draw(&mut view)?;
+            assert!(still(&mut view, 0.3)?, "{name}");
+            let turn = Mat4::from_rotation_y(0.1).to_cols_array();
+            view.session().world.borrow_mut().set_view_offset(&turn)?;
+            assert!(!still(&mut view, 0.3)?, "{name}");
         }
         assert_eq!(validation_errors(), 0);
         Ok(())

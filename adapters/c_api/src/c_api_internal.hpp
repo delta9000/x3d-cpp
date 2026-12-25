@@ -299,11 +299,18 @@ private:
   std::size_t mark_;
 };
 
+// `fn` throws what fails. For an answer that hosts get for most items, as "no
+// shader program", it can return fail(...) instead, and X3D_OK: an exception
+// takes some microseconds.
 template <class F>
 x3d_status boundary(F &&fn, x3d_status runtimeError = X3D_ERR_INTERNAL) noexcept {
   const GateScope gates;
   try {
-    fn();
+    if constexpr (std::is_same_v<decltype(fn()), x3d_status>) {
+      if (const x3d_status status = fn(); status != X3D_OK) return status;
+    } else {
+      fn();
+    }
     lastError[0] = '\0';
     return X3D_OK;
   } catch (const Error &e) {

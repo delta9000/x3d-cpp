@@ -208,7 +208,8 @@ class ClientRobustness(unittest.TestCase):
         c.close()
 
     def test_long_stdio_lines(self):
-        t = StdioTransport([sys.executable, "-c", "print('x' * 3000000 + '\\ny\\n' + 'z' * 70000)"])
+        t = StdioTransport([sys.executable, "-c", "import sys; sys.stdout.reconfigure(newline='\\n')\n"
+                            "print('x' * 3000000 + '\\ny\\n' + 'z' * 70000)"])
         self.assertEqual([len(t.receive()) for _ in range(3)], [3000000, 1, 70000])
         t.close()
 

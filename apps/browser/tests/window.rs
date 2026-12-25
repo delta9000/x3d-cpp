@@ -352,11 +352,44 @@ fn the_view_menu_shows_how_a_world_is_made() {
     save_picture(&mut window, "made.png");
 
     press(&mut window, "Surfaces");
-    let features = window.state().render.device.features();
-    if features.contains(wgpu::Features::POLYGON_MODE_POINT) {
-        press(&mut window, "Points");
-        redraw(&mut window);
-        save_picture(&mut window, "points.png");
+    press(&mut window, "Points");
+    redraw(&mut window);
+    save_picture(&mut window, "points.png");
+    let (corners, _) = find(&mut window, RED);
+    assert!(corners > 0 && corners < filled / 2, "{corners} of {filled}");
+}
+
+// Every graphics interface has its own rules for drawing points and lines. The
+// marks of a world have the same size on all.
+#[test]
+fn points_and_lines_have_their_size() {
+    let mut window = open("marks.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Marks");
+    redraw(&mut window);
+    save_picture(&mut window, "marks.png");
+    let image = image(&mut window);
+    let back = image.get_pixel(100, 300).0;
+    // How many whole pixels of the colour there are in these rows. The edges
+    // of a mark are smooth, so some are there in part.
+    let ink = |rows: std::ops::Range<u32>, colour: [u8; 3]| {
+        let far = |p: [u8; 4]| (0..3).map(|c| p[c].abs_diff(back[c]) as f32).sum::<f32>();
+        let pixels = rows.flat_map(|y| (150..650).map(move |x| (x, y)));
+        let sum: f32 = pixels.map(|(x, y)| far(image.get_pixel(x, y).0)).sum();
+        sum / far([colour[0], colour[1], colour[2], 255])
+    };
+    for (name, rows, colour, size) in [
+        ("points", 140..170, [255, 0, 0], 7.),
+        ("points of 8", 200..235, [0, 255, 0], 256.),
+        ("line", 265..295, [0, 0, 255], 380.),
+        ("line of 6", 325..365, [255, 255, 0], 2316.),
+        ("dashes", 395..420, [255, 0, 255], 254.),
+        ("slope", 440..530, [0, 255, 255], 380.),
+    ] {
+        let drawn = ink(rows, colour);
+        assert!(
+            (drawn / size - 1.).abs() < 0.02,
+            "{name}: {drawn} for {size}"
+        );
     }
 }
 

@@ -238,7 +238,9 @@ changes.
 The `Pages` workflow (`.github/workflows/pages.yml`) runs `mise run pages-site`
 on every push to `main` and on dispatch: the strict build, plus the release
 browser viewer (`mise run web`, emsdk pinned in the job) in `viewer/`, which the
-[Learn X3D](../tutorials/learn-x3d/index.md) lessons embed. It deploys the
+[Learn X3D](../tutorials/learn-x3d/index.md) lessons embed. It also runs after each
+scheduled or manual CI run of `main`, and `scripts/browser_downloads.py` puts the newest packages of
+the [desktop browser](desktop-browser.md#packages) from those runs in `download/`. It deploys the
 site, including the generated node reference and errata pages, to
 [GitHub Pages](https://delta9000.github.io/x3d-cpp/).
 

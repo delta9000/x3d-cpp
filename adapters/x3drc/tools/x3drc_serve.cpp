@@ -1,6 +1,7 @@
 // x3drc-serve: load a scene, tick it at a fixed rate and serve X3DRC 0.2 over
 // WebSocket and/or stdio. SIGUSR1 pauses and resumes the clock; SIGINT and
-// SIGTERM stop the server.
+// SIGTERM stop the server. On Windows, Ctrl+Break pauses and resumes, and
+// Ctrl+C or closing the console stops.
 #include "FromChars.hpp"
 #include "x3drc/server.hpp"
 #include "x3drc/transport.hpp"
@@ -18,6 +19,16 @@
 #include "../../../tools/install_layout.hpp"
 #include "x3drc/script_host.hpp"
 #include <io/file/FileResolver.hpp>
+#endif
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 #include <charconv>
@@ -53,6 +64,27 @@ volatile std::sig_atomic_t pauseToggles = 0;
 void onStop(int) { stopRequested = 1; }
 void onPause(int) { pauseToggles = pauseToggles + 1; }
 
+void handleSignals() {
+#ifdef _WIN32
+  // Runs on a thread of its own; the main loop polls what it sets.
+  ::SetConsoleCtrlHandler(
+      [](DWORD event) -> BOOL {
+        if (event == CTRL_BREAK_EVENT) onPause(0);
+        else onStop(0);
+        // Windows ends the process as soon as the handler for a closing
+        // console returns: give the main loop time to finish.
+        if (event != CTRL_BREAK_EVENT && event != CTRL_C_EVENT) ::Sleep(INFINITE);
+        return TRUE;
+      },
+      TRUE);
+#else
+  std::signal(SIGINT, onStop);
+  std::signal(SIGTERM, onStop);
+  std::signal(SIGUSR1, onPause);
+  std::signal(SIGPIPE, SIG_IGN);
+#endif
+}
+
 void usage(std::ostream &out) {
   out << "usage: x3drc-serve SCENE [options]\n"
          "  --policy FILE        tokens, exposed surface, origins and hosts (JSON)\n"
@@ -61,7 +93,8 @@ void usage(std::ostream &out) {
          "  --stdio              serve one session on stdin/stdout\n"
          "  --stdio-role ROLE    role of the stdio session (default: the policy's, else operator)\n"
          "  --rate HZ            ticks per second (default 60)\n"
-         "  --paused             start with the clock stopped (SIGUSR1 toggles)\n"
+         "  --paused             start with the clock stopped (SIGUSR1 toggles, or\n"
+         "                       Ctrl+Break on Windows)\n"
          "  --audit FILE         append the audit log to FILE ('-' for stderr)\n"
          "  --console FILE       serve FILE (the browser console) at http://HOST:PORT/\n"
          "  --java               run Java Scripts (url \"X.class\" or \"java:pkg.X\") in a JVM;\n"
@@ -238,8 +271,7 @@ int main(int argc, char **argv) {
     if (java) {
       resolver = x3d::runtime::io::file::makeFileResolver(sessionOptions.baseUrl);
       rc::ScriptHostOptions host;
-      host.command = rc::javaHostCommand(x3d::tools::javaHostJar(X3DRC_JAVA_HOST_JAR) +
-                                         (javaClasspath.empty() ? "" : ":" + javaClasspath));
+      host.command = rc::javaHostCommand({x3d::tools::javaHostJar(X3DRC_JAVA_HOST_JAR), javaClasspath});
       host.scene = &session->scene();
       host.document = &session->document();
       host.resolver = resolver;
@@ -314,10 +346,7 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  std::signal(SIGINT, onStop);
-  std::signal(SIGTERM, onStop);
-  std::signal(SIGUSR1, onPause);
-  std::signal(SIGPIPE, SIG_IGN);
+  handleSignals();
 
   using Clock = std::chrono::steady_clock;
   const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / rate));

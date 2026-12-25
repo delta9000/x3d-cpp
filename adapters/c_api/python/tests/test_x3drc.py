@@ -90,7 +90,8 @@ class RemoteTests(unittest.TestCase):
                 # Destroy b while still listening.
             for port in (pa, pb):
                 with self.assertRaises(ConnectionRefusedError):
-                    socket.create_connection(("127.0.0.1", port.value), timeout=2).close()
+                    # Windows tries a closed port for two seconds.
+                    socket.create_connection(("127.0.0.1", port.value), timeout=20).close()
 
 
 if __name__ == "__main__":

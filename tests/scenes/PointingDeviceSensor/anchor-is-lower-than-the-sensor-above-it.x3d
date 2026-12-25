@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint DEF="Start"/>
+    <Viewpoint DEF="Doorway" position="0 0 20"/>
+    <Group>
+      <TouchSensor DEF="Room"/>
+      <Anchor DEF="Link" url='"#Doorway"'>
+        <Shape DEF="Door">
+          <Appearance><Material diffuseColor="0.6 0.4 0.2"/></Appearance>
+          <Box/>
+        </Shape>
+      </Anchor>
+      <Transform translation="4 0 0">
+        <Shape DEF="Wall">
+          <Appearance><Material diffuseColor="0.7 0.7 0.7"/></Appearance>
+          <Box/>
+        </Shape>
+      </Transform>
+    </Group>
+  </Scene>
+</X3D>

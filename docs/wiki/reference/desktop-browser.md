@@ -1,9 +1,11 @@
 ---
 title: Desktop browser
-summary: Build and use x3d-browser, a Linux, macOS and Windows window for worlds from files and the web, and what its worlds may reach.
+summary: The packages, controls and stored files of x3d-browser, a Linux, macOS and Windows window for worlds, and what its worlds may reach.
 tags: [reference, rendering, rust, navigation]
 updated: 2026-12-24
 related:
+  - ../how-to/use-the-desktop-browser.md
+  - ../how-to/build-the-desktop-browser.md
   - examples/wgpu-host.md
   - examples/web.md
   - subsystems/rust-crate.md
@@ -17,61 +19,46 @@ related:
 [native wgpu host](examples/wgpu-host.md#drawing-a-window) draws it with four
 samples per pixel, and [egui](https://github.com/emilk/egui) draws the window.
 
-```sh
-mise run browser examples/web/web/worlds/village.x3d
-```
+The guides say how to [install and start](../how-to/use-the-desktop-browser.md) it and how to
+[build](../how-to/build-the-desktop-browser.md) it.
 
-## Build
-
-The build needs the tools of the [wgpu host](examples/wgpu-host.md#build-and-render),
-curl and `patch`, and what the system adds:
-
-| System | Also needs | Draws with |
-|---|---|---|
-| Linux | The ALSA and udev headers (`libasound2-dev` and `libudev-dev` on Debian, `alsa-lib-devel` and `systemd-devel` on Fedora) | A Vulkan driver that blends into RGBA32Float |
-| macOS 13.3 or later | Xcode's command line tools | Metal |
-| Windows 10 1809 or later | Git Bash at a Visual Studio 2022 developer prompt for x64, and LLVM for bindgen | Direct3D 12. Without a graphics card Windows draws with the processor. The first picture can take half a minute then |
-
-The program ends up in `build-browser/cargo/release/` and takes an address or a file.
-
-## Install
+## Packages
 
 Nightly and manual runs of the [CI workflow](https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml)
-on `main` keep the packages as the artifacts `x3d-browser-linux-x86_64`, `x3d-browser-macos-arm64` and
-`x3d-browser-windows-x86_64`, which GitHub gives to signed-in users. `mise run browser-package` builds
-those of the system it runs on in `build-browser/package/`. It needs `dpkg-dev` on Linux and
-[Inno Setup 6](https://jrsoftware.org/isinfo.php) on Windows.
+on `main` keep them as artifacts, and the [download page](https://delta9000.github.io/x3d-cpp/download/)
+has the newest of each. `mise run browser-package` builds those of the system it runs on.
 
-| Package | Install |
-|---|---|
-| `x3d-browser_0.1.0_amd64.deb` | `sudo apt install ./x3d-browser_0.1.0_amd64.deb` |
-| `x3d-browser-0.1.0-linux-x86_64.tar.gz` | Unpack it anywhere and run `bin/x3d-browser` |
-| `x3d-browser-0.1.0-macos-arm64.dmg` | Open it and drag X3D Browser to Applications |
-| `x3d-browser-0.1.0-windows-x86_64-setup.exe` | Run it. It installs for the user, or for everyone with `/ALLUSERS` |
-| `x3d-browser-0.1.0-windows-x86_64.zip` | Unpack it anywhere and run `x3d-browser.exe` |
+| Artifact | Package | What it is |
+|---|---|---|
+| `x3d-browser-linux-x86_64` | `x3d-browser_0.1.0_amd64.deb` | Declares the libraries it needs |
+| | `x3d-browser-0.1.0-linux-x86_64.tar.gz` | One directory that runs from anywhere |
+| `x3d-browser-macos-arm64` | `x3d-browser-0.1.0-macos-arm64.dmg` | X3D Browser for the Applications folder |
+| `x3d-browser-windows-x86_64` | `x3d-browser-0.1.0-windows-x86_64-setup.exe` | Installs for the user, or for everyone with `/ALLUSERS` |
+| | `x3d-browser-0.1.0-windows-x86_64.zip` | One directory that runs from anywhere |
 
-No certificate signs the packages. macOS refuses the first start of a downloaded copy until
-System Settings, Privacy & Security, has Open Anyway pressed. Windows shows a SmartScreen warning with
-More info, Run anyway.
+No certificate signs them. The version stays at 0.1.0 until there is a release. The About window and
+`x3d-browser --version` add the day and the commit of the build. The `.deb` has them in its version, so that
+a later one replaces an earlier one.
 
-The Linux packages run on x86_64 with glibc 2.39 or later: Ubuntu 24.04, Debian 13, Fedora 40.
-The archive holds one relocatable directory. To have its menu entry and file types too,
-unpack it into `~/.local`, with `~/.local/bin` on the `PATH`:
+| System | Needs | Draws with |
+|---|---|---|
+| Linux | x86_64, glibc 2.39 | A Vulkan driver that blends into RGBA32Float |
+| macOS | 13.3 on Apple silicon | Metal |
+| Windows | 10 version 1809, x86_64 | Direct3D 12. Without a graphics card Windows draws with the processor |
 
-```sh
-tar -xzf x3d-browser-0.1.0-linux-x86_64.tar.gz --strip-components=1 --no-overwrite-dir -C ~/.local
-update-mime-database ~/.local/share/mime
-update-desktop-database ~/.local/share/applications
-```
-
-It uses the system's Vulkan loader and driver, ALSA, `libudev`, `libxkbcommon`, `libxkbcommon-x11`, and the
-Wayland client or X11 libraries (`libX11`, `libX11-xcb`, `libxcb`, `libXcursor`, `libXi`). The `.deb` declares them.
+The Linux program uses the system's Vulkan loader and driver, ALSA, `libudev`, `libxkbcommon`, `libxkbcommon-x11`, and the
+Wayland client or X11 libraries (`libX11`, `libX11-xcb`, `libxcb`, `libXcursor`, `libXi`).
 The macOS and Windows packages use nothing that the system lacks.
 
 The system opens `.x3d`, `.x3dv`, `.x3dj` and `.wrl` files and `.x3dz`, `.x3dvz` and `.wrz` with the
 browser, and Linux their `.gz` forms too. On Windows a type that another program has stays with it.
 `.json`, `.gltf`, `.glb`, `.ply` and `.spz` files keep the programs they had.
 `third-party.txt` in the package has the licences of what is linked in.
+
+## Command line
+
+`x3d-browser [ADDRESS or FILE]` takes what the address field takes. Without it the window opens empty.
+`--help` and `--version` print and exit. On Windows the program has no terminal to print to.
 
 ## Window
 
@@ -86,8 +73,8 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | Bookmark, Ctrl+D | Keeps the address, or forgets it |
 | Scene, Ctrl+I | The [nodes of the world](#scene-panel) and their fields |
 | Save a copy, Ctrl+S | Saves the world as [files of its own](#saving-a-copy) |
-| Remote control…, in the Menu on Linux and macOS | Lets [other programs](#remote-control) see and change the world |
-| Menu | A picture of the world or one [from each viewpoint](#pictures), a copy of the world, its source, its nodes, remote control, full screen, the keys and the settings |
+| Remote control…, in the Menu | Lets [other programs](#remote-control) see and change the world |
+| Menu | A picture of the world or one [from each viewpoint](#pictures), a copy of the world, its source, its nodes, remote control, full screen, the keys, the settings, the guide to this program, and About with the version and the graphics driver |
 | F1 | Lists the keys |
 | F11 | Full screen |
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for [pictures](#pictures) |
@@ -157,7 +144,7 @@ start, and lasts for the tab.
 
 | Entry | What it shows |
 |---|---|
-| Surfaces, Wireframe, Points | The world's triangles filled, by their edges or by their corners, with both sides. Lines, points and Text stay as they are. An entry the graphics device cannot draw is greyed out: Points on macOS and Windows |
+| Surfaces, Wireframe, Points | The world's triangles filled, by their edges or by their corners, with both sides. A corner is 3 pixels wide, more on a display that is scaled up, and one device pixel where the world has a shader program of its own. Lines, points and Text stay as they are. Wireframe is greyed out if the graphics device cannot draw it |
 | Bounding boxes | A box around each object, seen through others. At most 2,000 |
 | Viewpoints | A small camera with its name where each viewpoint of the active layer's list is, the same size from near and far. At most 200 |
 | Statistics | Frames a second, the time a frame takes the world and the drawing, the objects in view and in all, triangles, draw calls and lights, over half a second |
@@ -234,7 +221,7 @@ plain file name stays on the web. In the world's own folder only the world's fil
 
 ## Remote control
 
-On Linux and macOS the world in a tab can be served to other programs on the same computer over
+The world in a tab can be served to other programs on the same computer over
 [X3DRC](x3drc.md), for a script, an editor or an AI agent. The dialog shows the address and a
 token, which a program sends to be let in:
 
@@ -246,6 +233,7 @@ python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
 |---|---|
 | Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene, writes `inputOutput` and `inputOnly` fields, and adds, moves and removes objects. It cannot bring in or change Scripts, shaders, Inlines, microphones, network endpoints and urls, except pictures and sounds inside the text itself (`data:` urls) |
 | The file | Stays as it is. Changes last until the world is opened again. A [copy](#saving-a-copy) of the world as it is now keeps them |
+| Token | 128 random bits from the system, kept in memory and never written to a file |
 | Address | On the loopback interface only, at a free port |
 | Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
 | Sign | "Remote" in the status line |
@@ -388,6 +376,17 @@ before a tick, so a tick that has begun runs to its end. The abandoned thread ke
 processor and memory until then, and a call that never returned would keep them until the
 program ends. The program can always be closed.
 
+## When it draws
+
+| World | Steps and pictures |
+|---|---|
+| Moving | One step and one picture for each frame of the window. A world too slow for that gets fewer of both. |
+| Standing still | 60 steps a second. A new picture comes when something changes, and 4 times a second without a change. Statistics, viewpoint marks and a tour keep the full rate. |
+| Without a picture for a quarter of a second, as in a hidden window | A step every 30 ms, so that its sound goes on |
+
+The shaders that most worlds need are compiled as soon as the window opens, on a
+thread of their own, and all tabs share them.
+
 ## Not covered
 
 - Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
@@ -404,6 +403,7 @@ program ends. The program can always be closed.
 | Source | Responsibility |
 |---|---|
 | `src/app.rs`, `src/tab.rs` | The window with its keys, and one tab with its engine and history |
+| `src/about.rs` | The version of the build and the links to the guide and the issues |
 | `src/shell.rs` | Opening the window again on a new device |
 | `src/finder.rs` | The files that Finder opens, which macOS sends as events |
 | `src/style.rs` | The colors of problems and the font with the signs on the buttons |
@@ -415,7 +415,7 @@ program ends. The program can always be closed.
 | `src/store.rs` | The files kept between runs |
 | `src/source.rs`, `src/shot.rs` | The text of a world's file and the saved picture |
 | `src/save.rs`, `src/gather.rs` | The saved copy, and the search for the files that go with it |
-| `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
+| `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window. Another thread compiles the first shaders |
 | `src/inspect.rs`, `src/tree.rs` | What the scene panel knows of the world, and how it is shown |
 | `src/permit.rs` | What a world asks the user for, and the answers that are kept |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |

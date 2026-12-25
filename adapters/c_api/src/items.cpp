@@ -253,11 +253,11 @@ x3d_status x3d_session_item_deformed_mesh(const x3d_session *pointer, uint32_t i
 }
 
 x3d_status x3d_session_item_skin(const x3d_session *pointer, uint32_t id, x3d_skin **out) {
-  return boundary([&] {
+  return boundary([&]() -> x3d_status {
     auto &result = output(out);
     const auto &session = checkedSession(pointer);
     const auto &item = checkedItem(session, id);
-    require(item.skin.has_value() && item.mesh, X3D_ERR_ARGUMENT, "not a skin item");
+    if (!item.skin || !item.mesh) return fail(X3D_ERR_ARGUMENT, "not a skin item");
     auto stream = session.runtime->extractor().skinStream(id);
     require(bool(stream.binding), X3D_ERR_ARGUMENT, "the skin has no bind positions");
     auto skin = std::make_unique<x3d_skin>();
@@ -270,6 +270,7 @@ x3d_status x3d_session_item_skin(const x3d_session *pointer, uint32_t id, x3d_sk
     }
     skin->stream = std::move(stream);
     result = skin.release();
+    return X3D_OK;
   });
 }
 
@@ -368,13 +369,14 @@ x3d_status x3d_mesh_texcoord_set_at(const x3d_mesh *pointer, size_t set, const f
 }
 
 x3d_status x3d_mesh_texcoord_set3_at(const x3d_mesh *pointer, size_t set, const float **out) {
-  return boundary([&] {
+  return boundary([&]() -> x3d_status {
     auto &result = output(out);
     const auto &mesh = required(pointer);
     const auto *str = set < mesh.texcoordSets.size() ? mesh.texcoordSets[set].str : nullptr;
     if (!str && set == 0) str = mesh.primaryStr;
-    require(str, X3D_ERR_NOT_FOUND, "no authored 3D coordinates for this set");
+    if (!str) return fail(X3D_ERR_NOT_FOUND, "no authored 3D coordinates for this set");
     result = str;
+    return X3D_OK;
   });
 }
 

@@ -326,8 +326,10 @@ ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options
   if (options.defNames) defNames(doc, out);
   if (options.assetFiles && options.resourceResolver)
     missingAssetFiles(doc.scene, options.resourceResolver, out);
-  report.profileFit = fittingProfile(doc.scene);
-  report.versionFit = requiredVersion(doc.scene);
+  if (options.fits) {
+    report.profileFit = fittingProfile(doc.scene);
+    report.versionFit = requiredVersion(doc.scene);
+  }
   return report;
 }
 

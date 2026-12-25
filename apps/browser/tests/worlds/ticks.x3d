@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <!-- A red box that turns all the time, and a Script that counts the ticks. -->
+  <head><meta name="title" content="Turning room"/></head>
+  <Scene>
+    <NavigationInfo type='"FLY" "ANY"'/>
+    <TimeSensor DEF="Clock" loop="true" cycleInterval="4"/>
+    <OrientationInterpolator DEF="Turn" key="0 0.5 1" keyValue="0 1 0 0, 0 1 0 3.14159, 0 1 0 6.28318"/>
+    <Script DEF="Counter">
+      <![CDATA[ecmascript:
+        var ticks = 0;
+        function prepareEvents() { Browser.println("tick " + ++ticks); }
+      ]]>
+    </Script>
+    <Transform DEF="Box">
+      <Shape><Appearance><Material emissiveColor="1 0 0" diffuseColor="0 0 0"/></Appearance><Box/></Shape>
+    </Transform>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Turn" toField="set_fraction"/>
+    <ROUTE fromNode="Turn" fromField="value_changed" toNode="Box" toField="set_rotation"/>
+  </Scene>
+</X3D>

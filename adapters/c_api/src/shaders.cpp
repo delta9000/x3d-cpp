@@ -120,13 +120,14 @@ x3d_shader_stage_data shaderStageView(const runtime::extract::ShaderStageDesc &s
 extern "C" {
 
 x3d_status x3d_session_item_shader(const x3d_session *pointer, uint32_t id, x3d_shader **out) {
-  return boundary([&] {
+  return boundary([&]() -> x3d_status {
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);
-    require(item.shaderProgram.has_value(), X3D_ERR_NOT_FOUND, "render item has no shader program");
+    if (!item.shaderProgram) return fail(X3D_ERR_NOT_FOUND, "render item has no shader program");
     auto shader = copyShader(*item.shaderProgram);
     shader->material.textures = item.material.textures;
     result = shader.release();
+    return X3D_OK;
   });
 }
 
