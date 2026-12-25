@@ -5,3 +5,5 @@
   to a Shape that no longer existed.
 - A Script in a PROTO body that removes its own instance from `initialize()`, an event function
   or a new program no longer makes the runtime read freed memory.
+- `addChildren` or `removeChildren` sent to a node outside the scene that nothing else holds no
+  longer makes the runtime read freed memory.

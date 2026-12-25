@@ -214,6 +214,20 @@ struct BeginTickProbe final : System {
 };
 } // namespace
 
+TEST_CASE("node lifecycle audit: addChildren on a node only its event holds") {
+  // The cascade delivers the input, then the edited list, to a node outside the scene.
+  X3DExecutionContext ctx;
+  auto group = std::make_shared<Transform>();
+  const std::weak_ptr<X3DNode> alive = group;
+  int lists = 0;
+  ctx.addFieldWriteListener([&](const FieldAddress &a) { lists += a.field == "children" && !alive.expired(); });
+  CHECK(ctx.postEvent(group, "addChildren", MFNode{std::make_shared<Transform>()}) == FieldWriteResult::Ok);
+  group.reset();
+  ctx.process();
+  CHECK(lists == 1);
+  CHECK(alive.expired());
+}
+
 TEST_CASE("node lifecycle audit: an enrolled node outlives a direct-setter drop until detach") {
   auto group = createX3DNode("Group");
   auto child = createX3DNode("Transform");
