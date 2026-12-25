@@ -210,6 +210,19 @@ TEST_CASE("assetResolversWithGltf: a redirected model reads its buffer beside th
   CHECK(textureUrls(*scene).back() == "https://cdn.example.org/v2/tex/base.png");
 }
 
+TEST_CASE("meshInlineResolver: a file that is not X3D is passed over") {
+  const fs::path dir = fs::temp_directory_path() / "x3d_inline_import_not_x3d_test";
+  fs::create_directories(dir);
+  write(dir / "page.x3d", "<html><body>Not Found</body></html>");
+  write(dir / "backup.x3d", document("<Transform DEF='Backup'/>"));
+  const InlineResolver load = importer::meshInlineResolver();
+  CHECK_FALSE(load({"page.x3d"}, dir.generic_string()));
+  const auto scene = load({"page.x3d", "backup.x3d"}, dir.generic_string());
+  REQUIRE(scene);
+  CHECK(scene->resolve("Backup"));
+  fs::remove_all(dir);
+}
+
 TEST_CASE("meshInlineResolver: a document loaded after the parse keeps the limits in force") {
   const fs::path dir = fs::temp_directory_path() / "x3d_mesh_inline_limits";
   fs::create_directories(dir);

@@ -4,8 +4,8 @@
 // in whatever JavaScript engine loads this file, and answers the runtime's
 // ProxyScriptEngine (adapters/x3drc/include/x3drc/script_host.hpp) with
 // language "ecmascript". The binding follows QuickJsBackend.cpp: author fields
-// are globals, outputOnly fields remember assignments, readback emits changed
-// fields, SFNode values read and write node fields through nested sai.* calls,
+// are globals, output fields remember assignments and their order, readback
+// emits changed fields, SFNode values read and write node fields through nested sai.* calls,
 // and the field-type, Browser and Date preludes come from the runtime in
 // script.load, so every engine evaluates the same text.
 //
@@ -28,7 +28,9 @@
     var protos = null;
     var fields = [];
     var byName = {};
-    var slots = {};     // outputOnly name -> {v, assigned}
+    var slots = {};     // outputOnly or inputOutput name -> {v, assigned}
+    var written = [];   // the fields this call assigned, by first assignment
+    var seeding = false; // assignments are the host's own
     var known = {};     // inputOutput/initializeOnly name -> key of the value the field holds
     var lastOut = {};   // outputOnly name -> key of the value last emitted
     var clock = { now: 0, frameRate: 0 };
@@ -400,15 +402,25 @@
       }
     }
 
-    function installOutputOnly() {
+    function output(f) { return f.access === 'outputOnly' || f.access === 'inputOutput'; }
+
+    function installOutputs() {
       for (var i = 0; i < fields.length; ++i) (function (f) {
-        if (f.access !== 'outputOnly') return;
-        var slot = { v: decode(f.type, f.default), assigned: false };
+        if (!output(f)) return;
+        var slot = { v: undefined, assigned: false };
         slots[f.name] = slot;
-        lastOut[f.name] = keyOf(canon(f.type, f.default));
+        if (f.access === 'outputOnly') {
+          slot.v = decode(f.type, f.default);
+          lastOut[f.name] = keyOf(canon(f.type, f.default));
+        }
         Object.defineProperty(global, f.name, {
           get: function () { return slot.v; },
-          set: function (v) { slot.v = v; slot.assigned = true; },
+          set: function (v) {
+            slot.v = v;
+            if (seeding) return;
+            if (written.indexOf(f) < 0) written.push(f);
+            slot.assigned = true;
+          },
           enumerable: true, configurable: true
         });
       })(fields[i]);
@@ -417,11 +429,17 @@
     // ---- lifecycle -----------------------------------------------------------
     function readable(f) { return f.access !== 'inputOnly'; }
 
+    // Set a field's global to the runtime's value: not a write by the script.
+    function put(what, f, value) {
+      seeding = true;
+      try { global[f.name] = decode(f.type, value); } catch (e) { logError(what + " of '" + f.name + "'", e); }
+      seeding = false;
+    }
+
     function seed() {
       for (var i = 0; i < fields.length; ++i) {
         var f = fields[i];
-        if (!readable(f) || f.access === 'outputOnly') continue;
-        try { global[f.name] = decode(f.type, f.value); } catch (e) { logError("seed of '" + f.name + "'", e); }
+        if (readable(f) && f.access !== 'outputOnly') put('seed', f, f.value);
       }
     }
 
@@ -433,23 +451,25 @@
     }
 
     // QuickJsBackend::readbackAuthorGlobals: the author fields this call
-    // changed, in declaration order, as wire values.
+    // changed, as wire values. Assigned fields come first, in the order of
+    // their first assignment, then those changed only in place, as declared.
     function readback() {
       var out = [];
-      for (var i = 0; i < fields.length; ++i) {
-        var f = fields[i];
-        if (f.access !== 'outputOnly' && f.access !== 'inputOutput') continue;
+      var first = written;
+      written = [];
+      var order = first.concat(fields.filter(function (f) { return output(f) && first.indexOf(f) < 0; }));
+      for (var i = 0; i < order.length; ++i) {
+        var f = order[i];
         var what = "readback of '" + f.name + "'";
         try {
-          var g = global[f.name];
           var slot = slots[f.name];
-          var assigned = !!(slot && slot.assigned);
-          if (g === undefined) { if (slot) slot.assigned = false; continue; }
-          var v = encode(f.type, g);
-          if (v === undefined) { if (slot) slot.assigned = false; continue; }
+          var assigned = slot.assigned;
+          var g = global[f.name];
+          var v = g === undefined ? undefined : encode(f.type, g);
+          slot.assigned = false;
+          if (v === undefined) continue;
           var key = keyOf(v);
           if (f.access === 'outputOnly') {
-            slot.assigned = false;
             if (!assigned && key === lastOut[f.name]) continue;
             lastOut[f.name] = key;
           } else {
@@ -497,7 +517,7 @@
         if (!run('browser services', e.browserPrelude).ok) return false;
         nodeMethods = global.Browser[e.nodeMethodsName];
         delete global.Browser[e.nodeMethodsName];
-        installOutputOnly();
+        installOutputs();
         return run('eval', source).ok;
       },
       hooks: function () {
@@ -544,7 +564,7 @@
         if (!f) return;
         f.value = p.value;
         known[f.name] = keyOf(canon(f.type, p.value));
-        try { global[f.name] = decode(f.type, p.value); } catch (e) { logError("update of '" + f.name + "'", e); }
+        put('update', f, p.value);
       }
     };
   }

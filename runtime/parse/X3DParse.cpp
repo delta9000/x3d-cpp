@@ -611,6 +611,18 @@ runtime::X3DDocument parseDocument(
       parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, confineRoot));
 }
 
+void detail::requireX3D(const runtime::X3DDocument &doc, const std::string &source) {
+  if (!doc.rootMissing) return;
+  const auto &scene = doc.scene;
+  // Text of another format can still read as nodes of an unknown type, as a
+  // style sheet's `body { ... }` does.
+  const bool content = !scene.protoDeclarations.empty() || !scene.externProtoDeclarations.empty() ||
+      std::any_of(scene.rootNodes.begin(), scene.rootNodes.end(), [](const auto &node) {
+        return node && !dynamic_cast<const runtime::UnknownNode *>(node.get());
+      });
+  if (!content) throw std::runtime_error("not an X3D document: " + source);
+}
+
 runtime::X3DDocument detail::parseFetchedDocument(
     const std::string &text, Encoding hint, const std::string &baseUrl,
     const std::string &documentUrl, const ProtoDeclarationResolver &resolver,
@@ -745,6 +757,7 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
       const std::size_t nodesBefore = activeSession ? activeSession->meter.counts.nodes : 0;
       runtime::X3DDocument sub =
           parseFile(path, confineRoot, LoadLimitsScope::current()); // recurses (expands sub-Inlines)
+      detail::requireX3D(sub, path);
       using Reason = runtime::extract::ResourceDiagnostic::Reason;
       for (auto &warning : sub.readerWarnings)
         if (warning.resource.isAuthoredDocumentError())

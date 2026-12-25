@@ -34,6 +34,12 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   attribute value names its opening quote, and an element left open at the end
   of input names its start tag. Resource-limit and cancellation errors keep
   their own type and message.
+- A reader sets `X3DDocument::rootMissing` when the source has no X3D root element,
+  root object or file header. The content found is still kept. Inline loaders use
+  the flag to [pass over a file that is not X3D](inline-expand.md#behavior).
+- `NULL` in a ClassicVRML or VRML97 node list is skipped with a `Syntax` warning,
+  since ISO/IEC 19776-2 allows only nodes there. As the value of an SFNode field it
+  is legal and gives no warning.
 - ClassicVRML content without a `#` header line is read from its first line;
   a header version with no leading integer (`#X3D Vbeta`) leaves the version
   undeclared, and an enum field with no value before `}` is skipped.

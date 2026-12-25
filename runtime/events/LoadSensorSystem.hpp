@@ -75,6 +75,10 @@ public:
   /// §9.4.3 isLoaded means the content is usable: with a probe, a texture
   /// child loads when its image decodes, not when its bytes arrive.
   void setTextureDecodeProbe(TextureDecodeProbe probe);
+  /// §9.4.3: with a probe, an Inline or InlineGeometry child follows its own
+  /// load, so a file that arrived but is not usable X3D has failed. nullopt
+  /// leaves the child to the asset resolver.
+  void setInlineLoadProbe(std::function<std::optional<ChildStatus>(const X3DNode *)> probe);
   void setSensorHook(std::function<void(X3DNode *, bool, double)> h);
   void setChildStateHook(std::function<void(X3DNode *, X3DNode *, ChildStatus)> h);
 
@@ -122,6 +126,7 @@ private:
   ChildLoadPolicy policy_;
   std::function<std::optional<ShaderLoadReport>(const X3DNode *)> shaderLoadProbe_;
   TextureDecodeProbe textureDecodeProbe_;
+  std::function<std::optional<ChildStatus>(const X3DNode *)> inlineLoadProbe_;
   std::function<void(X3DNode *, bool, double)> sensorHook_;
   std::function<void(X3DNode *, X3DNode *, ChildStatus)> childHook_;
   OrderedNodeMap<x3d::nodes::LoadSensor, SensorState> state_;

@@ -34,8 +34,12 @@ The subsystem handles the following operations.
 - Bounded-object fields — traversal reads the Inline's own visibility and bounding-box fields at each placement. A hidden Inline continues to route events.
 - Writer round-trip — writers serialize the authored Inline and its URL. The child scene roots are runtime traversal edges, outside the Inline's reflected fields.
 
-Inline tries URL candidates in authored order and skips loaded documents
-incompatible with the active scene capabilities. On replacement, the session
+Inline tries URL candidates in authored order. It passes over a file that cannot
+be read, one that is not X3D, and a document incompatible with the active scene
+capabilities. A file is not X3D when it has no X3D root element, root object or
+file header and nothing after it reads as an X3D node or PROTO, as an HTML error
+page or a JSON error object does (`detail::requireX3D`, §9.3.2). An X3D file with
+an empty scene is loaded. On replacement, the session
 handles departing bindables before retiring the old content. An EXTERNPROTO
 pending in a mounted Inline can resolve on a later tick.
 

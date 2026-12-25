@@ -279,6 +279,20 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
   if (!bound.empty()) detail::bridgeSceneRoutes(scene_, ctx, bound, lateRoutes_);
 }
 
+std::optional<ChildStatus> InlineRuntimeSystem::loadStatus(const X3DNode *node) const {
+  auto *const key = const_cast<X3DNode *>(node); // a map key only
+  if (!seen_.contains(key)) return std::nullopt;
+  if (!inline_detail::readLoad(*node)) return ChildStatus::NotStarted;
+  const auto url = inline_detail::readUrl(*node);
+  if (const auto it = loaded_.find(key); it != loaded_.end() && it->second.url == url)
+    return ChildStatus::Ready;
+  // A url not asked for yet is loaded by this tick's update.
+  const auto tried = attempted_.find(key);
+  if (tried == attempted_.end() || tried->second != url || scene_.pendingInlines.contains(node))
+    return ChildStatus::Loading;
+  return ChildStatus::Failed;
+}
+
 BridgeResult InlineRuntimeSystem::takeLateRoutes() { return std::exchange(lateRoutes_, {}); }
 
 // Follow the substituted InlineGeometry nodes that arrived inside other content.

@@ -103,6 +103,7 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   doc.versionDeclared = false;
   if (!root || !root->isObject()) {
     doc.fileHeaderError = "An X3D JSON file requires an X3D root object";
+    doc.rootMissing = true;
     return doc;
   }
 
@@ -124,6 +125,7 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   } else {
     doc.fileHeaderError = "An X3D JSON file requires an X3D root object";
     sceneObj = root->member("Scene");
+    doc.rootMissing = !sceneObj || !sceneObj->isObject();
   }
 
   documentVersion_ = doc.version;

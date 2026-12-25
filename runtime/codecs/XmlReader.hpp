@@ -63,6 +63,7 @@ public:
     documentVersion_ = doc.version;
     if (!root) {
       doc.fileHeaderError = "An X3D XML file requires an X3D root element";
+      doc.rootMissing = true;
       return doc;
     }
 
@@ -100,6 +101,7 @@ public:
     } else {
       doc.fileHeaderError = "An X3D XML file requires an X3D root element";
       if (x3d->name == "Scene") readScene(*x3d, doc.scene);
+      else doc.rootMissing = true;
     }
     authoredNames_.checkScope(doc.scene.imports, doc.scene.exports, readerWarnings_);
     doc.scene.resolveRoutes();

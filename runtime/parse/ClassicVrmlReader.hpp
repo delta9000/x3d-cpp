@@ -273,6 +273,10 @@ private:
       runtime::ProtoBody *body = nullptr,
       const std::shared_ptr<X3DNode> &parent = nullptr);
 
+  // Skip a NULL in an MFNode list with a warning. ISO/IEC 19776-2 has only node
+  // statements there; NULL is a value of SFNode.
+  bool skipNullListItem(VrmlTokenizer &tok);
+
   // Drain any inline EXTERNPROTO/PROTO/ROUTE declarations (and stray tokens)
   // that precede a node value in an SFNode field slot — the corpus writes
   // `field EXTERNPROTO X[...][url] X { ... }`. Returns false if the value

@@ -117,6 +117,7 @@ Vendor { ROUTE A.x TO B.y IMPORT I.n AS m EXPORT Q AS q PROTO P [ ] { Group { } 
 --- warnings
 UnknownNode (kept): unknown node 'Vendor' kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its fields and children) (line 3)
 Syntax: IMPORT must follow the Inline DEF 'I' in the same scope (alias 'm' discarded) (line 3)
+Syntax (kept): NULL in a list of nodes skipped; a node list holds nodes only (line 3)
 Syntax: unreadable value for field 'bad' on unknown node 'Vendor' skipped (line 3)
 Syntax: unreadable value for field 'Group' on unknown node 'Vendor' skipped (line 3)
 --- scene
@@ -176,6 +177,9 @@ Syntax (kept): missing '}' closing the Vendor node; closed at the enclosing ']' 
 #X3D V4.0 utf8
 PROFILE Immersive
 Group { children [ NULL Shape { appearance NULL geometry Box { } } NULL ] }
+--- warnings
+Syntax (kept): NULL in a list of nodes skipped; a node list holds nodes only (line 3)
+Syntax (kept): NULL in a list of nodes skipped; a node list holds nodes only (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -806,6 +810,8 @@ PROTO P [ initializeOnly MFString s [ "a" "b" ] inputOutput SFVec3f v 1 2 3 inpu
 { Transform { translation IS v children IS kids } PROTO Q [ ] { Shape { } } Q { } }
 DEF I P { s "z" v 4 5 6 kids Shape { } one Box { } f [ 1 2 ] }
 USE I
+--- warnings
+Syntax (kept): NULL in a list of nodes skipped; a node list holds nodes only (line 3)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
