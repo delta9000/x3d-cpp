@@ -39,7 +39,7 @@ fn an_empty_tab_offers_bookmarks_and_recent_worlds() {
 
     // The button takes the bookmark away again.
     window.step();
-    press(&mut window, "Bookmark");
+    press(&mut window, "Remove the bookmark");
     leave(window);
     let window = start(None, folder.store());
     assert!(window.state().bookmarks.is_empty());

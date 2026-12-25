@@ -108,6 +108,7 @@ pub fn open(address: &Url, surface: Surface, drawn: Drawn, load: Arc<Load>) -> R
         Document::import_splats(&bytes, &name)?
     } else {
         model = false;
+        ensure!(!bytes.is_empty(), "the file is empty");
         let start = bytes[..bytes.len().min(512)].to_ascii_lowercase();
         if start.windows(5).any(|w| w == b"<html") {
             bail!("a web page, not an X3D world");
@@ -128,6 +129,13 @@ pub fn open(address: &Url, surface: Surface, drawn: Drawn, load: Arc<Load>) -> R
             ..Default::default()
         };
         let doc = Document::parse(&text, resolver(&assets), options);
+        let doc = doc.map_err(|mut reason| {
+            // Any file can be opened, so this is the user's mistake at times.
+            if reason.message.contains("could not determine X3D encoding") {
+                reason.message = "neither an X3D nor a VRML world".into();
+            }
+            reason
+        });
         let doc = doc.map_err(|reason| Rejected {
             reason,
             source: crate::source::text(&bytes),

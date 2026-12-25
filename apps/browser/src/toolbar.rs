@@ -6,6 +6,7 @@ use crate::{
     panel::Panel,
     remote,
     save::{ENCODINGS, Format, bytes},
+    style,
 };
 use eframe::egui::{
     self, Align, Button, Key, Layout, Role, Ui, WidgetInfo,
@@ -31,7 +32,7 @@ impl App {
     pub(crate) fn tab_strip(&mut self, ui: &mut Ui) {
         const PLUS: f32 = 40.;
         let room = ui.available_width() - PLUS;
-        let width = (room / self.tabs.len() as f32 - 30.).clamp(60., 180.);
+        let width = (room / self.tabs.len() as f32 - 30.).clamp(76., 180.);
         let (mut show, mut close) = (None, None);
         let strip = egui::ScrollArea::horizontal().max_width(room);
         ui.horizontal(|ui| {
@@ -46,6 +47,10 @@ impl App {
                         if front && self.reveal {
                             button.scroll_to_me(None);
                         }
+                        let button = match tab.url().map(location::shown) {
+                            Some(address) => button.on_hover_text(format!("{title}\n{address}")),
+                            None => button,
+                        };
                         if button.clicked() {
                             show = Some(i);
                         }
@@ -97,8 +102,12 @@ impl App {
                 menu.on_hover_text("Menu").accessible_name("Menu");
                 let url = self.tab().url();
                 let kept = self.bookmarks.iter().any(|p| Some(&p.url) == url);
-                let sign = if kept { "★" } else { "☆" };
-                if button(ui, url.is_some(), sign, "Bookmark", "Ctrl+D") {
+                let (sign, what) = if kept {
+                    ("★", "Remove the bookmark")
+                } else {
+                    ("☆", "Bookmark")
+                };
+                if button(ui, url.is_some(), sign, what, "Ctrl+D") {
                     self.bookmark();
                 }
                 self.address(ui);
@@ -107,11 +116,14 @@ impl App {
     }
 
     fn menu(&mut self, ui: &mut Ui) {
-        let item = |ui: &mut Ui, enabled, text: &str, keys: &str| {
-            let button = Button::new(text).shortcut_text(name(keys));
+        // With a mark on what is open already.
+        let toggle = |ui: &mut Ui, enabled, on, text: &str, keys: &str| {
+            let button = Button::selectable(on, text).shortcut_text(name(keys));
             let button = ui.add_enabled(enabled, button);
             button.accessible_name(text).clicked()
         };
+        let item =
+            |ui: &mut Ui, enabled, text: &str, keys: &str| toggle(ui, enabled, false, text, keys);
         let world = self.tab().engine.report().picture.is_some();
         if item(ui, world, "Save a picture", "F12") {
             self.save_picture();
@@ -128,11 +140,14 @@ impl App {
         if item(ui, self.can_copy(), "Save a copy…", "Ctrl+S") {
             self.start_copy();
         }
+        ui.separator();
         let source = self.tab().engine.report().text().is_some();
-        if item(ui, source, "Source", "Ctrl+U") {
+        let shown = self.panel == Some(Panel::Source);
+        if toggle(ui, source, shown, "Source", "Ctrl+U") {
             self.toggle_panel(Panel::Source);
         }
-        if item(ui, world, "Scene", "Ctrl+I") {
+        let shown = self.panel == Some(Panel::Scene);
+        if toggle(ui, world, shown, "Scene", "Ctrl+I") {
             self.toggle_panel(Panel::Scene);
         }
         if remote::available() && item(ui, world, "Remote control…", "") {
@@ -163,19 +178,26 @@ impl App {
 
     pub(crate) fn settings(&mut self, ctx: &egui::Context) {
         let dialog = egui::Modal::new(egui::Id::unique("settings")).show(ctx, |ui| {
-            ui.set_width(400.);
-            ui.heading("Settings");
-            ui.add_space(8.);
-            let settings = &mut self.settings;
-            ui.checkbox(&mut settings.sound, "Play sound");
-            ui.horizontal(|ui| {
-                let name = ui.label("Volume").id;
-                let volume = egui::Slider::new(&mut settings.volume, 0. ..=1.).show_value(false);
-                ui.add_enabled(settings.sound, volume).labelled_by(name);
-            });
-            ui.checkbox(&mut settings.restore_tabs, "Open the last tabs at start");
-            self.sites(ui);
-            self.permissions(ui);
+            style::set_width(ui, 400.);
+            // A small window scrolls, with the button in sight.
+            let room = style::room(ui.ctx()).y;
+            egui::ScrollArea::vertical()
+                .max_height(room)
+                .show(ui, |ui| {
+                    ui.heading("Settings");
+                    ui.add_space(8.);
+                    let settings = &mut self.settings;
+                    ui.checkbox(&mut settings.sound, "Play sound");
+                    ui.horizontal(|ui| {
+                        let name = ui.label("Volume").id;
+                        let volume =
+                            egui::Slider::new(&mut settings.volume, 0. ..=1.).show_value(false);
+                        ui.add_enabled(settings.sound, volume).labelled_by(name);
+                    });
+                    ui.checkbox(&mut settings.restore_tabs, "Open the last tabs at start");
+                    self.sites(ui);
+                    self.permissions(ui);
+                });
             ui.add_space(8.);
             ui.button("Close").clicked()
         });
@@ -188,7 +210,7 @@ impl App {
         let Some(copy) = &mut self.copy else { return };
         let (mut save, mut cancel) = (false, false);
         let dialog = egui::Modal::new(egui::Id::unique("copy")).show(ctx, |ui| {
-            ui.set_width(340.);
+            style::set_width(ui, 340.);
             ui.heading("Save a copy");
             ui.add_space(8.);
             let searching = copy.searching();

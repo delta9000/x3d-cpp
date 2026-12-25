@@ -44,7 +44,7 @@ fn main() -> ExitCode {
     if !std::io::stderr().is_terminal() {
         rfd::MessageDialog::new()
             .set_level(rfd::MessageLevel::Error)
-            .set_title("X3D browser")
+            .set_title("X3D Browser")
             .set_description(format!("{error:#}"))
             .show();
     }

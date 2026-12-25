@@ -2,7 +2,7 @@
 title: Desktop browser
 summary: The packages, controls and stored files of x3d-browser, a Linux, macOS and Windows window for worlds, and what its worlds may reach.
 tags: [reference, rendering, rust, navigation]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../how-to/use-the-desktop-browser.md
   - ../how-to/build-the-desktop-browser.md
@@ -81,7 +81,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | F1 | Lists the keys |
 | F11 | Full screen |
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for [pictures](#pictures) |
-| Sound, volume | For every tab. A narrow window leaves the volume to the settings |
+| Sound, volume | For every tab. A narrow window leaves the volume to the settings, and has the controls in rows of their own |
 | Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it. A viewpoint without a description goes by its DEF name |
 | View | A menu that goes back to the viewpoint, levels the view to the horizon, sets the headlight, collision with walls and the speed at 0.1 to 10 times the world's own, hides the lists of viewpoints and navigation types, copies where the user is as a Viewpoint, and [shows how the world is made](#how-a-world-is-made) |
 | Pause | Stops the world's time and sound. A world's time is [the time of day](subsystems/system-time.md#time-origin-absolute-epoch-vs-application-relative), less its pauses. The user goes on: every key, drag, wheel, touch and gamepad movement, a WALK's fall and the way to a viewpoint or an object work as in a running world |
@@ -105,7 +105,7 @@ and next viewpoint (ISO/IEC 19775-1 §G.2).
 | Input | Effect |
 |---|---|
 | One finger | Drags and clicks, as the primary button does |
-| FPS mouse look, in the View menu | In WALK and FLY a click on the world captures the mouse, which then turns the head while the keys move. Esc, another window, tab or dialog gives the mouse back and turns it off |
+| FPS mouse look, in the View menu | In WALK and FLY a click on the world captures the mouse, which then turns the head while the keys move. Esc, another window, tab or dialog gives the mouse back and turns it off. The entry is grey in the other navigation types |
 | Two fingers | Pan, and zoom as they part or close |
 | Gamepad, left stick and triggers | Move. The left trigger goes down and the right one up |
 | Gamepad, right stick | Turns the head in WALK and FLY, else goes round the world |

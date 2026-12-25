@@ -39,6 +39,8 @@ const SAVE: Duration = Duration::from_secs(2);
 /// How long the status row tells of a saved file.
 const NOTICE: Duration = Duration::from_secs(6);
 
+const NO_PICTURES: &str = "this system has no folder for pictures";
+
 /// The window's device, with what the world renderer needs.
 pub fn wgpu_setup() -> WgpuSetup {
     let mut setup = WgpuSetupCreateNew::without_display_handle();
@@ -433,6 +435,15 @@ impl App {
         self.panel = Some(panel).filter(|p| self.panel != Some(*p));
     }
 
+    // The next keys are for the world, and not for a field that had them before.
+    fn leave_field(ctx: &egui::Context) {
+        ctx.memory_mut(|memory| {
+            if let Some(field) = memory.focused() {
+                memory.surrender_focus(field);
+            }
+        });
+    }
+
     fn receive_file(&mut self, ui: &egui::Ui) {
         let dropped = ui.input(|i| {
             let first = i.raw.dropped_files.first();
@@ -440,7 +451,10 @@ impl App {
         });
         if let Some(path) = dropped.or_else(|| self.picked.1.try_recv().ok()) {
             match location::file(&path) {
-                Ok(url) => self.tab_mut().open(url),
+                Ok(url) => {
+                    Self::leave_field(ui.ctx());
+                    self.tab_mut().open(url);
+                }
                 Err(error) => self.tab().engine.report().error = Some(format!("{error:#}")),
             }
         }
@@ -449,7 +463,9 @@ impl App {
     /// Saves the world as it is shown.
     pub(crate) fn save_picture(&mut self) {
         let picture = self.tab().engine.report().picture.clone();
-        let (Some(folder), Some(picture)) = (self.store.pictures(), picture) else {
+        let Some(picture) = picture else { return };
+        let Some(folder) = self.store.pictures() else {
+            self.tell(Err(anyhow::anyhow!(NO_PICTURES)));
             return;
         };
         let (device, queue) = (&self.render.device, &self.render.queue);
@@ -470,6 +486,7 @@ impl App {
     /// Goes through the viewpoints and saves the world from each.
     pub(crate) fn save_viewpoints(&mut self) {
         let Some(folder) = self.store.pictures().map(ToOwned::to_owned) else {
+            self.tell(Err(anyhow::anyhow!(NO_PICTURES)));
             return;
         };
         // A file name has room for a part of each.
@@ -611,6 +628,7 @@ impl eframe::App for App {
         self.receive_saved();
         #[cfg(target_os = "macos")]
         for url in crate::finder::opened(ui.ctx()) {
+            Self::leave_field(ui.ctx());
             match self.tab().url() {
                 None => self.tab_mut().open(url),
                 Some(_) => self.open_tab(Some(url)),
@@ -629,7 +647,7 @@ impl eframe::App for App {
         } else {
             self.shortcuts(ui);
         }
-        let title = format!("{} - X3D browser", self.tab().title());
+        let title = format!("{} - X3D Browser", self.tab().title());
         if title != self.title {
             ui.ctx()
                 .send_viewport_cmd(ViewportCommand::Title(title.clone()));
@@ -651,6 +669,8 @@ impl eframe::App for App {
                 .resizable(true)
                 .default_size(height)
                 .min_size(60.)
+                // Some of the world stays in sight.
+                .max_size((ui.available_height() - 80.).max(60.))
                 .show(ui, |ui| self.panel(ui, panel));
         }
         egui::CentralPanel::default()

@@ -61,10 +61,23 @@ pub fn progress(report: &Report) -> String {
 impl App {
     /// The row below the world.
     pub(crate) fn status(&mut self, ui: &mut Ui) {
+        let width = ui.available_width();
         // A narrow window has room for the words, but not for the slider.
-        let wide = ui.available_width() > 760.;
+        let wide = width > 760.;
+        // The controls get rows of their own before they run into the rest.
+        let needed = if self.tab().input.mouse_look {
+            960.
+        } else {
+            640.
+        };
+        let controls = self.has_controls();
+        if controls && width < needed {
+            ui.horizontal_wrapped(|ui| self.controls(ui));
+        }
         ui.horizontal(|ui| {
-            self.controls(ui);
+            if controls && width >= needed {
+                self.controls(ui);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 self.sound(ui, wide);
                 self.microphone(ui);
@@ -222,14 +235,16 @@ impl App {
         }
     }
 
+    fn has_controls(&self) -> bool {
+        let report = self.tab().engine.report();
+        report.world.is_some() && report.failed.is_none()
+    }
+
     fn controls(&mut self, ui: &mut Ui) {
         let features = self.render.device.features();
         let tab = &mut self.tabs[self.front];
         let (viewpoints, navigation, controls, headlight, dashboard, view) = {
             let report = tab.engine.report();
-            if report.world.is_none() || report.failed.is_some() {
-                return;
-            }
             // A file in the encodings of VRML starts with a comment.
             let classic = report.source.as_ref().is_some_and(|s| s.starts_with('#'));
             let view = report.camera.map(|c| view::viewpoint(&c, classic));
@@ -333,7 +348,9 @@ impl App {
             let hint =
                 "In Walk and Fly, click the world, then the mouse turns your head. Esc ends it";
             let look = egui::Checkbox::new(&mut tab.input.mouse_look, "FPS mouse look");
-            if ui.add_enabled(head, look).on_hover_text(hint).changed() {
+            let look = ui.add_enabled(head, look).on_hover_text(hint);
+            let look = look.on_disabled_hover_text("Only in Walk and Fly");
+            if look.changed() {
                 // The next click is for the world.
                 ui.close();
             }
@@ -373,7 +390,7 @@ impl App {
                         mode: controls.mode,
                         ..Controls::default()
                     },
-                egui::Button::new("Reset to the world's"),
+                egui::Button::new("Back to the world's own settings"),
             );
             if reset.clicked() {
                 let mode = controls.mode;

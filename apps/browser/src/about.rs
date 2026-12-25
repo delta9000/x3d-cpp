@@ -1,5 +1,5 @@
 //! Which build this is, and where to read about it or report a problem.
-use crate::app::App;
+use crate::{app::App, style};
 use eframe::egui::{self, Id, Label, Modal};
 use url::Url;
 
@@ -39,7 +39,7 @@ impl App {
         ];
         let mut report = false;
         let dialog = Modal::new(Id::unique("about")).show(ctx, |ui| {
-            ui.set_width(420.);
+            style::set_width(ui, 420.);
             ui.heading("X3D Browser");
             ui.add_space(8.);
             for (name, value) in &facts {
