@@ -2,18 +2,20 @@
 //!
 //! The copy is what the world's author wrote, with what the user changed in the
 //! scene panel. It leaves out what else has happened in the world since: its
-//! Scripts would do that a second time.
+//! Scripts would do that a second time. Or it is the world as it is now, with all
+//! of that.
 use crate::{
     fetch::{self, Fetched, Resource, World},
     gather::{self, Files, Search},
     location, shot,
+    sites::Sites,
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use eframe::egui;
 use flate2::{read::MultiGzDecoder, write::GzEncoder};
 use percent_encoding::percent_decode_str;
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
     io::{ErrorKind, Read, Write},
@@ -35,6 +37,11 @@ pub struct Original {
     /// None for a file, which is still where it was.
     pub bytes: Option<Arc<[u8]>>,
     pub world: Weak<World>,
+    /// It may read from this machine and its network.
+    pub near: bool,
+    pub sites: Sites,
+    /// A Script has put another world in the place of the file's.
+    pub replaced: bool,
     pub format: Format,
     pub changes: Vec<Change>,
 }
@@ -61,8 +68,12 @@ impl Original {
 /// A value the user gave a field.
 #[derive(Clone, Debug)]
 pub struct Change {
+    /// The node is in an Inline or a PROTO instance.
+    pub inside: bool,
     /// The node's place in the world, and its type.
     pub path: String,
+    /// How many nodes each list on the way there has.
+    pub counts: Vec<usize>,
     pub node_type: String,
     pub field: String,
     pub text: String,
@@ -170,6 +181,13 @@ fn encoding(start: &[u8]) -> Option<Encoding> {
     }
 }
 
+/// The world as it is now, as XML.
+pub struct Written {
+    pub text: Vec<u8>,
+    /// What the text cannot say.
+    pub omitted: Vec<String>,
+}
+
 /// A file that goes with the copy.
 struct Part {
     resource: Resource,
@@ -197,12 +215,17 @@ pub struct Copy {
     pub size: u64,
     pub format: Format,
     pub with_files: bool,
+    /// The world as it is now, and not its file.
+    live: bool,
+    /// Its text, once it is here, and what that leaves out.
+    text: Option<(Arc<[u8]>, Vec<String>)>,
 }
 
 impl Copy {
     /// Starts to look for the files that the world uses, or may come to use.
     pub fn new(original: Original, title: String, ctx: &egui::Context) -> Result<Self> {
-        Ok(Self {
+        let replaced = original.replaced;
+        let mut copy = Self {
             title,
             search: Some(Search::start(&original, ctx.clone())?),
             parts: Vec::new(),
@@ -211,7 +234,11 @@ impl Copy {
             with_files: true,
             format: original.format.clone(),
             original,
-        })
+            live: false,
+            text: None,
+        };
+        copy.set_live(replaced);
+        Ok(copy)
     }
     /// Whether the files are still being looked for.
     pub fn searching(&mut self) -> bool {
@@ -226,13 +253,13 @@ impl Copy {
             missing: vec![format!("the files it uses: {error:#}")],
             ..Default::default()
         });
-        let mut taken = HashSet::new();
+        let (mut taken, mut folders) = (HashSet::new(), HashSet::new());
         for resource in files.found {
             // A file can lead back to the world itself. Of two addresses that
             // lead to one place, the other stays an address.
             if resource.url != self.original.address()
                 && let Some(place) = place(&self.original.url, &resource.url)
-                && taken.insert(place.to_lowercase())
+                && fits(&place.to_lowercase(), &mut taken, &mut folders)
             {
                 self.parts.push(Part { resource, place });
             }
@@ -240,6 +267,31 @@ impl Copy {
         self.missing = files.missing;
         self.size = self.parts.iter().map(|part| part.resource.size).sum();
         self.with_files &= !self.parts.is_empty() || !self.missing.is_empty();
+    }
+    /// Whether the file is what runs, so there can be a copy of it.
+    pub fn has_file(&self) -> bool {
+        !self.original.replaced
+    }
+    pub fn is_live(&self) -> bool {
+        self.live
+    }
+    /// Copies the world as it is now, or its file.
+    pub fn set_live(&mut self, live: bool) {
+        self.live = live;
+        // A model's file has no place for the world, and the world none for the file.
+        if let Format::Model(_) = self.original.format {
+            self.format = match live {
+                true => Format::X3d(Encoding::Xml, false),
+                false => self.original.format.clone(),
+            };
+        }
+    }
+    /// The world whose text [`Copy::write`] needs, where it is not the file's.
+    pub fn wants(&self) -> Option<Weak<World>> {
+        self.live.then(|| self.original.world.clone())
+    }
+    pub fn give(&mut self, written: Written) {
+        self.text = Some((written.text.into(), written.omitted));
     }
     /// How many fields the user has changed.
     pub fn changes(&self) -> usize {
@@ -293,8 +345,14 @@ impl Copy {
             }
         };
         let folder = path.parent().context("no folder")?;
-        let bytes = self.original.read()?;
-        let changes = &*self.original.changes;
+        let (bytes, changes, mut left) = if self.live {
+            let (text, omitted) = self.text.as_ref().context("the world is gone")?;
+            let mut left = unsaid(text, &self.original.changes)?;
+            left.extend_from_slice(omitted);
+            (text.clone(), &[][..], left)
+        } else {
+            (self.original.read()?, &*self.original.changes, Vec::new())
+        };
         // Beside the original every url leads where it did.
         if self.original.url.to_file_path().is_ok_and(|own| {
             let own = own.parent().and_then(|own| dunce::canonicalize(own).ok());
@@ -302,7 +360,11 @@ impl Copy {
         }) {
             let (document, omitted) = written(&bytes, &format, changes, |_| None)?;
             replace(&path, &document)?;
-            return Ok(Saved { path, omitted });
+            left.extend(omitted);
+            return Ok(Saved {
+                path,
+                omitted: left,
+            });
         }
 
         let name = path
@@ -328,9 +390,24 @@ impl Copy {
             });
             Ok(moved.map_or(bytes, |(moved, _)| moved))
         };
+        let used = RefCell::new(HashSet::new());
+        let (document, omitted) = written(&bytes, &format, changes, |url| {
+            let target = self.original.url.join(url).ok();
+            used.borrow_mut().extend(target.map(|mut target| {
+                target.set_fragment(None);
+                target
+            }));
+            moved(url, &self.original.url, name, &places)
+        })?;
+        left.extend(omitted);
+        // The world made of a model has what was in the model's buffers, and one
+        // in the place of the file's does not use the file's.
+        let model = matches!(self.original.format, Format::Model(_));
+        let whole = !(self.live && (model || self.original.replaced));
+        let used = used.into_inner();
         let mut missing = Vec::new();
         let mut taken = Vec::new();
-        for part in parts {
+        for part in (parts.iter()).filter(|part| whole || used.contains(&part.resource.url)) {
             let to = folder.join(&part.place);
             if part.place.eq_ignore_ascii_case(name) {
                 taken.push(to);
@@ -350,11 +427,8 @@ impl Copy {
             };
             bail!("other files are in the way: {}{more}", names.join(", "));
         }
-        let (document, mut omitted) = written(&bytes, &format, changes, |url| {
-            moved(url, &self.original.url, name, &places)
-        })?;
         if self.with_files {
-            omitted.extend(self.missing.iter().map(|m| format!("not in the copy: {m}")));
+            left.extend(self.missing.iter().map(|m| format!("not in the copy: {m}")));
         }
         for part in missing {
             let to = folder.join(&part.place);
@@ -367,8 +441,21 @@ impl Copy {
             write().with_context(|| to.display().to_string())?;
         }
         replace(&path, &document)?;
-        Ok(Saved { path, omitted })
+        Ok(Saved {
+            path,
+            omitted: left,
+        })
     }
+}
+
+// Whether there is room for a file: another has its place, or a folder does.
+fn fits(place: &str, files: &mut HashSet<String>, folders: &mut HashSet<String>) -> bool {
+    let above = place.match_indices('/').map(|(end, _)| &place[..end]);
+    if folders.contains(place) || above.clone().any(|folder| files.contains(folder)) {
+        return false;
+    }
+    folders.extend(above.map(str::to_owned));
+    files.insert(place.to_owned())
 }
 
 /// A size as text.
@@ -469,12 +556,32 @@ fn moved(url: &str, document: &Url, place: &str, places: &HashMap<&Url, &str>) -
     })
 }
 
-// The panel also shows nodes that are not in the world's own file.
+// The panel also shows nodes that are not in the world's own file, or not in
+// the same place there.
 fn lost(change: &Change) -> String {
     format!(
-        "the new {} of a {} is not in the copy: the node is not in the world's own file",
+        "the new {} of a {} is not in the copy: the world's own file does not have the node there",
         change.field, change.node_type
     )
+}
+
+// The changes to a world that its text leaves out: an Inline is an address in it,
+// and a PROTO instance has only the values of its interface.
+fn unsaid(text: &[u8], changes: &[Change]) -> Result<Vec<String>> {
+    let mut inside = changes.iter().filter(|change| change.inside).peekable();
+    if inside.peek().is_none() {
+        return Ok(Vec::new());
+    }
+    let (mut document, ..) = parsed(text, &[])?;
+    let mut left = Vec::new();
+    for change in inside {
+        let (path, node_type) = (&change.path, &change.node_type);
+        // A node in a field of a PROTO instance is in both.
+        if (document.set_field_text(path, node_type, &change.field, &change.text)).is_err() {
+            left.push(lost(change));
+        }
+    }
+    Ok(left)
 }
 
 // A document with other values, its text without them, and the changes it has
@@ -490,7 +597,10 @@ fn parsed(bytes: &[u8], changes: &[Change]) -> Result<(Document, Vec<u8>, Vec<St
     let mut left = Vec::new();
     for change in changes {
         let (path, node_type) = (&change.path, &change.node_type);
-        if (document.set_field_text(path, node_type, &change.field, &change.text)).is_err() {
+        // Where the world has added or removed nodes, another one is there.
+        let moved = document.child_counts(path) != change.counts;
+        if moved || (document.set_field_text(path, node_type, &change.field, &change.text)).is_err()
+        {
             left.push(lost(change));
         }
     }
@@ -614,6 +724,17 @@ mod tests {
     }
 
     #[test]
+    fn a_file_and_a_folder_do_not_share_a_place() {
+        let (mut files, mut folders) = Default::default();
+        let mut fits = |place| fits(place, &mut files, &mut folders);
+        assert!(fits("a") && fits("b/c/d") && fits("b/e"));
+        for full in ["a", "a/b", "a/b/c", "b", "b/c", "b/e/f"] {
+            assert!(!fits(full), "{full}");
+        }
+        assert!(fits("b/c/e"));
+    }
+
+    #[test]
     fn urls_lead_to_the_copy_or_the_web() {
         let near = url("https://a.b/w/t/my%20tex.png");
         let far = url("https://c.d/lib/tree.x3d");
@@ -691,7 +812,9 @@ mod tests {
             "<X3D version='4.0' profile='Full'><Scene><Group><Shape/></Group></Scene></X3D>";
         let bytes: Arc<[u8]> = world.as_bytes().into();
         let change = |path: &str, text: &str| Change {
+            inside: false,
             path: path.into(),
+            counts: vec![1; path.matches('/').count() / 2],
             node_type: "Shape".into(),
             field: "visible".into(),
             text: text.into(),
@@ -700,6 +823,9 @@ mod tests {
             url: url("file:///a.x3d"),
             bytes: None,
             world: Weak::new(),
+            near: false,
+            sites: Sites::default(),
+            replaced: false,
             format: Format::X3d(Encoding::Xml, false),
             changes: Vec::new(),
         };
@@ -717,5 +843,23 @@ mod tests {
             "{text}"
         );
         assert!(left[0].contains("visible of a Shape"), "{left:?}");
+    }
+
+    #[test]
+    fn a_live_copy_lists_the_changes_its_text_leaves_out() {
+        let world =
+            "<X3D version='4.0' profile='Full'><Scene><Inline DEF='Room'/><Shape/></Scene></X3D>";
+        let change = |path: &str, inside: bool| Change {
+            inside,
+            counts: Vec::new(),
+            path: path.into(),
+            node_type: "Shape".into(),
+            field: "visible".into(),
+            text: "false".into(),
+        };
+        let left = |path, inside| unsaid(world.as_bytes(), &[change(path, inside)]).unwrap();
+        assert_eq!(left("Room::Lamp", true).len(), 1);
+        assert!(left("/roots/1", true).is_empty());
+        assert!(left("/roots/7", false).is_empty());
     }
 }

@@ -256,6 +256,9 @@ impl Tab {
         if std::mem::take(&mut report.fresh) {
             self.messages.clear();
             self.line = None;
+            // The world before asked for that.
+            self.wanted = None;
+            self.refused = false;
         }
         let since = self
             .error

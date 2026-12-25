@@ -20,6 +20,7 @@ mod remote;
 mod save;
 pub mod shell;
 mod shot;
+pub mod sites;
 pub mod sound;
 mod source;
 mod start;
