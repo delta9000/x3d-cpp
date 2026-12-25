@@ -162,6 +162,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
   bindSceneAuthorFields(scene);
   scene_ = &scene;
   cascade_.removed_.clear();
+  state_->retired_.clear();
   InitialTree tree;
   tree.reusable = forSession;
   auto ordered = indexSceneTree(scene, tree);

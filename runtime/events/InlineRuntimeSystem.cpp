@@ -187,14 +187,16 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
       scene_.pendingInlineFallbacks.erase(n);
       continue;
     }
-    const auto url = inline_detail::readUrl(*n);
+    // A cycle refused during document loading counts as the first attempt.
+    // Preserve the write counter of any later refusal made by this system.
     if (!scene_.refusedInlines.empty())
       if (auto refused = scene_.refusedInlines.extract(ctx.sceneNodeRef(n)))
-        attempted_[n] = std::move(refused.mapped());
-    if (auto it = attempted_.find(n); it != attempted_.end() && it->second == url &&
+        attempted_.try_emplace(n, Attempt{std::move(refused.mapped()), 0});
+    const Attempt attempt{inline_detail::readUrl(*n), urlWrites(n)};
+    if (auto it = attempted_.find(n); it != attempted_.end() && it->second == attempt &&
         !(poll && scene_.pendingInlines.count(n)))
       continue;
-    attempted_[n] = url;
+    attempted_[n] = attempt;
     due.insert(n);
   }
   if (due.empty()) return;
@@ -302,7 +304,7 @@ std::optional<ChildStatus> InlineRuntimeSystem::loadStatus(const X3DNode *node) 
     return ChildStatus::Ready;
   // A url not asked for yet is loaded by this tick's update.
   const auto tried = attempted_.find(key);
-  if (tried == attempted_.end() || tried->second != url || scene_.pendingInlines.contains(node))
+  if (tried == attempted_.end() || tried->second != Attempt{url, urlWrites(node)} || scene_.pendingInlines.contains(node))
     return ChildStatus::Loading;
   return ChildStatus::Failed;
 }

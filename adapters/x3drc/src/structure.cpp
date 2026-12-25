@@ -156,6 +156,11 @@ void ClientContent::recount() {
   std::erase_if(wires_, [](const Wire &wire) { return wire.from.expired() || wire.to.expired(); });
   routes_ += wires_.size();
   if (atFirst_) placements_ = std::min(placements_, inScene() - *atFirst_);
+  sweepAt_ = std::max(kMinSweep, 2 * (made_.size() + wires_.size()));
+}
+
+void ClientContent::sweep() {
+  if (made_.size() + wires_.size() >= sweepAt_) recount();
 }
 
 std::int64_t ClientContent::inScene() const {
@@ -175,6 +180,7 @@ void ClientContent::add(const NewNodes &made) {
     if (routes_ + made.routes > limits_.maxClientRoutes) return "maxClientRoutes";
     return nullptr;
   };
+  sweep();
   if (over()) recount();
   if (const auto *limit = over()) throw resourceLimit(limit, "clients have added all that this server takes; remove something first");
   for (const auto &node : made.all) {
@@ -193,6 +199,7 @@ void ClientContent::checkRoutes(std::size_t more) {
 }
 
 void ClientContent::addRoute(const NodeRef &from, const NodeRef &to) {
+  sweep();
   wires_.push_back({from, to});
   ++routes_;
 }

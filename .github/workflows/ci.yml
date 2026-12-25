@@ -423,8 +423,8 @@ jobs:
           name: fuzz-artifacts
           path: build-fuzz/artifacts
 
-  # Every suite scene for a long session, in search of memory that keeps growing
-  # (scripts/soak.sh). Nightly and on dispatch. The nodes that outlive their
+  # Every suite scene for a long session, and a kiosk that uses many subsystems at
+  # once, in search of memory that keeps growing (scripts/soak.sh). Nightly and on dispatch. The nodes that outlive their
   # session are checked by x3d_scene_soak_teardown in the sanitizer job, and
   # random lifetimes by x3d_lifecycle_fuzz in the fuzz job.
   cpp-soak:

@@ -13,9 +13,8 @@
 //   teardown  one session per scene whose nodes are read and written after it is gone; this
 //             measures nothing, so run it under a sanitizer
 //
-// The heap is sampled at the end of an iteration. A leak raises even the lowest
-// samples, while a table that is swept once it has doubled does not, so the
-// verdict compares the lowest sample of two later stretches of the run. A scene
+// The heap is sampled at the end of an iteration, and the verdict compares the
+// lowest samples of two later stretches of the run (soak_memory.hpp). A scene
 // that seems to grow runs four times as long before it counts as a leak.
 // --leak drops BYTES per iteration, to show that the check can fail.
 //
@@ -28,14 +27,13 @@
 #include "SoundSystem.hpp"
 #include "WavDecoder.hpp"
 #include "X3DParse.hpp"
+#include "soak_memory.hpp"
 #include "io/file/FileResolver.hpp"
 #include "x3d/import.hpp"
 #include "x3d/session.hpp"
 #if defined(X3D_HAVE_PHYSICS)
 #include "x3d/physics.hpp"
 #endif
-
-#include <malloc.h>
 
 #include <algorithm>
 #include <chrono>
@@ -65,11 +63,6 @@ struct Run {
   std::size_t leak = 0;
   std::size_t shard = 0, shards = 1;
 };
-
-long heapBytes() {
-  const auto info = mallinfo2();
-  return long(info.uordblks + info.hblkhd);
-}
 
 // A session with everything a host can switch on, driven by a made-up user.
 class Session {
@@ -130,8 +123,6 @@ struct Result {
   bool leaks = false;
 };
 
-// Tables that are swept as they double, each at its own pace, move the lowest samples this much.
-constexpr long kNoise = 128 * 1024;
 constexpr long kFewest = 200; // iterations that a slow scene runs whatever the time
 
 // Repeats `iterate` and judges the heap samples it leaves.
@@ -152,17 +143,15 @@ Result soak(const Run &run, Session *session, double allowed, const auto &iterat
         std::fill_n(lost, run.leak, 'x');
         asm volatile("" : : "r"(lost) : "memory"); // the allocation must happen
       }
-      heap.push_back(heapBytes());
+      heap.push_back(x3d::soak::heapBytes());
       if (i >= kFewest && std::chrono::duration<double>(Clock::now() - start).count() > limit) break;
     }
     const auto n = std::ptrdiff_t(heap.size());
-    const auto at = [&](std::ptrdiff_t tenths) { return heap.begin() + n * tenths / 10; };
-    const long before = *std::min_element(at(4), std::max(at(7), at(4) + 1));
-    const long after = *std::min_element(at(7), heap.end());
+    const long growth = x3d::soak::laterGrowth(heap);
     result.iterations = long(n);
     const double kept = 1024 * double(warnings() - earlier) / double(n);
-    result.growth = double(after - before) / std::max(1.0, double(n) * 0.3) - kept;
-    result.leaks = after - before > kNoise && result.growth > allowed;
+    result.growth = double(growth) / std::max(1.0, double(n) * 0.3) - kept;
+    result.leaks = growth > x3d::soak::kNoise && result.growth > allowed;
     if (!result.leaks) break;
   }
   return result;

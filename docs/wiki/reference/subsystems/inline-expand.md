@@ -200,11 +200,12 @@ loader's Inline callback must handle its cycle exception themselves.
   `Scene::deferredInlineResolvers`. Their captured loading policy and source
   ancestry take precedence over the fallback for those nodes; replacing the
   fallback does not replace retained callbacks. Nodes without retained state
-  use the supplied fallback. An Inline whose loader threw `InlineCycleError` is in
-  `Scene::refusedInlines` and is not asked for again with the same `url`. An Inline that
-  failed for another reason at the load is asked for once more on the first tick, and
-  the same failure is reported once. `InlineRuntimeSystem` attempts a deferred URL
-  once per value; `load=FALSE` unloads an expanded subtree, and an event to
+  use the supplied fallback. A cycle refused during document loading is recorded
+  in `Scene::refusedInlines` so ordinary ticks do not keep requesting it.
+  Other failures during document loading are tried once more on the first tick
+  and the same failure is reported once. An explicit write of `url` starts a
+  new attempt even if the previous value failed. Setting `load=FALSE` unloads
+  an expanded subtree, and an event to
   `url`, the value already loaded included, replaces it (§9.4.2).
 
 ### Pending content

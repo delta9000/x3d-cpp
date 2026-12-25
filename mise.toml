@@ -165,7 +165,7 @@ description = "Run every libFuzzer harness for SECONDS each (default 60): mise r
 run = "scripts/fuzz.sh"
 
 [tasks.soak]
-description = "Run every suite scene for a long session and fail on growing memory, SECONDS per scene and mode (default 2): mise run soak -- 10"
+description = "Run every suite scene and a kiosk for a long session and fail on growing memory, SECONDS per scene and mode (default 2): mise run soak -- 10"
 run = "scripts/soak.sh"
 
 [tasks.poc]
