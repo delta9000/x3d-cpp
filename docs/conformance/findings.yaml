@@ -4476,8 +4476,9 @@
     TimeSensorSystem sends cycleCount 0 at each run start, and at the end of
     every cycle cycleComplete TRUE, cycleCompleteTime (the cycle's end) and
     cycleCount (completed cycles in this run). Several boundaries in one tick
-    send one event with the latest values; a stop or disable mid-cycle sends
-    none. Tests: x3d_events_tests timesensor_test.
+    send one event with the latest values. A scheduled stop includes cycles
+    ending at stopTime and excludes partial cycles. The x3d_events_tests
+    timesensor_test cases cover stops before, at and after a boundary.
 
 - id: V41-BOOLEANTRIGGER-FALSE
   nodes: [BooleanTrigger]
@@ -6258,8 +6259,8 @@
   status: fixed
   summary: "A tiny cycleInterval (1e-300) overflowed the int cycle counter, so cycleTime went negative and garbage."
   note: >-
-    The cycle index is a 64-bit floor of elapsed/cycleInterval capped at 2^53; the cycleCount
-    output saturates at INT32_MAX. Test: timesensor_test.cpp tiny cycleInterval.
+    The 64-bit cycle index is capped at 2^53 and checked against the represented
+    boundary times. The cycleCount output saturates at INT32_MAX. Test: timesensor_test.cpp tiny cycleInterval.
 - id: CHASER-TAP-MEMORY
   nodes: [CoordinateChaser, TexCoordChaser2D]
   clause: "39.3.1"

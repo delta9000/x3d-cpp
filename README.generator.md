@@ -103,10 +103,15 @@ for an unusable argument or input file.
 
 ## Output directory
 
-The tree is generated in a temporary directory and copied to `--out` once it is
-complete, so a failed run leaves earlier output alone. Unchanged files keep their
-timestamps. C++ files there that the run did not generate, such as nodes of
-another UOM revision, are listed in a warning and not deleted.
+The generator builds the tree and runs the optional smoke test in a temporary
+directory. It copies the result to `--out` on success. Unchanged files keep their
+timestamps.
+
+Keep `.x3d-cpp-gen.json` in the output directory. It records the files from the
+last run so that switching UOM versions removes obsolete headers and sources.
+The generator keeps edited obsolete files and unrelated C++ files and lists
+them in a warning. If you have output from before the manifest was introduced,
+regenerate the original version once before switching versions.
 
 ## Smoke test
 

@@ -176,24 +176,6 @@ private:
   // tick because sinceStart >= cycle is immediately true).
   static double guardCycle(double cycle);
 
-  // The whole cycles in `since`, kept within what a double counts exactly: a
-  // tiny cycleInterval must not overflow the index (or wrap cycleTime).
-  static std::int64_t cycleIndexAt(double since, double cycle);
-
-  // fraction in [0,1]: looped → wrap (boundary maps to 1.0 momentarily handled
-  // by the single-shot/cycle-boundary paths above); non-looped → clamp.
-  static double fractionAt(double sinceStart, double cycle, bool loop);
-
-  // Spec 8.4.1 fraction_changed: f = fractionalPart((now-startTime)/cycle);
-  //   if (f == 0.0 && now > startTime) fraction_changed = 1.0 else f.
-  // `sinceStart` is the sensor's own time since startTime, without paused
-  // spans (§8.2.4.4), so a clock frozen at startTime still reads 0.
-  // `gCycle` must already be the divide-by-zero-guarded cycle. This applies the
-  // boundary rule on the looping continuous path too: a tick that lands
-  // exactly on a cycle boundary (sinceStart a positive multiple of the cycle)
-  // emits 1.0 rather than the wrapped 0.0.
-  static double fractionWithBoundary(double sinceStart, double gCycle, bool loop);
-
   OrderedNodeMap<x3d::nodes::X3DTimeDependentNode, State> state_;
   std::unordered_set<const X3DExecutionContext *> filteredContexts_;
 };
