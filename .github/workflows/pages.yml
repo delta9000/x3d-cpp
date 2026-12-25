@@ -1,7 +1,7 @@
 # Publishes the built wiki (docs/wiki, including the generated node reference
 # and errata pages) to GitHub Pages on every push to main, and on dispatch,
 # with the browser viewer (`mise run web`) in viewer/, which the Learn X3D
-# lessons embed (`mise run pages-site`), and the newest nightly packages of the
+# lessons embed (`mise run pages-site`), and the newest development builds of the
 # desktop browser in download/. It also runs after each scheduled or manual CI run
 # of main, which makes new packages. The repository's Pages source is
 # "GitHub Actions". The strict build gate itself runs in ci.yml's `checks` job.

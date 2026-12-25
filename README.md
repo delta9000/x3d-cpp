@@ -62,12 +62,12 @@ X3D Browser opens X3D, VRML and glTF worlds from your disk and the web in a
 window on Linux, macOS and Windows. It comes with 18 example worlds: the orrery,
 and 17 that each show one part of X3D.
 
-- [Download](https://delta9000.github.io/x3d-cpp/download/) the newest nightly
-  package.
+- [Download](https://delta9000.github.io/x3d-cpp/download/) the newest
+  development build.
 - Follow the [install guide](https://delta9000.github.io/x3d-cpp/how-to/use-the-desktop-browser/),
   or [build it yourself](https://delta9000.github.io/x3d-cpp/how-to/build-the-desktop-browser/).
 
-The packages are unsigned previews, so macOS and Windows ask before the first
+These are unsigned development builds, not releases, so macOS and Windows ask before the first
 start.
 
 </td>
@@ -193,6 +193,9 @@ library instead:
 find_package(x3d_cpp CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE x3d_cpp::c_api)
 ```
+
+[Other build tools and Swift](https://delta9000.github.io/x3d-cpp/how-to/use-x3d-cpp-from-c/#build-without-cmake)
+find the same library through pkg-config or a module map.
 
 ## Where to go next
 
