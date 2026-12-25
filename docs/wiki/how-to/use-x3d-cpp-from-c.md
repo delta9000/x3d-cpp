@@ -135,6 +135,7 @@ library directories. On Linux, a prefix can have `lib64` in place of `lib`.
 | Make | `CFLAGS += $(shell pkg-config --cflags x3d_c)` and `LDLIBS += $(shell pkg-config --libs x3d_c)` |
 | Meson | `dependency('x3d_c')` |
 | cgo | `// #cgo pkg-config: x3d_c` |
+| Cargo | The [`x3d` crate](../reference/subsystems/rust-crate.md#building), which asks pkg-config itself |
 | Zig (`build.zig`) | `linkSystemLibrary("x3d_c", .{})` on the module |
 
 To pin the release, check `pkg-config --exists 'x3d_c >= 0.1 x3d_c < 0.2'`.

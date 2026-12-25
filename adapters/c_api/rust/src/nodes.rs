@@ -120,7 +120,7 @@ impl Drop for List {
         unsafe { x3d_outline_free(self.0) }
     }
 }
-struct Value(*mut x3d_field_value);
+pub(crate) struct Value(pub(crate) *mut x3d_field_value);
 impl Drop for Value {
     fn drop(&mut self) {
         unsafe { x3d_field_value_free(self.0) }
@@ -136,10 +136,18 @@ enum Parts {
     Text,
     Image,
 }
+/// The type of a field with one element of this type. The SF and the MF tag
+/// follow each other.
+pub(crate) fn single(field_type: x3d_field_type) -> x3d_field_type {
+    field_type.saturating_sub((field_type + 1) % 2)
+}
+/// Such as `SFVec3f`, or empty for a type the library cannot pass on.
+pub(crate) fn type_name(field_type: x3d_field_type) -> &'static str {
+    let known = (field_type as usize).checked_sub(1);
+    known.and_then(|i| TYPES.get(i)).unwrap_or(&"")
+}
 fn parts(field_type: x3d_field_type) -> Option<Parts> {
-    // The SF and the MF tag of a type follow each other.
-    let single = field_type.saturating_sub((field_type + 1) % 2);
-    Some(match single as _ {
+    Some(match single(field_type) as _ {
         X3D_SFBOOL => Parts::Bool,
         X3D_SFINT32 => Parts::Int,
         X3D_SFFLOAT => Parts::Float(1),
@@ -254,11 +262,11 @@ fn strings(text: &str) -> Result<Vec<String>> {
 }
 
 impl Session {
-    fn node(&self, raw: *const x3d_node) -> Node {
+    pub(crate) fn node(&self, raw: *const x3d_node) -> Node {
         let session = self.number;
         Node { raw, session }
     }
-    fn raw(&self, node: Node) -> Result<*const x3d_node> {
+    pub(crate) fn raw(&self, node: Node) -> Result<*const x3d_node> {
         if node.session != self.number {
             let text = "the node belongs to another session";
             return Err(Error::new(Status::Argument, text));
@@ -336,10 +344,9 @@ impl Session {
             let field =
                 sized::<x3d_field_desc>(|p, n| x3d_session_field_at(self.as_ptr(), node, i, p, n))?;
             let name = CStr::from_ptr(field.name);
-            let known = (field.type_ as usize).checked_sub(1);
             Ok(Field {
                 name: name.to_string_lossy().into_owned(),
-                field_type: known.and_then(|i| TYPES.get(i)).unwrap_or(&""),
+                field_type: type_name(field.type_),
                 access: match field.access as _ {
                     X3D_ACCESS_INITIALIZE_ONLY => Access::InitializeOnly,
                     X3D_ACCESS_INPUT_ONLY => Access::InputOnly,

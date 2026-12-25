@@ -32,20 +32,34 @@ for view in session.viewpoints()? {
 
 ## Building
 
-The build script needs libclang, for bindgen, and these variables:
+The build script needs libclang, for bindgen. It takes the library and its header from the first of these:
 
-| Variable | Meaning |
+| Set | Library | Header |
+|---|---|---|
+| `X3D_C_LIB_DIR`, the directory of a built `x3d_c` | That directory | The prefix's when `X3D_C_PREFIX` is set too, else the source tree's own |
+| `X3D_C_PREFIX`, the prefix of an [installed library](../../how-to/build-and-install.md#install-the-c-library-and-the-tools) | Its `lib` or `lib64` | Its `include` |
+| Neither | The one that [`x3d_c.pc`](../../how-to/use-x3d-cpp-from-c.md#build-without-cmake) names. `PKG_CONFIG_PATH` leads pkg-config to a prefix outside its own directories | As it names |
+
+| Also | Meaning |
 |---|---|
-| `X3D_C_PREFIX` | Prefix of an [installed library](../../how-to/build-and-install.md#install-the-c-library-and-the-tools): takes the library from its `lib` or `lib64` and the header from its `include` |
-| `X3D_C_LIB_DIR` | Directory of the `x3d_c` library, before the prefix. Required without one |
+| `X3D_C_INCLUDE_DIR` | Directory that holds `x3d/x3d_c.h`, in place of the one above |
 | `X3D_C_LIB_NAME` | Library name to link. Default `x3d_c` |
-| `X3D_C_INCLUDE_DIR` | Directory that holds `x3d/x3d_c.h`. Default the prefix's `include`, else the source tree's own header |
 
 The install does not hold the crate itself: take it from the source tree of the same
 version, by path or as a git dependency.
 
-The crate's own tests find the library through a run path. Cargo does not pass a run path on
-to a dependent program, so on Linux and macOS the program's own `build.rs` adds one:
+```sh
+export PKG_CONFIG_PATH=/path/to/x3d-cpp/install/lib/pkgconfig
+cargo run
+```
+
+The crate links the shared library. How a program finds it when it starts:
+
+| Started by | Finds the library |
+|---|---|
+| `cargo run`, `cargo test` | Without more, also when another crate such as `x3d-wgpu` depends on `x3d` |
+| Itself, on Linux or macOS | Through a run path that its own `build.rs` adds, because Cargo does not pass on the one of a dependency. The program needs `x3d` as a direct dependency for this |
+| Itself, on Windows | With `x3d_c.dll` beside it |
 
 ```rust
 fn main() {
@@ -53,6 +67,10 @@ fn main() {
     println!("cargo:rustc-link-arg=-Wl,-rpath,{lib}");
 }
 ```
+
+A program that ships with the library beside it uses `$ORIGIN` on Linux and
+`@executable_path` on macOS in place of `{lib}`. There is no static linking: the install has
+[the shared library alone](../../explanation/decisions/0127-install-ships-the-c-abi.md).
 
 `Document::parse` and the import functions fail with `Status::Unsupported` when the library's
 ABI major differs from the header's or its minor is older.
@@ -65,15 +83,71 @@ ABI major differs from the header's or its minor is older.
 | `Resolver`, `ResourceRequest`, `Answer` | The bytes of every url, with pending answers, redirects and [autoRefresh](system-asset-io.md#autorefresh) numbers |
 | `Cancel` | Stopping a load, a session's start or its next tick from another thread. `Document::with_cancel` adds one to an imported document |
 | `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, FontLibrary list, Script output and time limit, the description, browser options and rendering properties that Scripts share with the program, Inline load problems, and `serve` for [remote control](../c-api/sessions.md#x3drc) |
+| `Session`, fields | `find_def`, `field`, `set_field` and `post_event` [with Rust values](#fields-every-frame), and `body_state` of a RigidBody |
+| `audio_queue` | [Sound for a device's callback](#sound) |
 | `Movie`, `MovieTexture` | [Movies](../c-api/render-feed.md#movies): opening and decoding one on any thread, the ones a world shows, `Session::set_movie` |
 | `Session`, input | Pointer, zoom, pan, travel, look, direction keys, KeySensor and StringSensor keys, what is under the pointer |
 | `Node`, `Outline`, `Field` | Looking into a world: `Session::outline` lists the [open part of the scene](../c-api/sessions.md#outline), `fields` and `field_text` give a node's fields and their values as text, `set_field_text` changes one (`Document::set_field_text` does so in a document), `nodes_at_pointer` the nodes down to the object under the pointer, `node_path` and `find_path` find a node again after a reload, `child_counts` of a session and of a document tells whether a path can lead to different nodes in the two, and `write` gives the running world as text |
 | `Tileset`, `TileSelection`, `tileset_frame` | [3D Tiles](../c-api/tiles.md): the tiles a camera needs, and `Session::show_tiles` to put them into the running world |
 | `Event` | Anchor activations, `Browser.loadURL` and `Browser.replaceWorld` |
 
-Everything else, such as the render feed, typed field values and live edits, is in `x3d::sys`, the
+Everything else, such as the render feed, field listeners and live edits, is in `x3d::sys`, the
 bindgen output of `x3d_c.h`. `check`, `out` and `sized` turn a status into a `Result`.
 `Document::start_with` sets session options that have no field in `SessionOptions`.
+
+## Fields every frame
+
+Find a node once and keep the `Node`: it can be copied and stays valid as long as its node is in the world.
+
+```rust
+let drone = session.find_def("DroneBody")?;
+let model = session.find_def("DroneModel")?;
+let score = session.find_def("ScoreScript")?;
+loop {
+    session.set_field(drone, "forces", &[[0.0, lift, 0.0]])?;
+    session.post_event(score, "add", 1)?;
+    session.tick(seconds)?;
+    let state = session.body_state(drone)?;
+    session.set_field(model, "translation", state.position)?;
+    session.set_field(model, "rotation", state.orientation)?;
+    let battery: f32 = session.field(score, "battery")?;
+}
+```
+
+- The field's own type decides how a value is taken: `[f32; 3]` sets an `SFVec3f` and an
+  `SFColor`, `[f32; 4]` an `SFRotation`, an `SFVec4f` and an `SFColorRGBA`. The documentation
+  of `FieldInput` has the whole table. A value that does not fit is `Status::Type`.
+- One value sets an SF field, and a slice, an array or a `Vec` by reference an MF field.
+- `f64` values also set 32-bit fields, rounded, so number literals need no suffix.
+- The crate allocates only for lists of strings, of images and of rounded numbers, and for a
+  name of 64 bytes or more. The library copies the value.
+- Both calls take effect at the next tick. `set_field` is for `inputOutput` fields, `post_event`
+  also for `inputOnly` ones. `field` reads the value of now.
+- With the native wgpu host, `view.session().world.borrow_mut()` is the `Session`.
+
+## Sound
+
+`audio_queue` connects a session with the callback of a sound device, which runs on a thread
+of its own. With [cpal](https://crates.io/crates/cpal), for a device that takes `f32`:
+
+```rust
+let ahead = Duration::from_millis(100);
+let (mut pump, mut feed) = x3d::audio_queue(channels, sample_rate, ahead);
+let stream = device.build_output_stream(
+    config,
+    move |data: &mut [f32], _: &cpal::OutputCallbackInfo| feed.fill(data, |sample| sample),
+    |error| eprintln!("{error}"),
+    None,
+)?;
+stream.play()?;
+// Each frame, after the tick:
+pump.render(&mut session)?;
+```
+
+The session needs `SessionOptions::audio`. A frame longer than `ahead` is heard as silence.
+`pump.volume` scales the sound, `render` returns the loudest sample, and the second argument of
+`fill` converts to the device's sample type. `apps/browser/src/sound.rs` is a whole
+example that also handles other sample types and a device that goes away.
 
 ## Rules
 
@@ -86,6 +160,8 @@ bindgen output of `x3d_c.h`. `check`, `out` and `sized` turn a status into a `Re
   accepted on the host's behalf, so the host tries the urls of a `Request` in order.
 - **Pointer:** `set_pointer` takes surface pixels from the top left. It gives each layer of a
   LayerSet its own ray.
+- **Viewer pose:** `set_viewer_pose` takes a rigid camera-to-world matrix, column-major, with
+  the camera looking along its -Z and +Y up. That is the inverse of a view matrix.
 - **Strings:** every string returned is a copy.
 
 `mise run rust-check` runs the format check, clippy and the tests.

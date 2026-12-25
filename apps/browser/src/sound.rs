@@ -5,22 +5,21 @@ use cpal::{
     ErrorKind, FromSample, SampleFormat, SizedSample, Stream, StreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use rtrb::{Consumer, Producer, RingBuffer};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
 };
-use x3d::Session;
+use x3d::{AudioFeed, AudioPump, Session, audio_queue};
 
-/// Sound rendered ahead of what plays, in seconds. A frame that takes longer
-/// is heard as a gap.
-const AHEAD: f32 = 0.1;
+/// Sound rendered ahead of what plays. A frame that takes longer is heard as a gap.
+const AHEAD: Duration = Duration::from_millis(100);
 
 pub struct Sound {
-    queue: Producer<f32>,
-    samples: Vec<f32>,
-    channels: u32,
-    rate: u32,
+    pump: AudioPump,
+    rate: f32,
     ended: Arc<AtomicBool>,
     _stream: Stream,
 }
@@ -36,13 +35,11 @@ pub fn ends(error: ErrorKind) -> bool {
 fn play<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: StreamConfig,
-    mut queue: Consumer<f32>,
+    mut feed: AudioFeed,
     ended: Arc<AtomicBool>,
 ) -> Result<Stream> {
     let fill = move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
-        for sample in data {
-            *sample = T::from_sample(queue.pop().unwrap_or(0.));
-        }
+        feed.fill(data, T::from_sample);
     };
     let failed = move |error: cpal::Error| {
         if ends(error.kind()) {
@@ -60,10 +57,12 @@ impl Sound {
         let supported = device.default_output_config()?;
         let format = supported.sample_format();
         let config: StreamConfig = supported.into();
-        let (channels, rate) = (u32::from(config.channels), config.sample_rate);
-        ensure!(channels > 0 && rate > 0, "the sound device has no channels");
-        let capacity = (rate as f32 * AHEAD) as usize * channels as usize;
-        let (queue, played) = RingBuffer::new(capacity);
+        let (channels, rate) = (config.channels, config.sample_rate as f32);
+        ensure!(
+            channels > 0 && rate > 0.,
+            "the sound device has no channels"
+        );
+        let (pump, played) = audio_queue(channels.into(), rate, AHEAD);
         let ended = Arc::<AtomicBool>::default();
         let stream = match format {
             SampleFormat::F32 => play::<f32>(&device, config, played, ended.clone())?,
@@ -74,9 +73,7 @@ impl Sound {
         };
         stream.play()?;
         Ok(Self {
-            queue,
-            samples: Vec::new(),
-            channels,
+            pump,
             rate,
             ended,
             _stream: stream,
@@ -97,17 +94,8 @@ impl Sound {
         microphone: &mut Microphone,
         ear: &Ear,
     ) -> Result<f32> {
-        let channels = self.channels as usize;
-        let count = self.queue.slots() / channels * channels;
-        self.samples.resize(count, 0.);
-        microphone.prepare(ear, count / channels, self.rate as f32);
-        world.render_audio(&mut self.samples, self.channels, self.rate as f32)?;
-        let mut peak = 0f32;
-        for &sample in &self.samples {
-            let sample = (sample * volume).clamp(-1., 1.);
-            peak = peak.max(sample.abs());
-            let _ = self.queue.push(sample);
-        }
-        Ok(peak)
+        microphone.prepare(ear, self.pump.frames(), self.rate);
+        self.pump.volume = volume;
+        Ok(self.pump.render(world)?)
     }
 }
