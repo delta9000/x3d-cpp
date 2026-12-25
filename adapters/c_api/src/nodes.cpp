@@ -28,10 +28,7 @@ std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_
   return node;
 }
 
-// A stable handle for `node`: its DEF binding when it has one, else an
-// anonymous handle that follows the node until it is detached.
-template <class Id>
-const x3d_node *handleFor(const x3d_session &session, Id id, const sdk::X3DNode *node) {
+const x3d_node *handleFor(const x3d_session &session, sdk::NodeId id, const sdk::X3DNode *node) {
   const std::string &def = node->getDEF();
   if (!def.empty() && session.runtime->scene().resolve(def).get() == node) {
     auto &handles = session.nodes[def];
@@ -39,6 +36,11 @@ const x3d_node *handleFor(const x3d_session &session, Id id, const sdk::X3DNode 
       handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def, id, {}}));
     return handles.back().get();
   }
+  // A node that has left the scene keeps the handle it was known by.
+  if (session.runtime->nodeById(id) != node)
+    if (const auto named = session.nodes.find(def); named != session.nodes.end())
+      for (const auto &known : named->second)
+        if (known->id == id) return known.get();
   auto &slot = session.anonymous[id];
   if (!slot) slot = std::make_unique<x3d_node>(x3d_node{&session, std::string{}, id, {}});
   return slot.get();

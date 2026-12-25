@@ -520,7 +520,12 @@ std::shared_ptr<runtime::ScriptEngine> makeScriptEngine();
 
 std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node &handle);
 std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_node *pointer);
+/// A stable handle for `node`: its DEF binding when it has one, else an
+/// anonymous handle that follows the node until it is detached.
 const x3d_node *handleFor(const x3d_session &session, const std::shared_ptr<sdk::X3DNode> &node);
+/// With the identity the node had when it was reported: detached if it has left
+/// the scene since.
+const x3d_node *handleFor(const x3d_session &session, sdk::NodeId id, const sdk::X3DNode *node);
 const x3d_node *handleFor(const x3d_session &session, const sdk::X3DNode *node);
 x3d_access accessOf(x3d::core::AccessType access);
 

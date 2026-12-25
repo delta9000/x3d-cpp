@@ -30,6 +30,7 @@ The implementation is split at the engine boundary.
 | `runtime/physics/BodyShape.cpp` | Collision shape of a RigidBody from its collidables; massDensityModel shape and inertia |
 | `runtime/physics/JointDriver.hpp`, `runtime/physics/JointDriver.cpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
 | `runtime/physics/ContactReporter.hpp`, `runtime/physics/ContactReporter.cpp` | CollisionSensor output from resolved contacts |
+| `runtime/physics/ContactTracker.hpp`, `runtime/physics/ContactTracker.cpp` | [Contacts for the host](#contacts-for-the-host): which pairs began to touch, touch or parted |
 | `runtime/physics/ContactSolver.cpp` | `set_contacts` Contacts applied as impulses (§37.4.11) |
 | `runtime/physics/jolt/JoltBackendDetail.hpp` | Private backend and per-world state |
 | `runtime/physics/jolt/JoltWorld.cpp` | Jolt lifetime, collision layers, solver settings and stepping |
@@ -39,7 +40,8 @@ The implementation is split at the engine boundary.
 | `runtime/physics/jolt/JointConstraint.cpp` | A joint: its locked rows, suspension and motors (Jolt constraint) |
 | `runtime/physics/jolt/jolt-soft-contacts.patch` | Soft contacts for the fetched Jolt source |
 | `runtime/physics/jolt/jolt-finite-bodies.patch` | Bodies of the fetched Jolt source that stay finite when the solver overflows |
-| `runtime/physics/jolt/jolt-contact-friction.patch` | Friction direction, second coefficient and slip for the same source; applied last, on top of the soft contacts |
+| `runtime/physics/jolt/jolt-contact-friction.patch` | Friction direction, second coefficient and slip for the same source, on top of the soft contacts |
+| `runtime/physics/jolt/jolt-contact-impulses.patch` | A listener call with the impulse of each solved contact; applied last, on top of the friction patch |
 | `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |
 | `cmake/x3d/backends.cmake` | Optional backend build and install |
 
@@ -63,6 +65,7 @@ auto session = sdk::RuntimeSession::create(sdk::parseFile("scene.x3d"), std::mov
 | `fixedStep` | 1/60 s | Length of every integrator step |
 | `maxSubsteps` | 16 | Most steps one tick takes; time past them is dropped |
 | `maxFrame` | 0.25 s | Longest elapsed time one tick integrates |
+| `reportContacts` | false | Keep each tick's [contacts for the host](#contacts-for-the-host) |
 
 `attachPhysics(scene, ctx, options)` is the attach step the session runs, for
 hosts that build their own context (the `x3d sim` CLI uses it). It offers the
@@ -454,6 +457,53 @@ emits CollisionSensor contacts, intersections, and isActive.
 A contact's geometry is the CollidableShape of the part it touched. A
 CollidableOffset in a CollisionCollection watches the CollidableShapes inside
 it. Reports are read-only. The solver receives no feedback from them (§37.4.5).
+
+## Contacts for the host
+
+With `PhysicsOptions::reportContacts`, `PhysicsSystem::contacts()` lists what touched in the
+last tick, whether or not a CollisionSensor watches it. A CollisionSensor's Contact nodes have
+no field for the strength of a contact; these entries do. The C ABI has the same list
+([Services](../c-api/services.md#contacts)).
+
+A `BodyContact` is one pair of CollidableShapes in one tick, however many physics steps the tick
+took and however many places they touched in.
+
+| Member | Meaning |
+|---|---|
+| `phase` | `Began`, `Touching`, or `Ended` in the one tick after the pair parted |
+| `body1`, `body2` | The RigidBodies; null for a [collidable without a body](#collidables-without-a-body) |
+| `geometry1`, `geometry2` | The CollidableShapes |
+| `ids` | The nodes' identities from when the pair met, which stay valid names for a node that has left the scene |
+| `position`, `normal`, `depth` | Those of the tick's strongest contact, in world coordinates; the normal points from body1 to body2 |
+| `impulse` | The impulse along the normal that kept them apart, in N s, summed over the tick's steps, without friction. A rebound is part of it |
+| `approachSpeed` | The highest speed at which the touching points closed along the normal, before a step stopped them |
+
+`approachSpeed` tells an impact from a resting contact: a body at rest closes at no more than the
+speed gravity adds in a step, while its `impulse` is its weight times the time stepped. An impact
+can spread its impulse over a few steps, and so over two ticks.
+
+Jolt reports pairs that are only close, up to 0.02 m apart. A pair begins to touch when the solver
+first pushes it apart or finds it overlapping, and parts when Jolt stops reporting it. Bodies asleep
+on each other keep touching, with impulse 0. In a tick that takes no step, what touches is
+`Touching` with impulse 0, so a host that ticks faster than `fixedStep` sees each impact once.
+Two bodies a joint holds do not collide and have no entry. The impulse is that of the engine's
+contacts; [Contacts from the scene](#contacts-from-the-scene) are not part of it.
+
+Jolt has no callback after its solver. `runtime/physics/jolt/jolt-contact-impulses.patch` adds
+`ContactListener::OnContactSolved`, called for each contact whose
+`ContactSettings::mImpulseUserData` the listener set.
+
+## Drawing a body
+
+| Way | When |
+|---|---|
+| Place the body's CollidableShape in the scene with USE | The picture is the collision shape. It draws where the body is, with nothing to route |
+| ROUTE the body's `position` to a Transform's `translation`, and `orientation` to its `rotation` | The picture is another model |
+
+A ROUTE carries world coordinates, so the Transform belongs where its parent's coordinates are the
+world's: at the root, or below grouping nodes without a transform. A host adds the two ROUTEs to
+a running scene with `x3d_session_add_route` or, in Rust, `Session::follow_body`. Neither way needs the host to
+read body states and write Transforms each frame.
 
 ## Contacts from the scene
 

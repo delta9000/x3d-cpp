@@ -79,6 +79,7 @@ using x3d::runtime::SceneRoute;       ///< an entry of AuthoredScene::routes()
 // ── Physics ─────────────────────────────────────────────────────────────────
 using x3d::runtime::PhysicsBackend; ///< §37 engine seam (x3d/physics.hpp ships Jolt)
 using x3d::runtime::PhysicsSystem;  ///< RuntimeSession::physics()
+using x3d::runtime::BodyContact;    ///< PhysicsSystem::contacts()
 using x3d::runtime::BodyState;      ///< PhysicsSystem::bodyState()
 
 // ── Scripts ─────────────────────────────────────────────────────────────────

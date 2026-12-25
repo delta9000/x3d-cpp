@@ -618,3 +618,43 @@ TEST_CASE("Physics session: a fast spin keeps its speed") {
   CHECK(s->physics()->bodyState(body(*s, "B"))->angularVelocity.y ==
         doctest::Approx(100.0).epsilon(0.01));
 }
+
+TEST_CASE("Physics session: contacts name each collidable, with or without a body") {
+  const std::string scene =
+      "<CollisionCollection DEF='Hits'><CollidableShape DEF='Ground' containerField='collidables' "
+      "translation='0 -0.5 0'><Shape containerField='shape'><Box size='20 1 20'/></Shape>"
+      "</CollidableShape></CollisionCollection>"
+      "<RigidBodyCollection>" + box("A", "0 1 0") + box("B", "0 2.5 0") + box("Far", "8 40 0") +
+      "<CollisionCollection USE='Hits' containerField='collider'/></RigidBodyCollection>";
+  const auto weigh = [&](unsigned workers, bool report) {
+    PhysicsOptions physics{sdk::makeJoltBackend({workers})};
+    physics.reportContacts = report;
+    auto s = session(scene, std::move(physics));
+    for (int i = 0; i <= 120; ++i) s->tick(i / 60.0);
+    REQUIRE(s->physics()->reportsContacts() == report);
+    return s;
+  };
+  CHECK(weigh(0, false)->physics()->contacts().empty());
+  for (unsigned workers : {0u, 3u}) {
+    CAPTURE(workers);
+    const auto s = weigh(workers, true);
+    const auto &contacts = s->physics()->contacts();
+    REQUIRE(contacts.size() == 2);
+    const auto *a = &body(*s, "A"), *b = &body(*s, "B");
+    const auto ground = s->scene().resolve("Ground");
+    for (const auto &c : contacts) {
+      CHECK(c.phase == BodyContact::Phase::Touching);
+      const bool onGround = c.geometry1 == ground || c.geometry2 == ground;
+      // Each is 1 kg: the ground holds both, A holds B, for one step of 1/60 s.
+      CHECK(c.impulse == doctest::Approx((onGround ? 2 : 1) * 9.8f / 60).epsilon(0.05));
+      CHECK(std::abs(c.normal.y) == doctest::Approx(1));
+      CHECK(c.approachSpeed <= 9.8f / 60 + 0.01f); // what gravity adds in a step
+      if (onGround) {
+        CHECK((c.geometry1 == ground ? c.body1 : c.body2) == nullptr);
+        CHECK((c.geometry1 == ground ? c.body2 : c.body1).get() == a);
+      } else {
+        CHECK((c.body1.get() == b || c.body2.get() == b));
+      }
+    }
+  }
+}

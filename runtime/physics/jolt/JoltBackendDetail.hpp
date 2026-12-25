@@ -82,6 +82,7 @@ public:
   void OnContactPersisted(const JPH::Body &b1, const JPH::Body &b2,
                           const JPH::ContactManifold &manifold,
                           JPH::ContactSettings &ioSettings) override;
+  void OnContactSolved(JPH::uint64 contact, float impulse) override;
 
   // Per-contact response override (negative = unset, keep Jolt's default combine).
   // Set by setContactResponse from §37 CollisionCollection.frictionCoefficients/bounce.
@@ -107,7 +108,9 @@ public:
 private:
   void applyResponse(const JPH::Body &b1, const JPH::Body &b2, const JPH::ContactManifold &manifold,
                      JPH::ContactSettings &ioSettings) const;
-  void record(const JPH::Body &b1, const JPH::Body &b2, const JPH::ContactManifold &manifold);
+  // Buffers the contact and asks the solver for its impulse.
+  void record(const JPH::Body &b1, const JPH::Body &b2, const JPH::ContactManifold &manifold,
+              JPH::ContactSettings &ioSettings);
   std::vector<ContactPoint> buffer_;
   std::mutex mutex_;
 };
@@ -139,6 +142,7 @@ inline constexpr float kMaxAngularSpeed = 1.0e4f;   // rad/s
 inline constexpr float kMaxAcceleration = 1.0e9f;   // m/s^2, rad/s^2
 inline constexpr float kMaxSlip = 1.0e9f;           // m/s per N
 inline constexpr float kMaxFriction = 1.0e9f;
+inline constexpr float kMaxImpulse = 1.0e30f;       // N s
 inline constexpr float kMaxMass = 1.0e12f, kMinMass = 1.0e-12f; // kg
 inline float bounded(float v, float limit) {
   return v != v ? 0.0f : std::clamp(v, -limit, limit);

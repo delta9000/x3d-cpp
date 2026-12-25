@@ -138,9 +138,10 @@ binaries you distribute that link it.
                     (fetched v5.5.0 and patched at configure time with
                      runtime/physics/jolt/jolt-soft-contacts.patch, which adds
                      soft contacts, jolt-finite-bodies.patch, which keeps
-                     bodies finite when the solver overflows, and
+                     bodies finite when the solver overflows,
                      jolt-contact-friction.patch, which adds friction
-                     directions and slip; its LICENSE installs as
+                     directions and slip, and jolt-contact-impulses.patch,
+                     which reports contact impulses; its LICENSE installs as
                      share/licenses/x3d_cpp/JOLT_LICENSE.)
   Draco             github.com/google/draco                  Apache-2.0   (-DX3D_CPP_BUILD_DRACO=ON)
                     (fetched 1.5.9; decoder sources only, compiled into
