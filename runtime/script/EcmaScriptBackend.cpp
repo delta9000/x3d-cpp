@@ -554,8 +554,9 @@ MFVec3f toMFVec3f(duk_context *c, duk_idx_t i) {
   return points;
 }
 
-// SFMatrix <-> JS: a flat row-major array of N*N numbers (19777-1 ECMAScript).
-template <typename M, int N> void pushSFMatrix(duk_context *c, const M &m) {
+// SFMatrix <-> JS: a flat row-major array of N*N numbers, with the prototype of
+// field type `type`.
+template <typename M, int N> void pushSFMatrix(duk_context *c, const M &m, const char *type) {
   duk_push_array(c);
   duk_uarridx_t k = 0;
   for (int r = 0; r < N; ++r)
@@ -563,6 +564,7 @@ template <typename M, int N> void pushSFMatrix(duk_context *c, const M &m) {
       duk_push_number(c, static_cast<double>(m.matrix[r][col]));
       duk_put_prop_index(c, -2, k++);
     }
+  adopt(c, type);
 }
 template <typename M, int N, typename T>
 M toSFMatrix(duk_context *c, duk_idx_t idx) {
@@ -783,19 +785,19 @@ void ecmascript::pushValue(duk_context *ctx, const std::any &value, X3DFieldType
     // matrices: flat row-major arrays
     case X3DFieldType::SFMatrix3f:
       pushSFMatrix<SFMatrix3f, 3>(ctx, has ? std::any_cast<SFMatrix3f>(v)
-                                            : SFMatrix3f{});
+                                            : SFMatrix3f{}, "SFMatrix3f");
       return;
     case X3DFieldType::SFMatrix4f:
       pushSFMatrix<SFMatrix4f, 4>(ctx, has ? std::any_cast<SFMatrix4f>(v)
-                                            : SFMatrix4f{});
+                                            : SFMatrix4f{}, "SFMatrix4f");
       return;
     case X3DFieldType::SFMatrix3d:
       pushSFMatrix<SFMatrix3d, 3>(ctx, has ? std::any_cast<SFMatrix3d>(v)
-                                            : SFMatrix3d{});
+                                            : SFMatrix3d{}, "SFMatrix3d");
       return;
     case X3DFieldType::SFMatrix4d:
       pushSFMatrix<SFMatrix4d, 4>(ctx, has ? std::any_cast<SFMatrix4d>(v)
-                                             : SFMatrix4d{});
+                                             : SFMatrix4d{}, "SFMatrix4d");
       return;
     // images: spec-canonical {x, y, comp, array} (19777-1 ECMAScript)
     case X3DFieldType::SFImage:
@@ -809,28 +811,28 @@ void ecmascript::pushValue(duk_context *ctx, const std::any &value, X3DFieldType
     case X3DFieldType::MFMatrix3f: {
       MFMatrix3f d = has ? std::any_cast<MFMatrix3f>(v) : MFMatrix3f{};
       pushMF(ctx, "MFMatrix3f", d, [](duk_context *c, const SFMatrix3f &m) {
-        pushSFMatrix<SFMatrix3f, 3>(c, m);
+        pushSFMatrix<SFMatrix3f, 3>(c, m, "SFMatrix3f");
       });
       return;
     }
     case X3DFieldType::MFMatrix4f: {
       MFMatrix4f d = has ? std::any_cast<MFMatrix4f>(v) : MFMatrix4f{};
       pushMF(ctx, "MFMatrix4f", d, [](duk_context *c, const SFMatrix4f &m) {
-        pushSFMatrix<SFMatrix4f, 4>(c, m);
+        pushSFMatrix<SFMatrix4f, 4>(c, m, "SFMatrix4f");
       });
       return;
     }
     case X3DFieldType::MFMatrix3d: {
       MFMatrix3d d = has ? std::any_cast<MFMatrix3d>(v) : MFMatrix3d{};
       pushMF(ctx, "MFMatrix3d", d, [](duk_context *c, const SFMatrix3d &m) {
-        pushSFMatrix<SFMatrix3d, 3>(c, m);
+        pushSFMatrix<SFMatrix3d, 3>(c, m, "SFMatrix3d");
       });
       return;
     }
     case X3DFieldType::MFMatrix4d: {
       MFMatrix4d d = has ? std::any_cast<MFMatrix4d>(v) : MFMatrix4d{};
       pushMF(ctx, "MFMatrix4d", d, [](duk_context *c, const SFMatrix4d &m) {
-        pushSFMatrix<SFMatrix4d, 4>(c, m);
+        pushSFMatrix<SFMatrix4d, 4>(c, m, "SFMatrix4d");
       });
       return;
     }
@@ -1504,7 +1506,6 @@ void installBrowser(duk_context *ctx, Entry *entry) {
   defineBrowserMethod(ctx, "getName", browser_getName, 0, sai);
   defineBrowserMethod(ctx, "getVersion", browser_getVersion, 0, sai);
   defineBrowserMethod(ctx, "print", browser_print, 1, sai);
-  defineBrowserMethod(ctx, "println", browser_print, 1, sai);
   defineBrowserMethod(ctx, "addRoute", browser_addRoute, 4, sai);
   defineBrowserMethod(ctx, "deleteRoute", browser_deleteRoute, 4, sai);
   defineBrowserMethod(ctx, "createX3DFromString", browser_createFromString, 1, sai);

@@ -24,7 +24,7 @@ side of these calls, and their limits, are in
 | `currentTime`, `currentFrameRate`, `getCurrentFrameRate()` | Read-only; `currentTime` is the execution context's clock, the frame rate is 1 / the last tick interval |
 | `currentSpeed`, `getCurrentSpeed()` | Bound viewpoint travel over the last tick interval, in m/s |
 | `getWorldURL()` | `ScriptOptions::worldUrl` (C ABI `world_url`); empty when unset |
-| `print(text)`, `println(text)` | Append to the script's captured log; `println` is an alias of `print` |
+| `print(…)`, `println(…)` | Append the arguments, joined by spaces, to the script's captured log. `println` ends the line |
 | `description`, `getDescription()`, `setDescription(text)` | One text for the running world, shared by its Scripts and the host, which can show it as the window's title. Empty at first; at most 64 KiB |
 | `changeViewpoint(action[, layer])` | `action` is `FIRST`, `LAST`, `NEXT` or `PREVIOUS`, in any case. Goes to that usable viewpoint in the layer's list (0 is the base layer, 1 on are the LayerSet's; without `layer`, the active layer). Next and previous wrap around. The viewpoint it leaves is not kept on the binding stack. Another layer throws INVALID_OPERATION_TIMING |
 | `firstViewpoint([layer])`, `lastViewpoint`, `nextViewpoint`, `previousViewpoint` | `changeViewpoint` with that action |
@@ -44,6 +44,17 @@ side of these calls, and their limits, are in
 `url` and `parameter` take an MFString or a single string. Not provided:
 `importDocument`, which takes a W3C DOM `Document` this runtime has no binding
 for.
+
+### Global shorthands
+
+Older scripts use these. ISO/IEC 14772-1 annex C defines `TRUE` and `FALSE`; no
+standard defines the others. A script's own function or field of the same name
+replaces them.
+
+| Name | Meaning |
+|---|---|
+| `print(…)`, `println(…)`, `trace(…)` | `Browser.println(…)` |
+| `TRUE`, `FALSE`, `NULL` | `true`, `false`, `null` |
 
 ## Exceptions
 
@@ -143,7 +154,7 @@ also accepted where a value is expected.
 | `SFRotation` | Four numbers, axis and angle, or from and to vectors | `getAxis`, `setAxis`, `inverse`, `multiply`, `multVec`, `slerp`, `toString` |
 | `SFImage` | Width, height, components, pixels | Properties `width`, `height`, `comp`, `array`; `x` and `y` are the VRML97 names of the size |
 | Every `MF*` | Elements | MF values are JS arrays: `new MFVec3f(a, b)` returns an `Array`, for which `Array.isArray` is true. An element below `length` that was never assigned reads as the default of its type |
-| `VrmlMatrix`, `X3DMatrix4`, `X3DMatrix3` | Every element in row-major order, or none for the identity | `setTransform`, `getTransform`, `inverse`, `transpose`, `multLeft`, `multRight`, `multVecMatrix`, `multMatrixVec`, `toString` ([Matrices](#matrices)) |
+| `VrmlMatrix`, `X3DMatrix4`, `X3DMatrix3`, `SFMatrix4f/4d`, `SFMatrix3f/3d` | Every element in row-major order, another matrix to copy, or none for the identity | `setTransform`, `getTransform`, `inverse`, `transpose`, `multLeft`, `multRight`, `multVecMatrix`, `multMatrixVec`, `toString` ([Matrices](#matrices)) |
 | `SFString`, `SFFloat`, `SFDouble`, `SFInt32`, `SFTime` | One value | A JavaScript `String` or `Number` object, for older content such as `new MFString(new SFString(text))`. Scalar field values are primitives |
 | `SFNode` | VRML or X3D text holding one node | The node, as `createVrmlFromString` makes it (ISO/IEC 14772-1 C.6.6.2). Throws when the text holds no node or several |
 
@@ -168,21 +179,22 @@ also accepted where a value is expected.
 ### Matrices
 
 The matrix objects follow ISO/IEC 14772-1 C.6.19 and ISO/IEC 19777-1 7.9.11 and
-7.9.12. Points are row vectors and the translation is the last row.
+7.9.12. Points are row vectors and the translation is the last row. An `SFMatrix`
+value, made by a script or read from a field, has the same functions but is a
+flat array of its elements. Either kind can be passed where a matrix is expected.
 
 | Expression | Meaning |
 |---|---|
-| `m[r][c]` | The element in row `r`, column `c`, for reading and writing |
-| `m[i]` read as a number | Element `i` in row-major order, so a matrix can be assigned to an `SFMatrix` field |
+| `m[r][c]` | The element in row `r`, column `c`, for reading and writing. Not for `SFMatrix` values |
+| `m[i]` | Element `i` in row-major order. In an `SFMatrix` value it can be written; in the others it is a row that reads as that number, so they can be assigned to an `SFMatrix` field |
 | `a.multRight(b)`, `a.multLeft(b)` | `a` then `b`; `b` then `a` |
 | `m.multVecMatrix(v)`, `m.multMatrixVec(v)` | The point times the matrix, and the matrix times the point, divided by the homogeneous coordinate |
 | `m.setTransform(t, r, s, so, c)` | The matrix of a Transform with those fields. Arguments left out or null take the Transform's defaults |
 | `m.getTransform(t, r, s)` | Writes the components into the objects passed, skipping any left out or null. Shear is dropped, and a reflection gives a negative scale on the last axis |
 | `m.inverse()` | A matrix of NaN when `m` is singular |
 
-The rotation arguments of `X3DMatrix3` are an angle in radians or an SFVec3f
-whose `z` is that angle. `SFMatrix` field values are flat row-major arrays
-without these methods; `new X3DMatrix4()` with their elements has them.
+The rotation arguments of the 3x3 matrices are an angle in radians or an SFVec3f
+whose `z` is that angle.
 
 ## Node handles and field access
 

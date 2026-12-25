@@ -15,8 +15,9 @@
 // Evaluating the source yields an object mapping type name -> prototype; a
 // backend keeps it out of the script's reach and uses it when pushing values.
 //
-// SFMatrix fields are flat row-major arrays. VrmlMatrix, X3DMatrix3 and
-// X3DMatrix4 hold the matrix functions and can be assigned to such a field.
+// An SFMatrix value is a flat row-major array whose prototype has the matrix
+// functions. VrmlMatrix, X3DMatrix3 and X3DMatrix4 have the same functions with
+// elements at `m[r][c]`, and can be assigned to an SFMatrix field.
 
 #include "DynamicField.hpp"
 #include "ProtoNameMaps.hpp"
@@ -246,23 +247,37 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
 
 )JS"  // MSVC limits one literal to 16 KB
                                                  R"JS(
-  // ---- VrmlMatrix (ISO/IEC 14772-1 C.6.19), X3DMatrix4, X3DMatrix3 ----
+  // ---- VrmlMatrix (ISO/IEC 14772-1 C.6.19), X3DMatrix3/4, SFMatrix3/4 ----
   // Row vectors: the translation is the last row, and a.multRight(b) applies a,
-  // then b. `m[r][c]` is an element. `m[i]` read as a number is element i in
-  // row-major order, so a matrix can be assigned to an SFMatrix field.
+  // then b. In an SFMatrix `m[i]` is element i in row-major order. In the others
+  // `m[r][c]` is an element, and `m[i]` read as a number is element i, so they
+  // can be assigned to an SFMatrix field.
   function hidden(o, key, value) {
     Object.defineProperty(o, key, { value: value, enumerable: false });
   }
   function given(v, d) { return v === null || v === undefined ? d : v; }
-  function matrixType(name, n) {
+  function matrixType(name, n, flat) {
     var axes = ['x', 'y', 'z'].slice(0, n - 1);
-    var Vec = n === 4 ? global.SFVec3f : global.SFVec2f;
-    function Matrix() {
+    var Vec = global['SFVec' + (n - 1) + (/d$/.test(name) ? 'd' : 'f')];
+    // The elements: the identity, a copy of another matrix, or one number each.
+    function elements(args) {
+      var from = args.length === 1 && args[0] !== null && typeof args[0] === 'object' ? args[0] : args;
+      var out = [];
+      for (var i = 0; i < n * n; ++i)
+        out.push(args.length ? num(from[i], 0) : i % (n + 1) === 0 ? 1 : 0);
+      return out;
+    }
+    function rowsOf(m) {
+      if (m.rows) return m.rows;
       var rows = [];
+      for (var r = 0; r < n; ++r) rows.push(Array.prototype.slice.call(m, r * n, r * n + n));
+      return rows;
+    }
+    function Matrix() {
+      var all = elements(arguments), rows = [];
+      if (flat) return Object.setPrototypeOf(all, Matrix.prototype);
       for (var r = 0; r < n; ++r) {
-        var row = [];
-        for (var c = 0; c < n; ++c)
-          row.push(arguments.length ? num(arguments[r * n + c], 0) : r === c ? 1 : 0);
+        var row = all.slice(r * n, r * n + n);
         hidden(row, 'valueOf', (function (i) {
           return function () { return rows[0][i]; };
         })(r));
@@ -271,15 +286,21 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
       hidden(this, 'rows', rows);
     }
     function build(f) {
-      var out = new Matrix();
+      return fill(new Matrix(), f);
+    }
+    function fill(m, f) {
       for (var r = 0; r < n; ++r)
-        for (var c = 0; c < n; ++c) out.rows[r][c] = f(r, c);
-      return out;
+        for (var c = 0; c < n; ++c)
+          if (flat) m[r * n + c] = f(r, c);
+          else m.rows[r][c] = f(r, c);
+      return m;
     }
     function product(a, b) {
+      a = rowsOf(a);
+      b = rowsOf(b);
       return build(function (r, c) {
         var sum = 0;
-        for (var k = 0; k < n; ++k) sum += a.rows[r][k] * b.rows[k][c];
+        for (var k = 0; k < n; ++k) sum += a[r][k] * b[k][c];
         return sum;
       });
     }
@@ -311,7 +332,7 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
         center = given(center, new Vec());
         scale = given(scale, { x: 1, y: 1, z: 1 });
         rot = rotation(rot);
-        var so = rotation(scaleOrientation), rows = this.rows, moved = [0, 0, 0];
+        var so = rotation(scaleOrientation), rows = rowsOf(this), moved = [0, 0, 0];
         for (var r = 0; r < n - 1; ++r) {
           var v = { x: 0, y: 0, z: 0 };
           v[axes[r]] = 1;
@@ -327,11 +348,12 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
         for (var k = 0; k < n - 1; ++k)
           rows[n - 1][k] = translation[axes[k]] + center[axes[k]] - moved[k];
         rows[n - 1][n - 1] = 1;
+        if (flat) fill(this, function (r, c) { return rows[r][c]; });
       },
       // Orthogonalises the rows in order, which drops shear; a reflection
       // comes out as a negative scale on the last axis.
       getTransform: function (translation, rot, scale) {
-        var rows = this.rows, basis = [], size = [], i, k;
+        var rows = rowsOf(this), basis = [], size = [], i, k;
         for (i = 0; i < 3; ++i) {
           var v = n === 4 || i < 2 ? [rows[i][0], rows[i][1], n === 4 ? rows[i][2] : 0]
                                    : [0, 0, 1];
@@ -371,9 +393,9 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
       // Gauss-Jordan with partial pivoting. A singular matrix has no inverse;
       // its result holds NaN.
       inverse: function () {
-        var a = [], r, c, k;
+        var a = [], rows = rowsOf(this), r, c, k;
         for (r = 0; r < n; ++r) {
-          a.push(this.rows[r].slice());
+          a.push(rows[r].slice());
           for (c = 0; c < n; ++c) a[r].push(r === c ? 1 : 0);
         }
         for (k = 0; k < n; ++k) {
@@ -395,25 +417,32 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
         return build(function (r, c) { return a[r][n + c]; });
       },
       transpose: function () {
-        var rows = this.rows;
+        var rows = rowsOf(this);
         return build(function (r, c) { return rows[c][r]; });
       },
       multLeft: function (m) { return product(m, this); },
       multRight: function (m) { return product(this, m); },
       multVecMatrix: function (v) {
-        var rows = this.rows;
+        var rows = rowsOf(this);
         return transform(v, function (r, c) { return rows[r][c]; });
       },
       multMatrixVec: function (v) {
-        var rows = this.rows;
+        var rows = rowsOf(this);
         return transform(v, function (r, c) { return rows[c][r]; });
       },
       toString: function () {
-        return this.rows.map(function (row) { return row.join(' '); }).join(' ');
+        return rowsOf(this).map(function (row) { return row.join(' '); }).join(' ');
       }
     };
-    for (var m in methods) hidden(Matrix.prototype, m, methods[m]);
-    for (var i = 0; i < n * n; ++i) (function (i) {
+    if (flat) {
+      Matrix.prototype = Object.create(Array.prototype);
+      protos[name] = Matrix.prototype;
+    }
+    for (var m in methods)
+      Object.defineProperty(Matrix.prototype, m,
+          { value: methods[m], enumerable: false, writable: true, configurable: true });
+    global[name] = Matrix;
+    for (var i = 0; !flat && i < n * n; ++i) (function (i) {
       var r = Math.floor(i / n), c = i % n;
       Object.defineProperty(Matrix.prototype, String(i), {
         get: function () { return i < n ? this.rows[i] : this.rows[r][c]; },
@@ -421,7 +450,6 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
         enumerable: false, configurable: false
       });
     })(i);
-    global[name] = Matrix;
   }
   function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
   function cross(a, b) {
@@ -458,6 +486,10 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   matrixType('VrmlMatrix', 4);
   matrixType('X3DMatrix4', 4);
   matrixType('X3DMatrix3', 3);
+  matrixType('SFMatrix3f', 3, true);
+  matrixType('SFMatrix3d', 3, true);
+  matrixType('SFMatrix4f', 4, true);
+  matrixType('SFMatrix4d', 4, true);
 
   // ---- Scalar constructors ----
   // Scalar fields are JavaScript primitives. Older content still wraps them,
@@ -483,17 +515,11 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
             'MFVec3d', 'MFVec3f', 'MFVec4d', 'MFVec4f', 'MFQuaternion'];
   // Defaults of the element types (ISO/IEC 19775-1 5.3); 0 where none is given.
   function made(Type, a, b, c, d) { return function () { return new Type(a, b, c, d); }; }
-  function identity(n) {
-    return function () {
-      var m = [];
-      for (var i = 0; i < n * n; ++i) m.push(i % (n + 1) === 0 ? 1 : 0);
-      return m;
-    };
-  }
+  function identity(Matrix) { return function () { return new Matrix(); }; }
   var unassigned = {
     MFBool: false, MFNode: null, MFString: '', MFTime: -1,
-    MFMatrix3d: identity(3), MFMatrix3f: identity(3),
-    MFMatrix4d: identity(4), MFMatrix4f: identity(4),
+    MFMatrix3d: identity(global.SFMatrix3d), MFMatrix3f: identity(global.SFMatrix3f),
+    MFMatrix4d: identity(global.SFMatrix4d), MFMatrix4f: identity(global.SFMatrix4f),
     MFVec4d: made(global.SFVec4d, 0, 0, 0, 1), MFVec4f: made(global.SFVec4f, 0, 0, 0, 1)
   };
   // An array looks up an element it does not have in its prototype, so only
