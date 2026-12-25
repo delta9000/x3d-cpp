@@ -2,7 +2,7 @@
 title: "ADR-0085: Checked external geometry"
 summary: Pass document provenance into host mesh resolution and validate packed layout at the extraction boundary.
 tags: [adr, extract, external-geometry, diagnostics]
-updated: 2026-12-02
+updated: 2026-12-25
 related:
   - 0001-ext-firewall.md
   - 0079-resource-requests-and-typed-diagnostics.md
@@ -25,9 +25,8 @@ the CPU. The extension firewall keeps format-specific code at the seam.
 
 ## Decision
 
-Prefer a contextual external geometry callback using the resource request and
-diagnostic contract from ADR-0079, and keep the existing callback as a fallback
-for older hosts. Validate Ready packed meshes in the extractor before publishing
+Use one external geometry callback, with the resource request and diagnostic
+contract from ADR-0079. Validate Ready packed meshes in the extractor before publishing
 them, expose the same validation and typed access through `PackedMeshView`, and
 use `RenderItem::geometry_ext.is_packed()` to select packed geometry.
 [ADR-0079](0079-resource-requests-and-typed-diagnostics.md)

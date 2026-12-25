@@ -2,7 +2,7 @@
 title: "ADR-0078: Mesh import is an SDK component"
 summary: "Mesh import is the SDK library x3d_cpp::import with glTF built in, Assimp and USD optional, and x3d import on top."
 tags: [adr, import, gltf, usd, assimp, cli, build]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - 0042-authoring-target.md
   - 0043-usd-material-portable-glsl-seam.md
@@ -32,14 +32,14 @@ come back. Hosts that wanted import had to copy example code.
 1. **The importer is `runtime/import/`, built as `x3d_cpp::import`.** It holds the
    intermediate scene (`ImportScene`), the backend seam (`ImportSource`,
    `BackendRegistry`), X3D emission, the texture plan, per-material GLSL, and the glTF
-   backend. It links the authoring runtime and no parser or execution context, is
-   installed with the SDK, and `x3d/sdk.hpp` re-exports it (`sdk::importFile`).
+   backend. It links the authoring runtime and no parser or execution context, and
+   `x3d/sdk.hpp` re-exports it (`sdk::importFile`).
 2. **glTF is built in; Assimp and USD are source-tree backends.** cgltf is a vendored
    header with no dependency, so the glTF backend is always built (the
    `X3D_CPP_BUILD_CGLTF` flag is gone). The Assimp backend needs a system Assimp and the
    USD backend fetches and patches tinyusdz, so they are the source-tree libraries
    `x3d_import_assimp` and `x3d_import_usd` behind `X3D_CPP_BUILD_ASSIMP` and
-   `X3D_CPP_BUILD_USD`. They are not installed, and a host adds them to a registry with
+   `X3D_CPP_BUILD_USD`. A host adds them to a registry with
    `addAssimpBackend()` / `addUsdBackend()`. The registry rules of ADR-0044 (highest
    positive priority, `--backend` by name, glTF ahead of Assimp) are unchanged; the
    `fixture:` backend is gone, since the tests build `ImportScene`s directly.

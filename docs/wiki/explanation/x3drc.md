@@ -2,7 +2,7 @@
 title: Why X3DRC
 summary: Why x3d-cpp controls running scenes through the X3DRC wire protocol rather than an in-process SAI layer, and how its tick model, security model and limits work.
 tags: [explanation, x3drc, control, sai, design]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../reference/x3drc.md
   - tick-model.md
@@ -141,7 +141,7 @@ only more protocol.
 
 X3DRC's JSON-RPC framing also carries Script programs that run in another process. A Script
 whose url names a Java class runs in a JVM that talks to the runtime in X3DRC messages, with
-Script-host additions outside the 0.1 contract, and calls back with `sai.*` requests during
+Script-host additions outside the X3DRC contract, and calls back with `sai.*` requests during
 each callback ([External Script hosts](external-script-hosts.md)).
 
 ## Related

@@ -65,7 +65,8 @@ snapshot. With `--camera` it registers the combined matrix, eye, up vector
 and pixel size before ticking and takes the snapshot for view zero.
 It uses the built-in 8×8 glyphs, disables interactive navigation
 and fits an unbound camera for scenes without a LayerSet. Each layer draws
-its background, opaque geometry and back-to-front transparency. Volumes read
+its background (black without a bound node, §7.2.2), opaque geometry and
+back-to-front transparency. Volumes read
 the resulting depth. Splats share a distance order across placements.
 Compute passes project them and [list the splats of each tile](webgpu.md#gaussian-splats).
 The device keeps the attributes of each set of splats while the session holds

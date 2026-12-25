@@ -2,7 +2,7 @@
 title: "ADR-0117: One shader source for the browser and native wgpu hosts"
 summary: "The browser and native renderers draw with one set of shader modules, and the native host consumes the C render feed."
 tags: [adr, rendering, webgpu, c-api]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - 0133-slang-shaders.md
   - ../../reference/examples/wgpu-host.md
@@ -36,17 +36,18 @@ attachments ([list](../../reference/examples/webgpu.md#shader-options)): the
 CPU’s coverage grid and arithmetic order, blending in the shader, and the
 conversion of individual samples to bytes.
 
-The native host links `x3d_c`. Bindgen reads the same public header as the
-WebAssembly binding generator, using the native target's integer widths and
-alignment. Owned handles pair with their C release calls. The host copies
-borrowed arrays or uploads their contents while the owner is alive. Render
-target keys stay opaque 64-bit values.
+The native host reaches the C ABI through the
+[`x3d` crate](../../reference/subsystems/rust-crate.md). Bindgen reads the same
+public header as the WebAssembly binding generator. The host copies borrowed
+arrays or uploads their contents while the owner is alive. The
+[desktop browser](../../reference/desktop-browser.md) draws with the native host's
+library.
 
 | Owner | Responsibilities |
 |---|---|
 | Runtime | Load the document, advance the session clock supplied by the host, resolve scene semantics and extract the feed |
 | Browser host | Page input, resource fetches, image decoding, WebAssembly memory views, WebGPU commands and canvas presentation or readback |
-| Native host | Local resources, glyph metrics, camera fitting, packing and uploading feed data, wgpu pipelines and passes, Vulkan readback and PPM output |
+| Native host | Packing and uploading feed data, movie decoding, wgpu pipelines and passes. Its command line tool adds local resources, glyph metrics, camera fitting, readback and PPM output |
 
 ## Consequences
 

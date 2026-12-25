@@ -60,7 +60,7 @@ struct RenderOptions {
   std::optional<HostCamera> hostCamera{};
   int width = 800;
   int height = 600;
-  glsl::vec3 clearColor{0.10f, 0.12f, 0.18f}; // overridden by bound Background.
+  glsl::vec3 clearColor{}; // without a bound Background: its default sky (7.2.2).
   // Samples per pixel of the frame: 1, or 4 for 4x multisampling (Framebuffer).
   int samples = 1;
   // Optional glyph atlas (BuiltinFont::atlas). When set, Text glyph meshes

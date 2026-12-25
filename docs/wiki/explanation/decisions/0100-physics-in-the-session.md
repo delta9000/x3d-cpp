@@ -2,7 +2,7 @@
 title: "ADR-0100: Physics in the session"
 summary: A session runs rigid-body physics on a fixed step when the host supplies a backend, and host-moved fixed bodies push others.
 tags: [adr, physics, session, extract]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../reference/subsystems/physics.md
   - ../../reference/runtime-session.md
@@ -43,9 +43,9 @@ but not counted.
   that are never written stay static, so existing scenes simulate as before.
 - `JoltOptions::maxBodiesPerWorld` sets the world capacity, and refused bodies
   count in `droppedBodyCount()`.
-- `x3d_cpp::physics_jolt` installs with the static Jolt archive in the same
-  export set; the seam headers in `runtime/physics/` install with the SDK, and
-  `physics/jolt/` only with the backend.
+- A C++ host links `x3d_cpp::physics_jolt` from the source tree. The C library
+  contains the backend when it is built with `X3D_CPP_BUILD_PHYSICS`
+  ([ADR-0127](0127-install-ships-the-c-abi.md)).
 - §37.4.11 extends to a CollisionSensor's collider: collision geometry reached
   through a RigidBodyCollection or CollisionCollection is not rendered.
   `MeshBuildOptions::emitCollisionProxies` emits it as
@@ -55,12 +55,10 @@ but not counted.
 ## Consequences
 
 - A session host enables physics with one option and reads body state without
-  scene walks; installed consumers link one target.
+  scene walks.
 - Fixed bodies are created able to become kinematic, which Jolt allows at no
   cost to static simulation.
 - Time past `maxSubsteps` steps is dropped instead of carried to the next tick.
-- Installing the Jolt archive puts `libJolt.a` in the prefix's library
-  directory.
 
 ## Related
 

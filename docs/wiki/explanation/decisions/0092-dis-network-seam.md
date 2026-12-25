@@ -2,7 +2,7 @@
 title: "ADR-0092: DIS through a PDU-struct network seam"
 summary: DIS nodes exchange plain PDU structs with a host network interface; an optional UDP backend encodes them.
 tags: [adr, dis, network]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../reference/subsystems/dis.md
   - ../../reference/subsystems/event-cascade.md
@@ -27,7 +27,8 @@ duplicates maintained libraries.
 
 - `runtime/dis/DisPdu.hpp` defines the PDUs the nodes use as plain structs in
   DIS axes, and a `Network` that opens one `Channel` per endpoint. `DisSystem`
-  depends only on that seam.
+  depends only on that seam. A C host lets the nodes use UDP through `dis_handler`
+  ([DIS](../../reference/c-api/services.md#dis)).
 - `LoopbackNetwork` ships in the core for tests and for scenes sharing one
   process.
 - The optional `X3D_CPP_BUILD_DIS` backend encodes IEEE 1278.1 version 6 PDUs
@@ -54,8 +55,8 @@ duplicates maintained libraries.
 - The PDU structs carry the fields the X3D nodes have, plus the entity
   appearance word, whose deactivated bit retires entities. Fields neither
   uses, such as capabilities, are sent as zero and dropped on receive.
-- Network input is bounded: buffered PDUs, datagrams per receive and managed
-  entities are capped, and non-finite numbers are zeroed.
+- Network input is bounded: buffered PDUs, datagrams per receive, managed
+  entities and the entities created in one tick are capped, and non-finite numbers are zeroed.
 - PDUs are version 6 on the wire, the version the X3D DIS nodes describe.
 
 ## Related

@@ -2,7 +2,7 @@
 title: "ADR-0126: A running session is walked and edited through the C ABI"
 summary: The C ABI can add, move and remove nodes and ROUTEs in a running scene through existing runtime calls.
 tags: [adr, c-api, sdk, authoring]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - 0074-sai-adopt-session.md
   - 0098-retire-sai-sdk.md
@@ -18,18 +18,18 @@ Accepted (C ABI 6.6)
 
 ## Context
 
-The C header describes a scene twice. An `x3d_doc` can be walked, edited
-structurally and read as text. An `x3d_session` reads and writes typed
-values, and has no child enumeration, no node creation, no slot edits and no
-ROUTE edits. SFNode, MFNode and SFImage values return `X3D_ERR_UNSUPPORTED`.
+The C header describes a scene twice. An `x3d_doc` could be walked, edited
+structurally and read as text. An `x3d_session` read and wrote typed
+values, and had no child enumeration, no node creation, no slot edits and no
+ROUTE edits. SFNode, MFNode and SFImage values returned `X3D_ERR_UNSUPPORTED`.
 
-The runtime does all of this for C++ callers and for Scripts:
+The runtime did all of this for C++ callers and for Scripts:
 `X3DExecutionContext::writeField` with node values, `addRoute`, `removeRoute`,
 `addRootNode`, `removeRootNode`, and node creation from text through the
 session's scene factory. [ADR-0122](0122-api-roles.md) rule 1 requires a C
-entry point or a listing as C++ only, and live edits have neither.
+entry point or a listing as C++ only, and live edits had neither.
 
-Hosts need it.
+Hosts needed it.
 
 | Host | Use |
 |---|---|
@@ -93,7 +93,6 @@ Further rules:
 
 **Trade-offs / costs:**
 
-- About eight functions join the header, the export map and the bindings.
 - Text is the only way to make a node, so a host formats a string to add one.
 - An editor that both previews and saves keeps a document and a session and
   applies each edit to both.

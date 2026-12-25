@@ -1,8 +1,8 @@
 ---
 title: "ADR-0041: MovieDecoder Seam — Royalty-Free Codecs Ship, Encumbered Codecs Plug In"
 summary: The host supplies movie frames through a MovieDecoder callback; the tree includes only permissively licensed, royalty-free codecs.
-tags: [adr, seam, movietexture, video, codec, licensing, royalty-free, pl-mpeg, theora, webm, proposed]
-updated: 2026-12-23
+tags: [adr, seam, movietexture, video, codec, licensing, royalty-free, pl-mpeg, theora]
+updated: 2026-12-25
 related:
   - 0052-movie-audio-buffer-source.md
   - ../architecture.md
@@ -55,7 +55,9 @@ consumer used it.
 
 ## Consequences
 
-- No codec is a dependency of the core.
+- No codec is a dependency of the core. The C library decodes MPEG-1 when it is
+  built with pl_mpeg, and a C host asks for each movie's pictures and sound
+  ([movies](../../reference/c-api/render-feed.md#movies)).
 - A host that needs a patented format makes that licensing decision itself.
 - The sound track goes through the audio interface
   ([ADR-0052](0052-movie-audio-buffer-source.md)).

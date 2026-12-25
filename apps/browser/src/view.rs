@@ -100,7 +100,7 @@ pub fn viewpoint(camera: &x3d_camera_data, classic: bool) -> String {
 pub struct View {
     viewpoint: Option<usize>,
     offset: Matrix,
-    /// The user has not moved in a world without viewpoints.
+    /// All of a model shows, and the user has not moved.
     pub frame_all: bool,
     pub controls: Controls,
 }

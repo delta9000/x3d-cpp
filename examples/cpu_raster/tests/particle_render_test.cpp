@@ -60,7 +60,7 @@ static bool near(const g::vec3 &c, const g::vec3 &want, float tolerance = 0.02f)
 }
 
 int main() {
-  const g::vec3 clear{0.10f, 0.12f, 0.18f}, red{1, 0, 0}, green{0, 1, 0};
+  const g::vec3 clear{0, 0, 0}, red{1, 0, 0}, green{0, 1, 0};
   const std::string side = "position='10 0 0' orientation='0 1 0 1.5707963'";
 
   {

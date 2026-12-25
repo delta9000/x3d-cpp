@@ -6,6 +6,7 @@
     <meta name="description" content="NurbsCurve with order 2 is its control-point polyline, so its bounds are the control point bounds; the tessellation and weight fields do not move it off that polyline."/>
   </head>
   <Scene>
+    <Background skyColor="0.1 0.12 0.18"/>
     <Transform translation="-1 0 3">
       <Shape>
         <Appearance><Material diffuseColor="0.1 0.6 0.2"/></Appearance>

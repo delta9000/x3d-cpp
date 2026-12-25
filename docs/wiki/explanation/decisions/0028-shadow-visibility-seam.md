@@ -1,8 +1,8 @@
 ---
 title: "ADR-0028: Shadow Visibility Seam"
 summary: The standard fixes how a shadow darkens a light but not how occlusion is found, so the two are separate; the planned ShadowQuery callback was not built.
-tags: [adr, seam, shadows, lighting, conformance, thesis, proposed]
-updated: 2026-12-23
+tags: [adr, seam, shadows, lighting, conformance]
+updated: 2026-12-25
 related:
   - 0113-reference-shadow-maps.md
   - 0027-reference-lighting-evaluator.md

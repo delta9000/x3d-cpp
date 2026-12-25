@@ -2,7 +2,7 @@
 title: "ADR-0125: Sessions are caller-synchronized, not thread-bound"
 summary: "A session, tileset or document may be used from any thread as long as one thread uses it at a time; the adapter stops comparing thread identities."
 tags: [adr, c-api, sdk, threading]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - 0089-c-api-abi.md
   - 0122-api-roles.md
@@ -18,15 +18,15 @@ Accepted
 
 ## Context
 
-The C adapter records `std::this_thread::get_id()` when it creates a session
-or a tileset and returns `X3D_ERR_THREAD` to every call from another thread,
-`x3d_session_destroy` included. A session whose creating thread has exited
-can never be destroyed.
+The C adapter recorded `std::this_thread::get_id()` when it created a session
+or a tileset and returned `X3D_ERR_THREAD` to every call from another thread,
+`x3d_session_destroy` included. A session whose creating thread had exited
+could never be destroyed.
 
 The [native host contract](../../reference/native-host-contract.md) tells a
 host to prepare a replacement session and swap it in at a frame boundary. A
 render loop that must not stall prepares it on a loader thread, which the
-adapter forbids. The hosts this boundary serves hit the rule in three places.
+adapter forbade. The hosts this boundary serves hit the rule in three places.
 
 | Host | Need |
 |---|---|

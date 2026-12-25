@@ -302,8 +302,14 @@
           "orthoFieldOfView": []
         },
         "background": {
-          "node": "",
-          "skyColor": [],
+          "node": "Background#0",
+          "skyColor": [
+            [
+              0.1,
+              0.12,
+              0.18
+            ]
+          ],
           "skyAngle": [],
           "groundColor": [],
           "groundAngle": [],
@@ -616,8 +622,14 @@
           "orthoFieldOfView": []
         },
         "background": {
-          "node": "",
-          "skyColor": [],
+          "node": "Background#0",
+          "skyColor": [
+            [
+              0.1,
+              0.12,
+              0.18
+            ]
+          ],
           "skyAngle": [],
           "groundColor": [],
           "groundAngle": [],

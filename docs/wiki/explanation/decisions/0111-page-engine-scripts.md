@@ -2,7 +2,7 @@
 title: "ADR-0111: Scripts on the page's JavaScript engine run in Workers behind the script-host wire"
 summary: "The browser build can run Scripts on the page's own engine, each in a sandboxed Worker."
 tags: [adr, script, wasm, security, x3drc, c-api]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../external-script-hosts.md
   - ../../reference/examples/web.md
@@ -37,7 +37,7 @@ kill-and-restart, and a runtime that validates every request from the host.
    and evaluates the field-type, Browser and Date preludes the runtime sends,
    so every engine runs the same prelude text.
 2. **A link seam.** `ScriptHostLink` (open, write and read with deadlines,
-   close with kill) carries the wire. The POSIX child process is one link; an
+   close with kill) carries the wire. A child process is one link; an
    embedder's callbacks are the other (`x3d_script_host` in the C ABI). The
    seam exists because the browser needs the second.
 3. **One Worker per Script.** `hostPerScript` gives each Script its own host,
