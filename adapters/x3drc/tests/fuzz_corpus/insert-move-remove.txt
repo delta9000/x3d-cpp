@@ -1,0 +1,8 @@
+@{"jsonrpc":"2.0","id":1,"method":"events.subscribe","params":{"structure":true}}
+@{"jsonrpc":"2.0","id":2,"method":"update.structure","params":{"edits":[{"edit":"insert","text":"<Transform DEF='RedBox'><Shape><Appearance><Material/></Appearance><Box/></Shape><TouchSensor DEF='Touch'/><TimeSensor DEF='Turn'/></Transform><ROUTE fromNode='Touch' fromField='touchTime' toNode='Turn' toField='startTime'/>","as":"box","into":"Marker","before":"Sh"},{"edit":"addRoute","from":"Clock#cycleTime","to":"$box::Turn#startTime"}],"ops":[{"op":"set","at":"$box#scale","value":[2,2,2]}]}}
+@{"jsonrpc":"2.0","id":3,"method":"update.structure","params":{"edits":[{"edit":"move","node":"RedBox","into":"Root","from":{"into":"Marker","field":"children","index":0}}]}}
+@{"jsonrpc":"2.0","id":4,"method":"update.structure","params":{"edits":[{"edit":"remove","node":"RedBox"}]}}
+@{"jsonrpc":"2.0","id":5,"method":"update.structure","params":{"edits":[{"edit":"insert","node":"$n-5","into":"Child"},{"edit":"insert","node":"Sh","into":"Child"}]}}
+@{"jsonrpc":"2.0","id":6,"method":"update.structure","params":{"edits":[{"edit":"remove","node":"Sh","all":true}]}}
+@{"jsonrpc":"2.0","id":7,"method":"scene.tree","params":{"depth":4}}
+@{"jsonrpc":"2.0","id":8,"method":"scene.export","params":{}}

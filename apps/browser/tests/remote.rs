@@ -62,6 +62,15 @@ impl Client {
         self.0.read_exact(&mut text).unwrap();
         String::from_utf8(text).unwrap()
     }
+    /// The next message with `part` in it.
+    fn after(&mut self, window: &mut Window, part: &str) -> String {
+        loop {
+            let message = self.receive(window);
+            if message.contains(part) {
+                return message;
+            }
+        }
+    }
 }
 
 #[test]
@@ -85,7 +94,7 @@ fn another_program_paints_the_box() {
     assert!(refused.contains("401"), "{refused}");
     let (mut client, _) = Client::connect(&here.address, &here.token);
     client.send(
-        r#"{"jsonrpc":"2.0","id":1,"method":"session.hello","params":{"protocol":{"min":"0.1","max":"0.1"},"client":{"name":"test","version":"1"}}}"#,
+        r#"{"jsonrpc":"2.0","id":1,"method":"session.hello","params":{"protocol":{"min":"0.2","max":"0.2"},"client":{"name":"test","version":"1"}}}"#,
     );
     let hello = client.receive(&mut window);
     assert!(hello.contains(r#""role":"editor""#), "{hello}");
@@ -98,6 +107,16 @@ fn another_program_paints_the_box() {
     redraw(&mut window);
     let painted = find(&mut window, [255, 255, 0]).0;
     assert!(painted > 5000, "{painted}");
+    client.send(
+        r#"{"jsonrpc":"2.0","id":3,"method":"update.structure","params":{"edits":[{"edit":"insert","text":"<Transform translation='0 1.5 0'><Shape><Appearance><Material emissiveColor='1 0 1' diffuseColor='0 0 0'/></Appearance><Box size='1.2 1.2 1.2'/></Shape></Transform>"}]}}"#,
+    );
+    let answer = client.after(&mut window, r#""id":3"#);
+    assert!(answer.contains("accepted"), "{answer}");
+    let status = client.after(&mut window, r#""state":"processed""#);
+    assert!(status.contains(r#""type":"Transform""#), "{status}");
+    redraw(&mut window);
+    let added = find(&mut window, [255, 0, 255]).0;
+    assert!(added > 1000, "{added}");
 
     // The next world is not served, and the program is let go.
     window.state_mut().tab_mut().open(world("next.x3d"));

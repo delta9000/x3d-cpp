@@ -466,7 +466,7 @@ class McpRobustness(unittest.TestCase):
             ("x3d_query", {"nmae": "Lamp"}, "arguments: unknown member nmae"),
             ("x3d_write", {"ops": [{"op": "set"}]}, "arguments.ops[0].at is required"),
             ("x3d_write", {"ops": [{"op": "move", "at": "A#x"}]},
-             "arguments.ops[0].op must be one of set, setIndex, append, removeIndex, clear"),
+             "arguments.ops[0].op must be one of set, setIndex, append, removeIndex, clear, send"),
             ("x3d_describe", {}, "arguments.at is required"),
         ]
         replies = self.run_lines(c, [

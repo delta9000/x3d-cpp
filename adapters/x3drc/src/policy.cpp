@@ -134,6 +134,18 @@ Policy Policy::parse(const std::string &text) {
       p.origins = strings(value, "origins");
     } else if (key == "hosts") {
       p.hosts = strings(value, "hosts");
+    } else if (key == "structure") {
+      p.structure = role(value, "structure");
+      if (*p.structure < Role::Editor) bad("structure must be \"editor\" or \"admin\"");
+    } else if (key == "urls") {
+      p.urls = strings(value, "urls");
+      for (std::size_t i = 0; i < p.urls.size(); ++i) {
+        const auto &prefix = p.urls[i];
+        const auto address = prefix.find("://");
+        if (prefix != "data:" && (address == std::string::npos || address == 0 || !prefix.ends_with('/') ||
+                                  prefix.size() < address + 4))
+          bad("urls[" + std::to_string(i) + "] must be \"data:\" or a url that ends with /");
+      }
     } else {
       bad("unknown member '" + std::string(key) + "'");
     }

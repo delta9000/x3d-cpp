@@ -258,7 +258,7 @@ floating-point value converted to an integer), which `undefined` leaves out.
 | `x3d_tileset_fuzz` | `runtime/import/tiles/tests/tileset_fuzz.cpp` | a script byte string and files that a host serves to `Tileset::tick` in any order |
 | `x3d_ktx2_fuzz` | `runtime/io/tests/ktx2_fuzz.cpp` | KTX2 textures; runs when named |
 | `x3d_dis_fuzz` | `runtime/io/dis/tests/dis_fuzz.cpp` | DIS datagrams, decoded and heard by a scene with a DISEntityManager and a reader of every kind |
-| `x3d_x3drc_fuzz` | `adapters/x3drc/tests/x3drc_fuzz.cpp` | newline-separated JSON-RPC messages after an admin hello, one tick each |
+| `x3d_x3drc_fuzz` | `adapters/x3drc/tests/x3drc_fuzz.cpp` | newline-separated JSON-RPC messages from an admin, or from an editor where a line starts with `@`, one tick each. Code or connections that an editor brought in count as a crash |
 
 Corpora persist under `build-fuzz/corpus/<harness>` and start from repository
 fixtures; reproducers go to `build-fuzz/artifacts/<harness>/`. Replay one with

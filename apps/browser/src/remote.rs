@@ -23,8 +23,12 @@ impl Remote {
     /// With the token of an earlier listener, a program can come back.
     pub fn start(world: &mut Session, token: Option<String>) -> Result<Self> {
         let token = token.map_or_else(random, Ok)?;
-        // An editor sees every node, and cannot change urls and Scripts.
-        let policy = serde_json::json!({ "tokens": { token.as_str(): "editor" } });
+        // An editor sees and changes every node, and cannot bring in urls and Scripts.
+        let policy = serde_json::json!({
+            "tokens": { token.as_str(): "editor" },
+            "structure": "editor",
+            "urls": ["data:"],
+        });
         let port = world.serve(&policy.to_string())?;
         Ok(Self {
             address: format!("ws://127.0.0.1:{port}/x3drc"),
@@ -50,6 +54,7 @@ impl App {
             if ui.checkbox(&mut on, text).changed() {
                 self.tab().engine.send(Command::Serve(on));
             }
+            ui.weak("They can add and remove objects. The world's file stays as it is.");
             if let Some(remote) = &remote {
                 egui::Grid::new("remote").num_columns(3).show(ui, |ui| {
                     for (name, value) in [("Address", &remote.address), ("Token", &remote.token)] {

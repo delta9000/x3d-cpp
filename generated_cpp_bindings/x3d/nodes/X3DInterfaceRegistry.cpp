@@ -5,7 +5,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <algorithm>
-#include <initializer_list>
+#include <iterator>
 #include <unordered_map>
 #include <utility>
 
@@ -454,7 +454,7 @@ const std::vector<ChildTypes>& childTypes() {
 
 // Sorted by node type, then field. `types` indexes childTypes().
 struct ChildRule { std::string_view node, field; std::uint8_t types; };
-constexpr std::initializer_list<ChildRule> kChildRules = {
+constexpr ChildRule kChildRules[] = {
     {"AcousticProperties", "metadata", 13},
     {"Analyser", "children", 40},
     {"Analyser", "metadata", 13},
@@ -1119,9 +1119,9 @@ bool X3DInterfaceRegistry::acceptsChild(const X3DNode& parent, std::string_view 
                                         const X3DNode& child) {
     const std::string node = parent.nodeTypeName(), type = child.nodeTypeName();
     const auto key = std::pair<std::string_view, std::string_view>(node, field);
-    const auto rule = std::lower_bound(kChildRules.begin(), kChildRules.end(), key,
+    const auto rule = std::lower_bound(std::begin(kChildRules), std::end(kChildRules), key,
         [](const ChildRule& r, const auto& k) { return std::pair(r.node, r.field) < k; });
-    if (rule == kChildRules.end() || rule->node != node || rule->field != field) return true;
+    if (rule == std::end(kChildRules) || rule->node != node || rule->field != field) return true;
     const auto known = table().find(type);
     if (known == table().end()) return true;
     const auto& accepted = childTypes()[rule->types];

@@ -102,7 +102,8 @@ x3d::runtime::SceneEdit sceneEditOf(const x3d_session &session, const x3d_scene_
     out.before = optional(in.before);
   }
   if (in.has_from && (out.kind == Edit::Move || out.kind == Edit::Remove)) {
-    auto &from = out.from.emplace();
+    // Clang 14 cannot emplace() a nested struct with default members.
+    auto &from = out.from.emplace(x3d::runtime::SceneEdit::From{});
     from.parent = optional(in.from_parent);
     from.field = fieldName(in.from_field);
     if (in.from_index != SIZE_MAX) from.index = in.from_index;
