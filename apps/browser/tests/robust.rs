@@ -229,13 +229,13 @@ fn a_lost_device_is_replaced() {
     assert!(second < before, "{second}");
 
     first.device.destroy();
-    // The world goes on with nothing to draw on.
-    for _ in 0..5 {
-        let size = [320, 240];
-        engine.send(draw(size));
+    // The next picture tells, and the world goes on with nothing to draw on.
+    let start = Instant::now();
+    while !first.lost.load(Ordering::Relaxed) {
+        assert!(start.elapsed().as_secs() < 60);
+        engine.send(draw([320, 240]));
         thread::sleep(Duration::from_millis(50));
     }
-    assert!(first.lost.load(Ordering::Relaxed));
     let next = setup();
     engine.send(Command::Renew(next.clone()));
     let after = picture(&engine, &next);
@@ -268,9 +268,10 @@ fn an_old_picture_is_known_as_one() {
             if number.is_some() && old.is_none() {
                 old = number;
                 drop(report);
-                engine.send(Command::Open(world("next.x3d")));
+                // Its Text needs a shader of its own, so the picture takes a while.
+                engine.send(Command::Open(world("own-font.x3d")));
             }
-        } else if title(&report) == "Next room" {
+        } else if title(&report) == "Own fonts" {
             seen |= report.stale;
             if !report.stale {
                 assert!(number > old);
