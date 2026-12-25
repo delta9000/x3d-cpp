@@ -94,7 +94,8 @@ impl Material {
             };
             let limit = g.device.limits().max_texture_dimension_2d;
             for i in 0..front.texture_count {
-                let t = sized(|p, n| x3d_material_texture_at(m, i, p, n))?;
+                let mut t = sized(|p, n| x3d_material_texture_at(m, i, p, n))?;
+                s.textures.get().filter(&mut t);
                 let base = matches!(t.slot, X3D_TEXTURE_DIFFUSE | X3D_TEXTURE_BASE_COLOR)
                     || (unlit && t.slot == X3D_TEXTURE_EMISSIVE);
                 let k = if base {

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- A click on the ball changes how the browser draws and what its window has. -->
+  <head><meta name="title" content="Options"/></head>
+  <Scene>
+    <Viewpoint description="Front" position="0 0 6"/>
+    <Viewpoint description="Side" position="6 0 0" orientation="0 1 0 1.5708"/>
+    <Group>
+      <TouchSensor DEF="Touch"/>
+      <Shape><Appearance><UnlitMaterial emissiveColor="1 0 0"/></Appearance><Sphere/></Shape>
+    </Group>
+    <Script DEF="Options">
+      <field name="touched" type="SFBool" accessType="inputOnly"/>
+      <![CDATA[ecmascript:
+      function touched(down) {
+        if (!down) return;
+        var properties = Browser.renderingProperties, set = [];
+        if (Browser.getBrowserOption('Dashboard') !== false) {
+          var options = { Antialiased: false, Dashboard: false, PrimitiveQuality: 'Low', QualityWhenMoving: 'Low',
+                          Shading: 'Wireframe', TextureQuality: 'High', MotionBlur: true, SplashScreen: true };
+          for (var name in options) if (Browser.setBrowserOption(name, options[name])) set.push(name);
+          Browser.description = set.join(' ');
+        } else {
+          Browser.description = properties.Shading + ' ' + properties.AntiAliased;
+        }
+      }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Touch" fromField="isActive" toNode="Options" toField="touched"/>
+  </Scene>
+</X3D>

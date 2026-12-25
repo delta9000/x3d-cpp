@@ -337,11 +337,18 @@ view.draw(&gpu, &color, &mut Times::default())?;
 | Mode | `Live`, or `Smooth` for four samples per pixel. |
 | `set_headlight` | Draws every layer with this `feed::Headlight` instead of its NavigationInfo's. A RenderedTexture keeps its own. |
 | `set_polygons` | Draws the triangles of surfaces filled, as lines, or as `Polygons::Points(side)`, a square of `side` pixels at each corner (`vsCorner`). Lines need a device with `Gpu::OUTLINES`. Lines and points show both sides of a surface. An author's program draws one pixel for a corner. |
+| `options::offered` | The [browser options](../desktop-browser.md#browser-options) a `WorldView` follows, for `x3d::SessionOptions::browser_options`: `Antialiased`, `QualityWhenMoving` and `TextureQuality`, and `Shading` on a device with `POLYGON_MODE_LINE`. Each draw takes up what a Script set. `Antialiased` only changes a view made with `Mode::Smooth`. `set_polygons` comes before `Shading`. |
+| `drawing`, `moving` | The options at the last draw, and whether it was at a smaller size because the camera moved. Draw again until the camera has rested for 200 ms. |
 | `scene` | The items, layers and lights of the last draw. |
 | `update`, `still`, `draw_updated` | The two halves of `draw`. After `update` has taken in the tick, `still` says whether a new picture of the same size would be the last one again, so a host can leave out `draw_updated`. It is false for a world with movies, splats, author shader programs or rendered textures. |
 
 The runtime reports a change once, in the delta of its tick. A host that ticks
 twice between two draws makes the next one read the whole scene again.
+
+`--window` offers these options. Stills, batches and room views do not, and
+Scripts there read `false` from `setBrowserOption`, because their pictures are
+compared pixel by pixel with the CPU rasterizer. `browser_options` checks the
+picture of each option.
 
 `Session::own_cameras` gives a `Cache` the same cameras without a `WorldView`.
 `window_views` compares both modes with the snapshot renderer over a resize, and

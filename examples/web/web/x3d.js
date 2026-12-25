@@ -183,6 +183,10 @@ export class X3DBrowser extends EventTarget {
     this.glyphs = null;
     // The time in seconds at which a world starts, read at each load. Scripts see it in initialize().
     this.startTime = () => 0;
+    // The browser options of ISO/IEC 19775-1 Table 9.2 that the page honours, by name with the value a
+    // world starts with, read at each load. Scripts change them with Browser.setBrowserOption, and
+    // browserOption(name) has the value of now.
+    this.browserOptions = {};
     this._glyphFn = this.M.addFunction((user, req, out) => this._onGlyph(req, out), 'iiii');
     // What checks §31 shader programs for the renderer: see setShaderCompiler.
     this.shaderCompiler = null;
@@ -419,12 +423,17 @@ export class X3DBrowser extends EventTarget {
     this.session = b.scoped(a => {
       const docOut = a.out(), sessOut = a.out();
       this.M.HEAPU32[docOut >> 2] = doc;
+      const offered = Object.entries(this.browserOptions), { size } = STRUCTS.x3d_browser_option;
+      const options = offered.length ? a.bytes(size * offered.length) : 0;
+      offered.forEach(([name, value], i) =>
+        b.write('x3d_browser_option', options + i * size, { name: a.str(name), value: a.str(value) }));
       const opts = a.struct('x3d_session_options', { struct_size: STRUCTS.x3d_session_options.size,
         interaction: this.interactive === false ? 0 : C.X3D_INTERACTION_ALL, anchor_handler: this._anchorFn,
         resource_handler: this._resourceFn, scripts: this.scriptEngine ? 1 : 0,
         script_host: this.scriptHost ? this.scriptHost.ptr : 0,
         browser_handler: this._browserFn, world_url: a.str(worldURL), glyph_handler: this.glyphs ? this._glyphFn : 0,
-        shader_validator: this._shaderFn, shader_stage_compiler: this._stageFn, start_time: this.time });
+        shader_validator: this._shaderFn, shader_stage_compiler: this._stageFn, start_time: this.time,
+        browser_options: options, browser_option_count: offered.length });
       try {
         this._check(b.fn.x3d_session_create(docOut, opts, sessOut));
         return b.u32(sessOut);
@@ -550,6 +559,20 @@ export class X3DBrowser extends EventTarget {
     return { mode: NAV_NAMES[n.mode], offered: Object.keys(NAV_MODES).filter(k => n.offered_modes & (1 << NAV_MODES[k])),
       speed: n.speed, avatarSize: n.avatar_size, visibilityLimit: n.visibility_limit,
       nearDistance: n.near_distance, farDistance: n.far_distance, boundViewpoint: n.bound_viewpoint };
+  }
+  /** The value of a browser option, or null for one that nothing honours. */
+  browserOption(name) {
+    const b = this.b;
+    return b.scoped(a => {
+      const out = a.out(), st = b.fn.x3d_session_browser_option(this.session, a.str(name), out);
+      if (st === C.X3D_ERR_NOT_FOUND) return null;
+      this._check(st); return b.str(b.u32(out));
+    });
+  }
+  /** Change a browser option as a Script would, also one that is not among `browserOptions`. */
+  setBrowserOption(name, value) {
+    const b = this.b;
+    b.scoped(a => this._check(b.fn.x3d_session_set_browser_option(this.session, a.str(name), a.str(value))));
   }
   /** Force a mode by name, or null to follow NavigationInfo.type. */
   setNavigationMode(name) { this._check(this.b.fn.x3d_session_set_nav_mode(this.session, name ? NAV_MODES[name] : C.X3D_NAV_SCENE)); }

@@ -228,6 +228,7 @@ struct SceneExtractor::Impl::PrimitiveShape {
 };
 
 RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
+  followPrimitiveQuality();
   const ViewScope view(*this);
   // A node that left the scene and came back lost the marks of its edits.
   if (!retainPaths && topologyRevision_ != ctx_.sceneTopologyRevision()) skins_.recompile();
@@ -292,19 +293,19 @@ RenderDelta SceneExtractor::Impl::snapshot(bool retainPaths) {
     zeroScaled_.clear();
     pruneDeadNodeKeys();
     skins_.clearWatches();
-  } else if (textInvalidated_) {
-    std::vector<const X3DNode *> texts;
-    const auto addText = [&](const X3DNode *geom, const X3DNode * = nullptr) {
-      if (dynamic_cast<const x3d::nodes::Text *>(geom)) texts.push_back(geom);
+  } else if (textInvalidated_ || primitivesInvalidated_) {
+    std::vector<const X3DNode *> old;
+    const auto add = [&](const X3DNode *geom, const X3DNode * = nullptr) {
+      if (outdated(geom)) old.push_back(geom);
     };
-    meshes_.forEachGeometry(addText);
-    meshes_.forEachDisplaced(addText);
-    for (const X3DNode *text : texts) {
-      evictMeshCache(text);
-      versions_.advance(text);
+    meshes_.forEachGeometry(add);
+    meshes_.forEachDisplaced(add);
+    for (const X3DNode *geom : old) {
+      evictMeshCache(geom);
+      versions_.advance(geom);
     }
   }
-  textInvalidated_ = false; // every Text is laid out on this walk
+  textInvalidated_ = primitivesInvalidated_ = false; // this walk builds them
   pendingMaterials_.clear();
   pendingGeometry_.clear();
   shaderMemo_.clear();

@@ -320,6 +320,8 @@ fn the_view_menu_shows_how_a_world_is_made() {
 
     press(&mut window, "Surfaces");
     press(&mut window, "Points");
+    // The menu lies over the ball.
+    press(&mut window, "View");
     redraw(&mut window);
     save_picture(&mut window, "points.png");
     let (corners, _) = find(&mut window, RED);
@@ -358,6 +360,63 @@ fn points_and_lines_have_their_size() {
             "{name}: {drawn} for {size}"
         );
     }
+}
+
+#[test]
+fn a_script_sets_the_browser_options() {
+    const RED: [u8; 3] = [255, 0, 0];
+    let mut window = open("options.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Options");
+    redraw(&mut window);
+    let (filled, ball) = find(&mut window, RED);
+    window.get_by_label("Navigation type");
+    window.get_by_label("Next viewpoint");
+
+    let lines =
+        (window.state().render.device.features()).contains(wgpu::Features::POLYGON_MODE_LINE);
+    click(&mut window, ball);
+    let honoured = [
+        "Antialiased Dashboard PrimitiveQuality QualityWhenMoving",
+        if lines { " Shading" } else { "" },
+        " TextureQuality",
+    ];
+    wait(&mut window, "the options", |r| {
+        title(r) == honoured.concat()
+    });
+    redraw(&mut window);
+    if lines {
+        let (drawn, _) = find(&mut window, RED);
+        assert!(drawn > 0 && drawn < filled / 2, "{drawn} of {filled}");
+    }
+
+    // The lists give way to the world, until the user wants them back.
+    assert!(window.query_by_label("Navigation type").is_none());
+    assert!(window.query_by_label("Next viewpoint").is_none());
+    press(&mut window, "View");
+    press(&mut window, "Navigation lists");
+    wait(&mut window, "the lists", |r| r.dashboard);
+    press(&mut window, "View");
+    window.get_by_label("Navigation type");
+    window.get_by_label("Next viewpoint");
+
+    // Scripts read how the world is drawn now.
+    window.state().tab().engine.send(Command::Dashboard(false));
+    wait(&mut window, "no lists", |r| !r.dashboard);
+    click(&mut window, ball);
+    let shading = if lines {
+        "Wireframe false"
+    } else {
+        "Phong false"
+    };
+    wait(&mut window, "the properties", |r| title(r) == shading);
+
+    // They are a new world's no longer.
+    press(&mut window, "Reload");
+    wait(&mut window, "the world again", |r| {
+        title(r) == "Options" && r.dashboard
+    });
+    redraw(&mut window);
+    assert!(find(&mut window, RED).0 > filled - filled / 20);
 }
 
 #[test]

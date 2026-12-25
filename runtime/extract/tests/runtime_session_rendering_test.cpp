@@ -1,3 +1,4 @@
+#include "BrowserState.hpp"
 #include "RuntimeSession.hpp"
 #include "doctest/doctest.h"
 #include "X3DParse.hpp"
@@ -338,6 +339,80 @@ TEST_CASE("RuntimeSession: a set_ input replaces its initializeOnly field and re
   s->tick(0); s->delta();
   CHECK(height() == doctest::Approx(4));
   CHECK(std::any_cast<MFVec3f>(findField(*bar, "spine")->get(*bar)).back().y == 4);
+}
+
+TEST_CASE("PrimitiveQuality rebuilds the Sphere, Cone and Cylinder meshes of a running scene") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Immersive" version="4.0"><Scene>
+    <Shape><Sphere DEF="S"/></Shape>
+    <Transform translation="3 0 0"><Shape><Sphere USE="S"/></Shape></Transform>
+    <Shape><Cone/></Shape><Shape><Cylinder/></Shape><Shape><Box/></Shape>
+    <Switch DEF="W" whichChoice="0"><Shape><Sphere radius="2"/></Shape></Switch>
+  </Scene></X3D>)"));
+  auto &browser = session->context().browser();
+  auto &ex = session->extractor();
+  auto ids = session->fullSnapshot().added;
+  REQUIRE(ids.size() == 6);
+  const auto sizes = [&] {
+    std::vector<std::size_t> out;
+    for (const auto id : ids) out.push_back(ex.item(id).mesh->positions.size());
+    return out;
+  };
+  const auto medium = sizes();
+  CHECK(medium[0] == medium[1]);
+  CHECK(browser.option("PrimitiveQuality") == "Medium");
+  CHECK(session->delta().updatedGeometry.empty());
+
+  // The next delta names every one of them, in the same tick too.
+  REQUIRE(browser.setOption("PrimitiveQuality", "low"));
+  auto delta = session->delta();
+  CHECK_FALSE(delta.replacement);
+  CHECK(delta.updatedGeometry.size() == 5);
+  CHECK(session->delta().updatedGeometry.empty());
+  const auto low = sizes();
+  for (const std::size_t i : {0, 1, 2, 3, 5}) CHECK(low[i] < medium[i]);
+  CHECK(low[4] == medium[4]);
+
+  session->tick(1);
+  REQUIRE(browser.setOption("PrimitiveQuality", "High"));
+  CHECK(session->delta().updatedGeometry.size() == 5);
+  const auto high = sizes();
+  for (const std::size_t i : {0, 1, 2, 3, 5}) CHECK(high[i] > medium[i]);
+  CHECK(high[4] == medium[4]);
+
+  // A Sphere that is switched off meanwhile comes back at the quality of now.
+  auto choice = session->scene().resolve("W");
+  REQUIRE(choice);
+  session->context().postEvent(choice.get(), "whichChoice", SFInt32{-1});
+  session->tick(2);
+  CHECK(session->delta().removed.size() == 1);
+  REQUIRE(browser.setOption("PrimitiveQuality", "Medium"));
+  CHECK(session->delta().updatedGeometry.size() == 4);
+  session->context().postEvent(choice.get(), "whichChoice", SFInt32{0});
+  session->tick(3);
+  delta = session->delta();
+  REQUIRE(delta.added.size() == 1);
+  ids[5] = delta.added[0];
+  CHECK(sizes() == medium);
+
+  // A snapshot takes it up as well.
+  REQUIRE(browser.setOption("PrimitiveQuality", "Low"));
+  ids = session->fullSnapshot().added;
+  CHECK(sizes() == low);
+  CHECK(session->delta().updatedGeometry.empty());
+}
+
+TEST_CASE("PrimitiveQuality scales the tessellation the host chose, within limits") {
+  BrowserState browser;
+  CHECK(browser.primitiveFaces(24) == 24);
+  REQUIRE(browser.setOption("PrimitiveQuality", "Low"));
+  CHECK(browser.primitiveFaces(24) == 12);
+  CHECK(browser.primitiveFaces(8) == 6);
+  CHECK(browser.primitiveFaces(3) == 3);
+  REQUIRE(browser.setOption("PrimitiveQuality", "High"));
+  CHECK(browser.primitiveFaces(24) == 48);
+  CHECK(browser.primitiveFaces(3000) == 4096);
+  CHECK(browser.primitiveFaces(5000) == 5000);
+  CHECK(browser.primitiveFaces(2147483647) == 2147483647);
 }
 
 TEST_SUITE_END();

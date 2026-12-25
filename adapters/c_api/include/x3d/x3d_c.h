@@ -2789,8 +2789,10 @@ X3D_C_API x3d_status x3d_session_set_rendering_properties(
  * Browser.setBrowserOption changes it and returns TRUE, and the host reads it
  * back after a tick; for any other option it returns FALSE. The library itself
  * honours "EnableInlineViewpoints" (TRUE): with FALSE the viewpoint list has
- * no viewpoint of an Inline. ERR_ARGUMENT for a name or value that
- * ISO/IEC 19775-1 Table 9.2 lacks. */
+ * no viewpoint of an Inline; and "PrimitiveQuality" ("Medium"): "Low" halves
+ * and "High" doubles the faces of a Sphere, Cone and Cylinder in each
+ * direction, and the next delta reports their geometry. ERR_ARGUMENT for a
+ * name or value that ISO/IEC 19775-1 Table 9.2 lacks. */
 X3D_C_API x3d_status x3d_session_set_browser_option(x3d_session *session, const char *name,
                                                     const char *value);
 /* An option's value, as the table spells it. Valid until the next tick or

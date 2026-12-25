@@ -17,8 +17,9 @@ related:
 `apps/browser` is an X3D browser for the Linux, macOS and Windows desktop. The runtime behind the
 [`x3d` crate](subsystems/rust-crate.md) runs the world, with
 [Jolt](subsystems/physics.md) for its physics, the
-[native wgpu host](examples/wgpu-host.md#drawing-a-window) draws it with four
-samples per pixel, and [egui](https://github.com/emilk/egui) draws the window.
+[native wgpu host](examples/wgpu-host.md#drawing-a-window) draws it, with four samples per pixel
+unless the world [asks for one](#browser-options), and
+[egui](https://github.com/emilk/egui) draws the window.
 
 The guides say how to [install and start](../how-to/use-the-desktop-browser.md) it and how to
 [build](../how-to/build-the-desktop-browser.md) it.
@@ -82,7 +83,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for [pictures](#pictures) |
 | Sound, volume | For every tab. A narrow window leaves the volume to the settings |
 | Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it. A viewpoint without a description goes by its DEF name |
-| View | A menu that goes back to the viewpoint, levels the view to the horizon, sets the headlight, collision with walls and the speed at 0.1 to 10 times the world's own, copies where the user is as a Viewpoint, and [shows how the world is made](#how-a-world-is-made) |
+| View | A menu that goes back to the viewpoint, levels the view to the horizon, sets the headlight, collision with walls and the speed at 0.1 to 10 times the world's own, hides the lists of viewpoints and navigation types, copies where the user is as a Viewpoint, and [shows how the world is made](#how-a-world-is-made) |
 | Pause | Stops the world's time and sound. A world's time is [the time of day](subsystems/system-time.md#time-origin-absolute-epoch-vs-application-relative), less its pauses. The user goes on: every key, drag, wheel, touch and gamepad movement, a WALK's fall and the way to a viewpoint or an object work as in a running world |
 | Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. A click on one with a line shows it in the source. "Problems only" leaves out what Scripts print. Another world starts with none |
 | Source, Ctrl+U | The text of the world's file, up to 4 MiB, with its lines numbered, to read and copy |
@@ -176,6 +177,29 @@ start, and lasts for the tab.
 | Bounding boxes | A box around each object, seen through others. At most 2,000 |
 | Viewpoints | A small camera with its name where each viewpoint of the active layer's list is, the same size from near and far. At most 200 |
 | Statistics | Frames a second, the time a frame takes the world and the drawing, the objects in view and in all, triangles, draw calls and lights, over half a second |
+
+## Browser options
+
+A world's Scripts change how the browser draws it with
+[`Browser.setBrowserOption`](script-api.md#browser-object) and the options of
+ISO/IEC 19775-1 Table 9.2. The options go back to the first value here when a world opens or loads again.
+
+| Option | Values and effect |
+|---|---|
+| `Antialiased` | `TRUE`: four samples per pixel. `FALSE`: one, so edges are jagged |
+| `Dashboard` | `TRUE`. `FALSE` hides the lists of viewpoints and navigation types below the world. The address, the tabs, the menus, Pause and Messages stay, and "Navigation lists" in the View menu brings the lists back |
+| `EnableInlineViewpoints` | `TRUE`. `FALSE` leaves the viewpoints of Inlines out of the list |
+| `PrimitiveQuality` | `Medium`. `Low` draws a Sphere, Cone and Cylinder with half as many faces in each direction, `High` with twice as many. A Box always has six |
+| `QualityWhenMoving` | `Same` and `High`: no change. `Medium` draws three quarters of the picture's width and height while the camera moves, `Low` half, and enlarges it. The whole picture is back 0.2 seconds after the camera rests |
+| `Shading` | `Phong`. `Flat` gives each triangle one normal. `Wireframe` draws the edges of the triangles. `Gouraud` looks like `Phong`, because light is worked out for each pixel. The View menu's Wireframe and Points come before it. Not honoured on a graphics device that cannot draw lines for surfaces |
+| `TextureQuality` | `Medium`: the four nearest texels. `Low`: the nearest one. `High`: mipmaps, and up to 16 samples along a slanted surface. For the filters that an ImageTexture or PixelTexture leaves at `DEFAULT` |
+
+`setBrowserOption` returns `false` for the two options with no effect here:
+
+| Option | Why |
+|---|---|
+| `MotionBlur` | The renderer has no motion blur |
+| `SplashScreen` | The browser has no splash screen, and its Scripts only run once the world is open |
 
 ## Pictures
 

@@ -56,7 +56,8 @@ public:
    *          value back with option(). Names are spelled as in the table;
    *          values are matched without regard to case. Returns false, and
    *          changes nothing, for a name or a value the table lacks.
-   *          EnableInlineViewpoints is honoured by the runtime itself.
+   *          EnableInlineViewpoints and PrimitiveQuality are honoured by the
+   *          runtime itself, so every host offers them.
    */
   bool offerOption(std::string_view name, std::string_view value);
   /// A Script's change. Also false for an option nobody honours.
@@ -67,11 +68,15 @@ public:
 
   /// Whether the viewpoints Inline nodes bring in are in the viewpoint lists.
   bool inlineViewpoints() const { return options_.find("EnableInlineViewpoints")->second == "TRUE"; }
+  /// The faces of a Sphere, Cone or Cylinder in each direction, for the count the
+  /// host chose: that at Medium, half at Low and twice as many at High.
+  int primitiveFaces(int chosen) const;
 
 private:
   std::string description_;
   std::vector<BrowserProperty> rendering_;
-  std::map<std::string, std::string, std::less<>> options_{{"EnableInlineViewpoints", "TRUE"}};
+  std::map<std::string, std::string, std::less<>> options_{{"EnableInlineViewpoints", "TRUE"},
+                                                             {"PrimitiveQuality", "Medium"}};
 };
 
 } // namespace x3d::runtime
