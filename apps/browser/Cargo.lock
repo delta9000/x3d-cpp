@@ -5011,6 +5011,7 @@ dependencies = [
  "epaint_default_fonts",
  "flate2",
  "fontique",
+ "getrandom 0.4.4",
  "gilrs",
  "glam 0.34.4",
  "harfrust",

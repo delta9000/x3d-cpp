@@ -499,17 +499,19 @@ x3d_status x3d_session_set_views(x3d_session *pointer, const x3d_view *views, ui
   });
 }
 
-x3d_status x3d_session_x3drc_listen(x3d_session *pointer, const char *policy_file, uint16_t *port) {
+/// `policy` is JSON when `isText`, else the name of a file that holds it.
+static x3d_status listenForX3drc(x3d_session *pointer, const char *policy, [[maybe_unused]] bool isText,
+                                 uint16_t *port) {
   if (port) *port = 0;
   return boundary([&] {
     auto &session = checkedSession(pointer);
     requireIdle(session);
-    require(port && policy_file && *policy_file, X3D_ERR_ARGUMENT, "expected a policy file and port output");
+    require(port && policy && *policy, X3D_ERR_ARGUMENT, "expected a policy and port output");
 #if defined(X3D_C_X3DRC)
     rc::ServerOptions options;
     options.serverVersion = X3D_C_SDK_VERSION;
     try {
-      options.policy = rc::Policy::load(policy_file);
+      options.policy = isText ? rc::Policy::parse(policy) : rc::Policy::load(policy);
     } catch (const std::runtime_error &e) {
       throw OwnedError{X3D_ERR_ARGUMENT, e.what()};
     }
@@ -527,6 +529,14 @@ x3d_status x3d_session_x3drc_listen(x3d_session *pointer, const char *policy_fil
     throw Error{X3D_ERR_UNSUPPORTED, "this library was built without X3DRC"};
 #endif
   }, X3D_ERR_IO);
+}
+
+x3d_status x3d_session_x3drc_listen(x3d_session *session, const char *policy_file, uint16_t *port) {
+  return listenForX3drc(session, policy_file, false, port);
+}
+
+x3d_status x3d_session_x3drc_listen_text(x3d_session *session, const char *policy_text, uint16_t *port) {
+  return listenForX3drc(session, policy_text, true, port);
 }
 
 x3d_status x3d_session_x3drc_disconnect(x3d_session *pointer) {

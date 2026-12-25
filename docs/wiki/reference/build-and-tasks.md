@@ -2,7 +2,7 @@
 title: Build and mise tasks
 summary: Build prerequisites, presets, CMake options, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-12-23
+updated: 2026-12-24
 related: []
 ---
 
@@ -113,7 +113,7 @@ CMake warns about a misspelled name at the end of configure
 | `X3D_CPP_SHARED_NODES` | ON at top level except Windows | Node and runtime libraries as shared libraries (build tree only; `cmake --install` needs OFF) |
 | `X3D_CPP_BUILD_C_API` | OFF | Shared and static C API (`adapters/c_api`) |
 | `X3D_C_API_SCRIPT_ENGINE` | `AUTO` | Script engine in the C API: `AUTO`, `QUICKJS`, `DUKTAPE` or `NONE` |
-| `X3D_CPP_BUILD_X3DRC` | OFF | X3DRC control-protocol server and `x3drc-serve` (POSIX) |
+| `X3D_CPP_BUILD_X3DRC` | OFF | X3DRC control-protocol server and `x3drc-serve` |
 | `X3D_CPP_X3DRC_REQUIRE_JAVA` | OFF | Fail configure without Java 17+ instead of omitting the Java Script host |
 | `X3D_CPP_BUILD_QUICKJS` | ON | ECMAScript Script engine on vendored QuickJS (quickjs-ng) |
 | `X3D_CPP_BUILD_DUKTAPE` | OFF | ES5 Script engine on vendored Duktape; also builds its tests and `x3d_quickjs_swap` |

@@ -2041,6 +2041,7 @@ FUNCTIONS = {
     "x3d_session_tick": (C.c_int32, [C.c_void_p, C.c_double]),
     "x3d_session_tick_timed": (C.c_int32, [C.c_void_p, C.c_double, C.POINTER(x3d_tick_timings), C.c_size_t]),
     "x3d_session_x3drc_listen": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_uint16)]),
+    "x3d_session_x3drc_listen_text": (C.c_int32, [C.c_void_p, C.c_char_p, C.POINTER(C.c_uint16)]),
     "x3d_session_x3drc_disconnect": (C.c_int32, [C.c_void_p]),
     "x3d_session_dis_reopen": (C.c_int32, [C.c_void_p]),
     "x3d_session_render_audio": (C.c_int32, [C.c_void_p, C.POINTER(C.c_float), C.c_uint32, C.c_uint32, C.c_float]),
