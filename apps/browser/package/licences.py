@@ -44,6 +44,7 @@ def vendored():
     yield "pl_mpeg", (runtime / "io/plmpeg/vendor/PL_MPEG_LICENSE.txt").read_text()
     fetched = ROOT / "build-browser/_deps"
     yield "open-dis-cpp", (fetched / "open_dis_cpp-src/LICENSE").read_text()
+    yield "Jolt Physics", (fetched / "joltphysics-src/LICENSE").read_text()
     yield "asio", (fetched / "asio_standalone-src/asio/LICENSE_1_0.txt").read_text()
     for name, header in {"cgltf": "cgltf.h", "meshoptimizer": "meshoptimizer/meshoptimizer.h"}.items():
         source = (runtime / "import/gltf/vendor" / header).read_text()

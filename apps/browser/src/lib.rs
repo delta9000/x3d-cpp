@@ -2,6 +2,7 @@
 pub mod about;
 pub mod app;
 pub mod engine;
+mod examples;
 pub mod exercise;
 mod failure;
 mod fetch;

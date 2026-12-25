@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <component name="Shaders" level="1"/>
+    <meta name="title" content="Shaders"/>
+    <meta name="description" content="An island in a sea whose waves, colours and foam a GLSL program works out for each vertex and pixel. The buoy rides the same waves, worked out by a Script."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.16 0.34 0.62, 0.5 0.68 0.85, 0.86 0.9 0.92" skyAngle="1 1.57" groundColor="0.02 0.12 0.2, 0.05 0.24 0.32" groundAngle="1.57"/>
+    <Viewpoint description="The bay" position="0 3.4 12" orientation="1 0 0 -0.2" centerOfRotation="0 0 0"/>
+    <Viewpoint description="The buoy" position="3.2 1.1 7.4" orientation="0 1 0 -0.05" centerOfRotation="3.4 0.3 3.4"/>
+    <Viewpoint description="From above" position="0 15 7" orientation="1 0 0 -1.15" centerOfRotation="0 0 0"/>
+    <DirectionalLight direction="-0.5 -0.6 -0.62" intensity="2.4" color="1 0.95 0.86" global="true"/>
+    <DirectionalLight direction="0.5 -0.4 0.3" intensity="0.5" color="0.7 0.85 1" global="true"/>
+
+    <Transform translation="-27 0 -27"><Shape DEF="Water">
+      <Appearance>
+        <ComposedShader DEF="Sea" language="GLSL">
+          <field name="time" type="SFFloat" accessType="inputOutput" value="0"/>
+          <ShaderPart type="VERTEX"><![CDATA[
+uniform mat4 x3d_ModelViewMatrix;
+uniform mat4 x3d_ProjectionMatrix;
+uniform float time;
+in vec4 x3d_Vertex;
+out vec3 eye;
+out vec3 across;
+out vec3 along;
+out vec3 up;
+out vec2 place;
+out float crest;
+
+// Direction, length and height of each wave.
+float wave(vec2 p, vec2 dir, float size, float amp, inout vec2 slope) {
+  float k = 6.2832 / size;
+  float a = k * dot(dir, p) - sqrt(9.8 * k) * time;
+  slope += dir * k * amp * cos(a);
+  return amp * sin(a);
+}
+void main() {
+  vec2 p = x3d_Vertex.xz - 27.0, slope = vec2(0.0);
+  float shore = smoothstep(2.6, 6.0, length(p));
+  float h = wave(p, vec2(0.8, 0.6), 6.1, 0.13, slope) + wave(p, vec2(-0.45, 0.893), 3.7, 0.07, slope)
+          + wave(p, vec2(0.96, -0.28), 2.3, 0.035, slope) + wave(p, vec2(0.1, 0.995), 1.4, 0.016, slope);
+  float k = (0.25 + 0.75 * shore);
+  vec4 at = x3d_ModelViewMatrix * vec4(x3d_Vertex.x, h * k, x3d_Vertex.z, 1.0);
+  eye = at.xyz;
+  across = (x3d_ModelViewMatrix * vec4(1.0, slope.x * k, 0.0, 0.0)).xyz;
+  along = (x3d_ModelViewMatrix * vec4(0.0, slope.y * k, 1.0, 0.0)).xyz;
+  up = (x3d_ModelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+  place = p;
+  crest = h * k;
+  gl_Position = x3d_ProjectionMatrix * at;
+}]]></ShaderPart>
+          <ShaderPart type="FRAGMENT"><![CDATA[
+uniform float time;
+in vec3 eye;
+in vec3 across;
+in vec3 along;
+in vec3 up;
+in vec2 place;
+in float crest;
+out vec4 color;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void main() {
+  // Ripples too small for the mesh turn the normal.
+  float far = 1.0 / (1.0 + 0.01 * dot(eye, eye));
+  vec2 q = place * 3.0;
+  float a = noise(q + time * vec2(0.9, 0.4)), b = noise(q * 2.1 - time * vec2(0.5, 1.1));
+  float c = noise(q + vec2(0.1, 0.0) + time * vec2(0.9, 0.4)), d = noise(q + vec2(0.0, 0.1) + time * vec2(0.9, 0.4));
+  vec3 x = normalize(across), z = normalize(along), y = normalize(up);
+  vec3 n = normalize(cross(z, x) - (x * (c - a) + z * (d - a)) * 1.6 * far);
+  vec3 v = normalize(-eye);
+
+  // The sun is up and to the front, as the DirectionalLight has it.
+  vec3 ex = normalize(across - y * dot(across, y)), ez = normalize(along - y * dot(along, y));
+  vec3 sun = normalize(0.5 * ex + 0.6 * y + 0.62 * ez);
+  float facing = max(dot(n, v), 0.0);
+  float mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+  vec3 r = reflect(-v, n);
+  float high = max(dot(r, y), 0.0);
+  vec3 sky = mix(vec3(0.80, 0.87, 0.91), vec3(0.20, 0.42, 0.70), sqrt(high));
+  float shore = length(place) + 0.5 * noise(place * 1.3);
+  vec3 deep = mix(vec3(0.10, 0.52, 0.50), vec3(0.01, 0.16, 0.27), smoothstep(2.6, 6.5, shore));
+  deep += vec3(0.02, 0.12, 0.11) * smoothstep(0.0, 0.2, crest);
+  vec3 sum = mix(deep, sky, mirror);
+  sum += vec3(1.0, 0.92, 0.75) * pow(max(dot(n, normalize(sun + v)), 0.0), 260.0) * 1.6;
+  float line = 3.05 + 0.18 * sin(time * 1.1 + 2.0 * noise(place));
+  float foam = smoothstep(0.55, 0.0, abs(shore - line)) * smoothstep(0.35, 0.75, a * 0.6 + b * 0.6);
+  foam += smoothstep(0.13, 0.24, crest) * smoothstep(0.45, 0.8, b) * 0.7;
+  color = vec4(mix(sum, vec3(0.95, 0.98, 1.0), clamp(foam, 0.0, 1.0)), 1.0);
+}]]></ShaderPart>
+        </ComposedShader>
+      </Appearance>
+    </Shape></Transform>
+
+    <!-- The island and its palms. -->
+    <Transform translation="0 -0.75 0" scale="1 0.36 1"><Shape><Appearance><PhysicalMaterial baseColor="0.78 0.66 0.42" metallic="0" roughness="0.95"/></Appearance><Sphere radius="3.4"/></Shape></Transform>
+    <Transform translation="-0.4 0 -0.4" scale="1 0.42 0.9"><Shape><Appearance><PhysicalMaterial baseColor="0.16 0.36 0.1" metallic="0" roughness="0.95"/></Appearance><Sphere radius="2"/></Shape></Transform>
+    <Group DEF="Palms"/>
+
+    <Transform DEF="Buoy" translation="3.4 0 3.4">
+      <Transform translation="0 0.05 0"><Shape><Appearance DEF="Red"><PhysicalMaterial baseColor="0.8 0.08 0.05" metallic="0" roughness="0.3"/></Appearance><Cylinder radius="0.42" height="0.34"/></Shape></Transform>
+      <Transform translation="0 0.6 0"><Shape><Appearance><PhysicalMaterial baseColor="0.92 0.92 0.9" metallic="0" roughness="0.4"/></Appearance><Cone bottomRadius="0.3" height="0.8"/></Shape></Transform>
+      <Transform translation="0 1.05 0"><Shape><Appearance USE="Red"/><Sphere radius="0.13"/></Shape></Transform>
+    </Transform>
+
+    <TimeSensor DEF="Clock" loop="true"/>
+    <Script DEF="Tide" directOutput="true">
+      <field name="time" type="SFTime" accessType="inputOnly"/>
+      <field name="sea" type="SFNode" accessType="initializeOnly"><ComposedShader USE="Sea"/></field>
+      <field name="water" type="SFNode" accessType="initializeOnly"><Shape USE="Water"/></field>
+      <field name="palms" type="SFNode" accessType="initializeOnly"><Group USE="Palms"/></field>
+      <field name="buoy" type="SFNode" accessType="initializeOnly"><Transform USE="Buoy"/></field>
+      <field name="start" type="SFTime" accessType="initializeOnly" value="0"/>
+      <![CDATA[ecmascript:
+        // The same waves as in the shader: direction, length, height.
+        var waves = [[0.8, 0.6, 6.1, 0.13], [-0.45, 0.893, 3.7, 0.07], [0.96, -0.28, 2.3, 0.035], [0.1, 0.995, 1.4, 0.016]];
+
+        function initialize() {
+          var flat = [];
+          for (var i = 0; i < 181 * 181; i++) flat.push(0);
+          water.geometry = Browser.createX3DFromString('<Shape><ElevationGrid solid="false" xDimension="181" zDimension="181" xSpacing="0.3" zSpacing="0.3" height="' + flat.join(' ') + '"/></Shape>').rootNodes[0].geometry;
+          palms.children = Browser.createX3DFromString(palm(-0.9, 0.62, 0.1, 0.4, 2.3) + palm(0.3, 0.6, -0.5, 2.2, 2.7) + palm(-1.2, 0.5, -1.2, 3.9, 1.9)).rootNodes;
+        }
+        function palm(x, y, z, lean, tall) {
+          var dx = Math.cos(lean) * 0.35, dz = Math.sin(lean) * 0.35, spine = [], size = [], text;
+          for (var i = 0; i <= 6; i++) {
+            var f = i / 6;
+            spine.push([x + dx * f * f, y + tall * f, z + dz * f * f].join(' '));
+            size.push((0.11 - 0.05 * f) + ' ' + (0.11 - 0.05 * f));
+          }
+          text = '<Shape><Appearance><PhysicalMaterial baseColor="0.4 0.27 0.15" metallic="0" roughness="0.9"/></Appearance>' +
+            '<Extrusion creaseAngle="1" crossSection="1 0, 0.7 0.7, 0 1, -0.7 0.7, -1 0, -0.7 -0.7, 0 -1, 0.7 -0.7, 1 0" spine="' + spine.join(', ') + '" scale="' + size.join(', ') + '"/></Shape>';
+          for (var k = 0; k < 9; k++) {
+            var a = k * 0.698 + lean, leaf = [], c = Math.cos(a), s = Math.sin(a), droop = 0.55 + 0.25 * (k % 3);
+            for (var j = 0; j <= 6; j++) {
+              var r = j / 6 * 1.25, w = 0.17 * Math.sin(Math.PI * (0.08 + 0.92 * j / 6)), h = y + tall + 0.35 * r - droop * r * r;
+              leaf.push([x + dx + c * r - s * w, h - 0.06, z + dz + s * r + c * w].join(' '), [x + dx + c * r, h, z + dz + s * r].join(' '),
+                [x + dx + c * r + s * w, h - 0.06, z + dz + s * r - c * w].join(' '));
+            }
+            var faces = [];
+            for (j = 0; j < 6; j++) {
+              var o = j * 3;
+              faces.push(o, o + 1, o + 4, o + 3, -1, o + 1, o + 2, o + 5, o + 4, -1);
+            }
+            text += '<Shape><Appearance><PhysicalMaterial baseColor="0.12 0.4 0.08" metallic="0" roughness="0.7"/></Appearance>' +
+              '<IndexedFaceSet solid="false" creaseAngle="0.4" coordIndex="' + faces.join(' ') + '"><Coordinate point="' + leaf.join(', ') + '"/></IndexedFaceSet></Shape>';
+          }
+          return text;
+        }
+        function swell(x, z, t) {
+          var out = [0, 0, 0], k, a, r = Math.sqrt(x * x + z * z), f = Math.max(0, Math.min(1, (r - 2.6) / 3.4));
+          for (var i = 0; i < waves.length; i++) {
+            k = 6.2832 / waves[i][2];
+            a = k * (waves[i][0] * x + waves[i][1] * z) - Math.sqrt(9.8 * k) * t;
+            out[0] += waves[i][3] * Math.sin(a);
+            out[1] += waves[i][0] * k * waves[i][3] * Math.cos(a);
+            out[2] += waves[i][1] * k * waves[i][3] * Math.cos(a);
+          }
+          f = 0.25 + 0.75 * f * f * (3 - 2 * f);
+          return [out[0] * f, out[1] * f, out[2] * f];
+        }
+        function time(value) {
+          if (!start) start = value;
+          var t = value - start, at = swell(3.4, 3.4, t);
+          sea.time = t;
+          buoy.translation = new SFVec3f(3.4, at[0], 3.4);
+          buoy.rotation = new SFRotation(new SFVec3f(0, 1, 0), new SFVec3f(-at[1], 1, -at[2]));
+        }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Clock" fromField="time" toNode="Tide" toField="time"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="title" content="Physics"/>
+    <meta name="description" content="A wrecking ball on a chain of BallJoints, a wall of 40 boxes and a row of dominoes, simulated with gravity, friction and bounce."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.35 0.45 0.6, 0.7 0.76 0.82" skyAngle="1.5" groundColor="0.3 0.31 0.33, 0.6 0.62 0.64" groundAngle="1.5"/>
+    <Viewpoint description="The yard" position="-5.5 6.2 15.5" orientation="-0.601 -0.794 -0.087 0.362" centerOfRotation="0 1.5 0"/>
+    <Viewpoint description="Behind the ball" position="-11 4 6" orientation="-0.140 -0.986 -0.088 1.136" centerOfRotation="0 1.5 0"/>
+    <DirectionalLight direction="-0.5 -0.9 -0.5" intensity="2.4" color="1 0.96 0.9" shadows="true" global="true"/>
+    <DirectionalLight direction="0.6 -0.3 -0.2" intensity="0.5" color="0.7 0.8 1" global="true"/>
+
+    <Transform translation="0 -0.25 0">
+      <Shape><Appearance><PhysicalMaterial baseColor="0.4 0.4 0.41" metallic="0" roughness="0.9"/></Appearance><Box size="18 0.5 10"/></Shape>
+    </Transform>
+    <!-- The crane. -->
+    <Transform translation="-6.9 3.6 0"><Shape><Appearance DEF="Yellow"><PhysicalMaterial baseColor="0.9 0.55 0.04" metallic="0" roughness="0.45"/></Appearance><Box size="0.35 7.2 0.35"/></Shape></Transform>
+    <Transform translation="-4.8 7.1 0"><Shape><Appearance USE="Yellow"/><Box size="4.5 0.25 0.3"/></Shape></Transform>
+
+    <Group DEF="Yard"/>
+
+    <!-- The buttons. -->
+    <Transform translation="-1.8 0.15 4.2">
+      <TouchSensor DEF="Release" description="Let the ball go"/>
+      <Shape><Appearance><PhysicalMaterial baseColor="0.75 0.1 0.06" metallic="0" roughness="0.4"/></Appearance><Box size="2.6 0.3 0.9"/></Shape>
+      <Transform translation="0 0.16 0" rotation="1 0 0 -1.5708"><Shape><Appearance DEF="White"><UnlitMaterial emissiveColor="1 1 1"/></Appearance><Text string='"Let go"'><FontStyle DEF="Label" family='"SANS"' size="0.5" justify='"MIDDLE" "MIDDLE"'/></Text></Shape></Transform>
+    </Transform>
+    <Transform translation="1.8 0.15 4.2">
+      <TouchSensor DEF="Rebuild" description="Build it all again"/>
+      <Shape><Appearance><PhysicalMaterial baseColor="0.1 0.3 0.55" metallic="0" roughness="0.4"/></Appearance><Box size="2.6 0.3 0.9"/></Shape>
+      <Transform translation="0 0.16 0" rotation="1 0 0 -1.5708"><Shape><Appearance USE="White"/><Text string='"Build again"'><FontStyle USE="Label"/></Text></Shape></Transform>
+    </Transform>
+
+    <Script DEF="Foreman" directOutput="true">
+      <field name="release" type="SFTime" accessType="inputOnly"/>
+      <field name="rebuild" type="SFTime" accessType="inputOnly"/>
+      <field name="yard" type="SFNode" accessType="initializeOnly"><Group USE="Yard"/></field>
+      <![CDATA[ecmascript:
+        var ball = null;
+
+        // Each part is a RigidBody with a CollidableShape. A shape's own place is measured from its body, so it has none here.
+        function build() {
+          var shapes = '', bodies = '', joints = '', count = 0;
+          function part(at, turn, mass, shape, more) {
+            var solidOf = /<(Box|Sphere|Cylinder) [^>]*\/>/.exec(shape)[0].replace('/>', ' containerField="massDensityModel"/>');
+            var name = 'B' + count++;
+            shapes += '<CollidableShape DEF="S' + name + '">' + shape + '</CollidableShape>';
+            bodies += '<RigidBody DEF="' + name + '" position="' + at + '" orientation="' + turn + '" mass="' + mass + '" ' + (more || '') +
+              '><CollidableShape USE="S' + name + '" containerField="geometry"/>' + solidOf + '</RigidBody>';
+            return name;
+          }
+          function solid(colour, metal, rough, geometry) {
+            return '<Shape containerField="shape"><Appearance><PhysicalMaterial baseColor="' + colour + '" metallic="' + metal + '" roughness="' + rough + '"/></Appearance>' + geometry + '</Shape>';
+          }
+          part('0 -0.25 0', '0 1 0 0', 1, '<Shape containerField="shape"><Appearance><PhysicalMaterial baseColor="0.4 0.4 0.41" metallic="0" roughness="0.9"/></Appearance><Box size="18 0.5 10"/></Shape>', 'fixed="true"');
+
+          // The wall, each course half a box along from the one below.
+          var bricks = ['0.62 0.2 0.12', '0.7 0.28 0.16', '0.55 0.17 0.11', '0.66 0.33 0.2'];
+          for (var row = 0; row < 8; row++) for (var i = 0; i < 5; i++)
+            part([0.6, 0.25 + row * 0.5, (i - 2) * 0.82 + (row % 2 ? 0.13 : -0.13)].join(' '), '0 1 0 0', 1.2, solid(bricks[(row * 3 + i * 5) % 4], 0, 0.8, '<Box size="0.5 0.5 0.8"/>'));
+
+          // The dominoes, on a curve that starts behind the wall.
+          for (var d = 0; d < 16; d++) {
+            var a = d / 15 * Math.PI * 0.95;
+            part([4.1 + 2.2 * Math.sin(a), 0.6, -2.3 * Math.cos(a)].join(' '), '0 1 0 ' + (Math.PI / 2 - a), 0.6,
+              solid([0.12 + d * 0.045, 0.5 - d * 0.012, 0.62 - d * 0.03].join(' '), 0, 0.3, '<Box size="0.14 1.2 0.6"/>'));
+          }
+
+          // The chain and the ball, drawn back to the left.
+          var hook = part('-2.9 7 0', '0 1 0 0', 1, solid('0.2 0.2 0.22', 1, 0.5, '<Sphere radius="0.14"/>'), 'fixed="true"');
+          var angle = -1.15, links = 7, length = 0.72, before = hook, x = -2.9, y = 7;
+          for (var l = 0; l < links; l++) {
+            var nx = x + Math.sin(angle) * length, ny = y - Math.cos(angle) * length;
+            var link = part([(x + nx) / 2, (y + ny) / 2, 0].join(' '), '0 0 1 ' + angle, 3, solid('0.3 0.3 0.33', 1, 0.45, '<Cylinder radius="0.07" height="0.56"/>'));
+            joints += '<BallJoint containerField="joints" anchorPoint="' + [x, y, 0].join(' ') + '"><RigidBody USE="' + before + '" containerField="body1"/><RigidBody USE="' + link + '" containerField="body2"/></BallJoint>';
+            before = link; x = nx; y = ny;
+          }
+          ball = part([x + Math.sin(angle) * 0.72, y - Math.cos(angle) * 0.72, 0].join(' '), '0 1 0 0', 18, solid('0.16 0.17 0.19', 1, 0.35, '<Sphere radius="0.62"/>'), 'fixed="true"');
+          joints += '<BallJoint containerField="joints" anchorPoint="' + [x, y, 0].join(' ') + '"><RigidBody USE="' + before + '" containerField="body1"/><RigidBody USE="' + ball + '" containerField="body2"/></BallJoint>';
+
+          var uses = '';
+          for (var n = 0; n < count; n++) uses += '<CollidableShape USE="SB' + n + '" containerField="collidables"/>';
+          var made = Browser.createX3DFromString(shapes +
+            '<RigidBodyCollection gravity="0 -9.8 0" iterations="60" autoDisable="true" disableLinearSpeed="0.05" disableAngularSpeed="0.05" disableTime="0.6">' +
+            '<CollisionCollection containerField="collider" appliedParameters=\'"BOUNCE" "FRICTION_COEFFICIENT-2"\' bounce="0.12" frictionCoefficients="0.6 0.6">' + uses + '</CollisionCollection>' +
+            bodies.replace(/<RigidBody /g, '<RigidBody containerField="bodies" ') + joints + '</RigidBodyCollection>').rootNodes;
+          yard.children = made;
+          var collection = made[made.length - 1];
+          ball = collection.bodies[collection.bodies.length - 1];
+        }
+        function initialize() { build(); }
+        function release() { if (ball) ball.fixed = false; }
+        function rebuild() { build(); }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Release" fromField="touchTime" toNode="Foreman" toField="release"/>
+    <ROUTE fromNode="Rebuild" fromField="touchTime" toNode="Foreman" toField="rebuild"/>
+  </Scene>
+</X3D>

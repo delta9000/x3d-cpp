@@ -15,9 +15,11 @@ related:
 # Desktop browser
 
 `apps/browser` is an X3D browser for the Linux, macOS and Windows desktop. The runtime behind the
-[`x3d` crate](subsystems/rust-crate.md) runs the world, the
-[native wgpu host](examples/wgpu-host.md#drawing-a-window) draws it, with four
-samples per pixel unless the world [asks for one](#browser-options), and [egui](https://github.com/emilk/egui) draws the window.
+[`x3d` crate](subsystems/rust-crate.md) runs the world, with
+[Jolt](subsystems/physics.md) for its physics, the
+[native wgpu host](examples/wgpu-host.md#drawing-a-window) draws it, with four samples per pixel
+unless the world [asks for one](#browser-options), and
+[egui](https://github.com/emilk/egui) draws the window.
 
 The guides say how to [install and start](../how-to/use-the-desktop-browser.md) it and how to
 [build](../how-to/build-the-desktop-browser.md) it.
@@ -75,6 +77,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | Save a copy, Ctrl+S | Saves the world as [files of its own](#saving-a-copy) |
 | Remote control…, in the Menu | Lets [other programs](#remote-control) see and change the world |
 | Menu | A picture of the world or one [from each viewpoint](#pictures), a copy of the world, its source, its nodes, remote control, full screen, the keys, the settings, the guide to this program, and About with the version and the graphics driver |
+| Menu, Example worlds | Goes to a start page, with the [example worlds](#example-worlds) |
 | F1 | Lists the keys |
 | F11 | Full screen |
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for [pictures](#pictures) |
@@ -91,7 +94,8 @@ Ctrl+Cmd+F is full screen beside F11.
 
 In the world the primary button drags and clicks, the other buttons pan, and
 the wheel zooms. A double click goes to the object under the pointer, and shows the
-whole world beside its objects. The arrow keys and W, A, S and D move. Home, End, Page Up and Page Down go to the first, last, previous
+whole world beside its objects. The arrow keys and W, A, S and D move,
+unless a text field or the Tab key has taken the keyboard. Home, End, Page Up and Page Down go to the first, last, previous
 and next viewpoint (ISO/IEC 19775-1 §G.2).
 
 | Input | Effect |
@@ -130,8 +134,37 @@ a web page opens the system's web browser. What a world does
 only after the user agrees is under [Permissions](#permissions). The world in a hidden window or tab
 keeps running, with its sound. There are at most 32 tabs.
 
-An empty tab lists the bookmarks and the recent worlds. The Tab key reaches every
+An empty tab lists the bookmarks, the recent worlds and the [example worlds](#example-worlds). The Tab key reaches every
 control, and each has a name for screen readers.
+
+## Example worlds
+
+The browser comes with worlds that each show one part of X3D. They need no network. The start page
+has them with a picture. A row above an open one says what there is to do in it, and
+leads to the previous one, the next one and all of them.
+
+| World | What it shows |
+|---|---|
+| Materials | PhysicalMaterial from rough to smooth and from plastic to metal, a scanned bronze, and light from a photograph around the world |
+| Lights and shadows | Spotlights whose colours add up, their shadows, and a picture that a projector throws |
+| Textures | A movie, normal maps, a mirror and a camera that draw the world again |
+| Shapes | A NURBS surface to bend, extrusions, a height field, lines, points, and Text in several scripts |
+| Animation | A railway on interpolators, smoke, a flag and a day that turns into night |
+| Controls | Dragging, turning, sliding and pressing sensors |
+| Scripts | The game of life in ECMAScript, which builds its cells |
+| Physics | A wrecking ball on a chain, and a wall of loose bricks |
+| A walk | Ground, walls, stairs and a door for WALK, with fog and levels of detail |
+| A walking person | A skinned H-Anim figure |
+| Particles | Fire, smoke, water and snow |
+| Shaders | A sea in a GLSL program |
+| Volumes | One scan in several render styles |
+| Gaussian splats | A Gaussian splat capture beside the model it was made from |
+| The globe | The Earth at its size, with places by latitude and longitude |
+| Sound | A piano of oscillators, and a bee that is heard where it flies |
+| Layers | Four views of one robot in layers of their own, and a heading placed by a layout |
+
+They are ordinary files, in `share/x3d-browser/worlds` of the Linux packages, in
+`Contents/Resources/worlds` of the macOS program and in `worlds` beside the Windows program.
 
 ## How a world is made
 
@@ -443,6 +476,7 @@ thread of their own, and all tabs share them.
 | `src/text/` | The system's fonts: which has a character, the shaping of a line, and the texture with the glyphs |
 | `src/sound.rs` | A tenth of a second of sound, rendered ahead |
 | `package/` | The packages of each system with their icons and file types, and tests that open a world from each |
+| `src/examples.rs`, `worlds/` | The example worlds on the start page and the row above them. `tour.json` has their order and texts, `generate.py` makes the data files, and `stage.sh` puts the folder of a package together |
 | `egui/` | A patch that moves egui 0.38 from wgpu 30 to the renderer's 31, and the script that applies it |
 
 `mise run browser-check` runs the format check, clippy and the tests. The

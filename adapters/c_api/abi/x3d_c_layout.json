@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 26,
+ "minor": 27,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -285,6 +285,9 @@
   "x3d_volume_style_at",
   "x3d_volume_texture_at",
   "x3d_volume_view",
+  "x3d_voxels_decode",
+  "x3d_voxels_free",
+  "x3d_voxels_view",
   "x3d_world_document"
  ],
  "pointer": 8,
@@ -2281,6 +2284,33 @@
     [
      "child_count",
      224
+    ]
+   ]
+  },
+  "x3d_voxel_data": {
+   "growth": "size_argument",
+   "size": 24,
+   "align": 8,
+   "members": [
+    [
+     "width",
+     0
+    ],
+    [
+     "height",
+     4
+    ],
+    [
+     "depth",
+     8
+    ],
+    [
+     "components",
+     12
+    ],
+    [
+     "rgba",
+     16
     ]
    ]
   },

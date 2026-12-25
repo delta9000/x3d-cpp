@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <head>
+    <meta name="title" content="Lights and shadows"/>
+    <meta name="description" content="A red, a green and a blue SpotLight meet in white, and each shadow lacks one of them. A TextureProjector throws a window's light."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.01 0.01 0.02"/>
+    <Viewpoint description="The stage" position="0 2.6 9.5" orientation="1 0 0 -0.09" centerOfRotation="0 1.5 0"/>
+    <Viewpoint description="From the wings" position="-6.5 2.6 5.5" orientation="0 1 0 -0.8" centerOfRotation="0 1.5 0"/>
+    <Viewpoint description="From above" position="0 8.5 4.5" orientation="1 0 0 -1.08" centerOfRotation="0 0 0"/>
+
+    <SpotLight DEF="Red" global="true" shadows="true" location="-3.2 4.6 5.2" direction="0.5 -0.62 -1" color="1 0 0" intensity="2.4" cutOffAngle="0.5" beamWidth="0.4" radius="40"/>
+    <SpotLight DEF="Green" global="true" shadows="true" location="0 4.9 5.6" direction="0 -0.62 -1" color="0 1 0" intensity="2.4" cutOffAngle="0.5" beamWidth="0.4" radius="40"/>
+    <SpotLight DEF="Blue" global="true" shadows="true" location="3.2 4.6 5.2" direction="-0.5 -0.62 -1" color="0 0 1" intensity="2.4" cutOffAngle="0.5" beamWidth="0.4" radius="40"/>
+    <DirectionalLight direction="0 -1 -0.4" color="0.6 0.7 1" intensity="0.1"/>
+
+    <!-- The window on the floor at the left. -->
+    <TextureProjector DEF="Window" location="-7.5 5 3" direction="0.62 -0.95 -0.42" fieldOfView="0.5" color="1 0.8 0.5" intensity="2" shadows="true">
+      <PixelTexture containerField="texture" image="9 9 3
+        0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000
+        0x000000 0xffffff 0xffffff 0x000000 0xffffff 0xffffff 0x000000 0xffffff 0x000000
+        0x000000 0xffffff 0xffffff 0x000000 0xffffff 0xffffff 0x000000 0xffffff 0x000000
+        0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000
+        0x000000 0xffffff 0xffffff 0x000000 0xffffff 0xffffff 0x000000 0xffffff 0x000000
+        0x000000 0xffffff 0xffffff 0x000000 0xffffff 0xffffff 0x000000 0xffffff 0x000000
+        0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000
+        0x000000 0xff8040 0xff8040 0x000000 0xff8040 0xff8040 0x000000 0xff8040 0x000000
+        0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000 0x000000">
+        <TextureProperties boundaryModeS="CLAMP_TO_EDGE" boundaryModeT="CLAMP_TO_EDGE" magnificationFilter="NEAREST_PIXEL"/>
+      </PixelTexture>
+    </TextureProjector>
+
+    <!-- The stage: a floor that rises into the wall. -->
+    <Shape>
+      <Appearance><PhysicalMaterial baseColor="0.86 0.85 0.83" metallic="0" roughness="0.9"/></Appearance>
+      <Extrusion solid="false" creaseAngle="1" beginCap="false" endCap="false"
+                 crossSection="0 5, 0 -2.2, 0.03 -2.65, 0.13 -3.05, 0.3 -3.4, 0.55 -3.66, 0.9 -3.86, 1.35 -3.96, 1.8 -4, 6.5 -4"
+                 spine="-8 0 0, 8 0 0"/>
+    </Shape>
+
+    <!-- What stands in the light. -->
+    <Transform DEF="Turner" translation="0 0 0">
+      <Transform translation="0 1.75 0">
+        <Shape>
+          <Appearance DEF="Plaster"><PhysicalMaterial baseColor="0.9 0.89 0.87" metallic="0" roughness="0.6"/></Appearance>
+          <Extrusion DEF="Knot" creaseAngle="3" beginCap="false" endCap="false"/>
+        </Shape>
+      </Transform>
+    </Transform>
+    <Transform translation="0 0.25 0">
+      <Shape><Appearance USE="Plaster"/><Cylinder radius="0.5" height="0.5"/></Shape>
+    </Transform>
+    <Transform translation="-2 0.45 0.6"><Shape><Appearance USE="Plaster"/><Sphere radius="0.45"/></Shape></Transform>
+    <Transform translation="2 0.5 0.6" rotation="0 1 0 0.6"><Shape><Appearance USE="Plaster"/><Box size="0.8 1 0.8"/></Shape></Transform>
+    <!-- A trefoil knot, a tube along a curve that the Script works out. -->
+    <Script DEF="Tie" directOutput="true">
+      <field name="knot" type="SFNode" accessType="initializeOnly"><Extrusion USE="Knot"/></field>
+      <![CDATA[ecmascript:
+        function initialize() {
+          var spine = new MFVec3f(), ring = new MFVec2f(), n = 160;
+          for (var i = 0; i <= n; i++) {
+            var t = i / n * 2 * Math.PI, r = 0.62 + 0.27 * Math.cos(3 * t);
+            spine[i] = new SFVec3f(r * Math.cos(2 * t), r * Math.sin(2 * t), 0.3 * Math.sin(3 * t));
+          }
+          for (var j = 0; j <= 14; j++) ring[j] = new SFVec2f(0.13 * Math.cos(j / 14 * 2 * Math.PI), -0.13 * Math.sin(j / 14 * 2 * Math.PI));
+          knot.set_crossSection = ring;
+          knot.set_spine = spine;
+        }
+      ]]>
+    </Script>
+    <TimeSensor DEF="Clock" cycleInterval="16" loop="true"/>
+    <OrientationInterpolator DEF="Round" key="0 0.5 1" keyValue="0 1 0 0, 0 1 0 3.14159, 0 1 0 6.28318"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Round" toField="set_fraction"/>
+    <ROUTE fromNode="Round" fromField="value_changed" toNode="Turner" toField="rotation"/>
+
+    <!-- The switches at the front of the stage. -->
+    <ProtoDeclare name="Lamp">
+      <ProtoInterface>
+        <field name="at" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
+        <field name="colour" type="SFColor" accessType="initializeOnly" value="1 1 1"/>
+        <field name="tip" type="SFString" accessType="initializeOnly" value=""/>
+        <field name="light" type="SFNode" accessType="initializeOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS><connect nodeField="translation" protoField="at"/></IS>
+          <TouchSensor DEF="Press"><IS><connect nodeField="description" protoField="tip"/></IS></TouchSensor>
+          <Shape>
+            <Appearance><PhysicalMaterial baseColor="0.1 0.1 0.11" metallic="0" roughness="0.5"/></Appearance>
+            <Cylinder radius="0.3" height="0.12"/>
+          </Shape>
+          <Transform translation="0 0.07 0" scale="1 0.55 1">
+            <Shape>
+              <Appearance><UnlitMaterial DEF="Glow"><IS><connect nodeField="emissiveColor" protoField="colour"/></IS></UnlitMaterial></Appearance>
+              <Sphere radius="0.22"/>
+            </Shape>
+          </Transform>
+          <Script DEF="Wire" directOutput="true">
+            <field name="pressed" type="SFTime" accessType="inputOnly"/>
+            <field name="light" type="SFNode" accessType="initializeOnly"/>
+            <field name="colour" type="SFColor" accessType="initializeOnly" value="1 1 1"/>
+            <field name="glow" type="SFNode" accessType="initializeOnly"><UnlitMaterial USE="Glow"/></field>
+            <IS><connect nodeField="light" protoField="light"/><connect nodeField="colour" protoField="colour"/></IS>
+            <![CDATA[ecmascript:
+              function pressed() {
+                light.on = !light.on;
+                var k = light.on ? 1 : 0.12;
+                glow.emissiveColor = new SFColor(colour.r * k, colour.g * k, colour.b * k);
+              }
+            ]]>
+          </Script>
+          <ROUTE fromNode="Press" fromField="touchTime" toNode="Wire" toField="pressed"/>
+        </Transform>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="Lamp"><fieldValue name="at" value="-1.6 0.06 3.6"/><fieldValue name="colour" value="1 0.1 0.08"/><fieldValue name="tip" value="Switch the red light"/><fieldValue name="light"><SpotLight USE="Red"/></fieldValue></ProtoInstance>
+    <ProtoInstance name="Lamp"><fieldValue name="at" value="-0.5 0.06 3.6"/><fieldValue name="colour" value="0.1 1 0.15"/><fieldValue name="tip" value="Switch the green light"/><fieldValue name="light"><SpotLight USE="Green"/></fieldValue></ProtoInstance>
+    <ProtoInstance name="Lamp"><fieldValue name="at" value="0.6 0.06 3.6"/><fieldValue name="colour" value="0.15 0.25 1"/><fieldValue name="tip" value="Switch the blue light"/><fieldValue name="light"><SpotLight USE="Blue"/></fieldValue></ProtoInstance>
+    <ProtoInstance name="Lamp"><fieldValue name="at" value="1.7 0.06 3.6"/><fieldValue name="colour" value="1 0.8 0.5"/><fieldValue name="tip" value="Switch the window"/><fieldValue name="light"><TextureProjector USE="Window"/></fieldValue></ProtoInstance>
+  </Scene>
+</X3D>

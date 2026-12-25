@@ -73,5 +73,5 @@
   severity: minor
   status: open
   fields: [TextureCoordinate3D.mapping, TextureCoordinate4D.mapping, ImageTexture3D.url]
-  summary: "The GL, WebGPU and native wgpu renderers send one set of 3D texture coordinates per mesh, the first, so a texture mapped to a later TextureCoordinate3D reads the wrong one. The WebGPU and wgpu renderers do not decode volume files for ImageTexture3D."
+  summary: "The GL, WebGPU and native wgpu renderers send one set of 3D texture coordinates per mesh, the first, so a texture mapped to a later TextureCoordinate3D reads the wrong one. The WebGPU renderer does not decode volume files for ImageTexture3D."
   note: "The feed carries every set (x3d_mesh_texcoord_set3_at) and cpu_raster uses them. Tests: pixel model NamedVolumeTexture on cpu_raster."

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="title" content="The ground round the house"/>
+    <meta name="generator" content="generate.py"/>
+  </head>
+  <Scene>
+    <ExternProtoDeclare name="Fir" url='"tree.x3d#Fir"'>
+      <field name="translation" type="SFVec3f" accessType="initializeOnly"/>
+      <field name="rotation" type="SFRotation" accessType="initializeOnly"/>
+      <field name="scale" type="SFVec3f" accessType="initializeOnly"/>
+    </ExternProtoDeclare>
+    <Transform translation="-12.5 0 -12.5">
+      <Shape>
+        <Appearance><PhysicalMaterial metallic="0" roughness="1"/></Appearance>
+        <ElevationGrid xDimension="11" zDimension="11" xSpacing="2.5" zSpacing="2.5" creaseAngle="3.2"
+          height="0.1 0.06 0.01 0 0 0 0 0 0.02 0.08 0.16 0.03 0 0 0 0 0 0 0 0 0 0.08 0 0 0 0 0 0 0 0 0 0 0.02 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.01 0 0 0 0 0 0 0 0 0 0.02 0.05 0 0 0 0 0 0 0 0 0 0.11 0.14 0.05 0.01 0 0 0 0 0 0.01 0.07 0.23">
+          <Color color="0.16 0.30 0.07, 0.16 0.30 0.07, 0.16 0.29 0.06, 0.15 0.29 0.06, 0.17 0.31 0.08, 0.16 0.30 0.07, 0.15 0.29 0.06, 0.15 0.29 0.06, 0.17 0.31 0.08, 0.16 0.30 0.07, 0.15 0.29 0.06, 0.15 0.29 0.06, 0.15 0.29 0.06, 0.18 0.32 0.09, 0.15 0.29 0.06, 0.16 0.30 0.07, 0.17 0.31 0.08, 0.18 0.32 0.09, 0.17 0.31 0.08, 0.17 0.31 0.08, 0.15 0.29 0.06, 0.19 0.32 0.09, 0.17 0.31 0.08, 0.19 0.33 0.10, 0.18 0.32 0.09, 0.16 0.30 0.07, 0.15 0.29 0.06, 0.18 0.32 0.09, 0.18 0.32 0.09, 0.17 0.31 0.08, 0.19 0.33 0.10, 0.18 0.32 0.09, 0.17 0.31 0.08, 0.18 0.32 0.09, 0.16 0.30 0.07, 0.19 0.33 0.10, 0.16 0.30 0.07, 0.19 0.33 0.10, 0.18 0.32 0.09, 0.16 0.30 0.07, 0.19 0.33 0.10, 0.18 0.32 0.09, 0.19 0.33 0.10, 0.17 0.31 0.08, 0.15 0.29 0.06, 0.17 0.31 0.08, 0.16 0.30 0.07, 0.15 0.29 0.06, 0.15 0.29 0.06, 0.16 0.30 0.07, 0.16 0.30 0.07, 0.19 0.33 0.10, 0.15 0.29 0.06, 0.19 0.33 0.10, 0.16 0.30 0.07, 0.18 0.32 0.09, 0.17 0.31 0.08, 0.18 0.32 0.09, 0.15 0.29 0.06, 0.19 0.33 0.10, 0.18 0.32 0.09, 0.19 0.33 0.10, 0.17 0.31 0.08, 0.16 0.30 0.07, 0.18 0.32 0.09, 0.19 0.33 0.10, 0.16 0.30 0.07, 0.19 0.33 0.10, 0.16 0.30 0.07, 0.16 0.30 0.07, 0.18 0.32 0.09, 0.45 0.36 0.24, 0.15 0.29 0.06, 0.17 0.31 0.08, 0.17 0.31 0.08, 0.18 0.32 0.09, 0.15 0.29 0.06, 0.18 0.32 0.09, 0.19 0.33 0.10, 0.19 0.33 0.10, 0.17 0.31 0.08, 0.15 0.29 0.06, 0.45 0.36 0.24, 0.17 0.31 0.08, 0.17 0.31 0.08, 0.18 0.32 0.09, 0.18 0.32 0.09, 0.18 0.32 0.09, 0.18 0.32 0.09, 0.16 0.30 0.07, 0.17 0.31 0.08, 0.16 0.30 0.07, 0.17 0.31 0.08, 0.45 0.36 0.24, 0.18 0.32 0.09, 0.16 0.30 0.07, 0.15 0.29 0.06, 0.15 0.29 0.06, 0.18 0.32 0.09, 0.19 0.33 0.10, 0.15 0.29 0.06, 0.19 0.33 0.10, 0.18 0.32 0.09, 0.19 0.33 0.10, 0.45 0.36 0.24, 0.17 0.31 0.08, 0.17 0.31 0.08, 0.17 0.31 0.08, 0.16 0.30 0.07, 0.16 0.30 0.07, 0.16 0.30 0.07, 0.19 0.33 0.10, 0.19 0.33 0.10, 0.19 0.33 0.10, 0.19 0.33 0.10, 0.17 0.31 0.08, 0.45 0.36 0.24, 0.18 0.32 0.09, 0.19 0.33 0.10, 0.16 0.30 0.07, 0.19 0.33 0.10"/>
+        </ElevationGrid>
+      </Shape>
+    </Transform>
+    <ProtoInstance name="Fir"><fieldValue name="translation" value="-8.25 0.00 8.91"/><fieldValue name="rotation" value="0 1 0 4.9"/><fieldValue name="scale" value="0.89 1.07 0.89"/></ProtoInstance>
+    <ProtoInstance name="Fir"><fieldValue name="translation" value="7.56 0.00 8.32"/><fieldValue name="rotation" value="0 1 0 2.4"/><fieldValue name="scale" value="0.84 0.88 0.84"/></ProtoInstance>
+    <ProtoInstance name="Fir"><fieldValue name="translation" value="-5.34 0.00 -10.59"/><fieldValue name="rotation" value="0 1 0 1.0"/><fieldValue name="scale" value="0.97 1.08 0.97"/></ProtoInstance>
+    <ProtoInstance name="Fir"><fieldValue name="translation" value="-8.31 0.00 -9.13"/><fieldValue name="rotation" value="0 1 0 3.6"/><fieldValue name="scale" value="1.25 1.43 1.25"/></ProtoInstance>
+    <ProtoInstance name="Fir"><fieldValue name="translation" value="-11.21 0.00 -7.32"/><fieldValue name="rotation" value="0 1 0 3.6"/><fieldValue name="scale" value="0.99 1.04 0.99"/></ProtoInstance>
+  </Scene>
+</X3D>

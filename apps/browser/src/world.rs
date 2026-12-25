@@ -30,7 +30,7 @@ pub struct Surface {
 
 /// What a world's Scripts can read about the drawing, and the browser options
 /// they can change, with the values these start at.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Drawn {
     pub properties: RenderingProperties,
     pub options: Vec<(String, String)>,

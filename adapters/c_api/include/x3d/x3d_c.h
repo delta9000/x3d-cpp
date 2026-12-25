@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 26u
+#define X3D_C_API_MINOR 27u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -1692,6 +1692,23 @@ X3D_C_API x3d_status x3d_volume_texture_at(const x3d_volume *volume, size_t inde
 X3D_C_API x3d_status x3d_volume_style_at(const x3d_volume *volume, size_t index,
                                          x3d_volume_style_data *out, size_t out_size);
 X3D_C_API void x3d_volume_free(x3d_volume *volume);
+
+/* The voxels of an ImageTexture3D file. Added in minor 27. */
+typedef struct x3d_voxels x3d_voxels;
+typedef struct x3d_voxel_data {
+  uint32_t width, height, depth;
+  uint32_t components;         /* Colour channels in the file, 1 to 4 (§18.2.1). */
+  const uint8_t *rgba;         /* 4 bytes per voxel, x fastest, then y, then z. The first
+                                * voxel is at texture coordinate (0, 0, 0). */
+} x3d_voxel_data;
+/* Decodes the bytes of a volume file the host fetched for an ImageTexture3D: NRRD,
+ * DICOM, .vol or a DDS volume. It takes no session and may run on any thread.
+ * ERR_PARSE for anything else. Free the voxels with x3d_voxels_free, until
+ * which their view lasts. Added in minor 27. */
+X3D_C_API x3d_status x3d_voxels_decode(const uint8_t *data, size_t size, x3d_voxels **out);
+X3D_C_API x3d_status x3d_voxels_view(const x3d_voxels *voxels, x3d_voxel_data *out,
+                                     size_t out_size);
+X3D_C_API void x3d_voxels_free(x3d_voxels *voxels);
 
 typedef struct x3d_splats x3d_splats;
 typedef struct x3d_splat_data {

@@ -1,5 +1,9 @@
 #include "c_api_internal.hpp"
 
+#include "../../../runtime/io/dds/DdsDecode.hpp"
+#include "../../../runtime/io/dicom/DicomDecode.hpp"
+#include "../../../runtime/io/nrrd/NrrdDecode.hpp"
+#include "../../../runtime/io/vol/VolDecode.hpp"
 #include "Volume.hpp"
 
 using namespace x3d::c_api;
@@ -10,6 +14,10 @@ struct x3d_volume {
   std::vector<uint8_t> segmentEnabled;
   std::vector<x3d::c_api::TextureCopy> textures;
   std::vector<x3d_volume_style_data> styles;
+};
+
+struct x3d_voxels {
+  runtime::extract::TexturePixels pixels;
 };
 
 namespace {
@@ -112,6 +120,16 @@ std::size_t flattenStyles(const std::vector<runtime::extract::VolumeStyle> &styl
   return first;
 }
 
+std::optional<runtime::extract::TexturePixels> decodeVoxels(const std::uint8_t *data, std::size_t size) {
+  namespace io = runtime::io;
+  if (io::nrrd::isNrrd(data, size)) return io::nrrd::decodeNrrd(data, size);
+  if (io::dds::isDds(data, size)) return io::dds::decodeDds(data, size);
+  if (io::dicom::isDicom(data, size)) return io::dicom::decodeDicom(data, size);
+  // This one has no magic number, so it comes last.
+  if (io::vol::isVol(data, size)) return io::vol::decodeVol(data, size);
+  return std::nullopt;
+}
+
 } // namespace
 
 extern "C" {
@@ -170,5 +188,28 @@ x3d_status x3d_volume_style_at(const x3d_volume *pointer, size_t index, x3d_volu
 }
 
 void x3d_volume_free(x3d_volume *volume) { delete volume; }
+
+x3d_status x3d_voxels_decode(const uint8_t *data, size_t size, x3d_voxels **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    require(data || size == 0, X3D_ERR_ARGUMENT, "data is null");
+    auto pixels = decodeVoxels(data, size);
+    require(pixels && pixels->layers == 1, X3D_ERR_PARSE, "not a volume file that can be read");
+    result = new x3d_voxels{std::move(*pixels)};
+  });
+}
+
+x3d_status x3d_voxels_view(const x3d_voxels *voxels, x3d_voxel_data *out, size_t size) {
+  return fill(out, size, [&](auto &result) {
+    const auto &pixels = required(voxels).pixels;
+    result.width = pixels.width;
+    result.height = pixels.height;
+    result.depth = pixels.depth;
+    result.components = pixels.components ? pixels.components : 4;
+    result.rgba = pixels.rgba.data();
+  });
+}
+
+void x3d_voxels_free(x3d_voxels *voxels) { delete voxels; }
 
 } // extern "C"
