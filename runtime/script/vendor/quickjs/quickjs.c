@@ -5826,10 +5826,16 @@ static JSValue JS_NewObjectFromShape(JSContext *ctx, JSShape *sh, JSClassID clas
                 if (likely(sh == ctx->array_shape)) {
                     pr = &p->prop[0];
                 } else {
-                    /* only used for the first array */
-                    /* cannot fail */
+                    /* used for the first array and for subclasses */
                     pr = add_property(ctx, p, JS_ATOM_length,
                                       JS_PROP_WRITABLE | JS_PROP_LENGTH);
+                    if (unlikely(!pr)) {
+                        /* x3d-cpp: out of memory; the shape may be a copy */
+                        sh = p->shape;
+                        js_free(ctx, p->prop);
+                        js_free(ctx, p);
+                        goto fail;
+                    }
                 }
                 pr->u.value = js_int32(0);
             }
@@ -22024,11 +22030,26 @@ static void __attribute((unused)) dump_token(JSParseState *s,
     }
 }
 
+/* x3d-cpp: running out of memory while compiling marks the byte code of the
+   function as failed. Return -1 with an exception pending if 'fd' is marked. */
+static int js_check_function_def(JSContext *ctx, JSFunctionDef *fd)
+{
+    if (likely(!fd || !dbuf_error(&fd->byte_code)))
+        return 0;
+    if (!JS_HasException(ctx))
+        JS_ThrowOutOfMemory(ctx);
+    return -1;
+}
+
 int JS_PRINTF_FORMAT_ATTR(2, 3) js_parse_error(JSParseState *s, JS_PRINTF_FORMAT const char *fmt, ...)
 {
     JSContext *ctx = s->ctx;
     va_list ap;
     int backtrace_flags;
+
+    /* x3d-cpp: incomplete byte code is not a syntax error */
+    if (js_check_function_def(ctx, s->cur_func))
+        return -1;
 
     va_start(ap, fmt);
     JS_ThrowError2(ctx, JS_SYNTAX_ERROR, false, fmt, ap);
@@ -22546,6 +22567,10 @@ static __exception int next_token(JSParseState *s)
     }
 
     if (js_poll_interrupts(s->ctx))
+        return -1;
+
+    /* x3d-cpp: stop parsing after a failed allocation */
+    if (js_check_function_def(s->ctx, s->cur_func))
         return -1;
 
     free_token(s, &s->token);
@@ -23551,6 +23576,8 @@ static int new_label(JSParseState *s)
 /* don't update the last opcode and don't emit line number info */
 static void emit_label_raw(JSParseState *s, int label)
 {
+    if (label < 0)
+        return; /* x3d-cpp: new_label() ran out of memory */
     emit_u8(s, OP_label);
     emit_u32(s, label);
     s->cur_func->label_slots[label].pos = s->cur_func->byte_code.size;
@@ -23592,8 +23619,12 @@ static int cpool_add(JSParseState *s, JSValue val)
     JSFunctionDef *fd = s->cur_func;
 
     if (js_resize_array(s->ctx, (void *)&fd->cpool, sizeof(fd->cpool[0]),
-                        &fd->cpool_size, fd->cpool_count + 1))
+                        &fd->cpool_size, fd->cpool_count + 1)) {
+        /* x3d-cpp: not every caller checks the index */
+        JS_FreeValue(s->ctx, val);
+        dbuf_set_error(&fd->byte_code);
         return -1;
+    }
     fd->cpool[fd->cpool_count++] = val;
     return fd->cpool_count - 1;
 }
@@ -23820,12 +23851,12 @@ static int push_scope(JSParseState *s) {
             if (fd->scopes == fd->def_scope_array) {
                 new_buf = js_realloc2(s->ctx, NULL, new_size * sizeof(*fd->scopes), &slack);
                 if (!new_buf)
-                    return -1;
+                    goto fail;
                 memcpy(new_buf, fd->scopes, fd->scope_count * sizeof(*fd->scopes));
             } else {
                 new_buf = js_realloc2(s->ctx, fd->scopes, new_size * sizeof(*fd->scopes), &slack);
                 if (!new_buf)
-                    return -1;
+                    goto fail;
             }
             new_size += slack / sizeof(*new_buf);
             fd->scopes = new_buf;
@@ -23843,6 +23874,10 @@ static int push_scope(JSParseState *s) {
         return fd->scope_level = scope;
     }
     return 0;
+ fail:
+    /* x3d-cpp: not every caller checks the result */
+    dbuf_set_error(&s->cur_func->byte_code);
+    return -1;
 }
 
 static int get_first_lexical_var(JSFunctionDef *fd, int scope)
@@ -23861,6 +23896,9 @@ static void pop_scope(JSParseState *s) {
         /* disable scoped variables */
         JSFunctionDef *fd = s->cur_func;
         int scope = fd->scope_level;
+        /* x3d-cpp: the matching push_scope() may have failed */
+        if (dbuf_error(&fd->byte_code))
+            return;
         emit_op(s, OP_leave_scope);
         emit_u16(s, scope);
         fd->scope_level = fd->scopes[scope].parent;
@@ -23887,18 +23925,26 @@ static int add_var(JSContext *ctx, JSFunctionDef *fd, JSAtom name)
         // XXX: add_var() should take JSParseState *s and use js_parse_error
         JS_ThrowSyntaxError(ctx, "too many variables declared (only %d allowed)",
                             JS_MAX_LOCAL_VARS - 1);
-        return -1;
+        goto fail;
     }
     if (js_resize_array(ctx, (void **)&fd->vars, sizeof(fd->vars[0]),
                         &fd->var_size, fd->var_count + 1))
-        return -1;
+        goto fail;
     vd = &fd->vars[fd->var_count++];
     memset(vd, 0, sizeof(*vd));
     vd->var_name = JS_DupAtom(ctx, name);
     vd->func_pool_idx = -1;
-    if (update_var_htab(ctx, fd))
-        return -1;
+    if (update_var_htab(ctx, fd)) {
+        /* x3d-cpp: the table is too small for this many variables */
+        JS_FreeAtom(ctx, name);
+        fd->var_count--;
+        goto fail;
+    }
     return fd->var_count - 1;
+ fail:
+    /* x3d-cpp: not every caller checks the index */
+    dbuf_set_error(&fd->byte_code);
+    return -1;
 }
 
 static int add_scope_var(JSContext *ctx, JSFunctionDef *fd, JSAtom name,
@@ -23974,8 +24020,11 @@ static int add_arg(JSContext *ctx, JSFunctionDef *fd, JSAtom name)
         return -1;
     }
     if (js_resize_array(ctx, (void **)&fd->args, sizeof(fd->args[0]),
-                        &fd->arg_size, fd->arg_count + 1))
+                        &fd->arg_size, fd->arg_count + 1)) {
+        /* x3d-cpp: not every caller checks the index */
+        dbuf_set_error(&fd->byte_code);
         return -1;
+    }
     vd = &fd->args[fd->arg_count++];
     memset(vd, 0, sizeof(*vd));
     vd->var_name = JS_DupAtom(ctx, name);
@@ -25405,6 +25454,9 @@ static __exception int js_parse_class(JSParseState *s, bool is_class_expr,
         if (js_parse_class_default_ctor(s, class_flags & JS_DEFINE_CLASS_HAS_HERITAGE, &ctor_fd))
             goto fail;
     }
+    /* x3d-cpp: the byte code may end before ctor_cpool_offset */
+    if (js_check_function_def(ctx, fd))
+        goto fail;
     /* patch the constant pool index for the constructor */
     put_u32(fd->byte_code.buf + ctor_cpool_offset, ctor_fd->parent_cpool_idx);
 
@@ -25437,6 +25489,9 @@ static __exception int js_parse_class(JSParseState *s, bool is_class_expr,
             }
             /* patch the start of the function to enable the
                OP_add_brand_instance code */
+            /* x3d-cpp: the byte code may end before brand_push_pos */
+            if (js_check_function_def(ctx, cf->fields_init_fd))
+                goto fail;
             cf->fields_init_fd->byte_code.buf[cf->brand_push_pos] = OP_push_true;
         }
 
@@ -26474,6 +26529,9 @@ static int js_parse_destructuring_element(JSParseState *s, int tok,
             js_parse_error(s, "too complicated destructuring expression");
             return -1;
         }
+        /* x3d-cpp: label_parse is -1 if new_label() ran out of memory */
+        if (js_check_function_def(s->ctx, s->cur_func))
+            return -1;
         /* remove test and decrement label ref count */
         memset(s->cur_func->byte_code.buf + start_addr, OP_nop,
                assign_addr - start_addr);
@@ -28692,7 +28750,9 @@ static __exception int js_parse_for_in_of(JSParseState *s, int label_name,
         int chunk_size = pos_expr - pos_next;
         int offset = bc->size - pos_next;
         int i;
-        if (dbuf_claim(bc, chunk_size))
+        /* x3d-cpp: throw, also if label_cont could not be created */
+        dbuf_claim(bc, chunk_size);
+        if (js_check_function_def(s->ctx, s->cur_func))
             return -1;
         dbuf_put(bc, bc->buf + pos_next, chunk_size);
         memset(bc->buf + pos_next, OP_nop, chunk_size);
@@ -29211,8 +29271,10 @@ static __exception int js_parse_statement_or_decl(JSParseState *s,
                 int chunk_size = pos_body - pos_cont;
                 int offset = bc->size - pos_cont;
                 int i;
-                if (dbuf_claim(bc, chunk_size))
-                    return -1;
+                /* x3d-cpp: throw, also if label_cont could not be created */
+                dbuf_claim(bc, chunk_size);
+                if (js_check_function_def(s->ctx, s->cur_func))
+                    goto fail;
                 dbuf_put(bc, bc->buf + pos_cont, chunk_size);
                 memset(bc->buf + pos_cont, OP_nop, chunk_size);
                 /* increment part ends with a goto */
@@ -29387,6 +29449,9 @@ static __exception int js_parse_statement_or_decl(JSParseState *s,
                 }
             }
             if (js_parse_expect(s, '}'))
+                goto fail;
+            /* x3d-cpp: label_case is -1 if new_label() ran out of memory */
+            if (js_check_function_def(s->ctx, s->cur_func))
                 goto fail;
             if (default_label_pos >= 0) {
                 /* Ugly patch for the `default` label, shameful and risky */
@@ -32867,8 +32932,11 @@ static int add_closure_var(JSContext *ctx, JSFunctionDef *s,
 
     if (js_resize_array(ctx, (void **)&s->closure_var,
                         sizeof(s->closure_var[0]),
-                        &s->closure_var_size, s->closure_var_count + 1))
+                        &s->closure_var_size, s->closure_var_count + 1)) {
+        /* x3d-cpp: not every caller checks the index */
+        dbuf_set_error(&s->byte_code);
         return -1;
+    }
     cv = &s->closure_var[s->closure_var_count++];
     cv->closure_type = closure_type;
     cv->is_const = is_const;
@@ -34739,13 +34807,12 @@ static __exception int resolve_variables(JSContext *ctx, JSFunctionDef *s)
     }
 
     /* set the new byte code */
+    /* x3d-cpp: keep the mark left by a variable that could not be added */
+    if (dbuf_error(&s->byte_code))
+        dbuf_set_error(&bc_out);
     dbuf_free(&s->byte_code);
     s->byte_code = bc_out;
-    if (dbuf_error(&s->byte_code)) {
-        JS_ThrowOutOfMemory(ctx);
-        return -1;
-    }
-    return 0;
+    return js_check_function_def(ctx, s);
  fail:
     /* continue the copy to keep the atom refcounts consistent */
     /* XXX: find a better solution ? */
@@ -35085,6 +35152,11 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
 
     for (pos = 0; pos < bc_len; pos = pos_next) {
         int val;
+        /* x3d-cpp: positions in bc_out are only valid while it grows */
+        if (dbuf_error(&bc_out)) {
+            pos_next = pos;
+            goto fail;
+        }
         op = bc_buf[pos];
         len = opcode_info[op].size;
         pos_next = pos + len;
@@ -35797,6 +35869,12 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
         }
     }
 
+    /* x3d-cpp: the last instruction may have failed too */
+    if (dbuf_error(&bc_out)) {
+        pos_next = pos;
+        goto fail;
+    }
+
     /* check that there were no missing labels */
     for(i = 0; i < s->label_count; i++) {
         assert(label_slots[i].first_reloc == NULL);
@@ -35889,14 +35967,25 @@ static __exception int resolve_labels(JSContext *ctx, JSFunctionDef *s)
     dbuf_free(&s->byte_code);
     s->byte_code = bc_out;
     s->use_short_opcodes = true;
-    if (dbuf_error(&s->byte_code)) {
-        JS_ThrowOutOfMemory(ctx);
-        return -1;
-    }
-    return 0;
+    if (dbuf_error(&s->pc2line))
+        dbuf_set_error(&s->byte_code);
+    return js_check_function_def(ctx, s);
  fail:
-    /* XXX: not safe */
+    /* x3d-cpp: free each atom once. The instructions before pos_next are now
+       in bc_out, or their atoms have been freed. */
+    free_bytecode_atoms(ctx->rt, bc_out.buf, bc_out.size, true);
     dbuf_free(&bc_out);
+    free_bytecode_atoms(ctx->rt, bc_buf + pos_next, bc_len - pos_next, false);
+    dbuf_free(&s->byte_code);
+    for (i = 0; i < s->label_count; i++) {
+        for (re = label_slots[i].first_reloc; re != NULL; re = re_next) {
+            re_next = re->next;
+            js_free(ctx, re);
+        }
+        label_slots[i].first_reloc = NULL;
+    }
+    if (!JS_HasException(ctx))
+        JS_ThrowOutOfMemory(ctx);
     return -1;
 }
 
@@ -36238,6 +36327,10 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
             goto fail;
     }
 
+    /* x3d-cpp: do not work on incomplete byte code */
+    if (js_check_function_def(ctx, fd))
+        goto fail;
+
     /* first create all the child functions */
     list_for_each_safe(el, el1, &fd->child_list) {
         JSFunctionDef *fd1;
@@ -36252,6 +36345,10 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
         assert(cpool_idx >= 0);
         fd->cpool[cpool_idx] = func_obj;
     }
+
+    /* x3d-cpp: the child functions add variables to this one */
+    if (js_check_function_def(ctx, fd))
+        goto fail;
 
 #ifdef ENABLE_DUMPS // JS_DUMP_BYTECODE_PASS1
     if (check_dump_flag(ctx->rt, JS_DUMP_BYTECODE_PASS1)) {
@@ -36339,7 +36436,8 @@ static JSValue js_create_function(JSContext *ctx, JSFunctionDef *fd)
     b->line_num = fd->line_num;
     b->col_num = fd->col_num;
 
-    b->pc2line_buf = js_realloc(ctx, fd->pc2line.buf, fd->pc2line.size);
+    /* x3d-cpp: js_realloc() would throw, and keeping the buffer is fine */
+    b->pc2line_buf = js_realloc_rt(ctx->rt, fd->pc2line.buf, fd->pc2line.size);
     if (!b->pc2line_buf)
         b->pc2line_buf = fd->pc2line.buf;
     b->pc2line_len = fd->pc2line.size;
@@ -54565,8 +54663,11 @@ static int js_create_resolving_functions(JSContext *ctx,
             JS_FreeValue(ctx, obj);
         fail:
 
-            if (i != 0)
+            if (i != 0) {
                 JS_FreeValue(ctx, resolving_funcs[0]);
+                /* x3d-cpp: js_async_function_call() frees it again */
+                resolving_funcs[0] = JS_UNDEFINED;
+            }
             ret = -1;
             break;
         }
