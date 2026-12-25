@@ -19,12 +19,13 @@
 </p>
 
 <p align="center">
-  <a href="https://delta9000.github.io/x3d-cpp/tutorials/learn-x3d/11-characters/"><img src="docs/wiki/images/walker.webp" alt="A skinned H-Anim figure walking a circle" width="640"></a>
+  <a href="https://delta9000.github.io/x3d-cpp/download/"><img src="docs/images/gallery/orrery.webp" alt="A brass orrery of six planets in a round hall under a painted night sky" width="880"></a>
 </p>
 
 <p align="center"><em>
-  A skinned H-Anim character with a motion-driven walk, physically based materials and shadows,<br>
-  drawn by the in-tree <a href="https://delta9000.github.io/x3d-cpp/reference/examples/cpu-raster/">CPU renderer</a>.
+  The orrery, one X3D file: Scripts cut the gear teeth and turn the planets, a lamp throws their shadows<br>
+  round the hall, and a pendulum swings on a physics joint. It is the first example world of the
+  <a href="https://delta9000.github.io/x3d-cpp/reference/desktop-browser/#example-worlds">desktop browser</a>.
 </em></p>
 
 [X3D](https://www.web3d.org/x3d/what-x3d) is the ISO standard for interactive 3D
@@ -58,8 +59,8 @@ Nothing to install. The runtime compiles to WebAssembly and draws with WebGPU.
 <h3>2. On your desktop</h3>
 
 X3D Browser opens X3D, VRML and glTF worlds from your disk and the web in a
-window on Linux, macOS and Windows. It comes with 17 example worlds, each about
-one part of X3D.
+window on Linux, macOS and Windows. It comes with 18 example worlds: the orrery,
+and 17 that each show one part of X3D.
 
 - [Download](https://delta9000.github.io/x3d-cpp/download/) the newest nightly
   package.
@@ -145,12 +146,11 @@ page lists the known gaps against the standard and what the tests reach.
 |---|---|
 | <img src="docs/images/gallery/campfire.png" alt="A campfire among pine trees at dusk" width="420"> | <img src="docs/images/gallery/garden.png" alt="A garden with a red gate, stepping stones and a pond" width="420"> |
 | [Campfire](examples/web/web/worlds/campfire.x3d): point light and animated flames | [Garden](examples/web/web/worlds/garden.x3d): built from primitive shapes |
+| <a href="https://delta9000.github.io/x3d-cpp/tutorials/learn-x3d/11-characters/"><img src="docs/wiki/images/walker.webp" alt="A skinned H-Anim figure walking a circle" width="420"></a> | <img src="docs/images/gallery/anim-kelp.gif" alt="A flight through the Kelp Forest exhibit" width="420"> |
+| [Walker](https://delta9000.github.io/x3d-cpp/tutorials/learn-x3d/11-characters/): a skinned H-Anim character with a motion-driven walk | [Kelp Forest exhibit](examples/cpu_raster/assets/kelp_flythrough/) by Don Brutzman, NPS MOVES Institute, with a flight path added |
 
-<img src="docs/images/gallery/anim-kelp.gif" alt="A flight through the Kelp Forest exhibit">
-
-The [Kelp Forest exhibit](examples/cpu_raster/assets/kelp_flythrough/) by Don
-Brutzman, NPS MOVES Institute, with a flight path added. The CPU renderer drew
-these pictures and the [teapot](examples/cpu_raster/assets/gallery/hero_teapot_nurbs.x3d)
+The in-tree [CPU renderer](https://delta9000.github.io/x3d-cpp/reference/examples/cpu-raster/)
+drew these four pictures and the [teapot](examples/cpu_raster/assets/gallery/hero_teapot_nurbs.x3d)
 above.
 
 ## Quick start
