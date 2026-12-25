@@ -150,16 +150,16 @@ TEST_CASE("C API validation reports the document checks and profile exceedance")
     x3d_diagnostic entry{};
     REQUIRE(x3d_diagnostics_at(diagnostics, i, &entry, sizeof entry) == X3D_OK);
     seen |= 1u << entry.category;
-    if (entry.category == X3D_DIAGNOSTIC_PROFILE) {
-      CHECK(entry.severity == X3D_DIAGNOSTIC_ERROR);
+    if (entry.category == X3D_DIAGNOSTIC_CATEGORY_PROFILE) {
+      CHECK(entry.severity == X3D_DIAGNOSTIC_SEVERITY_ERROR);
       CHECK(std::strstr(entry.message, "TouchSensor") != nullptr);
     }
   }
   x3d_diagnostics_free(diagnostics);
-  CHECK((seen & (1u << X3D_DIAGNOSTIC_PROFILE)) != 0);
-  CHECK((seen & (1u << X3D_DIAGNOSTIC_DUPLICATE_META)) != 0);
-  CHECK((seen & (1u << X3D_DIAGNOSTIC_UNUSED_PROTO)) != 0);
-  CHECK((seen & (1u << X3D_DIAGNOSTIC_DEF_NAME)) != 0);
+  CHECK((seen & (1u << X3D_DIAGNOSTIC_CATEGORY_PROFILE)) != 0);
+  CHECK((seen & (1u << X3D_DIAGNOSTIC_CATEGORY_DUPLICATE_META)) != 0);
+  CHECK((seen & (1u << X3D_DIAGNOSTIC_CATEGORY_UNUSED_PROTO)) != 0);
+  CHECK((seen & (1u << X3D_DIAGNOSTIC_CATEGORY_DEF_NAME)) != 0);
 }
 
 TEST_CASE("C API fits a profile and version to a document and lists shortfalls") {
@@ -260,7 +260,7 @@ TEST_CASE("C API writes a document with other urls, digits and VRML97") {
   REQUIRE(count > 0);
   x3d_diagnostic first{};
   REQUIRE(x3d_diagnostics_at(omitted, 0, &first, sizeof first) == X3D_OK);
-  CHECK(first.category == X3D_DIAGNOSTIC_OMITTED);
+  CHECK(first.category == X3D_DIAGNOSTIC_CATEGORY_OMITTED);
   CHECK(std::string(first.message).find("Arc2D") != std::string::npos);
   x3d_diagnostics_free(omitted);
   x3d_buffer_free(&out);
@@ -841,8 +841,8 @@ TEST_CASE("C API import options: autoplay, sampling, BVH units and pending buffe
   const x3d_resource_handler late = [](void *user, const char *url, x3d_resource_kind kind,
                                        x3d_resource_reply *) -> x3d_resource_status {
     *static_cast<std::string *>(user) = url;
-    CHECK(kind == X3D_RESOURCE_INLINE);
-    return X3D_RESOURCE_PENDING;
+    CHECK(kind == X3D_RESOURCE_KIND_INLINE);
+    return X3D_RESOURCE_STATUS_PENDING;
   };
   std::string asked;
   x3d_diagnostics *warnings = nullptr;
@@ -869,8 +869,8 @@ TEST_CASE("C API validation names coordinate-index and HAnim problems") {
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic entry{};
     REQUIRE(x3d_diagnostics_at(list, i, &entry, sizeof entry) == X3D_OK);
-    coordinates += entry.category == X3D_DIAGNOSTIC_COORD_INDEX;
-    humanoid += entry.category == X3D_DIAGNOSTIC_HANIM;
+    coordinates += entry.category == X3D_DIAGNOSTIC_CATEGORY_COORD_INDEX;
+    humanoid += entry.category == X3D_DIAGNOSTIC_CATEGORY_HANIM;
   }
   CHECK(coordinates == 2);
   CHECK(humanoid > 0);

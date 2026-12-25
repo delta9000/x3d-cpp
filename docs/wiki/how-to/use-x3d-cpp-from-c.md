@@ -155,7 +155,7 @@ out entries whose groups are hidden or out of range, and bind the chosen one
 with `x3d_session_bind_viewpoint`.
 
 `on_anchor` receives each Anchor url that leaves the scene. Return
-`X3D_RESOURCE_READY` to accept it, and load it after the tick returns.
+`X3D_RESOURCE_STATUS_READY` to accept it, and load it after the tick returns.
 
 ## Edit and save a document
 

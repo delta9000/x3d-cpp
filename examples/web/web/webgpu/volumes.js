@@ -29,7 +29,7 @@ export const volumeMethods = {
           const depth = Math.max(1, t.depth), n = t.width * t.height * depth;
           if (!t.rgba && t.url_count) {
             const urls = Array.from({ length: t.url_count }, (_, j) => b.xstr(b.read('x3d_string', t.urls + j * 8)));
-            images.push({ k, urls, base: b.str(t.base_url), options: { volume: t.source === C.X3D_TEXTURE_3D, generation: t.refresh_generation } });
+            images.push({ k, urls, base: b.str(t.base_url), options: { volume: t.source === C.X3D_TEXTURE_SOURCE_3D, generation: t.refresh_generation } });
           }
           textures.push(t.rgba && n ? { w: t.width, h: t.height, d: depth, comps: t.components || 4, rgba: M.HEAPU8.slice(t.rgba, t.rgba + n * 4) } : null);
         }
@@ -59,7 +59,7 @@ export const volumeMethods = {
     vol.surfaces = new Float32Array(values.length * 2);
     values.forEach((v, i) => vol.surfaces.set([v, Math.min(indices.get(v), vol.styleCount - 1)], 2 * i));
     const half = vol.dims.map(x => x / 2);
-    const it = { id, volume: vol, mesh: { lo: half.map(x => -x), hi: half, topology: C.X3D_TRIANGLES },
+    const it = { id, volume: vol, mesh: { lo: half.map(x => -x), hi: half, topology: C.X3D_TOPOLOGY_TRIANGLES },
       model: br.itemTransform(id), layer: info.layer, target: info.render_target,
       castShadow: !!info.cast_shadow, localFog: info.local_fog, viewport: Array.from(info.viewport), lights: this._itemLights(id), tex: { texSlots: [], gpu: [] } };
     for (const { k, urls, base, options } of images) {

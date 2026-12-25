@@ -62,9 +62,9 @@ struct Files {
   static x3d_resource_status serve(void *user, const char *url, x3d_resource_kind,
                                    x3d_resource_reply *reply) {
     auto &files = *static_cast<Files *>(user);
-    if (files.take(url)) return X3D_RESOURCE_PENDING;
+    if (files.take(url)) return X3D_RESOURCE_STATUS_PENDING;
     const auto found = files.bytes.find(url);
-    if (found == files.bytes.end()) return X3D_RESOURCE_FAILED;
+    if (found == files.bytes.end()) return X3D_RESOURCE_STATUS_FAILED;
     return x3d_test_reply(reply, found->second.data(), found->second.size());
   }
 };
@@ -139,7 +139,7 @@ struct Triangle {
     m.index_type = X3D_COMPONENT_USHORT;
     m.vertex_count = 3;
     m.index_count = 3;
-    m.topology = X3D_TRIANGLES;
+    m.topology = X3D_TOPOLOGY_TRIANGLES;
     m.ccw = 1;
     m.solid = 1;
     return m;
@@ -167,11 +167,11 @@ struct Host {
     }
     if (host.pending > 0) {
       --host.pending;
-      return X3D_RESOURCE_PENDING;
+      return X3D_RESOURCE_STATUS_PENDING;
     }
     *out = host.triangle.mesh();
     if (host.corruptIndex) host.triangle.indices[4] = 7; // index 2 becomes 7: past vertex_count
-    return X3D_RESOURCE_READY;
+    return X3D_RESOURCE_STATUS_READY;
   }
 
   x3d_session *open(x3d_doc *doc, Files *files = nullptr) {
@@ -242,13 +242,13 @@ struct BinaryHost {
   static x3d_resource_status fetch(void *user, const char *url, x3d_resource_kind kind,
                                   x3d_resource_reply *reply) {
     auto &host = *static_cast<BinaryHost *>(user);
-    if (kind != X3D_RESOURCE_INLINE && kind != X3D_RESOURCE_EXTERNPROTO)
+    if (kind != X3D_RESOURCE_KIND_INLINE && kind != X3D_RESOURCE_KIND_EXTERNPROTO)
       return Files::serve(&host.files, url, kind, reply);
     const auto source = host.documents.find(url);
-    if (source == host.documents.end()) return X3D_RESOURCE_FAILED;
+    if (source == host.documents.end()) return X3D_RESOURCE_STATUS_FAILED;
     if (host.files.pendingAnswers[url] > 0) {
       --host.files.pendingAnswers[url];
-      return X3D_RESOURCE_PENDING;
+      return X3D_RESOURCE_STATUS_PENDING;
     }
     auto [entry, added] = host.adapted.try_emplace(url);
     if (added) entry->second = host.adapt(source->second);
@@ -260,25 +260,25 @@ struct BinaryHost {
     auto &host = *static_cast<BinaryHost *>(user);
     if (std::strcmp(request->type_name, "ExternalGeometry") || request->url_count != 1 ||
         std::strcmp(request->content_type, "model/x-binary-geometry"))
-      return X3D_RESOURCE_FAILED;
+      return X3D_RESOURCE_STATUS_FAILED;
     const auto found = host.descriptors.find(request->urls[0]);
-    if (found == host.descriptors.end()) return X3D_RESOURCE_FAILED;
+    if (found == host.descriptors.end()) return X3D_RESOURCE_STATUS_FAILED;
     const auto &desc = found->second;
     if (!desc.contains("coord") || !desc.contains("coordType") || desc.at("coordType") != "Float32" ||
         !desc.contains("vertexCount") || desc.at("vertexCount") != "3")
-      return X3D_RESOURCE_FAILED;
+      return X3D_RESOURCE_STATUS_FAILED;
     const auto path = std::string(request->base_url) + "/" + desc.at("coord");
-    if (path.find('\0') != std::string::npos) return X3D_RESOURCE_FAILED;
-    if (host.files.take(path)) return X3D_RESOURCE_PENDING;
+    if (path.find('\0') != std::string::npos) return X3D_RESOURCE_STATUS_FAILED;
+    if (host.files.take(path)) return X3D_RESOURCE_STATUS_PENDING;
     const auto positions = host.files.bytes.find(path);
     if (positions == host.files.bytes.end() || positions->second.size() != 9 * sizeof(float))
-      return X3D_RESOURCE_FAILED;
+      return X3D_RESOURCE_STATUS_FAILED;
     mesh->attributes[X3D_PACKED_POSITION] = {positions->second.data(), positions->second.size(), 0, 0, X3D_COMPONENT_FLOAT, 3, 0};
     mesh->vertex_count = 3;
-    mesh->topology = X3D_TRIANGLES;
+    mesh->topology = X3D_TOPOLOGY_TRIANGLES;
     mesh->ccw = 1;
     mesh->solid = !desc.contains("solid") || desc.at("solid") == "true";
-    return X3D_RESOURCE_READY;
+    return X3D_RESOURCE_STATUS_READY;
   }
 };
 
@@ -357,7 +357,7 @@ TEST_CASE("C external geometry: a host-decoded packed layout reads as a mesh") {
     const Mesh m(session, ids[0]);
     REQUIRE(m.data.vertex_count == 3);
     REQUIRE(m.data.index_count == 3);
-    CHECK(m.data.topology == X3D_TRIANGLES);
+    CHECK(m.data.topology == X3D_TOPOLOGY_TRIANGLES);
     CHECK(m.data.ccw == 1);
     CHECK(m.data.solid == 1);
     CHECK(m.data.positions[3] == doctest::Approx(1));
@@ -536,7 +536,7 @@ TEST_CASE("C external geometry: topology, limits and a failed answer") {
   struct Points {
     x3d_topology topology = 0;
     uint32_t vertexCount = 2, indexCount = 0;
-    x3d_resource_status answer = X3D_RESOURCE_READY;
+    x3d_resource_status answer = X3D_RESOURCE_STATUS_READY;
     int asked = 0;
     const float positions[6] = {0, 0, 0, 1, 2, 3};
   };
@@ -576,17 +576,17 @@ TEST_CASE("C external geometry: topology, limits and a failed answer") {
     return drawn;
   };
   Points lines, dots, unnamed, many, indexed, failed;
-  lines.topology = X3D_LINES;
-  CHECK(draw(lines) == X3D_LINES);
-  dots.topology = X3D_POINTS;
-  CHECK(draw(dots) == X3D_POINTS);
-  unnamed.topology = X3D_POINTS + 1;
+  lines.topology = X3D_TOPOLOGY_LINES;
+  CHECK(draw(lines) == X3D_TOPOLOGY_LINES);
+  dots.topology = X3D_TOPOLOGY_POINTS;
+  CHECK(draw(dots) == X3D_TOPOLOGY_POINTS);
+  unnamed.topology = X3D_TOPOLOGY_POINTS + 1;
   CHECK(draw(unnamed) == 0);
   many.vertexCount = 1001;
   CHECK(draw(many) == 0);
   indexed.indexCount = UINT32_MAX;
   CHECK(draw(indexed) == 0);
-  failed.answer = X3D_RESOURCE_FAILED;
+  failed.answer = X3D_RESOURCE_STATUS_FAILED;
   CHECK(draw(failed) == 0);
 }
 #endif

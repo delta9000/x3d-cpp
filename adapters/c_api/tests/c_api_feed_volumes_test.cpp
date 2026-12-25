@@ -17,13 +17,13 @@ TEST_CASE("C feed: volume data, nested styles and textures") {
       </ShadedVolumeStyle>
     </SegmentedVolumeData>
   </Scene></X3D>)");
-  const uint32_t id = s.first(X3D_ITEM_VOLUME);
+  const uint32_t id = s.first(X3D_ITEM_KIND_VOLUME);
   REQUIRE(id != Session::kNone);
   x3d_volume *volume = nullptr;
   REQUIRE(x3d_session_item_volume(s.session, id, &volume) == X3D_OK);
   x3d_volume_data v{};
   REQUIRE(x3d_volume_view(volume, &v, sizeof v) == X3D_OK);
-  CHECK(v.kind == X3D_VOLUME_SEGMENTED);
+  CHECK(v.kind == X3D_VOLUME_KIND_SEGMENTED);
   CHECK(v.dimensions[1] == doctest::Approx(3));
   REQUIRE(v.voxels >= 0);
   CHECK(v.segment_identifiers == -1);
@@ -35,7 +35,7 @@ TEST_CASE("C feed: volume data, nested styles and textures") {
 
   x3d_texture_data voxels{};
   REQUIRE(x3d_volume_texture_at(volume, static_cast<size_t>(v.voxels), &voxels, sizeof voxels) == X3D_OK);
-  CHECK(voxels.source == X3D_TEXTURE_3D);
+  CHECK(voxels.source == X3D_TEXTURE_SOURCE_3D);
   CHECK(voxels.depth == 2);
 
   x3d_volume_style_data composed{}, shaded{}, child{};
@@ -107,7 +107,7 @@ TEST_CASE("C feed: volume defaults and selected 2D fallback coordinates") {
     CHECK(x3d_mesh_texcoord_set3_at(mesh, t.texcoord_set, &coords) == X3D_ERR_NOT_FOUND);
     REQUIRE(x3d_mesh_texcoord_set_at(mesh, t.texcoord_set, &coords) == X3D_OK);
     CAPTURE(t.source);
-    CHECK(coords[0] == (t.source == X3D_TEXTURE_3D ? 0.75f : 1.25f));
+    CHECK(coords[0] == (t.source == X3D_TEXTURE_SOURCE_3D ? 0.75f : 1.25f));
   }
   x3d_mesh_free(mesh);
   x3d_material_free(material);
@@ -118,13 +118,13 @@ TEST_CASE("C feed: every volume style kind, projection type and blend weight") {
     Session s("<X3D profile='Full' version='4.0'><Scene><VolumeData>"
               "<PixelTexture3D containerField='voxels' image='1 1 1 2 0 255'/>" + xml +
               "</VolumeData></Scene></X3D>");
-    const uint32_t id = s.first(X3D_ITEM_VOLUME);
+    const uint32_t id = s.first(X3D_ITEM_KIND_VOLUME);
     REQUIRE(id != Session::kNone);
     x3d_volume *volume = nullptr;
     REQUIRE(x3d_session_item_volume(s.session, id, &volume) == X3D_OK);
     x3d_volume_data v{};
     REQUIRE(x3d_volume_view(volume, &v, sizeof v) == X3D_OK);
-    CHECK(v.kind == X3D_VOLUME_DATA);
+    CHECK(v.kind == X3D_VOLUME_KIND_DATA);
     std::vector<x3d_volume_style_data> out(v.total_style_count);
     for (size_t i = 0; i < out.size(); ++i)
       REQUIRE(x3d_volume_style_at(volume, i, &out[i], sizeof out[i]) == X3D_OK);
@@ -184,13 +184,13 @@ TEST_CASE("C feed: an iso-surface volume carries its surface values and gradient
       <PixelTexture3D containerField='voxels' image='1 1 1 2 0 255'/>
       <PixelTexture3D containerField='gradients' image='3 1 1 2 0xff0000 0x00ff00'/>
     </IsoSurfaceVolumeData></Scene></X3D>)");
-  const uint32_t id = s.first(X3D_ITEM_VOLUME);
+  const uint32_t id = s.first(X3D_ITEM_KIND_VOLUME);
   REQUIRE(id != Session::kNone);
   x3d_volume *volume = nullptr;
   REQUIRE(x3d_session_item_volume(s.session, id, &volume) == X3D_OK);
   x3d_volume_data v{};
   REQUIRE(x3d_volume_view(volume, &v, sizeof v) == X3D_OK);
-  CHECK(v.kind == X3D_VOLUME_ISO_SURFACE);
+  CHECK(v.kind == X3D_VOLUME_KIND_ISO_SURFACE);
   REQUIRE(v.surface_value_count == 2);
   CHECK(v.surface_values[1] == 0.5f);
   CHECK(v.contour_step_size == 0.1f);

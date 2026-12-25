@@ -43,18 +43,18 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
     // A C string would ask the host for a different resource (the prefix).
     if (url.find('\0') != std::string::npos) return runtime::extract::AssetResult::makeFailed();
     using K = runtime::extract::AssetKind;
-    x3d_resource_kind k = X3D_RESOURCE_INLINE;
+    x3d_resource_kind k = X3D_RESOURCE_KIND_INLINE;
     switch (kind) {
-    case K::Inline: k = X3D_RESOURCE_INLINE; break;
-    case K::ExternProto: k = X3D_RESOURCE_EXTERNPROTO; break;
-    case K::Texture: k = X3D_RESOURCE_TEXTURE; break;
-    case K::Movie: k = X3D_RESOURCE_MOVIE; break;
-    case K::Audio: k = X3D_RESOURCE_AUDIO; break;
-    case K::Shader: k = X3D_RESOURCE_SHADER; break;
-    case K::Font: k = X3D_RESOURCE_FONT; break;
-    case K::ExternalGeometry: k = X3D_RESOURCE_EXTERNAL_GEOMETRY; break;
-    case K::Script: k = X3D_RESOURCE_SCRIPT; break;
-    case K::Metadata: k = X3D_RESOURCE_METADATA; break;
+    case K::Inline: k = X3D_RESOURCE_KIND_INLINE; break;
+    case K::ExternProto: k = X3D_RESOURCE_KIND_EXTERNPROTO; break;
+    case K::Texture: k = X3D_RESOURCE_KIND_TEXTURE; break;
+    case K::Movie: k = X3D_RESOURCE_KIND_MOVIE; break;
+    case K::Audio: k = X3D_RESOURCE_KIND_AUDIO; break;
+    case K::Shader: k = X3D_RESOURCE_KIND_SHADER; break;
+    case K::Font: k = X3D_RESOURCE_KIND_FONT; break;
+    case K::ExternalGeometry: k = X3D_RESOURCE_KIND_EXTERNAL_GEOMETRY; break;
+    case K::Script: k = X3D_RESOURCE_KIND_SCRIPT; break;
+    case K::Metadata: k = X3D_RESOURCE_KIND_METADATA; break;
     case K::Anchor: return runtime::extract::AssetResult::makeFailed(); // never fetched
     }
     x3d_resource_reply reply{std::min<std::size_t>(limit, PTRDIFF_MAX)};
@@ -62,10 +62,10 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
     if (reply.outOfMemory) throw std::bad_alloc();
     if (reply.overLimit) throw ResourceTooLarge();
     switch (status) {
-    case X3D_RESOURCE_READY:
+    case X3D_RESOURCE_STATUS_READY:
       return runtime::extract::AssetResult::makeReady(std::move(reply.bytes),
                                                       std::move(reply.finalUrl));
-    case X3D_RESOURCE_PENDING: return runtime::extract::AssetResult::makePending();
+    case X3D_RESOURCE_STATUS_PENDING: return runtime::extract::AssetResult::makePending();
     default: return runtime::extract::AssetResult::makeFailed();
     }
   };
@@ -332,7 +332,7 @@ x3d_status x3d_doc_write_with(const x3d_doc *doc, const x3d_write_options *optio
       sdk::Vrml97Writer writer{options};
       const auto text = writer.writeDocument(document);
       for (const auto &warning : writer.warnings())
-        list->entries.push_back({X3D_DIAGNOSTIC_OMITTED, X3D_DIAGNOSTIC_WARNING, warning.message});
+        list->entries.push_back({X3D_DIAGNOSTIC_CATEGORY_OMITTED, X3D_DIAGNOSTIC_SEVERITY_WARNING, warning.message});
       result = ownedBuffer(text);
     }
     if (omitted) *omitted = list.release();
@@ -364,38 +364,38 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
     auto diagnostics = std::make_unique<x3d_diagnostics>();
     for (auto &d : sdk::validate(doc, {.fits = false}).diagnostics) {
       using Category = sdk::DiagnosticCategory;
-      x3d_diagnostic_category category = X3D_DIAGNOSTIC_READER;
+      x3d_diagnostic_category category = X3D_DIAGNOSTIC_CATEGORY_READER;
       switch (d.category) {
-      case Category::Range: category = X3D_DIAGNOSTIC_RANGE; break;
-      case Category::Proto: category = X3D_DIAGNOSTIC_PROTO; break;
-      case Category::Inline: category = X3D_DIAGNOSTIC_INLINE; break;
+      case Category::Range: category = X3D_DIAGNOSTIC_CATEGORY_RANGE; break;
+      case Category::Proto: category = X3D_DIAGNOSTIC_CATEGORY_PROTO; break;
+      case Category::Inline: category = X3D_DIAGNOSTIC_CATEGORY_INLINE; break;
       case Category::UnknownNode:
       case Category::Value:
       case Category::CyclicUse:
       case Category::UnknownField:
       case Category::Syntax:
       case Category::Asset: // the C ABI does not set assetFiles
-      case Category::ProfileToken: category = X3D_DIAGNOSTIC_READER; break;
-      case Category::Version: category = X3D_DIAGNOSTIC_VERSION; break;
-      case Category::Route: category = X3D_DIAGNOSTIC_ROUTE; break;
-      case Category::ProfileExceeded: category = X3D_DIAGNOSTIC_PROFILE; break;
-      case Category::DuplicateMeta: category = X3D_DIAGNOSTIC_DUPLICATE_META; break;
-      case Category::UnusedProto: category = X3D_DIAGNOSTIC_UNUSED_PROTO; break;
+      case Category::ProfileToken: category = X3D_DIAGNOSTIC_CATEGORY_READER; break;
+      case Category::Version: category = X3D_DIAGNOSTIC_CATEGORY_VERSION; break;
+      case Category::Route: category = X3D_DIAGNOSTIC_CATEGORY_ROUTE; break;
+      case Category::ProfileExceeded: category = X3D_DIAGNOSTIC_CATEGORY_PROFILE; break;
+      case Category::DuplicateMeta: category = X3D_DIAGNOSTIC_CATEGORY_DUPLICATE_META; break;
+      case Category::UnusedProto: category = X3D_DIAGNOSTIC_CATEGORY_UNUSED_PROTO; break;
       case Category::IfsCoordIndex:
-      case Category::IlsCoordIndex: category = X3D_DIAGNOSTIC_COORD_INDEX; break;
-      case Category::HAnim: category = X3D_DIAGNOSTIC_HANIM; break;
-      case Category::DefName: category = X3D_DIAGNOSTIC_DEF_NAME; break;
+      case Category::IlsCoordIndex: category = X3D_DIAGNOSTIC_CATEGORY_COORD_INDEX; break;
+      case Category::HAnim: category = X3D_DIAGNOSTIC_CATEGORY_HANIM; break;
+      case Category::DefName: category = X3D_DIAGNOSTIC_CATEGORY_DEF_NAME; break;
       }
       diagnostics->entries.push_back(
           {category,
            static_cast<x3d_diagnostic_severity>(d.severity == sdk::DiagnosticSeverity::Error
-                                                    ? X3D_DIAGNOSTIC_ERROR
-                                                    : X3D_DIAGNOSTIC_WARNING),
+                                                    ? X3D_DIAGNOSTIC_SEVERITY_ERROR
+                                                    : X3D_DIAGNOSTIC_SEVERITY_WARNING),
            std::move(d.message)});
     }
     if (const auto engine = makeScriptEngine())
       for (auto &message : runtime::scriptSyntaxErrors(doc.scene, *engine))
-        diagnostics->entries.push_back({X3D_DIAGNOSTIC_SCRIPT, X3D_DIAGNOSTIC_ERROR, std::move(message)});
+        diagnostics->entries.push_back({X3D_DIAGNOSTIC_CATEGORY_SCRIPT, X3D_DIAGNOSTIC_SEVERITY_ERROR, std::move(message)});
     result = diagnostics.release();
   });
 }

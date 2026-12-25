@@ -35,7 +35,7 @@ static inline x3d_build_info x3d_test_build(void) {
 static inline x3d_resource_status x3d_test_reply(x3d_resource_reply *reply, const void *data,
                                                  size_t size) {
     return x3d_resource_reply_data(reply, (const uint8_t *)data, size) == X3D_OK
-        ? X3D_RESOURCE_READY : X3D_RESOURCE_FAILED;
+        ? X3D_RESOURCE_STATUS_READY : X3D_RESOURCE_STATUS_FAILED;
 }
 
 #ifdef __cplusplus

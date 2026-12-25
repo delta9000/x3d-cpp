@@ -173,7 +173,7 @@ pub unsafe fn image_or_wait(s: &Session, t: &x3d_texture_data, limit: u32) -> Op
 }
 unsafe fn find(s: &Session, t: &x3d_texture_data, limit: u32, background: bool) -> Option<Image> {
     let (w, h, d) = (t.width, t.height, t.depth.max(1));
-    let cube = t.source == X3D_TEXTURE_CUBE;
+    let cube = t.source == X3D_TEXTURE_SOURCE_CUBE;
     if !t.rgba.is_null() && w != 0 && h != 0 {
         if w > limit || h > limit || (w as u64 * h as u64).checked_mul(d as u64)? > 1 << 28 {
             return None;

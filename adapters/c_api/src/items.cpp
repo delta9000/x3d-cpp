@@ -142,9 +142,9 @@ runtime::extract::MeshRef itemMesh(const runtime::extract::RenderItem &item) {
 
 x3d_topology topology(sdk::Topology value) {
   switch (value) {
-  case sdk::Topology::Triangles: return X3D_TRIANGLES;
-  case sdk::Topology::Lines: return X3D_LINES;
-  case sdk::Topology::Points: return X3D_POINTS;
+  case sdk::Topology::Triangles: return X3D_TOPOLOGY_TRIANGLES;
+  case sdk::Topology::Lines: return X3D_TOPOLOGY_LINES;
+  case sdk::Topology::Points: return X3D_TOPOLOGY_POINTS;
   }
   throw Error{X3D_ERR_INTERNAL, "unknown mesh topology"};
 }
@@ -389,12 +389,12 @@ x3d_status x3d_session_item_info(const x3d_session *pointer, uint32_t id, x3d_it
   return fill(out, size, [&](auto &result) {
     const auto &session = checkedSession(pointer);
     const auto &item = checkedItem(session, id);
-    result.kind = item.particles ? X3D_ITEM_PARTICLES
-                  : item.volume  ? X3D_ITEM_VOLUME
-                  : item.mesh && item.mesh->splats ? X3D_ITEM_SPLATS
-                                                   : X3D_ITEM_MESH;
-    result.role = item.role == sdk::RenderItem::Role::CollisionProxy ? X3D_ITEM_COLLISION_PROXY
-                                                                    : X3D_ITEM_VISUAL;
+    result.kind = item.particles ? X3D_ITEM_KIND_PARTICLES
+                  : item.volume  ? X3D_ITEM_KIND_VOLUME
+                  : item.mesh && item.mesh->splats ? X3D_ITEM_KIND_SPLATS
+                                                   : X3D_ITEM_KIND_MESH;
+    result.role = item.role == sdk::RenderItem::Role::CollisionProxy ? X3D_ITEM_ROLE_COLLISION_PROXY
+                                                                    : X3D_ITEM_ROLE_VISUAL;
     result.layer = item.layer;
     copyViewport(result.viewport, item.viewport);
     result.cast_shadow = item.castShadow;

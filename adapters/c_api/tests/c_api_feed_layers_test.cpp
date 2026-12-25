@@ -59,8 +59,8 @@ TEST_CASE("C feed: layers, viewports, LocalFog, clip planes and castShadow") {
   REQUIRE(byLayer.size() == 3);
 
   const auto &fogged = byLayer[1];
-  CHECK(fogged.kind == X3D_ITEM_MESH);
-  CHECK(fogged.role == X3D_ITEM_VISUAL);
+  CHECK(fogged.kind == X3D_ITEM_KIND_MESH);
+  CHECK(fogged.role == X3D_ITEM_ROLE_VISUAL);
   CHECK(fogged.cast_shadow == 0);
   CHECK(fogged.local_fog == 0);
   REQUIRE(fogged.clip_plane_count == 1);

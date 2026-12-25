@@ -704,8 +704,8 @@ impl Session {
             return Ok(None);
         };
         let mut info = x3d_item_info {
-            kind: X3D_ITEM_MESH,
-            role: X3D_ITEM_VISUAL,
+            kind: X3D_ITEM_KIND_MESH,
+            role: X3D_ITEM_ROLE_VISUAL,
             layer: bounds.layer,
             render_target: bounds.target,
             viewport: [0., 1., 0., 1.],
@@ -745,7 +745,7 @@ impl Session {
         let s = self.raw;
         unsafe {
             let info = sized(|p, n| x3d_session_item_info(s, id, p, n))?;
-            if info.role != X3D_ITEM_VISUAL {
+            if info.role != X3D_ITEM_ROLE_VISUAL {
                 return Ok(None);
             }
             let mut matrix = [0.; 16];
@@ -758,22 +758,28 @@ impl Session {
                 (info.bounds.min.into(), info.bounds.max.into())
             };
             let (content, center) = match info.kind {
-                X3D_ITEM_VOLUME => {
+                X3D_ITEM_KIND_VOLUME => {
                     let vol = Volume::read(g, self, id)?;
                     let half = Vec3::from(vol.dims) * 0.5;
                     (lo, hi) = (-half, half);
                     (Content::Volume(Box::new(vol)), Vec3::ZERO)
                 }
-                X3D_ITEM_SPLATS => {
+                X3D_ITEM_KIND_SPLATS => {
                     let splats = Splats::read(self, id)?;
                     let center = mean(splats.positions().iter().map(|&p| p.into()));
                     (Content::Splats(splats), center)
                 }
-                X3D_ITEM_MESH | X3D_ITEM_PARTICLES => {
+                X3D_ITEM_KIND_MESH | X3D_ITEM_KIND_PARTICLES => {
                     let mesh = Mesh::read(g, self, id, None)?;
-                    let mat =
-                        Material::read(g, self, id, &mesh, info.kind == X3D_ITEM_PARTICLES, None)?;
-                    if info.kind == X3D_ITEM_PARTICLES {
+                    let mat = Material::read(
+                        g,
+                        self,
+                        id,
+                        &mesh,
+                        info.kind == X3D_ITEM_KIND_PARTICLES,
+                        None,
+                    )?;
+                    if info.kind == X3D_ITEM_KIND_PARTICLES {
                         // Like sceneWorldBounds: a fitted camera frames the
                         // template, not the live particles.
                         (lo, hi) = mesh.bounds;
@@ -1144,7 +1150,7 @@ mod tests {
         ) -> u32 {
             let state = unsafe { &mut *user.cast::<Candidate>() };
             state.status = Some(unsafe { x3d_session_check_anchor_world(state.source, state.doc) });
-            X3D_RESOURCE_READY
+            X3D_RESOURCE_STATUS_READY
         }
         unsafe {
             let cancel = x3d::Cancel::new()?;

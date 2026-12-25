@@ -231,21 +231,21 @@ struct Requests {
 x3d_resource_status refreshOf(void *user, const char *, x3d_resource_kind, x3d_resource_reply *reply) {
   auto &requests = *static_cast<Requests *>(user);
   uint64_t refresh = 99;
-  if (x3d_resource_reply_refresh(reply, &refresh) != X3D_OK) return X3D_RESOURCE_FAILED;
-  if (x3d_resource_reply_refresh(reply, nullptr) != X3D_ERR_ARGUMENT) return X3D_RESOURCE_FAILED;
+  if (x3d_resource_reply_refresh(reply, &refresh) != X3D_OK) return X3D_RESOURCE_STATUS_FAILED;
+  if (x3d_resource_reply_refresh(reply, nullptr) != X3D_ERR_ARGUMENT) return X3D_RESOURCE_STATUS_FAILED;
   requests.refreshes.push_back(refresh);
-  if (requests.pending) return X3D_RESOURCE_PENDING;
+  if (requests.pending) return X3D_RESOURCE_STATUS_PENDING;
   const std::string text = scene("<Group/>");
   return x3d_resource_reply_data(reply, reinterpret_cast<const uint8_t *>(text.data()), text.size()) == X3D_OK
-             ? X3D_RESOURCE_READY
-             : X3D_RESOURCE_FAILED;
+             ? X3D_RESOURCE_STATUS_READY
+             : X3D_RESOURCE_STATUS_FAILED;
 }
 x3d_resource_status decodeRefresh(void *user, const char *, const char *, x3d_texture_pixels *out) {
   static_cast<Requests *>(user)->refreshes.push_back(out->refresh);
   static const uint8_t white[4] = {255, 255, 255, 255};
   out->rgba = white;
   out->width = out->height = 1;
-  return X3D_RESOURCE_READY;
+  return X3D_RESOURCE_STATUS_READY;
 }
 } // namespace
 

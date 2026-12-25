@@ -187,9 +187,9 @@ test('planned order keeps every pair of touching boxes in scene order', () => {
     const regions = [rect, { ...rect, x: 1 }];
     const meshes = Array.from({ length: 4 }, (_, i) => {
       const size = i === 3 ? 20 : 0.2 + random();
-      return { topology: C.X3D_TRIANGLES, lo: [-size, -size, -size], hi: [size, size, size] };
+      return { topology: C.X3D_TOPOLOGY_TRIANGLES, lo: [-size, -size, -size], hi: [size, size, size] };
     });
-    const line = { topology: C.X3D_LINES, lo: [0, 0, 0], hi: [1, 1, 1] };
+    const line = { topology: C.X3D_TOPOLOGY_LINES, lo: [0, 0, 0], hi: [1, 1, 1] };
     const place = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...Array.from({ length: 3 }, () => Math.round(4 * span * random()) / 4)];
     const all = Array.from({ length: n }, (_, slot) => {
       const kind = random(), mesh = kind < 0.02 ? line : meshes[kind < 0.05 ? 3 : Math.floor(3 * random())];

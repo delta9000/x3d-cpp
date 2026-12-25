@@ -555,14 +555,14 @@ impl Cache {
         let r = self.full;
         let rect = r.region(it.info.viewport, false);
         let clip = rect.intersect(r.region(it.info.clip, true));
-        let triangles = mesh.topology == X3D_TRIANGLES;
+        let triangles = mesh.topology == X3D_TOPOLOGY_TRIANGLES;
         let viewport = self.viewport(g, s, rect, triangles);
         let shape = self.shape(g, it, mesh, mat);
         // Particles face each eye, captured images are redrawn each frame, and
         // an author's program takes its uniforms from the session for each eye.
         // Exact triangles take an instance for every sample. A long line's
         // pattern is laid out for each eye.
-        if it.info.kind != X3D_ITEM_MESH
+        if it.info.kind != X3D_ITEM_KIND_MESH
             || mat.captured()
             || mesh.pattern_by_eye(&mat.front)
             || mat.program.is_some()
@@ -724,7 +724,7 @@ impl Cache {
             || mat.captured()
             || mat.program.is_some()
             || p.blend
-            || mesh.topology == X3D_LINES
+            || mesh.topology == X3D_TOPOLOGY_LINES
             || self.shape(g, it, mesh, mat) != p.shape
         {
             return self.insert(g, s, it, images);
@@ -1191,7 +1191,7 @@ impl Cache {
                 continue;
             }
             let particles = match scene {
-                Some(scene) if it.info.kind == X3D_ITEM_PARTICLES => {
+                Some(scene) if it.info.kind == X3D_ITEM_KIND_PARTICLES => {
                     Some(Mesh::read(g, &scene.session, id, Some(inv))?)
                 }
                 _ => None,
@@ -1210,9 +1210,9 @@ impl Cache {
             };
             let (base, mat) = surface.as_ref();
             let mesh = particles.as_ref().unwrap_or(base);
-            let triangles = mesh.topology == X3D_TRIANGLES;
+            let triangles = mesh.topology == X3D_TOPOLOGY_TRIANGLES;
             if mesh.count() == 0
-                || ((it.info.kind == X3D_ITEM_PARTICLES || !triangles) && !mesh.indexed())
+                || ((it.info.kind == X3D_ITEM_KIND_PARTICLES || !triangles) && !mesh.indexed())
             {
                 continue;
             }
@@ -1318,7 +1318,7 @@ impl Cache {
         }
         for (k, d) in draws.iter().enumerate() {
             if d.blend && d.viewport.is_some() {
-                let center = if d.it.info.kind == X3D_ITEM_PARTICLES {
+                let center = if d.it.info.kind == X3D_ITEM_KIND_PARTICLES {
                     glam::Vec3::ZERO
                 } else {
                     d.it.center
@@ -2426,7 +2426,7 @@ fn mixed_cave_views() -> Result<()> {
             let live = c.dynamic.iter().any(|&id| {
                 Mesh::read(&g, &scene.session, id, Some(Mat4::IDENTITY))
                     .is_ok_and(|mesh| mesh.count() > 0)
-                    && scene.items[find(&scene.items, id)].info.kind == X3D_ITEM_PARTICLES
+                    && scene.items[find(&scene.items, id)].info.kind == X3D_ITEM_KIND_PARTICLES
             });
             assert!(live, "t={t}: no live particles");
             // Both eyes of the front wall share one capture pass.

@@ -29,8 +29,8 @@ export const environmentMethods = {
         const texture = (i, which) => {
           const t = br._read('x3d_texture_data', b.fn.x3d_environment_lights_texture, lights, i, which);
           const ref = { nearestMask: nearest(t.mag_filter) ? 0x3f : 0 };
-          if (t.source === C.X3D_TEXTURE_GENERATED_CUBE) return { ...ref, target: t.target };
-          if (t.source !== C.X3D_TEXTURE_CUBE) return null;
+          if (t.source === C.X3D_TEXTURE_SOURCE_GENERATED_CUBE) return { ...ref, target: t.target };
+          if (t.source !== C.X3D_TEXTURE_SOURCE_CUBE) return null;
           if (t.stage_count || (t.rgba && t.depth === 6)) {
             const faces = this._cubeFaces(t, k => b.fill('x3d_texture_data', b.fn.x3d_environment_lights_texture_stage_at, lights, i, which, k)[1]);
             ref.nearestMask = faces.reduce((mask, f, k) => nearest(f?.mag) ? mask | (1 << k) : mask, 0);

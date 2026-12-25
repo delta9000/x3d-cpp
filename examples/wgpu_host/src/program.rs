@@ -53,7 +53,7 @@ fn compile(text: &str, stage: naga::ShaderStage) -> Result<naga::Module> {
 thread_local! { static ERROR: RefCell<CString> = RefCell::default(); }
 fn verdict(error: *mut *const c_char, check: impl FnOnce() -> Result<()>) -> u8 {
     let failure = match catch_unwind(AssertUnwindSafe(check)) {
-        Ok(Ok(())) => return X3D_SHADER_VALID as u8,
+        Ok(Ok(())) => return X3D_SHADER_CHECK_VALID as u8,
         Ok(Err(e)) => format!("{e:#}").replace('\0', " "),
         Err(_) => "the shader check failed".into(),
     };
@@ -62,7 +62,7 @@ fn verdict(error: *mut *const c_char, check: impl FnOnce() -> Result<()>) -> u8 
         *kept = CString::new(failure).unwrap_or_default();
         unsafe { *error = kept.as_ptr() };
     });
-    X3D_SHADER_INVALID as u8
+    X3D_SHADER_CHECK_INVALID as u8
 }
 /// The session's shader_validator.
 pub(crate) unsafe extern "C" fn validate(
@@ -498,13 +498,13 @@ impl Program {
     fn streams(&self, mesh: &Mesh) -> Streams {
         use VertexFormat::*;
         let format = |scalar, n: u32| match scalar {
-            X3D_SHADER_INT => [Sint32, Sint32x2, Sint32x3, Sint32x4][n as usize - 1],
-            X3D_SHADER_UINT => [Uint32, Uint32x2, Uint32x3, Uint32x4][n as usize - 1],
+            X3D_SHADER_SCALAR_INT => [Sint32, Sint32x2, Sint32x3, Sint32x4][n as usize - 1],
+            X3D_SHADER_SCALAR_UINT => [Uint32, Uint32x2, Uint32x3, Uint32x4][n as usize - 1],
             _ => [Float32, Float32x2, Float32x3, Float32x4][n as usize - 1],
         };
         let mut streams = Streams::default();
         for Attribute { name, data: a } in &self.attributes {
-            let float = a.scalar == X3D_SHADER_FLOAT;
+            let float = a.scalar == X3D_SHADER_SCALAR_FLOAT;
             let named = mesh.attributes.as_ref().and_then(|m| m.find(name));
             let named = named.filter(|&(_, n)| {
                 float
@@ -635,14 +635,17 @@ impl Author {
                 };
                 let mut t: x3d_texture_data =
                     sized(|p, n| unsafe { x3d_shader_translation_texture(raw, i, p, n) })?;
-                if t.source == X3D_TEXTURE_MULTI
+                if t.source == X3D_TEXTURE_SOURCE_MULTI
                     && let Some(first) = stage(0)
                 {
                     t = first;
                 }
                 source.srgb = d.from_field == 0
                     && m.model == X3D_MATERIAL_PHYSICAL
-                    && matches!(t.slot, X3D_TEXTURE_BASE_COLOR | X3D_TEXTURE_EMISSIVE);
+                    && matches!(
+                        t.slot,
+                        X3D_TEXTURE_SLOT_BASE_COLOR | X3D_TEXTURE_SLOT_EMISSIVE
+                    );
                 source.target = t.target;
                 source.mip = d.kind == X3D_SHADER_SAMPLER_2D
                     && t.generate_mipmaps != 0
@@ -677,7 +680,7 @@ impl Author {
         images: &Captures,
         pass: Pass,
     ) -> Result<Option<Prepared>> {
-        let triangles = mesh.topology == X3D_TRIANGLES;
+        let triangles = mesh.topology == X3D_TOPOLOGY_TRIANGLES;
         let has = |stage: Stage| !self.program.texts[stage as usize].is_empty();
         if mesh.glyph && !has(Stage::GlyphVertex) {
             return Ok(None);
@@ -685,15 +688,15 @@ impl Author {
         if mesh.whole(g).is_none() {
             return Ok(None);
         }
-        let squares = mesh.topology == X3D_POINTS && has(Stage::PointVertex);
+        let squares = mesh.topology == X3D_TOPOLOGY_POINTS && has(Stage::PointVertex);
         let state = State {
             streams: self.program.streams(mesh),
             stride: 4 * mesh.vertices.stride as u64,
             named_stride: mesh.attributes.as_ref().map_or(0, |a| a.stride()),
             topology: match mesh.topology {
-                X3D_LINES => PrimitiveTopology::LineList,
-                X3D_POINTS if squares => PrimitiveTopology::TriangleStrip,
-                X3D_POINTS => PrimitiveTopology::PointList,
+                X3D_TOPOLOGY_LINES => PrimitiveTopology::LineList,
+                X3D_TOPOLOGY_POINTS if squares => PrimitiveTopology::TriangleStrip,
+                X3D_TOPOLOGY_POINTS => PrimitiveTopology::PointList,
                 _ => PrimitiveTopology::TriangleList,
             },
             format: pass.format,

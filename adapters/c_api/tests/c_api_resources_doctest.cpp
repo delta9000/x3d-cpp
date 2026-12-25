@@ -28,12 +28,12 @@ struct Host {
 x3d_resource_status fetch(void *user, const char *url, x3d_resource_kind kind,
                           x3d_resource_reply *reply) {
   auto &host = *static_cast<Host *>(user);
-  CHECK((kind == X3D_RESOURCE_INLINE || kind == X3D_RESOURCE_EXTERNPROTO ||
-         kind == X3D_RESOURCE_SCRIPT || kind == X3D_RESOURCE_METADATA));
+  CHECK((kind == X3D_RESOURCE_KIND_INLINE || kind == X3D_RESOURCE_KIND_EXTERNPROTO ||
+         kind == X3D_RESOURCE_KIND_SCRIPT || kind == X3D_RESOURCE_KIND_METADATA));
   host.kinds[url] = kind;
   ++host.asked[url];
   const auto it = host.delivered.find(url);
-  if (it == host.delivered.end()) return X3D_RESOURCE_PENDING;
+  if (it == host.delivered.end()) return X3D_RESOURCE_STATUS_PENDING;
   return x3d_test_reply(reply, it->second.data(), it->second.size());
 }
 
@@ -157,7 +157,7 @@ TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic d{};
     REQUIRE(x3d_diagnostics_at(diagnostics, i, &d, sizeof d) == X3D_OK);
-    CHECK(d.category != X3D_DIAGNOSTIC_INLINE);
+    CHECK(d.category != X3D_DIAGNOSTIC_CATEGORY_INLINE);
   }
   x3d_diagnostics_free(diagnostics);
 
@@ -334,7 +334,7 @@ TEST_CASE("C API: a host-fetched Inline may name a glTF model") {
   host.delivered["https://example.test/models/twobox.glb"] =
       std::string(std::istreambuf_iterator<char>(glb), {});
   REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
-  CHECK(host.kinds.at("https://example.test/models/twobox.glb") == X3D_RESOURCE_INLINE);
+  CHECK(host.kinds.at("https://example.test/models/twobox.glb") == X3D_RESOURCE_KIND_INLINE);
   CHECK(itemCount(session) == 2);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
@@ -355,7 +355,7 @@ TEST_CASE("C API: a watched GeoMetadata link uses the metadata resource kind") {
   x3d_session *session = nullptr;
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
-  CHECK(host.kinds.at(url) == X3D_RESOURCE_METADATA);
+  CHECK(host.kinds.at(url) == X3D_RESOURCE_KIND_METADATA);
   host.delivered[url] = "<survey/>";
   REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
   const x3d_node *sensor = nullptr;
@@ -394,7 +394,7 @@ TEST_CASE("C API: EXTERNPROTO interface mismatches are validation errors") {
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic entry{};
     REQUIRE(x3d_diagnostics_at(diagnostics, i, &entry, sizeof entry) == X3D_OK);
-    if (entry.category == X3D_DIAGNOSTIC_PROTO && entry.severity == X3D_DIAGNOSTIC_ERROR)
+    if (entry.category == X3D_DIAGNOSTIC_CATEGORY_PROTO && entry.severity == X3D_DIAGNOSTIC_SEVERITY_ERROR)
       errors.emplace_back(entry.message);
   }
   x3d_diagnostics_free(diagnostics);
@@ -433,7 +433,7 @@ TEST_CASE("C API: incompatible EXTERNPROTO produces a profile error and loads th
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic entry{};
     REQUIRE(x3d_diagnostics_at(diagnostics, i, &entry, sizeof entry) == X3D_OK);
-    if (entry.category == X3D_DIAGNOSTIC_PROFILE && entry.severity == X3D_DIAGNOSTIC_ERROR &&
+    if (entry.category == X3D_DIAGNOSTIC_CATEGORY_PROFILE && entry.severity == X3D_DIAGNOSTIC_SEVERITY_ERROR &&
         std::string_view(entry.message).find("Scripting:1") != std::string_view::npos)
       ++capabilityErrors;
   }
@@ -870,9 +870,9 @@ TEST_CASE("C API: validate reports Script syntax errors and the session returns 
   for (size_t i = 0; i < count; ++i) {
     x3d_diagnostic entry{};
     REQUIRE(x3d_diagnostics_at(diagnostics, i, &entry, sizeof entry) == X3D_OK);
-    if (entry.category != X3D_DIAGNOSTIC_SCRIPT) continue;
+    if (entry.category != X3D_DIAGNOSTIC_CATEGORY_SCRIPT) continue;
     ++scripts;
-    CHECK(entry.severity == X3D_DIAGNOSTIC_ERROR);
+    CHECK(entry.severity == X3D_DIAGNOSTIC_SEVERITY_ERROR);
     CHECK(std::strstr(entry.message, "Script 'Broken'") == entry.message);
   }
   x3d_diagnostics_free(diagnostics);
@@ -1002,7 +1002,7 @@ TEST_CASE("C API: handlers a Script's shutdown() reaches cannot use the session 
       c.answers = {x3d_session_destroy(c.session), x3d_session_tick(c.session, 9),
                    x3d_session_child_count(c.session, nullptr, nullptr, &count)};
     }
-    return X3D_RESOURCE_FAILED;
+    return X3D_RESOURCE_STATUS_FAILED;
   };
   const std::string xml =
       "<X3D profile='Full' version='4.0'><Scene><Script><![CDATA[ecmascript:"
@@ -1120,7 +1120,7 @@ TEST_CASE("C API: no host callback can end or change the session that runs it") 
       Reentry::from(user, "resource");
       const std::string child = "<X3D version='4.0'><Scene><Transform DEF='Q'/></Scene></X3D>";
       x3d_resource_reply_data(reply, reinterpret_cast<const uint8_t *>(child.data()), child.size());
-      return X3D_RESOURCE_READY;
+      return X3D_RESOURCE_STATUS_READY;
     };
     options.resource_user = &reentry;
     options.glyph_handler = [](void *user, const x3d_glyph_request *, x3d_glyph_metrics *) -> x3d_glyph_status {
@@ -1229,13 +1229,13 @@ TEST_CASE("C API: replacement world URL selects its startup camera without scrip
       state.attempts.push_back(candidate);
       if (candidate == 0) {
         CHECK(x3d_session_check_anchor_world(state.source, state.rejected) == X3D_ERR_UNSUPPORTED);
-        return X3D_RESOURCE_READY; // The SDK still rejects a candidate it found incompatible.
+        return X3D_RESOURCE_STATUS_READY; // The SDK still rejects a candidate it found incompatible.
       }
-      if (candidate == 8 && state.pending) return X3D_RESOURCE_PENDING;
-      if (candidate != 9) return X3D_RESOURCE_FAILED;
+      if (candidate == 8 && state.pending) return X3D_RESOURCE_STATUS_PENDING;
+      if (candidate != 9) return X3D_RESOURCE_STATUS_FAILED;
       REQUIRE(x3d_session_check_anchor_world(state.source, state.replacement) == X3D_OK);
       state.accepted.assign(activation->urls[candidate].data, activation->urls[candidate].size);
-      return X3D_RESOURCE_READY;
+      return X3D_RESOURCE_STATUS_READY;
     };
     x3d_session *old = nullptr;
     REQUIRE(x3d_session_create(&origin, &opening, &old) == X3D_OK);

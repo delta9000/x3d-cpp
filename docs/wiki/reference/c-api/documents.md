@@ -30,12 +30,12 @@ every default.
 | `x3d_doc_meta_count`, `x3d_doc_meta_at` | The head's `<meta>` statements in document order: `name`, `content`, `dir`, `http_equiv`, `lang` and `scheme`, empty when absent. Names may repeat. An index past the end is `X3D_ERR_NOT_FOUND`. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. `X3D_ENCODING_AUTO` is `X3D_ERR_ARGUMENT`. |
 | `x3d_doc_resource_urls` (minor 22) | Calls a handler with each url list the document loads something from, now or later, such as that of an Inline whose `load` is FALSE. The lists that an Anchor opens are left out, and so are urls that a Script's code names. Nothing is fetched. |
-| `x3d_doc_write_with` (minor 16) | Serializes with `x3d_write_options`: the encoding, `significant_digits` for floating-point fields, and a `url_handler` that may give each url another text. It takes `X3D_ENCODING_VRML97` too, and then lists what VRML97 has no place for in the optional `omitted` diagnostics, category `X3D_DIAGNOSTIC_OMITTED`. |
+| `x3d_doc_write_with` (minor 16) | Serializes with `x3d_write_options`: the encoding, `significant_digits` for floating-point fields, and a `url_handler` that may give each url another text. It takes `X3D_ENCODING_VRML97` too, and then lists what VRML97 has no place for in the optional `omitted` diagnostics, category `X3D_DIAGNOSTIC_CATEGORY_OMITTED`. |
 | `x3d_doc_fitting_profile` | The first of Core, Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange and Full whose components cover the scene (`fittingProfile`), as a static name; `X3D_ERR_NOT_FOUND` when none does. |
 | `x3d_doc_required_version` | The lowest X3D version whose nodes and fields cover the authored content (`requiredVersion`), 3.0 at least. |
 | `x3d_doc_profile_shortfalls`, `x3d_shortfalls_count`, `x3d_shortfalls_at`, `x3d_shortfalls_free` | The components the scene uses above a profile (NULL: the declared one) plus the document's `component` statements, for its declared version (`profileShortfalls`): component, level and up to three node types. An unknown profile name is `X3D_ERR_ARGUMENT`. |
-| `x3d_doc_import_file` | Imports a glTF (`.gltf`, `.glb`) or BVH model or a [splat capture](../subsystems/extract-splats.md#capture-files) (`.spz`, `.ply`) as a document (`importFile` with the built-in backends; Assimp and USD are optional C++ backends). `x3d_import_options` sets the backend, output path (texture urls are relative to its directory, and the textures are written below it), assets and texture roots, `no_textures`, `hanim`, `autoplay`, `samples_per_interval` and `bvh_metres_per_unit`. The optional warnings list holds `X3D_DIAGNOSTIC_IMPORT` entries for content the backend could not map. `X3D_ERR_IO` when the file cannot be opened, `X3D_ERR_PARSE` when no backend reads it. |
-| `x3d_doc_import_gltf` | Imports glTF bytes a host fetched, in place (`importGltf`): nothing is written, relative uris resolve against `base_url`, external buffers come through the resource handler as `X3D_RESOURCE_INLINE` (`X3D_PENDING` while pending, `X3D_ERR_PARSE` without a handler), and images become texture urls the session resolves. |
+| `x3d_doc_import_file` | Imports a glTF (`.gltf`, `.glb`) or BVH model or a [splat capture](../subsystems/extract-splats.md#capture-files) (`.spz`, `.ply`) as a document (`importFile` with the built-in backends; Assimp and USD are optional C++ backends). `x3d_import_options` sets the backend, output path (texture urls are relative to its directory, and the textures are written below it), assets and texture roots, `no_textures`, `hanim`, `autoplay`, `samples_per_interval` and `bvh_metres_per_unit`. The optional warnings list holds `X3D_DIAGNOSTIC_CATEGORY_IMPORT` entries for content the backend could not map. `X3D_ERR_IO` when the file cannot be opened, `X3D_ERR_PARSE` when no backend reads it. |
+| `x3d_doc_import_gltf` | Imports glTF bytes a host fetched, in place (`importGltf`): nothing is written, relative uris resolve against `base_url`, external buffers come through the resource handler as `X3D_RESOURCE_KIND_INLINE` (`X3D_PENDING` while pending, `X3D_ERR_PARSE` without a handler), and images become texture urls the session resolves. |
 | `x3d_doc_import_splats` | Imports the bytes of a splat capture a host fetched (`importSplats`). Minor 3. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
 
@@ -145,9 +145,9 @@ returning their bytes.
 `x3d_resource_handler(user, url, kind, reply)` supplies bytes for a
 URL the runtime needs, through the first two calls below. `url` is fragment-free and resolved against the
 requesting document's base, which may be a URL. `kind` is
-`X3D_RESOURCE_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
+`X3D_RESOURCE_KIND_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
 `_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY`, `_SCRIPT`, or `_METADATA`.
-A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_METADATA`.
+A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_KIND_METADATA`.
 A URL with an embedded NUL fails before the callback. The host never
 receives a truncated URL and the next candidate can still be tried.
 
@@ -161,13 +161,13 @@ The reply is valid until the handler returns.
 
 | Return | Effect |
 |---|---|
-| `X3D_RESOURCE_READY` | Uses the bytes in the reply. Without `x3d_resource_reply_data` the resource is empty. |
-| `X3D_RESOURCE_FAILED` | The next url candidate is tried. |
-| `X3D_RESOURCE_PENDING` | An Inline stays unloaded, with no diagnostic, and the session asks again on each later tick until the handler answers READY or FAILED. An EXTERNPROTO needed by an Inline makes that Inline pending. A Script url stays unloaded and is asked for again on later ticks. An EXTERNPROTO in the loaded document makes `x3d_doc_load_memory` return `X3D_PENDING` with no document; `x3d_last_error` lists the pending urls. |
+| `X3D_RESOURCE_STATUS_READY` | Uses the bytes in the reply. Without `x3d_resource_reply_data` the resource is empty. |
+| `X3D_RESOURCE_STATUS_FAILED` | The next url candidate is tried. |
+| `X3D_RESOURCE_STATUS_PENDING` | An Inline stays unloaded, with no diagnostic, and the session asks again on each later tick until the handler answers READY or FAILED. An EXTERNPROTO needed by an Inline makes that Inline pending. A Script url stays unloaded and is asked for again on later ticks. An EXTERNPROTO in the loaded document makes `x3d_doc_load_memory` return `X3D_PENDING` with no document; `x3d_last_error` lists the pending urls. |
 
 An Inline url ending in `.gltf` or `.glb` (or a `data:model/gltf…` url) is
 imported as a glTF model: its external buffers come through the handler as
-`X3D_RESOURCE_INLINE`, and its images become texture urls (embedded images as
+`X3D_RESOURCE_KIND_INLINE`, and its images become texture urls (embedded images as
 `data:` urls). See [Asset import](../subsystems/asset-import.md#inline-and-inlinegeometry-urls).
 
 A host that fetches asynchronously, such as a browser, starts the fetch on the

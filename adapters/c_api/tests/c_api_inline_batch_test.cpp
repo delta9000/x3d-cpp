@@ -35,7 +35,7 @@ x3d_resource_status load(void *, const char *url, x3d_resource_kind, x3d_resourc
     if (!std::string_view(url).ends_with(name)) continue;
     return x3d_test_reply(reply, file.data(), file.size());
   }
-  return X3D_RESOURCE_FAILED;
+  return X3D_RESOURCE_STATUS_FAILED;
 }
 
 struct Item {
@@ -85,7 +85,7 @@ struct Session {
     options.world_url = "world.x3d";
     REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     REQUIRE(x3d_session_set_surface(session, 640, 400, 1) == X3D_OK);
-    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_NONE) == X3D_OK);
+    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_MODE_NONE) == X3D_OK);
   }
   ~Session() { x3d_session_destroy(session); }
 

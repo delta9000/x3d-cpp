@@ -21,7 +21,7 @@ a missing `asset_handler` `X3D_ERR_ARGUMENT`.
 
 | Option | Meaning |
 |---|---|
-| `asset_handler`, `asset_user` | Required resource handler for original tile, subtree, buffer and schema bytes. Requests use `X3D_RESOURCE_INLINE`. |
+| `asset_handler`, `asset_user` | Required resource handler for original tile, subtree, buffer and schema bytes. Requests use `X3D_RESOURCE_KIND_INLINE`. |
 | `inline_handler`, `inline_user` | Optional resource handler for model urls; without it the asset handler answers them. The adapter imports glTF and GLB bytes itself and decodes embedded GLB data URIs without a request ([Asset import](../subsystems/asset-import.md#inline-and-inlinegeometry-urls)). Any other model is parsed as an X3D document, whose nested references load through the same handler. |
 | `origin`, `basis` | Three geocentric coordinates in metres and an optional pointer to nine doubles giving the east, up and south vectors in order. With NULL basis, placements use origin subtraction alone. |
 | `json_bytes`, `content_bytes`, `resident_bytes`, `tiles`, `depth`, `children`, `instances`, `points`, `requests_per_tick`, `in_flight_requests`, `subtree_bits`, `metadata_values` | Zero and omitted trailing fields keep the [controller defaults](../subsystems/3d-tiles.md#selection-and-limits). |

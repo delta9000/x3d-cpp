@@ -224,7 +224,7 @@ runs nothing. The Duktape backend uses `duk_pcompile_lstring` and QuickJS
 inline url entry, and returns one `Script 'DEF': message` per failure (with
 ` url[i]` for a url entry); `x3d validate` reports them as `syntax` errors
 ([CLI suite](cli-suite.md#validation)) and `x3d_doc_validate` as
-`X3D_DIAGNOSTIC_SCRIPT` ([C API](../c-api/index.md)).
+`X3D_DIAGNOSTIC_CATEGORY_SCRIPT` ([C API](../c-api/index.md)).
 
 Values cross the seam as `std::any` holding the runtime's own field types plus
 an `X3DFieldType` tag; no language objects cross it. SFString and MFString

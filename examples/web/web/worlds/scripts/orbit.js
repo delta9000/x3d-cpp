@@ -1,4 +1,4 @@
-// Fetched by the runtime through the page's resource handler (X3D_RESOURCE_SCRIPT).
+// Fetched by the runtime through the page's resource handler (X3D_RESOURCE_KIND_SCRIPT).
 var orbits = [
   { r: 3.0, tilt: 0.0, speed: 1, phase: 0 },
   { r: 4.2, tilt: 0.5, speed: -0.6, phase: 2 },

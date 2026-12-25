@@ -667,7 +667,7 @@ class FeatureTests(unittest.TestCase):
             self.assertEqual(environment.faces[1:], (None,) * 5)
             self.assertEqual(scene.environment(layer=0), environment)
             info = scene.item_info(item)
-            self.assertEqual((info.kind, info.layer, info.clip_planes), (abi.X3D_ITEM_MESH, 0, ()))
+            self.assertEqual((info.kind, info.layer, info.clip_planes), (abi.X3D_ITEM_KIND_MESH, 0, ()))
             self.assertEqual((info.bounds.min, info.bounds.max), ((-1, -1, -1), (1, 1, 1)))
             self.assertEqual(scene.bounds().max, (1, 1, 1))
             self.assertEqual([v.description for v in scene.viewpoints()], ["front", "far"])
@@ -714,7 +714,7 @@ class FeatureTests(unittest.TestCase):
             decode.keep = pixels
             out[0].rgba = pixels
             out[0].width = out[0].height = 1
-            return abi.X3D_RESOURCE_READY
+            return abi.X3D_RESOURCE_STATUS_READY
 
         xml = """<X3D><Scene><Shape><Appearance><ImageTexture url='"a.png"'/></Appearance>
           <Box/></Shape></Scene></X3D>"""
