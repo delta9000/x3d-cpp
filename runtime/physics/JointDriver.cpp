@@ -104,6 +104,7 @@ struct JointDriver::Rec {
   ConstraintHandle constraint = kInvalidConstraintHandle;
   ConstraintDesc desc; // what the backend constraint was last built from
   joint_math::Pose pose1, pose2; // the bodies' poses when the frame was taken
+  joint_math::V sliderPoint;        // SliderJoint: where it holds them, by those poses
   // The frame, in each body's local coordinates.
   joint_math::V anchorL1, anchorL2; // anchorPoint
   joint_math::V axisL1, axisL2;     // axis / axis1 in body1's and body2's frames
@@ -186,6 +187,7 @@ void JointDriver::syncJoints(Collection &c, bool initial) {
     if (initial && resolve(rec)) {
       rec.pose1 = authoredPose(joint->getBody1(), rec.h1);
       rec.pose2 = authoredPose(joint->getBody2(), rec.h2);
+      rec.sliderPoint = sliderAnchor(rec);
       hold(rec);
     }
     recs_.push_back(std::move(rec));
@@ -246,14 +248,16 @@ void JointDriver::syncParameters() {
     // An anchor, axis or body change rebuilds the constraint, and angles and
     // separations are measured from the bodies' current pose from then on.
     const joint_math::Pose old1 = rec.pose1, old2 = rec.pose2;
+    const joint_math::V oldPoint = rec.sliderPoint;
     captureCurrentPoses(rec);
-    desc = describe(rec); // the slider's anchor follows body1 to where it is now
+    desc = describe(rec); // the slider's anchor follows the bodies to where they are now
     if (backend_.replaceConstraint(rec.world, rec.constraint, desc)) {
       rec.desc = desc;
       captureFrame(rec);
     } else {
       rec.pose1 = old1;
       rec.pose2 = old2;
+      rec.sliderPoint = oldPoint;
     }
   }
 }
@@ -427,7 +431,7 @@ ConstraintDesc JointDriver::describe(const Rec &rec) const {
     d.stopConstantForceMix = rec.collection->getConstantForceMix();
   } else if (auto *sj = dynamic_cast<xn::SliderJoint *>(rec.node)) {
     d.kind = ConstraintDesc::Kind::Slider;
-    d.anchor = joint_math::sf(rec.pose1.p);
+    d.anchor = joint_math::sf(rec.sliderPoint);
     d.axis = sj->getAxis();
     d.minLimit = sj->getMinSeparation();
     d.maxLimit = sj->getMaxSeparation();
@@ -497,7 +501,7 @@ void JointDriver::captureFrame(Rec &rec) {
     anchor = v(hj->getAnchorPoint());
     axis1 = unit(v(hj->getAxis()));
   } else if (auto *sj = dynamic_cast<xn::SliderJoint *>(rec.node)) {
-    anchor = rec.pose1.p;
+    anchor = rec.sliderPoint;
     axis1 = unit(v(sj->getAxis()));
   } else if (auto *uj = dynamic_cast<xn::UniversalJoint *>(rec.node)) {
     anchor = v(uj->getAnchorPoint());
@@ -519,6 +523,20 @@ void JointDriver::captureFrame(Rec &rec) {
   rec.axisL2 = rotate(inv2, axis1);
   rec.axis2L2 = rotate(inv2, axis2);
   rec.offset0 = sub(rec.pose2.p, rec.pose1.p);
+}
+
+// Where a slider holds its bodies. §37.4.13 names no point and every point is
+// the same constraint, but the solver converges slowly when a body it moves is
+// far from the point: a slider to the world held at the origin let its body
+// swing off the axis. So hold it at the one body that moves, or halfway.
+joint_math::V JointDriver::sliderAnchor(const Rec &rec) {
+  const auto moves = [](const x3d::core::SFNode &node, BodyHandle h) {
+    const auto *body = dynamic_cast<const x3d::nodes::RigidBody *>(node.get());
+    return h != kInvalidBodyHandle && body != nullptr && !body->getFixed();
+  };
+  const bool first = moves(rec.node->getBody1(), rec.h1), second = moves(rec.node->getBody2(), rec.h2);
+  if (first != second) return first ? rec.pose1.p : rec.pose2.p;
+  return joint_math::scale(joint_math::add(rec.pose1.p, rec.pose2.p), 0.5);
 }
 
 joint_math::V JointDriver::motorAxisWorld(const Rec &rec, int i) const {
@@ -564,6 +582,7 @@ joint_math::Q JointDriver::currentQ(BodyHandle h, WorldHandle world) const {
 void JointDriver::captureCurrentPoses(Rec &rec) {
   rec.pose1 = currentPose(rec.h1, rec.world);
   rec.pose2 = currentPose(rec.h2, rec.world);
+  rec.sliderPoint = sliderAnchor(rec);
 }
 
 void JointDriver::push(WorldHandle world, BodyHandle h, joint_math::V f, joint_math::V t) {

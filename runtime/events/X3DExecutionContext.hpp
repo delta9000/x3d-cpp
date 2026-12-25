@@ -180,6 +180,7 @@ public:
   BridgeResult buildFrom(Scene &scene);
   /// buildSceneGraph and buildFrom in one walk. RuntimeSession builds this way.
   SessionBuild buildForSession(Scene &scene, std::string_view worldUrl, const Budget &budget);
+  /// The scene has to outlive the context's last tick, which can still read it.
   void buildSceneGraph(Scene &scene);
   void buildSceneGraph(Scene &scene, std::string_view worldUrl);
   void refreshSceneTopology(Scene &scene);

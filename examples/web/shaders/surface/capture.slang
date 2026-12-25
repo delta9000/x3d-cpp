@@ -63,6 +63,22 @@ VOut unpackVertex(float d[STRIDE]) {
   return triangleVertex(float3(d[0], d[1], d[2]), float3(d[3], d[4], d[5]), float4(d[6], d[7], d[8], d[9]), d[10],
     float4(d[11], d[12], d[13], d[14]), float4(d[15], d[16], d[17], d[18]), float3(d[19], d[20], d[21]));
 }
+#ifdef CORNER_SQUARES
+// A square of cornerSide pixels around each vertex of a mesh of triangles.
+[shader("vertex")]
+VOut vsCorner(uint i : SV_VertexID, uint instance : SV_InstanceID) {
+#ifdef INSTANCE_SLOTS
+  placement = slots[instance];
+#endif
+  var o = captureVertex(i / 6u);
+#ifdef INSTANCED
+  o.slot = placement;
+#endif
+  static const uint corners[6] = { 0u, 1u, 2u, 2u, 1u, 3u };
+  o.clip.xy += (corner(corners[i % 6u]) - 0.5) * 2.0 * cornerSide / F.viewport * o.clip.w;
+  return o;
+}
+#endif
 float4 captureScreen(float4 c) {
   let iw = 1.0 / select(c.w != 0.0, c.w, 1e-12);
   let n = c.xyz * iw;
