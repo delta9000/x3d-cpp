@@ -1022,6 +1022,49 @@ TEST_CASE("branched and redundant hinges hold a transverse load until released")
   for (auto body : bodies) CHECK(std::fabs(bodyPos(backend, world, body).y + drop) < 0.05);
 }
 
+TEST_CASE("a moving support folds an almost straight pair of links without a kick") {
+  // Two 4 m links span 8 m along X. A tiny bend selects the +Z side.
+  JoltBackend backend;
+  const auto world = backend.createWorld({0, -kG, 0});
+  backend.setSolverSettings(world, SolverSettings{10, 0.8f});
+  const auto add = [&](SFVec3f p, bool fixed) {
+    return backend.addBody(world, ShapeDesc::sphere(kChainRadius), MassProperties{1.0f},
+                           fixed, p, kNoRot, kZero, kZero);
+  };
+  const auto left = add({2, 0, 2e-6f}, false);
+  const auto right = add({6, 0, 2e-6f}, false);
+  const auto mount = add({8, 0, 0}, true);
+  const auto hinge = [&](BodyHandle a, BodyHandle b, SFVec3f anchor) {
+    ConstraintDesc d;
+    d.kind = ConstraintDesc::Kind::Hinge;
+    d.bodyA = a;
+    d.bodyB = b;
+    d.axis = {0, 1, 0};
+    d.anchor = anchor;
+    d.minLimit = -3.14159265f;
+    d.maxLimit = 3.14159265f;
+    REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+  };
+  hinge(left, kInvalidBodyHandle, kZero);
+  hinge(right, left, {4, 0, 4e-6f});
+  hinge(right, mount, {8, 0, 0});
+  backend.step(world, kStep); // Build the group while the mount is still fixed.
+
+  // Drive the right end inward at 0.1 m/s. The centres trace circles of
+  // radius 2 m around their respective ends, each a quarter span inward.
+  const float span = 8.0f - 0.1f * static_cast<float>(kStep);
+  backend.setKinematicTarget(world, mount, {span, 0, 0}, kNoRot, kStep);
+  backend.step(world, kStep);
+  const float height = std::sqrt(4.0f - span * span / 16.0f);
+  for (auto body : {left, right}) {
+    const auto p = bodyPos(backend, world, body);
+    CHECK(std::fabs(p.z - height) < 0.01f);
+    SFVec3f v, w;
+    backend.getBodyVelocity(world, body, v, w);
+    CHECK(std::hypot(v.x, v.y, v.z) < 10.0f);
+  }
+}
+
 TEST_CASE("two world hinges hold a rotated thin box in either order") {
   const SFVec3f axes[] = {{0.03915251f, -0.83313410f, -0.55168347f},
                           {0.12515634f, 0.87736776f, 0.46320806f}};
