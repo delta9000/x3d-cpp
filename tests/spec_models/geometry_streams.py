@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import random
 
-from . import rendering
+from . import cad, rendering
 from .framework import Rule, encode, exact
 from .geometry import Check, MeshModel, MeshPrediction, grid, random_unit
 from .geometry3d_elevation_grid import ElevationGrid
@@ -200,5 +200,6 @@ MODELS = [
         rendering.IndexedTriangleStripSet)),
     *(_streams(base, False) for base in (
         rendering.IndexedLineSet, rendering.LineSet, rendering.PointSet)),
+    *(_streams(base, True) for base in (cad.QuadSet, cad.IndexedQuadSet)),
 ]
 globals().update({cls.__name__: cls for cls in MODELS})     # worker processes look a model up by name

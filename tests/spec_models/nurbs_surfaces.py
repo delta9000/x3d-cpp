@@ -163,7 +163,7 @@ class NurbsPatchSurface(MeshModel):
               "uOrder", "vOrder", "uTessellation", "vTessellation", "solid", "texCoord",
               "uClosed", "vClosed")
     also_covers = {"NurbsTextureCoordinate": ("controlPoint", "uDimension", "uKnot", "uOrder",
-                                              "vDimension", "vKnot", "vOrder")}
+                                              "vDimension", "vKnot", "vOrder", "weight")}
     rules = PATCH_RULES
     position_tol = EPS
 
@@ -180,6 +180,8 @@ class NurbsPatchSurface(MeshModel):
         self.mapping = rng.choice(("", "nurbs", "nurbs" if self.graph.weights else "points"))
         # Texture coordinates at the corners (0,0), (1,0), (0,1), (1,1) of the domain.
         self.corners = tuple((grid(rng, -8, 8, 4), grid(rng, -8, 8, 4)) for _ in range(4))
+        self.corner_weights = (tuple(rng.choice((0.5, 1.0, 2.0)) for _ in range(4))
+                               if self.mapping == "nurbs" and rng.random() < 0.5 else (1.0,) * 4)
 
     def geometry_xml(self):
         graph = self.graph
@@ -199,18 +201,23 @@ class NurbsPatchSurface(MeshModel):
         )
 
     def mapped(self, u, v):
-        """The bilinear blend of `corners`."""
-        a, b, c, d = self.corners
-        return tuple((1 - v) * ((1 - u) * p + u * q) + v * ((1 - u) * r + u * s)
-                     for p, q, r, s in zip(a, b, c, d))
+        """The blend of `corners`, bilinear where their weights are equal."""
+        shares = [w * b for w, b in zip(self.corner_weights, ((1 - v) * (1 - u), (1 - v) * u,
+                                                              v * (1 - u), v * u))]
+        return tuple(sum(s * c[k] for s, c in zip(shares, self.corners)) / sum(shares)
+                     for k in range(2))
 
     def mapping_xml(self):
         if self.mapping == "nurbs":
             ulo, uhi = self.graph.knots[0], self.graph.knots[-1]
+            weighted = self.corner_weights != (1.0,) * 4
+            # Homogeneous, as the surface's own weighted control points are.
+            points = [tuple(c * w for c in p) for p, w in zip(self.corners, self.corner_weights)]
+            weight = f' weight="{encode("MFDouble", self.corner_weights)}"' if weighted else ""
             return ('<NurbsTextureCoordinate containerField="texCoord" uDimension="2" vDimension="2"'
                     f' uOrder="2" vOrder="2" uKnot="{ulo} {ulo} {uhi} {uhi}"'
                     f' vKnot="{self.vlo} {self.vlo} {self.vhi} {self.vhi}"'
-                    f' controlPoint="{encode("MFVec2f", self.corners)}"/>')
+                    f' controlPoint="{encode("MFVec2f", points)}"{weight}/>')
         if self.mapping == "points":
             # The basis that turns the control points' x into u turns these into mapped(u, v).
             points = [self.mapped(p[0], v) for v in (0, 1) for p in self.graph.points]
@@ -255,16 +262,19 @@ class NurbsPatchSurface(MeshModel):
             return (0, 0, 1)
 
         weights = ("homogeneous",) if self.graph.weights else ()
+        uv_weights = ("homogeneous",) if self.corner_weights != (1.0,) * 4 else ()
         uv_rule = {"": "uv", "nurbs": "nurbs-uv", "points": "point-uv"}[self.mapping]
         # The tolerance follows the steepest slope of the mapping.
         steep = 1 if not self.mapping else 1 + 2 * max(abs(c) for p in self.corners for c in p)
+        steep *= max(self.corner_weights) / min(self.corner_weights)
 
         def values(q):
             u, v = param(q)
             expected = self.mapped(u, v) if self.mapping else (u, v)
             return {
                 "normal": (exact(at(u, v)[1], atol=2e-4), "normals", weights),
-                "texcoord": (exact(expected, atol=EPS * steep), uv_rule, weights),
+                "texcoord": (exact(expected, atol=EPS * steep), uv_rule,
+                             weights or uv_weights),
             }
 
         rule = "trim" if len(self.edges()) > 1 else "spline"

@@ -10,6 +10,7 @@
 #include <numeric>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace x3d::runtime::extract {
 
@@ -157,12 +158,16 @@ std::vector<SFVec2d> trimSegment(const X3DNode &node, int density,
   return points;
 }
 
+// How far apart two trim parameters of the unit domain may be and still count
+// as the same one.
+constexpr double kTrimTolerance = 1e-12;
+
 triangulation::Loop trimLoop(const X3DNode &contour, const nurbs::SurfaceDef &s,
                              int density, bool &overLimit) {
   const double u0 = s.uKnot[s.uOrder - 1], v0 = s.vKnot[s.vOrder - 1];
   auto joins = [](triangulation::Point a, triangulation::Point b) {
-    constexpr double tolerance = 1e-12;
-    return std::abs(a.x - b.x) <= tolerance && std::abs(a.y - b.y) <= tolerance;
+    return std::abs(a.x - b.x) <= kTrimTolerance &&
+           std::abs(a.y - b.y) <= kTrimTolerance;
   };
   triangulation::Loop loop;
   for (const auto &segment :
@@ -190,6 +195,28 @@ triangulation::Loop trimLoop(const X3DNode &contour, const nurbs::SurfaceDef &s,
     return {};
   loop.pop_back();
   return loop;
+}
+
+// Give coordinates that rounding alone tells apart one value, that of the grid
+// line where there is one. The sliver between them would have no area in mesh
+// storage, and dropping it would leave the triangles beside it unconnected.
+void alignTrimCoordinates(std::vector<triangulation::Loop> &loops,
+                          double triangulation::Point::*axis, int gridSteps) {
+  std::vector<std::pair<double, double *>> values; // null: a grid line
+  for (int i = 0; i <= gridSteps; ++i)
+    values.emplace_back(double(i) / gridSteps, nullptr);
+  for (auto &loop : loops)
+    for (auto &point : loop) values.emplace_back(point.*axis, &(point.*axis));
+  std::ranges::sort(values, {}, &std::pair<double, double *>::first);
+  for (std::size_t begin = 0, end; begin < values.size(); begin = end) {
+    double shared = values[begin].first;
+    for (end = begin; end < values.size() &&
+                      values[end].first - values[begin].first <= kTrimTolerance;
+         ++end)
+      if (!values[end].second) shared = values[end].first;
+    for (auto i = begin; i < end; ++i)
+      if (values[i].second) *values[i].second = shared;
+  }
 }
 
 double trimArea(const triangulation::Loop &loop) {
@@ -292,15 +319,22 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
       return;
     if (loop.empty())
       continue;
-    const auto area = trimArea(loop);
-    if (area == 0)
-      continue;
-    hasOuter |= area > 0;
     trimEdges += loop.size();
     if (trimEdges > triangulation::kMaxTriangulationEdges)
       return;
     loops.push_back(std::move(loop));
   }
+
+  alignTrimCoordinates(loops, &triangulation::Point::x, uSeg);
+  alignTrimCoordinates(loops, &triangulation::Point::y, vSeg);
+  std::erase_if(loops, [&](auto &loop) {
+    loop.erase(std::unique(loop.begin(), loop.end()), loop.end());
+    if (loop.front() == loop.back())
+      loop.pop_back();
+    const auto area = loop.empty() ? 0 : trimArea(loop);
+    hasOuter |= area > 0;
+    return area == 0;
+  });
 
   triangulation::Triangulation domainMesh;
   if (loops.empty()) {

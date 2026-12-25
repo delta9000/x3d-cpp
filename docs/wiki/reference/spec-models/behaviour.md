@@ -63,7 +63,7 @@ from the formulas of the W3C Web Audio API, to which the clause refers.
 | `BiquadFilterSignal` | The eight filter types, `detune`, a disabled filter |
 | `ProcessorSignal` | Delay and its tail, WaveShaper, Convolver, Gain |
 | `CompressorSignal` | Threshold, ratio, knee, attack, release and `reduction` |
-| `OscillatorSignal` | Built-in and PeriodicWave waveforms, `detune` |
+| `OscillatorSignal` | Built-in and PeriodicWave waveforms, `detune`, a PeriodicWave put in at run time |
 | `BufferPlayback` | Rate, `detune`, loop bounds and the end of the buffer |
 | `BufferLoopChange` | `loop`, `loopStart` and `loopEnd` changed ahead of the playhead |
 | `OversampledTone` | A harmonic above half the sample rate, folded back at `NONE` and removed at `2X` and `4X` |
@@ -77,11 +77,33 @@ from the formulas of the W3C Web Audio API, to which the clause refers.
 | `DopplerSignal` | The pitch of a tone and of a ramp while the source, the listener or both move, level or up and down |
 | `HrtfSignal` | The time between the ears, the sharper onset at the nearer ear, the level both settle on |
 
+These models check what enters the audio graph, on constant signals.
+
+| Model | Checks |
+|---|---|
+| `<Node>Children` | The `children` of an AudioDestination, StreamAudioDestination, Sound, SpatialSound and ChannelSplitter, replaced at run time |
+| `LiveInput` | StreamAudioSource and MicrophoneSource devices, present or not, played into an AudioDestination and a StreamAudioDestination, with the gain and channel count of each |
+| `VoiceLimit` | Which emitters play by `priority` when there are more than the browser has voices for |
+| `ListenerSwitch` | A ListenerPointSource switched on and off, and its `gain` |
+| `AudioClipFile`, `BufferAudioSourceFile` | The file played after `url`, `load`, `gain` and `enabled` change, and the buffer's length and duration |
+
 Five Sound scenes sample the audio graph with the same backend.
 They check the focus-based Sound ellipsoid, the three SpatialSound distance
 equations, the recommended one-voice priority algorithm, a ChannelSelector
 feeding an enabled or disabled AudioDestination, and a panned 5.1 input. They exercise
 basic gain and routing with stationary 8 kHz blocks. See [Scene suite](../scene-suite.md).
+
+## Url media
+
+| Models | Checks |
+|---|---|
+| `ImageTextureRefresh`, `ImageTexture3DRefresh`, `MovieTextureRefresh`, `AudioClipRefresh`, `BufferAudioSourceRefresh` | The ticks in which the node reads its file under `load`, `url`, `autoRefresh` and `autoRefreshTimeLimit`, and the next `url` entry when one is missing (§9.3.2) |
+| `ImageTextureSizes`, `ImageTexture3DSizes` | `width`, `height`, `depth` and `colorDepth` of the loaded file |
+| `MediaTimeline` | Start, stop, pause and resume of a looping MovieTexture and AudioClip |
+| `MoviePicture` | The picture a movie shows while it plays forwards, backwards or at another speed, and after it ends; what it reports of itself (§18.4.2) |
+
+The files are DDS images, PCM waves and the runner's own
+[movie files](../scene-suite.md#runner-output).
 
 ## Statements and name scope
 
@@ -112,6 +134,9 @@ as leaves. Events add, remove and replace children, set the Transform fields,
 hide groups and choose children. It checks which boxes are drawn, their world
 matrices, and the bounding boxes shown for `bboxDisplay` (§10.2.1–§10.4.4,
 §23.4.1–§23.4.3).
+
+The `<Node>Edits` models do the same for the children of CADAssembly, CADLayer,
+CADPart, GeoLocation, GeoTransform, ScreenGroup, Viewport and LayoutLayer.
 
 `ViewpointCamera` compares the camera the host is given with the bound
 viewpoint: pose, `fieldOfView`, clipping distances and the offset the user
@@ -240,7 +265,9 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | AudioNodeTimeline | A stop while paused; activation while the pause condition holds; a transition and an input in one tick; a `stopTime` sent after the node stopped; what `enabled` does to the clock; AudioClip (in `AudioClipTimeline`) |
 | SquadOrientationInterpolator | Unevenly spaced keys; turns above 1.2 rad between keys; `normalizeVelocity`; `key` and `keyValue` changed at run time |
 | HAnimAttachment | The `joints`, `segments`, `sites` and `viewpoints` lists, which name nodes without placing them; joint limits, which are hints |
-| Sound signals | The tail of a DynamicsCompressor; a Convolver or DynamicsCompressor with more than two channels (open); `priority`; ListenerPointSource `gain`; HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; loop fields changed behind the playhead |
+| Sound signals | The tail of a DynamicsCompressor; a Convolver or DynamicsCompressor with more than two channels (open); emitters of equal `priority`; `mediaDeviceID` of an AudioDestination; HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; loop fields changed behind the playhead |
+| Url refresh models | Whether a new `url` or `load` reads a file the browser still holds; from which load a changed `autoRefresh` counts; whether an edit restarts `autoRefreshTimeLimit` |
+| MoviePicture | `isActive` of a movie that is not loaded (open); a `speed` changed while the movie is disabled; `gain` and the sound itself |
 | ContactResponse | SLIP and SPEED-2; bodies with off-diagonal inertia; removing a body while in contact |
 | PrototypeNodes | Node-valued interface fields other than inputOutput; prototype instances as their values |
 | ScriptValues, ScriptSceneServices, ScriptScenes | The function form of createX3DFromURL; imported and exported nodes; print |

@@ -28,3 +28,13 @@
   fields: [MotorJoint.stop1Bounce, MotorJoint.stop1ErrorCorrection, MotorJoint.stop2Bounce, MotorJoint.stop2ErrorCorrection, MotorJoint.stop3Bounce, MotorJoint.stop3ErrorCorrection, UniversalJoint.stop1Bounce, UniversalJoint.stop1ErrorCorrection, UniversalJoint.stop2Bounce, UniversalJoint.stop2ErrorCorrection]
   summary: "MotorJoint and UniversalJoint have stop bounce and error correction fields but no field that sets an angle limit."
   note: "Without a limit there is no stop, so these fields are stored and change nothing. Spec models MotorStops, UniversalStops."
+
+- id: NURBS-TRIM-ROUNDING-SLIVER
+  component: NURBS
+  nodes: [NurbsTrimmedSurface]
+  clause: "27.4.13"
+  severity: minor
+  status: fixed
+  fields: [NurbsTrimmedSurface.trimmingContour]
+  summary: "Trim points that differed only by rounding gave slivers without area, and dropping those left the triangles beside a loop unconnected."
+  note: "Trim coordinates within 1e-12 of each other or of a grid line now share one value. Tests: mesh_builder_nurbs_trim_test; spec model NurbsTrimmingCurves."

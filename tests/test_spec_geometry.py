@@ -581,14 +581,15 @@ def test_back_colours_count_only_when_separate() -> None:
 
 def test_boundary_modes_override_repeat_flags_and_volumes_clamp_by_default() -> None:
     model = texture_sampling.TextureProperties(random.Random(0))
-    model.present, model.volume, model.place = True, False, "appearance"
+    model.present, model.texture, model.axes, model.place = True, "PixelTexture", "ST", "appearance"
     model.fields, model.repeats = {"boundaryModeS": "CLAMP"}, {"repeatT": False}
     got = wants(model.predict())
     assert (got["textures.0.sampler.boundaryModeS"], got["textures.0.repeatS"]) == ("CLAMP", False)
     assert (got["textures.0.sampler.boundaryModeT"], got["textures.0.repeatT"]) == ("REPEAT", True)
     assert got["textures.0.sampler.minificationFilter"] == "DEFAULT"
     assert "textures.0.sampler.boundaryModeR" not in got
-    model.present, model.volume, model.repeats = False, True, {"repeatS": True}
+    model.present, model.texture, model.axes = False, "PixelTexture3D", "STR"
+    model.repeats = {"repeatS": True}
     got = wants(model.predict())
     assert [got[f"textures.0.repeat{a}"] for a in "STR"] == [True, False, False]
 

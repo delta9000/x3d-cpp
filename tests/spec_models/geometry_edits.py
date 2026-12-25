@@ -187,7 +187,7 @@ def _edits(base: type[MeshModel], *sent: str) -> type[MeshModel]:
         "also_covers": lists})
 
 
-_INDEXED = {"IndexedTriangleSet", "IndexedTriangleFanSet", "IndexedTriangleStripSet"}
+_INDEXED = {"IndexedQuadSet", "IndexedTriangleSet", "IndexedTriangleFanSet", "IndexedTriangleStripSet"}
 _SENT = {
     "IndexedFaceSet": ("coordIndex", "colorIndex", "normalIndex", "texCoordIndex"),
     "IndexedLineSet": ("coordIndex", "colorIndex"), "ElevationGrid": ("height",),

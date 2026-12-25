@@ -30,10 +30,21 @@ PLACES = {
               "textures.1"),
 }
 FLAGS = ("repeatS", "repeatT", "repeatR")
+# Texture node -> its attributes, and the axes that have a repeat flag. The faces of
+# a cube map have no edge to repeat past.
+TEXTURES = {
+    "PixelTexture": ('image="1 1 3 255"', "ST"),
+    "ImageTexture": ("url='\"picture.png\"'", "ST"),
+    "MovieTexture": ("url='\"clip.mpg\"'", "ST"),
+    "RenderedTexture": ('dimensions="8 8 3" update="ALWAYS"', "ST"),
+    "PixelTexture3D": ('image="3 1 1 2 255 65280"', "STR"),
+    "ImageCubeMapTexture": ("url='\"sky.dds\"'", ""),
+    "GeneratedCubeMapTexture": ('update="ALWAYS"', ""),
+}
 
 
 class TextureProperties(MeshModel):
-    """Sampler state of a 2D or 3D texture with and without a TextureProperties node."""
+    """Sampler state of a texture with and without a TextureProperties node."""
 
     node = "TextureProperties"
     types = {
@@ -50,6 +61,10 @@ class TextureProperties(MeshModel):
         "borderColor": (0.0, 0.0, 0.0, 0.0), "borderWidth": 0,
     }
     covers = tuple(types)
+    also_covers = {
+        "RenderedTexture": ("textureProperties", "repeatS", "repeatT"),
+        **{name: ("textureProperties",) for name in TEXTURES if name != "RenderedTexture"},
+    }
     rules = {
         "value": Rule("18.4.9", "A texture is sampled with the values of its TextureProperties."),
         "default": Rule("18.4.9", "An unauthored TextureProperties field has the node's default."),
@@ -71,21 +86,21 @@ class TextureProperties(MeshModel):
         }
         self.fields = {k: v for k, v in drawn.items() if rng.random() < 0.6}
         self.present = rng.random() < 0.8
-        self.volume = rng.random() < 0.3
-        self.repeats = {f: rng.random() < 0.5
-                        for f in FLAGS[:3 if self.volume else 2] if rng.random() < 0.7}
-        self.place = "appearance" if self.volume else rng.choice(tuple(PLACES))
+        self.texture = rng.choice(tuple(TEXTURES))
+        self.axes = TEXTURES[self.texture][1]
+        self.repeats = {"repeat" + axis: rng.random() < 0.5
+                        for axis in self.axes if rng.random() < 0.7}
+        self.place = rng.choice(tuple(PLACES)) if self.axes == "ST" else "appearance"
 
     def geometry_xml(self) -> str:
         return GEOMETRY["faces"]
 
     def appearance_xml(self) -> str:
         around, field, _ = PLACES[self.place]
-        name, image = (("PixelTexture3D", "3 1 1 2 255 65280") if self.volume
-                       else ("PixelTexture", "1 1 3 255"))
         flags = attributes({f: "SFBool" for f in FLAGS}, self.repeats)
         inner = f"<TextureProperties{attributes(self.types, self.fields)}/>" if self.present else ""
-        texture = f'<{name} containerField="{field}" image="{image}"{flags}>{inner}</{name}>'
+        texture = (f'<{self.texture} containerField="{field}" {TEXTURES[self.texture][0]}{flags}>'
+                   f"{inner}</{self.texture}>")
         return f"<Appearance>{around.format(texture)}</Appearance>"
 
     def predict(self) -> MeshPrediction:
@@ -95,25 +110,24 @@ class TextureProperties(MeshModel):
         def check(name: str, ftype: str, want, rule: str) -> None:
             p.checks.append(Check(f"{at}.{name}", ftype, want, rule))
 
-        axes = "STR" if self.volume else "ST"
         if not self.present:
-            for axis in axes:
+            for axis in self.axes:
                 # 33.3.1: a 3D texture's flags default to FALSE.
-                repeat = self.repeats.get("repeat" + axis, not self.volume)
+                repeat = self.repeats.get("repeat" + axis, self.axes == "ST")
                 check("sampler.boundaryMode" + axis, "SFString",
                       exact("REPEAT") if repeat else one_of("CLAMP", "CLAMP_TO_EDGE"), "repeat")
                 check("repeat" + axis, "SFBool", exact(repeat), "repeat")
             return p
         for name, ftype in self.types.items():
-            if name == "boundaryModeR" and not self.volume:
-                continue                             # it applies to 3D textures alone
+            if name.startswith("boundaryMode") and name[-1] not in self.axes:
+                continue
             value = self.fields.get(name, self.defaults[name])
             rule = ("boundary" if name.startswith("boundary")
                     else "value" if name in self.fields else "default")
             check("sampler." + name, ftype, exact(value), rule)
             if name in ("anisotropicDegree", "generateMipMaps"):
                 check("simpleSampler." + name, ftype, exact(value), rule)
-        for axis in axes:
+        for axis in self.axes:
             mode = self.fields.get("boundaryMode" + axis, "REPEAT")
             check("repeat" + axis, "SFBool", exact(mode in ("REPEAT", "MIRRORED_REPEAT")),
                   "boundary")

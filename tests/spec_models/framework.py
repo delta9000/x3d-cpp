@@ -356,6 +356,8 @@ class Model:
     navigation = False
     dis = False    # connect the DIS nodes to a network (scenario line "dis"); such a model is solo
     audio = False  # install the offline sound backend and WAV decoder
+    voices = 0    # how many sounds the browser can play at once (0: all of them); needs audio and solo
+    media = False  # decode DDS textures, open movies and record fetches (scenario line "media")
 
     def __init__(self, rng: random.Random, clock: Clock):
         self.clock = clock
@@ -521,7 +523,9 @@ def scenario_text(clock: Clock, cases: list[tuple[str, Model, list[Send]]]) -> s
     if any(model.navigation for _, model, _ in cases):
         lines.append("navigation")
     if any(model.audio for _, model, _ in cases):
-        lines.append("audio")
+        lines.append(f"audio {cases[0][1].voices}" if cases[0][1].voices else "audio")
+    if any(model.media for _, model, _ in cases):
+        lines.append("media")
     if any(model.dis for _, model, _ in cases):
         lines.append("dis")
     for name, model, _ in cases:
@@ -651,8 +655,10 @@ def observe_cases(result: dict, watched: dict[str, set[str]]) -> dict[str, Obser
             case.stored[k] = current[name].copy()
             if "pdus" in tick:
                 case.frames["pdus", k] = {"": {"sent": tick["pdus"]}}
+            if "fetched" in tick:
+                case.frames["fetched", k] = {"": {"urls": [u for u in tick["fetched"] if u.startswith(name + "-")]}}
     for stream, kind in (("feed", "feeds"), ("renderedTextures", "feeds"),
-                         ("boundingBoxes", "feeds"), ("disPduVisuals", "feeds"), ("mesh", "meshes")):
+                         ("boundingBoxes", "feeds"), ("disPduVisuals", "feeds"), ("movies", "feeds"), ("mesh", "meshes")):
         for entry in result.get(kind, ()):
             if stream == "renderedTextures" and stream not in entry["feed"]:
                 continue

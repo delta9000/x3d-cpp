@@ -6,6 +6,7 @@ set(_x3d_scene_run_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_batch.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_dis.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_json.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_media.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_single.cpp")
 if(TARGET x3d_quickjs)
     list(APPEND _x3d_scene_run_sources "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run_script_host.cpp")
@@ -23,6 +24,7 @@ endif()
 function(_x3d_configure_scene_runner target)
     target_include_directories(${target} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dds"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wav"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp")
     target_link_libraries(${target} PRIVATE x3d_cpp::sdk)
