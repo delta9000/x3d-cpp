@@ -13,7 +13,8 @@ related:
 
 ## Status
 
-Accepted (2026-12-23)
+Accepted (2026-12-23). Amended 2026-12-25: the native host commits its compiled
+WGSL, so that programs using it build without `slangc`.
 
 ## Context
 
@@ -28,8 +29,10 @@ could use the shaders only through a WGSL translator.
 
 - `examples/web/shaders/` holds Slang modules. `modules.json` names each
   compiled module, its source and its options, for all hosts and per host.
-- `gen_shaders.py` compiles them to WGSL with `slangc` in every build. The
-  output is not committed. `mise.toml` pins the compiler.
+- `gen_shaders.py` compiles them to WGSL with `slangc`, which `mise.toml` pins.
+  The browser site does so in every build and commits no output. The native
+  host commits its modules in `examples/wgpu_host/generated/`: it is a library
+  for other programs, and Cargo cannot fetch the compiler.
 - Behaviour that differs by host is an option in the shader source, named for
   what it does ([list](../../reference/examples/webgpu.md#shader-options)).
   Hosts do not edit shader text.
@@ -49,7 +52,11 @@ could use the shaders only through a WGSL translator.
 
 **Trade-offs / costs:**
 
-- Every build of the browser viewer and the native host needs `slangc`.
+- Every build of the browser viewer needs `slangc`, and so does every change to
+  a shader.
+- A shader change also changes up to 720 KB of generated WGSL in the
+  repository, and two branches that change shaders conflict there. Running
+  `generate.py` again resolves it.
 - The compiled WGSL is longer than the hand-written source was, 82 KB instead
   of 52 KB for the browser after gzip, and its names carry suffixes. Driver
   messages refer to the WGSL.

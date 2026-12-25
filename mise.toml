@@ -312,6 +312,10 @@ run = "bash apps/browser/package/test.sh"
 description = "Time the native wgpu host drawing a 1920 x 1080 window's worth of the benchmark scenes on this machine's GPU."
 run = "bash examples/wgpu_host/window.sh"
 
+[tasks.wgpu-gen]
+description = "Write examples/wgpu_host/generated/ again: the native wgpu host's WGSL, buffer layout and glyph atlas. Run it after a change to examples/web/shaders. Needs Node."
+run = "python3 examples/wgpu_host/generate.py"
+
 [tasks.wgpu-pixels]
 description = "Build the native wgpu host, validate its shaders and compare pixel models and scenes with cpu_raster on Vulkan lavapipe under the Khronos validation layer."
 run = "bash examples/wgpu_host/check.sh"
