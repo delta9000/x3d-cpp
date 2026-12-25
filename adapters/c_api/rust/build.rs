@@ -58,6 +58,7 @@ fn main() {
         .allowlist_type("x3d_.*")
         .allowlist_var("X3D_.*")
         .derive_default(true)
+        .prepend_enum_name(false)
         .layout_tests(false)
         .generate()
         .expect("bindgen could not read x3d_c.h");

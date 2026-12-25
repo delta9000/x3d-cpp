@@ -45,7 +45,7 @@ TEST_CASE("C API sets and clears VisibilitySensor view volumes") {
     change(bad);
     CHECK(setViews(session, bad) == X3D_ERR_ARGUMENT);
   };
-  refused([](auto &v) { v[1].clip_depth = 9; });
+  refused([](auto &v) { v[1].clip_depth = x3d_clip_depth(9); });
   refused([](auto &v) { v[0].struct_size = 0; });
   refused([](auto &v) { v[1].struct_size -= 4; });
   refused([](auto &v) { v[1].width = 0; });
@@ -286,7 +286,7 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
   CHECK(nav.mode == X3D_NAV_MODE_FLY);
   REQUIRE(x3d_session_camera(session, &camera, sizeof camera) == X3D_OK);
   CHECK(camera.view[14] == doctest::Approx(-8.8).epsilon(1e-3)); // 0.6 s at speed 2
-  CHECK(x3d_session_set_nav_mode(session, 99) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_nav_mode(session, x3d_nav_mode(99)) == X3D_ERR_ARGUMENT);
   REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_MODE_SCENE) == X3D_OK);
   REQUIRE(x3d_session_nav_reset(session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0.9) == X3D_OK);
@@ -332,7 +332,7 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
 
   // Navigation keys and key-sensor input validate their arguments.
   CHECK(x3d_session_set_nav_key(session, X3D_NAV_KEY_FORWARD, 1) == X3D_OK);
-  CHECK(x3d_session_set_nav_key(session, 9, 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_nav_key(session, x3d_nav_key(9), 1) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_key_character(session, "a", 1) == X3D_OK);
   CHECK(x3d_session_key_character(session, "", 1) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_action_key(session, 13, 1) == X3D_OK);
@@ -523,7 +523,7 @@ TEST_CASE("C API key and pointer input rejects malformed values and ends StringS
   CHECK(x3d_session_key_character(session, "\xED\xA0\x80", 1) == X3D_ERR_ARGUMENT); // surrogate
   CHECK(x3d_session_action_key(session, 0, 1) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_action_key(session, 21, 1) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_session_string_key(session, 3) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_string_key(session, x3d_string_key(3)) == X3D_ERR_ARGUMENT);
 
   REQUIRE(x3d_session_key_character(session, "\xC3\xA9", 1) == X3D_OK);
   REQUIRE(x3d_session_key_character(session, "x", 1) == X3D_OK);
@@ -829,7 +829,7 @@ TEST_CASE("C API navigation and input calls refuse values that are not finite or
     REQUIRE(x3d_session_navigation(s, &nav, sizeof nav) == X3D_OK);
     CHECK(nav.mode == mode);
   }
-  CHECK(x3d_session_set_nav_mode(s, 99) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_nav_mode(s, x3d_nav_mode(99)) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_set_nav_mode(s, X3D_NAV_MODE_SCENE) == X3D_OK);
 
   for (const float bad : {std::nanf(""), HUGE_VALF, -HUGE_VALF}) {
@@ -879,13 +879,13 @@ TEST_CASE("C API navigation and input calls refuse values that are not finite or
   CHECK(x3d_session_pick(s, X3D_VIEW_NONE, &query, nullptr, 0, 0, &count) == X3D_ERR_ARGUMENT); // no direction
   query.source = X3D_PICK_PIXEL;
   CHECK(x3d_session_pick(s, X3D_VIEW_NONE, &query, nullptr, 0, 0, &count) == X3D_ERR_ARGUMENT); // no view
-  query.source = 99;
+  query.source = x3d_pick_source(99);
   CHECK(x3d_session_pick(s, X3D_VIEW_NONE, &query, nullptr, 0, 0, &count) == X3D_ERR_ARGUMENT);
 
   CHECK(x3d_session_modifier_key(s, 0, 1) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_modifier_key(s, 4, 1) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_session_set_nav_key(s, 99, 1) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_session_string_key(s, 99) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_nav_key(s, x3d_nav_key(99), 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_string_key(s, x3d_string_key(99)) == X3D_ERR_ARGUMENT);
   // One UTF-8 scalar value of each length, then what is not one.
   for (const char *text : {"a", "\xC3\xA9", "\xE2\x82\xAC", "\xF0\x9F\x98\x80", "\xF4\x8F\xBF\xBF"}) {
     CAPTURE(text);

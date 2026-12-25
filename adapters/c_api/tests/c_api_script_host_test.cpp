@@ -196,7 +196,7 @@ TEST_CASE("C API script host: a host that fails to start or breaks its stream le
   };
   for (Bad bad : {Bad{X3D_SCRIPT_IO_OK, false}, Bad{X3D_SCRIPT_IO_BROKEN, true},
                   Bad{X3D_SCRIPT_IO_CLOSED, true}, Bad{X3D_SCRIPT_IO_TIMEOUT, true},
-                  Bad{99, true}}) {
+                  Bad{x3d_script_io(99), true}}) {
     CAPTURE(bad.answer);
     CAPTURE(bad.starts);
     x3d_script_host host{};

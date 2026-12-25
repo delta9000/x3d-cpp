@@ -368,7 +368,7 @@ TEST_CASE("C feed visibility: asymmetric stereo, capacity and arguments") {
   CHECK(visibleItems(s.session, {}, mask, 4, &n) == X3D_ERR_ARGUMENT);
   CHECK(visibleItems(s.session, std::vector<x3d_view>(17, views[0]), mask, 4, &n) == X3D_ERR_ARGUMENT);
   auto invalid = views;
-  invalid[1].clip_depth = 2;
+  invalid[1].clip_depth = x3d_clip_depth(2);
   CHECK(visibleItems(s.session, invalid, mask, 4, &n) == X3D_ERR_ARGUMENT);
   invalid = views;
   invalid[1].struct_size -= 4;

@@ -293,7 +293,7 @@ x3d_field_type typeTag(X3DFieldType type) {
   try {
     return dispatch(type, []<class, class, size_t, bool>(x3d_field_type tag) { return tag; });
   } catch (const Error &) {
-    return 0;
+    return {};
   }
 }
 

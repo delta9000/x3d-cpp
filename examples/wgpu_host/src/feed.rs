@@ -1128,7 +1128,7 @@ mod tests {
             for extensions in [false, true] {
                 let s = parse(extensions)?.start(Default::default())?;
                 assert_eq!(
-                    x3d_session_submit_room_frame(s.raw, &frame) == X3D_OK as x3d_status,
+                    x3d_session_submit_room_frame(s.raw, &frame) == X3D_OK,
                     extensions
                 );
             }
@@ -1195,10 +1195,7 @@ mod tests {
             drop(source);
             let started = next.start(Default::default())?;
             cancel.request();
-            assert_eq!(
-                x3d_session_tick(started.raw, 0.),
-                X3D_ERR_CANCELLED as x3d_status
-            );
+            assert_eq!(x3d_session_tick(started.raw, 0.), X3D_ERR_CANCELLED);
         }
         Ok(())
     }

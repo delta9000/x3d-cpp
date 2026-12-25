@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -120,6 +121,35 @@ def test_enumerations_do_not_share_a_prefix() -> None:
     assert layout.shared_prefixes(kind.replace("ITEM_", "ITEM_KIND_") + role) == []
     bare = "enum { X3D_LINES = 1, X3D_POINTS = 2 };\n"
     assert len(layout.shared_prefixes(bare + role)) == 2
+
+
+COMPILERS = {
+    # Errors in C++, warnings in C. Clang gives C constants the type int and misses a comparison.
+    "g++": ("role = X3D_ITEM_KIND_MESH;", "set_role(X3D_ITEM_KIND_MESH);"),
+    "clang++": ("role = X3D_ITEM_KIND_MESH;", "set_role(X3D_ITEM_KIND_MESH);"),
+    "gcc": ("role = X3D_ITEM_KIND_MESH;", "set_role(X3D_ITEM_KIND_MESH);",
+            "if (role == X3D_ITEM_KIND_MESH) return;"),
+    "clang": ("role = X3D_ITEM_KIND_MESH;", "set_role(X3D_ITEM_KIND_MESH);"),
+}
+
+
+@pytest.mark.parametrize("compiler", COMPILERS)
+def test_compilers_refuse_a_constant_of_another_enumeration(compiler, tmp_path) -> None:
+    if not shutil.which(compiler):
+        pytest.skip(f"no {compiler}")
+    cxx = compiler.endswith("++")
+    flags = ["-xc++"] if cxx else ["-xc", "-std=c99", "-Wall", "-Wextra", "-Werror"]
+
+    def compiles(statement: str) -> bool:
+        source = tmp_path / "mix.c"
+        source.write_text("#include <x3d/x3d_c.h>\nvoid set_role(x3d_item_role role);\n"
+                          f"void use(x3d_item_role role) {{ {statement} set_role(role); }}\n")
+        return subprocess.run([compiler, *flags, f"-I{layout.HEADER.parents[1]}", "-fsyntax-only", source],
+                              capture_output=True).returncode == 0
+
+    assert compiles("role = X3D_ITEM_ROLE_VISUAL; if (role == X3D_ITEM_ROLE_VISUAL) return;")
+    for mistake in COMPILERS[compiler]:
+        assert not compiles(mistake), mistake
 
 
 def test_python_declarations_are_generated_from_the_header() -> None:

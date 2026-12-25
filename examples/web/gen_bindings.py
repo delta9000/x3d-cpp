@@ -29,6 +29,8 @@ SCALARS = {
 aliases = {}   # typedef uint32_t x3d_status; etc.
 for m in re.finditer(r'typedef\s+(\w+)\s+(\w+)\s*;', src):
     aliases[m.group(2)] = m.group(1)
+for m in re.finditer(r'typedef\s+enum\s+(\w+)\s+X3D_ENUM_BASE\((\w+)\)', src):
+    aliases[m.group(1)] = m.group(2)
 func_ptrs = set(m.group(1) for m in re.finditer(r'typedef\s+[\w\s\*]+\(\s*\*\s*(\w+)\s*\)\s*\(', src))
 opaque = set(m.group(1) for m in re.finditer(r'typedef\s+struct\s+(\w+)\s+\1\s*;', src))
 
@@ -38,8 +40,8 @@ def base(t):
 
 # ---- enums ----
 enums = {}
-# Both anonymous enums and typedef enum x3d_replacement_reason { ... } name;
-for m in re.finditer(r'\benum(?:\s+\w+)?\s*\{([^}]*)\}', src):
+# Anonymous enums and typedef enum name X3D_ENUM_BASE(type) { ... } name;
+for m in re.finditer(r'\benum(?:\s+\w+\s+X3D_ENUM_BASE\(\w+\))?\s*\{([^}]*)\}', src):
     for name, val in re.findall(r'(\w+)\s*=\s*([^,}]+)', m.group(1)):
         enums[name] = int(val.strip().rstrip('u'), 0)
 

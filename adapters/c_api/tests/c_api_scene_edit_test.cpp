@@ -296,7 +296,7 @@ TEST_CASE("C API takes a list of edits whole or not at all") {
   CHECK(below(b) == 2);
   CHECK(x3d_session_edit(s, edits, 1, &failed) == X3D_ERR_NOT_FOUND); // no longer there
 
-  edits[0].kind = 99;
+  edits[0].kind = x3d_scene_edit_kind(99);
   CHECK(x3d_session_edit(s, edits, 1, &failed) == X3D_ERR_ARGUMENT);
   edits[0] = make(X3D_SCENE_EDIT_REMOVE, nullptr);
   CHECK(x3d_session_edit(s, edits, 1, &failed) == X3D_ERR_ARGUMENT);

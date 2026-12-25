@@ -52,7 +52,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   t.refresh = ref.refresh;
   t.sourceNode = ref.sourceNode;
   if (ref.hasTexCoordGen) {
-    t.texCoordGenMode = static_cast<x3d_tex_coord_gen_mode>(ref.texCoordGen.mode) + 1;
+    t.texCoordGenMode = fromOne<x3d_tex_coord_gen_mode>(ref.texCoordGen.mode);
     t.texCoordGenParameter = ref.texCoordGen.parameter;
   }
   const auto generated = runtime::extract::makeTextureTransform3x3(ref.generatedTransform);
@@ -162,20 +162,20 @@ x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   const auto &sm = t.sampler;
   out.repeat_r = sm.repeatR;
   // The SDK enums are in header order, starting at 0.
-  out.boundary_mode[0] = static_cast<x3d_boundary_mode>(sm.boundaryModeS) + 1;
-  out.boundary_mode[1] = static_cast<x3d_boundary_mode>(sm.boundaryModeT) + 1;
-  out.boundary_mode[2] = static_cast<x3d_boundary_mode>(sm.boundaryModeR) + 1;
+  out.boundary_mode[0] = fromOne<x3d_boundary_mode>(sm.boundaryModeS);
+  out.boundary_mode[1] = fromOne<x3d_boundary_mode>(sm.boundaryModeT);
+  out.boundary_mode[2] = fromOne<x3d_boundary_mode>(sm.boundaryModeR);
   out.border_color[0] = sm.borderColor.r;
   out.border_color[1] = sm.borderColor.g;
   out.border_color[2] = sm.borderColor.b;
   out.border_color[3] = sm.borderColor.a;
-  out.mag_filter = static_cast<x3d_mag_filter>(sm.magnificationFilter) + 1;
-  out.min_filter = static_cast<x3d_min_filter>(sm.minificationFilter) + 1;
+  out.mag_filter = fromOne<x3d_mag_filter>(sm.magnificationFilter);
+  out.min_filter = fromOne<x3d_min_filter>(sm.minificationFilter);
   out.generate_mipmaps = sm.generateMipmaps;
   out.anisotropic_degree = sm.anisotropicDegree;
   out.border_width = sm.borderWidth;
   out.texture_priority = sm.texturePriority;
-  out.texture_compression = static_cast<x3d_texture_compression>(sm.textureCompression) + 1;
+  out.texture_compression = fromOne<x3d_texture_compression>(sm.textureCompression);
   out.multi_source = t.multiSource.c_str();
   out.multi_function = t.multiFunction.c_str();
   std::copy(t.multiColor.begin(), t.multiColor.end(), out.multi_color);
