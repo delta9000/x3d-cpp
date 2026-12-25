@@ -244,7 +244,7 @@ mod tests {
             let load = Load::new(Default::default()).unwrap();
             let url = example.url.as_ref().unwrap();
             let mut world = world::open(url, surface, Default::default(), load).unwrap();
-            let mut problems = std::mem::take(&mut world.problems);
+            let mut problems: Vec<_> = world.problems.drain(..).map(|m| m.text).collect();
             let now = UNIX_EPOCH.elapsed().unwrap().as_secs_f64();
             for i in 0..60 {
                 world.session.tick(now + f64::from(i) / 30.).unwrap();

@@ -228,7 +228,7 @@ An exception from a resolver comes out of the call that ran it.
 
 | Name | Content |
 |---|---|
-| `X3DError` | A failed native call. `status` is a `Status` and `message` the library's text. |
+| `X3DError` | A failed native call. `status` is a `Status`, `message` the library's text and `line` where a text did not parse, otherwise `None`. |
 | `Status` | The [C status codes](c-api/calling-rules.md#status-codes) without `X3D_` and `ERR_`, such as `Status.NOT_FOUND`. |
 | `TypeError`, `ValueError`, `OverflowError` | An argument Python can check before the call: its type, its length, or a number out of range. |
 | `RuntimeError` | A closed session, or a node of one, was used, or a resolver called its own session. |
@@ -293,7 +293,7 @@ The structs are in the [render feed](c-api/render-feed.md#render-feed) part of
 |---|---|
 | `Field` | `name`, `type` (a `FieldType`, or `None` for one the C API cannot carry), `access` (`X3D_ACCESS_`) |
 | `Image` | `width`, `height`, `components`, `pixels` |
-| `Diagnostic` (C) | `category`, `severity` (both `X3D_DIAGNOSTIC_`), `message` |
+| `Diagnostic` (C) | `category`, `severity` (both `X3D_DIAGNOSTIC_`), `message`, `line` ([0 when unknown](c-api/documents.md#lines-of-problems)) |
 | `Meta` (C) | `name`, `content`, `dir`, `http_equiv`, `lang`, `scheme` |
 | `BuildInfo` (C) | `abi_major`, `abi_minor`, `sdk_version`, `script_engine`, `physics_backend` (`None` without one), `features` (`X3D_FEATURE_` bits) |
 

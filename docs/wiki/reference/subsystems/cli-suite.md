@@ -134,7 +134,9 @@ remain visible.
 
 The report also prints `profile fit` (JSON `profileFit`), the smallest profile
 that covers the scene, and `version fit` (JSON `versionFit`), the lowest X3D
-version whose nodes and fields cover it (`requiredVersion`).
+version whose nodes and fields cover it (`requiredVersion`). A `--json`
+diagnostic has `category`, `severity`, `message` and, when the line is known,
+`line`.
 
 Use `x3d validate --assets input.x3d` to report missing local files (the
 `asset` category above) and to check local AudioClip WAV format

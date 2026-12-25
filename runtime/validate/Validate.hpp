@@ -52,6 +52,9 @@ struct Diagnostic {
   std::string message;
   /// The typed source or resource diagnostic, if any.
   std::optional<extract::ResourceDiagnostic> resource;
+  /// 1-based line in the validated file, 0 when unknown or in another file.
+  /// `message` names it already.
+  std::uint32_t line = 0;
 };
 
 std::string_view categoryName(DiagnosticCategory category);

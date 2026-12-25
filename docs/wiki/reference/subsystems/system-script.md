@@ -221,8 +221,8 @@ virtual std::string syntaxError(std::string_view source);
 runs nothing. The Duktape backend uses `duk_pcompile_lstring` and QuickJS
 `JS_EVAL_FLAG_COMPILE_ONLY`. `scriptSyntaxErrors(scene, engine)` (in
 `ScriptSystem.hpp`) checks every Script program in a scene, `sourceCode` or
-inline url entry, and returns one `Script 'DEF': message` per failure (with
-` url[i]` for a url entry); `x3d validate` reports them as `syntax` errors
+inline url entry, and returns one `Script 'DEF': message (line N)` per failure (with
+` url[i]` for a url entry), and the line, that of the Script in the file, as a number; `x3d validate` reports them as `syntax` errors
 ([CLI suite](cli-suite.md#validation)) and `x3d_doc_validate` as
 `X3D_DIAGNOSTIC_SCRIPT` ([C API](../c-api/index.md)).
 

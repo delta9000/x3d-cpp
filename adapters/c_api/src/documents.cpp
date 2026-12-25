@@ -167,7 +167,7 @@ void checkLoad(const sdk::LoadResult &loaded) {
   case Status::Pending: throw OwnedError{X3D_PENDING, loaded.message};
   case Status::ParseError: break;
   }
-  throw OwnedError{X3D_ERR_PARSE, loaded.message};
+  throw OwnedError{X3D_ERR_PARSE, loaded.message, loaded.line};
 }
 
 struct LoadSettings {
@@ -391,11 +391,11 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
            static_cast<x3d_diagnostic_severity>(d.severity == sdk::DiagnosticSeverity::Error
                                                     ? X3D_DIAGNOSTIC_ERROR
                                                     : X3D_DIAGNOSTIC_WARNING),
-           std::move(d.message)});
+           std::move(d.message), d.line});
     }
     if (const auto engine = makeScriptEngine())
-      for (auto &message : runtime::scriptSyntaxErrors(doc.scene, *engine))
-        diagnostics->entries.push_back({X3D_DIAGNOSTIC_SCRIPT, X3D_DIAGNOSTIC_ERROR, std::move(message)});
+      for (auto &error : runtime::scriptSyntaxErrors(doc.scene, *engine))
+        diagnostics->entries.push_back({X3D_DIAGNOSTIC_SCRIPT, X3D_DIAGNOSTIC_ERROR, std::move(error.message), error.line});
     result = diagnostics.release();
   });
 }
@@ -430,7 +430,7 @@ x3d_status x3d_diagnostics_at(const x3d_diagnostics *diagnostics, size_t index,
     const auto &entries = required(diagnostics).entries;
     require(index < entries.size(), X3D_ERR_NOT_FOUND, "diagnostic index is out of range");
     const auto &entry = entries[index];
-    result = {entry.category, entry.severity, entry.message.c_str()};
+    result = {entry.category, entry.severity, entry.message.c_str(), entry.line};
   });
 }
 

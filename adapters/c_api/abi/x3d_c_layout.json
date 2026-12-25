@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 28,
+ "minor": 29,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -66,6 +66,7 @@
   "x3d_hanim_name_at",
   "x3d_hanim_name_count",
   "x3d_last_error",
+  "x3d_last_error_line",
   "x3d_lights_at",
   "x3d_lights_count",
   "x3d_lights_free",
@@ -453,7 +454,7 @@
   },
   "x3d_diagnostic": {
    "growth": "size_argument",
-   "size": 16,
+   "size": 24,
    "align": 8,
    "members": [
     [
@@ -467,6 +468,10 @@
     [
      "message",
      8
+    ],
+    [
+     "line",
+     16
     ]
    ]
   },
@@ -2829,7 +2834,7 @@
   },
   "x3d_resource_diagnostic": {
    "growth": "size_argument",
-   "size": 104,
+   "size": 112,
    "align": 8,
    "members": [
     [
@@ -2859,6 +2864,10 @@
     [
      "detail",
      88
+    ],
+    [
+     "line",
+     104
     ]
    ]
   },

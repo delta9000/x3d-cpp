@@ -47,6 +47,9 @@ fn a_world_loads_validates_and_writes() {
         problems.iter().any(|d| d.message.contains("transparency")),
         "{problems:?}"
     );
+    assert!(problems.iter().all(|d| d.line == Some(1)), "{problems:?}");
+    let broken = Document::parse(b"<X3D>\n<Scene></X3D>", NoResolver, LoadOptions::default());
+    assert_eq!(broken.err().unwrap().line, Some(2));
     let classic = doc.write(Encoding::ClassicVrml).unwrap();
     assert!(String::from_utf8(classic).unwrap().contains("Box"));
     assert_eq!(

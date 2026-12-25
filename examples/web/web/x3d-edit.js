@@ -36,7 +36,7 @@ export class X3DEditDocument {
   free() { if (this.doc) this.b.fn.x3d_doc_free(this.doc); this.doc = 0; }
 
   _check(status) {
-    if (status !== C.X3D_OK) throw new X3DError(status, this.b.str(this.M._x3d_last_error()));
+    if (status !== C.X3D_OK) throw new X3DError(status, this.b.str(this.M._x3d_last_error()), this.M._x3d_last_error_line());
   }
   _call(name, ...args) { this._check(this.b.fn[name](this.doc, ...args)); }
   _read(struct, name, ...args) {
@@ -142,8 +142,8 @@ export class X3DEditDocument {
   }
   removeRoute(index) { this._call('x3d_doc_remove_route', index); }
 
-  /** What `x3d validate` reports for the document: [{severity, category, message}],
-   *  severity 'error' or 'warning'. */
+  /** What `x3d validate` reports for the document: [{severity, category, message, line}],
+   *  severity 'error' or 'warning', line in the text from 1, or 0 when unknown. */
   validate() {
     const b = this.b;
     return b.scoped(a => {
@@ -157,7 +157,7 @@ export class X3DEditDocument {
           const [status, o] = b.fill('x3d_diagnostic', b.fn.x3d_diagnostics_at, list, i);
           this._check(status);
           items.push({ severity: o.severity === C.X3D_DIAGNOSTIC_ERROR ? 'error' : 'warning',
-            category: CATEGORIES[o.category] || 'other', message: b.str(o.message) });
+            category: CATEGORIES[o.category] || 'other', message: b.str(o.message), line: o.line });
         }
         return items;
       } finally { b.fn.x3d_diagnostics_free(list); }

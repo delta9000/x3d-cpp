@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- An Inline whose own line 5 is wrong, and a Script that fails in its line 4. -->
+  <head><meta name="title" content="Lines"/></head>
+  <Scene>
+    <Viewpoint description="Front" position="0 0 8"/>
+    <Shape><Box/></Shape>
+    <Inline DEF="Part" url='"damaged.x3d"'/>
+    <Script DEF="Failing"><![CDATA[ecmascript:
+
+      function initialize() {
+        nothing_here();
+      }
+    ]]></Script>
+  </Scene>
+</X3D>

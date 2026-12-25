@@ -30,6 +30,7 @@ void locate(Diagnostics &out, std::size_t first, const X3DNode &node) {
   const std::string &def = node.getDEF();
   for (std::size_t i = first; i < out.size(); ++i) {
     std::string &message = out[i].message;
+    if (out[i].line == 0) out[i].line = node.sourceLine();
     if (message.find("(DEF '") != std::string::npos || message.find("(line ") != std::string::npos)
       continue;
     if (def.empty() || message.find("'" + def + "'") != std::string::npos)

@@ -1109,10 +1109,15 @@ private:
   std::uint64_t lastUpdateGen_ = ~std::uint64_t{0};
 };
 
-/// One message per Script program in `scene` that `engine` does not compile: "Script 'DEF':
-/// <error>", with " url[i]" for an inline url entry. `x3d validate` and `x3d_doc_validate`
+struct ScriptSyntaxError {
+  std::string message;
+  std::uint32_t line = 0; ///< of the Script in the parsed file, 0 when unknown; the message names it
+};
+
+/// One error per Script program in `scene` that `engine` does not compile: "Script 'DEF':
+/// <error> (line N)", with " url[i]" for an inline url entry. `x3d validate` and `x3d_doc_validate`
 /// report them. Programs the engine does not accept are skipped; nothing runs.
-std::vector<std::string> scriptSyntaxErrors(const Scene &scene, ScriptEngine &engine);
+std::vector<ScriptSyntaxError> scriptSyntaxErrors(const Scene &scene, ScriptEngine &engine);
 
 } // namespace x3d::runtime
 

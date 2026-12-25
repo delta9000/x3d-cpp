@@ -11,6 +11,7 @@ struct x3d_resource_diagnostics {
   struct Entry {
     runtime::extract::ResourceDiagnostic resource;
     std::string detail;
+    uint32_t line = 0;
   };
   std::vector<Entry> entries;
 };
@@ -45,7 +46,7 @@ x3d_status x3d_session_inline_diagnostics(const x3d_session *pointer, size_t *cu
     std::size_t next = at;
     auto list = std::make_unique<x3d_resource_diagnostics>();
     for (const auto &warning : session.runtime->newInlineWarnings(next))
-      list->entries.push_back({warning.resource, warning.detail});
+      list->entries.push_back({warning.resource, warning.detail, warning.line});
     at = next;
     result = list.release();
   });
@@ -74,7 +75,8 @@ x3d_status x3d_session_route_report(const x3d_session *pointer, size_t *bound,
       auto list = std::make_unique<x3d_diagnostics>();
       for (const auto &error : routes.rejected)
         list->entries.push_back({X3D_DIAGNOSTIC_ROUTE, X3D_DIAGNOSTIC_ERROR,
-                                 runtime::routeErrorMessage(session.scene(), error)});
+                                 runtime::routeErrorMessage(session.scene(), error),
+                                 runtime::routeErrorLine(session.scene(), error)});
       *rejected = list.release();
     }
     if (bound) *bound = routes.routesAdded;
@@ -96,7 +98,7 @@ x3d_status x3d_resource_diagnostics_at(const x3d_resource_diagnostics *diagnosti
     const auto &entry = entries[index];
     const auto &r = entry.resource;
     result = {reasonOf(r.reason), viewOf(r.sourceUrl), viewOf(r.url), viewOf(r.nodeType),
-              viewOf(r.nodeDEF), viewOf(r.field), viewOf(entry.detail)};
+              viewOf(r.nodeDEF), viewOf(r.field), viewOf(entry.detail), entry.line};
   });
 }
 

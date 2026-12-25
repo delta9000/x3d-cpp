@@ -26,7 +26,7 @@ every default.
 | `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. Gzip input is unpacked. `X3D_ENCODING_AUTO`, the default, sniffs the content. The `base_dir` option anchors relative includes, and with a `resource_handler` every Inline and EXTERNPROTO document comes from it. An empty input is `X3D_ERR_ARGUMENT`. |
 | `x3d_cancel_create`, `x3d_cancel_request`, `x3d_cancel_reset`, `x3d_cancel_free` | A cancel flag for loads and sessions. `x3d_cancel_request` may be called from any thread. |
 | `x3d_doc_validate` | Reports every [`sdk::validate`](../subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, `IMPORT` (import warnings only, see `x3d_doc_import_file`), and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
-| `x3d_diagnostics_count`, `x3d_diagnostics_at` | Count or read diagnostics by zero-based index. |
+| `x3d_diagnostics_count`, `x3d_diagnostics_at` | Count or read diagnostics by zero-based index: `category`, `severity`, `message` and, since minor 29, [`line`](#lines-of-problems). |
 | `x3d_doc_meta_count`, `x3d_doc_meta_at` | The head's `<meta>` statements in document order: `name`, `content`, `dir`, `http_equiv`, `lang` and `scheme`, empty when absent. Names may repeat. An index past the end is `X3D_ERR_NOT_FOUND`. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. `X3D_ENCODING_AUTO` is `X3D_ERR_ARGUMENT`. |
 | `x3d_doc_resource_urls` (minor 22) | Calls a handler with each url list the document loads something from, now or later, such as that of an Inline whose `load` is FALSE. The lists that an Anchor opens are left out, and so are urls that a Script's code names. Nothing is fetched. |
@@ -38,6 +38,17 @@ every default.
 | `x3d_doc_import_gltf` | Imports glTF bytes a host fetched, in place (`importGltf`): nothing is written, relative uris resolve against `base_url`, external buffers come through the resource handler as `X3D_RESOURCE_INLINE` (`X3D_PENDING` while pending, `X3D_ERR_PARSE` without a handler), and images become texture urls the session resolves. |
 | `x3d_doc_import_splats` | Imports the bytes of a splat capture a host fetched (`importSplats`). Minor 3. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
+
+### Lines of problems
+
+Minor 29 gives lines as numbers, counted from 1 in the unpacked text. The
+messages [name them too](../subsystems/validation.md#message-format). 0 means there is no line to give.
+
+| Where | Line |
+|---|---|
+| `x3d_diagnostic.line` | The statement or node in the document's own file; in the created text for `x3d_session_create_diagnostics`. A Script program that does not compile has the line of its Script. 0 for a problem in the file of an Inline or EXTERNPROTO, for one of the document as a whole (a component above the profile, a repeated `<meta>`), and for import, room and omitted-content warnings. |
+| `x3d_resource_diagnostic.line` | The Inline in the world's own file. 0 for an Inline inside another file, and for Anchor reports. |
+| `x3d_last_error_line()` | Where the reader stopped, after a load or `x3d_session_create_nodes` that returned `X3D_ERR_PARSE`. 0 after any other status, and for text with no syntax error, such as an empty scene or an unknown encoding. |
 
 File paths, `base_dir` included, are UTF-8 on every platform
 ([File names on Windows](../build-and-tasks.md#file-names-on-windows)).

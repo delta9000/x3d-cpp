@@ -7,7 +7,6 @@
 #include "X3DEventGraph.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <functional>
 #include <new>
 #include <stdexcept>
@@ -95,15 +94,6 @@ Fail badText(std::vector<runtime::SceneTextProblem> problems) {
                   .with("problems", list.done());
   if (problems.size() > kProblems) fail.with("more", "true");
   return fail;
-}
-
-/// The line where a reader stopped, the last one its message names, or 0.
-std::uint32_t lineIn(const std::string &message) {
-  const auto at = message.rfind("line ");
-  if (at == std::string::npos) return 0;
-  std::uint32_t line = 0;
-  std::from_chars(message.data() + at + 5, message.data() + message.size(), line);
-  return line;
 }
 
 /// What an editor's text may hold, after PROTO expansion.
@@ -244,8 +234,10 @@ NewNodes createNodes(RuntimeSession &rt, const std::string &text, std::size_t no
     throw;
   } catch (const runtime::SceneTextFactory::NoNodes &) {
     throw badText({{0, "it makes no nodes; an insert with node instead of text puts a node of the scene in one more place", false}});
+  } catch (const ParseError &e) {
+    throw badText({{e.line(), e.what(), false}});
   } catch (const std::exception &e) {
-    throw badText({{lineIn(e.what()), e.what(), false}});
+    throw badText({{0, e.what(), false}});
   }
   if (!admin && !document.scene.externProtoDeclarations.empty()) throw denied("EXTERNPROTO needs the admin role");
   for (const auto &warning : document.protoWarnings)

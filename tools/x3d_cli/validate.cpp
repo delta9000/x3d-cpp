@@ -45,7 +45,9 @@ std::string buildReport(const std::string &file, bool valid,
         s += "    {";
         s += "\"category\": " + escapeString(std::string(sdk::categoryName(d.category))) + ", ";
         s += "\"severity\": " + escapeString(std::string(sdk::severityName(d.severity))) + ", ";
-        s += "\"message\": "  + escapeString(d.message)  + "}";
+        s += "\"message\": "  + escapeString(d.message);
+        if (d.line) s += ", \"line\": " + std::to_string(d.line);
+        s += "}";
         if (i + 1 < diags.size()) s += ",";
         s += "\n";
     }
@@ -65,20 +67,24 @@ void addScriptDiagnostics([[maybe_unused]] sdk::X3DDocument &doc,
                           [[maybe_unused]] std::vector<sdk::Diagnostic> &diags) {
 #ifdef X3D_SIM_HAVE_SCRIPT
     x3d::runtime::QuickJsBackend engine;
-    for (auto &message : x3d::runtime::scriptSyntaxErrors(doc.scene, engine))
+    for (auto &error : x3d::runtime::scriptSyntaxErrors(doc.scene, engine))
         diags.push_back({sdk::DiagnosticCategory::Syntax, sdk::DiagnosticSeverity::Error,
-                         std::move(message), std::nullopt});
+                         std::move(error.message), std::nullopt, error.line});
 #endif
 }
 
 } // namespace
 
 // The `x3d validate --json` report of one file, for `x3d view`; a file that
-// does not parse gives {"file": ..., "error": ...}.
+// does not parse gives {"file": ..., "error": ...}, with the "line" where the
+// reader stopped when it is known.
 std::string detail::validateJson(const std::string &path) {
     sdk::X3DDocument doc;
     try {
         doc = parseInput(path);
+    } catch (const ParseError &e) {
+        return "{\"file\": " + json_out::escapeString(path) + ", \"error\": " +
+               json_out::escapeString(e.what()) + ", \"line\": " + std::to_string(e.line()) + "}\n";
     } catch (const std::exception &e) {
         return "{\"file\": " + json_out::escapeString(path) + ", \"error\": " +
                json_out::escapeString(e.what()) + "}\n";

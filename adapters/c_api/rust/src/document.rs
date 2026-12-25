@@ -1,5 +1,5 @@
 use crate::{
-    error::{Error, Result, Status, check, out, sized},
+    error::{Error, Result, Status, check, known, out, sized},
     resource::{self, Resolver, Shared},
     session::{Session, SessionOptions},
     sys::*,
@@ -137,6 +137,8 @@ pub struct Diagnostic {
     /// One of `sys::X3D_DIAGNOSTIC_*`.
     pub category: u32,
     pub message: String,
+    /// Its line in the document's own file, from 1. The message names it too.
+    pub line: Option<u32>,
 }
 
 pub(crate) fn diagnostics(list: *mut x3d_diagnostics) -> Result<Vec<Diagnostic>> {
@@ -162,6 +164,7 @@ pub(crate) fn diagnostics(list: *mut x3d_diagnostics) -> Result<Vec<Diagnostic>>
                 },
                 category: d.category,
                 message: unsafe { text(d.message) },
+                line: known(d.line),
             })
         })
         .collect()

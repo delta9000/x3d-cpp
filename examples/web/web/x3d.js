@@ -33,7 +33,8 @@ const RESOURCE_KINDS = Object.fromEntries(['INLINE', 'EXTERNPROTO', 'TEXTURE', '
   'EXTERNAL_GEOMETRY', 'SCRIPT', 'METADATA'].map(k => [C[`X3D_RESOURCE_${k}`], k.toLowerCase()]));
 
 export class X3DError extends Error {
-  constructor(status, message) { super(message || `x3d status ${status}`); this.status = status; }
+  /** `line` is where the text did not parse, from 1, or 0. */
+  constructor(status, message, line = 0) { super(message || `x3d status ${status}`); this.status = status; this.line = line; }
 }
 
 /** Rejects a load that a newer load of the same browser replaced. */
@@ -318,7 +319,7 @@ export class X3DBrowser extends EventTarget {
     this._resources.clear();
   }
   _check(status) {
-    if (status !== C.X3D_OK) throw new X3DError(status, this.b.str(this.M._x3d_last_error()));
+    if (status !== C.X3D_OK) throw new X3DError(status, this.b.str(this.M._x3d_last_error()), this.M._x3d_last_error_line());
   }
 
   /** The struct a sized C call fills; throws on a failed call. */

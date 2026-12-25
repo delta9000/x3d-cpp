@@ -47,6 +47,7 @@ struct Error {
 struct OwnedError {
   x3d_status status;
   std::string message;
+  uint32_t line = 0; // of the input, where it did not parse
 };
 
 inline void require(bool condition, x3d_status status, const char *message) {

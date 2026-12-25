@@ -201,8 +201,8 @@ void ScriptSystem::startTick() {
   }
 }
 
-std::vector<std::string> scriptSyntaxErrors(const Scene &scene, ScriptEngine &engine) {
-  std::vector<std::string> errors;
+std::vector<ScriptSyntaxError> scriptSyntaxErrors(const Scene &scene, ScriptEngine &engine) {
+  std::vector<ScriptSyntaxError> errors;
   detail::forEachNode(scene, [&](X3DNode *n) {
     auto *script = dynamic_cast<x3d::nodes::Script *>(n);
     if (!script) return;
@@ -211,7 +211,10 @@ std::vector<std::string> scriptSyntaxErrors(const Scene &scene, ScriptEngine &en
     auto check = [&](const std::string &program, const std::string &where) {
       if (!engine.acceptsSource(program)) return;
       const std::string error = engine.syntaxError(program);
-      if (!error.empty()) errors.push_back(name + where + ": " + error);
+      if (error.empty()) return;
+      const auto line = script->sourceLine();
+      errors.push_back({name + where + ": " + error +
+                            (line ? " (line " + std::to_string(line) + ")" : std::string()), line});
     };
     if (!script->getSourceCode().empty()) {
       check(script->getSourceCode(), "");

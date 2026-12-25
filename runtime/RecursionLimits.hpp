@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -20,6 +21,18 @@ namespace x3d {
 class ParseResourceLimitError : public std::runtime_error {
 public:
   using std::runtime_error::runtime_error;
+};
+
+/// Text that is not well formed. `line` is where the reader stopped, counted from
+/// 1 in the text it was given; what() names it too.
+class ParseError : public std::runtime_error {
+public:
+  ParseError(const std::string &message, std::size_t line)
+      : std::runtime_error(message), line_(static_cast<std::uint32_t>(line)) {}
+  std::uint32_t line() const noexcept { return line_; }
+
+private:
+  std::uint32_t line_;
 };
 
 /// A cancel flag or an expired deadline stopped the operation. It derives from

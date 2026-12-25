@@ -917,6 +917,8 @@ template <class Parse> LoadResult load(Parse &&parse) {
     result = {LoadResult::Status::LimitExceeded, e.what(), {}};
   } catch (const std::bad_alloc &) {
     throw;
+  } catch (const ParseError &e) {
+    result = {LoadResult::Status::ParseError, e.what(), {}, e.line()};
   } catch (const std::exception &e) {
     result = {LoadResult::Status::ParseError, e.what(), {}};
   }

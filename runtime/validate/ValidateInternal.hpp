@@ -27,9 +27,10 @@ using Severity = DiagnosticSeverity;
 
 using Diagnostics = std::vector<Diagnostic>;
 
+/// `line` is one that `message` names already; addAt() adds it to the text.
 inline void add(Diagnostics &out, Category category, Severity severity, std::string message,
-         const extract::ResourceDiagnostic *resource = nullptr) {
-  Diagnostic d{category, severity, std::move(message), std::nullopt};
+         const extract::ResourceDiagnostic *resource = nullptr, std::uint32_t line = 0) {
+  Diagnostic d{category, severity, std::move(message), std::nullopt, line};
   if (resource && resource->present()) d.resource = *resource;
   out.push_back(std::move(d));
 }
@@ -37,6 +38,12 @@ inline void add(Diagnostics &out, Category category, Severity severity, std::str
 /// " (line N)", or nothing for an unknown line.
 inline std::string lineSuffix(std::uint32_t line) {
   return line == 0 ? std::string() : " (line " + std::to_string(line) + ")";
+}
+
+/// add() for a problem on a known line, which ends the message.
+inline void addAt(Diagnostics &out, std::uint32_t line, Category category, Severity severity,
+                  std::string message, const extract::ResourceDiagnostic *resource = nullptr) {
+  add(out, category, severity, std::move(message) + lineSuffix(line), resource, line);
 }
 
 /// End the diagnostics added since index `first` with the DEF and line of the

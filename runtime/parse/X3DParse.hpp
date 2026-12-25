@@ -186,6 +186,8 @@ struct LoadResult {
   Status status = Status::Ok;
   std::string message;
   runtime::X3DDocument document;
+  /// For ParseError, the line where the reader stopped, from 1; 0 when unknown.
+  std::uint32_t line = 0;
   bool ok() const { return status == Status::Ok; }
   explicit operator bool() const { return ok(); }
 };

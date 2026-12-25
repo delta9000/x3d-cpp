@@ -33,8 +33,10 @@ struct x3d_session::Remote {
 namespace x3d::c_api {
 
 thread_local char lastError[1024]{};
+thread_local uint32_t lastErrorLine = 0;
 
-x3d_status fail(x3d_status status, const char *message) noexcept {
+x3d_status fail(x3d_status status, const char *message, uint32_t line) noexcept {
+  lastErrorLine = line;
   std::snprintf(lastError, sizeof lastError, "%s", message);
   return status;
 }
@@ -284,6 +286,7 @@ x3d_status x3d_get_build_info(x3d_build_info *out, size_t size) {
 }
 
 const char *x3d_last_error(void) { return lastError; }
+uint32_t x3d_last_error_line(void) { return lastErrorLine; }
 
 x3d_status x3d_cancel_create(x3d_cancel **out) {
   return boundary([&] {

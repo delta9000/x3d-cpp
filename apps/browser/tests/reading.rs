@@ -101,6 +101,26 @@ fn problems_are_counted_for_the_world_that_has_them() {
 }
 
 #[test]
+fn a_message_leads_only_to_lines_of_the_open_file() {
+    let mut window = open("lines.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Lines");
+    let from = Instant::now();
+    let line = |window: &Window, what: &str| {
+        let messages = &window.state().tab().messages;
+        let message = messages.iter().find(|m| m.text.contains(what));
+        message.map(|m| m.line)
+    };
+    while line(&window, "line 5").is_none() || line(&window, "nothing_here").is_none() {
+        let messages = &window.state().tab().messages;
+        assert!(from.elapsed().as_secs() < 20, "{messages:?}");
+        redraw(&mut window);
+    }
+    // The Inline's line, not the one in its file, and none for a Script's code.
+    assert_eq!(line(&window, "line 5"), Some(Some(8)));
+    assert_eq!(line(&window, "nothing_here"), Some(None));
+}
+
+#[test]
 fn an_error_in_the_status_row_goes_away() {
     let mut window = open("next.x3d");
     wait(&mut window, "the world", |r| title(r) == "Next room");

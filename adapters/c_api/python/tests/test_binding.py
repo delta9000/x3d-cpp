@@ -277,6 +277,12 @@ class BindingTests(unittest.TestCase):
         with self.assertRaises(X3DError) as malformed:
             LIB.load_string("nonsense")
         self.assertEqual(malformed.exception.status, 2)
+        self.assertIsNone(missing.exception.line)
+        with self.assertRaises(X3DError) as broken:
+            LIB.load_string("<X3D><Scene>\n<Shape></Scene></X3D>")
+        self.assertEqual(broken.exception.line, 2)
+        with LIB.read_string("<X3D version='4.1' profile='Full'><Scene>\n\n<Spher/></Scene></X3D>") as document:
+            self.assertEqual([one.line for one in document.validate()], [3])
         with LIB.load_file(FIXTURES / "parent.x3d") as scene:
             self.assertEqual(scene.get_field("Imported", "translation"), (0, 0, 0))
             with self.assertRaises(X3DError) as unknown:

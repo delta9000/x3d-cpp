@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 28u
+#define X3D_C_API_MINOR 29u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -163,6 +163,10 @@ X3D_C_API x3d_status x3d_get_build_info(x3d_build_info *out, size_t out_size);
  * empty after success, never NULL. Valid until the next status-returning call
  * on this thread completes, so copy it first. */
 X3D_C_API const char *x3d_last_error(void);
+/* The line where that call stopped reading its input, from 1, when the status is
+ * X3D_ERR_PARSE and the reader knows it, else 0. The message names it too. The
+ * line counts in the text given to the call, unpacked. */
+X3D_C_API uint32_t x3d_last_error_line(void);
 
 typedef uint32_t x3d_encoding;
 enum {
@@ -360,6 +364,10 @@ typedef struct x3d_diagnostic {
   x3d_diagnostic_category category;
   x3d_diagnostic_severity severity;
   const char *message;  /* Borrowed until the diagnostics are freed. */
+  /* From 1, in the document's own file or, for x3d_session_create_diagnostics,
+   * in the created text. The message names it too. 0: unknown, or the problem
+   * is in the file of an Inline or EXTERNPROTO. */
+  uint32_t line;
 } x3d_diagnostic;
 
 /* Every diagnostic of the document, without loading what it refers to. OK means
@@ -2327,6 +2335,9 @@ typedef struct x3d_resource_diagnostic {
   x3d_string node_def;    /* DEF of the authoring node; may be empty. */
   x3d_string field;       /* Authoring field, e.g. "url". */
   x3d_string detail;      /* Human-readable text. */
+  /* The Inline's line in the world's own file, from 1. 0: unknown, in another
+   * file, or an Anchor. */
+  uint32_t line;
 } x3d_resource_diagnostic;
 typedef struct x3d_resource_diagnostics x3d_resource_diagnostics;
 /* Inline load reports appended since *cursor, which the host keeps (start it
