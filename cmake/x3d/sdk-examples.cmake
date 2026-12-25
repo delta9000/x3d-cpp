@@ -35,8 +35,12 @@ if(X3D_CPP_BUILD_EXAMPLES)
     # unset/absent the corpus_sweep exits 0 + "SKIPPED", so the test stays green.
     set(X3D_CPP_CORPUS_DIR "$ENV{X3D_CORPUS_DIR}"
         CACHE PATH "Root of the X3D conformance archive for the corpus smoke")
+    set(_x3d_corpus_dir "${X3D_CPP_CORPUS_DIR}")
+    if(NOT _x3d_corpus_dir)
+        set(_x3d_corpus_dir "X3D_CORPUS_DIR-is-not-set")
+    endif()
     add_test(NAME x3d_corpus_smoke
-        COMMAND x3d_corpus_sweep "${X3D_CPP_CORPUS_DIR}"
+        COMMAND x3d_corpus_sweep "${_x3d_corpus_dir}"
                 --limit 250 --min-success-ratio 0.85 --quiet)
 
     # Corpus invariants and round-trip checks share tools/corpus_audit.hpp.
@@ -47,7 +51,7 @@ if(X3D_CPP_BUILD_EXAMPLES)
         PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tools")
     target_link_libraries(x3d_corpus_audit PRIVATE x3d_cpp::sdk)
     add_test(NAME x3d_corpus_audit_smoke
-        COMMAND x3d_corpus_audit "${X3D_CPP_CORPUS_DIR}"
+        COMMAND x3d_corpus_audit "${_x3d_corpus_dir}"
                 --limit 250 --roundtrip-limit 250 --quiet
                 --out "${CMAKE_CURRENT_BINARY_DIR}/corpus_audit_findings.jsonl")
 
@@ -65,11 +69,12 @@ if(X3D_CPP_BUILD_EXAMPLES)
         add_test(NAME x3d_corpus_audit_selftest COMMAND x3d_corpus_audit_selftest)
     endif()
 
-    # CLI-level regression test for the corpus tools and the tick profiler
+    # CLI-level regression test for the corpus tools and the benchmark tools
     # (arg-parsing edge cases, empty dirs, exit-code consistency, usage completeness).
     add_test(NAME x3d_corpus_tools_cli_test
         COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/corpus_tools_cli_test.sh"
                 "$<TARGET_FILE:x3d_corpus_sweep>"
                 "$<TARGET_FILE:x3d_corpus_audit>"
-                "$<TARGET_FILE:x3d_runtime_tick_profile>")
+                "$<TARGET_FILE:x3d_runtime_tick_profile>"
+                "$<TARGET_FILE:x3d_cave_bench>")
 endif()

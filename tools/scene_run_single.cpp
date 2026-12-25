@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <any>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -94,7 +95,7 @@ Scenario readScenario(const std::string &path) {
   std::ifstream in(path);
   // libc++ opens a directory and reads it as an empty file.
   if (std::error_code ec; !in || std::filesystem::is_directory(path, ec))
-    throw ScenarioError("error: cannot read scenario: " + path);
+    throw ScenarioError("error: cannot read scenario '" + path + "'");
   Scenario sc;
   std::string text;
   for (int line = 1; std::getline(in, text); ++line) {
@@ -109,7 +110,7 @@ Scenario readScenario(const std::string &path) {
           scenarioError(line, "fps must be a finite number > 0");
       } else if (verb == "ticks") {
         ls >> sc.ticks;
-        if (!ls || sc.ticks < 0) scenarioError(line, "ticks must be >= 0");
+        if (!ls || sc.ticks < 0) scenarioError(line, "ticks must be a whole number >= 0");
       } else if (verb == "t0") {
         sc.t0 = readNumber(ls, line, verb);
         if (!std::isfinite(sc.t0)) scenarioError(line, "t0 must be a finite number");
@@ -123,11 +124,12 @@ Scenario readScenario(const std::string &path) {
         sc.audio = true;
         std::string limit;
         if (ls >> limit) {
-          std::size_t parsed = 0;
-          const long long count = std::stoll(limit, &parsed);
-          if (parsed != limit.size() || count < 0)
-            scenarioError(line, "audio voice limit must be a nonnegative integer");
-          sc.audioVoices = static_cast<std::size_t>(count);
+          std::size_t count = 0;
+          const char *end = limit.data() + limit.size();
+          const auto [rest, error] = std::from_chars(limit.data(), end, count);
+          if (error != std::errc{} || rest != end)
+            scenarioError(line, "audio takes a whole number of voices, not '" + limit + "'");
+          sc.audioVoices = count;
         }
       } else if (verb == "watch") {
         std::string spec;
@@ -163,7 +165,7 @@ Scenario readScenario(const std::string &path) {
       scenarioError(line, e.what());
     }
   }
-  if (in.bad()) throw ScenarioError("error: cannot read scenario: " + path);
+  if (in.bad()) throw ScenarioError("error: cannot read scenario '" + path + "'");
   // Every tick time t0 + k/fps must be finite, so the trace stays valid JSON.
   const double last = sc.t0 + static_cast<double>(sc.ticks > 0 ? sc.ticks - 1 : 0) / sc.fps;
   if (!std::isfinite(last))
@@ -173,10 +175,10 @@ Scenario readScenario(const std::string &path) {
   return sc;
 }
 
-bool onOff(const Action &a, std::size_t index) {
+bool onOff(const Action &a, std::size_t index, const char *expected = "down|up") {
   if (a.words[index] == "down" || a.words[index] == "1") return true;
   if (a.words[index] == "up" || a.words[index] == "0") return false;
-  scenarioError(a.line, "expected down|up, got '" + a.words[index] + "'");
+  scenarioError(a.line, a.words[0] + " needs " + expected + ", not '" + a.words[index] + "'");
 }
 
 void needWords(const Action &a, std::size_t count, const char *what) {
@@ -345,7 +347,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
   for (const auto &spec : sc.watch) {
     const std::string node = spec.substr(0, spec.find('.'));
     if (!tracer.nodeNamed(node)) {
-      errors << "error: watch names no node: " << spec << "\n";
+      errors << "error: scenario: watch names no node: " << spec << "\n";
       return 1;
     }
   }
@@ -412,7 +414,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       ctx.setPointerPresent(false);
     } else if (verb == "button") {
       needWords(a, 1, "needs 0|1");
-      ctx.setPointerButton(onOff(a, 1));
+      ctx.setPointerButton(onOff(a, 1, "0|1"));
     } else if (verb == "key-char") {
       needWords(a, 2, "needs C down|up");
       ctx.keys().pushCharacter(a.words[1] == "SPACE" ? " " : a.words[1], onOff(a, 2));
@@ -480,6 +482,9 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
           value = nodes.empty() ? std::shared_ptr<X3DNode>() : nodes.front();
         }
       } else {
+        // parseValue repairs a malformed value: `maybe` would be sent as FALSE.
+        if (const auto problem = x3d::codec::checkValueSyntax(*type, a.rest))
+          scenarioError(a.line, "send " + spec + ": " + *problem);
         value = x3d::codec::parseValue(*type, a.rest);
       }
       if (ctx.postEvent(node, field, std::move(value)) != sdk::FieldWriteResult::Ok)
@@ -517,11 +522,19 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     {
       bool first = true;
       // An unwatched trace would list every field of every node here.
-      if (!sc.watch.empty())
+      if (!sc.watch.empty()) {
+        std::set<std::string> traced;
         for (const auto &v : tracer.values()) {
-          out += (first ? "" : ", ") + jstr(v.node + "." + v.field) + ": " + jstr(v.value);
+          const std::string name = v.node + "." + v.field;
+          out += (first ? "" : ", ") + jstr(name) + ": " + jstr(v.value);
           first = false;
+          traced.insert(name);
         }
+        // Not an error: a Script's loadURL event can be watched too.
+        for (const auto &spec : sc.watch)
+          if (notes && !traced.count(spec))
+            *notes << "warning: scenario: watch names no traced field: " << cli::printable(spec) << "\n";
+      }
     }
     out += "},\n  \"ticks\": [\n";
 

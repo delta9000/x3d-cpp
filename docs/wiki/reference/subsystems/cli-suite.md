@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -184,7 +184,9 @@ log, timed input and render-feed snapshots. `x3d run --help` lists the scenario
 grammar. A scenario error names its line and exits 1: an unknown directive or
 action, a missing, extra or malformed argument, an action after the last tick,
 or an `fps`, `t0`, action time, action number or last tick time that is not
-finite.
+finite. A `send` value that does not parse as the field's type is one too:
+`send Clock.enabled maybe` posts nothing. A `watch` that names a node but none
+of its fields prints a warning.
 
 Scene warnings and each Script's log go to stderr as in `sim`.
 `x3d run --batch` reads `scene scenario` pairs from stdin and writes one JSON
