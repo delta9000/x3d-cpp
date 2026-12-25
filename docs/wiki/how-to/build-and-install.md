@@ -102,7 +102,7 @@ needs `sudo`. The prefix can be moved after installing.
 | Its header | `include/x3d/x3d_c.h` |
 | The CMake package, target `x3d_cpp::c_api` | `lib/cmake/x3d_cpp/` |
 | The [pkg-config](use-x3d-cpp-from-c.md#build-without-cmake) file | `lib/pkgconfig/x3d_c.pc` |
-| The Clang module map, module [`CX3D`](use-x3d-cpp-from-c.md#import-it-in-swift) for Swift | `include/x3d/module.modulemap` |
+| The Clang module map, module [`CX3D`](use-x3d-cpp-from-c.md#import-it-in-swift) for Swift | `include/CX3D/` |
 | The `x3d` tool | `bin/x3d` |
 | The [X3DRC server tool](../reference/x3drc-serve.md) and its browser console page | `bin/x3drc-serve`, `share/x3d_cpp/x3drc-console.html` |
 | The Java Script host, when configure finds a JDK 17 or newer | `share/x3d_cpp/x3drc-script-host.jar` |

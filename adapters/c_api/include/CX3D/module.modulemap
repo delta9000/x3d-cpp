@@ -1,0 +1,7 @@
+// `import CX3D` in Swift, `@import CX3D;` in Objective-C. The directory has the
+// module's name because LLVM 20 and later look for it nowhere else.
+module CX3D {
+  header "CX3D.h"
+  link "x3d_c"
+  export *
+}
