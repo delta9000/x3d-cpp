@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Inline DEF="Lamp" url='"point-light.x3d"'/>
+    <Transform translation="0 3 0">
+      <Shape DEF="Outside">
+        <Appearance><Material diffuseColor="0.8 0.8 0.8"/></Appearance>
+        <Box/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

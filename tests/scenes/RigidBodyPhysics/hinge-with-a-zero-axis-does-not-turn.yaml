@@ -1,0 +1,28 @@
+title: A SingleAxisHingeJoint whose axis is 0 0 0 holds its bodies together without turning
+component: RigidBodyPhysics
+spec:
+  - "§37.4.12 SingleAxisHingeJoint"
+covers: [SingleAxisHingeJoint]
+run: {fps: 30, duration: 1}
+requires: [physics]
+expect:
+  - field: Held.position
+    during: [0.1, 1]
+    equals: [1, 0, 0]
+    tol: 0.001
+    why: "§37.4.12: rotation about an axis of 0 0 0 is disabled, so Held cannot swing about the anchor at the origin"
+  - field: Held.angularVelocity
+    during: [0.1, 1]
+    equals: [0, 0, 0]
+    tol: 0.001
+    why: "§37.4.12: rotation is disabled and body1 is fixed"
+  - field: Door.position
+    at: 1
+    min: [-1, 4.99, -1]
+    max: [1.05, 5.01, -0.1]
+    why: "§37.4.12: the hinge about 0 1 0 lets Door swing about the y axis with its initial velocity"
+  - field: Zero.angle
+    at: 1
+    equals: 0
+    tol: 0.001
+    why: "§37.4.12: angle is the relative angle between the two bodies, which have not turned"

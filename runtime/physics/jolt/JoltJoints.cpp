@@ -93,16 +93,16 @@ bool hookeAxes(const ConstraintDesc &d) {
          !isZero(d.axis) && !isZero(d.axis2);
 }
 
-// The degrees of freedom the joint's six-DOF constraint removes. A Universal
-// or DoubleAxisHinge axis given as zero locks its rotation too; with both
-// axes the rotation about their cross product is the HookeConstraint's.
+// The degrees of freedom the joint's six-DOF constraint removes. A Hinge,
+// Universal or DoubleAxisHinge axis given as zero locks its rotation too; with
+// both axes the rotation about their cross product is the HookeConstraint's.
 bool locks(const ConstraintDesc &d, Axis a) {
   using K = ConstraintDesc::Kind;
   switch (d.kind) {
   case K::Ball:
     return a < Axis::NumTranslation;
   case K::Hinge:
-    return a != Axis::RotationX;
+    return a != Axis::RotationX || isZero(d.axis);
   case K::Slider:
     return a != Axis::TranslationX;
   case K::Universal:
@@ -221,7 +221,7 @@ JointStop jointStop(const ConstraintDesc &d) {
   s.cfm = std::max(d.stopConstantForceMix, 0.0f);
   switch (d.kind) {
   case ConstraintDesc::Kind::Hinge: {
-    if (d.minLimit <= -kFreeAngle && d.maxLimit >= kFreeAngle) return s;
+    if (isZero(d.axis) || (d.minLimit <= -kFreeAngle && d.maxLimit >= kFreeAngle)) return s;
     float lo = 0, hi = 0;
     hingeLimits(d, lo, hi);
     // Jolt measures bodyB relative to bodyA, the negative of the authored angle.
