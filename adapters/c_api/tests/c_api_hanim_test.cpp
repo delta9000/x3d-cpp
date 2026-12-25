@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <vector>
 
 TEST_SUITE_BEGIN("c_api_hanim");
@@ -163,6 +164,8 @@ TEST_CASE("C API GPU skinning input reproduces the deformed mesh") {
     x3d_skin_pose *pose = nullptr;
     if (status != X3D_OK) {
       CHECK(status == X3D_ERR_ARGUMENT);
+      CHECK(std::string_view(x3d_last_error()) == "not a skin item");
+      CHECK(skin == nullptr);
       CHECK(x3d_session_item_skin_pose(session, id, &pose) == X3D_ERR_ARGUMENT);
       continue;
     }

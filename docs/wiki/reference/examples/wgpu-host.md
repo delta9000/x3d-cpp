@@ -336,6 +336,10 @@ view.draw(&gpu, &color, &mut Times::default())?;
 | `set_headlight` | Draws every layer with this `feed::Headlight` instead of its NavigationInfo's. A RenderedTexture keeps its own. |
 | `set_polygons` | Draws surfaces filled, as lines or as points. Lines need a device with `POLYGON_MODE_LINE` and points one with `POLYGON_MODE_POINT` (together `Gpu::OUTLINES`; Metal and DirectX 12 have no points), and show both sides of a surface. |
 | `scene` | The items, layers and lights of the last draw. |
+| `update`, `still`, `draw_updated` | The two halves of `draw`. After `update` has taken in the tick, `still` says whether a new picture of the same size would be the last one again, so a host can leave out `draw_updated`. It is false for a world with movies, splats, author shader programs or rendered textures. |
+
+The runtime reports a change once, in the delta of its tick. A host that ticks
+twice between two draws makes the next one read the whole scene again.
 
 `Session::own_cameras` gives a `Cache` the same cameras without a `WorldView`.
 `window_views` compares both modes with the snapshot renderer over a resize, and
@@ -352,7 +356,7 @@ multiple devices, use the same operations separately.
 
 | Step | API and ownership |
 |---|---|
-| Create devices | One `gpu::Gpu::from_device(device, queue)` per device. Request `Gpu::FEATURES` for exact mode and full rendering. Live retained drawing alone needs no optional features. |
+| Create devices | One `gpu::Gpu::from_device(device, queue)` per device. Request `Gpu::FEATURES` for exact mode and full rendering. Live retained drawing alone needs no optional features. With `Gpu::with_shaders`, all `Gpu`s on one device share a `gpu::Shaders`, from any thread. |
 | Start one session | `Session::load` returns an `Rc<Session>`. For separate parsing and session creation use `feed::Document` as described below. Set `session.fit.set(false)` to skip automatic camera fitting. `Session::world` is its `x3d::Session`. |
 | Register cameras and tick | Build each `cave::Eye::new(view, projection, [width, height])` from world-to-eye and reverse-Z matrices with depth in [0, 1]. Call `cave::set_views(&session, &eyes)` with all room eyes (up to 16), then `ffi::x3d_session_tick` once. |
 | Import the first frame | Take one `x3d_session_snapshot`. Wrap the result in `feed::Owned(ptr, x3d_delta_free)`. Call `session.snapshot(g, &full)` on each device with that same full extraction. Each `Scene` holds the shared session and device-local resources. |
@@ -421,6 +425,9 @@ Only reuse them after every consumer, including any frame replay, finishes.
 - With device feature `PIPELINE_CACHE`, install a device-local
   `Gpu::pipeline_cache` before creating pipelines. The host can warm
   selected variants with `Gpu::pipeline_for` and manages cache data.
+- Each shader module and pipeline is made when it is first needed.
+  `Gpu::warm_up` makes the ones that most worlds need in a window. Call it on
+  another thread, with a `Gpu` that shares its `gpu::Shaders`.
 
 `draw_into_host_targets` draws two frames of `tests/live.x3d` into a
 Bgra8Unorm and a depth texture created by the test on a device passed through

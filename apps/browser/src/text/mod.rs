@@ -18,6 +18,11 @@ use std::{
 };
 use x3d::sys::*;
 
+/// Looks for the fonts of the system, so that the first world need not wait.
+pub fn find_fonts() {
+    fonts::find();
+}
+
 // The fonts of every world by their number, which the library hands back. So a
 // call that comes too late finds nothing.
 static WORLDS: LazyLock<Mutex<HashMap<usize, Weak<Mutex<Fonts>>>>> = LazyLock::new(Mutex::default);

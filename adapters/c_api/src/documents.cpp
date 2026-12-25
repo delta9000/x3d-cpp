@@ -362,7 +362,7 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
     auto &result = output(out);
     const auto &doc = required(pointer).doc();
     auto diagnostics = std::make_unique<x3d_diagnostics>();
-    for (auto &d : sdk::validate(doc).diagnostics) {
+    for (auto &d : sdk::validate(doc, {.fits = false}).diagnostics) {
       using Category = sdk::DiagnosticCategory;
       x3d_diagnostic_category category = X3D_DIAGNOSTIC_READER;
       switch (d.category) {

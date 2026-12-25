@@ -344,6 +344,17 @@ before a tick, so a tick that has begun runs to its end. The abandoned thread ke
 processor and memory until then, and a call that never returned would keep them until the
 program ends. The program can always be closed.
 
+## When it draws
+
+| World | Steps and pictures |
+|---|---|
+| Moving | One step and one picture for each frame of the window. A world too slow for that gets fewer of both. |
+| Standing still | 60 steps a second. A new picture comes when something changes, and 4 times a second without a change. Statistics, viewpoint marks and a tour keep the full rate. |
+| Without a picture for a quarter of a second, as in a hidden window | A step every 30 ms, so that its sound goes on |
+
+The shaders that most worlds need are compiled as soon as the window opens, on a
+thread of their own, and all tabs share them.
+
 ## Not covered
 
 - Movies other than MPEG-1 with MP2 sound (`.mpg`, `.m1v`).
@@ -371,7 +382,7 @@ program ends. The program can always be closed.
 | `src/store.rs` | The files kept between runs |
 | `src/source.rs`, `src/shot.rs` | The text of a world's file and the saved picture |
 | `src/save.rs`, `src/gather.rs` | The saved copy, and the search for the files that go with it |
-| `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window |
+| `src/engine.rs` | The thread that owns the session, the GPU resources and the sound. Movies decode on [threads of the renderer](examples/wgpu-host.md#movies). Two pictures take turns, so a slow world does not hold up the window. Another thread compiles the first shaders |
 | `src/inspect.rs`, `src/tree.rs` | What the scene panel knows of the world, and how it is shown |
 | `src/permit.rs` | What a world asks the user for, and the answers that are kept |
 | `src/world.rs`, `src/location.rs` | Opening an address, and which links may be followed |
