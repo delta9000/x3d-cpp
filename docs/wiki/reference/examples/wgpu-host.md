@@ -2,7 +2,7 @@
 title: Native wgpu host
 summary: Build the headless Rust renderer and compare its Vulkan output with the pixel models and CPU rasterizer.
 tags: [reference, examples, rendering, webgpu, c-api]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - index.md
   - webgpu.md
@@ -659,6 +659,12 @@ which the model supplies a colour.
 CPU's byte at every checked pixel, and a gradient that ends near a half step
 rounds either way. In 200 images it had no mismatch with the model and 53 such
 pixels of 5,037.
+
+`LayoutViewports` runs at 1× only. At 4× lavapipe (Mesa 25.2.8) fills samples of the
+pixel column or row before a scissor rectangle, so an edge half a pixel outside
+the clip shows. SwiftShader and the CPU leave that pixel alone.
+`LayerViewports` (29,640 checked pixels) and `SplatHarmonics` (600) match the CPU
+in every pixel at both settings.
 
 The equation check found zero mismatches at 1×. At 4× the
 `LayoutRectangles` equation missed 65 of 15,984 checked pixels. All 65

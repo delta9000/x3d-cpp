@@ -63,7 +63,8 @@ in these CTests (label `gl_pixel_models`):
 |---|---|---|
 | `x3d_poc_spec_pixels_gl` | LitFace | 1.02 |
 | `x3d_poc_spec_texture_pixels_gl` | TexturedFace | 1.52 |
-| `x3d_poc_spec_layout_pixels_gl` | LayoutRectangles, LayoutViewports, LayerViewports | 1.02 |
+| `x3d_poc_spec_layout_pixels_gl` | LayoutRectangles | 1.02 |
+| `x3d_poc_spec_viewport_pixels_gl` | LayoutViewports, LayerViewports | 1.02 |
 | `x3d_poc_spec_transparency_pixels_gl` | LayeredTransparency | 2.02, for rounding across two successive blends in an 8-bit framebuffer |
 | `x3d_poc_spec_clip_fog_pixels_gl` | ClipPlanes, ScopedFog, AuthoredFogDepth | 1.02 |
 | `x3d_poc_spec_pbr_pixels_gl` | PhysicallyLitFace | 1.52 |
