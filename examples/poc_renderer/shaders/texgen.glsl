@@ -42,6 +42,17 @@ vec2 uvSet(int c) {
     return (c % 2) == 0 ? p.xy : p.zw;
 }
 
+// §33 (s, t, r): the mesh's authored sets, or the bounding-box default first.
+in vec4 vVolumeCoords[3];
+uniform int uVolumeSets[kMaxUvSets]; // which of them UV set c has, or -1.
+int volumeSet(int k) { return uVolumeSets[clamp(uMapInfo[k].x, 0, kMaxUvSets - 1)]; }
+vec3 volumeCoord(int set) {
+    return set == 0 ? vVolumeCoords[0].xyz
+         : set == 1 ? vec3(vVolumeCoords[0].w, vVolumeCoords[1].xy)
+         : set == 2 ? vec3(vVolumeCoords[1].zw, vVolumeCoords[2].x)
+                    : vVolumeCoords[2].yzw;
+}
+
 in vec3 vPosLocal;    // pre-transform (skinned) vertex position.
 in vec3 vNormalLocal; // pre-transform normal.
 
@@ -119,7 +130,7 @@ vec3 generatedVec(int k, int mode, vec3 posEye, vec3 normalEye) {
 // §34.2.4: the direction a cube map texture is sampled with (ADR-0108, as
 // cpu_raster environmentDirection and ex::cubeLookupDirection): its mapping's
 // generator (s, t, r), else the mesh's authored TextureCoordinate3D/4D
-// (vVolumeCoord when uTexcoords3Authored), else the camera-space reflection
+// (volumeCoord), else the camera-space reflection
 // vector. Every cube is fixed to the world axes, so eye-space modes
 // (CAMERASPACENORMAL/POSITION/REFLECTIONVECTOR, COORD-eye, NOISE-eye,
 // SPHERE-REFLECT) and the default are carried to world space by uEyeToWorld,
@@ -127,9 +138,7 @@ vec3 generatedVec(int k, int mode, vec3 posEye, vec3 normalEye) {
 // authored coordinates index the cube as they are. uMapCubeMatrix (the 3D
 // texture transform) applies last. Generated-coordinate TextureTransforms are
 // 2D and do not apply.
-in vec3 vVolumeCoord; // §33 (s, t, r): authored, or the bounding-box default.
 uniform mat3 uEyeToWorld;
-uniform int  uTexcoords3Authored;
 uniform mat4 uMapCubeMatrix[kMaxMappings];
 vec3 envDirection(int k, vec3 posEye, vec3 normalEye) {
     int mode = uMapInfo[k].y;
@@ -139,8 +148,8 @@ vec3 envDirection(int k, vec3 posEye, vec3 normalEye) {
         bool eyeSpace = mode == 2 || mode == 3 || mode == 4 || mode == 7 ||
                         mode == 9 || mode == 10;
         d = eyeSpace ? uEyeToWorld * v : v;
-    } else if (uTexcoords3Authored != 0) {
-        d = vVolumeCoord;
+    } else if (volumeSet(k) >= 0) {
+        d = volumeCoord(volumeSet(k));
     } else {
         d = uEyeToWorld * generatedVec(k, 4, posEye, normalEye);
     }

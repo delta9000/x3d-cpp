@@ -43,25 +43,32 @@ Triangle vsCapture(uint i : SV_VertexID, uint instance : SV_InstanceID) {
 #endif
   return t;
 }
+// Where float k of vertex i is. One set of 3D coordinates stands for all four.
+uint vertexFloat(uint i, uint k) {
+  if (wideVertex) { return i * WIDE_STRIDE + k; }
+  return i * STRIDE + select(k < STRIDE, k, TC3 + (k - TC3) % 3u);
+}
 #ifdef SNAPPED_COVERAGE
 // The vertex at t on the edge from vertex i to vertex j.
 VOut edgeVertex(uint i, uint j, float t) {
-  float d[STRIDE];
-  for (uint k = 0u; k < STRIDE; k++) {
-    let a = verts[i * STRIDE + k];
-    d[k] = a + (verts[j * STRIDE + k] - a) * t;
+  float d[WIDE_STRIDE];
+  for (uint k = 0u; k < WIDE_STRIDE; k++) {
+    let a = verts[vertexFloat(i, k)];
+    d[k] = a + (verts[vertexFloat(j, k)] - a) * t;
   }
   return unpackVertex(d);
 }
 #endif
 VOut captureVertex(uint i) {
-  float d[STRIDE];
-  for (uint k = 0u; k < STRIDE; k++) { d[k] = verts[i * STRIDE + k]; }
+  float d[WIDE_STRIDE];
+  for (uint k = 0u; k < WIDE_STRIDE; k++) { d[k] = verts[vertexFloat(i, k)]; }
   return unpackVertex(d);
 }
-VOut unpackVertex(float d[STRIDE]) {
+VOut unpackVertex(float d[WIDE_STRIDE]) {
+  float3 tc3[4];
+  for (uint k = 0u; k < 4u; k++) { let at = TC3 + 3u * k; tc3[k] = float3(d[at], d[at + 1u], d[at + 2u]); }
   return triangleVertex(float3(d[0], d[1], d[2]), float3(d[3], d[4], d[5]), float4(d[6], d[7], d[8], d[9]), d[10],
-    float4(d[11], d[12], d[13], d[14]), float4(d[15], d[16], d[17], d[18]), float3(d[19], d[20], d[21]));
+    float4(d[11], d[12], d[13], d[14]), float4(d[15], d[16], d[17], d[18]), tc3);
 }
 #ifdef CORNER_SQUARES
 // A square of cornerSide pixels around each vertex of a mesh of triangles.
@@ -148,7 +155,10 @@ Fragment capture(Triangle t, bool front) {
   v.uv23 = (A.uv23 * r.x + B.uv23 * r.y + C.uv23 * r.z) * w;
   v.posLocal = (A.posLocal * r.x + B.posLocal * r.y + C.posLocal * r.z) * w;
   v.normalLocal = (A.normalLocal * r.x + B.normalLocal * r.y + C.normalLocal * r.z) * w;
-  v.tc3 = (A.tc3 * r.x + B.tc3 * r.y + C.tc3 * r.z) * w;
+  v.tc3a = (A.tc3a * r.x + B.tc3a * r.y + C.tc3a * r.z) * w;
+  v.tc3b = (A.tc3b * r.x + B.tc3b * r.y + C.tc3b * r.z) * w;
+  v.tc3c = (A.tc3c * r.x + B.tc3c * r.y + C.tc3c * r.z) * w;
+  v.tc3d = (A.tc3d * r.x + B.tc3d * r.y + C.tc3d * r.z) * w;
   // Framebuffer::kOffsets4 relative to the centre, in bottom-up coordinates.
   static const float2 offsets[4] = { float2(-0.125, 0.375), float2(0.375, 0.125), float2(-0.375, -0.125), float2(0.125, -0.375) };
   let s = edges(a.xy, b.xy, c.xy, p + select(msaa, offsets[t.sampleIndex], float2(0.0))) * inv;

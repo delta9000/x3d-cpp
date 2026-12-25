@@ -127,12 +127,9 @@ pub fn item_data(
         &mut f,
         76,
         &[
-            if mesh.tc3 {
-                1
-            } else if mat.front.volume_box_default != 0 {
-                2
-            } else {
-                0
+            match mesh.coords3 {
+                0 if mat.front.volume_box_default != 0 => BOX_COORDS as u32,
+                sets => sets,
             },
             it.projectors,
             mesh.glyph as _,
@@ -444,6 +441,7 @@ impl View<'_> {
                     ccw: !per_sample || (mesh.ccw != (it.model.determinant() < 0.)),
                     blend: d.blend,
                     env,
+                    wide: mesh.wide(),
                 },
                 n,
             ));

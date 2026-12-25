@@ -1,6 +1,6 @@
 import { C } from '../x3d_c.js';
 import { SHADOW_SIDE, MAX_SHADOW_FACES, LIGHT_BYTES, MAX_PROJECTORS, EYE_TO_WORLD_OFF,
-  FRAME_BYTES, STRIDE } from './layout.js';
+  FRAME_BYTES, WIDE_STRIDE } from './layout.js';
 import { buildOccluders, occluderCount, triangleOrder } from './occluders.js';
 import { invert, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3, pointCoord32 } from './math.js';
 
@@ -263,9 +263,10 @@ export const lightingMethods = {
 
   _drawShadowMaps(encoder, lighting, used) {
     if (!lighting.faces.length) return;
-    const depthOnly = this.shared.depthOnly ??= this.device.createRenderPipeline({
+    const depthOnly = (this.shared.depthOnly ??= {});
+    const depthPipeline = stride => depthOnly[stride] ??= this.device.createRenderPipeline({
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.itemLayout] }),
-      vertex: { module: this.module, entryPoint: 'vsDepth', buffers: [{ arrayStride: STRIDE * 4,
+      vertex: { module: this.module, entryPoint: 'vsDepth', buffers: [{ arrayStride: stride * 4,
         attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
       depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBiasSlopeScale: 1 },
     });
@@ -284,9 +285,9 @@ export const lightingMethods = {
         const g = it.mesh;
         const discard = it.clipCount || g.glyph || !it.material.filled || it.material.alpha_mode === C.X3D_ALPHA_MASK;
         if (discard) {
-          pass.setPipeline(this._pipeline(g.topology, false, ccw, false, false, 'depth32float', 1, false, false));
+          pass.setPipeline(this._pipeline(g.topology, false, ccw, false, false, 'depth32float', 1, false, false, false, g.stride === WIDE_STRIDE));
           pass.setBindGroup(2, texGroup);
-        } else pass.setPipeline(depthOnly);
+        } else pass.setPipeline(depthPipeline(g.stride));
         pass.setBindGroup(1, this.itemGroup, this.itemOffsets, slot, 1);
         pass.setVertexBuffer(0, g.vb);
         pass.setIndexBuffer(g.ib, 'uint32'); pass.drawIndexed(g.count);

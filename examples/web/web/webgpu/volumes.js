@@ -22,20 +22,14 @@ export const volumeMethods = {
         const limit = this.device.limits.maxStorageBufferBindingSize;
         if (d.texture_count * VOL_TEX_WORDS * 4 > limit || d.total_style_count * VOL_STYLE_FLOATS * 4 > limit || d.surface_value_count * 8 > limit)
           throw new RangeError('volume data exceeds storage binding limit');
-        const textures = [], styles = [], transfers = new Set();
-        for (let k = 0; k < d.total_style_count; k++) {
-          const style = br._read('x3d_volume_style_data', b.fn.x3d_volume_style_at, h, k);
-          styles.push(style);
-          transfers.add(style.transfer_function);
-          transfers.add(style.weight_transfer_function1);
-          transfers.add(style.weight_transfer_function2);
-        }
+        const textures = [], styles = [];
+        for (let k = 0; k < d.total_style_count; k++) styles.push(br._read('x3d_volume_style_data', b.fn.x3d_volume_style_at, h, k));
         for (let k = 0; k < d.texture_count; k++) {
           const t = br._read('x3d_texture_data', b.fn.x3d_volume_texture_at, h, k);
           const depth = Math.max(1, t.depth), n = t.width * t.height * depth;
-          if (!t.rgba && t.url_count && transfers.has(k)) {
+          if (!t.rgba && t.url_count) {
             const urls = Array.from({ length: t.url_count }, (_, j) => b.xstr(b.read('x3d_string', t.urls + j * 8)));
-            images.push({ k, urls, base: b.str(t.base_url) });
+            images.push({ k, urls, base: b.str(t.base_url), options: { volume: t.source === C.X3D_TEXTURE_3D, generation: t.refresh_generation } });
           }
           textures.push(t.rgba && n ? { w: t.width, h: t.height, d: depth, comps: t.components || 4, rgba: M.HEAPU8.slice(t.rgba, t.rgba + n * 4) } : null);
         }
@@ -68,13 +62,12 @@ export const volumeMethods = {
     const it = { id, volume: vol, mesh: { lo: half.map(x => -x), hi: half, topology: C.X3D_TRIANGLES },
       model: br.itemTransform(id), layer: info.layer, target: info.render_target,
       castShadow: !!info.cast_shadow, localFog: info.local_fog, viewport: Array.from(info.viewport), lights: this._itemLights(id), tex: { texSlots: [], gpu: [] } };
-    // Opacity and blend weight tables use the same URL list, base and bottom-up pixels as materials.
-    for (const { k, urls, base } of images) {
+    for (const { k, urls, base, options } of images) {
       const install = img => {
         if (!img || this.destroyed || it.tex.released) return;
-        vol.textures[k] = { w: img.width, h: img.height, d: 1, comps: 4, rgba: img.rgba };
-        // A frame may have drawn with the default ramp while this image was loading.
-        if (it.vres) {
+        vol.textures[k] = { w: img.width, h: img.height, d: img.depth, comps: img.components || 4, rgba: img.rgba };
+        // A frame may have drawn without this image while it was loading.
+        if (it.vres !== undefined) {
           for (const resource of it.tex.gpu) resource.destroy();
           it.tex.gpu.length = 0;
           this._releaseTexture(it.tex.atlas);
@@ -82,7 +75,7 @@ export const volumeMethods = {
           it.vres = undefined;
         }
       };
-      this._whenDecoded(this._decodeURL(urls, base), install);
+      this._whenDecoded(this._decodeURL(urls, base, options), install);
     }
     return it;
   },

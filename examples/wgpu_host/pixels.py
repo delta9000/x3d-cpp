@@ -55,6 +55,7 @@ MODELS = [
     "MultiTextureBlending",
     "MaterialTextureMapping",
     "VolumeTexture",
+    "NamedVolumeTexture",
     "ProjectedLight",
     "ShaderProgramSources",
 ]

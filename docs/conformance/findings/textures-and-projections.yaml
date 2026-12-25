@@ -71,7 +71,7 @@
   component: Texturing3D
   clause: "12.2.4.1, 33.4.4, 33.4.5"
   severity: minor
-  status: open
+  status: fixed
   fields: [TextureCoordinate3D.mapping, TextureCoordinate4D.mapping, ImageTexture3D.url]
-  summary: "The GL, WebGPU and native wgpu renderers send one set of 3D texture coordinates per mesh, the first, so a texture mapped to a later TextureCoordinate3D reads the wrong one. The WebGPU renderer does not decode volume files for ImageTexture3D."
-  note: "The feed carries every set (x3d_mesh_texcoord_set3_at) and cpu_raster uses them. Tests: pixel model NamedVolumeTexture on cpu_raster."
+  summary: "The GL, WebGPU and native wgpu renderers sent one set of 3D texture coordinates per mesh, the first, so a texture mapped to a later TextureCoordinate3D read the wrong one. The WebGPU renderer did not decode volume files for ImageTexture3D."
+  note: "Tests: pixel model NamedVolumeTexture on every renderer; renderer_uploads.test.mjs."

@@ -37,6 +37,8 @@ pub enum Kind {
         ccw: bool,
         blend: bool,
         env: bool,
+        /// A mesh with several sets of 3D texture coordinates.
+        wide: bool,
     },
     Background,
     Clear,
@@ -507,6 +509,7 @@ impl Gpu {
             ccw: true,
             blend: false,
             env: false,
+            wide: false,
         };
         let going = || !stop.load(Ordering::Relaxed);
         if going() {
@@ -525,6 +528,7 @@ impl Gpu {
         let mut frag = "fs";
         let mut primitive = PrimitiveState::default();
         let mut attrs = 0;
+        let (mut stride, mut sets) = (STRIDE, 0);
         let mut groups = Vec::new();
         let mut constants = Vec::new();
         let mut blend = None;
@@ -538,7 +542,14 @@ impl Gpu {
                 ccw,
                 blend: alpha,
                 env,
+                wide,
             } => {
+                if wide {
+                    (stride, sets) = (WIDE_STRIDE, 3);
+                }
+                if matches!(shape, Capture | Corners(_)) {
+                    constants.push(("wideVertex", wide as u8 as f64));
+                }
                 shadow = matches!(shape, Depth | Shadow);
                 let instanced = retained && (shadow || shape.surface()) && !alpha;
                 groups.extend([
@@ -603,7 +614,7 @@ impl Gpu {
                             constants.push(("classicSurface", classic as u8 as f64));
                             constants.push(("fullCoverage", full_coverage as u8 as f64));
                         }
-                        attrs = 7;
+                        attrs = 10;
                         if instanced {
                             vert = "vsLive";
                         }
@@ -628,7 +639,7 @@ impl Gpu {
                         primitive.topology = PrimitiveTopology::TriangleStrip;
                     }
                     Shadow => {
-                        attrs = 7;
+                        attrs = 10;
                         if instanced {
                             vert = "vsLive";
                         }
@@ -697,9 +708,13 @@ impl Gpu {
                     ..Default::default()
                 })
         });
-        let attributes = vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x4,3=>Float32,4=>Float32x4,5=>Float32x4,6=>Float32x3];
+        let mut attributes = vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x4,3=>Float32,4=>Float32x4,5=>Float32x4,6=>Float32x3,7=>Float32x3,8=>Float32x3,9=>Float32x3];
+        // Every set reads the same coordinates in a mesh with one.
+        for (k, a) in attributes[6..].iter_mut().enumerate() {
+            a.offset = 4 * (TC3 + k * sets) as u64;
+        }
         let buffers = [Some(VertexBufferLayout {
-            array_stride: (STRIDE * 4) as _,
+            array_stride: (stride * 4) as _,
             step_mode: VertexStepMode::Vertex,
             attributes: &attributes[..attrs],
         })];
