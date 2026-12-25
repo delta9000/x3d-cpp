@@ -73,9 +73,10 @@ pub struct Session {
     pub front: usize,
 }
 impl Session {
-    /// The size to open the window with, in points.
+    /// The size to open the window with, in points. The first one leaves room for a
+    /// title and a task bar on a laptop of 1366 by 768.
     pub fn window(&self) -> [f32; 2] {
-        let [width, height] = self.size.unwrap_or([1280., 800.]);
+        let [width, height] = self.size.unwrap_or([1100., 680.]);
         [width.clamp(400., 16384.), height.clamp(300., 16384.)]
     }
 }
