@@ -13,7 +13,9 @@ related:
 Install the C library, then link a C99 application against it. For a guided first
 host that animates a scene, follow
 [Run your first scene from C](../tutorials/first-scene-c.md). You need the
-x3d-cpp source tree, C and C++ compilers, CMake 3.21 or later, and Ninja.
+x3d-cpp source tree, C and C++ compilers, CMake 3.21 or later, and Ninja. Only
+the library needs CMake: your program can use
+[any build tool](#build-without-cmake) or [Swift](#import-it-in-swift).
 
 ## Install the C library
 
@@ -26,8 +28,8 @@ cmake --build --preset install
 cmake --install build-install --prefix "$PWD/install"
 ```
 
-The prefix holds `libx3d_c` with the runtime linked in, `x3d/x3d_c.h` and the
-CMake package with the `x3d_cpp::c_api` target.
+The prefix holds `libx3d_c` with the runtime linked in, `x3d/x3d_c.h`, the
+CMake package with the `x3d_cpp::c_api` target, and `x3d_c.pc` for pkg-config.
 
 ## Build and run a C program
 
@@ -112,6 +114,57 @@ textures with `x3d_session_item_material`, its lights with
 `x3d_session_item_lights`, and the camera and background with
 `x3d_session_camera` and `x3d_session_environment`. See the
 [C API reference](../reference/c-api/index.md).
+
+## Build without CMake
+
+`x3d_c.pc` tells pkg-config where the header and the library are, wherever the
+prefix has moved. Compile the same `main.c` on Linux or macOS with:
+
+```sh
+export PKG_CONFIG_PATH=/path/to/x3d-cpp/install/lib/pkgconfig
+cc -std=c99 main.c $(pkg-config --cflags --libs x3d_c) \
+  -Wl,-rpath,"$(pkg-config --variable=libdir x3d_c)" -o c_host
+./c_host
+```
+
+The `rpath` option lets the program find the library outside the system's
+library directories. On Linux, a prefix can have `lib64` in place of `lib`.
+
+| Build tool | Use |
+|---|---|
+| Make | `CFLAGS += $(shell pkg-config --cflags x3d_c)` and `LDLIBS += $(shell pkg-config --libs x3d_c)` |
+| Meson | `dependency('x3d_c')` |
+| cgo | `// #cgo pkg-config: x3d_c` |
+| Zig (`build.zig`) | `linkSystemLibrary("x3d_c", .{})` on the module |
+
+To pin the release, check `pkg-config --exists 'x3d_c >= 0.1 x3d_c < 0.2'`.
+
+## Import it in Swift
+
+The header's directory holds a module map, so Swift needs no bridging header.
+Save this as `main.swift`:
+
+```swift
+import CX3D
+
+var info = x3d_build_info()
+guard x3d_get_build_info(&info, MemoryLayout<x3d_build_info>.size) == X3D_OK else {
+    fatalError(String(cString: x3d_last_error()))
+}
+print("x3d-cpp", String(cString: info.sdk_version))
+```
+
+`import CX3D` also links the library, so the compiler needs only its directories:
+
+```sh
+x3d_prefix=/path/to/x3d-cpp/install
+swiftc main.swift -I "$x3d_prefix/include" -L "$x3d_prefix/lib" \
+  -Xlinker -rpath -Xlinker "$x3d_prefix/lib" -o swift_host
+./swift_host
+```
+
+The program prints `x3d-cpp 0.1.0`. Objective-C with modules on imports it with
+`@import CX3D;`.
 
 ## Let the user navigate and click
 

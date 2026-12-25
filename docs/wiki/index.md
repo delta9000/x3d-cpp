@@ -18,7 +18,7 @@ X3D 4.0 is the current ISO standard.
 The [demo worlds](https://delta9000.github.io/x3d-cpp/viewer/) and the
 [playground](https://delta9000.github.io/x3d-cpp/viewer/playground.html) run in
 any web browser with WebGPU. To open worlds of your own in a window,
-[download X3D Browser](https://delta9000.github.io/x3d-cpp/download/) for Linux, macOS or Windows. It comes with 17
+[download X3D Browser](https://delta9000.github.io/x3d-cpp/download/) for Linux, macOS or Windows, as a development build. It comes with 17
 [example worlds](reference/desktop-browser.md#example-worlds).
 
 Choose a starting point:

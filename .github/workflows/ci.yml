@@ -922,9 +922,9 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: (macOS) Install Ninja, ccache and Assimp
+      - name: (macOS) Install Ninja, ccache, Assimp and pkg-config
         if: runner.os == 'macOS'
-        run: brew install ninja ccache assimp
+        run: brew install ninja ccache assimp pkgconf
       # The scene-suite and spec-model runners read YAML.
       - name: Install PyYAML
         shell: bash

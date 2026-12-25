@@ -69,6 +69,7 @@ def test_the_page_links_what_was_unpacked(tmp_path):
             assert f'href="{name}"' in text and digest in text
     assert "2026-12-25" in text and "/a/b/commit/0123456789abcdef" in text
     assert "no package" not in text
+    assert "development builds, not releases" in " ".join(text.split())
     assert "no package" in downloads.page([("Linux", None, [])], "a/b")
 
 

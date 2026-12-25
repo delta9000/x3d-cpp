@@ -1,7 +1,8 @@
 # cmake/x3d/install.cmake — what `cmake --install` provides (ADR-0127).
 #
-# The install holds the self-contained C library with x3d/x3d_c.h and the
-# x3d_cpp::c_api CMake target (adapters/c_api), the command-line tools
+# The install holds the self-contained C library with x3d/x3d_c.h, the
+# x3d_cpp::c_api CMake target, x3d_c.pc for pkg-config and the CX3D module map
+# for Swift (adapters/c_api), the command-line tools
 # (cli.cmake), the staged web viewer (X3D_CPP_WEB_SITE), the extension
 # fallback scene (ext.cmake) and the licence texts. No C++ header, C++
 # library or C++ CMake target is installed: C++ hosts build the source tree.

@@ -26,6 +26,7 @@ presets enable it.
 | Artefact | Where | Contents |
 |---|---|---|
 | `x3d_cpp::c_api` | Installed (`find_package(x3d_cpp)`) and build tree | Shared library that exports only the C entry points. Installed, it has the runtime linked in and needs no other x3d library ([ADR-0127](../../explanation/decisions/0127-install-ships-the-c-abi.md)). In a build tree with `X3D_CPP_SHARED_NODES=ON` it loads the runtime libraries beside it |
+| `x3d_c.pc`, module `CX3D` | Installed | The same shared library for [pkg-config](../../how-to/use-x3d-cpp-from-c.md#build-without-cmake) and [Swift](../../how-to/use-x3d-cpp-from-c.md#import-it-in-swift) |
 | `x3d_cpp::c_api_static` | Build tree only (`add_subdirectory`) | Static archive; the consumer links it with a C++ linker |
 
 `cmake --install` needs `X3D_CPP_SHARED_NODES=OFF`, as in the `install`

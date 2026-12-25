@@ -101,6 +101,8 @@ needs `sudo`. The prefix can be moved after installing.
 | The C library, with the runtime linked in | `lib/libx3d_c.so` (`.dylib`, `x3d_c.dll`) |
 | Its header | `include/x3d/x3d_c.h` |
 | The CMake package, target `x3d_cpp::c_api` | `lib/cmake/x3d_cpp/` |
+| The [pkg-config](use-x3d-cpp-from-c.md#build-without-cmake) file | `lib/pkgconfig/x3d_c.pc` |
+| The Clang module map, module [`CX3D`](use-x3d-cpp-from-c.md#import-it-in-swift) for Swift | `include/x3d/module.modulemap` |
 | The `x3d` tool | `bin/x3d` |
 | The [X3DRC server tool](../reference/x3drc-serve.md) and its browser console page | `bin/x3drc-serve`, `share/x3d_cpp/x3drc-console.html` |
 | The Java Script host, when configure finds a JDK 17 or newer | `share/x3d_cpp/x3drc-script-host.jar` |
@@ -162,6 +164,7 @@ ctest --preset full
 | `Killed signal terminated program cc1plus` | The machine ran out of memory. Build fewer files at a time: `cmake --build --preset install --parallel 2` |
 | `is configured but not built` from `cmake --install` | Run `cmake --build` on that directory first |
 | `cmake --install needs a build configured with -DX3D_CPP_SHARED_NODES=OFF` | Install from the `install` preset's `build-install/`. The `dev` and `full` builds link the runtime as shared libraries |
+| `Package x3d_c was not found in the pkg-config search path` | Set `PKG_CONFIG_PATH` to `<prefix>/lib/pkgconfig`. Some systems use `lib64` or `lib/<architecture>` in place of `lib` |
 | `Could not find a package configuration file provided by "x3d_cpp"` in your own project | Pass `-DCMAKE_PREFIX_PATH=<prefix>`, as an absolute path |
 
 ## Try the example host
@@ -178,7 +181,7 @@ cd build-embed && ./x3d_embed_authoring && ./x3d_embed_minimal
 The authoring example writes `hello.x3d`. The SDK example loads it and reports
 one render item. `mise run build-install` checks an install: it builds the
 `install` preset, installs it, builds and runs a C99 host against the prefix
-before and after moving it, and runs the installed X3DRC, Java Script and
+before and after moving it, with CMake and with pkg-config, and runs the installed X3DRC, Java Script and
 viewer pieces.
 
 ## Next steps

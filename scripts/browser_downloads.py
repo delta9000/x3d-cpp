@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Put the newest nightly packages of the desktop browser on the site.
+"""Put the newest development builds of the desktop browser on the site.
 
     browser_downloads.py _site/download
 
@@ -94,7 +94,7 @@ def page(systems, repo):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Download X3D Browser</title>
+<title>X3D Browser development builds</title>
 <style>
 :root {{ color-scheme: light dark; }}
 body {{ font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }}
@@ -103,9 +103,10 @@ li {{ margin: .5rem 0; }}
 </style>
 </head>
 <body>
-<h1>Download X3D Browser</h1>
-<p>X3D Browser opens X3D, VRML and glTF worlds in a window of its own. These are previews from the
-nightly builds, not releases. No certificate signs them, so macOS and Windows ask before the first start:
+<h1>X3D Browser development builds</h1>
+<p>X3D Browser opens X3D, VRML and glTF worlds in a window of its own. <strong>These are
+development builds, not releases:</strong> CI makes them from the newest source, and they can break from
+one day to the next. No certificate signs them, so macOS and Windows ask before the first start:
 the <a href="{GUIDE}">guide</a> shows how to install and start them.</p>
 {body}
 <p><a href="{GUIDE}">Install and start it</a> · <a href="../">Documentation</a> ·
