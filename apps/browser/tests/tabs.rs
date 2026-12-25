@@ -73,6 +73,8 @@ fn tabs_are_counted() {
     store.write(Item::Session, &session).unwrap();
     let mut window = start(Some(world("next.x3d")), store);
     assert_eq!(tabs(&window).len(), TABS);
+    // A world that opens takes the place of an error.
+    wait(&mut window, "the world", |r| title(r) == "Next room");
     keys(&mut window, Modifiers::COMMAND, Key::T);
     assert_eq!(tabs(&window).len(), TABS);
     let report = window.state().tab().engine.report();
