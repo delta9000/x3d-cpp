@@ -283,6 +283,40 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK(fix.sai.log() == "truetrue");
   }
 
+  SUBCASE("a field type a Script never named works like one it did") {
+    Fixture fix;
+    ScriptHandle h = loadSource(backend, fix,
+        "function SFVec2f(x) { this.mine = x; }"            // its own declaration
+        "var SFColor = 7; SFVec4f = 'assigned';"            // its own values
+        "Object.defineProperty = Object.create = function () { throw new Error('replaced'); };"
+        "function p(v) { Browser.print(v + ';'); }"
+        "function show(v, t) {"
+        "  p(new SFVec2f(3).mine); p(SFColor); p(SFVec4f);"
+        "  p(v.r + v.g + v.b); p(typeof v.getHSV);"         // a value of the hidden SFColor type
+        "  p(typeof SFVec3d); p('MFVec3f' in this);"
+        "  p(new SFVec3d(1, 2, 3).add(new SFVec3d(1, 1, 1))); p(SFVec3d === SFVec3d);"
+        "  var m = new MFVec3f(new SFVec3f(1, 2, 3)); m.length = 2;"
+        "  p(m instanceof Array); p(m[1]);"
+        "  p(new SFMatrix3f().multVecMatrix(new SFVec2d(4, 5)));"
+        "  p(new SFVec3f(1, 2, 3)[2]); }");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "show", std::any(SFColor{1, 1, 1}), X3DFieldType::SFColor, 0.0);
+    CHECK(fix.sai.log() == "3;7;assigned;3;function;function;true;2 3 4;true;true;0 0 0;4 5;3;");
+  }
+
+  SUBCASE("a frozen global object still offers the field types") {
+    Fixture fix;
+    ScriptHandle h = loadSource(backend, fix,
+        "Object.freeze(this);"
+        "function show(v, t) { Browser.print(new SFVec3f(1, 2, 3).add(v) + ' ' + (SFVec3f === SFVec3f)); }");
+    if (h != kInvalidScriptHandle) { // an engine may refuse to freeze its global object
+      backend.initialize(h);
+      backend.invoke(h, "show", std::any(SFVec3f{1, 1, 1}), X3DFieldType::SFVec3f, 0.0);
+      CHECK(fix.sai.log() == "2 3 4 true");
+    }
+  }
+
   SUBCASE("a field with a fixed set of values is a string to the Script") {
     Fixture fix;
     fix.script.setDirectOutputUnchecked(true);
