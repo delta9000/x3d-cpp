@@ -1,6 +1,5 @@
 import { SHADERS } from './shaders.js';
 import { C } from '../x3d_c.js';
-import { STRIDE } from './layout.js';
 
 const KEEP = 0xFFFFFFFF;
 
@@ -78,7 +77,7 @@ export const skinMethods = {
     }
     d.queue.writeBuffer(skin.pose, 0, data.values);
     if (!skin.params) skin.params = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    d.queue.writeBuffer(skin.params, 0, new Uint32Array([V, STRIDE, J, S, (skin.normals ? 1 : 0) | (data.displaced ? 2 : 0), 0, 0, 0]));
+    d.queue.writeBuffer(skin.params, 0, new Uint32Array([V, g.stride, J, S, (skin.normals ? 1 : 0) | (data.displaced ? 2 : 0), 0, 0, 0]));
     const pipeline = this._skinPipeline();
     if (!skin.group || skin.groupVb !== g.vb) {
       skin.group = d.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [

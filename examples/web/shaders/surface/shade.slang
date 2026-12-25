@@ -52,24 +52,26 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
   let dMx = ddx_fine(v.normalLocal); let dMy = ddy_fine(v.normalLocal);
   var eyeToWorld = transpose(float3x3(F.view[0].xyz, F.view[1].xyz, F.view[2].xyz));
   if (shadowPass) { eyeToWorld = F.eyeToWorld; }
+  float3 tc3[4] = { v.tc3a, v.tc3b, v.tc3c, v.tc3d };
   float4 texels[SLOTS] = {};
   let nc = min(T.t[4].channel, 3u);
   var duvx = dxs[nc]; var duvy = dys[nc];         // of the normal texture's coordinates
   for (uint k = 0u; !classicSurface && k < SLOTS; k++) {
     let c = min(T.t[k].channel, 3u);
     let mode = T.t[k].genMode;
+    let authored3 = (I.coords3 >> c & 1u) != 0u;
     if (T.t[k].kind == 1u) {                       // Texture3D.hpp cubeLookupDirection
       float3 d;
       if (mode != 0u) {
         d = genVec(mode, k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front);
         if (eyeSpaceGen(mode)) { d = mul(d, eyeToWorld); }
-      } else if (I.hasTc3 == 1u) { d = v.tc3; }
+      } else if (authored3) { d = tc3[c]; }
       else { d = mul(genVec(4u, k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front), eyeToWorld); }
       let m = mul(float4(d, 1.0), T.t[k].m3d);
       texels[k] = sampleCube(k, m.xyz / select(m.w != 0.0, m.w, 1.0));
     } else if (T.t[k].kind == 2u) {                // MaterialShader volumeTextureCoordinate
       var str = float3(uvs[c], 0.0);
-      if (I.hasTc3 != 0u) { str = v.tc3; }
+      if (authored3 || I.coords3 == BOX_COORDS) { str = tc3[c]; }
       else if (mode != 0u) { str = float3(genUv(k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front), 0.0); }
       texels[k] = sample3D(k, str);
     } else {                                       // MaterialShader textureCoordinates

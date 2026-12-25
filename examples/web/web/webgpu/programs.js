@@ -1,5 +1,5 @@
 import { C, STRUCTS } from '../x3d_c.js';
-import { STRIDE } from './layout.js';
+import { STRIDE, WIDE_STRIDE, TC3 } from './layout.js';
 import { loadGlsl } from './glsl.js';
 import { SHADERS } from './shaders.js';
 import { SURFACE_BLEND } from './pipelines.js';
@@ -18,7 +18,7 @@ const MAX_ATTRIBUTE_FLOATS = 512;     // per vertex: WebGPU's 2048-byte stride
 // Where a program's streams are in a mesh's vertex buffer: first float and components.
 const STREAMS = { [C.X3D_SHADER_STREAM_POSITION]: [0, 3], [C.X3D_SHADER_STREAM_NORMAL]: [3, 3],
   [C.X3D_SHADER_STREAM_COLOR]: [6, 4], [C.X3D_SHADER_STREAM_FOG_DEPTH]: [10, 1] };
-const GLYPH_UV = 17, TEXCOORD3 = 19;
+const GLYPH_UV = 17;
 const FORMATS = { [C.X3D_SHADER_FLOAT]: ['float32', 'float32x2', 'float32x3', 'float32x4'],
   [C.X3D_SHADER_INT]: ['sint32', 'sint32x2', 'sint32x3', 'sint32x4'],
   [C.X3D_SHADER_UINT]: ['uint32', 'uint32x2', 'uint32x3', 'uint32x4'] };
@@ -75,7 +75,7 @@ class Program {
       let at = null;
       if (!matches && mesh && float && a.columns === 1) {
         if (a.stream === C.X3D_SHADER_STREAM_TEXCOORD)
-          at = mesh.hasTc3 && !a.texcoord_set ? [TEXCOORD3, 3] : a.texcoord_set < (mesh.glyph ? 3 : 4) ? [11 + 2 * a.texcoord_set, 2] : null;
+          at = a.texcoord_set < 4 && mesh.coords3 >> a.texcoord_set & 1 ? [TC3 + (mesh.stride === WIDE_STRIDE ? 3 * a.texcoord_set : 0), 3] : a.texcoord_set < (mesh.glyph ? 3 : 4) ? [11 + 2 * a.texcoord_set, 2] : null;
         else if (mesh.streams.has(a.stream)) at = STREAMS[a.stream];
       }
       for (let c = 0; c < a.columns; c++) {
@@ -87,7 +87,7 @@ class Program {
     }
     if (mesh?.glyph) own.push({ shaderLocation: this.text.glyphLocation, offset: 4 * GLYPH_UV, format: 'float32x2' });
     const slot = (attributes, arrayStride) => attributes.length ? { arrayStride, stepMode, attributes } : null;
-    return [slot(own, 4 * STRIDE), null, slot(named, 4 * (mesh?.attributeStride || 0)), slot(zero, 0)];
+    return [slot(own, 4 * (mesh?.stride ?? STRIDE)), null, slot(named, 4 * (mesh?.attributeStride || 0)), slot(zero, 0)];
   }
   _describe({ topology, format, samples, mesh = null, cull = false, ccw = true, blend = false }) {
     const points = topology === 'triangle-strip', glyphs = !!mesh?.glyph;
@@ -205,9 +205,7 @@ export const programMethods = {
       else if (!t.target && t.urls.length)
         this._whenDecoded(this._decodeURL(t.urls, t.base), img => { if (img && !this.destroyed && !it.released) install(this._shared2D(img, mip)); });
     } else if (kind === C.X3D_SHADER_SAMPLER_3D && t.volume) {
-      const { slices } = t.volume;
-      if (!slices) install(this._shared3D(t.volume));
-      else this._whenCubeFaces(slices, images => { if (!this.destroyed && !it.released) install(this._shared3D({ slices: images })); });
+      this._whenVolume(t.volume, volume => { if (!this.destroyed && !it.released) install(this._shared3D(volume)); });
     } else if (kind === C.X3D_SHADER_SAMPLER_CUBE && !t.target) {
       if (t.faces) this._whenCubeFaces(t.faces, faces => { if (!this.destroyed && !it.released) install(this._sharedCubeLayers(faces)); });
       else if (t.urls.length) this._whenDecoded(this._decodeURL(t.urls, t.base, { cube: true, generation: t.refresh }), img => {

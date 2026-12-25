@@ -294,3 +294,77 @@ test('a view that drew a dashed line after another item can be destroyed', async
   s.close();
   assert.ok(s.view.destroyed);
 });
+
+// The mesh, texture words and texture of the only item.
+const drawn = s => {
+  const [it] = s.view.items.values(), words = it.tex.texRecord.words;
+  return { mesh: it.mesh, texture: it.tex.texViews[0], volume: Array.from(new Float32Array(words.buffer, words.byteOffset + 240, 4)) };
+};
+const quad = (coordinates, texture = "<PixelTexture3D image='1 1 1 2 0 255'/>") => scene(`<Shape><Appearance><UnlitMaterial/>${texture}</Appearance>
+  <IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate point='0 0 0 1 0 0 0 1 0'/>${coordinates}</IndexedFaceSet></Shape>`);
+const MULTI = children => `<MultiTextureCoordinate>${children}</MultiTextureCoordinate>`;
+const COORD2 = "<TextureCoordinate point='0 0 1 0 0 1'/>", COORD3 = r => `<TextureCoordinate3D point='0 0 ${r} 1 0 ${r} 0 1 ${r}'/>`;
+
+test('a mesh carries each set of 3D coordinates that a channel can name', async () => {
+  const cases = [
+    ['', 0, 22], [COORD2, 0, 22], [COORD3(0.5), 0b1111, 22],
+    [MULTI(COORD2 + COORD3(0.5)), 0b1110, 22],
+    [MULTI(COORD3(0.25) + COORD2 + COORD3(0.75)), 0b1101, 31],
+    [MULTI(COORD3(0.25) + COORD3(0.75)), 0b1111, 31],
+  ];
+  for (const [coordinates, coords3, stride] of cases) {
+    const s = await open(quad(coordinates));
+    try {
+      const { mesh } = drawn(s);
+      assert.deepEqual([mesh.coords3, mesh.stride, mesh.vb.size], [coords3, stride, 3 * stride * 4], coordinates);
+      s.render();
+    } finally { s.close(); }
+  }
+});
+
+const nrrd = (w, h, d) => new Uint8Array(Buffer.concat([
+  Buffer.from(`NRRD0004\ntype: uchar\ndimension: 3\nsizes: ${w} ${h} ${d}\nencoding: raw\n\n`), Buffer.alloc(w * h * d, 7)]));
+async function withFiles(files, run) {
+  const { fetch } = globalThis;
+  globalThis.fetch = async url => files[new URL(url).pathname.slice(1)] ? new Response(files[new URL(url).pathname.slice(1)]) : new Response('', { status: 404 });
+  try { await run(); } finally { globalThis.fetch = fetch; }
+}
+
+test('an ImageTexture3D file fills as many layers as its slices need', () =>
+  withFiles({ 'small.nrrd': nrrd(4, 3, 2), 'tall.nrrd': nrrd(2, 100, 90), 'wide.nrrd': nrrd(8193, 1, 1) }, async () => {
+    for (const [name, size, volume] of [['small', [4, 6, 1], [4, 3, 2, 2]], ['tall', [2, 8100, 2], [2, 100, 90, 81]]]) {
+      const s = await open(quad('', `<ImageTexture3D url='"missing.nrrd" "${name}.nrrd"'/>`));
+      try {
+        assert.equal(drawn(s).texture, s.view.white, 'white until the file is there');
+        await s.view.texturesReady();
+        const { texture, volume: words } = drawn(s);
+        assert.deepEqual([texture.width, texture.height, texture.depthOrArrayLayers], size);
+        assert.deepEqual(words, volume);
+        assert.equal(s.log.texWrites.reduce((a, b) => a + b), volume[0] * volume[1] * volume[2] * 4);
+        s.log.clear();
+        s.view.sync(true);
+        assert.equal(drawn(s).texture, texture);
+        assert.equal(s.log.textures.length, 0, 'a full sync keeps it');
+      } finally { s.close(); }
+    }
+    const s = await open(quad('', "<ImageTexture3D url='wide.nrrd'/>"));
+    try {
+      await s.view.texturesReady();
+      assert.equal(drawn(s).texture, s.view.white, 'a volume that the device cannot hold stays white');
+    } finally { s.close(); }
+  }));
+
+test('a volume item loads its voxel files', () =>
+  withFiles({ 'voxels.nrrd': nrrd(4, 3, 2) }, async () => {
+    const s = await open(scene("<VolumeData><ImageTexture3D containerField='voxels' url='voxels.nrrd'/></VolumeData>"));
+    try {
+      const [it] = s.view.items.values();
+      s.render();
+      assert.equal(it.vres, null, 'nothing to draw yet');
+      await s.view.texturesReady();
+      const { w, h, d, comps } = it.volume.textures[it.volume.voxels];
+      assert.deepEqual([w, h, d, comps], [4, 3, 2, 1]);
+      s.render();
+      assert.ok(it.vres);
+    } finally { s.close(); }
+  }));

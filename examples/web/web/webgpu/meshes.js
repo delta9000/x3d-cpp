@@ -1,5 +1,5 @@
 import { C } from '../x3d_c.js';
-import { STRIDE } from './layout.js';
+import { STRIDE, WIDE_STRIDE, TC3 } from './layout.js';
 import { indexRuns, packAttributes } from './programs.js';
 import { f32, mul } from './math.js';
 
@@ -93,19 +93,23 @@ export const meshMethods = {
         }
         const atlasUv = m.glyph_mesh && m.texcoords ? f32(m.texcoords, 2) : null;
         if (!sets.length && m.texcoords) sets.push(f32(m.texcoords, 2));
-        const o3 = a.out();
-        const T3 = b.fn.x3d_mesh_texcoord_set3_at(mp, 0, o3) === C.X3D_OK ? b.u32(o3) : 0;
-        const tc3 = T3 ? M.HEAPF32.subarray(T3 >> 2, (T3 >> 2) + n * 3) : null;
+        // The authored 3D coordinates of each channel, whose set is the last one past the mesh's own.
+        const o3 = a.out(), channels3 = [0, 1, 2, 3].map(k =>
+          b.fn.x3d_mesh_texcoord_set3_at(mp, Math.min(k, Math.max(1, m.texcoord_set_count) - 1), o3) === C.X3D_OK ? b.u32(o3) : 0);
+        const authored3 = [...new Set(channels3.filter(Boolean))];
+        const coords3 = channels3.reduce((mask, p, k) => p ? mask | 1 << k : mask, 0);
+        const wide = authored3.length > 1 && m.topology === C.X3D_TRIANGLES;
+        const tc3 = (wide ? channels3 : authored3.slice(0, 1)).map(p => f32(p, 3));
         const indices = m.index_count ? M.HEAPU32.subarray(m.indices >> 2, (m.indices >> 2) + m.index_count) : null;
         // The program's §31.4.2 inputs. Meshes with any are not compared for sharing.
         const named = Array.from({ length: m.vertex_attribute_count }, (_, k) => {
           const v = br._read('x3d_vertex_attribute_data', b.fn.x3d_mesh_vertex_attribute_at, mp, k);
           return { name: b.str(v.name), components: v.components, values: f32(v.values, v.components) };
         });
-        const identity = atRest && !named.length ? this._meshIdentity([P, N, Cc, FD, atlasUv, tc3, indices, ...sets],
-          [m.topology, !!m.ccw, !!m.solid, !!m.glyph_mesh, !!m.color_alpha]) : null;
+        const identity = atRest && !named.length ? this._meshIdentity([P, N, Cc, FD, atlasUv, indices, ...sets, ...tc3],
+          [sets.length, coords3, m.topology, !!m.ccw, !!m.solid, !!m.glyph_mesh, !!m.color_alpha]) : null;
         if (identity?.equal) return identity;
-        const S = STRIDE, v = new Float32Array(n * S);
+        const S = wide ? WIDE_STRIDE : STRIDE, v = new Float32Array(n * S);
         // §33.2.4 default over the bounding box (Texture3D.hpp texCoords3Of), used when a 3D texture asks for it.
         const blo = [Infinity, Infinity, Infinity], bhi = [-Infinity, -Infinity, -Infinity];
         for (let i = 0; i < n * 3; i++) { blo[i % 3] = Math.min(blo[i % 3], P[i]); bhi[i % 3] = Math.max(bhi[i % 3], P[i]); }
@@ -121,14 +125,14 @@ export const meshMethods = {
           }
           // A glyph quad's atlas coordinates (x3d_mesh_data.texcoords) ride in set 3; its sets are the surface's.
           if (atlasUv) { v[i * S + 17] = atlasUv[2 * i]; v[i * S + 18] = atlasUv[2 * i + 1]; }
-          if (tc3) v.set(tc3.subarray(i * 3, i * 3 + 3), i * S + 19);
-          else { v[i * S + 19] = (P[i * 3] - blo[0]) * binv[0]; v[i * S + 20] = (P[i * 3 + 1] - blo[1]) * binv[1]; v[i * S + 21] = (bhi[2] - P[i * 3 + 2]) * binv[2]; }
+          tc3.forEach((set, k) => { if (set) v.set(set.subarray(i * 3, i * 3 + 3), i * S + TC3 + 3 * k); });
+          if (!coords3) { v[i * S + TC3] = (P[i * 3] - blo[0]) * binv[0]; v[i * S + TC3 + 1] = (P[i * 3 + 1] - blo[1]) * binv[1]; v[i * S + TC3 + 2] = (bhi[2] - P[i * 3 + 2]) * binv[2]; }
         }
         const idx = indices && indices.slice();
         return { vertices: v, ...packAttributes(named, n), hasFogDepths: !!FD, hasTexcoords: !!sets.length, identity, atRest, poseBounds: atRest ? null : { lo: blo, hi: bhi },
           positions: this.fitShadows ? P?.slice() : null,
           indices: idx, count: idx ? idx.length : n, topology: m.topology,
-          ccw: !!m.ccw, solid: !!m.solid && !m.glyph_mesh, glyph: !!m.glyph_mesh, hasNormals: !!N, hasTc3: !!tc3, hasColors: Cc ? (m.color_alpha ? 2 : 1) : 0 };
+          ccw: !!m.ccw, solid: !!m.solid && !m.glyph_mesh, glyph: !!m.glyph_mesh, hasNormals: !!N, coords3, stride: S, hasColors: Cc ? (m.color_alpha ? 2 : 1) : 0 };
       } finally { b.fn.x3d_mesh_free(mp); }
     });
   },
@@ -201,7 +205,7 @@ export const meshMethods = {
     const streams = new Set([C.X3D_SHADER_STREAM_POSITION, ...m.hasNormals ? [C.X3D_SHADER_STREAM_NORMAL] : [],
       ...m.hasColors ? [C.X3D_SHADER_STREAM_COLOR] : [], ...m.hasFogDepths ? [C.X3D_SHADER_STREAM_FOG_DEPTH] : []]);
     // What a program's vertex state depends on.
-    const vertexLayout = [...streams, m.glyph, m.hasTc3, m.attributeStride,
+    const vertexLayout = [...streams, m.glyph, m.coords3, m.stride, m.attributeStride,
       ...Array.from(m.attributes ?? [], ([name, { offset, components }]) => `${name}:${offset}:${components}`)].join();
     return { ...m, attributeData: null, ab, streams, vertexLayout, runs: m.topology === C.X3D_POINTS && m.indices ? indexRuns(m.indices) : null, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup,
       triangleOrder: previous?.triangleOrder };
