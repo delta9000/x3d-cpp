@@ -1,8 +1,8 @@
 ---
 title: Load, run and extract your first scene
 summary: Build a small host that loads an animated scene, ticks it and reads the render feed.
-tags: [tutorial, embedding, extraction]
-updated: 2026-12-23
+tags: [tutorial, embedding, extraction, getting-started]
+updated: 2026-12-25
 related:
   - ../how-to/build-and-install.md
   - ../how-to/integrate-a-native-host.md

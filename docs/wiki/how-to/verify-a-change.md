@@ -2,7 +2,7 @@
 title: Verify a change
 summary: Run the gates that match what you changed before you open a pull request.
 tags: [how-to, contributing, gates]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../reference/gates.md
   - ../reference/build-and-tasks.md
@@ -38,6 +38,11 @@ ctest --preset dev -j "$(getconf _NPROCESSORS_ONLN)"
 | Mesh import (`runtime/import/`, `x3d import`) | `mise run build-import` (needs `libassimp-dev`) |
 | Physics (`runtime/physics/`) | `mise run build-physics` (fetches Jolt) |
 | The public surface used by the example renderers | `mise run validate-examples` |
+| The browser viewer or a Learn X3D scene | `mise run web-compile`, then `mise run web-test` (needs emsdk) |
+| The shaders or the native wgpu host | `mise run wgpu-pixels` |
+| The desktop browser (`apps/browser/`) | `mise run browser-check` |
+| The Rust crate | `mise run rust-check` |
+| The Java Script host | `mise run build-java` (needs JDK 17 or newer) |
 | Generator emitters or templates | [Regenerate the golden bindings](regenerate-goldens.md) |
 | Any wiki page | `mise run docs-build` |
 

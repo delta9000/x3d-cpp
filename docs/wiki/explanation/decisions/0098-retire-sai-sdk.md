@@ -59,5 +59,5 @@ a second generator, a second register and 44 documentation pages.
 
 ## Related
 
-- [X3DRC 0.1 wire protocol](../../reference/x3drc.md)
+- [X3DRC 0.2 wire protocol](../../reference/x3drc.md)
 - [C API](../../reference/c-api/index.md)

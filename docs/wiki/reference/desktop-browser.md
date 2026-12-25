@@ -1,8 +1,8 @@
 ---
 title: Desktop browser
 summary: The packages, controls and stored files of x3d-browser, a Linux, macOS and Windows window for worlds, and what its worlds may reach.
-tags: [reference, rendering, rust, navigation]
-updated: 2026-12-24
+tags: [reference, rendering, rust, navigation, troubleshooting]
+updated: 2026-12-25
 related:
   - ../how-to/use-the-desktop-browser.md
   - ../how-to/build-the-desktop-browser.md

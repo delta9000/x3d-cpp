@@ -1,8 +1,8 @@
 ---
 title: Tour the x3d command line
 summary: Convert, validate, simulate, drive, export, canonicalize and import one small scene with the x3d tool, without writing code.
-tags: [tutorial, cli]
-updated: 2026-12-23
+tags: [tutorial, cli, getting-started]
+updated: 2026-12-25
 related:
   - ../reference/subsystems/cli-suite.md
   - first-scene.md

@@ -1,8 +1,8 @@
 ---
 title: Run Java Scripts
 summary: Build the Java Script host and run Script nodes written in Java with x3d sim, x3drc-serve or your own host.
-tags: [how-to, script, java, x3drc]
-updated: 2026-12-24
+tags: [how-to, script, java, x3drc, troubleshooting]
+updated: 2026-12-25
 related:
   - ../explanation/external-script-hosts.md
   - ../reference/subsystems/system-script.md

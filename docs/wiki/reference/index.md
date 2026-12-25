@@ -2,7 +2,7 @@
 title: Reference
 summary: Exact contracts, options, limits and coverage for the SDK, the C API, X3D nodes, X3DRC, the examples and the tooling.
 tags: [index, reference]
-updated: 2026-12-23
+updated: 2026-12-25
 related: []
 ---
 
@@ -18,7 +18,13 @@ takes.
 | Known gaps in X3D support, and what the tests reach | [Conformance status](conformance-status.md) |
 | A C function | [C API](c-api/index.md#host-feature-coverage) |
 | A Python class or method | [Python API](python-api.md) |
+| What the Rust crate covers | [Rust crate](subsystems/rust-crate.md) |
 | Who frees a C result, which thread may call, or what a status means | [Calling rules](c-api/calling-rules.md) |
+| An `x3d` command or its options | [CLI suite](subsystems/cli-suite.md) |
+| A CMake option or preset | [Build and mise tasks](build-and-tasks.md#cmake-options) |
+| What a Script may call | [Script ECMAScript API](script-api.md) |
+| An X3DRC method or error | [X3DRC wire protocol](x3drc.md) |
+| A key or setting of the desktop browser | [Desktop browser](desktop-browser.md) |
 | A session method or option | [RuntimeSession and SessionOptions](runtime-session.md) |
 | The code behind a subsystem | [Source map](source-map.md#subsystem-sources) |
 

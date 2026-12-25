@@ -1,8 +1,8 @@
 ---
 title: Connect an MCP agent
 summary: Give an AI agent tools to query, describe, read, write, edit and watch a live scene through the x3drc MCP adapter.
-tags: [how-to, x3drc, mcp, agent]
-updated: 2026-12-24
+tags: [how-to, x3drc, mcp, agent, troubleshooting]
+updated: 2026-12-25
 related:
   - ../reference/x3drc-python.md
   - x3drc-write-a-policy.md

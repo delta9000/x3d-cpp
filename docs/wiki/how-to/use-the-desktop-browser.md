@@ -1,8 +1,8 @@
 ---
 title: Install and start the desktop browser
 summary: Get X3D Browser for Linux, macOS or Windows, start it past the system's warnings, open a first world, and update or remove it.
-tags: [how-to, desktop-browser, install, download]
-updated: 2026-12-24
+tags: [how-to, desktop-browser, install, download, getting-started, troubleshooting]
+updated: 2026-12-25
 related:
   - ../reference/desktop-browser.md
   - build-the-desktop-browser.md

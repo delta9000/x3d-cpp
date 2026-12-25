@@ -14,3 +14,11 @@
 .md-typeset table:not([class]) td:first-child {
   min-width: 8rem;
 }
+
+/* On a phone, scroll a wide table sideways instead of squeezing the column
+   that holds the text. */
+@media screen and (max-width: 44.984375em) {
+  .md-typeset table:not([class]) td:last-child {
+    min-width: 9rem;
+  }
+}

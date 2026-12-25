@@ -2,7 +2,7 @@
 title: Watch and change a running scene
 summary: Serve a small animated scene with x3drc-serve, then find, read, watch and write its fields from Python over X3DRC.
 tags: [tutorial, x3drc, control, python]
-updated: 2026-12-04
+updated: 2026-12-25
 related:
   - ../reference/x3drc.md
   - ../reference/x3drc-serve.md

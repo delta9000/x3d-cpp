@@ -1,8 +1,8 @@
 ---
 title: Tutorials
 summary: Guided lessons for learning X3D and for running x3d-cpp for the first time.
-tags: [index, tutorial]
-updated: 2026-12-23
+tags: [index, tutorial, getting-started]
+updated: 2026-12-25
 related: []
 ---
 

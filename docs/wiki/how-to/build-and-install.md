@@ -1,8 +1,8 @@
 ---
 title: Build, embed and install x3d-cpp
 summary: Add x3d-cpp to a C++ project's build, or install the C library and the tools to a prefix.
-tags: [how-to, build, cmake, embedding]
-updated: 2026-12-24
+tags: [how-to, build, cmake, embedding, troubleshooting]
+updated: 2026-12-25
 related:
   - ../reference/build-and-tasks.md
   - ../reference/api-stability.md

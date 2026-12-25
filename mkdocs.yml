@@ -109,8 +109,13 @@ nav:
   - How-to guides:
       - how-to/index.md
       - Use the desktop browser:
-          - Install and start it: how-to/use-the-desktop-browser.md
-          - Build it: how-to/build-the-desktop-browser.md
+          - Install and start the desktop browser: how-to/use-the-desktop-browser.md
+          - Build the desktop browser: how-to/build-the-desktop-browser.md
+      - Work with scene files:
+          - View a scene while you edit it: how-to/view-a-scene-live.md
+          - Convert a scene: how-to/convert-a-scene.md
+          - Import a model: how-to/import-a-model.md
+          - Build a scene in code: how-to/build-a-scene-in-code.md
       - Embed the runtime:
           - Build, embed and install x3d-cpp: how-to/build-and-install.md
           - Integrate a native host: how-to/integrate-a-native-host.md
@@ -122,10 +127,6 @@ nav:
           - Register a native extension node: how-to/register-an-extension-node.md
           - Add a behavior System: how-to/add-a-behavior-system.md
           - Drive the context and extractor directly: how-to/use-the-low-level-api.md
-          - Build a scene in code: how-to/build-a-scene-in-code.md
-          - Convert a scene: how-to/convert-a-scene.md
-          - Import a model: how-to/import-a-model.md
-          - View a scene while you edit it: how-to/view-a-scene-live.md
           - Measure tick phases: how-to/measure-tick-phases.md
       - Control a running scene (X3DRC):
           - Serve a scene over X3DRC: how-to/x3drc-serve-a-scene.md
@@ -159,12 +160,16 @@ nav:
               - 3D Tiles: reference/c-api/tiles.md
               - Physics, H-Anim, audio and Scripts: reference/c-api/services.md
           - Python API: reference/python-api.md
+          - Rust crate: reference/subsystems/rust-crate.md
           - Runtime session and options: reference/runtime-session.md
           - Native host contract: reference/native-host-contract.md
           - Seam matrix: reference/seam-matrix.md
-          - Benchmark tools: reference/benchmarks.md
           - API stability: reference/api-stability.md
           - Script ECMAScript API: reference/script-api.md
+      - Applications and tools:
+          - Desktop browser: reference/desktop-browser.md
+          - The x3d command line: reference/subsystems/cli-suite.md
+          - Benchmark tools: reference/benchmarks.md
       - X3D nodes:
           # scripts/mkdocs_hooks.py adds the component and node pages.
           - Node reference:
@@ -172,7 +177,7 @@ nav:
           - Conformance status: reference/conformance-status.md
           - Errata and deviations: reference/errata.md
       - X3DRC:
-          - X3DRC 0.1 wire protocol: reference/x3drc.md
+          - X3DRC 0.2 wire protocol: reference/x3drc.md
           - Script host wire: reference/script-host-wire.md
           - x3drc-serve: reference/x3drc-serve.md
           - Python client and MCP adapter: reference/x3drc-python.md
@@ -184,7 +189,6 @@ nav:
           - Browser viewer: reference/examples/web.md
           - WebGPU renderer: reference/examples/webgpu.md
           - Native wgpu host: reference/examples/wgpu-host.md
-      - Desktop browser: reference/desktop-browser.md
       - Subsystems:
           - reference/subsystems/index.md
           - Generator and bindings:
@@ -250,10 +254,8 @@ nav:
               - Font metrics: reference/subsystems/system-font-metrics.md
               - SDK facade: reference/subsystems/sdk-facade.md
               - Python C API binding: reference/subsystems/python-c-api.md
-              - Rust crate: reference/subsystems/rust-crate.md
               - Validation: reference/subsystems/validation.md
               - X3DRC server: reference/subsystems/x3drc-server.md
-              - CLI suite: reference/subsystems/cli-suite.md
               - 3D Tiles: reference/subsystems/3d-tiles.md
               - Mesh import: reference/subsystems/asset-import.md
               - Authoring and SceneBuilder: reference/subsystems/authoring.md

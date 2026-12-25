@@ -1,8 +1,8 @@
 ---
 title: Report a bug with a scene
 summary: What to attach and state so a parsing, ticking or extraction bug can be reproduced.
-tags: [how-to, contributing]
-updated: 2026-12-02
+tags: [how-to, contributing, issue, security]
+updated: 2026-12-25
 related:
   - ../reference/subsystems/parse-readers.md
 ---
@@ -20,6 +20,7 @@ and Inlines unless they are the bug.
 - The X3D version the file declares.
 - The SDK revision (`git rev-parse --short HEAD` in the checkout, or
   `x3d --version` for a release), operating system, compiler, and enabled backends.
+  For the desktop browser, what Menu, About, Copy gives.
 - The command or minimal host code that reproduces the problem.
 - What you expected the parser, the tick or the extraction to do, and what it
   did.
@@ -35,7 +36,8 @@ x3d validate scene.x3d
 
 If the validator reports a `[version]` error, check the node or field and the
 required version named in the diagnostic. The reader can retain that content
-and report a version warning. [Parse readers](../reference/subsystems/parse-readers.md)
+and report a version warning; see
+[Parse readers](../reference/subsystems/parse-readers.md).
 
 ## 4. Decide whether it is a security issue
 
@@ -51,7 +53,7 @@ issue for a potential vulnerability.
 
 ## 5. File it
 
-Open a [GitHub issue](https://github.com/delta9000/x3d-cpp/issues/new) for an
+Open a [GitHub issue](https://github.com/delta9000/x3d-cpp/issues/new/choose) for an
 ordinary bug and include the facts above. If you are contributing a confirmed
-gap against the X3D specification, record it in
-`docs/conformance/findings.yaml`; see [Audit a requirement](audit-a-requirement.md).
+gap against the X3D specification,
+[record a finding](audit-a-requirement.md#record-a-finding).
