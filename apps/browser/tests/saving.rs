@@ -7,13 +7,10 @@ use egui_kittest::kittest::Queryable;
 use std::{
     collections::HashMap,
     fs,
-    io::{Read, Write},
-    net::TcpListener,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-use url::Url;
-use x3d_browser::{location, store::Store};
+use x3d_browser::{engine::Command, inspect::Inspect, location, store::Store};
 
 const GREEN: [u8; 3] = [0, 255, 0];
 const PNG: &[u8] = include_bytes!("worlds/green.png");
@@ -28,32 +25,6 @@ const WORLD: &str = r##"<X3D version="4.0" profile="Immersive">
 </Scene></X3D>"##;
 const PICTURE: &str = "#X3D V4.0 utf8\nPROFILE Immersive\n\
     Shape { appearance Appearance { texture ImageTexture { url \"../../shared/b.png\" } } geometry Box {} }\n";
-
-// Serves files by their paths until the test ends.
-fn serve(files: HashMap<&'static str, &'static [u8]>) -> Url {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/", listener.local_addr().unwrap());
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.unwrap();
-            let mut request = [0; 4096];
-            let read = stream.read(&mut request).unwrap_or(0);
-            let request = String::from_utf8_lossy(&request[..read]).into_owned();
-            let path = request.split(' ').nth(1).unwrap_or("");
-            let path = path.split('?').next().unwrap();
-            let (status, body) = match files.get(path) {
-                Some(body) => ("200 OK", *body),
-                None => ("404 Not Found", &b""[..]),
-            };
-            let length = body.len();
-            let head = format!(
-                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
-            );
-            let _ = stream.write_all(&[head.as_bytes(), body].concat());
-        }
-    });
-    Url::parse(&url).unwrap()
-}
 
 // What the window says once the copy is written, or could not be.
 fn save(window: &mut Window, path: &Path) -> String {
@@ -314,6 +285,140 @@ fn a_copy_has_the_changes_of_the_scene_panel() {
     // The file loads again without the changes, and so does its copy.
     keys(&mut window, Modifiers::COMMAND, Key::S);
     window.get_by_label_contains("as its author wrote it, without");
+}
+
+// Opens a scene from a file, with its nodes in the panel.
+fn inspected(folder: &Folder, scene: &str) -> Window<'static> {
+    let text = format!(
+        "<X3D version='4.1' profile='Full'><head><meta name='title' content='Edited'/></head>\
+        <Scene>{scene}</Scene></X3D>"
+    );
+    let file = folder.0.join("world.x3d");
+    fs::write(&file, text).unwrap();
+    let mut window = start(Some(location::file(&file).unwrap()), Store::default());
+    wait(&mut window, "the world", |r| title(r) == "Edited");
+    redraw(&mut window);
+    keys(&mut window, Modifiers::COMMAND, Key::I);
+    wait(&mut window, "the nodes", |r| r.tree.is_some());
+    window
+}
+fn row(window: &Window, at: usize) -> x3d::Node {
+    let report = window.state().tab().engine.report();
+    report.tree.as_ref().unwrap().rows[at].node
+}
+fn inspect(window: &mut Window, commands: impl IntoIterator<Item = Inspect>) {
+    for command in commands {
+        let engine = &window.state().tab().engine;
+        engine.send(Command::Inspect(command));
+    }
+    redraw(window);
+}
+fn hidden(node: x3d::Node) -> Inspect {
+    let (field, text) = ("visible".into(), "false".into());
+    Inspect::Set { node, field, text }
+}
+
+#[test]
+fn a_copy_asks_no_other_site() {
+    let folder = Folder::new("sites");
+    let other = serve(HashMap::from([(
+        "/green.png",
+        &include_bytes!("worlds/green.png")[..],
+    )]));
+    let world = format!(
+        "<X3D version='4.1' profile='Full'><head><meta name='title' content='Two sites'/></head>
+        <Scene><Shape><Appearance><ImageTexture url='\"{other}green.png\"'/></Appearance><Box/></Shape>
+        </Scene></X3D>"
+    );
+    let site = serve(HashMap::from([("/world.x3d", world.leak().as_bytes())]));
+    let mut window = start(Some(site.join("world.x3d").unwrap()), Store::default());
+    asked(&mut window, "Allow");
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    assert_eq!(save(&mut window, &folder.0.join("copy.x3d")), "saved");
+    let messages = &window.state().tab().messages;
+    let mut texts = messages.iter().map(|m| &m.text);
+    let told = texts.any(|text| text.contains("has not been allowed to load from"));
+    assert!(told, "{messages:?}");
+}
+
+#[test]
+fn a_change_goes_to_its_own_node_or_nowhere() {
+    let folder = Folder::new("places");
+    let scene = "<Group><Shape><Box/></Shape></Group>\
+        <Shape class='first'/><Shape class='second'/><Shape DEF='Named'/>";
+    let copy = folder.0.join("copy.x3d");
+    let saved = |window: &mut Window| {
+        keys(window, Modifiers::COMMAND, Key::S);
+        assert_eq!(save(window, &copy), "saved");
+        fs::read_to_string(&copy).unwrap()
+    };
+    let count = |text: &str| text.matches("visible=").count();
+
+    // Of a node whose row is closed again.
+    let mut window = inspected(&folder, scene);
+    let group = row(&window, 0);
+    inspect(&mut window, [Inspect::Open(group, true)]);
+    wait(&mut window, "the open group", |r| {
+        r.tree.as_ref().is_some_and(|tree| tree.rows.len() == 5)
+    });
+    let shape = row(&window, 1);
+    let close = Inspect::Open(group, false);
+    inspect(&mut window, [Inspect::Select(shape), close, hidden(shape)]);
+    let text = saved(&mut window);
+    let (start, end) = (text.find("<Group").unwrap(), text.find("</Group").unwrap());
+    assert!(count(&text) == 1 && count(&text[start..end]) == 1, "{text}");
+    drop(window);
+
+    // The world has taken out the first node, so the second is where it was.
+    let script = "<Script directOutput='true'><![CDATA[ecmascript: function initialize() {
+        var scene = Browser.currentScene; scene.removeRootNode(scene.rootNodes[1]); }]]></Script>";
+    let mut window = inspected(&folder, &format!("{scene}{script}"));
+    let (second, named) = (row(&window, 1), row(&window, 2));
+    let select = [Inspect::Select(second), hidden(second)];
+    inspect(&mut window, select);
+    inspect(&mut window, [Inspect::Select(named), hidden(named)]);
+    let text = saved(&mut window);
+    let at = text.find("visible=").unwrap();
+    assert!(
+        count(&text) == 1 && text[..at].ends_with("DEF=\"Named\" "),
+        "{text}"
+    );
+    let messages = &window.state().tab().messages;
+    let told = messages
+        .iter()
+        .filter(|m| m.text.contains("the new visible of a Shape"));
+    assert_eq!(told.count(), 1, "{messages:?}");
+}
+
+#[test]
+fn a_world_in_the_place_of_the_files_is_saved_as_it_is() {
+    let folder = Folder::new("replaced");
+    let script = "<Script directOutput='true'><![CDATA[ecmascript: function initialize() {
+        Browser.replaceWorld(Browser.createX3DFromString(
+          '<X3D version=\"4.1\" profile=\"Full\"><Scene><Shape DEF=\"New\"/></Scene></X3D>')); }]]></Script>";
+    let mut window = inspected(&folder, &format!("<Shape DEF='Old'/>{script}"));
+    let has = |def: &'static str| {
+        move |r: &x3d_browser::engine::Report| {
+            let rows = r.tree.iter().flat_map(|tree| &tree.rows);
+            rows.into_iter().any(|row| row.def == def)
+        }
+    };
+    wait(&mut window, "the other world", has("New"));
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    assert!(window.query_by_label("The world's file").is_none());
+    let copy = folder.0.join("copy.x3d");
+    assert_eq!(save(&mut window, &copy), "saved");
+    let text = fs::read_to_string(&copy).unwrap();
+    assert!(text.contains("New") && !text.contains("Old"), "{text}");
+    // The file is still the one the user works on.
+    let text = fs::read_to_string(folder.0.join("world.x3d")).unwrap();
+    let text = text
+        .replace("Old", "Newer")
+        .replace("replaceWorld", "print");
+    fs::write(folder.0.join("world.x3d"), text).unwrap();
+    wait(&mut window, "the changed file", has("Newer"));
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    window.get_by_label("The world's file");
 }
 
 #[test]
