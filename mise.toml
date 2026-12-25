@@ -149,12 +149,16 @@ ctest --preset san -L behavior --output-on-failure -j "$(getconf _NPROCESSORS_ON
 description = "Build the libFuzzer harnesses (parse, script, decode, x3drc) with Clang."
 run = """
 cmake --preset fuzz
-cmake --build --preset fuzz --target x3d_parse_fuzz x3d_shader_fuzz x3d_script_fuzz x3d_decode_fuzz x3d_x3drc_fuzz
+cmake --build --preset fuzz --target x3d_parse_fuzz x3d_shader_fuzz x3d_script_fuzz x3d_lifecycle_fuzz x3d_decode_fuzz x3d_x3drc_fuzz
 """
 
 [tasks.fuzz]
 description = "Run every libFuzzer harness for SECONDS each (default 60): mise run fuzz -- 600"
 run = "scripts/fuzz.sh"
+
+[tasks.soak]
+description = "Run every suite scene for a long session and fail on growing memory, SECONDS per scene and mode (default 2): mise run soak -- 10"
+run = "scripts/soak.sh"
 
 [tasks.poc]
 description = "Configure + build the out-of-SDK PoC OpenGL renderer (X3D_CPP_BUILD_POC=ON)."

@@ -306,10 +306,11 @@ private:
 
   void replaceInitialValue(const FieldAddress &addr, const FieldInfo &input,
                            const std::any &value);
+  // `owner` is Boxed::nodes of the delivery, for the ones it queues to the same node.
   void deliver(const FieldAddress &addr, const FieldInfo *info, const std::any &value,
-               const FieldWriteEffects *effects);
+               const FieldWriteEffects *effects, const std::any &owner);
   std::any editNodeList(const FieldAddress &addr, const std::any &value,
-                        bool publish);
+                        bool publish, const std::any &owner = {});
   void suspendNodes(const std::unordered_set<const X3DNode *> &nodes);
   void forgetDispatchHistory(const std::unordered_set<const X3DNode *> &nodes);
   template <class Sample> void sampleBeforePending(Sample sample);

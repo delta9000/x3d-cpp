@@ -3,6 +3,7 @@
 #   x3d_parse_fuzz   parseDocument over every encoding
 #   x3d_shader_fuzz  GLSL of scene shaders through the translator for WebGPU hosts
 #   x3d_script_fuzz  Script-driven scene edits on Duktape (needs the Script backend)
+#   x3d_lifecycle_fuzz  Scripts, Inlines and PROTO instances that load, leave and shut down (Script backend)
 #   x3d_decode_fuzz  DDS/NRRD/DICOM/.vol/WAV decoders and the glTF/BVH/splat importers
 #   x3d_ktx2_fuzz    KTX2 texture decoding (needs the Basis Universal backend)
 #   x3d_tiles_fuzz   3D Tiles manifests, subtrees and legacy containers
@@ -35,6 +36,10 @@ if(X3D_CPP_FUZZ)
         x3d_add_fuzzer(x3d_script_fuzz runtime/script/tests/script_ops_fuzz.cpp)
         target_link_libraries(x3d_script_fuzz PRIVATE x3d_cpp::sdk x3d_quickjs)
         target_include_directories(x3d_script_fuzz PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse")
+        x3d_add_fuzzer(x3d_lifecycle_fuzz runtime/script/tests/lifecycle_fuzz.cpp)
+        target_link_libraries(x3d_lifecycle_fuzz PRIVATE x3d_cpp::sdk x3d_quickjs)
+        target_include_directories(x3d_lifecycle_fuzz PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse")
     endif()
 

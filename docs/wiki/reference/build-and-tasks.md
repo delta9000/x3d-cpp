@@ -251,6 +251,7 @@ floating-point value converted to an integer), which `undefined` leaves out.
 | `x3d_parse_fuzz` | `runtime/parse/tests/parse_fuzz.cpp` | bytes through `parseDocument` in every encoding; what was read is saved in all four and must read back |
 | `x3d_shader_fuzz` | `runtime/extract/tests/shader_fuzz.cpp` | GLSL of one shader stage or a program, through `ShaderTranslate.hpp` |
 | `x3d_script_fuzz` | `runtime/script/tests/script_ops_fuzz.cpp` | statements from a fixed table of Browser and scene edits, assembled into a Script's functions and ticked on QuickJS |
+| `x3d_lifecycle_fuzz` | `runtime/script/tests/lifecycle_fuzz.cpp` | choices that build a scene and its host: Scripts with top-level code and `shutdown()`, Inlines, an InlineGeometry and PROTO instances whose files come late or never, host edits between ticks, and nodes kept after the session. Leaks fail too |
 | `x3d_decode_fuzz` | `runtime/io/tests/decode_fuzz.cpp` | first byte selects DDS, NRRD, DICOM, .vol, WAV, or the glTF/GLB/BVH/splat importers |
 | `x3d_draco_fuzz` | `runtime/import/tests/draco_fuzz.cpp` | a Draco payload in a glTF envelope |
 | `x3d_media_fuzz` | `runtime/io/tests/media_fuzz.cpp` | fonts and MPEG-1 movies |
@@ -278,6 +279,28 @@ The compiled node and runtime libraries receive `fuzzer-no-link` coverage and
 ASan/UBSan instrumentation. Each harness supplies the libFuzzer driver.
 Instrumenting only the harness would leave compiled code without coverage feedback.
 A bounded run is a smoke check, not exhaustive input coverage.
+
+<a id="long-session-soak"></a>
+## Long-session soak
+
+`mise run soak` (`scripts/soak.sh [SECONDS]`) builds `x3d_scene_soak` in
+`build-soak/` (Release, with physics) and runs the suite scenes in it, each for
+SECONDS (default 2) in every mode. It fails when the heap keeps growing or a
+scene cannot run. Linux with glibc only.
+
+| Mode | One iteration |
+| --- | --- |
+| `tick` | A tick with a moving pointer, keys and sound output |
+| `edit` | The whole scene goes into a running session, ticks and leaves again. The session must end with the nodes it started with |
+| `reload` | A new session |
+| `scripts` | A tick of each built-in scene whose Script creates, replaces or removes something |
+| `teardown` | One session, whose nodes are read and written after it is gone. It measures no memory: `ctest` runs it over all suite scenes as `x3d_scene_soak_teardown`, also under the sanitizers |
+
+The verdict compares the lowest heap samples of two later stretches of the run,
+because tables that are swept once they double grow for a while without leaking.
+A scene that seems to grow runs four times as long before it counts as a leak.
+Run one scene with
+`build-soak/x3d_scene_soak edit --seconds 10 tests/scenes/Networking/inline-geometry.x3d`.
 
 ## Floating-point determinism
 

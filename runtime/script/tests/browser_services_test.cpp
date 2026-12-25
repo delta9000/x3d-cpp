@@ -996,6 +996,38 @@ TEST_CASE("browser services: a Script that removes itself is shut down when its 
   }
 }
 
+TEST_CASE("browser services: a PROTO body Script can remove its own instance as it starts, "
+          "takes an event or loads a new program") {
+  // The instance's other body nodes leave when the function has returned, while
+  // the Script's call is still being finished (the sanitizer builds check that).
+  for (const auto &engine : engines()) {
+    for (const std::string how : {"start", "event", "url"}) {
+      CAPTURE(engine.name);
+      CAPTURE(how);
+      const std::string leave = " { Browser.currentScene.rootNodes = new MFNode(w); }"
+                                " function shutdown() { w.title += &apos;shut down &apos;; }";
+      const std::string starts = "ecmascript: function initialize()" + leave;
+      const std::string program = how == "start"   ? starts
+                                  : how == "event" ? "ecmascript: function set_go(v)" + leave
+                                                   : "ecmascript: function set_go(v) { self.url = w.info; }";
+      auto session = start(engine, "<WorldInfo DEF='W' info='\"" + starts + "\"'/><ProtoDeclare name='P'><ProtoInterface>"
+          "<field name='w' type='SFNode' accessType='initializeOnly'/>"
+          "<field name='go' type='SFTime' accessType='inputOnly'/></ProtoInterface><ProtoBody><Group/>"
+          "<Script DEF='B' directOutput='true' mustEvaluate='true' url='\"" + program + "\"'>"
+          "<field name='w' type='SFNode' accessType='initializeOnly'/>"
+          "<field name='self' type='SFNode' accessType='initializeOnly'><Script USE='B'/></field>"
+          "<field name='set_go' type='SFTime' accessType='inputOnly'/>"
+          "<IS><connect nodeField='w' protoField='w'/><connect nodeField='set_go' protoField='go'/></IS></Script>"
+          "</ProtoBody></ProtoDeclare><ProtoInstance name='P' DEF='PI'>"
+          "<fieldValue name='w'><WorldInfo USE='W'/></fieldValue></ProtoInstance>"
+          "<TimeSensor DEF='T' loop='true'/><ROUTE fromNode='T' fromField='time' toNode='PI' toField='go'/>");
+      for (int i = 0; i < 4; ++i) session->tick(i * 0.1);
+      CHECK(title(*session) == "shut down ");
+      CHECK(session->scene().rootNodes.size() == 1);
+    }
+  }
+}
+
 TEST_CASE("browser services: a Script that changes its own url mid-function finishes the "
           "function on its old program") {
   for (const auto &engine : engines()) {

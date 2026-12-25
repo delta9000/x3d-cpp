@@ -6,7 +6,9 @@
 #include "x3d/nodes/GeoLOD.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Inline.hpp"
+#include "x3d/nodes/InlineGeometry.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
+#include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Transform.hpp"
 
 #include <algorithm>
@@ -850,6 +852,113 @@ TEST_CASE("content of a removed Inline that the scene still uses stays") {
   w.tick(4);
   CHECK(w.session->fullSnapshot().added.empty());
   CHECK(w.session->scene().expandedInlineScenes.empty());
+}
+
+namespace {
+
+/// A Shape whose geometry is an InlineGeometry of `url`.
+SFNode inlineGeometryShape(const std::string &url = "child") {
+  auto geometry = std::make_shared<x3d::nodes::InlineGeometry>();
+  geometry->setUrl({url});
+  auto shape = std::make_shared<x3d::nodes::Shape>();
+  shape->setGeometry(geometry);
+  return shape;
+}
+
+} // namespace
+
+TEST_CASE("an InlineGeometry that leaves the scene is freed with its geometry") {
+  // The document names its geometry once, by USE, from a Script and from a ROUTE.
+  for (const std::string child :
+       {"<Shape><Box/></Shape>",
+        "<Shape><Box DEF='B'/></Shape><Transform><Shape><Box USE='B'/></Shape></Transform>",
+        "<Shape><IndexedFaceSet DEF='B' coordIndex='0 1 2'><Coordinate point='0 0 0 1 0 0 0 1 0'/></IndexedFaceSet></Shape>"
+        "<Script DEF='S' directOutput='true'><field name='n' type='SFNode' accessType='inputOutput'><IndexedFaceSet USE='B'/></field>"
+        "<field name='out' type='MFInt32' accessType='outputOnly'/></Script>"
+        "<ROUTE fromNode='S' fromField='out' toNode='B' toField='set_coordIndex'/>"}) {
+    CAPTURE(child);
+    InlineChurn w(child);
+    const auto &scene = w.session->scene();
+    const auto nodes = w.session->context().sceneNodes().size();
+    const auto baseUrls = scene.nodeBaseUrls.size();
+    std::vector<std::weak_ptr<X3DNode>> gone;
+    const auto place = [&](const char *group) {
+      const auto shape = inlineGeometryShape();
+      gone.push_back(shape);
+      gone.push_back(std::dynamic_pointer_cast<x3d::nodes::Shape>(shape)->getGeometry());
+      w.put(group, {shape});
+    };
+    for (int i = 0; i < 80; ++i) {
+      place("G");
+      place("H");
+      w.tick(2);
+      REQUIRE(scene.expandedInlines.size() == 2);
+      for (const auto &[geometry, original] : scene.expandedInlines) {
+        gone.push_back(w.session->context().sceneNodeRef(geometry));
+        for (const auto &root : scene.expandedInlineScenes.at(original)->rootNodes) gone.push_back(root);
+      }
+      w.put("G", {});
+      w.put("H", {});
+      w.tick(4);
+    }
+    // The values of a dead Script's fields go when the author-field store is next swept.
+    CHECK(std::all_of(gone.begin(), gone.begin() + 100, [](const auto &node) { return node.expired(); }));
+    CHECK(scene.expandedInlines.empty());
+    CHECK(scene.expandedInlineScenes.empty());
+    CHECK(scene.nodeBaseUrls.size() < baseUrls + 100);
+    CHECK(scene.resolvedInlineRoutes.empty());
+    CHECK(w.session->context().sceneNodes().size() == nodes);
+    CHECK(w.session->fullSnapshot().added.empty());
+  }
+}
+
+TEST_CASE("an InlineGeometry that can still return keeps its geometry") {
+  InlineChurn w("<Shape><Box/></Shape>");
+  auto shape = std::dynamic_pointer_cast<x3d::nodes::Shape>(inlineGeometryShape());
+  const auto original = std::dynamic_pointer_cast<x3d::nodes::InlineGeometry>(shape->getGeometry());
+  w.put("G", {shape});
+  w.tick(2);
+  auto geometry = shape->getGeometry();
+  REQUIRE(geometry != original);
+  // The Shape is held outside the scene, then put back.
+  w.put("G", {});
+  w.tick(5);
+  w.put("H", {shape});
+  w.tick(2);
+  CHECK(shape->getGeometry() == geometry);
+  CHECK(w.session->fullSnapshot().added.size() == 1);
+  // Only the geometry is held, then given to another Shape.
+  w.put("H", {});
+  shape->setGeometry(nullptr);
+  w.tick(5);
+  auto other = std::make_shared<x3d::nodes::Shape>();
+  other->setGeometry(geometry);
+  w.put("G", {other});
+  w.tick(2);
+  CHECK(w.loads == 1);
+  CHECK(w.session->fullSnapshot().added.size() == 1);
+  CHECK(w.session->scene().expandedInlines.at(geometry.get()) == original);
+}
+
+TEST_CASE("a url change on an InlineGeometry whose Shape is gone is safe") {
+  InlineChurn w("<Shape><Box/></Shape>");
+  std::weak_ptr<X3DNode> gone;
+  {
+    auto shape = std::dynamic_pointer_cast<x3d::nodes::Shape>(inlineGeometryShape());
+    const auto original = std::dynamic_pointer_cast<x3d::nodes::InlineGeometry>(shape->getGeometry());
+    gone = original;
+    w.put("G", {shape});
+    w.tick(2);
+    shape.reset();
+    w.put("G", {});
+    w.tick(3);
+    original->setUrl({"other"});
+    w.tick(3);
+    CHECK(w.session->scene().expandedInlines.empty());
+  }
+  w.tick(3);
+  CHECK(gone.expired());
+  CHECK(w.session->fullSnapshot().added.empty());
 }
 
 TEST_CASE("an Inline removed while its load is pending leaves nothing behind") {

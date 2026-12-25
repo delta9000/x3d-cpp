@@ -130,6 +130,27 @@ if(_x3d_ci_batches)
     _x3d_configure_scene_runner(x3d_scene_runner)
 endif()
 
+# Long-session check for growing memory (glibc's mallinfo2) and for nodes that
+# outlive their session. scripts/soak.sh drives it over tests/scenes/.
+if(X3D_CPP_BUILD_TESTS AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET x3d_quickjs)
+    add_executable(x3d_scene_soak
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_soak.cpp"
+        ${_x3d_builtin_dsp_sources})
+    _x3d_configure_scene_runner(x3d_scene_soak)
+    add_test(NAME x3d_scene_soak_teardown
+        COMMAND x3d_scene_soak teardown "${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes")
+    if(NOT X3D_CPP_SAN) # a sanitizer's allocator reports no heap size
+        add_test(NAME x3d_scene_soak_smoke
+            COMMAND x3d_scene_soak edit --iterations 1000 --seconds 5
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/Geometry3D/box.x3d")
+        # The same run must notice 1 KiB lost in each iteration.
+        add_test(NAME x3d_scene_soak_finds_leak
+            COMMAND x3d_scene_soak edit --iterations 1000 --seconds 5 --leak 1024
+                    "${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes/Geometry3D/box.x3d")
+        set_tests_properties(x3d_scene_soak_finds_leak PROPERTIES WILL_FAIL TRUE)
+    endif()
+endif()
+
 if(X3D_CPP_BUILD_TESTS)
     set(_x3d_import_fixtures "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures")
     add_test(NAME x3d_scene_run_inline_glb COMMAND x3d_scene_run

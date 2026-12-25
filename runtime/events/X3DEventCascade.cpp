@@ -281,7 +281,7 @@ std::size_t EventCascade::process(bool freshTimestamp) {
         reflected->set(*norm.node, value);
         if (observer_) observer_(norm, {}, value, effects);
       } else {
-        deliver(norm, reflected, value, effects);
+        deliver(norm, reflected, value, effects, nodes);
       }
     }
     if (firstProduction) {
@@ -626,13 +626,13 @@ void EventCascade::replaceInitialValue(const FieldAddress &addr, const FieldInfo
 // thunk are ignored; a ROUTE to an undeliverable field is a no-op.
 // See also X3DExecutionContext::writeField for the System-side equivalent.
 void EventCascade::deliver(const FieldAddress &addr, const FieldInfo *info, const std::any &value,
-                           const FieldWriteEffects *effects) {
+                           const FieldWriteEffects *effects, const std::any &owner) {
   if (!addr.node) return;
   if (info) {
     if (info->set) {
       std::any retained = info->get && info->isNode() ? info->get(*addr.node) : std::any{};
       if (info->access == AccessType::InputOnly && info->type == X3DFieldType::MFNode)
-        retained = editNodeList(addr, value, true);
+        retained = editNodeList(addr, value, true, owner);
       info->set(*addr.node, value);
       if (observer_) observer_(addr, std::move(retained), value, effects);
       replaceInitialValue(addr, *info, value);
@@ -673,7 +673,7 @@ void EventCascade::deliver(const FieldAddress &addr, const FieldInfo *info, cons
 /// edit semantics apply to trimmingContour. Deliver the updated list in
 /// this cascade so the field is marked dirty and its changed ROUTEs fire.
 std::any EventCascade::editNodeList(const FieldAddress &addr, const std::any &value,
-                                    bool publish) {
+                                    bool publish, const std::any &owner) {
   const bool add =
       addr.field == "addChildren" || addr.field == "addTrimmingContour";
   const char *field;
@@ -711,7 +711,7 @@ std::any EventCascade::editNodeList(const FieldAddress &addr, const std::any &va
     info.set(*addr.node, std::any(std::move(nodes)));
     if (publish)
       pending_.push_back(
-          Delivery{endpoints_.intern(addr.node, field), std::any{}, Origin::Seed});
+          Delivery{endpoints_.intern(addr.node, field), std::any{}, Origin::Seed, owner});
     return std::any(std::move(retained));
   }
   return {};

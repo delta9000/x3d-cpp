@@ -228,8 +228,11 @@ else holds the Inline (a Script value, a USE, a host pointer), because it can
 return. Once only the loader's own records hold it, `InlineRuntimeSystem`
 frees the content on a later tick: the child scene, its ROUTEs, the hidden nodes of its
 PROTO instances and nested Inlines. Content that an edit placed elsewhere in the scene keeps
-the whole child scene. A removed InlineGeometry is not freed; its content
-stays until the session ends.
+the whole child scene.
+
+The same holds for an InlineGeometry whose loaded geometry leaves the scene. Its content
+also stays while something outside the document it came from holds the geometry, such as
+a removed Shape or a Script value.
 
 - Retained-loader lifetime — Inline expansion transfers retained callbacks
   alongside source base URLs when mounting child scenes. Their captures can

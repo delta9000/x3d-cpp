@@ -58,6 +58,10 @@
   component: Networking
   clause: "9.4.2"
   severity: minor
-  status: open
-  summary: "The loaded geometry of an InlineGeometry removed from a running scene stays in memory until the session ends."
-  note: "InlineRuntimeSystem::releaseRemoved skips geometry substitutions. The scene shows the right content; only memory grows."
+  status: fixed
+  summary: "The loaded geometry of an InlineGeometry removed from a running scene stayed in memory until the session ended."
+  note: >-
+    InlineRuntimeSystem::releaseRemoved frees it once only the loader's records hold the
+    InlineGeometry and only its own document holds the geometry. A later url change on such an
+    InlineGeometry also wrote to its freed Shape. Tests: the three on InlineGeometry in
+    runtime_session_inline_test.cpp.
