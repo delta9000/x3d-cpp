@@ -2,7 +2,7 @@
 title: "ADR-0050: Decoded PCM and the Sound Ellipsoid Cross the AudioBackend Seam"
 summary: "The runtime fetches and decodes audio clips and hands them to the audio backend once; Sound's ellipsoids cross as geometry."
 tags: [adr, sound, seam, audio, immersive]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - 0090-live-audio-host-hooks.md
   - 0105-binaural-tails-and-wide-buses.md
@@ -16,8 +16,9 @@ related:
 
 ## Status
 
-Accepted. Live sources followed in [ADR-0090](0090-live-audio-host-hooks.md), and
-head-related filtering in [ADR-0105](0105-binaural-tails-and-wide-buses.md).
+Accepted. Live sources followed in [ADR-0090](0090-live-audio-host-hooks.md),
+head-related filtering in [ADR-0105](0105-binaural-tails-and-wide-buses.md), and movie
+sound that decodes while it plays in [ADR-0052](0052-movie-audio-buffer-source.md).
 
 ## Context
 
@@ -29,8 +30,8 @@ not ([ADR-0026](0026-audiobackend-second-backend-swap-test.md)) had to hold.
 
 ## Decision
 
-- **Samples cross once.** A `Buffer` source node receives the whole decoded clip
-  when it is created. Each tick sends only the playback state, the rate and the
+- **The samples of a clip cross once.** A `Buffer` source node receives the whole
+  decoded clip when it is created. Each tick sends only the playback state, the rate and the
   gain. The backend keeps the position and resamples.
 - **The runtime fetches and decodes.** `SoundSystem` gets bytes from the host's
   `AssetResolver` and samples from an injected `AudioDecoder`. The default decoder
@@ -49,7 +50,8 @@ buffering.
 - Clips, textures and Inlines all use the host's one resolver.
 - A clip stays in memory, decoded, while its node exists.
 - A new audio format needs a decoder and no change to the interface.
-- Nothing reads `Sound.priority`.
+- `Sound.priority` stays in the runtime. `SoundSystem` picks the sounds to play under
+  a voice limit and disables the output of the others.
 
 ## Related
 

@@ -16,6 +16,7 @@ hand-kept list:
   table of the pages in its nav section, and `<!-- decision-table -->` with the
   decision records and their status; appends the `related` pages that the text
   does not link; and sets how search ranks the page.
+- on_post_template gives the "not found" page links to go on from.
 """
 from __future__ import annotations
 
@@ -44,8 +45,12 @@ DECISIONS_PER_GROUP = 50
 GENERATED = (NODES, "reference/conformance-status.md", "reference/errata.md", "reference/spec-models/rules.md")
 
 # Rank long derived pages, decision records and templates below the page that
-# states the behaviour. The first matching prefix applies.
+# states the behaviour, and rank the pages for the short queries "c api" and
+# "cli" above the many titles with a word that starts with those letters. The
+# first matching prefix applies.
 SEARCH_BOOST = (
+    ("reference/c-api/index.md", 4),
+    ("reference/subsystems/cli-suite.md", 2),
     ("reference/spec-models/rules.md", 0.1),
     (DECISION_TEMPLATE, 0.1),
     ("reference/subsystems/_template.md", 0.1),
@@ -94,6 +99,26 @@ def on_page_markdown(markdown, page, config, files, **kwargs):
             page.meta.setdefault("search", {"boost": boost})
             break
     return add_related(markdown, uri, _meta)
+
+
+def on_post_template(output, template_name, config, **kwargs):
+    return not_found_page(output, config.site_url) if template_name == "404.html" else output
+
+
+def not_found_page(html: str, site_url: str) -> str:
+    """Add links to the theme's 404 page, which holds a heading alone.
+
+    The server returns the page for any address, so its links are absolute.
+    """
+    links = "".join(f'<li><a href="{site_url}{path}">{title}</a></li>' for title, path in (
+        ("Home", ""), ("Tutorials", "tutorials/"), ("How-to guides", "how-to/"),
+        ("Reference", "reference/"), ("X3D nodes", "reference/nodes/"), ("Explanation", "explanation/")))
+    page, found = re.subn(r"<h1>404 - Not found</h1>",
+                          "<h1>Page not found</h1>\n<p>The page may have moved. Search for it above, "
+                          f"or start from one of these:</p>\n<ul>{links}</ul>", html)
+    if not found:
+        log.warning("404.html: the theme's heading changed; update not_found_page")
+    return page
 
 
 # --- Frontmatter --------------------------------------------------------------

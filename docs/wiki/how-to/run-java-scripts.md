@@ -1,8 +1,8 @@
 ---
 title: Run Java Scripts
 summary: Build the Java Script host and run Script nodes written in Java with x3d sim, x3drc-serve or your own host.
-tags: [how-to, script, java, x3drc]
-updated: 2026-12-24
+tags: [how-to, script, java, x3drc, troubleshooting]
+updated: 2026-12-25
 related:
   - ../explanation/external-script-hosts.md
   - ../reference/subsystems/system-script.md
@@ -158,6 +158,10 @@ note: java: script S script.initialize: java.lang.IllegalStateException: boom at
 | `compile the Script with javac --release N or lower` | The class is newer than the JVM that runs it |
 | `NullPointerException … "java.util.Map.get(Object)" is null` | The scene's Script declares no field of that name |
 | `ClassCastException: the field is not an SFVec3d` | Cast to the interface of the type the scene declares |
+| `Transform has no field 'translatoin'` | The node type, or the PROTO, has no field of that name |
+| `Transform.addChildren is inputOnly and has no value to read` | Listen to the field that reports the change, such as `children` |
+| `TimeSensor.isActive is outputOnly: only the node itself writes it` | Write one of the node's input fields instead |
+| `scene creation requires an X3D profile declaration` | Start text for `createX3DFromString` with `<X3D profile='Immersive' version='4.0'>` |
 | `Script directOutput=FALSE forbids …` | Set `directOutput='true'` on the Script |
 | `InvalidOperationTimingException` | Call the SAI only from the methods the host calls, on their thread |
 | `script host exited with status 127` | No `java` was found; set `JAVA_HOME` or put it on `PATH` |

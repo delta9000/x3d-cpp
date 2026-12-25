@@ -2,10 +2,11 @@
 title: X3DRC Python client and MCP adapter
 summary: API reference for the x3drc Python package — Client, Submission, Subscription, Writer, the transports and errors — and the x3drc.mcp tools.
 tags: [reference, x3drc, python, mcp, client]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - x3drc.md
   - ../how-to/x3drc-python-client.md
+  - ../how-to/x3drc-edit-a-scene.md
   - ../how-to/x3drc-mcp-agent.md
 ---
 
@@ -14,7 +15,8 @@ related:
 Package `x3drc` in `adapters/x3drc/python` (version 0.2.0, Python 3.10+, no dependencies).
 Modules: `x3drc.client` and `x3drc.mcp`. Install with `pip install adapters/x3drc/python`,
 which also installs the `x3drc-mcp` command. Task guides:
-[Drive a scene from Python](../how-to/x3drc-python-client.md) and
+[Drive a scene from Python](../how-to/x3drc-python-client.md),
+[Edit and save a running scene](../how-to/x3drc-edit-a-scene.md) and
 [Connect an MCP agent](../how-to/x3drc-mcp-agent.md).
 
 ## `Client`
@@ -35,7 +37,7 @@ on exit.
 |---|---|---|
 | `hello(*, token, name, version, want)` | `session.hello` | The hello result |
 | `ping()` | `session.ping` | `{world, tick, time, ticking, lastTickAgeMs}` |
-| `query(**params)` | `scene.query` | One page: `{nodes, next}` |
+| `query(**params)` | `scene.query` | One page: `{nodes, next}`. Select with `name`, `type`, `exported` or `exposed`; `limit` sets the page size and `cursor` takes `next` |
 | `query_all(**params)` | `scene.query`, every page | A list of nodes |
 | `describe(at)` | `scene.describe` | `{h, path, type, fields}`, and for editors where the node stands and its box |
 | `tree(at=None, depth=2)` | `scene.tree`, every page | The rows below `at` or below the root nodes, as a list |
@@ -134,7 +136,7 @@ An MCP server on stdin and stdout, one message per line.
 A handshake that asks for another version is answered with `2025-11-25`; a request whose
 `_meta` names another version gets error `-32022` with the supported ones. The `instructions`
 of `initialize` and `server/discover` tell the agent its role, how to find and address fields,
-and whether the policy exposes nothing to it. Every tool but `x3d_write` and `x3d_edit` is
+whether the policy exposes nothing to it, and whether an editor may use `x3d_edit`. Every tool but `x3d_write` and `x3d_edit` is
 annotated `readOnlyHint`, and `x3d_edit` is annotated `destructiveHint`.
 
 | Option | Default | Effect |
@@ -152,7 +154,7 @@ annotated `readOnlyHint`, and `x3d_edit` is annotated `destructiveHint`.
 | `x3d_describe` | `at` | `scene.describe` | The description |
 | `x3d_tree` | `at`, `depth`, `cursor`, `limit` | `scene.tree` | One page |
 | `x3d_routes` | `at`, `cursor`, `limit` | `scene.routes` | One page |
-| `x3d_export` | `at`, `encoding` | `scene.export` | The text |
+| `x3d_export` | `at`, `encoding` | `scene.export` | `{world, tick, time, text, omitted?}` |
 | `x3d_read` | `fields` | `scene.read` | The read result |
 | `x3d_write` | `ops` | `update.submit`, then waits up to 30 s | The terminal status |
 | `x3d_edit` | `edits`, `ops` | `update.structure`, then waits up to 30 s | The terminal status |
@@ -161,8 +163,10 @@ annotated `readOnlyHint`, and `x3d_edit` is annotated `destructiveHint`.
 
 A tool result is JSON text. An X3DRC error gives `isError: true` with
 `{"error": {code, kind, message, data}}`; a dropped connection or timeout gives kind
-`unavailable`; any other failure inside a tool gives kind `internal`. Arguments that do not match
+`unavailable`; any other failure inside a tool gives kind `internal`. A write or edit without an outcome in 30 s
+is `unavailable` too, and stays queued. Arguments that do not match
 the tool's `inputSchema` (a wrong type, a missing or unknown member, `seconds` outside 0 to 30, an
 `op` outside the enum) give kind `invalid_arguments` before any X3DRC request, so the agent can
-read the message and correct the call. An unknown tool is a JSON-RPC error `-32602`. A line that is not UTF-8 or not JSON is error `-32700`.
+read the message and correct the call. What only the server can check, such as a member that an edit does not take, has the
+same kind with `code` -32602. An unknown tool is a JSON-RPC error `-32602`. A line that is not UTF-8 or not JSON is error `-32700`.
 No request ends the adapter.

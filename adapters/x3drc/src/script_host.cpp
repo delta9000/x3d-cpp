@@ -777,7 +777,7 @@ struct ProxyScriptEngine::Impl {
              const JsonValue &value, RpcError &err) {
     auto info = sai.fieldInfo(*node, field);
     if (!info) {
-      err = {-32013, "not_found", "no field " + field};
+      err = {-32013, "not_found", node->nodeTypeName() + " has no field '" + field + "'"};
       return false;
     }
     if (node == self.node) {
@@ -808,7 +808,7 @@ struct ProxyScriptEngine::Impl {
     try {
       result = dispatch(method, params, err);
     } catch (const std::invalid_argument &e) {
-      // SaiContext::addRoute: INVALID_NODE / INVALID_FIELD, direction or type.
+      // From addRoute: INVALID_NODE / INVALID_FIELD, direction or type.
       const std::string what = e.what();
       err = what.find("type") != std::string::npos ? RpcError{-32016, "type_mismatch", what}
                                                    : RpcError{-32013, "not_found", what};
@@ -873,7 +873,7 @@ struct ProxyScriptEngine::Impl {
     }
     if (!addr->path.contexts.empty()) {
       // Names inside Inlines belong to those scenes' Scripts.
-      err = {-32012, "denied", "Inline-qualified names are not resolved for Scripts"};
+      err = {-32012, "denied", std::string(at->str()) + ": a Script cannot name nodes inside an Inline; IMPORT the node"};
       return nullptr;
     }
     n = options.scene ? runtime::findByPath(*options.scene, addr->path) : nullptr;
@@ -1003,7 +1003,7 @@ struct ProxyScriptEngine::Impl {
     }
     auto info = sai.fieldInfo(*node, *field);
     if (!info) {
-      err = {-32013, "not_found", "no field " + *field};
+      err = {-32013, "not_found", node->nodeTypeName() + " has no field '" + *field + "'"};
       return {};
     }
     if (method == "sai.fieldInfo")
@@ -1013,7 +1013,7 @@ struct ProxyScriptEngine::Impl {
           .str("access", accessName(info->access))
           .done();
     if (!info->get) {
-      err = {-32017, "access", "cannot read " + *field};
+      err = {-32017, "access", node->nodeTypeName() + "." + *field + " is " + accessName(info->access) + " and has no value to read"};
       return {};
     }
     std::optional<std::string> v;

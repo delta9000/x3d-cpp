@@ -62,6 +62,12 @@ class ConnectionClosed(Exception):
         super().__init__("connection closed" + (f" ({code})" if code else "") + (f": {reason}" if reason else ""))
 
 
+def _no_str(addresses) -> None:
+    # A str is a sequence too: its letters would be sent as addresses.
+    if isinstance(addresses, str):
+        raise TypeError(f"expected a list of addresses, such as [{addresses!r}], not a str")
+
+
 # Handed to each waiting request when the connection closes.
 _CLOSED: dict = {"closed": True}
 
@@ -201,6 +207,7 @@ class WebSocketTransport:
         return head + mask + (int.from_bytes(payload, "big") ^ int.from_bytes(key, "big")).to_bytes(n, "big")
 
     def send(self, text: str) -> None:
+        """Send one message."""
         data = text.encode()
         with self.send_lock:
             if self.fragment_size and len(data) > self.fragment_size:
@@ -220,6 +227,7 @@ class WebSocketTransport:
         return out
 
     def receive(self) -> str:
+        """The next message; raises ConnectionClosed at the end."""
         message = b""
         while True:
             b0, b1 = self._read(2)
@@ -249,6 +257,7 @@ class WebSocketTransport:
                 return message.decode()
 
     def close(self) -> None:
+        """Send a close frame and close the socket."""
         try:
             with self.send_lock:
                 self._send(self._frame(0x8, (1000).to_bytes(2, "big")))
@@ -273,6 +282,7 @@ class StdioTransport:
         self._buffer = bytearray()
 
     def send(self, text: str) -> None:
+        """Send one message, which must be one line."""
         if "\n" in text:
             raise ValueError("a stdio message is one line")
         with self.send_lock:
@@ -281,6 +291,7 @@ class StdioTransport:
                 data = data[self.proc.stdin.write(data):]
 
     def receive(self) -> str:
+        """The next message; raises ConnectionClosed when the process closed its output."""
         scanned = 0
         while (end := self._buffer.find(b"\n", scanned)) < 0:
             scanned = len(self._buffer)
@@ -300,6 +311,7 @@ class StdioTransport:
         return "the server process ended" + (f" with exit code {code}" if code else "")
 
     def close(self) -> None:
+        """Close the process's input and wait for its end; kill it after 5 seconds."""
         try:
             self.proc.stdin.close()
         except OSError:
@@ -330,10 +342,12 @@ class Submission:
 
     @property
     def done(self) -> bool:
+        """Whether a terminal status arrived."""
         return self._done.is_set()
 
     @property
     def final(self) -> dict | None:
+        """The terminal status, or None before it."""
         return self.statuses[-1] if self.done else None
 
     def wait(self, timeout: float | None = 10.0) -> dict:
@@ -343,7 +357,7 @@ class Submission:
         if not self._done.is_set():
             if self.client.closed:
                 raise ConnectionClosed(self.client.close_code, f"the outcome of {self.id} is unknown")
-            raise TimeoutError(f"{self.id} is still {self.state}")
+            raise TimeoutError(f"no outcome for {self.id} within {timeout} s; it is still {self.state}")
         return self.statuses[-1]
 
     def on_done(self, fn: Callable[["Submission"], None]) -> None:
@@ -377,9 +391,9 @@ class Submission:
 
 class Subscription:
     """Changes for one subscription, from events.frame or events.structure
-    notifications. At most
-    `max_changes` wait in `changes`: past that the oldest is dropped and
-    counted in `dropped`, so a subscription nobody reads stays bounded."""
+    notifications. At most `max_changes` wait in `changes`: past that the
+    oldest is dropped and counted in `dropped`, so a subscription nobody
+    reads stays bounded."""
 
     def __init__(self, client: "Client", result: dict, max_changes: int = 10000):
         self.client = client
@@ -408,9 +422,8 @@ class Subscription:
     def next(self, timeout: float | None = 5.0) -> dict:
         """The next change: {sub, h, field, value, tick, time}, or for
         watch_structure() {sub, world, tick} with parents, roots, routes or
-        resync. Raises
-        queue.Empty on timeout, or ConnectionClosed once the connection has
-        dropped and no change is left."""
+        resync. Raises queue.Empty on timeout, or ConnectionClosed once the
+        connection has dropped and no change is left."""
         with self._ready:
             self._ready.wait_for(lambda: self.changes or self.client.closed, timeout)
             if self.changes:
@@ -420,16 +433,28 @@ class Subscription:
         raise queue.Empty
 
     def drain(self) -> list[dict]:
+        """Take every queued change, without waiting."""
         with self._ready:
             out = list(self.changes)
             self.changes.clear()
         return out
 
     def close(self) -> None:
+        """End the subscription."""
         self.client.unsubscribe(self)
 
 
 class Client:
+    """An X3DRC session over a transport, usually from Client.websocket() or
+    Client.stdio(). Use it in a with block or close() it. Requests raise
+    RpcError when the server refuses them, TimeoutError without an answer and
+    ConnectionClosed after a drop. `session` holds the server's answer to the
+    hello: role, granted, limits and clock.
+
+    A node address is a DEF name ("Lamp"), a handle with a dollar sign
+    ("$n-1") or a path ("/roots/0", "Rig::Head"); a field address adds the
+    field ("Lamp#intensity")."""
+
     def __init__(self, transport, *, token: str | None = None, name: str = "x3drc-python",
                  version: str = PROTOCOL, want: Iterable[str] | None = None, hello: bool = True,
                  max_notifications: int = 10000):
@@ -461,11 +486,15 @@ class Client:
     @classmethod
     def websocket(cls, url: str, *, token: str | None = None, bearer: str | None = None,
                   origin: str | None = None, fragment_size: int | None = None, **kw) -> "Client":
+        """Connect to a server at a ws:// or wss:// URL. `token` goes in the hello and
+        `bearer` in an Authorization header. Further keywords go to Client()."""
         return cls(WebSocketTransport(url, bearer=bearer, origin=origin, fragment_size=fragment_size),
                    token=token, **kw)
 
     @classmethod
     def stdio(cls, argv: list[str], *, stderr=None, **kw) -> "Client":
+        """Start a server as a child process, such as ["x3drc-serve", "scene.x3d", "--stdio"],
+        and talk to it over its stdin and stdout. close() ends it."""
         return cls(StdioTransport(argv, stderr=stderr), **kw)
 
     def __enter__(self) -> "Client":
@@ -555,6 +584,7 @@ class Client:
         self._post(msg)
 
     def send_raw(self, text: str) -> None:
+        """Send text as it is, without waiting for an answer."""
         self.transport.send(text)
 
     def request(self, method: str, params: dict | None = None, timeout: float = 10.0) -> dict:
@@ -606,6 +636,7 @@ class Client:
 
     def hello(self, *, token: str | None = None, name: str = "x3drc-python", version: str = PROTOCOL,
               want: Iterable[str] | None = None) -> dict:
+        """Open the session; the constructor does this. `want` limits what the role grants to these methods."""
         params: dict = {"protocol": {"min": OLDEST_PROTOCOL, "max": PROTOCOL},
                         "client": {"name": name, "version": version}}
         if token is not None:
@@ -615,9 +646,12 @@ class Client:
         return self.call("session.hello", params)
 
     def ping(self) -> dict:
+        """The world's clock: {world, tick, time, ticking, lastTickAgeMs}."""
         return self.call("session.ping")
 
     def query(self, **params) -> dict:
+        """One page of nodes, as {nodes, next}. Select with name, type, exported or exposed;
+        pass limit for the page size and `next` as cursor for the page after."""
         return self.call("scene.query", params)
 
     def _pages(self, method: str, key: str, params: dict) -> list[dict]:
@@ -630,12 +664,17 @@ class Client:
                 return out
 
     def query_all(self, **params) -> list[dict]:
+        """Every node that query() finds, from all pages."""
         return self._pages("scene.query", "nodes", params)
 
     def describe(self, at: str) -> dict:
+        """A node's handle, path, type and fields, with what may be read and written."""
         return self.call("scene.describe", {"at": at})
 
     def read(self, fields: list[str]) -> dict:
+        """The values of field addresses at one moment, in `fields`. Each entry has its own
+        `value` or `error`."""
+        _no_str(fields)
         return self.call("scene.read", {"fields": fields})
 
     def tree(self, at: str | None = None, depth: int = 2) -> list[dict]:
@@ -652,6 +691,9 @@ class Client:
         return self.call("scene.export", {"encoding": encoding, **({"at": at} if at else {})}, timeout=30.0)
 
     def submit(self, ops: list[dict]) -> Submission:
+        """Send writes that enter one tick together, such as
+        {"op": "set", "at": "Lamp#intensity", "value": 0.4}. When one is refused, none is
+        applied. The outcome comes later: see Submission.wait()."""
         return self._submit("update.submit", {"ops": ops})
 
     def _submit(self, method: str, params: dict) -> Submission:
@@ -692,13 +734,18 @@ class Client:
         return self._edit("remove", node=node, from_=from_, all=all or None)
 
     def add_route(self, from_: str, to: str) -> dict:
+        """Add a ROUTE between two field addresses."""
         return self._edit("addRoute", from_=from_, to=to)
 
     def remove_route(self, from_: str, to: str) -> dict:
+        """Take out a ROUTE between two field addresses."""
         return self._edit("removeRoute", from_=from_, to=to)
 
     def subscribe(self, select: list[str], *, policy: str = "latest", initial: bool = False,
                   max_changes: int = 10000) -> Subscription:
+        """Watch field addresses. `policy` "latest" gives a field's value at the end of each
+        tick it changed in, "every" each value in order. `initial` asks for the values now."""
+        _no_str(select)
         return self._subscribe({"select": [{"at": a} for a in select], "policy": policy, "initial": initial},
                                max_changes)
 
@@ -716,12 +763,14 @@ class Client:
         return self._result(self._request("events.subscribe", params, 10.0, accept))
 
     def unsubscribe(self, sub: Subscription | str) -> None:
+        """End a subscription, given as the object or its id."""
         sid = sub if isinstance(sub, str) else sub.id
         self.call("events.unsubscribe", {"subscription": sid})
         with self._lock:
             self._subs.pop(sid, None)
 
     def close(self) -> None:
+        """End the session and the connection, and a server that stdio() started."""
         if not self.closed:
             try:
                 self.call("session.close", timeout=2.0)
@@ -736,6 +785,7 @@ class Client:
             self._reader.join(timeout=2.0)
 
     def writer(self) -> "Writer":
+        """A Writer, for values that change faster than ticks."""
         return Writer(self)
 
 
@@ -797,6 +847,8 @@ class Writer:
                 self._flush_locked()
 
     def wait_idle(self, timeout: float = 10.0) -> None:
+        """Wait until every write has its outcome. Raises TimeoutError, or ConnectionClosed
+        when the connection dropped first."""
         end = time.monotonic() + timeout
         while time.monotonic() < end:
             with self._lock:

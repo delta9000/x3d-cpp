@@ -103,5 +103,5 @@ against the scene's directory.
 | Code | When |
 |---|---|
 | 0 | Stopped by a signal, stdin closed under `--stdio`, or `--help` |
-| 1 | The scene failed to load, or a transport could not start (for example the port is in use) |
-| 2 | Bad options, a policy error, an unreadable `--console` or `--audit` file, or `--java` in a build without the Java host |
+| 1 | The scene failed to load, or a transport could not start (for example the port is in use, or `--listen` names another interface without `--allow-remote`) |
+| 2 | Bad options, a `--listen` that is not `HOST:PORT`, a policy error, an unreadable `--console` or `--audit` file, or `--java` in a build without the Java host |

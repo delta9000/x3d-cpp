@@ -1,8 +1,8 @@
 ---
 title: Ext firewall
-summary: The ext firewall isolates binary-mesh, STL, ExternalGeometry, and physical room/device input code behind a quarantined directory, a one-way dependency, and an opt-in CMake flag, so core stays free of nonstandard nodes and transforms.
+summary: How binary meshes, STL, ExternalGeometry and room and device input stay out of the core, behind one directory and one CMake flag.
 tags: [subsystem, ext-firewall, binary, stl, external-geometry, externproto, cave]
-updated: 2026-12-21
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0001-ext-firewall.md

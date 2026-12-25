@@ -1,8 +1,8 @@
 ---
 title: Navigation
-summary: EXAMINE, EXPLORE, FLY, WALK, LOOKAT and NONE navigation, zoom/pan/analog-move gestures, viewAll and reset, avatar collision (Collision node) and terrain following, plus head-pose integration for the CAVE consumer.
+summary: The navigation types, zoom, pan, viewAll and reset, avatar collision, terrain following and head pose.
 tags: [subsystem, navigation, examine, explore, fly, walk, lookat, collision, head-pose, viewall]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - system-viewpointbind.md

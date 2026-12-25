@@ -2,7 +2,7 @@
 title: "ADR-0077: Generate the bindings from X3D 4.1 as a version-tagged superset"
 summary: One set of bindings is generated from X3D 4.1, and every node type and field knows the version that introduced it.
 tags: [adr, generator, bindings, versions]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - 0007-version-inference-ladder.md
   - ../../reference/subsystems/generator.md
@@ -81,7 +81,6 @@ We chose option B.
   whose type changed (streamIdentifier) is tagged by its first appearance, not by type.
 - Writers do not down-convert. A 4.1 node in a document declared 4.0 is written as is,
   with the declared version; `validate` reports the mismatch.
-- The SAI SDK (`sai/`) keeps its own generator pin (4.0); it is a separate project.
 
 ## Related
 

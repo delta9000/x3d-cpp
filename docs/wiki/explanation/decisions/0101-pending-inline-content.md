@@ -2,7 +2,7 @@
 title: "ADR-0101: Pending Inline content"
 summary: An Inline or EXTERNPROTO whose bytes are still arriving stays pending without a warning and loads on a later tick.
 tags: [adr, inline, asset-resolver, loadsensor, c-api]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../reference/subsystems/inline-expand.md
   - ../../reference/subsystems/asset-loader-policy.md
@@ -54,8 +54,9 @@ same place in the event cascade as an Inline whose `load` turned TRUE.
   ROUTEs, DEF names and Scripts at load, and a host reload once the
   declaration arrives is cheap because the host answers from its cache. Inside
   an Inline it makes the Inline pending, so the rest of the world runs.
-- Run-time parsing (`createX3DFromString`) has no resolver, so it never sees a
-  pending declaration.
+- Text parsed at run time (`createX3DFromString`, `RuntimeSession::createNodes`)
+  does not wait. An instance of a pending EXTERNPROTO is filled in once its nodes
+  are in the scene.
 - Parse-only callers see pending Inlines in `Scene::pendingInlines`, not in
   the warnings.
 

@@ -2,7 +2,7 @@
 title: The tick model
 summary: Why the host drives the runtime one tick at a time and pulls the changes, and what that means for threads and deltas.
 tags: [explanation, execution, embedding]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - architecture.md
   - ../reference/native-host-contract.md
@@ -34,10 +34,18 @@ never sees half a cascade.
 
 ## Time belongs to the host
 
-`now` is seconds on whatever monotonic clock the host chooses. The runtime
+`now` is seconds on a clock the host chooses, and it never goes back. The runtime
 doesn't read a clock, which is what lets the same scene run in real time, in
 fixed simulation substeps, or frame by frame in an offline renderer. Repeating
 a `now` value is allowed.
+
+X3D defines time as seconds since 1970, and the desktop browser and the web viewer
+pass that. A host may start at 0 instead, and then a TimeSensor with the default
+`startTime` runs as the world opens
+([time origin](../reference/subsystems/system-time.md#time-origin-absolute-epoch-vs-application-relative)).
+
+A host that holds the scene's time can still let the user look around:
+`advanceViewer` moves the viewer and nothing else.
 
 ## Deltas describe one tick
 

@@ -420,7 +420,7 @@ public:
     bool sensor = false; ///< a pointing sensor would take the press
     bool anchor = false; ///< an Anchor would activate (never together with sensor)
     SFVec3f point{};     ///< world-space hit point
-    std::string description; ///< the Anchor's description
+    std::string description; ///< the sensor's or the Anchor's description
   };
   PointerTarget pointerTarget() const;
 

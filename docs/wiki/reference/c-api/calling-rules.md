@@ -2,7 +2,7 @@
 title: "C API: calling rules"
 summary: "What holds for every C ABI call: who frees what and how long it lasts, which thread may call, what a callback may do, what each status code means, and the default limits."
 tags: [reference, c-api, sdk]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - index.md
   - documents.md
@@ -28,12 +28,13 @@ not change `x3d_last_error()`.
 | Document node handle | The document's, until it is freed or consumed. |
 | Session | The caller's, until `x3d_session_destroy`. |
 | Node handle | The session's, until it is destroyed. A handle whose node has left the scene, or whose IMPORT alias is gone or replaced, returns `X3D_ERR_DETACHED`. |
-| Diagnostics, buffers, field values, deltas, meshes, skins, materials, shader programs, light, projector and cube map lists, environments, particles, volumes, splats | The caller's, each with its own release function. They are copies: views of them stay valid across ticks and session destruction, until the release. |
+| Diagnostics, buffers, field values, outlines, deltas, meshes, skins, materials, shader programs and translations, light, projector and cube map lists, environments, particles, volumes, voxels, splats | The caller's, each with its own release function. They are copies: views of them stay valid across ticks and session destruction, until the release. |
 | Material from `x3d_material_back` | Part of the material it came from. Do not free it. |
+| Movie | The caller's, until `x3d_movie_free`. The picture of `x3d_movie_frame_at` lasts until the next call with the movie. A session keeps what it needs of a movie it was given. |
 | Tileset | The caller's, until `x3d_tileset_destroy`. It copies its inputs. |
 | Tile selection | The caller's, across ticks and tileset destruction. Its strings last until `x3d_tile_selection_free`. Documents obtained from it can outlive it. |
 | Type and field names | Until the session or document is freed. |
-| DEF names, descriptions, ROUTE names | Until the next tick, edit or `x3d_session_write`. |
+| DEF names, descriptions, ROUTE names, browser option values, the movie list and its urls | Until the next tick, edit or `x3d_session_write`. |
 | Pick paths and their strings | Until the next pick, tick, edit or `x3d_session_write`. |
 | `urls` and `base_url` of `x3d_session_rendered_texture_at` | The session's, until the next extraction, tick or edit. |
 | Callback arguments | Until the callback returns, `x3d_browser_request.world` included. A listener's arguments also survive the API calls it makes. |
@@ -54,6 +55,8 @@ The host synchronizes its calls
 |---|---|
 | Session, tileset | Any thread may call, one at a time. A call that meets another thread's call in progress returns `X3D_ERR_BUSY` and does nothing. Audio pulls and destruction follow the same rule. |
 | Document | Any thread may use it, one at a time. Overlapping calls are not detected. |
+| Movie | Any thread may use it, one at a time. An `x3d_movie_frame_at` that meets another returns `X3D_ERR_BUSY`. `x3d_movie_view` and `x3d_session_set_movie` may run at any time. |
+| Calls without a session, such as `x3d_voxels_decode`, `x3d_shader_translate` and `x3d_tileset_frame_of` | Any thread at any time. |
 | Owned results | Immutable, so several threads may read one at once. Hand it over with the host's own synchronization. |
 | Splat handles | `x3d_splats_cut` and `x3d_splats_parents` may run on any thread, also while the session ticks. |
 | Cancel | `x3d_cancel_request` and `x3d_cancel_reset` may run on any thread at any time. |
@@ -65,8 +68,10 @@ return normally.
 
 | Callback | Calls it may make on its session |
 |---|---|
-| Field listener, resource handler, Anchor handler, browser handler | Reads, field writes and events, input, views, picks, listener changes. `X3D_ERR_BUSY`: tick, snapshot, delta, audio, glTF export, visible bounds, glyph and text invalidation, viewer pose, room frames, scene edits, X3DRC listen and disconnect, destroy. |
-| Shader validator and stage compiler, glyph handler, texture decoder, external geometry handler, Script host, `x3d_glb_options.image_handler` | `x3d_session_failure`. Every other session call returns `X3D_ERR_BUSY`. |
+| Field listener, resource handler, Anchor handler, browser handler | Reads, field writes and events, input, views, picks, listener changes. `X3D_ERR_BUSY`: tick, snapshot, delta, audio, glTF export, `x3d_session_write`, visible bounds, glyph and text invalidation, `x3d_session_revalidate_shaders`, `x3d_session_set_movie`, viewer pose, room frames, scene edits, `x3d_session_dis_reopen`, X3DRC listen and disconnect, destroy. |
+| Shader validator and stage compiler, glyph and text handlers, texture decoder, external geometry handler, Script host, `x3d_glb_options.image_handler` | `x3d_session_failure`. Every other session call returns `X3D_ERR_BUSY`. |
+| Audio input handler, DIS handler | None. |
+| `x3d_url_handler`, `x3d_url_list_handler` | They have no session, and may not use the document being read. |
 | Tileset asset and Inline handlers | Any but a tick or the destruction of their own tileset, which return `X3D_ERR_BUSY`. |
 
 A value that a callback writes during a tick is delivered at the next tick.

@@ -2,7 +2,7 @@
 title: Python C API binding
 summary: How the x3d_c package loads the C library, guards its handles and callbacks, and gives access to every C function.
 tags: [reference, subsystem, python, c-api]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../python-api.md
   - ../../how-to/use-x3d-cpp-from-python.md
@@ -70,10 +70,16 @@ with library.load_string("<X3D><Scene><Shape><Box/></Shape></Scene></X3D>") as s
 These raw calls return the C status instead of raising, and nothing stops another thread
 from closing the handle during one.
 
-These parts of the C API have no method of their own: document editing (`doc.handle`),
-glyph atlases, packed and external geometry, GPU skinning data, particles, volumes, splats,
-shaders, generated textures, shadows and projectors, environment lights, physics and H-Anim
-state, NodePath objects, touches and the X3DRC listener.
+These parts of the C API have no method of their own:
+
+| Area | C functions |
+|---|---|
+| Documents | Editing, profile and version checks, resource urls (`x3d_doc_*` with `doc.handle`) |
+| Drawing | Glyph atlases, packed and external geometry, GPU skinning, particles, volumes, splats, shaders, generated textures, shadows and projectors, environment lights, outlines, bounding boxes, visible items, movies |
+| Navigation | Mouse, key and analog navigation (`x3d_session_nav_*`, `x3d_session_set_nav_*`), viewpoint groups, `x3d_fit_camera`, view offsets |
+| Host settings and state | Browser options, rendering properties, descriptions, font libraries, physics and H-Anim state, DIS |
+| Input and control | Touches, text input (`x3d_session_string_key`), room frames, the X3DRC listener |
+| Paths and problems | NodePath objects; the Inline, Anchor, resource and room diagnostics |
 
 ## Generated declarations
 

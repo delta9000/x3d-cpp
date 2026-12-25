@@ -264,6 +264,26 @@ void sceneEdits() {
   check(renderer.draws.size() == 1, "the sphere is gone");
 }
 
+void batchEdit() {
+  auto session = open();
+  // --8<-- [start:batch-edit]
+  using Edit = x3d::runtime::SceneEdit;
+  const auto shelf = session->createNodes("<Transform translation='0 2 0'/>").front();
+  const auto ball = session->createNodes("<Shape><Sphere/></Shape>").front();
+
+  // Both edits are made, or neither: the second needs the first.
+  const std::vector<Edit> edits{
+      {.kind = Edit::Kind::Insert, .node = shelf}, // among the root nodes
+      {.kind = Edit::Kind::Insert, .node = ball, .into = shelf, .field = "children"},
+  };
+  session->editScene(edits);
+
+  const std::string saved = session->writeScene(); // XML, with both nodes
+  // --8<-- [end:batch-edit]
+  check(session->placements(ball).size() == 1, "the ball stands on the shelf");
+  check(saved.find("<Sphere") != std::string::npos, "the text has the ball");
+}
+
 void nodeInspection() {
   auto session = open();
   std::vector<std::string> labels;
@@ -305,6 +325,7 @@ int main() {
   pointer();
   fields();
   sceneEdits();
+  batchEdit();
   nodeInspection();
   meshes();
   if (failures) return 1;

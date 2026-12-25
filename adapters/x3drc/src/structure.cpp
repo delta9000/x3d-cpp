@@ -78,27 +78,28 @@ Fail badText(std::vector<runtime::SceneTextProblem> problems) {
   for (std::size_t i = 0; i < std::min(problems.size(), kProblems); ++i) {
     auto &[line, message, route] = problems[i];
     (void)route;
-    // What a loader does about it, and the line once more.
-    for (const std::string &tail : {std::string(" kept as opaque content"), " (line " + std::to_string(line) + ")"})
-      if (const auto at = message.find(tail); at != std::string::npos) message.erase(at);
+    // The function that reads the text, what a loader does about it, and the line once more.
+    if (constexpr std::string_view reader = "createX3DFromString: "; message.starts_with(reader)) message.erase(0, reader.size());
+    if (const auto at = message.find(" kept as opaque content"); at != std::string::npos) message.resize(at);
+    for (const std::string &tail : {" (line " + std::to_string(line) + ")", std::string(" discarded"), std::string(" skipped"),
+          std::string(" and was dropped")})
+      if (message.ends_with(tail)) message.resize(message.size() - tail.size());
     if (message.size() > kProblemBytes) message.replace(kProblemBytes, std::string::npos, "...");
     Obj one;
     if (line > 0) one.num("line", line);
     list.raw(one.str("message", message).done());
   }
   auto fail = err(code::InvalidSceneText, "invalid_scene_text",
-                  problems.size() == 1 ? "the scene text has a problem" +
-                                             (problems[0].line > 0 ? " in line " + std::to_string(problems[0].line) : "") + ": " +
-                                             problems[0].message
-                                       : "the scene text has " + std::to_string(problems.size()) + " problems")
+                  "the scene text has " + (problems.size() == 1 ? "a problem" : std::to_string(problems.size()) + " problems, the first") +
+                      (problems[0].line > 0 ? " in line " + std::to_string(problems[0].line) : "") + ": " + problems[0].message)
                   .with("problems", list.done());
   if (problems.size() > kProblems) fail.with("more", "true");
   return fail;
 }
 
-/// The number after "line " in a reader's message, or 0.
+/// The line where a reader stopped, the last one its message names, or 0.
 std::uint32_t lineIn(const std::string &message) {
-  const auto at = message.find("line ");
+  const auto at = message.rfind("line ");
   if (at == std::string::npos) return 0;
   std::uint32_t line = 0;
   std::from_chars(message.data() + at + 5, message.data() + message.size(), line);
@@ -110,7 +111,7 @@ void checkContent(const X3DNode &node, const Policy &policy, const std::string &
   const auto where = [&] {
     return node.sourceLine() > 0 ? " (line " + std::to_string(node.sourceLine()) + ")" : std::string();
   };
-  if (addsReach(node)) throw denied("a " + typeOf(node) + " node needs the admin role" + where());
+  if (addsReach(node)) throw denied("a node of type " + typeOf(node) + " needs the admin role" + where());
   for (const auto &field : node.fields()) {
     if (!isUrlField(field.x3dName) || !field.get) continue;
     const auto value = field.get(node);
@@ -241,6 +242,8 @@ NewNodes createNodes(RuntimeSession &rt, const std::string &text, std::size_t no
     throw resourceLimit("maxEditNodes", std::string("the text is too much for one request: ") + e.what());
   } catch (const std::bad_alloc &) {
     throw;
+  } catch (const runtime::SceneTextFactory::NoNodes &) {
+    throw badText({{0, "it makes no nodes; an insert with node instead of text puts a node of the scene in one more place", false}});
   } catch (const std::exception &e) {
     throw badText({{lineIn(e.what()), e.what(), false}});
   }

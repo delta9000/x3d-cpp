@@ -1,8 +1,8 @@
 ---
 title: X3DRC server
-summary: The X3DRC 0.2 server adapter — a component the host ticks, its WebSocket and stdio transports, the x3drc-serve tool, the Python client, the MCP adapter and the browser console.
+summary: "The X3DRC server adapter: the component a host ticks, its WebSocket and stdio transports, and the tools built on it."
 tags: [subsystem, x3drc, protocol, control, websocket, mcp]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../x3drc.md
   - ../../how-to/x3drc-embed-the-server.md
@@ -23,7 +23,7 @@ The server is a component the host owns and ticks on its owner thread: it reads,
 and watches fields between ticks, and carries at most one queued submission into each tick
 through retained ingress. Transports run their own IO threads and reach the server only
 through `Channel` queues. The adapter is outside the runtime library: it builds only with
-`X3D_CPP_BUILD_X3DRC` (on in the `dev`, `ci` and `san` presets). It runs on
+`X3D_CPP_BUILD_X3DRC` (on in the `dev`, `ci`, `san` and `install` presets). It runs on
 Linux, macOS and Windows.
 
 [C hosts](../c-api/sessions.md#x3drc) can attach a loopback listener to a

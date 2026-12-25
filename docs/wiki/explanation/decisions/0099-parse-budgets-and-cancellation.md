@@ -2,7 +2,7 @@
 title: "ADR-0099: Work budgets and caller cancellation"
 summary: "One set of limits bounds all the work of a parse, and a caller's deadline or cancel flag stops parsing, ticks, extraction and export."
 tags: [adr, parse, security, limits]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../reference/subsystems/parse-readers.md
   - ../../reference/subsystems/asset-loader-policy.md
@@ -71,6 +71,7 @@ delta indistinguishable from an empty scene.
 - Light collection, LocalFog collection and the geometry walk each get their
   own `maxWalkVisits` budget. `RenderDelta::truncated` is set when any walk
   hits its cap or a geometry is dropped for `MeshBuildOptions::maxMeshVertices`
+  or `maxSceneVertices`, the total of the distinct meshes a session keeps
   (`SceneExtractor::droppedForSize()`).
 - `GltfWriteOptions::budget` is checked per exported item, and
   `GltfWriteOptions::maxBytes` caps the output with `ParseResourceLimitError`.

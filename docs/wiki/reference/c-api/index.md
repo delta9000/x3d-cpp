@@ -2,7 +2,7 @@
 title: C API
 summary: "Build and link the C ABI, find which page covers each host feature, and look up field layouts, struct growth and ABI versions."
 tags: [reference, c-api, sdk]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - calling-rules.md
   - documents.md
@@ -67,6 +67,8 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
 | Scene outline | `RuntimeSession::outline` | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at` | [Sessions](sessions.md#outline) |
 | Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `editScene`, `addRoute`, `removeRoute` | `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_create_diagnostics`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_edit`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
+| Movies | `SceneExtractor::movies`, `MovieDecoder`, `SoundSystem::setMovieTrack` | `x3d_session_movie_at`, `x3d_movie_open`, `x3d_movie_frame_at`, `x3d_session_set_movie` | [Render feed](render-feed.md#movies) |
+| Microphones and streams | `SoundSystem::setAudioInputOpener` | `x3d_session_options.audio_input_handler` | [Services](services.md#audio) |
 | The running scene as text | `RuntimeSession::writeScene` | `x3d_session_write` | [Sessions](sessions.md#editing-a-running-scene) |
 | Inline and Anchor load reports | `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | `x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics` | [Sessions](sessions.md) |
 | ROUTE binding report | `RuntimeSession::routes` | `x3d_session_route_report` | [Sessions](sessions.md) |
@@ -100,6 +102,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Environment light texture stages | `EnvironmentLightDesc::diffuseTexture`, `specularTexture` | `x3d_environment_lights_texture_stage_at` | [Render feed](render-feed.md) |
 | Changed projectors and EnvironmentLights | `SceneExtractor::projectedLightRevisions` | `x3d_session_projected_light_revisions` | [Render feed](render-feed.md) |
 | Scene GLSL for WebGPU, wgpu and Vulkan | `translateShader`, `shaderUniformData` | `x3d_shader_translate`, `x3d_session_shader_uniforms` | [Render feed](render-feed.md#translated-programs) |
+| Check shaders again | `RuntimeSession::revalidateShaders` | `x3d_session_revalidate_shaders` | [Render feed](render-feed.md#shader-programs) |
 | Shader uniform types | `uniformFieldType` | `x3d_shader_field_at` | [Render feed](render-feed.md#shader-programs) |
 | Text shaped by the host | `MeshBuildOptions::fontShaper` | `x3d_session_options.text_handler` | [Render feed](render-feed.md#shaped-lines) |
 | Fonts a scene brings along | `SceneExtractor::fontLibraries` | `x3d_session_font_library_count`, `x3d_session_font_library_at` | [Render feed](render-feed.md#fonts-of-the-scene) |
@@ -134,7 +137,7 @@ or return C++ types and stay in the C++ SDK
 | `X3DExecutionContext::setHeadPose` | `x3d_session_set_viewer_pose`, which replaces navigation instead of adding to it |
 | `SoundSystem::setListener` and `setAudioOutputSink` | The scene's listener; the host plays what [`x3d_session_render_audio`](services.md#audio) returns |
 | X3DRC server limits, audit trail, remote binding and stdio (`x3drc::ServerOptions`, `WebSocketOptions`) | [`x3d_session_x3drc_listen`](sessions.md#x3drc) uses the default limits on a loopback port. The installed `x3drc-serve` has options for them |
-| `RuntimeSession::authored` and `writeScene` | Over [X3DRC](sessions.md#x3drc), `scene.tree`, `scene.routes` and `scene.export` |
+| `RuntimeSession::authored`, which has the ROUTEs and hides PROTO bodies | [`x3d_session_outline`](sessions.md#outline) and `x3d_session_child_at` for the nodes. Over [X3DRC](sessions.md#x3drc), `scene.tree` and `scene.routes` |
 | Typed node classes, `sdk::forEachNode` and `sdk::readField<T>` | Lookup by DEF name, field descriptions and tagged values ([Node and field introspection](sessions.md#node-and-field-introspection)) |
 
 ## Field representations
@@ -177,12 +180,13 @@ shared library exports exactly the functions the header declares, listed in
 
 `X3D_C_API_MINOR` counts the additive changes within a major and restarts at 0
 with each major. `x3d_abi_minor()` reports the linked library's minor. A host
-that calls a function added in minor N checks `x3d_abi_minor() >= N` first. The
-header comment of each added function names its minor.
+that calls a function added in minor N checks `x3d_abi_minor() >= N` first.
+[Minors of major 7](#minors-of-major-7) lists what each one added.
 
-`x3d_get_build_info` fills an `x3d_build_info`: ABI major and minor, the SDK release, the Script engine and
-physics backend names, and `X3D_FEATURE_*` bits for a linked Script engine,
-external Script hosts, physics, SDK extensions, Draco glTF decoding and X3DRC.
+`x3d_get_build_info` fills an `x3d_build_info`: ABI major and minor, the SDK
+release, the Script engine and physics backend names, and `X3D_FEATURE_*` bits for a linked Script engine,
+external Script hosts, physics, SDK extensions, Draco glTF decoding, X3DRC,
+movies and DIS.
 
 `adapters/c_api/abi/x3d_c_layout.json` records, for LP64 targets, the minor,
 the declared functions, and the size, alignment and member offsets of every
@@ -206,6 +210,7 @@ agree on the size depends on who fills the struct:
 | `x3d_pick_hit` arrays | `hit_size` is the array stride, under the same rule |
 | Filled by the host (`x3d_load_options`, `x3d_view`, ...) | `struct_size` is the first member. A member left zero, or past that size, keeps its default. A size under 4 is `X3D_ERR_ARGUMENT` |
 | Passed to a host callback to read (`x3d_anchor_activation`, `x3d_browser_request`, `x3d_glyph_request`, `x3d_text_request`, `x3d_external_geometry_request`) | May grow at the end |
+| Passed to a callback with its size (`x3d_audio_input_request`, `x3d_dis_request`) | May grow at the end. `request_size` is the library's `sizeof`, so a member past it is absent |
 | `x3d_string`, `x3d_buffer`, `x3d_value`, `x3d_image`, `x3d_item_ids`, `x3d_bounds`, `x3d_view_eye`, `x3d_ray`, `x3d_pick_step`, `x3d_packed_attribute`, `x3d_browser_option`, `x3d_text_quad` | Never change |
 
 ## Majors
@@ -218,6 +223,40 @@ agree on the size depends on who fills the struct:
 | 5 | [3D Tiles](tiles.md), item metadata and feature property lookup; `x3d_camera_data.far_limited` and `x3d_tile_view.clip_depth`; `point_sprite` appended to `x3d_material_data` and `world_to_falloff` to `x3d_light_data`; the point-sprite texture matrix in `x3d_texture_data.generated_transform` |
 | 6 | `far_limited` at byte offset 96 for reverse-Z projection: `x3d_camera_data` grew from 96 to 100 bytes and `x3d_layer_data` from 120 to 124, and `write` in `x3d_rendered_texture_data` moved from offset 120 to 124. None of these structs has a leading `struct_size`, so native clients rebuild and bindings regenerate |
 | 7 | One form of each load, create, view, visibility, snapshot, delta and pick call; [struct growth](#struct-growth); placement facts in `x3d_item_info`; `x3d_resource_reply`; column-major matrices; `_at` names. [ADR-0131](../../explanation/decisions/0131-c-abi-7.md) maps each old call to its replacement |
+
+### Minors of major 7
+
+What each minor added. A struct that came with a call is not listed.
+
+| Minor | Added | Page |
+|---|---|---|
+| 1 | `x3d_render_changes.replacement` and the `X3D_REPLACEMENT_*` reasons | [Render feed](render-feed.md#changes-meshes-and-textures) |
+| 2 | `x3d_session_set_layer_rays`, `x3d_session_invalidate_text`; `x3d_load_options.max_cloned_field_bytes`; the Script, physics, tessellation, walk and voice members of `x3d_session_options` | [Sessions](sessions.md#session-options) |
+| 3 | `x3d_doc_import_splats` | [Documents](documents.md#documents-and-diagnostics) |
+| 4 | `x3d_splats_cut`; `x3d_splat_data.positions` | [Render feed](render-feed.md#render-feed) |
+| 5 | `x3d_splats_parents`, `x3d_splats_lod_rows`; `extents`, `reaches` and `leaves` of `x3d_splat_data` | [Render feed](render-feed.md#render-feed) |
+| 6 | `x3d_session_projected_light_revisions` | [Render feed](render-feed.md#render-feed) |
+| 7 | `x3d_session_item_order` | [Render feed](render-feed.md#render-feed) |
+| 8 | `x3d_session_options.max_scene_vertices` | [Sessions](sessions.md#session-options) |
+| 9 | `x3d_shader_translate`, `x3d_shader_stage_translate`, the `x3d_shader_translation_*` calls, `x3d_session_shader_uniforms`, `x3d_session_revalidate_shaders`; `X3D_SHADER_PENDING` | [Render feed](render-feed.md#translated-programs) |
+| 10 | `x3d_session_description`, `x3d_session_set_description`, `x3d_session_browser_option`, `x3d_session_set_browser_option`, `x3d_session_set_rendering_properties`, `x3d_session_change_viewpoint`, `x3d_session_nav_look`, `x3d_resource_reply_refresh`; `script_tick_budget_ms`, `browser_options` and `rendering_properties` of `x3d_session_options`; `refresh` of `x3d_texture_data` and `x3d_texture_pixels` | [Services](services.md#the-browser-object) |
+| 11 | `x3d_session_movie_count`, `x3d_session_movie_at`, `x3d_session_set_movie`, `x3d_movie_open`, `x3d_movie_view`, `x3d_movie_frame_at`, `x3d_movie_free`; `x3d_texture_data.movie`; `X3D_FEATURE_MOVIES` | [Render feed](render-feed.md#movies) |
+| 12 | `x3d_session_font_library_count`, `x3d_session_font_library_at`; `x3d_session_options.text_handler` | [Render feed](render-feed.md#shaped-lines) |
+| 13 | `x3d_session_nav_view_object`, `x3d_session_set_nav_speed`, `x3d_session_set_nav_collision` | [Sessions](sessions.md#interaction) |
+| 14 | `x3d_tileset_frame_of`, `x3d_session_show_tiles` | [3D Tiles](tiles.md#tiles-in-a-running-scene) |
+| 15 | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at`, `x3d_outline_free` | [Sessions](sessions.md#outline) |
+| 16 | `x3d_doc_write_with`; `X3D_ENCODING_VRML97`, `X3D_DIAGNOSTIC_OMITTED` | [Documents](documents.md#urls-of-a-written-document) |
+| 17 | `x3d_session_dis_reopen`; `dis_handler` and `audio_input_handler` of `x3d_session_options`; `X3D_FEATURE_DIS` | [Services](services.md#dis) |
+| 18 | `x3d_session_nav_level`; `def` and `pose` of `x3d_viewpoint_data` | [Sessions](sessions.md#interaction) |
+| 19 | `x3d_session_options.start_time` | [Sessions](sessions.md#session-options) |
+| 20 | `x3d_session_create_diagnostics` | [Sessions](sessions.md#editing-a-running-scene) |
+| 21 | `x3d_session_edit` | [Sessions](sessions.md#editing-a-running-scene) |
+| 22 | `x3d_doc_resource_urls` | [Documents](documents.md#documents-and-diagnostics) |
+| 23 | `x3d_session_advance_viewer` | [Sessions](sessions.md#interaction) |
+| 24 | `x3d_session_nav_look_delta` | [Sessions](sessions.md#interaction) |
+| 25 | `x3d_session_write` | [Sessions](sessions.md#editing-a-running-scene) |
+| 26 | `x3d_session_x3drc_listen_text` | [Sessions](sessions.md#x3drc) |
+| 27 | `x3d_voxels_decode`, `x3d_voxels_view`, `x3d_voxels_free` | [Render feed](render-feed.md#volume-files) |
 
 ## Related
 

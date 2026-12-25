@@ -1,8 +1,8 @@
 ---
 title: Pixel models
-summary: How pixel models predict rendered colours from the clause equations, how a renderer's image is compared, which renderers are checked, and what each model draws and leaves open.
+summary: How pixel models predict colours from the clause equations, how a renderer's image is compared, and what each model leaves open.
 tags: [reference, testing, conformance, spec-models, rendering]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - index.md
   - rules.md

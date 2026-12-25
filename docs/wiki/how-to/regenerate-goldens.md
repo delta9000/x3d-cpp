@@ -2,7 +2,7 @@
 title: Regenerate the golden bindings
 summary: Regenerate committed bindings after an intentional generator change.
 tags: [how-to, golden]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../reference/gates.md
   - ../explanation/decisions/0005-golden-files-in-git.md
@@ -11,8 +11,9 @@ related:
 # Regenerate the golden bindings
 
 Regenerate the committed output after editing the generator's templates,
-emitters, or input model. [Gate system](../reference/gates.md#generated-bindings) ·
-[Golden files in Git](../explanation/decisions/0005-golden-files-in-git.md)
+emitters, or input model. The [golden gate](../reference/gates.md#generated-bindings)
+compares it with a fresh run;
+[ADR-0005](../explanation/decisions/0005-golden-files-in-git.md) says why it is committed.
 
 ## Regenerate and review
 

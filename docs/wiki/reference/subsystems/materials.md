@@ -1,8 +1,8 @@
 ---
 title: Materials
-summary: "MaterialDesc discriminated union (Phong/Physical/Unlit), backMaterial two-sided support, multi-UV texCoordMapping, and ORM channel-packing docs — the extraction seam between X3D Appearance nodes and the renderer-facing descriptor."
+summary: "The material data a renderer receives: Phong, physical and unlit materials, back materials, texture coordinate mapping and packed channels."
 tags: [subsystem, materials, extract, appearance, pbr, phong]
-updated: 2026-12-12
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - extract-textures.md

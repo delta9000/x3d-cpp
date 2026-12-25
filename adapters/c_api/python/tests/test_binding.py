@@ -320,6 +320,28 @@ class BindingTests(unittest.TestCase):
         self.assertEqual((error.status, error.message, str(error)), (Status.NOT_FOUND, "gone", "NOT_FOUND: gone"))
         self.assertEqual(str(X3DError(999, "new")), "999: new")
 
+    def test_errors_name_the_field(self):
+        xml = "<X3D><Scene><TimeSensor DEF='T'/><Transform DEF='M'><Shape><Box DEF='B'/></Shape></Transform></Scene></X3D>"
+        with LIB.load_string(xml) as scene:
+            for call, kind, text in (
+                    (lambda: scene.set_field("T", "isActive", True), X3DError, "TimeSensor.isActive is outputOnly"),
+                    (lambda: scene.post_event("B", "solid", True), X3DError, "Box.solid is initializeOnly"),
+                    (lambda: scene.listen("M", "addChildren", print), X3DError, "Transform.addChildren is inputOnly"),
+                    (lambda: scene.get_field("M", "addChildren"), X3DError, "'addChildren' has no value"),
+                    (lambda: scene.get_field("M", "children"), X3DError, "'children' holds nodes"),
+                    (lambda: scene.children("M"), TypeError, "name the parent's field"),
+                    (lambda: scene.remove("M", None, 0), TypeError, "name the parent's field"),
+                    (lambda: scene.edit([("remove", "M")]), TypeError, "expected a SceneEdit, not tuple"),
+                    (lambda: scene.tick("1"), TypeError, "x3d_session_tick: argument 2"),
+                    (lambda: LIB.load_string(xml, session=["scripts"]), TypeError, "expected a mapping")):
+                with self.subTest(text), self.assertRaises(kind) as raised:
+                    call()
+                self.assertIn(text, str(raised.exception))
+        for data in (LIB.import_gltf, LIB.import_splats):
+            with self.assertRaises(X3DError) as raised:
+                data(b"xx")
+            self.assertRegex(raised.exception.message, r"^\w.*\w$")
+
     def test_deformed_mesh(self):
         with LIB.load_file(ROOT / "examples/poc_renderer/tests/five_influences.x3d") as scene:
             scene.tick(0)

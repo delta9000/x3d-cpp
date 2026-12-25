@@ -1,8 +1,8 @@
 ---
 title: Topology classification
-summary: Minimal enum that classifies extracted mesh primitives as Triangles, Lines, or Points so the extraction pipeline and renderers agree on draw mode without an ad-hoc integer.
+summary: How extracted primitives are classified as triangles, lines or points, so that every renderer agrees on the draw mode.
 tags: [subsystem, extract, topology, mesh, lines, points]
-updated: 2026-12-12
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - extract.md

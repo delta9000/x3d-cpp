@@ -155,3 +155,12 @@ def test_marker_is_replaced_only_on_its_own_line(hooks):
     text = "| `<!-- section-pages -->` | x |\n\n<!-- section-pages -->\n"
     assert hooks.replace_marker(text, "section-pages", lambda: "T") == (
         "| `<!-- section-pages -->` | x |\n\nT\n")
+
+
+def test_not_found_page_links_from_any_address(hooks, caplog):
+    html = hooks.not_found_page("<h1>404 - Not found</h1>", "https://example.org/wiki/")
+    assert "<h1>Page not found</h1>" in html
+    assert '<a href="https://example.org/wiki/how-to/">How-to guides</a>' in html
+    assert not caplog.records
+    hooks.not_found_page("<h1>Other</h1>", "https://example.org/wiki/")
+    assert "heading changed" in caplog.text

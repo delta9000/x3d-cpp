@@ -45,3 +45,16 @@ def test_every_declared_function_is_in_the_reference() -> None:
     pages = (ROOT / "docs/wiki/reference/c-api").glob("*.md")
     named = set(re.findall(r"\bx3d_\w+", "\n".join(p.read_text(encoding="utf-8") for p in pages)))
     assert _declared() <= named, sorted(_declared() - named)
+
+
+def test_the_minors_table_ends_at_the_header_minor() -> None:
+    """A new minor adds a row to index.md, naming only what the header declares."""
+    minor = re.search(r"#define X3D_C_API_MINOR (\d+)u", _header())
+    assert minor
+    page = (ROOT / "docs/wiki/reference/c-api/index.md").read_text(encoding="utf-8")
+    table = page.split("### Minors of major", 1)[1].split("\n## ", 1)[0]
+    rows = re.findall(r"^\| (\d+) \| (.*?) \|", table, re.M)
+    assert [int(number) for number, _ in rows] == list(range(1, int(minor.group(1)) + 1))
+    named = set(re.findall(r"`(x3d_\w+)`", " ".join(added for _, added in rows)))
+    known = set(re.findall(r"\bx3d_\w+", _header()))
+    assert named <= known, sorted(named - known)

@@ -1,8 +1,8 @@
 ---
 title: Shaders
-summary: "§31 shaders end to end: selectShader picks each Appearance's first valid GLSL ComposedShader/ProgramShader and SceneExtractor puts it on RenderItem::shaderProgram; ShaderSystem emits isSelected/isValid and handles activate; ShaderUniformVocabulary + buildBindingPlan classify uniforms; ShaderTranslate rewrites the GLSL for WebGPU, wgpu and Vulkan; all four example renderers run the program."
+summary: "How an Appearance's GLSL program is chosen, checked, given its uniforms and translated for WebGPU, wgpu and Vulkan."
 tags: [subsystem, shaders, extract, composedshader, vocab, binding-plan]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - materials.md

@@ -1,8 +1,8 @@
 ---
 title: "Layout"
-summary: "How the SDK places §36 Layout content: Layout rectangles in FRACTION and PIXEL units, LayoutGroup, LayoutLayer, ScreenGroup and ScreenFontStyle, in the render feed and in picking."
+summary: "How LayoutLayer, LayoutGroup, Layout and ScreenGroup content is placed in the render feed and in picking."
 tags: [subsystem, layout, layering, extract, picking, text]
-updated: 2026-12-12
+updated: 2026-12-25
 related:
   - layering.md
   - extract-text.md

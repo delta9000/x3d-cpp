@@ -1746,7 +1746,7 @@ void checkParse(cgltf_result pr, const std::string &path) {
                       : pr == cgltf_result_legacy_gltf    ? "glTF 1.0 is not supported"
                       : pr == cgltf_result_unknown_format ? "not a glTF file"
                                                           : "invalid glTF";
-    throw std::runtime_error(std::string("glTF: ") + why + ": " + path);
+    throw std::runtime_error(std::string("glTF: ") + why + (path.empty() ? "" : ": " + path));
   }
 }
 

@@ -96,9 +96,9 @@ Canonical output is described in [canonical XML](canonical-xml.md).
 
 ## Convert
 
-Supply the output path as the second positional argument or with `-o`.
-Supplying two output paths is a usage error. An explicit `-f` overrides the extension. Supply `-f` with no output path
-to write to stdout.
+Give the output path as the second argument or with `-o`. The extension picks
+the encoding unless `-f` does; `-f` with no output path writes to stdout.
+Gzipped input is read, but not written.
 
 | Format | Output extension | Flag |
 |---|---|---|
@@ -132,8 +132,9 @@ remain visible.
 | `syntax` | error | A Script program (`sourceCode` or an inline `ecmascript:` url entry) that does not compile in the linked engine; fetched Script files are not checked |
 | `asset` | warning | With `--assets`: a texture (`ImageTexture`, `ImageTexture3D`, `ImageCubeMapTexture`, `Background`), `MovieTexture` or `Script` url list whose entries are all local (relative or `file:`) and none readable inside the input file's directory. A list with any other scheme, `load="FALSE"` and a Script with `sourceCode` are not checked |
 
-The report also prints `profile fit` (JSON `profileFit`), the smallest profile that covers the scene, and `version fit` (JSON `versionFit`): the lowest X3D version whose
-nodes and fields cover the scene (`requiredVersion`).
+The report also prints `profile fit` (JSON `profileFit`), the smallest profile
+that covers the scene, and `version fit` (JSON `versionFit`), the lowest X3D
+version whose nodes and fields cover it (`requiredVersion`).
 
 Use `x3d validate --assets input.x3d` to report missing local files (the
 `asset` category above) and to check local AudioClip WAV format

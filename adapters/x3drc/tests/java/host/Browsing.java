@@ -71,6 +71,15 @@ public class Browsing extends Base {
       return b.toString().trim();
     });
     check("probeFields", () -> names(scene.getNamedNode("Probe").getFieldDefinitions()).contains("translation:19:3"));
+    check("unreadable", () -> ((MFNode) scene.getNamedNode("Probe").getField("addChildren")).size());
+    check("notWritable", () -> {
+      SFBool bound = (SFBool) scene.getNamedNode("V2").getField("isBound");
+      if (bound.isWritable()) return "writable";
+      bound.setValue(true);
+      return "written";
+    });
+    check("sendable", () -> scene.getNamedNode("Probe").getField("addChildren").isWritable());
+    check("insideInline", () -> scene.getNamedNode("Inner::Box"));
     check("selfFields", () -> names(self.getFieldDefinitions()).contains("set_in:19:1"));
     check("protos", () -> String.join(",", scene.getProtosNames()));
     check("protoFields", () -> names(scene.getProtoDeclaration("Thing").getFieldDefinitions()));

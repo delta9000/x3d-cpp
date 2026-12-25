@@ -1,13 +1,14 @@
 ---
 title: X3DRC 0.2 wire protocol
-summary: "Look up X3DRC 0.2, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits."
+summary: "Look up X3DRC 0.2, the JSON-RPC protocol for controlling a running scene: transports, handshake, addresses, values, methods, errors and limits."
 tags: [reference, x3drc, protocol, json-rpc, control]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - subsystems/x3drc-server.md
   - x3drc-serve.md
   - x3drc-python.md
   - ../tutorials/x3drc-first-session.md
+  - ../how-to/x3drc-edit-a-scene.md
   - ../explanation/x3drc.md
   - ../explanation/decisions/0094-x3drc-control-protocol.md
   - subsystems/execution-context.md
@@ -23,7 +24,8 @@ server is described in [X3DRC server](subsystems/x3drc-server.md), the standalon
 [x3drc-serve](x3drc-serve.md), the reference clients in
 [Python client and MCP adapter](x3drc-python.md), and the design in
 [Why X3DRC](../explanation/x3drc.md). To see whole messages, start with
-[Write your own X3DRC client](../how-to/x3drc-write-a-client.md).
+[Write your own X3DRC client](../how-to/x3drc-write-a-client.md); to change and save a scene, with
+[Edit and save a running scene](../how-to/x3drc-edit-a-scene.md).
 
 ## Messages and transports
 
@@ -77,7 +79,7 @@ the oldest one that has not logged in. A second `session.hello` gets `-32600`. A
 | `protocol` | `{min, max}`, each `"major.minor"`. The server speaks `0.1` and `0.2`; outside the range gives `version_mismatch` with `data.supported`. |
 | `auth.token` | Required unless the transport preauthorized the session (stdio, or a WebSocket `Authorization: Bearer` token). A missing or unknown token gives `auth_failed`, then close code 4003. |
 | `client` | `{name, version}`, for the audit log. |
-| `want` | Capabilities to grant; absent means every one the role allows. |
+| `want` | Capabilities to grant; absent means every one the role allows. One the role does not allow, or that does not exist, is left out of `granted` without an error. |
 
 | Result member | Content |
 |---|---|
@@ -171,7 +173,7 @@ methods need the editor role, which sees the whole graph.
 | Left out | Node fields that only report nodes, and the children of a StaticGroup |
 | Paging | `next` is a position. When the scene changes between two pages, a row can be missed or come twice; `events.structure` says which parents to read again |
 | `scene.routes` | All ROUTEs but those inside PROTO bodies, with canonical field names. With `at`, those that start or end at that node. `inline` is the Inline that brought a ROUTE. A ROUTE that waits for an Inline to load is not listed |
-| `scene.export` | A complete document that loads back into the same scene, or into the node `at`, with every change since the scene loaded. Its DEF names can carry a number where two nodes share one. An animated value is saved as it stands. `omitted` has a sentence for each thing the text cannot say. Text that does not fit in a message gives `resource_limit` |
+| `scene.export` | A complete document that loads back into the same scene, or into the node `at`, with every change since the scene loaded but those inside an Inline, which is saved as its url, and inside a PROTO body. Relative urls stay as written. Its DEF names can carry a number where two nodes share one. An animated value is saved as it stands. `omitted` has a sentence for each thing the text cannot say. Text that does not fit in a message gives `resource_limit` |
 
 For editors `scene.describe` of a node adds:
 
@@ -332,6 +334,7 @@ An editor may also not write a field from which ROUTEs lead to a url, `load`, mi
 stream or DIS field of that list. The check follows ROUTEs through the nodes on the way, from
 the input of a sequencer or filter to its outputs, and ends at Scripts and shaders. What a Script does
 with an input is its author's choice. It runs at admission and again at preflight.
+
 For an editor the structure has these bounds:
 
 | An editor may not | Detail |
@@ -410,8 +413,9 @@ to have it.
 | -32026 | `occupied` | A field for one node that holds one: remove that first |
 | -32027 | `refused` | The scene's rules do not allow the edit, such as a node type that the field does not take, a PROTO body or the content of an Inline |
 
-The `kind` is stable; the `message` is for people and may change. Submission errors carry `data.op`, the index of the failing op or edit, and for `update.structure` `data.list`; subscription errors carry
-`data.select`.
+The `kind` is stable; the `message` is for people and may change. Submission errors carry `data.op`,
+the index of the failing op or edit, and for `update.structure`
+also `data.list` and, when an edit named the field of a place that refused it, `data.field`. Subscription errors carry `data.select`.
 
 ## Limits
 

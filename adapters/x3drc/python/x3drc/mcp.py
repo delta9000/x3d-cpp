@@ -4,9 +4,9 @@
     python -m x3drc.mcp --serve scene.x3d [--policy policy.json] [--role operator]
 
 With --serve the adapter starts `x3drc-serve SCENE --stdio` itself, with the
-policy's stdio role (operator without one) unless --role says otherwise. Writes go through update.submit and
-the tool waits for the terminal status, so an agent sees applied, superseded,
-filtered or the failure. The adapter never retries a submission.
+policy's stdio role (operator without one) unless --role says otherwise.
+x3d_write and x3d_edit wait for the terminal status, so an agent sees applied,
+superseded, filtered or the failure. The adapter never retries a submission.
 
 It serves both kinds of MCP client: those that open with an `initialize`
 handshake (2025-06-18, 2025-11-25) and those that send their version in each
@@ -289,9 +289,11 @@ class Adapter:
                 pass
             text += "."
         if role in ("editor", "admin"):
-            text += " x3d_tree shows how the nodes hang together."
+            text += " x3d_tree shows how the nodes hang together, and x3d_export gives the scene as X3D text."
             if "update.structure" in (self.client.session or {}).get("granted", ()):
                 text += " x3d_edit adds, moves and removes nodes."
+            else:
+                text += " x3d_edit is off: the server's policy does not let this role change the structure."
         if role == "observer":
             text += " You cannot write."
         return text
@@ -358,7 +360,9 @@ class Adapter:
         except ValueError as e:
             error = {"kind": "invalid_arguments", "message": str(e)}
         except RpcError as e:
-            error = {"code": e.code, "kind": e.kind, "message": e.message, "data": e.data}
+            # The JSON-RPC codes have no kind of their own; bad params are bad arguments here.
+            kind = e.kind or ("invalid_arguments" if e.code == -32602 else "internal")
+            error = {"code": e.code, "kind": kind, "message": e.message, "data": e.data}
         except (ConnectionClosed, TimeoutError) as e:
             error = {"kind": "unavailable", "message": str(e)}
         except Exception as e:  # one failing tool call never ends the server

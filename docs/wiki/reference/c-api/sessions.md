@@ -2,7 +2,7 @@
 title: "C API: sessions"
 summary: "Create and tick a session through the C ABI, read and write fields, listen for changes, drive interaction and pick placements."
 tags: [reference, c-api, sdk]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - index.md
   - views.md
@@ -167,11 +167,11 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 |---|---|
 | `x3d_session_child_count`, `x3d_session_child_at` | Nodes in a node field (an SFNode field holds zero or one), or the root nodes. A PROTO instance answers for its interface fields. Unknown field: `ERR_NOT_FOUND`; a field that holds no nodes: `ERR_TYPE`. |
 | `x3d_session_create_nodes` | Parses X3D text (XML, ClassicVRML or JSON; a whole document or a fragment of nodes) into new nodes outside the scene, under the load limits of the session's document (`ERR_LIMIT`) and within the scene's declared profile and components. Writes the root nodes' handles to `out` and their number to `*count`. More roots than `capacity`: `ERR_LIMIT`, nothing created. Text that does not parse, has no nodes or exceeds the profile: `ERR_PARSE`. |
-| `x3d_session_create_diagnostics` | What the last created text lost: `X3D_DIAGNOSTIC_READER` warnings for an unknown node or field, a bad value, an unknown USE or a missing PROTO declaration, and `X3D_DIAGNOSTIC_ROUTE` errors for ROUTEs that do not bind. The rest of the text still became nodes. |
+| `x3d_session_create_diagnostics` (minor 20) | What the last `x3d_session_create_nodes` left out of its text, and nothing after one that failed: `X3D_DIAGNOSTIC_READER` warnings for an unknown node or field, a bad value, an unknown USE or a missing PROTO declaration, and `X3D_DIAGNOSTIC_ROUTE` errors for ROUTEs that do not bind. The rest of the text still became nodes. |
 | `x3d_session_insert` | Puts a created node, or a node in the scene (then shared, DEF/USE), at an index of an inputOutput node field or of the roots. An empty field takes the child's containerField. Unknown field: `ERR_NOT_FOUND`; not a node field: `ERR_TYPE`; not inputOutput: `ERR_NOT_WRITABLE`; a full SFNode field, a child that contains the parent, a node type the field does not take (a Box in `children`), or a node the scene does not allow there (a second root placement, a StaticGroup boundary): `ERR_ARGUMENT`. |
 | `x3d_session_remove` | Takes the node at an index out of a node field or the roots; `ERR_NOT_FOUND` when there is none. |
 | `x3d_session_add_route`, `x3d_session_remove_route` | ROUTEs between nodes in the scene, with the rules of a document ROUTE: output to input of one type, `set_x` and `x_changed` naming inputOutput `x`, PROTO interfaces followed. Unknown field, or no such ROUTE to remove: `ERR_NOT_FOUND`; direction or type: `ERR_TYPE`. |
-| `x3d_session_edit` | Makes a list of `x3d_scene_edit` as one change of the scene, or none of it: insert, move, remove, remove from every place, add or remove a ROUTE. A place is a parent and field, in front of a sibling (`before`) or at the end. Each edit is checked against the scene that the ones before it leave; ROUTEs are bound last. A node with several places needs `has_from` to say which one it leaves. A refused edit has the status of the single call, and its index goes to `*failed`. |
+| `x3d_session_edit` (minor 21) | Makes a list of `x3d_scene_edit` as one change of the scene, or none of it: insert, move, remove, remove from every place, add or remove a ROUTE. A place is a parent and field, in front of a sibling (`before`) or at the end. Each edit is checked against the scene that the ones before it leave; ROUTEs are bound last. A node with several places needs `has_from` to say which one it leaves. A refused edit has the status of the single call, and its index goes to `*failed`. |
 | `x3d_session_write` (minor 25) | The running scene as XML, ClassicVRML or JSON text that loads as the same scene, or one node of it with what is below it, the ROUTEs between those nodes and the PROTO declarations they use. See the rows on saving below. Longer than `max_bytes`: `ERR_LIMIT`. A node of a PROTO instance's body, or another encoding: `ERR_ARGUMENT`. |
 
 | Rule | Behavior |

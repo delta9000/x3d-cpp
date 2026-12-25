@@ -1,8 +1,8 @@
 ---
 title: "C API: render feed"
-summary: "Read placements, meshes, materials, textures, lights, layers and the other per-frame data a renderer draws, plus shader programs, Text glyphs and external geometry, through the C ABI."
+summary: "Read the meshes, materials, textures, lights, layers, shaders and Text glyphs that a renderer draws, through the C ABI."
 tags: [reference, c-api, sdk, rendering]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - index.md
   - views.md
@@ -48,7 +48,7 @@ use an infinite perspective projection in this case.
 | `x3d_session_item_shader` | Copies the placement's §31 shader program, or `X3D_ERR_NOT_FOUND` when it draws with its material. |
 | `x3d_shader_view`, `x3d_shader_stage_at`, `x3d_shader_field_at`, `x3d_shader_field_texture_at`, `x3d_shader_field_texture_stage_at`, `x3d_shader_free` | Borrow the program's language and counts, a stage's type and source, an author field's uniform value, a node field's texture or its stage, or release the copy. |
 | `x3d_shader_translate`, `x3d_shader_stage_translate`, `x3d_shader_translation_view`, `x3d_shader_translation_attribute_at`, `x3d_shader_translation_sampler_at`, `x3d_shader_translation_texture`, `x3d_shader_translation_texture_stage`, `x3d_shader_translation_free` | Rewrite a program or one stage for a host without OpenGL's GLSL, borrow the result, or release it ([translated programs](#translated-programs), minor 9). |
-| `x3d_session_shader_uniforms` | Writes a translated program's uniform buffer for one placement and view (minor 9). |
+| `x3d_session_shader_uniforms` | Writes a translated program's uniform buffer for one placement and view (minor 9). `X3D_ERR_ARGUMENT` when `capacity` is below its `uniform_bytes`. |
 | `x3d_session_revalidate_shaders` | Checks every shader again on the next tick (minor 9). |
 | `x3d_session_camera` | Copies the navigation layer's camera: view matrix, field of view, clip planes, and OrthoViewpoint extents. |
 | `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_at`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. `world_to_falloff` maps a world offset from a point or spot light into the frame its attenuation, radius and cone are measured in (column-major, no translation; identity for directional lights). |

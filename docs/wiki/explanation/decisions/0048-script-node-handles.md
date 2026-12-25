@@ -2,7 +2,7 @@
 title: "ADR-0048: Script SFNode Handles Are Table Ids, Resolved to Owning References"
 summary: A script holds a numeric handle for each node, never a pointer, and every call into script code is contained and limited.
 tags: [adr, script, sai, memory-safety, security]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../reference/subsystems/system-script.md
   - 0013-js-engine-choice.md
@@ -57,11 +57,14 @@ is compiled to raise C++ exceptions, so C++ objects on the stack are destroyed.
 | Memory per script | 256 MiB | `ScriptEngine::setMemoryLimit` |
 | Memory for all scripts of one engine | 1 GiB | `ScriptEngine::setTotalMemoryLimit` |
 | Memory for field values scripts write and nodes they create, per scene | 512 MiB | `ScriptSystem::setNativeMemoryLimit` |
+| Time all scripts together take from one tick | None | `ScriptOptions::tickBudget` |
 
-Zero turns the first three limits off. A script cannot catch its way out of the time limit. The
+Zero turns the first three limits off. When the tick's time is used up, the rest of
+the scripts' work waits for the next tick. A script cannot catch its way out of the
+time limit of a call. The
 vendored engines also check the time inside long built-in calls, such as one over an
 array-like with a huge `length`.
-Reaching any limit is an ordinary script error, and the script stays loaded unless
+Reaching one of the first four limits is an ordinary script error, and the script stays loaded unless
 it was still loading.
 
 ## Consequences
@@ -75,7 +78,8 @@ it was still loading.
 **Trade-offs / costs:**
 
 - A handle does not keep a node alive.
-- The table grows with the number of different nodes a script has seen.
+- The table holds an entry for each living node a script has seen. Entries of
+  destroyed nodes are dropped when the table has doubled.
 
 ## Related
 

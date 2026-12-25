@@ -267,12 +267,6 @@ namespace x3d::c_api {
 extern thread_local char lastError[1024];
 x3d_status fail(x3d_status status, const char *message) noexcept;
 
-// A failure whose message is not a literal.
-struct OwnedError {
-  x3d_status status;
-  std::string message;
-};
-
 // The gates this thread took inside the boundary() calls now on its stack.
 std::vector<CallGate *> &enteredGates() noexcept;
 

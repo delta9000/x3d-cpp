@@ -2,7 +2,7 @@
 title: "ADR-0094: External control through the X3DRC wire protocol"
 summary: Another process controls a running scene over X3DRC, a JSON-RPC protocol served by adapters/x3drc.
 tags: [adr, x3drc, sai, protocol]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - 0076-fold-sai-into-x3d-cpp.md
   - 0074-sai-adopt-session.md
@@ -14,7 +14,7 @@ related:
 ## Status
 
 Accepted (2026-12-03). Amended by [ADR-0098](0098-retire-sai-sdk.md), which removed
-the SAI SDK. Amends [ADR-0076](0076-fold-sai-into-x3d-cpp.md).
+the SAI SDK. Extended 2026-12-24 with structure in X3DRC 0.2. Amends [ADR-0076](0076-fold-sai-into-x3d-cpp.md).
 
 ## Context
 
@@ -59,10 +59,11 @@ identities that never name a different node after a delete, and value-carrying o
 - Policy is server-side: a token maps to one role, a policy file names the exposed surface,
   and a denylist keeps url fields, Script, shaders, EXTERNPROTO and DIS endpoint fields
   behind `admin`. Exposing a field grants its authored behaviour.
-- inputOnly writes and observation, PROTO interfaces, structural edits, live ROUTE edits,
-  world loads and reconnect are later versions. Each waits on a runtime primitive or a
-  design decision, not on effort. Version 0.2 adds inputOnly writes and edits of nodes and
-  ROUTEs as `update.structure`, one all-or-nothing batch per tick, off until the policy names a role.
+- Version 0.2 adds inputOnly writes, reads of the scene's structure (`scene.tree`,
+  `scene.routes`, `scene.export`, `events.structure`) and edits of nodes and ROUTEs as
+  `update.structure`, one all-or-nothing batch per tick, off until the policy names a role.
+- World loads and reconnect are left out. Each waits on a runtime primitive or a design
+  decision.
 
 ## Consequences
 

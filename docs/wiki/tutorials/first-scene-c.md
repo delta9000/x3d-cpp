@@ -1,8 +1,8 @@
 ---
 title: Run your first scene from C
 summary: Write a C99 host that loads an animated scene through the installed C library, ticks it and reads the render feed.
-tags: [tutorial, embedding, c-api]
-updated: 2026-12-23
+tags: [tutorial, embedding, c-api, getting-started]
+updated: 2026-12-25
 related:
   - ../how-to/build-and-install.md
   - ../how-to/use-x3d-cpp-from-c.md
