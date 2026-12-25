@@ -441,11 +441,12 @@ impl View<'_> {
                 )
             });
             let env = it.env_range[1] > 0;
-            let shape = mesh.shape(&m);
+            let shape = mesh.shape(g, &m);
             pass.set_pipeline(&g.pipeline(
                 Kind::Surface {
                     retained: false,
                     shape,
+                    polygons: mesh.polygons(g),
                     solid: per_sample && mesh.solid,
                     ccw: !per_sample || (mesh.ccw != (it.model.determinant() < 0.)),
                     blend: d.blend,
@@ -458,7 +459,7 @@ impl View<'_> {
             pass.set_bind_group(2, &d.textures, &[]);
             for part in mesh.parts.iter() {
                 pass.set_bind_group(3, &part.primitive(g, mesh, &m), &[]);
-                shape.draw(&mut pass, part.count, r, n);
+                shape.draw(&mut pass, part, r, n);
             }
         }
         for (it, vol) in volumes {

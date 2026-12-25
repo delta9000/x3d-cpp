@@ -94,3 +94,13 @@
   note: >-
     massDensityInertia gives the solid cone's inertia about its own centre of mass, wherever
     centerOfMass is. Tests: physics_session_test; spec model MassDensity.
+
+- id: CONF-RBP-SLIDER-ANCHOR
+  component: RigidBodyPhysics
+  nodes: [SliderJoint]
+  clause: "37.4.13"
+  severity: minor
+  status: fixed
+  fields: [SliderJoint.axis, SliderJoint.body1, SliderJoint.body2]
+  summary: "A SliderJoint to the world was held at the origin, and one to a body at that body's centre. A sliding body 6 m from there that was pushed across the axis swung up to 3.5 cm off it for seconds."
+  note: "The clause names no point, and every point is the same constraint; JointDriver now holds the joint at the one body that moves, or halfway between two. Tests: joint_engine_test; spec model Membership."

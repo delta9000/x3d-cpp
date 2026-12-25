@@ -334,7 +334,7 @@ view.draw(&gpu, &color, &mut Times::default())?;
 | `color` | A single-sampled `Rgba8Unorm` or `Bgra8Unorm` view of a whole texture. Its size can change between frames. |
 | Mode | `Live`, or `Smooth` for four samples per pixel. |
 | `set_headlight` | Draws every layer with this `feed::Headlight` instead of its NavigationInfo's. A RenderedTexture keeps its own. |
-| `set_polygons` | Draws surfaces filled, as lines or as points. Lines need a device with `POLYGON_MODE_LINE` and points one with `POLYGON_MODE_POINT` (together `Gpu::OUTLINES`; Metal and DirectX 12 have no points), and show both sides of a surface. |
+| `set_polygons` | Draws the triangles of surfaces filled, as lines, or as `Polygons::Points(side)`, a square of `side` pixels at each corner (`vsCorner`). Lines need a device with `Gpu::OUTLINES`. Lines and points show both sides of a surface. An author's program draws one pixel for a corner. |
 | `options::offered` | The [browser options](../desktop-browser.md#browser-options) a `WorldView` follows, for `x3d::SessionOptions::browser_options`: `Antialiased`, `QualityWhenMoving` and `TextureQuality`, and `Shading` on a device with `POLYGON_MODE_LINE`. Each draw takes up what a Script set. `Antialiased` only changes a view made with `Mode::Smooth`. `set_polygons` comes before `Shading`. |
 | `drawing`, `moving` | The options at the last draw, and whether it was at a smaller size because the camera moved. Draw again until the camera has rested for 200 ms. |
 | `scene` | The items, layers and lights of the last draw. |
@@ -346,7 +346,8 @@ picture of each option.
 
 `Session::own_cameras` gives a `Cache` the same cameras without a `WorldView`.
 `window_views` compares both modes with the snapshot renderer over a resize, and
-measures that a ball in a narrow viewport is round.
+measures that a ball in a narrow viewport is round. `corner_views` does the
+same comparison for corners.
 
 ### Drawing into host targets
 

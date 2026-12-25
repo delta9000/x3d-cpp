@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- Points and lines of known sizes, each in a colour of its own. -->
+  <head><meta name="title" content="Marks"/></head>
+  <Scene>
+    <NavigationInfo type='"FLY" "ANY"' headlight="false"/>
+    <Viewpoint position="0 0 10"/>
+    <Shape>
+      <Appearance><Material emissiveColor="1 0 0"/></Appearance>
+      <PointSet><Coordinate point="-3 2.5 0  -2 2.5 0  -1 2.5 0  0 2.5 0  1 2.5 0  2 2.5 0  3 2.5 0"/></PointSet>
+    </Shape>
+    <Shape>
+      <Appearance>
+        <Material emissiveColor="0 1 0"/>
+        <PointProperties pointSizeScaleFactor="8" pointSizeMinValue="8" pointSizeMaxValue="8"/>
+      </Appearance>
+      <PointSet><Coordinate point="-3 1.5 0  -1 1.5 0  1 1.5 0  3 1.5 0"/></PointSet>
+    </Shape>
+    <Shape>
+      <Appearance><Material emissiveColor="0 0 1"/></Appearance>
+      <LineSet vertexCount="2"><Coordinate point="-3 0.5 0  3 0.5 0"/></LineSet>
+    </Shape>
+    <Shape>
+      <Appearance><Material emissiveColor="1 1 0"/><LineProperties linewidthScaleFactor="6"/></Appearance>
+      <LineSet vertexCount="2"><Coordinate point="-3 -0.5 0  3 -0.5 0"/></LineSet>
+    </Shape>
+    <Shape>
+      <Appearance><Material emissiveColor="1 0 1"/><LineProperties linetype="2"/></Appearance>
+      <LineSet vertexCount="2"><Coordinate point="-3 -1.5 0  3 -1.5 0"/></LineSet>
+    </Shape>
+    <Shape>
+      <Appearance><Material emissiveColor="0 1 1"/></Appearance>
+      <LineSet vertexCount="2"><Coordinate point="-3 -3.2 0  3 -2.2 0"/></LineSet>
+    </Shape>
+  </Scene>
+</X3D>

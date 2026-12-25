@@ -64,7 +64,7 @@ SFVec3f cam(X3DExecutionContext &ctx) { return ctx.cameraWorldPosition(); }
 
 struct World {
   std::vector<NodeP> keep;
-  Scene scene; // the context reads it on every edit
+  Scene scene; // the context reads it on later ticks
   X3DExecutionContext ctx;
 };
 

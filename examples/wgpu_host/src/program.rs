@@ -150,7 +150,7 @@ struct State {
     ccw: bool,
     blend: bool,
     glyph: bool,
-    polygons: PolygonMode,
+    polygons: Polygons,
 }
 /// The compiled form of one program on one device.
 struct Program {
@@ -456,9 +456,7 @@ impl Program {
             front_face: if s.ccw { FrontFace::Ccw } else { FrontFace::Cw },
             ..Default::default()
         };
-        if s.topology == PrimitiveTopology::TriangleList && !s.glyph {
-            g.outline(&mut primitive);
-        }
+        s.polygons.outline(&mut primitive);
         record_creation();
         Ok(g.device.create_render_pipeline(&RenderPipelineDescriptor {
             label: Some("author"),
@@ -701,7 +699,7 @@ impl Author {
             ccw: !triangles || (mesh.ccw != (it.model.determinant() < 0.)),
             blend: pass.blend,
             glyph: mesh.glyph,
-            polygons: g.polygons.get(),
+            polygons: mesh.polygons(g),
         };
         let Some(pipeline) = self.program.pipeline(g, &self.common, state) else {
             return Ok(None);
