@@ -45,8 +45,12 @@ DECISIONS_PER_GROUP = 50
 GENERATED = (NODES, "reference/conformance-status.md", "reference/errata.md", "reference/spec-models/rules.md")
 
 # Rank long derived pages, decision records and templates below the page that
-# states the behaviour. The first matching prefix applies.
+# states the behaviour, and rank the pages for the short queries "c api" and
+# "cli" above the many titles with a word that starts with those letters. The
+# first matching prefix applies.
 SEARCH_BOOST = (
+    ("reference/c-api/index.md", 4),
+    ("reference/subsystems/cli-suite.md", 2),
     ("reference/spec-models/rules.md", 0.1),
     (DECISION_TEMPLATE, 0.1),
     ("reference/subsystems/_template.md", 0.1),

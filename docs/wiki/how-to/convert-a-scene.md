@@ -1,8 +1,8 @@
 ---
 title: Convert a scene
 summary: Write an X3D or VRML97 scene in the format your viewer needs.
-tags: [how-to, cli, convert, vrml97]
-updated: 2026-12-02
+tags: [how-to, cli, convert, vrml97, x3dv, classicvrml, json]
+updated: 2026-12-25
 related:
   - ../reference/subsystems/cli-suite.md
   - ../reference/subsystems/codecs-writers.md
