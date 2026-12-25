@@ -26,7 +26,7 @@
     <Appearance><Material emissiveColor="1 0.8 0.2"/><LineProperties linetype="3" linewidthScaleFactor="8"/></Appearance>
     <IndexedLineSet coordIndex="0 1 2 3 4 -1"><Coordinate point="-2.6 0 0 -1.3 0.4 0 0 -0.2 0 1.9 0.2 0 2.6 0 0"/></IndexedLineSet>
   </Shape></Transform>
-  <!-- The pattern carries on along a curve, past 512 segments too, and while the curve is turned or crosses the window's edge. -->
+  <!-- The pattern carries on along a curve, past 512 segments too, and where the curve crosses the window's edge. -->
   <Transform translation="1.6 -1.2 0" scale="0.8 0.8 1"><Shape>
     <Appearance><Material emissiveColor="0.2 1 0.4"/><LineProperties linetype="2"/></Appearance>
     <Circle2D radius="1"/>
@@ -35,10 +35,6 @@
     <Appearance><Material emissiveColor="1 0.4 0.8"/><LineProperties linetype="5" linewidthScaleFactor="3"/></Appearance>
     <NurbsCurve order="4" tessellation="900"><Coordinate containerField="controlPoint" point="-3 0 0 -1 2 0 0 -2 0 1 2 0 2 -1 0 3.2 0.8 0"/></NurbsCurve>
   </Shape></Transform>
-  <Transform DEF="Turned" translation="0 -1.3 0"><Shape>
-    <Appearance><Material emissiveColor="0.6 0.8 1"/><LineProperties linetype="3" linewidthScaleFactor="2"/></Appearance>
-    <NurbsCurve order="3" tessellation="800"><Coordinate containerField="controlPoint" point="-1 0 0 0 1.4 0 1 0 0 0 -1 0"/></NurbsCurve>
-  </Shape></Transform>
   <Shape>
     <Appearance><Material emissiveColor="0.3 0.6 1"/><LineProperties linewidthScaleFactor="5"/></Appearance>
     <IndexedLineSet coordIndex="0 1 -1 2 3 -1 4 5 -1">
@@ -46,7 +42,4 @@
     </IndexedLineSet>
   </Shape>
   <TimeSensor DEF="Clock" loop="true"/>
-  <OrientationInterpolator DEF="Turn" key="0 1" keyValue="0 0 1 0 0 0 1 3"/>
-  <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Turn" toField="set_fraction"/>
-  <ROUTE fromNode="Turn" fromField="value_changed" toNode="Turned" toField="set_rotation"/>
 </Scene></X3D>

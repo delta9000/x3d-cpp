@@ -539,7 +539,8 @@ device draws over its kept surfaces and the other with the full renderer.
 splats, a RenderedTexture, a generated cube map, two layers and a shadowed
 SpotLight, and compares retained eyes with the full renderer: equal bytes in
 exact mode, the live bound in live mode.
-`line_views` compares thin, wide, patterned and coloured lines of `tests/lines.x3d` the way
+`line_views` compares thin, wide, patterned and coloured lines of `tests/lines.x3d`, and the long
+patterned line that turns in `tests/turning-line.x3d`, the way
 `window_views` does. `oversized_meshes` draws triangles, points and lines on a device that
 binds 256 KB at a time, with a pattern along the lines, and requires the image of a device without that limit.
 `undrawable_shapes` checks that a shape the device cannot hold leaves the others drawn.

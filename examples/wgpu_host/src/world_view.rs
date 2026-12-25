@@ -442,7 +442,7 @@ mod tests {
     #[test]
     #[ignore = "requires Vulkan"]
     fn line_views() -> Result<()> {
-        views(&["lines"], Polygons::Filled)
+        views(&["lines", "turning-line"], Polygons::Filled)
     }
     #[test]
     #[ignore = "requires Vulkan"]
