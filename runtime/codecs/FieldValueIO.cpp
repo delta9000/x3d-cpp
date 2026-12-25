@@ -272,11 +272,88 @@ std::string stripEnumQuotes(const std::string &wire) {
   return out;
 }
 
+namespace {
+
+// The strings of a list: quoted ones, and bare ones that end at white space.
+std::vector<std::string> splitStringList(const std::string &s) {
+  std::string buf = s;
+  // Strip a single outer pair of brackets, allowing surrounding whitespace.
+  std::size_t lo = 0;
+  while (lo < buf.size() && (buf[lo] == ' ' || buf[lo] == '\t' ||
+                             buf[lo] == '\n' || buf[lo] == '\r'))
+    ++lo;
+  std::size_t hi = buf.size();
+  while (hi > lo && (buf[hi - 1] == ' ' || buf[hi - 1] == '\t' ||
+                     buf[hi - 1] == '\n' || buf[hi - 1] == '\r'))
+    --hi;
+  if (lo < hi && buf[lo] == '[' && buf[hi - 1] == ']') {
+    buf = buf.substr(lo + 1, hi - lo - 2);
+  }
+  std::vector<std::string> out;
+  std::size_t i = 0;
+  while (i < buf.size()) {
+    while (i < buf.size() &&
+           (buf[i] == ' ' || buf[i] == '\t' || buf[i] == '\n' ||
+            buf[i] == '\r' || buf[i] == ','))
+      ++i;
+    if (i >= buf.size())
+      break;
+    if (buf[i] == '"') {
+      ++i;
+      std::string cur;
+      while (i < buf.size() && buf[i] != '"') {
+        if (buf[i] == '\\' && i + 1 < buf.size() &&
+            (buf[i + 1] == '"' || buf[i + 1] == '\\')) {
+          // ISO 19776 defines exactly two escapes: \" and \\. Any other \x
+          // keeps its backslash (c:\new\tex must not
+          // become c:newtex).
+          cur += buf[i + 1];
+          i += 2;
+        } else {
+          cur += buf[i++];
+        }
+      }
+      if (i < buf.size())
+        ++i; // closing quote
+      out.push_back(cur);
+    } else {
+      std::size_t j = i;
+      while (j < buf.size() && buf[j] != ' ' && buf[j] != '\t' &&
+             buf[j] != '\n' && buf[j] != '\r')
+        ++j;
+      out.push_back(buf.substr(i, j - i));
+      i = j;
+    }
+  }
+  return out;
+}
+
+std::string_view trimWhiteSpace(std::string_view text) {
+  constexpr std::string_view space = " \t\r\n";
+  const std::size_t first = text.find_first_not_of(space);
+  if (first == std::string_view::npos) return {};
+  return text.substr(first, text.find_last_not_of(space) - first + 1);
+}
+
+// True for text that does not start a list of quoted strings, brackets aside.
+// ISO/IEC 19776-1 5.15 has every string of an MFString in double quotes and
+// gives no meaning to text without them.
+bool isUnquotedMFString(std::string_view text) {
+  text = trimWhiteSpace(text);
+  if (text.size() > 1 && text.front() == '[' && text.back() == ']')
+    text = trimWhiteSpace(text.substr(1, text.size() - 2));
+  if (text.empty()) return false;
+  const std::size_t first = text.find_first_not_of(" \t\r\n,");
+  return first == std::string_view::npos || text[first] != '"';
+}
+
+} // namespace
+
 std::string enumInputTokens(const std::string &wire, std::string_view nodeType,
                             std::string_view field) {
   if ((nodeType == "FontStyle" || nodeType == "ScreenFontStyle") && field == "justify" &&
       wire.find("\"\"") != std::string::npos) {
-    auto slots = parseMFString(wire);
+    auto slots = splitStringList(wire);
     // §15.2.2.3: preserve the major and minor positions when an author
     // uses an empty string for that position's default.
     const bool defaultMajor = !slots.empty() && slots[0].empty();
@@ -566,56 +643,8 @@ std::any readScalars(std::string_view s, Decode decode) {
 int parseInt(const std::string &s) { return parseIntView(s); }
 
 std::vector<std::string> parseMFString(const std::string &s) {
-  std::string buf = s;
-  // Strip a single outer pair of brackets, allowing surrounding whitespace.
-  std::size_t lo = 0;
-  while (lo < buf.size() && (buf[lo] == ' ' || buf[lo] == '\t' ||
-                             buf[lo] == '\n' || buf[lo] == '\r'))
-    ++lo;
-  std::size_t hi = buf.size();
-  while (hi > lo && (buf[hi - 1] == ' ' || buf[hi - 1] == '\t' ||
-                     buf[hi - 1] == '\n' || buf[hi - 1] == '\r'))
-    --hi;
-  if (lo < hi && buf[lo] == '[' && buf[hi - 1] == ']') {
-    buf = buf.substr(lo + 1, hi - lo - 2);
-  }
-  std::vector<std::string> out;
-  std::size_t i = 0;
-  while (i < buf.size()) {
-    while (i < buf.size() &&
-           (buf[i] == ' ' || buf[i] == '\t' || buf[i] == '\n' ||
-            buf[i] == '\r' || buf[i] == ','))
-      ++i;
-    if (i >= buf.size())
-      break;
-    if (buf[i] == '"') {
-      ++i;
-      std::string cur;
-      while (i < buf.size() && buf[i] != '"') {
-        if (buf[i] == '\\' && i + 1 < buf.size() &&
-            (buf[i + 1] == '"' || buf[i + 1] == '\\')) {
-          // ISO 19776 defines exactly two escapes: \" and \\. Any other \x
-          // keeps its backslash (c:\new\tex must not
-          // become c:newtex).
-          cur += buf[i + 1];
-          i += 2;
-        } else {
-          cur += buf[i++];
-        }
-      }
-      if (i < buf.size())
-        ++i; // closing quote
-      out.push_back(cur);
-    } else {
-      std::size_t j = i;
-      while (j < buf.size() && buf[j] != ' ' && buf[j] != '\t' &&
-             buf[j] != '\n' && buf[j] != '\r')
-        ++j;
-      out.push_back(buf.substr(i, j - i));
-      i = j;
-    }
-  }
-  return out;
+  if (isUnquotedMFString(s)) return {std::string(trimWhiteSpace(s))};
+  return splitStringList(s);
 }
 
 std::string fmtMFString(const std::vector<std::string> &v) {
@@ -1453,10 +1482,11 @@ ValueDiagnosticScope::ValueDiagnosticScope(std::vector<ValueDiagnostic> &sink)
 ValueDiagnosticScope::~ValueDiagnosticScope() { activeValueSink = previous_; }
 
 static void recordValueDiagnostic(const std::string &node, const std::string &field,
-                                  const std::string &wire, std::string problem) {
+                                  const std::string &wire, std::string problem,
+                                  bool preserved = false) {
   if (!activeValueSink) return;
   std::string shown = wire.size() > 64 ? wire.substr(0, 61) + "..." : wire;
-  activeValueSink->push_back({node, field, std::move(shown), std::move(problem), activeValueLine});
+  activeValueSink->push_back({node, field, std::move(shown), std::move(problem), activeValueLine, preserved});
 }
 
 void setValueDiagnosticLine(std::uint32_t line) noexcept { activeValueLine = line; }
@@ -1478,7 +1508,7 @@ void noteEnumValue(const std::string &node, const FieldInfo &field, const std::s
 
 void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire) {
   if (!activeValueSink) return;
-  for (const auto &token : parseMFString(wire)) {
+  for (const auto &token : splitStringList(wire)) {
     if (std::ranges::find(field.enumTokens, std::string_view(token)) != field.enumTokens.end())
       continue;
     recordValueDiagnostic("Layout", field.x3dName, wire,
@@ -1490,6 +1520,9 @@ void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire) {
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire) {
   if (!activeValueSink) return;
+  if (type == X3DFieldType::MFString && isUnquotedMFString(wire))
+    recordValueDiagnostic(node, field, wire, "not in double quotes; read as one string",
+                          true);
   if (auto problem = checkValueSyntax(type, wire))
     recordValueDiagnostic(node, field, wire, std::move(*problem));
 }

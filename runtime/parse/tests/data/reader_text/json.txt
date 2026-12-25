@@ -296,3 +296,14 @@ JSON: unexpected end of input at line 1, column 1
     </Group>
   </Scene>
 </X3D>
+=== a string in place of a string list
+{"X3D":{"@version":"4.0","@profile":"Immersive","Scene":{"-children":[
+{"ExternProtoDeclare":{"@name":"E","@url":"a b.x3d#E"}},
+{"Text":{"@string":"Hello World"}}]}}}
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ExternProtoDeclare name="E" url="&quot;a b.x3d#E&quot;"/>
+    <Text string="&quot;Hello World&quot;"/>
+  </Scene>
+</X3D>

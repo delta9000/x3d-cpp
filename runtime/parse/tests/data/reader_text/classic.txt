@@ -931,3 +931,15 @@ UnknownField: unknown field 'Shape' on Group skipped (line 3)
     <Group/>
   </Scene>
 </X3D>
+=== bare words in a string list
+#X3D V4.0 utf8
+PROFILE Immersive
+Shape { geometry Text { string [ one two "three four" ] } }
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape>
+      <Text string="&quot;one&quot; &quot;two&quot; &quot;three four&quot;" containerField="geometry"/>
+    </Shape>
+  </Scene>
+</X3D>

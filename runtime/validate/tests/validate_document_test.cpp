@@ -270,7 +270,7 @@ TEST_CASE("validate requires a unique LayerSet at the root of each scene") {
 
 TEST_CASE("an imported node cannot be exported through a second Inline") {
   constexpr auto outer = R"(<X3D version="4.0" profile="Full"><Scene>
-      <Inline DEF="Middle" url="middle.x3d"/>
+      <Inline DEF="Middle" url='"middle.x3d"'/>
       <IMPORT inlineDEF="Middle" importedDEF="Relayed" AS="Leak"/>
       <IMPORT inlineDEF="Middle" importedDEF="Own" AS="Good"/>
       <LoadSensor><Inline USE="Middle" containerField="children"/></LoadSensor>
@@ -278,7 +278,7 @@ TEST_CASE("an imported node cannot be exported through a second Inline") {
   const x3d::runtime::InlineResolver resolver = [&](const auto &urls, const auto &) {
     const char *child = urls.front() == "middle.x3d"
         ? R"(<X3D version="4.0" profile="Full"><Scene>
-            <Inline DEF="Leaf" url="leaf.x3d"/>
+            <Inline DEF="Leaf" url='"leaf.x3d"'/>
             <IMPORT inlineDEF="Leaf" importedDEF="Original" AS="Incoming"/>
             <Transform DEF="Local"/><EXPORT localDEF="Local" AS="Own"/>
             <EXPORT localDEF="Incoming" AS="Relayed"/>
