@@ -12,6 +12,20 @@ if(X3D_CPP_BUILD_EXAMPLES)
         add_test(NAME "x3d_example_${_ex}" COMMAND "x3d_example_${_ex}")
     endforeach()
 
+    # Each host checks its own results, including in builds without doctest.
+    set(_x3d_integration_targets)
+    foreach(_host IN ITEMS acoustics catalog flight_deck floodplain machine_glb
+                           museum robot_arm survey traffic warehouse)
+        set(_target "x3d_integration_${_host}")
+        add_executable(${_target}
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/integrations/${_host}.cpp")
+        target_link_libraries(${_target} PRIVATE x3d_cpp::sdk)
+        add_test(NAME ${_target} COMMAND ${_target})
+        list(APPEND _x3d_integration_targets ${_target})
+    endforeach()
+    target_sources(x3d_integration_acoustics PRIVATE ${_x3d_builtin_dsp_sources})
+    add_custom_target(x3d_integrations DEPENDS ${_x3d_integration_targets})
+
     # Corpus smoke — drive the full pipeline over a whole archive of real
     # scenes (parse->context->extract->tick) and report categorized stats.
     # The binary takes a dir + flags; on-demand full sweep via `mise run corpus`.

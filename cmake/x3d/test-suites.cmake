@@ -69,6 +69,7 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
     if(X3D_CPP_BUILD_EXAMPLES)
         list(APPEND _x3d_behavior_targets
+            ${_x3d_integration_targets}
             x3d_example_01_load_validate_convert
             x3d_example_02_extract_render_feed
             x3d_example_03_attach_behavior_tick
@@ -211,6 +212,7 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
     if(X3D_CPP_BUILD_EXAMPLES)
         list(APPEND _x3d_behavior_tests
+            ${_x3d_integration_targets}
             x3d_example_01_load_validate_convert
             x3d_example_02_extract_render_feed
             x3d_example_03_attach_behavior_tick
@@ -279,6 +281,9 @@ if(X3D_CPP_BUILD_TESTS)
             ${_x3d_spec_model_tests} x3d_scene_relations x3d_cli_test)
     endif()
     set_tests_properties(${_x3d_behavior_tests} PROPERTIES LABELS behavior)
+    if(X3D_CPP_BUILD_EXAMPLES)
+        set_property(TEST ${_x3d_integration_targets} APPEND PROPERTY LABELS integration)
+    endif()
     if(X3D_CPP_SAN)
         # The cpp-san-test CI job runs this label as one shard and the rest of
         # the behavior label as the other; the scene suite alone takes about as

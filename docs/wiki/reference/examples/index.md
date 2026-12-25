@@ -2,7 +2,7 @@
 title: Examples
 summary: Every example program in the repository, what it shows, how it is built and where its page is.
 tags: [reference, examples]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - cpu-raster.md
   - poc-renderer.md
@@ -39,6 +39,49 @@ cmake --build build -j4 --target x3d_example_01_load_validate_convert \
 ./build/x3d_example_02_extract_render_feed
 ./build/x3d_example_03_attach_behavior_tick
 ```
+
+## Domain integrations
+
+Each file in `examples/integrations/` is a separate C++20 program. It includes
+its scene and any host inputs, prints the results and exits with a nonzero
+status if a check fails. The examples run offline without a window, graphics
+card or sound device. Their small, synthetic datasets are for exercising the SDK.
+
+From the repository root, build and run all ten with the default example and
+test options enabled. Use `-V` in place of `--output-on-failure` to see the
+measurements from successful runs too.
+
+```sh
+cmake --preset dev
+cmake --build build --target x3d_integrations --parallel 4
+ctest --test-dir build -L integration --output-on-failure
+```
+
+Each target and CTest name is `x3d_integration_` followed by the filename
+without `.cpp`. For example, to build and run just the vise export and
+save the verified model, use the following commands.
+
+```sh
+cmake --build build --target x3d_integration_machine_glb
+./build/x3d_integration_machine_glb build/vise.glb
+```
+
+| Field | Source | What the host checks |
+|---|---|---|
+| Acoustics | `acoustics.cpp` | Measures relative signal power from the built-in DSP at seven listener positions, including silence outside a loudspeaker's range and recovery on re-entry. |
+| Retail | `catalog.cpp` | Resolves a rug swatch after a missing image and a pending response. Changing the weave updates the material and returning to the first weave reuses the decoded pixels. |
+| Flight simulation | `flight_deck.cpp` | Projects runway lights onto two adjacent displays. Checks the seam rays and per-display visibility as the pilot moves. |
+| Hydrology | `floodplain.cpp` | Clips terrain triangles at five water levels and compares flooded area and storage with a trapezoidal basin. Prints CSV. |
+| Manufacturing | `machine_glb.cpp` | Exports a millimetre-scale vise to GLB, reimports it and checks mesh reuse, finishes and the 64 mm jaw opening. An optional path writes the GLB. |
+| Museum exhibits | `museum.cpp` | Picks a globe through a camera, cancels a drag and toggles an inspection light through a TouchSensor and ROUTEs. |
+| Robotics | `robot_arm.cpp` | Solves a two-joint arm with H-Anim inverse kinematics and checks the rendered tool position for two reachable stations and a raised tray. |
+| Surveying | `survey.cpp` | Converts WGS84 stakes across the antimeridian into local coordinates and measures plan area and sloping fence length. |
+| Traffic engineering | `traffic.cpp` | Samples a ClassicVRML junction every quarter second for two cycles. Checks the two visible signals against their timing plan and prints transitions as CSV. |
+| Logistics | `warehouse.cpp` | Rejects a double booking, checks the rollback, then moves two pallets in one scene edit and verifies their identities and positions. |
+
+All ten link `x3d_cpp::sdk`. The acoustics target also compiles the
+[built-in audio backend](../subsystems/sound.md). Each program sets its
+own inputs, so the order of execution does not matter.
 
 ## Source-tree C++ host
 

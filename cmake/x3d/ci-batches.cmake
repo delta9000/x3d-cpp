@@ -37,7 +37,8 @@ if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
     target_precompile_headers(x3d_canonicalize_unit_test PRIVATE <x3d/sdk.hpp>)
     foreach(_target IN ITEMS x3d_cli x3d_scene_runner x3d_cli_gate_fixture x3drc_serve
             x3d_corpus_sweep x3d_runtime_tick_profile x3d_example_01_load_validate_convert
-            x3d_example_02_extract_render_feed x3d_example_03_attach_behavior_tick)
+            x3d_example_02_extract_render_feed x3d_example_03_attach_behavior_tick
+            ${_x3d_integration_targets})
         if(TARGET ${_target})
             target_precompile_headers(${_target} REUSE_FROM x3d_canonicalize_unit_test)
         endif()

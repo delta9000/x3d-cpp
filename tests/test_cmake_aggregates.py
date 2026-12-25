@@ -149,6 +149,20 @@ def test_behavior_and_sanitizer_aggregates_cover_normal_ctest_executables(
     assert not sanitizer.intersection(FORBIDDEN_AGGREGATE_TARGETS)
 
 
+def test_integration_build_and_test_selection_match_sources(configured_ci: Path) -> None:
+    hosts = {
+        f"x3d_integration_{source.stem}"
+        for source in (REPO_ROOT / "examples" / "integrations").glob("*.cpp")
+    }
+    selected = {
+        test["name"]
+        for test in ctest_model(configured_ci)["tests"]
+        if "integration" in labels_for(test)
+    }
+    assert hosts
+    assert query_target_inputs(configured_ci, "x3d_integrations") == selected == hosts
+
+
 def test_compile_contract_aggregate_and_ctest_labels_are_complete(
     configured_ci: Path,
 ) -> None:
