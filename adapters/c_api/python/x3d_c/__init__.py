@@ -78,6 +78,17 @@ class X3DError(RuntimeError):
         return f"{getattr(self.status, 'name', self.status)}: {self.message}"
 
 
+def _check_status(lib, status):
+    if status:
+        message = lib.x3d_last_error().decode("utf-8", "replace")
+        # Source lines were added in 7.29. Earlier libraries still report
+        # the original status and message for all of their calls.
+        line = None
+        if status == Status.PARSE and hasattr(lib, "x3d_last_error_line"):
+            line = lib.x3d_last_error_line() or None
+        raise X3DError(status, message, line)
+
+
 @dataclass(frozen=True)
 class RenderChanges:
     """What a snapshot or delta changed, as tuples of placement IDs and flags. Apply `removed`
@@ -354,9 +365,7 @@ class Library:
         return BuildInfo._of(info)
 
     def _ok(self, status):
-        if status:
-            raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"),
-                           self._lib.x3d_last_error_line() or None)
+        _check_status(self._lib, status)
 
     def create_cancel(self) -> Cancel:
         """A flag for the `cancel` option, which any thread may set to stop the work."""
@@ -535,9 +544,7 @@ class _Handle:
         for error in errors:
             if error is not None:
                 raise error
-        if status:
-            raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"),
-                           self._lib.x3d_last_error_line() or None)
+        _check_status(self._lib, status)
 
     @property
     def _handle(self):

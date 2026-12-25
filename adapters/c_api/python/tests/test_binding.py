@@ -191,6 +191,33 @@ class BindingTests(unittest.TestCase):
             with self.assertRaisesRegex(ImportError, f"expected {X3D_C_API_VERSION}"):
                 Library("incompatible")
 
+    def test_errors_from_a_library_before_minor_29(self):
+        # A 7.28 library has no x3d_last_error_line. That must not hide
+        # errors from operations which the library already supports.
+        class OlderLibrary:
+            def x3d_last_error(self):
+                return b"old library"
+
+            def x3d_get_build_info(self, *args):
+                return abi.X3D_ERR_ARGUMENT
+
+            def x3d_doc_load_memory(self, *args):
+                return abi.X3D_ERR_PARSE
+
+            def x3d_doc_free(self, *args):
+                pass
+
+        with patch("x3d_c.open_library", return_value=OlderLibrary()):
+            library = Library()
+        with self.assertRaisesRegex(X3DError, "old library") as info:
+            _ = library.build_info
+        self.assertEqual(info.exception.status, Status.ARGUMENT)
+        self.assertIsNone(info.exception.line)
+        with self.assertRaisesRegex(X3DError, "old library") as parse:
+            library.read_string("<X3D")
+        self.assertEqual(parse.exception.status, Status.PARSE)
+        self.assertIsNone(parse.exception.line)
+
     def test_snapshot_and_100_deltas_match_c_for_three_scenes(self):
         scenes = [(DEMOS / "anim_position.x3d", []), (DEMOS / "anim_color.x3d", []),
                   (ROOT / "tests/scenes/Grouping/transform-and-switch.x3d", ["Choice"])]

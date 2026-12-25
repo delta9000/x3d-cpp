@@ -30,7 +30,8 @@ does not search a custom install prefix, so pass the full path (for example
 | A struct has another size or layout than the recorded ABI | `ImportError` when the package is imported |
 
 A library of an older C ABI minor lacks the newer functions. Reaching one raises
-`AttributeError`.
+`AttributeError`. Calls supported by older libraries still raise `X3DError` on failure.
+Before minor 29, the library supplies no parse error line, so `X3DError.line` is `None`.
 
 ## Lifetime and threads
 
