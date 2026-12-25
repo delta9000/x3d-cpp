@@ -240,7 +240,7 @@ mod tests {
                 size: [800, 600],
                 scale: 1.,
             };
-            let load = Load::new().unwrap();
+            let load = Load::new(Default::default()).unwrap();
             let url = example.url.as_ref().unwrap();
             let mut world = world::open(url, surface, Default::default(), load).unwrap();
             let mut problems = std::mem::take(&mut world.problems);
