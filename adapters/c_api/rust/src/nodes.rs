@@ -1,6 +1,8 @@
 //! Looking into a running world: its nodes and their fields.
 use crate::{
-    document::{Document, c_string, ptr_out, take_buffer, view_text},
+    document::{
+        Diagnostic, Document, Encoding, c_string, diagnostics, ptr_out, take_buffer, view_text,
+    },
     error::{Error, Result, Status, check, out, sized},
     session::Session,
     sys::*,
@@ -426,6 +428,23 @@ impl Session {
         let path = take_buffer(|p| unsafe { x3d_session_node_path(self.as_ptr(), node, p) })?;
         Ok(String::from_utf8_lossy(&path).into_owned())
     }
+    /// The world as it is now, or one node of it with what is below it, as
+    /// text that loads as the same world. XML, ClassicVRML or JSON. What changed
+    /// inside an Inline or a PROTO instance is not in it. Comes with what the
+    /// text cannot say.
+    pub fn write(
+        &mut self,
+        node: Option<Node>,
+        encoding: Encoding,
+    ) -> Result<(Vec<u8>, Vec<Diagnostic>)> {
+        let node = node.map_or(Ok(ptr::null()), |node| self.raw(node))?;
+        let (session, mut omitted) = (self.as_ptr(), ptr::null_mut());
+        let bytes = take_buffer(|p| unsafe {
+            x3d_session_write(session, node, encoding.raw(), 0, p, &mut omitted)
+        })?;
+        Ok((bytes, diagnostics(omitted)?))
+    }
+
     pub fn find_path(&self, path: &str) -> Result<Node> {
         let path = c_string(path)?;
         let mut node = ptr::null();

@@ -381,7 +381,8 @@ ProtoInstance liveInstance(const X3DExecutionContext &ctx, const ProtoInstance &
     const auto stored = findEffectiveField(*target.node, ctx.authorFields(), target.field);
     if (!stored || !stored->get) continue;
     std::any now = stored->get(*target.node);
-    if (stored->getEnumString) now = SFString(stored->getEnumString(*target.node));
+    if (stored->type == X3DFieldType::MFEnum) now = parseEnumTokens(stored->getEnumString(*target.node));
+    else if (stored->getEnumString) now = SFString(stored->getEnumString(*target.node));
     else if (units) unit_detail::rescale(*target.node, *stored, now, *units, true);
 
     std::erase_if(instance.fieldValues, [&](const auto &value) { return value.name == field.name; });
