@@ -4,11 +4,15 @@ mod common;
 use common::*;
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
-use std::time::{Duration, Instant};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 use x3d::ViewpointStep;
 use x3d_browser::{
     engine::{Command, Report},
     location,
+    store::Store,
     view::Controls,
 };
 
@@ -91,6 +95,35 @@ fn a_world_is_seen_clicked_and_left() {
     wait(&mut window, "the first world", |r| title(r) == "Test room");
     redraw(&mut window);
     assert!(find(&mut window, [255, 0, 0]).0 > 5000);
+}
+
+// ISO/IEC 19775-1 7.2.2: the default Viewpoint, 10 m from the origin, and the default Background.
+#[test]
+fn a_world_without_a_viewpoint_starts_at_the_default_one() {
+    let mut window = open("bare.x3d");
+    wait(&mut window, "the world", |r| title(r) == "Bare");
+    redraw(&mut window);
+    let field = window.get_by_label("World").rect();
+    let metre = field.height() / 2. / (std::f32::consts::FRAC_PI_8.tan() * 10.);
+    let (red, middle) = find(&mut window, [255, 0, 0]);
+    let expected = field.center() + egui::vec2(3. * metre, 0.);
+    assert!((middle - expected).length() < 2., "{middle} {expected}");
+    let area = (2. * metre).powi(2);
+    assert!((red as f32 - area).abs() < area * 0.05, "{red} {area}");
+    let beside = image(&mut window);
+    let corner = field.left_top() + egui::vec2(10., 10.);
+    let black = beside.get_pixel(corner.x as u32, corner.y as u32);
+    assert_eq!(black.0, [0, 0, 0, 255]);
+
+    // A model names no viewer, so all of it shows. This one is 6 cm tall.
+    let model = "../../runtime/import/tests/fixtures/draco/Avocado/glTF/Avocado.gltf";
+    let mut window = start(
+        Some(location::file(Path::new(model)).unwrap()),
+        Store::default(),
+    );
+    wait(&mut window, "the model", |r| {
+        (r.camera).is_some_and(|c| c.view[14].abs() < 1.)
+    });
 }
 
 #[test]

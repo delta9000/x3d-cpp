@@ -451,7 +451,7 @@ struct Running {
     images_at: Instant,
     /// How long the last draw that looked for them took.
     images_took: Duration,
-    // Without a Viewpoint the whole world is shown until the user moves.
+    // Shows all of a model that came without a camera until the user moves.
     frame_all: bool,
     listed: Option<Instant>,
     controls: Controls,
@@ -709,7 +709,8 @@ impl State {
                 inspected = Some(running.inspector.paths(&world));
                 remote = self.outlet.report().remote.clone();
             }
-            self.show(opened.session, opened.assets, &opened.url, view)?;
+            let model = opened.model;
+            self.show(opened.session, opened.assets, &opened.url, view, model)?;
             if let Some(running) = &mut self.running {
                 running.watch = opened.watch;
                 running.tiles = opened.tiles;
@@ -772,8 +773,10 @@ impl State {
         assets: Arc<World>,
         url: &Url,
         view: Option<View>,
+        model: bool,
     ) -> Result<()> {
-        let mut frame_all = world.viewpoints()?.is_empty();
+        // A world without a Viewpoint starts at the default one (7.2.2).
+        let mut frame_all = model && world.viewpoints()?.is_empty();
         let mut controls = Controls::default();
         if let Some(view) = view {
             view.apply(&mut world)?;
@@ -1110,7 +1113,7 @@ impl State {
                     };
                     let (url, assets) = (running.url.clone(), running.assets.clone());
                     let world = world::start(doc, &url, self.surface, self.drawing(), &assets)?;
-                    self.show(world, assets, &url, None)?;
+                    self.show(world, assets, &url, None, false)?;
                 }
             }
         }

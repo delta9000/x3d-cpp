@@ -311,7 +311,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
       glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, cube.tex, 0,
                                 layer);
       setRegion(region);
-      glClearColor(0.10f, 0.12f, 0.18f, 1.0f);
+      glClearColor(0, 0, 0, 1);
       glClear(GL_COLOR_BUFFER_BIT);
       faceCamera.viewMatrix = lookAt(origin,
           {origin.x + look.x, origin.y + look.y, origin.z + look.z}, faces[layer][1]);
@@ -570,7 +570,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
     renderGeneratedCubes(renderView);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDisable(GL_SCISSOR_TEST);
-    glClearColor(0.10f, 0.12f, 0.18f, 1.0f);
+    glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     glEnable(GL_SCISSOR_TEST);
     for (const auto &pass : passes)

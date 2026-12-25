@@ -1,0 +1,15 @@
+- id: BACKGROUND-DEFAULT-SKY
+  nodes: [Background, TextureBackground]
+  clause: "7.2.2, 24.2.1"
+  severity: major
+  status: fixed
+  summary: "Every in-tree renderer cleared a scene without a bound Background to dark blue. The default skyColor, 0 0 0, applies when the stack is empty."
+  note: "Tests: layer_compositing_test.cpp, volume_render_test.cpp and particle_render_test.cpp, the scene suite's image comparisons, and apps/browser/tests/window.rs."
+
+- id: BROWSER-DEFAULT-VIEWPOINT
+  nodes: [Viewpoint]
+  clause: "7.2.2, 23.4.7"
+  severity: major
+  status: fixed
+  summary: "The desktop browser framed all of an X3D world that has no Viewpoint. The default Viewpoint, at 0 0 10, applies when the stack is empty."
+  note: "glTF models and splat captures opened by themselves are still framed. Test: apps/browser/tests/window.rs."

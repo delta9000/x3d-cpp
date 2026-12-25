@@ -16,11 +16,11 @@ import { programMethods } from './programs.js';
 
 export class X3DWebGPUView {
   /** Draws `browser` into colour targets of `format`; `render(view)` encodes one frame. */
-  // options.clearColor: the colour without a Background (cpu_raster's 0.10 0.12 0.18).
+  // options.clearColor: the colour without a Background (black, the default sky).
   // options.fitCamera: frame the scene as cpu_raster does when no Viewpoint is bound.
   constructor(device, browser, format = 'rgba8unorm', options = {}) {
     this.device = device; this.browser = browser; this.format = format;
-    this.options = { clearColor: [0.10, 0.12, 0.18], fitCamera: true, ...options };
+    this.options = { clearColor: [0, 0, 0], fitCamera: true, ...options };
     if (options.hostCamera) this.setHostCamera(options.hostCamera);
     // options.samples 4: 4x MSAA at the standard sample positions, as cpu_raster --samples 4.
     this.samples = this.options.samples === 4 ? 4 : 1;

@@ -102,6 +102,9 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 macOS has Cmd in place of Ctrl, but for Ctrl+Tab. There Cmd+[ and Cmd+] go back and forward, and
 Ctrl+Cmd+F is full screen beside F11.
 
+A world without a Viewpoint starts at the default one, 10 m from the origin, and one without a Background
+is black (ISO/IEC 19775-1 §7.2.2). A glTF model or splat capture opened by itself shows whole.
+
 In the world the primary button drags and clicks, the other buttons pan, and
 the wheel zooms. A double click goes to the object under the pointer, and shows the
 whole world beside its objects. The arrow keys and W, A, S and D move. Home, End, Page Up and Page Down go to the first, last, previous

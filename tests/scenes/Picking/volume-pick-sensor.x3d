@@ -6,6 +6,7 @@
     <meta name="description" content="VolumePickSensor picks with the volume enclosed by a box: a target with a vertex inside the volume is picked, a larger target that encloses the volume is not, and moving the target out of the volume clears the pick."/>
   </head>
   <Scene>
+    <Background skyColor="0.1 0.12 0.18"/>
     <Viewpoint description="Picking volume" position="0 -12 24"/>
     <Transform DEF="Mover" translation="0.9 0 0">
       <Shape DEF="Split">

@@ -37,6 +37,8 @@ pub struct Opened {
     pub session: x3d::Session,
     pub assets: Arc<World>,
     pub tiles: Option<Tiles>,
+    /// It was a glTF model or a splat capture, which names no viewer.
+    pub model: bool,
     /// The file, where it is text.
     pub source: Option<Arc<str>>,
     pub watch: Option<Watch>,
@@ -150,6 +152,7 @@ pub fn open(
         session,
         assets,
         tiles,
+        model,
         source: crate::source::text(&bytes),
         watch,
         original,

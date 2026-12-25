@@ -81,7 +81,7 @@ int main() {
     CHECK(near(fb.colorAt(cx + corner, 64 + corner).xyz(), blue));
     CHECK(near(fb.colorAt(cx - corner, 64 - corner).xyz(), blue));
     // The texture's red Box is not part of the main scene.
-    CHECK(near(fb.colorAt(64, 64).xyz(), g::vec3{0.10f, 0.12f, 0.18f}));
+    CHECK(near(fb.colorAt(64, 64).xyz(), g::vec3{0, 0, 0}));
   }
 
   // singleFrame: the next tick draws nothing; the cache keeps the image.

@@ -24,7 +24,7 @@ use crate::{
     material::{Captures, Requests},
     mesh::{Mesh, Part},
     program::Pass,
-    render::{Draw, FOG_WORD, SKY, fog_words, item_data},
+    render::{Draw, FOG_WORD, fog_words, item_data},
     shadow::{ShadowMaps, ShadowVisibility},
 };
 use anyhow::{Context, Result, ensure};
@@ -1350,7 +1350,7 @@ impl Cache {
             let mut pass = enc.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     resolve_target: resolve,
-                    ..color(color_view, Some(SKY))
+                    ..color(color_view, Some(wgpu::Color::BLACK))
                 })],
                 depth_stencil_attachment: Some(depth(depth_view, Some(0.), false)),
                 ..Default::default()

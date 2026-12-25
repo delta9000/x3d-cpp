@@ -356,6 +356,8 @@ mod tests {
             ),
             shape(0., -1.2, &one("broken.png")),
             shape(3., -1.2, &one("5.png")),
+            // Gets its image one update after the first shape that has it.
+            shape(0., 3.3, &one("5.png")),
         ];
         let path = folder.join("scene.x3d");
         let head = "<X3D profile='Full' version='4.0'><Scene><Viewpoint position='0 0 9'/>";
