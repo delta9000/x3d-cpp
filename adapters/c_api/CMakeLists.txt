@@ -172,8 +172,9 @@ if(NOT X3D_CPP_SHARED_NODES)
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    install(FILES include/x3d/x3d_c.h include/x3d/module.modulemap
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d")
+    install(FILES include/x3d/x3d_c.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d")
+    install(FILES include/CX3D/module.modulemap include/CX3D/CX3D.h
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/CX3D")
 
     # x3d_c.pc finds the prefix from its own place, so that the prefix can move.
     # Absolute install directories, as distributions pass them, stay as they are.
