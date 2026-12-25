@@ -284,6 +284,16 @@
     "bad0": 115,
     "maxd": 4
    },
+   "GaussianSplats/gaussian-splats.x3d": {
+    "bad": 0,
+    "bad0": 1,
+    "maxd": 1
+   },
+   "GaussianSplats/radiance-color-space-is-isolated.x3d": {
+    "bad": 0,
+    "bad0": 2,
+    "maxd": 1
+   },
    "HAnim/hanim-joint.x3d": {
     "bad": 9,
     "bad0": 74,
@@ -317,7 +327,7 @@
    "Layout/screen-font-style.x3d": {
     "bad": 7,
     "bad0": 7,
-    "maxd": 229
+    "maxd": 255
    },
    "Lighting/environment-light-reaches-the-host.x3d": {
     "bad": 0,
@@ -363,7 +373,7 @@
    },
    "Rendering/color-rgba.x3d": {
     "bad": 0,
-    "bad0": 63,
+    "bad0": 74,
     "maxd": 1
    },
    "Rendering/color.x3d": {
@@ -374,7 +384,7 @@
    "Scripting/enumerated-node-fields.x3d": {
     "bad": 5,
     "bad0": 5,
-    "maxd": 229
+    "maxd": 255
    },
    "Scripting/image-dimensions.x3d": {
     "bad": 0,
@@ -394,37 +404,37 @@
    "Text/empty-justify-slot.x3d": {
     "bad": 8,
     "bad0": 8,
-    "maxd": 229
+    "maxd": 255
    },
    "Text/extent-threshold-and-zero.x3d": {
     "bad": 3,
     "bad0": 3,
-    "maxd": 229
+    "maxd": 255
    },
    "Text/font-replacement-redraw.x3d": {
     "bad": 2,
     "bad0": 2,
-    "maxd": 229
+    "maxd": 255
    },
    "Text/font-style.x3d": {
     "bad": 1,
     "bad0": 1,
-    "maxd": 158
+    "maxd": 204
    },
    "Text/routed-string-cascade.x3d": {
     "bad": 1,
     "bad0": 1,
-    "maxd": 229
+    "maxd": 255
    },
    "Text/text.x3d": {
     "bad": 3,
     "bad0": 3,
-    "maxd": 179
+    "maxd": 204
    },
    "Text/vertical-direction-anchors.x3d": {
     "bad": 5,
     "bad0": 5,
-    "maxd": 229
+    "maxd": 255
    },
    "Texturing3D/composed-texture-3d.x3d": {
     "bad": 2,
@@ -453,7 +463,7 @@
    },
    "VolumeRendering/tone-mapped-volume-style.x3d": {
     "bad": 0,
-    "bad0": 123,
+    "bad0": 44,
     "maxd": 1
    }
   }
@@ -737,23 +747,33 @@
    },
    "CADGeometry/quad-set.x3d": {
     "bad": 0,
-    "bad0": 273,
+    "bad0": 270,
     "maxd": 1
    },
    "CubeMapTexturing/generated-views-follow-the-user.x3d": {
     "bad": 5,
-    "bad0": 140,
+    "bad0": 136,
     "maxd": 12
+   },
+   "GaussianSplats/gaussian-splats.x3d": {
+    "bad": 0,
+    "bad0": 1,
+    "maxd": 1
+   },
+   "GaussianSplats/radiance-color-space-is-isolated.x3d": {
+    "bad": 0,
+    "bad0": 2,
+    "maxd": 1
    },
    "Geospatial/geo-elevation-grid.x3d": {
     "bad": 2,
     "bad0": 2,
-    "maxd": 57
+    "maxd": 64
    },
    "HAnim/hanim-joint.x3d": {
     "bad": 5,
-    "bad0": 74,
-    "maxd": 5
+    "bad0": 76,
+    "maxd": 6
    },
    "HAnim/hanim-segment.x3d": {
     "bad": 19,
@@ -767,13 +787,13 @@
    },
    "Layering/layer.x3d": {
     "bad": 4,
-    "bad0": 133,
+    "bad0": 134,
     "maxd": 4
    },
    "Layering/viewport.x3d": {
-    "bad": 4,
-    "bad0": 56,
-    "maxd": 42
+    "bad": 3,
+    "bad0": 53,
+    "maxd": 53
    },
    "Layout/layout-group.x3d": {
     "bad": 50,
@@ -783,26 +803,26 @@
    "Layout/screen-font-style.x3d": {
     "bad": 8,
     "bad0": 8,
-    "maxd": 229
+    "maxd": 255
    },
    "Lighting/environment-light-reaches-the-host.x3d": {
     "bad": 1,
     "bad0": 2,
-    "maxd": 4
+    "maxd": 5
    },
    "Lighting/point-light-radius-boundary.x3d": {
     "bad": 6,
-    "bad0": 70,
-    "maxd": 17
+    "bad0": 60,
+    "maxd": 16
    },
    "Lighting/route-delivery-order-within-a-tick.x3d": {
     "bad": 0,
-    "bad0": 6,
+    "bad0": 5,
     "maxd": 1
    },
    "Lighting/two-lights-on-one-shape.x3d": {
     "bad": 0,
-    "bad0": 6,
+    "bad0": 5,
     "maxd": 1
    },
    "NURBS/contour-2d.x3d": {
@@ -819,12 +839,12 @@
    },
    "PointingDeviceSensor/trackball-inside-the-transform-it-rotates.x3d": {
     "bad": 4,
-    "bad0": 209,
+    "bad0": 193,
     "maxd": 34
    },
    "Rendering/color-rgba.x3d": {
     "bad": 0,
-    "bad0": 71,
+    "bad0": 73,
     "maxd": 1
    },
    "Rendering/color.x3d": {
@@ -835,47 +855,47 @@
    "Scripting/enumerated-node-fields.x3d": {
     "bad": 5,
     "bad0": 5,
-    "maxd": 229
+    "maxd": 255
    },
    "Scripting/image-dimensions.x3d": {
     "bad": 0,
-    "bad0": 462,
+    "bad0": 463,
     "maxd": 2
    },
    "Shape/bounding-box-of-hidden-content-is-displayed.x3d": {
-    "bad": 4,
-    "bad0": 46,
+    "bad": 3,
+    "bad0": 45,
     "maxd": 6
    },
    "Shape/physical-material.x3d": {
     "bad": 0,
-    "bad0": 10,
+    "bad0": 9,
     "maxd": 1
    },
    "Text/empty-justify-slot.x3d": {
     "bad": 8,
     "bad0": 8,
-    "maxd": 229
+    "maxd": 255
    },
    "Text/extent-threshold-and-zero.x3d": {
     "bad": 3,
     "bad0": 3,
-    "maxd": 229
+    "maxd": 255
    },
    "Text/font-replacement-redraw.x3d": {
     "bad": 2,
     "bad0": 2,
-    "maxd": 229
+    "maxd": 255
    },
    "Text/font-style.x3d": {
     "bad": 1,
     "bad0": 1,
-    "maxd": 158
+    "maxd": 204
    },
    "Text/routed-string-cascade.x3d": {
     "bad": 2,
     "bad0": 2,
-    "maxd": 229
+    "maxd": 255
    },
    "Text/text.x3d": {
     "bad": 4,
@@ -885,7 +905,7 @@
    "Text/vertical-direction-anchors.x3d": {
     "bad": 5,
     "bad0": 5,
-    "maxd": 229
+    "maxd": 255
    },
    "Texturing3D/composed-texture-3d.x3d": {
     "bad": 2,
@@ -914,7 +934,7 @@
    },
    "VolumeRendering/tone-mapped-volume-style.x3d": {
     "bad": 0,
-    "bad0": 123,
+    "bad0": 44,
     "maxd": 1
    }
   }
