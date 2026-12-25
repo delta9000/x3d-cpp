@@ -371,7 +371,8 @@ TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specifi
   World w("<Group DEF='G'/>"
           "<DISEntityManager DEF='M' " + kNet + ">"
           "<DISEntityTypeMapping url='\"generic.x3d\"' kind='1'/>"
-          "<DISEntityTypeMapping url='\"tank.x3d\"' kind='1' domain='1' country='225'/>"
+          "<DISEntityTypeMapping url='\"tank.x3d\"' kind='1' domain='1' country='225' "
+          "load='false' autoRefresh='2' autoRefreshTimeLimit='9'/>"
           "<DISEntityTypeMapping url='\"plane.x3d\"' kind='1' domain='2'/>"
           "</DISEntityManager>"
           "<ROUTE fromNode='M' fromField='addedEntities' toNode='G' toField='addChildren'/>"
@@ -400,6 +401,9 @@ TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specifi
   auto *model = dynamic_cast<x3d::nodes::Inline *>(entity->getChildren()[0].get());
   REQUIRE(model != nullptr);
   CHECK(model->getUrl() == x3d::core::MFString{"tank.x3d"});
+  CHECK_FALSE(model->getLoad());
+  CHECK(model->getAutoRefresh() == doctest::Approx(2.0));
+  CHECK(model->getAutoRefreshTimeLimit() == doctest::Approx(9.0));
   CHECK(near(entity->getTranslation(), {10, 0, 0}, 0.11f)); // dead-reckoned since arrival
   // Everything else its first PDU carries is there before the next heartbeat.
   CHECK(near(entity->getLinearAcceleration(), {0, 2, 0}));

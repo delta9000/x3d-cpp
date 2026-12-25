@@ -2,7 +2,7 @@
 title: Behaviour models
 summary: The scenes the behaviour spec models drive for sensors, interpolators, binding, Scripts, physics, sound, DIS and volumes, and the inputs they leave open.
 tags: [reference, testing, conformance, spec-models]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - index.md
   - rules.md
@@ -42,6 +42,10 @@ tangents, for authored, indexed, binding-pose and generated normals.
 HAnimSegment and of one in an HAnimSite inside it, under random humanoid and site
 transforms, while both transforms and both child lists change.
 
+`HAnimReference` adds the fields that describe a figure for tools: the reference
+lists, joint limits, stiffness and `skeletalConfiguration` leave the figure as it
+is, and a site draws its own mesh.
+
 ## Sound
 
 `AudioClipTimeline` generates a single-channel uncompressed PCM wave at
@@ -71,7 +75,7 @@ from the formulas of the W3C Web Audio API, to which the clause refers.
 | `DownmixSignal` | Quad and 5.1 mixed to stereo and mono at a destination, a processor and a merger |
 | `ProcessorMixSignal` | The mixing of two inputs under each `channelCountMode` and `channelInterpretation`, at all seven processors |
 | `DisabledNodeSignal` | The bypass of each disabled processor and ChannelSelector, and the silence of a disabled source |
-| `StoppedProcessorSignal` | A processor's `stopTime`, its `tailTime` and the silence after it |
+| `StoppedProcessorSignal` | A processor's `stopTime`, its `tailTime` and the silence after it, at all seven processors |
 | `AnalyserSignal` | The four data arrays: window, transform, decibels, smoothing, mono mix, a new `fftSize`, a stopped node |
 | `SpatialSoundSignal`, `SoundSignal` | Distance curves, cones, the Sound ellipsoids and panning, for one to six channels, with an upright, pitched or rolled listener and with `location`, `direction` and the ellipsoids changed during the run |
 | `DopplerSignal` | The pitch of a tone and of a ramp while the source, the listener or both move, level or up and down |
@@ -82,7 +86,8 @@ These models check what enters the audio graph, on constant signals.
 | Model | Checks |
 |---|---|
 | `<Node>Children` | The `children` of an AudioDestination, StreamAudioDestination, Sound, SpatialSound and ChannelSplitter, replaced at run time |
-| `LiveInput` | StreamAudioSource and MicrophoneSource devices, present or not, played into an AudioDestination and a StreamAudioDestination, with the gain and channel count of each |
+| `LiveInput` | StreamAudioSource and MicrophoneSource devices, present or not, played into an AudioDestination and a StreamAudioDestination, with the gain and channel count of each, the `mediaDeviceID` of the destination and the `streamIdentifier` of source and destination |
+| `MovieSound` | A Sound whose `source` changes from one MovieTexture to another, with the `gain` of each |
 | `VoiceLimit` | Which emitters play by `priority` when there are more than the browser has voices for |
 | `ListenerSwitch` | A ListenerPointSource switched on and off, and its `gain` |
 | `AudioClipFile`, `BufferAudioSourceFile` | The file played after `url`, `load`, `gain` and `enabled` change, and the buffer's length and duration |
@@ -99,6 +104,8 @@ basic gain and routing with stationary 8 kHz blocks. See [Scene suite](../scene-
 |---|---|
 | `ImageTextureRefresh`, `ImageTexture3DRefresh`, `MovieTextureRefresh`, `AudioClipRefresh`, `BufferAudioSourceRefresh` | The ticks in which the node reads its file under `load`, `url`, `autoRefresh` and `autoRefreshTimeLimit`, and the next `url` entry when one is missing (§9.3.2) |
 | `ImageTextureSizes`, `ImageTexture3DSizes` | `width`, `height`, `depth` and `colorDepth` of the loaded file |
+| `InlineGeometryRefresh`, `ScriptReload` | The same for an InlineGeometry, and for a Script, whose program starts again with each file it reads |
+| `RenderedOutput` | The image files a RenderedTexture with a `url` saves: when, how many and under which name |
 | `MediaTimeline` | Start, stop, pause and resume of a looping MovieTexture and AudioClip |
 | `MoviePicture` | The picture a movie shows while it plays forwards, backwards or at another speed, and after it ends; what it reports of itself (§18.4.2) |
 
@@ -124,6 +131,12 @@ factor when a UNIT is present (§4.3.6, §7.2.5.5).
 after the press and release. It checks an empty URL, a same-scene Viewpoint
 fragment and a Viewpoint with the same DEF hidden inside a prototype
 (§9.4.1, §4.4.7). The activation uses the runner's pointer and button input.
+`AnchorLink` clicks an Anchor whose `url` leads out of the world and checks the
+urls and the `parameter` the browser receives.
+
+`GeoMetadataData` checks that a node which a GeoMetadata names in `data` is drawn
+where the scene has it, and only there (§25.3.5).
+
 The validation suite checks the PROFILE and COMPONENT declarations at the
 document boundary (§7.2.5.2–§7.2.5.4).
 
@@ -143,6 +156,11 @@ viewpoint: pose, `fieldOfView`, clipping distances and the offset the user
 travelled, kept or reset by `retainUserOffsets` on the viewpoint or its
 ViewpointGroup (§23.3.1, §23.4.4–§23.4.7). `ViewAllFraming` checks that
 `viewAll` aims at the scene and holds its whole bounding box in view.
+`GeoViewpointCamera` and `GeoViewpointFraming` do the same for a GeoViewpoint, in
+random spatial reference frames, with the travel speed (§25.3.11).
+`ViewpointJump` binds one viewpoint over another with `jump` TRUE or FALSE, and
+unbinds it again. `ViewpointList` checks which viewpoints the list for the user
+holds, by the `displayed`, `center` and `size` of nested ViewpointGroups.
 
 `InlineRefresh` marks the content of an Inline and checks when `autoRefresh`
 replaces it with a fresh copy, and that `autoRefreshTimeLimit` ends that
@@ -193,6 +211,7 @@ a remote host would, and compare every PDU the scene sends.
 | `EntityWriter` | The PDUs of an EspduTransform that owns its entity: which, when, and every field |
 | `EntityReader` | The fields and drawn position of a remote entity, with dead reckoning by algorithms 1 to 9 |
 | `EntityArrivals` | The entities a DISEntityManager adds and removes, their models and places |
+| `MappedModelRefresh` | When the file of a DISEntityTypeMapping is read, by its `load`, `url`, `autoRefresh` and `autoRefreshTimeLimit` |
 | `ManagedEntity` | Every field of the node a DISEntityManager sends for a new entity, read by a Script |
 | `LateReader` | A node that becomes a reader on an address and port that another node reads already |
 | `GeocentricWriter`, `GeocentricReader`, `GeocentricArrivals` | The same with `geoCoords` in a random spatial reference frame (§25.2.3), written while a writer runs, and with managed entities anywhere on the globe |
@@ -206,6 +225,17 @@ a remote host would, and compare every PDU the scene sends.
 compare the local box centred on the origin with the world bounds under a
 scaled and translated parent. They repeat the observation after resizing,
 hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
+
+## Shaders and lights
+
+`ShaderEvents` lists a ComposedShader, a ProgramShader and a PackagedShader in one
+Appearance. It checks which one the shape is drawn with, and `isSelected`,
+`isValid` and the uniforms while `activate`, sources and author fields change
+(§31.2.2.3, §31.3.2). `EnvironmentLightShadow` checks the shadow fields of an
+EnvironmentLight as the host reads them.
+
+`ParticleDrawing` compares the mesh of a ParticleSystem's sprites and geometries:
+texture coordinates by age under `texCoordKey`, the material and `castShadow`.
 
 ## Not modelled
 
@@ -263,22 +293,22 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | GeoTouchSensor | `rotateYUp`; an enclosing Transform; geoid heights; points more than 2.5 degrees from the zone's meridian |
 | PrototypeTree | Several outputs with an IS to one interface output; IMPORT in a body |
 | AudioNodeTimeline | A stop while paused; activation while the pause condition holds; a transition and an input in one tick; a `stopTime` sent after the node stopped; what `enabled` does to the clock; AudioClip (in `AudioClipTimeline`) |
-| SquadOrientationInterpolator | Unevenly spaced keys; turns above 1.2 rad between keys; `normalizeVelocity`; `key` and `keyValue` changed at run time |
-| HAnimAttachment | The `joints`, `segments`, `sites` and `viewpoints` lists, which name nodes without placing them; joint limits, which are hints |
-| Sound signals | The tail of a DynamicsCompressor; a Convolver or DynamicsCompressor with more than two channels (open); emitters of equal `priority`; `mediaDeviceID` of an AudioDestination; HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; loop fields changed behind the playhead |
+| SquadOrientationInterpolator | Unevenly spaced keys; turns above 1.2 rad between keys; `key` and `keyValue` changed at run time |
+| HAnimAttachment | The joint limits and reference lists (in HAnimReference) |
+| Sound signals | A Convolver or DynamicsCompressor with more than two channels (open); emitters of equal `priority`; HRTF colour: the head-shadow filter's curve and the pinna echoes; motion during HRTF; motion at or above the speed of sound; loop fields changed behind the playhead |
 | Url refresh models | Whether a new `url` or `load` reads a file the browser still holds; from which load a changed `autoRefresh` counts; whether an edit restarts `autoRefreshTimeLimit` |
-| MoviePicture | `isActive` of a movie that is not loaded (open); a `speed` changed while the movie is disabled; `gain` and the sound itself |
+| MoviePicture | `isActive` of a movie that is not loaded (open); a `speed` changed while the movie is disabled; the sound (in MovieSound) |
 | ContactResponse | SLIP and SPEED-2; bodies with off-diagonal inertia; removing a body while in contact |
 | PrototypeNodes | Node-valued interface fields other than inputOutput; prototype instances as their values |
 | ScriptValues, ScriptSceneServices, ScriptScenes | The function form of createX3DFromURL; imported and exported nodes; print |
-| RenderedCapture | `singleFrame` that disagrees with `update`; `url`, `maxNumberFrames` and saved files; `depthMap` |
+| RenderedCapture | `singleFrame` that disagrees with `update`; saved files (in RenderedOutput); `depthMap` |
 | HAnimSkin | Normals and tangents under a displacer (open); generated normals of a bent face (open); the palette a host skins with |
 | GeoLodTiles | A viewer on the range itself; a GeoLOD without a GeoOrigin; `rootNode` and `rootUrl` together; nested GeoLODs |
 | Entity models | `geoCoords` of a reader that change while it runs; attached parts; an entity silent for more than 5 and at most 15 seconds (open); two managers |
 | Radio models | `whichGeometry`; `geoCoords` |
 | SwitchChoice | A choice changed while the pointer rests on a box (whether isOver follows before the pointer moves is not stated); nested Switch nodes; a child USEd twice |
 | GroupingTree | A node in two places at once; `whichChoice` or a child list set in the tick of another edit to the same list; a box shown for a group without drawable content or inside a hidden or zero-scaled group (open); the tightness of a computed box; a Billboard with the viewer on its axis; Billboard `axisOfRotation` 0 0 0 (in BillboardFacing) |
-| ViewpointCamera | `jump` FALSE (in ViewpointTransition); the offset of a viewpoint that was unbound and is bound again (open); ViewpointGroup `center` and `size`, which act on the browser's viewpoint list; clipping distances no field gives (open) |
+| ViewpointCamera | `jump` FALSE (in ViewpointTransition); the offset of a viewpoint that was unbound and is bound again (open); ViewpointGroup `center` and `size` (in ViewpointList); clipping distances no field gives (open) |
 | ViewAllFraming | How tightly the box is framed; a window that is not square |
 | InlineRefresh | An `autoRefreshTimeLimit` of 0; `autoRefresh` changed at run time; a refresh that fails |
 | LoadSensorEnabled | `timeOut`, since the runner's files load at once; `isActive` around a switch (open) |

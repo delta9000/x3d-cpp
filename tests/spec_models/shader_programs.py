@@ -40,7 +40,7 @@ def inline(source: str) -> str:
 class ShaderProgramSources(PixelModel):
     covers = {
         "ProgramShader": ("language", "programs"),
-        "ShaderProgram": ("type", "url"),
+        "ShaderProgram": ("field", "type", "url"),
         "Appearance": ("texture",),
         "PixelTexture": ("image",),
     }

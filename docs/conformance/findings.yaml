@@ -2155,8 +2155,8 @@
   clause: "19.4.13"
   severity: low
   status: closed
-  summary: "SquadOrientationInterpolator.normalizeVelocity is ignored by quaternion spline interpolation."
-  note: "Closed: the system passes normalizeVelocity into Squad interpolation, which scales quaternion-space angular tangents to total key-path length when TRUE. The FALSE path preserves the previous computation. Covered by interpolator_conformance_test's normalized Squad tangent assertion."
+  summary: "SquadOrientationInterpolator.normalizeVelocity bent a steady turn."
+  note: "Closed: the flag scaled each inner key's second difference to the length of the whole key path, so evenly spaced keys swung far off their arc. §19.2.4 normalizes keyVelocity values, and this node has none, so the flag is now stored and changes nothing."
 - id: CAD-1
   nodes: [CADFace]
   component: CADGeometry
@@ -5730,14 +5730,14 @@
   note: "Forced transitions advance one child at a time. Each SDK placement initializes from its own viewer distance. Subsequent ticks publish the choice to extraction and picking, and the first active placement supplies the node's level_changed. Repeated reads do not advance it. Tested with LodLevels.forced and the forced LOD selection delta cases."
 
 - id: URL-AUTOREFRESH-LINKS
-  nodes: [Anchor, DISEntityTypeMapping, GeoMetadata]
+  nodes: [Anchor, GeoMetadata]
   clause: "9.3.2"
   severity: low
   status: closed
   kind: interpretation
-  fields: [Anchor.autoRefresh, Anchor.autoRefreshTimeLimit, DISEntityTypeMapping.autoRefresh, DISEntityTypeMapping.autoRefreshTimeLimit, GeoMetadata.autoRefresh, GeoMetadata.autoRefreshTimeLimit]
-  summary: "autoRefresh and autoRefreshTimeLimit are not read on Anchor, DISEntityTypeMapping and GeoMetadata: their url names a link or a reference document that the runtime does not load, so there is nothing to reload."
-  note: "UrlRefreshSystem::refreshable leaves these three out."
+  fields: [Anchor.autoRefresh, Anchor.autoRefreshTimeLimit, GeoMetadata.autoRefresh, GeoMetadata.autoRefreshTimeLimit]
+  summary: "autoRefresh and autoRefreshTimeLimit are not read on Anchor and GeoMetadata: their url names a link or a reference document that the runtime does not load, so there is nothing to reload."
+  note: "UrlRefreshSystem::refreshable leaves both out. A DISEntityTypeMapping passes the fields on to the Inline of each entity (DIS-MAPPING-LOAD-REFRESH)."
 
 # ── Fields the runtime does not read (node reference audit) ──────────────────
 
@@ -5757,7 +5757,7 @@
   status: fixed
   fields: [NurbsSet.tessellationScale, NurbsSet.geometry, NurbsSet.addGeometry, NurbsSet.removeGeometry]
   summary: "NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders."
-  note: "Fixed: SceneExtractor maps each NurbsPatchSurface and NurbsTrimmedSurface in a NurbsSet's geometry to the set, and MeshBuildOptions::nurbsSet tessellates every member with one count in both directions (nurbsSetSegments: the widest member count times tessellationScale, capped at 1024), so shared border edges get the same samples. A set field change rebuilds the snapshot. Test: mesh_builder_nurbs_test.cpp nurbs_set_tessellation_scale_and_shared_count."
+  note: "Fixed: SceneExtractor maps each NurbsPatchSurface and NurbsTrimmedSurface in a NurbsSet's geometry to the set, and MeshBuildOptions::nurbsSet tessellates every member with one count in both directions (nurbsSetSegments: the widest member count times tessellationScale, capped at 1024), so shared border edges get the same samples. A set field change rebuilds the snapshot. addGeometry and removeGeometry did nothing until NURBS-SET-ADD-GEOMETRY. Test: mesh_builder_nurbs_test.cpp nurbs_set_tessellation_scale_and_shared_count."
 
 - id: REN-TRIANGLE-SET-COLOR-PER-VERTEX
   nodes: [TriangleSet, IndexedTriangleSet, TriangleFanSet, IndexedTriangleFanSet, TriangleStripSet, IndexedTriangleStripSet, QuadSet, IndexedQuadSet]

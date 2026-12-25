@@ -12,6 +12,7 @@ from tests import spec_models
 
 # Collect the themed checks here so their existing pytest node IDs still select them.
 from tests._spec_model_animation import (  # noqa: F401
+    test_a_reversed_time_sensor_counts_its_fraction_down_8_4_1,
     test_a_chaser_adds_overlapping_transitions_39_3_1,
     test_a_damper_follows_the_destination_received_earlier_39_2,
     test_a_damper_tests_the_end_before_each_step_39_3_2,
@@ -80,6 +81,18 @@ from tests._spec_model_events_and_networking import (  # noqa: F401
     test_script_scene_requests_19777_1,
     test_script_scene_services_follow_the_edits_19777_1,
     test_script_values_colour_and_vector_results_19777_1,
+)
+from tests._spec_model_field_edits import (  # noqa: F401
+    test_a_mesh_at_a_site_moves_with_its_displacer_26_3_6,
+    test_a_particle_steps_through_the_texture_ramp_40_4_5,
+    test_a_rendered_texture_numbers_its_files_18_4_7,
+    test_a_script_reload_starts_afresh_29_3_1,
+    test_a_sound_plays_the_movie_in_source_16_4_17,
+    test_an_anchor_passes_its_url_and_parameter_on_9_4_1,
+    test_an_entity_model_is_read_on_joining_and_on_refresh_9_3_2,
+    test_metadata_draws_no_shape_that_the_scene_lacks_25_3_5,
+    test_the_first_shader_that_can_run_is_used_31_2_2_3,
+    test_the_patches_of_a_set_share_the_finest_division_27_4_8,
 )
 from tests._spec_model_geometry import (  # noqa: F401
     test_box_texture_coordinates_13_3_1,
@@ -187,8 +200,11 @@ from tests._spec_model_sound import (  # noqa: F401
     test_spectrum_of_a_constant_and_of_a_wave,
 )
 from tests._spec_model_views_and_groups import (  # noqa: F401
+    test_a_bind_without_jump_keeps_the_view_23_3_1,
+    test_a_viewpoint_group_is_usable_inside_its_box_23_4_7,
     test_child_edits_10_2_1,
     test_disabled_load_sensor_is_silent_7_3_7,
+    test_geo_travel_speed_follows_the_elevation_25_3_11,
     test_inline_refresh_interval_and_limit_9_3_2,
     test_retained_offset_23_3_1,
     test_transform_matrix_10_4_4,

@@ -7,6 +7,7 @@
 #include "TextureOutputs.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <sstream>
 
 namespace x3d::scene_run {
@@ -30,7 +31,15 @@ extract::TextureResolver ScenarioMedia::textures() {
   };
 }
 
-void ScenarioMedia::openMovies(x3d::sdk::RuntimeSession &session) {
+x3d::runtime::InlineResolver ScenarioMedia::inlines(x3d::runtime::InlineResolver resolver) {
+  return [self = shared_from_this(), resolver = std::move(resolver)](
+             const std::vector<std::string> &urls, const std::string &baseUrl) {
+    self->fetched_.insert(self->fetched_.end(), urls.begin(), urls.end());
+    return resolver(urls, baseUrl);
+  };
+}
+
+void ScenarioMedia::openMovies(x3d::sdk::RuntimeSession &session, x3d::runtime::SoundSystem *sound) {
   auto &context = session.context();
   std::map<const x3d::runtime::X3DNode *, Opened> now;
   for (const auto &movie : session.extractor().movies()) {
@@ -44,12 +53,20 @@ void ScenarioMedia::openMovies(x3d::sdk::RuntimeSession &session) {
         std::string word;
         double seconds = 0;
         extract::TextureLoadInfo info;
-        bool sound = false;
-        if (!(text >> word >> seconds >> info.width >> info.height >> info.colorDepth >> sound) || word != "movie")
+        float level = 0;
+        if (!(text >> word >> seconds >> info.width >> info.height >> info.colorDepth >> level) || word != "movie")
           continue;
         extract::reportTextureLoaded(context, *movie.node, info);
-        extract::reportMovieHasSound(context, *movie.node, sound);
+        extract::reportMovieHasSound(context, *movie.node, level != 0);
         x3d::runtime::reportMovieDuration(context, *movie.node, seconds);
+        if (sound) {
+          constexpr float rate = 8000;
+          x3d::runtime::PcmTrack track;
+          if (level != 0)
+            track = {1, rate, static_cast<std::size_t>(std::lround(seconds * rate)),
+                     [level](std::size_t, std::size_t count, float *out) { std::fill_n(out, count, level); }};
+          sound->setMovieTrack(*movie.node, std::move(track));
+        }
         break;
       }
     }

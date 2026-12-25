@@ -142,7 +142,13 @@
           "type": "LINEAR",
           "visibilityRange": 0
         },
-        "layers": 1
+        "layers": 1,
+        "viewpoints": {
+          "VpB": {
+            "usable": true,
+            "listed": false
+          }
+        }
       }
     },
     {
@@ -280,7 +286,13 @@
           "type": "LINEAR",
           "visibilityRange": 0
         },
-        "layers": 1
+        "layers": 1,
+        "viewpoints": {
+          "VpB": {
+            "usable": true,
+            "listed": false
+          }
+        }
       }
     },
     {
@@ -418,7 +430,13 @@
           "type": "LINEAR",
           "visibilityRange": 0
         },
-        "layers": 1
+        "layers": 1,
+        "viewpoints": {
+          "VpB": {
+            "usable": true,
+            "listed": false
+          }
+        }
       }
     }
   ]

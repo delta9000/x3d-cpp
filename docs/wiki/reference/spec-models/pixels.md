@@ -63,7 +63,7 @@ in these CTests (label `gl_pixel_models`):
 |---|---|---|
 | `x3d_poc_spec_pixels_gl` | LitFace | 1.02 |
 | `x3d_poc_spec_texture_pixels_gl` | TexturedFace | 1.52 |
-| `x3d_poc_spec_layout_pixels_gl` | LayoutRectangles | 1.02 |
+| `x3d_poc_spec_layout_pixels_gl` | LayoutRectangles, LayoutViewports, LayerViewports | 1.02 |
 | `x3d_poc_spec_transparency_pixels_gl` | LayeredTransparency | 2.02, for rounding across two successive blends in an 8-bit framebuffer |
 | `x3d_poc_spec_clip_fog_pixels_gl` | ClipPlanes, ScopedFog, AuthoredFogDepth | 1.02 |
 | `x3d_poc_spec_pbr_pixels_gl` | PhysicallyLitFace | 1.52 |
@@ -257,12 +257,13 @@ direction can be told apart.
 One to three `LayoutLayer` nodes in a `LayerSet`, each with up to two nested
 `LayoutGroup` nodes and an emissive `Rectangle2D`, optionally inside a
 `Transform` or `ScreenGroup`. The first layer is a grey backdrop covering the
-image so every pixel has a predicted colour.
+image so every pixel has a predicted colour. `LayoutViewports` gives some of the
+layers and groups a `viewport` that clips them.
 
 | Left open or not modelled | |
 |---|---|
 | No predicted colour | A pixel centre within 0.3 pixels of a rectangle's edge |
-| Not generated | `ScreenFontStyle`, `LayoutGroup.viewport` and `LayoutLayer.viewport`, `ORTHO` viewports other than the default `OrthoViewpoint`, `ImageTexture`, `Text`, rotated `Transform`s |
+| Not generated | `ScreenFontStyle`, `ORTHO` viewports other than the default `OrthoViewpoint`, `ImageTexture`, `Text`, rotated `Transform`s |
 
 ## LayerViewports
 
@@ -337,7 +338,7 @@ hides the rest:
 | Model | Clauses | Predictions |
 |---|---|---|
 | WeightTables | §41.4.1 | One weight of a BlendedVolumeStyle from a table, and the style on its own voxels, on and off |
-| BoundaryOpacity | §41.4.2 | Where a BoundaryEnhancementVolumeStyle leaves a ramp visible, by its three factors |
+| BoundaryOpacity | §41.4.2 | Where a BoundaryEnhancementVolumeStyle leaves a ramp visible, by its three factors, and that `surfaceNormals` changes nothing |
 | ComposedStyles | §41.4.4, §41.4.9 | Transfer functions and edge enhancements in sequence, nested and disabled, on a whole volume or by segment |
 | IsoContours | §41.4.6, §41.3.3 | The nearest visible of several surfaces: `contourStepSize`, the style of each, disabled styles, `gradients` |
 | ShadedVoxel | §41.4.10 | The lighting equation with materials, light scope and attenuation, fog and shadows |
@@ -351,6 +352,8 @@ since the node has no asymmetry parameter to tell its two values apart.
 `ShadowedFace` checks hard shadows (§17.2.2.8) at two receiver points whose
 paths to the light are known, and `GaussianSplats` the filtered footprint and
 opacity of one splat on the optical axis ([ADR-0116](../../explanation/decisions/0116-mip-splatting.md)).
+`SplatHarmonics` checks the colour that spherical harmonics up to degree 3 give
+one round splat from random directions, under turned nodes and turned splats.
 Their scenes are described with their rules on [Spec model rules](rules.md#pixel-models).
 
 ## Related

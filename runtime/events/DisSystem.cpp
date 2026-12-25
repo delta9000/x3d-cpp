@@ -982,6 +982,9 @@ std::shared_ptr<X3DNode> DisSystem::createEntity(const x3d::nodes::DISEntityMana
   if (const auto map = mappingFor(m, state.type)) {
     auto model = std::make_shared<nodes::Inline>();
     model->setUrl(map->getUrl());
+    model->setLoad(map->getLoad());
+    model->setAutoRefresh(map->getAutoRefresh());
+    model->setAutoRefreshTimeLimit(map->getAutoRefreshTimeLimit());
     if (scene_) inline_detail::inheritInlineSource(*scene_, model, map);
     e->setChildren(MFNode{model});
   }

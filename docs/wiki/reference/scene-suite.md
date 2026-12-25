@@ -2,7 +2,7 @@
 title: Scene suite
 summary: The end-to-end behaviour scenes under tests/scenes, their expectation format, the runner output, the relations every scene must keep, and the checks that gate them.
 tags: [reference, testing, conformance, scene-suite]
-updated: 2026-12-08
+updated: 2026-12-25
 related:
   - gates.md
   - spec-models/index.md
@@ -173,14 +173,14 @@ QuickJS; the suite and the spec models then check that host.
 | `scriptEngine`, `scripts`, `physics` | Which backends ran |
 | `routes` | ROUTEs bound and rejected. A rejected ROUTE fails the check |
 | `initial` | Watched field values before tick 0 |
-| `ticks[].events` | `[Node.field, value]` for each admitted delivery, in cascade order. A Script's `loadURL` (with `loadURL.parameter`) and `replaceWorld` calls, which the runner does not carry out, are events of that Script |
+| `ticks[].events` | `[Node.field, value]` for each admitted delivery, in cascade order. A Script's `loadURL` (with `loadURL.parameter`) and `replaceWorld` calls, which the runner does not carry out, are events of that Script. An Anchor click on another document is `Anchor.activated` with its urls, and `activated.parameter` |
 | `ticks[].changes` | `[Node.field, value]` for each traced field whose stored value differs from the previous tick |
 | `ticks[].delta` | Counts from `RenderDelta`: added, removed, updatedTransform, updatedGeometry, updatedMaterial, updatedSkinPose |
-| `ticks[].fetched` | Only when the scenario has `media`: the urls read in that tick. `media` also decodes DDS textures and opens movie files, whose text is `movie SECONDS WIDTH HEIGHT CHANNELS SOUND` |
+| `ticks[].fetched` | Only when the scenario has `media`: the urls read in that tick. `media` also decodes DDS textures and opens movie files, whose text is `movie SECONDS WIDTH HEIGHT CHANNELS SOUND`. `SOUND` is the constant level of the sound track, 0 for none |
 | `ticks[].pdus` | Only when the scenario has `dis`: the PDUs the scene sent in that tick on the in-process DIS network, each with the `address`, `port`, `relayHost`, `relayPort` and `rtp` of its channel. `at T pdu ADDRESS PORT TYPE field=n,n` delivers one |
 | `feeds[].feed` | A feed snapshot: `items`, `lights`, `camera`, `background`, `fog`, `layers` |
-| `feeds[].feed` | A mapping by node name for each of `boundingBoxes`, `renderedTextures`, `generatedCubeMaps`, `environmentLights`, `disPduVisuals` and, with `media`, `movies` (the `time` of the picture shown) that the scene has |
-| `feeds[].feed.items.<destination>` | Only when the scenario has `audio` and `at T samples`: the 64 frames at 8 kHz of that tick in `left` and `right`, for each sound destination, StreamAudioDestination included. A live input whose device is named by numbers, such as `"0.5 -0.25"`, plays those levels, one for each channel |
+| `feeds[].feed` | A mapping by node name for each of `boundingBoxes`, `renderedTextures`, `generatedCubeMaps`, `environmentLights`, `viewpoints` (whether each member of a ViewpointGroup is `usable` and `listed`), `disPduVisuals` and, with `media`, `movies` (the `time` of the picture shown) that the scene has |
+| `feeds[].feed.items.<destination>` | Only when the scenario has `audio` and `at T samples`: the 64 frames at 8 kHz of that tick in `left` and `right`, for each sound destination, StreamAudioDestination included, with its `device` (the `mediaDeviceID`) and `stream` (the `streamIdentifier`). A live input whose device is named by numbers, such as `"0.5 -0.25"`, plays those levels, one for each channel |
 | `feeds[].feed.items.<Analyser>` | With the same action, each Analyser's [snapshot](subsystems/sound.md#analyser-data) after that block: `timeDomain`, `byteTimeDomain`, `frequency` (null for silence) and `byteFrequency` |
 | `meshes[].items` | Only when the scenario has `at T mesh`: each item's streams after that tick, keyed like feed items |
 

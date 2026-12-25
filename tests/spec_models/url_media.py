@@ -31,8 +31,8 @@ def dds(width: int, height: int, channels: int, depth: int = 1) -> bytes:
     return b"DDS " + struct.pack("<31I", *header) + texel * (width * height * depth)
 
 
-def movie(seconds: float, width: int = 8, height: int = 4, channels: int = 3, sound: bool = False) -> bytes:
-    return f"movie {seconds!r} {width} {height} {channels} {int(sound)}".encode()
+def movie(seconds: float, width: int = 8, height: int = 4, channels: int = 3, sound: float = 0) -> bytes:
+    return f"movie {seconds!r} {width} {height} {channels} {float(sound)}".encode()
 
 
 def urls(name: str, files) -> str:
@@ -41,7 +41,9 @@ def urls(name: str, files) -> str:
 
 FETCHERS = {"ImageTexture": (".dds", dds(2, 2, 3)), "ImageTexture3D": (".dds", dds(2, 2, 3, 2)),
             "MovieTexture": (".movie", movie(1.0)), "AudioClip": (".wav", pcm_wave(0.5, 1, 1, 8000)),
-            "BufferAudioSource": (".wav", pcm_wave(0.5, 1, 1, 8000))}
+            "BufferAudioSource": (".wav", pcm_wave(0.5, 1, 1, 8000)),
+            "InlineGeometry": (".x3d", b'<X3D profile="Interchange" version="4.1"><Scene><Shape><Box/></Shape></Scene></X3D>'),
+            "Script": (".js", b"ecmascript: function initialize() {}")}
 
 
 class UrlRefresh(Model):
@@ -91,6 +93,10 @@ class UrlRefresh(Model):
             return "<Sound>" + node.format(" containerField='source'") + "</Sound>"
         if self.node == "BufferAudioSource":
             return "<AudioDestination>" + node.format("") + "</AudioDestination>"
+        if self.node == "InlineGeometry":
+            return "<Shape>" + node.format("") + "</Shape>"
+        if self.node == "Script":
+            return node.format("")
         return "<Shape><Appearance>" + node.format("") + "</Appearance><Box/></Shape>"
 
     def files(self, name):
@@ -101,7 +107,8 @@ class UrlRefresh(Model):
         load, letter, every = self.load, "a", self.every
         due, end, read = 0 if load else None, None, set()
         for tick in range(self.clock.ticks):
-            rule = "refresh"
+            rule, old = "refresh", letter
+            edited = due == tick and any(s.tick == tick for s in sends)
             for s in sends:
                 if s.tick != tick:
                     continue
@@ -115,6 +122,8 @@ class UrlRefresh(Model):
                     if new != letter and load:
                         rule, due = "change", tick
                     letter = new
+            # An edit in the tick of a refresh may come before the refresh or after it.
+            both = {f"{old}{self.suffix}", f"{old}-gone{self.suffix}"} if edited else set()
             if tick == 0:
                 rule = "load"
             if end is None and load:
@@ -123,21 +132,25 @@ class UrlRefresh(Model):
                 real, gone = f"{letter}{self.suffix}", f"{letter}-gone{self.suffix}"
                 kept = rule == "change" and letter in read
                 p.frames[tick] = [FrameCheck("", rule, f"{real} is read{' or still there' * kept}",
-                                             self.reads(real, gone, kept), "fetched")]
+                                             self.reads(real, gone, kept, both), "fetched")]
                 read.add(letter)
                 due = tick + every if every else None
             else:
                 rule = "off" if not load else "limit" if due == tick else "idle"
                 if due == tick:
                     due = tick + every
-                p.frames[tick] = [FrameCheck("", rule, "nothing is read", lambda item: item["urls"] == [], "fetched")]
+                p.frames[tick] = [FrameCheck("", rule, "nothing is read", lambda item, both=both: self.names(item) <= both, "fetched")]
         return p
 
     @staticmethod
-    def reads(real, gone, kept):
+    def names(item):
+        return {url.partition("-")[2] for url in item["urls"]}
+
+    @classmethod
+    def reads(cls, real, gone, kept, both):
         def check(item):
-            got = {url.partition("-")[2] for url in item["urls"]}
-            return None if kept and got <= {gone} else real in got and got <= {real, gone}
+            got = cls.names(item)
+            return None if kept and got <= {gone} | both else real in got and got <= {real, gone} | both
         return check
 
 

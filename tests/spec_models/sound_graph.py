@@ -4,7 +4,7 @@ ChildrenEdit changes the children of a destination, a ChannelSplitter, a Sound o
 while constant sources play into it. LiveInput plays devices of known constant channels, which the
 scene runner opens by their names, through StreamAudioSource and MicrophoneSource into an
 AudioDestination and a StreamAudioDestination. VoiceLimit gives the browser fewer voices than
-there are emitters. FileSound plays constant files, and ListenerSwitch turns a listener on and off.
+there are emitters. MovieSound gives a Sound one of two movies as its source. FileSound plays constant files, and ListenerSwitch turns a listener on and off.
 """
 
 from __future__ import annotations
@@ -14,8 +14,9 @@ import math
 import struct
 import wave
 
-from .framework import ANY, MAY, Prediction, Rule, Send, act, exact
+from .framework import ANY, MAY, FrameCheck, Prediction, Rule, Send, act, exact
 from .sound_signals import FRAMES, RATE, SignalModel, samples_match
+from .url_media import movie
 
 LEVELS = {"A": 0.125, "B": 0.25, "C": 0.5}
 SECONDS = f'sampleRate="{RATE}" numberOfChannels="1" loop="true"'
@@ -96,7 +97,7 @@ class LiveInput(GraphModel):
              "Tape": "StreamAudioDestination"}
     outputs = {"Tape.isActive": "SFBool"}
     stored = {"Line.channelCount": "SFInt32", "Tape.isActive": "SFBool", "Tape.channelCount": "SFInt32"}
-    covers = ("Line.streamIdentifier", "Line.enabled", "Line.gain", "Line.channelCount", "Mic.mediaDeviceID",
+    covers = ("Out.mediaDeviceID", "Tape.streamIdentifier", "Line.streamIdentifier", "Line.enabled", "Line.gain", "Line.channelCount", "Mic.mediaDeviceID",
               "Mic.enabled", "Mic.gain", "Tape.children", "Tape.enabled", "Tape.gain", "Tape.isActive",
               "Tape.channelCount")
     rules = {
@@ -108,6 +109,8 @@ class LiveInput(GraphModel):
                       "input."),
         "tape": Rule("16.3.2", "A StreamAudioDestination gives the mix of its children, times its gain, to its "
                      "stream."),
+        "named": Rule("16.4.3", "An AudioDestination plays on the device that mediaDeviceID names, and a "
+                      "StreamAudioDestination to the stream that streamIdentifier names."),
         "tape-off": Rule("16.3.2", "A disabled destination is silent and not active."),
     }
     DEVICES = ("0.25 -0.125", "0.5", "0.125 0.375", "elsewhere")
@@ -128,6 +131,11 @@ class LiveInput(GraphModel):
                 self.sends.append(Send(tick, key, "SFBool", rng.random() < 0.5))
             else:
                 self.sends.append(Send(tick, key, "SFFloat", rng.choice((1.0, 0.25, -0.5))))
+        self.names = {"Out.mediaDeviceID": rng.choice(("", "hall")),
+                      "Tape.streamIdentifier": rng.choice(((), ("tape",)))}
+        self.sends += [Send(rng.randrange(2, self.ticks), "Out.mediaDeviceID", "SFString", rng.choice(("desk", ""))),
+                       Send(rng.randrange(2, self.ticks), "Tape.streamIdentifier", "MFString",
+                            rng.choice((("x", "y"), ("z",))))]
 
     def xml(self, name):
         def fields(sub):
@@ -137,8 +145,10 @@ class LiveInput(GraphModel):
         mic = f"<MicrophoneSource {fields('Mic')} mediaDeviceID='{self.now['Mic']}' {{}}/>"
         uses = "".join(f'<{self.parts[s]} USE="{name}_{s}" containerField="children"/>' for s in ("Line", "Mic"))
         start = f"startTime='{self.clock.time(1)}'"
-        return (f'<Group DEF="{name}"><AudioDestination DEF="{name}_Out">{line.format(start)}{mic.format(start)}'
-                f"</AudioDestination><StreamAudioDestination {fields('Tape')}>{uses}</StreamAudioDestination></Group>")
+        stream = " ".join(f'"{x}"' for x in self.names["Tape.streamIdentifier"])
+        return (f'<Group DEF="{name}"><AudioDestination DEF="{name}_Out" '
+                f'mediaDeviceID="{self.names["Out.mediaDeviceID"]}">{line.format(start)}{mic.format(start)}'
+                f"</AudioDestination><StreamAudioDestination {fields('Tape')} streamIdentifier='{stream}'>{uses}</StreamAudioDestination></Group>")
 
     @staticmethod
     def channels(device):
@@ -146,11 +156,13 @@ class LiveInput(GraphModel):
 
     def predict(self, sends):
         p = Prediction()
-        now = dict(self.now)
+        now, names = dict(self.now), dict(self.names)
         was_on, before = False, None
         for tick in range(self.clock.ticks):
             for s in sends:
-                if s.tick == tick and s.type != "act":
+                if s.tick == tick and s.field in names:
+                    names[s.field] = s.value
+                elif s.tick == tick and s.type != "act":
                     sub, _, field = s.field.partition(".")
                     value = s.value[0] if s.type == "MFString" else s.value
                     now[s.field if s.field in now else sub] = value
@@ -166,6 +178,10 @@ class LiveInput(GraphModel):
                         mix[i] += now[sub + ".gain"] * channels[i % len(channels)]
             if any(s.tick == tick and s.field == "samples" for s in sends):
                 self.level_at(p, tick, "Out", rule, mix)
+                for key, prop in (("Out.mediaDeviceID", "device"), ("Tape.streamIdentifier", "stream")):
+                    want = names[key] if prop == "device" else list(names[key])
+                    p.frames[tick].append(FrameCheck(key.partition(".")[0], "named", f"{prop} {want!r}",
+                                                     lambda item, prop=prop, want=want: item.get(prop) == want))
                 if now["Tape.enabled"]:
                     self.level_at(p, tick, "Tape", "tape", [now["Tape.gain"] * x for x in mix])
                 else:
@@ -302,6 +318,57 @@ class FileSound(GraphModel):
         return p
 
 
+class MovieSound(GraphModel):
+    """A Sound whose source is one of two movies."""
+
+    node = root = "Sound"
+    media = True
+    parts = {"A": "MovieTexture", "B": "MovieTexture"}
+    covers = ("source", "A.gain", "B.gain")
+    rules = {
+        "source": Rule("16.4.17", "A Sound plays the sound of the movie that its source field holds."),
+        "gain": Rule("18.4.2", "The sound of a movie is scaled by its gain, a whole number."),
+        "none": Rule("16.4.17", "Without a source it is silent."),
+    }
+    LEVELS = {"A": 0.125, "B": -0.0625}
+
+    def configure(self, rng):
+        self.first = rng.choice("AB")
+        self.gain = {sub: rng.choice((1, 2, 0, -1)) for sub in "AB"}
+        for tick in sorted(rng.sample(range(5, self.ticks), 4)):
+            if rng.random() < 0.5:
+                pick = rng.choice(("{name}_A", "{name}_B", "NULL"))
+                self.sends.append(act(tick, "send {name}.source " + pick))
+            else:
+                self.sends.append(Send(tick, rng.choice("AB") + ".gain", "SFInt32", rng.choice((-2, 0, 1, 3))))
+
+    def files(self, name):
+        return {f"{name}-{sub}.movie": movie(4.0, sound=level) for sub, level in self.LEVELS.items()}
+
+    def xml(self, name):
+        films = "".join(f"""<MovieTexture DEF='{name}_{sub}' containerField='children' loop='true' """
+                        f"""gain='{gain}' url='"{name}-{sub}.movie"'/>""" for sub, gain in self.gain.items())
+        return (f'<Group><AudioDestination enabled="false">{films}</AudioDestination>'
+                f'<Sound DEF="{name}" location="0 0 10" spatialize="false">'
+                f'<MovieTexture USE="{name}_{self.first}" containerField="source"/></Sound></Group>')
+
+    def predict(self, sends):
+        p = Prediction()
+        now, gain, rule = self.first, dict(self.gain), "source"
+        for tick in range(self.clock.ticks):
+            for s in (s for s in sends if s.tick == tick):
+                if s.field == "send":
+                    now = s.value[-1] if not s.value.endswith("NULL") else None
+                    rule = "source" if now else "none"
+                elif s.field in ("A.gain", "B.gain"):
+                    gain[s.field[0]] = s.value
+                    rule = "gain" if s.field[0] == now else rule
+            if tick > 3 and any(s.tick == tick and s.field == "samples" for s in sends):
+                level = self.LEVELS[now] * gain[now] * math.sqrt(0.5) if now else 0.0
+                self.level_at(p, tick, "", rule, [level] * 2)
+        return p
+
+
 def file_sound(node, stored):
     rules = {k: v for k, v in FileSound.rules.items() if stored or k != "length"}
     return type(node + "File", (FileSound,), {
@@ -362,7 +429,7 @@ MODELS = [
     children_edit("SpatialSound", "<SpatialSound DEF='{name}' location='0 0 10' spatialize='false'>{inside}</SpatialSound>"),
     children_edit("ChannelSplitter", "<AudioDestination DEF='{name}'><ChannelSplitter DEF='{name}_Split'>{inside}"
                   "</ChannelSplitter></AudioDestination>", "_Split"),
-    LiveInput, VoiceLimit, ListenerSwitch, file_sound("AudioClip", {}),
+    LiveInput, VoiceLimit, ListenerSwitch, MovieSound, file_sound("AudioClip", {}),
     file_sound("BufferAudioSource", {"Clip.length": "SFInt32", "Clip.bufferlength": "SFInt32",
                                      "Clip.bufferDuration": "SFTime"})]
 globals().update({model.__name__: model for model in MODELS})      # so that a worker process finds them

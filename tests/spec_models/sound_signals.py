@@ -573,7 +573,8 @@ class BufferPlayback(SignalModel):
     ticks = 7
     atol = 2e-4
     covers = ("Clip.buffer", "Clip.sampleRate", "Clip.numberOfChannels", "Clip.playbackRate",
-              "Clip.detune", "Clip.loop", "Clip.loopStart", "Clip.loopEnd", "Clip.gain")
+              "Clip.detune", "Clip.loop", "Clip.loopStart", "Clip.loopEnd", "Clip.gain",
+              "Clip.channelCountMode", "Clip.channelInterpretation")
     rules = {
         "source-start": START,
         "rate": Rule("16.4.5", "The buffer advances sampleRate * playbackRate * 2^(detune / 1200) "
@@ -586,6 +587,8 @@ class BufferPlayback(SignalModel):
     }
 
     def configure(self, rng: random.Random) -> None:
+        # They say how inputs are mixed, and a source has none.
+        self.mixing = rng.choice(("MAX", "CLAMPED_MAX", "EXPLICIT")), rng.choice(("SPEAKERS", "DISCRETE"))
         self.sample_rate = rng.choice((4000, 8000, 16000))
         self.rate = rng.choice((0.5, 1.0, 1.5))
         self.detune = rng.choice((0.0, 0.0, 700.0, 1200.0))
@@ -603,6 +606,7 @@ class BufferPlayback(SignalModel):
         pcm = " ".join(f"{self.ramp(c, i):.10g}" for c in range(self.channels) for i in range(self.frames))
         return (f'<AudioDestination DEF="{name}"><BufferAudioSource DEF="{name}_Clip" '
                 f'startTime="{self.clock.time(self.start)}" sampleRate="{self.sample_rate}" '
+                f'channelCountMode="{self.mixing[0]}" channelInterpretation="{self.mixing[1]}" '
                 f'numberOfChannels="{self.channels}" playbackRate="{self.rate}" detune="{self.detune}" '
                 f'gain="{self.gain}" loop="{str(self.loop).lower()}" '
                 f'loopStart="{self.loop_start / self.sample_rate!r}" '

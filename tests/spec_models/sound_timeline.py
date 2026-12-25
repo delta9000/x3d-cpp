@@ -318,12 +318,14 @@ class DisabledNodeSignal(SignalModel):
 
 
 class StoppedProcessorSignal(SignalModel):
-    """A processor that stops while its input plays on, and its tail."""
+    """A processor that stops while its input plays on, and its tail.
+
+    The compressor's threshold is above the input, so it passes the signal on."""
 
     node = "WaveShaper"
     root = "AudioDestination"
-    parts = {sub: tag for sub, tag in PROCESSORS.items() if sub != "Squash"}
-    covers = tuple(f"{sub}.{f}" for sub in parts for f in ("stopTime", "tailTime"))
+    parts = PROCESSORS
+    covers = tuple(f"{sub}.{f}" for sub in PROCESSORS for f in ("stopTime", "tailTime"))
     rules = {
         "source-start": START,
         "running": Rule("8.2.4.3", "Until stopTime the processor works on its input."),
@@ -348,7 +350,7 @@ class StoppedProcessorSignal(SignalModel):
 
     def xml(self, name: str) -> str:
         fields = {
-            "Meter": "", "Level": f'gain="{self.gain}"',
+            "Meter": "", "Squash": 'threshold="0" knee="0"', "Level": f'gain="{self.gain}"',
             "Filter": f'type="{self.kind}" frequency="300" qualityFactor="4"',
             "Room": f'normalize="false" buffer="{" ".join(map(str, self.response))}"',
             "Echo": f'maxDelayTime="1" delayTime="{self.delay / RATE!r}"',
@@ -374,6 +376,8 @@ class StoppedProcessorSignal(SignalModel):
             y = convolved(x, self.response)
         elif self.sub == "Echo":
             y = delayed(x, self.delay)
+        elif self.sub == "Squash":
+            y = list(x)
         else:
             y = [shape(v, self.curve) for v in x]
         return y[:end] + [0.0] * (len(y) - end)

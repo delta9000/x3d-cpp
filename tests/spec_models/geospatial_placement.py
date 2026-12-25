@@ -90,6 +90,10 @@ class Place:
         south = (math.sin(phi) * math.cos(lam), math.sin(phi) * math.sin(lam), -math.cos(phi))
         return east, up, south
 
+    def height(self, gc: tuple) -> float:
+        """The height above the frame's ellipsoid of a geocentric point."""
+        return gc_to_gd(gc, self.system.ellipsoid)[2]
+
     def error(self) -> float:
         """Metres a position may differ by: the UTM series and the cast to single precision."""
         used = [self.system] + ([self.origin[0]] if self.origin else [])

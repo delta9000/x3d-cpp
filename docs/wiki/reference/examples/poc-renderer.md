@@ -2,7 +2,7 @@
 title: PoC OpenGL renderer
 summary: What x3d_poc_renderer does, how to build it, and its headless probes.
 tags: [reference, examples, rendering]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - index.md
   - cpu-raster.md
