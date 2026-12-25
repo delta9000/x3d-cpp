@@ -8,5 +8,5 @@
 
 ### Fixed
 
-- The desktop browser and the X3D playground no longer lead to a line of the open file when a message
-  names a line of another file or of a Script's own code.
+- The desktop browser no longer leads from a Script's error to a line of the world's file because the
+  error's text mentions a line.
