@@ -2,7 +2,7 @@
 title: Embed the X3DRC server
 summary: "Serve X3DRC from your own host loop: construct a Server over your RuntimeSession, open transports, and tick through the server."
 tags: [how-to, x3drc, embedding, host]
-updated: 2026-12-16
+updated: 2026-12-24
 related:
   - ../reference/subsystems/x3drc-server.md
   - x3drc-write-a-policy.md
@@ -30,8 +30,6 @@ set(X3D_CPP_BUILD_X3DRC ON)
 add_subdirectory(path/to/x3d-cpp x3d_cpp EXCLUDE_FROM_ALL)
 target_link_libraries(my_host PRIVATE x3drc x3d_cpp::sdk)
 ```
-
-The adapter is POSIX only.
 
 ## 2. Replace `session.tick` with `server.tick`
 

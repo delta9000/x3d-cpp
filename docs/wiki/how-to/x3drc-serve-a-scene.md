@@ -2,7 +2,7 @@
 title: Serve a scene over X3DRC
 summary: Build x3drc-serve and run a scene file so other programs can control it over WebSocket or stdio.
 tags: [how-to, x3drc, control, websocket]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../reference/x3drc-serve.md
   - x3drc-write-a-policy.md
@@ -27,7 +27,7 @@ cmake -B build -DX3D_CPP_BUILD_X3DRC=ON
 cmake --build build --target x3drc_serve     # writes build/x3drc-serve
 ```
 
-The adapter is POSIX only. The commands below use `build/x3drc-serve`; from an install, use
+The commands below use `build/x3drc-serve`; from an install, use
 `bin/x3drc-serve` under the prefix.
 
 ## Serve over WebSocket

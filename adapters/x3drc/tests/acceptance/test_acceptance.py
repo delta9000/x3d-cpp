@@ -8,6 +8,7 @@ oversized reads and the codec rows that no fixture node stores.
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import re
@@ -34,6 +35,21 @@ POLICY = FIXTURES / "policy.json"
 CONSOLE = Path(__file__).parents[2] / "console" / "index.html"
 
 
+# Windows gives a program Ctrl+C and Ctrl+Break through its console. The server
+# has a console of its own, so that only this helper joins it and sends the key.
+CONSOLE_KEY = """import ctypes, sys
+k = ctypes.windll.kernel32
+k.FreeConsole()
+if not k.AttachConsole(int(sys.argv[1])):
+    sys.exit("no console to join")
+k.SetConsoleCtrlHandler(None, True)
+k.GenerateConsoleCtrlEvent(int(sys.argv[2]), 0)
+"""
+if os.name == "nt":
+    # A parent that ignores Ctrl+C hands that down; the servers must not get it.
+    ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
+
+
 class Server:
     """x3drc-serve on a free loopback port."""
 
@@ -46,7 +62,8 @@ class Server:
         for k, v in (limits or {}).items():
             args += ["--limit", f"{k}={v}"]
         self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.PIPE, text=True)
+                                     stderr=subprocess.PIPE, text=True,
+                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         line = self.proc.stderr.readline()
         m = re.search(r"ws://127\.0\.0\.1:(\d+)/x3drc", line)
         if not m:
@@ -62,13 +79,24 @@ class Server:
         return Client.websocket(self.url, token=token, **kw)
 
     def toggle_clock(self) -> None:
-        self.proc.send_signal(signal.SIGUSR1)
+        if os.name == "nt":
+            self._press(signal.CTRL_BREAK_EVENT)
+        else:
+            self.proc.send_signal(signal.SIGUSR1)
+
+    def _press(self, key: int) -> None:
+        # Ctrl+Break ends the helper too, once it is sent.
+        subprocess.run([sys.executable, "-c", CONSOLE_KEY, str(self.proc.pid), str(int(key))],
+                       stdin=subprocess.DEVNULL, timeout=10)
 
     def audit_lines(self) -> list[str]:
         return Path(self.audit.name).read_text().splitlines()
 
     def stop(self) -> None:
-        self.proc.terminate()
+        if os.name == "nt":  # terminate() would leave the server no time to say goodbye
+            self._press(signal.CTRL_C_EVENT)
+        else:
+            self.proc.terminate()
         try:
             self.proc.wait(timeout=10)
         except subprocess.TimeoutExpired:

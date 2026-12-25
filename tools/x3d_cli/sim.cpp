@@ -220,8 +220,7 @@ int cmdSim(const std::vector<std::string> &args) {
 #ifdef X3D_SIM_HAVE_JAVA
     if (java) {
         x3d::x3drc::ScriptHostOptions host;
-        host.command = x3d::x3drc::javaHostCommand(
-            x3d::tools::javaHostJar(X3DRC_JAVA_HOST_JAR) + (javaClasspath.empty() ? "" : ":" + javaClasspath));
+        host.command = x3d::x3drc::javaHostCommand({x3d::tools::javaHostJar(X3DRC_JAVA_HOST_JAR), javaClasspath});
         host.scene = &doc.scene;
         host.document = &doc;
         host.resolver = x3d::runtime::io::file::makeFileResolver(runtimeOptions.resourceDir);

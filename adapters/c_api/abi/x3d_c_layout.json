@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 25,
+ "minor": 26,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -242,6 +242,7 @@
   "x3d_session_write_glb",
   "x3d_session_x3drc_disconnect",
   "x3d_session_x3drc_listen",
+  "x3d_session_x3drc_listen_text",
   "x3d_shader_field_at",
   "x3d_shader_field_texture_at",
   "x3d_shader_field_texture_stage_at",

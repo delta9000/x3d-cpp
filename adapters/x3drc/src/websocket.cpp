@@ -3,19 +3,10 @@
 #include "x3drc/transport.hpp"
 
 #include "json.hpp"
-
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netdb.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
+#include "socket.hpp"
 
 #include <algorithm>
 #include <array>
-#include <cerrno>
 #include <cstring>
 #include <list>
 #include <optional>
@@ -27,33 +18,6 @@ namespace x3d::x3drc {
 namespace {
 
 using Clock = std::chrono::steady_clock;
-
-// pipe2, accept4 and SOCK_CLOEXEC are Linux/BSD; macOS sets the flags after
-// the call. The IO thread is the only one that opens descriptors here.
-[[maybe_unused]] void setFdFlags(int fd, bool nonBlocking) {
-  ::fcntl(fd, F_SETFD, ::fcntl(fd, F_GETFD) | FD_CLOEXEC);
-  if (nonBlocking) ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK);
-}
-
-int cloexecSocket(int family, int type, int protocol) {
-#ifdef SOCK_CLOEXEC
-  return ::socket(family, type | SOCK_CLOEXEC, protocol);
-#else
-  const int fd = ::socket(family, type, protocol);
-  if (fd >= 0) setFdFlags(fd, false);
-  return fd;
-#endif
-}
-
-int acceptNonBlocking(int listenFd, sockaddr *addr, socklen_t *len) {
-#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
-  return ::accept4(listenFd, addr, len, SOCK_CLOEXEC | SOCK_NONBLOCK);
-#else
-  const int fd = ::accept(listenFd, addr, len);
-  if (fd >= 0) setFdFlags(fd, true);
-  return fd;
-#endif
-}
 
 // --- SHA-1 and base64 for Sec-WebSocket-Accept ----------------------------------
 
@@ -199,7 +163,7 @@ constexpr std::size_t kMaxRequestBytes = 16384;
 constexpr auto kAcceptPause = std::chrono::milliseconds(100);
 
 struct Conn {
-  int fd = -1;
+  net::Socket fd = net::kNoSocket;
   enum class State { Handshake, Open, Closing } state = State::Handshake;
   Clock::time_point opened = Clock::now();
   /// When the connection began to close (a refusal, a protocol error or the
@@ -217,43 +181,17 @@ struct Conn {
   std::string peer;
 };
 
-/// The pipe that wakes the IO thread. Channels hold it through their wake
-/// callback, so a server that outlives the listener writes to a pipe nobody
-/// reads instead of into a destroyed listener.
-struct WakePipe {
-  int read = -1, write = -1;
-  WakePipe() {
-    int fds[2];
-#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
-    if (::pipe2(fds, O_CLOEXEC | O_NONBLOCK) != 0) throw std::runtime_error("x3drc: pipe failed");
-#else
-    if (::pipe(fds) != 0) throw std::runtime_error("x3drc: pipe failed");
-    setFdFlags(fds[0], true);
-    setFdFlags(fds[1], true);
-#endif
-    read = fds[0];
-    write = fds[1];
-  }
-  ~WakePipe() {
-    ::close(read);
-    ::close(write);
-  }
-  WakePipe(const WakePipe &) = delete;
-  WakePipe &operator=(const WakePipe &) = delete;
-  void notify() const {
-    const char b = 1;
-    [[maybe_unused]] auto n = ::write(write, &b, 1);
-  }
-};
-
 } // namespace
 
 struct WebSocketListener::Impl {
   Server &server;
   Policy policy;
   WebSocketOptions options;
-  int listenFd = -1;
-  std::shared_ptr<WakePipe> wakePipe;
+  net::Library library;
+  net::Socket listenFd = net::kNoSocket;
+  /// Channels hold it through their wake callback, so a server that outlives
+  /// the listener wakes nobody instead of reaching a destroyed listener.
+  std::shared_ptr<net::Waker> waker;
   std::uint16_t boundPort = 0;
   std::atomic<bool> stop{false};
   std::list<Conn> conns;
@@ -274,30 +212,30 @@ struct WebSocketListener::Impl {
       throw std::runtime_error("x3drc: cannot resolve " + options.host);
     std::string error = "no address";
     for (addrinfo *a = res; a; a = a->ai_next) {
-      int fd = cloexecSocket(a->ai_family, a->ai_socktype, a->ai_protocol);
-      if (fd < 0) continue;
-      int one = 1;
-      ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
-      if (::bind(fd, a->ai_addr, a->ai_addrlen) == 0 && ::listen(fd, 16) == 0) {
+      const net::Socket fd = net::open(a->ai_family, a->ai_socktype, a->ai_protocol);
+      if (fd == net::kNoSocket) continue;
+      net::claimAddress(fd);
+      if (::bind(fd, a->ai_addr, static_cast<socklen_t>(a->ai_addrlen)) == 0 && ::listen(fd, 16) == 0) {
         listenFd = fd;
         break;
       }
-      error = std::strerror(errno);
-      ::close(fd);
+      error = net::errorText(net::lastError());
+      net::close(fd);
     }
     freeaddrinfo(res);
-    if (listenFd < 0) throw std::runtime_error("x3drc: cannot listen on " + options.host + ":" + port + ": " + error);
+    if (listenFd == net::kNoSocket)
+      throw std::runtime_error("x3drc: cannot listen on " + options.host + ":" + port + ": " + error);
     sockaddr_storage addr{};
     socklen_t len = sizeof addr;
     ::getsockname(listenFd, reinterpret_cast<sockaddr *>(&addr), &len);
     boundPort = addr.ss_family == AF_INET6 ? ntohs(reinterpret_cast<sockaddr_in6 *>(&addr)->sin6_port)
                                            : ntohs(reinterpret_cast<sockaddr_in *>(&addr)->sin_port);
-    nonBlocking(listenFd);
+    net::setNonBlocking(listenFd);
     try {
-      wakePipe = std::make_shared<WakePipe>();
+      waker = std::make_shared<net::Waker>();
       thread = std::thread([this] { run(); });
     } catch (...) {
-      ::close(listenFd);
+      net::close(listenFd);
       throw;
     }
   }
@@ -314,31 +252,25 @@ struct WebSocketListener::Impl {
         c.out += closeFrame(4010, "the world ended");
       (void)writeTo(c);
       if (c.channel) c.channel->closedByPeer();
-      ::close(c.fd);
+      net::close(c.fd);
     }
-    ::close(listenFd);
+    net::close(listenFd);
   }
 
-  static void nonBlocking(int fd) { ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK); }
-
-  void wake() { wakePipe->notify(); }
+  void wake() { waker->notify(); }
 
   void run() {
-    std::vector<pollfd> fds;
+    std::vector<net::PollEntry> fds;
     while (!stop) {
       fds.clear();
       fds.push_back({listenFd, short(Clock::now() < acceptAfter ? 0 : POLLIN), 0});
-      fds.push_back({wakePipe->read, POLLIN, 0});
+      fds.push_back({waker->readEnd(), POLLIN, 0});
       for (auto &c : conns) {
         pump(c);
         fds.push_back({c.fd, short(POLLIN | (c.out.empty() ? 0 : POLLOUT)), 0});
       }
-      ::poll(fds.data(), fds.size(), 100);
-      if (fds[1].revents & POLLIN) {
-        char buf[256];
-        while (::read(wakePipe->read, buf, sizeof buf) > 0) {
-        }
-      }
+      net::poll(fds.data(), fds.size(), 100);
+      if (fds[1].revents & POLLIN) waker->drain();
       if (fds[0].revents & POLLIN) acceptAll();
       std::size_t i = 2;
       for (auto it = conns.begin(); it != conns.end(); ++i) {
@@ -355,7 +287,7 @@ struct WebSocketListener::Impl {
         if (!drop && c.closing && Clock::now() - *c.closing > options.closeTimeout) drop = true;
         if (drop) {
           if (c.channel) c.channel->closedByPeer();
-          ::close(c.fd);
+          net::close(c.fd);
           it = conns.erase(it);
         } else {
           ++it;
@@ -368,25 +300,22 @@ struct WebSocketListener::Impl {
     while (true) {
       sockaddr_storage addr{};
       socklen_t len = sizeof addr;
-      int fd = acceptNonBlocking(listenFd, reinterpret_cast<sockaddr *>(&addr), &len);
-      if (fd < 0) {
+      const net::Socket fd = net::acceptNonBlocking(listenFd, reinterpret_cast<sockaddr *>(&addr), &len);
+      if (fd == net::kNoSocket) {
         // Out of descriptors or memory, the connection stays in the backlog and
         // the listening socket stays readable: polling it now would spin.
-        if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM)
-          acceptAfter = Clock::now() + kAcceptPause;
+        if (net::outOfResources(net::lastError())) acceptAfter = Clock::now() + kAcceptPause;
         return;
       }
       // Past a cap the oldest gives way, so connections that sit in the upgrade,
       // or never finish closing, do not keep new ones out.
       makeRoom(Conn::State::Handshake, options.maxPendingHandshakes);
       makeRoom(Conn::State::Closing, 2 * options.maxPendingHandshakes);
-      int one = 1;
-      ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+      net::setOption(fd, IPPROTO_TCP, TCP_NODELAY, 1);
       keepAlive(fd);
       // Bound what the kernel holds for a slow reader, so the channel's
       // outgoing budget (not an autotuned socket buffer) absorbs it.
-      int sndbuf = static_cast<int>(kWriteWindow);
-      ::setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof sndbuf);
+      net::setOption(fd, SOL_SOCKET, SO_SNDBUF, static_cast<int>(kWriteWindow));
       Conn c;
       c.fd = fd;
       char host[INET6_ADDRSTRLEN] = "?";
@@ -414,20 +343,18 @@ struct WebSocketListener::Impl {
 
   /// Have the kernel probe a quiet peer, so one that vanished without closing
   /// gives its session slot back after about two minutes.
-  static void keepAlive(int fd) {
-    const int on = 1;
-    ::setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof on);
-    [[maybe_unused]] const int idle = 60, interval = 15, probes = 4;
+  static void keepAlive(net::Socket fd) {
+    net::setOption(fd, SOL_SOCKET, SO_KEEPALIVE, 1);
 #if defined(TCP_KEEPIDLE)
-    ::setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof idle);
+    net::setOption(fd, IPPROTO_TCP, TCP_KEEPIDLE, 60);
 #elif defined(TCP_KEEPALIVE)
-    ::setsockopt(fd, IPPROTO_TCP, TCP_KEEPALIVE, &idle, sizeof idle);
+    net::setOption(fd, IPPROTO_TCP, TCP_KEEPALIVE, 60);
 #endif
 #ifdef TCP_KEEPINTVL
-    ::setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &interval, sizeof interval);
+    net::setOption(fd, IPPROTO_TCP, TCP_KEEPINTVL, 15);
 #endif
 #ifdef TCP_KEEPCNT
-    ::setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &probes, sizeof probes);
+    net::setOption(fd, IPPROTO_TCP, TCP_KEEPCNT, 4);
 #endif
   }
 
@@ -450,8 +377,8 @@ struct WebSocketListener::Impl {
 
   bool writeTo(Conn &c) {
     while (!c.out.empty()) {
-      const ssize_t n = ::send(c.fd, c.out.data(), c.out.size(), MSG_NOSIGNAL);
-      if (n < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+      const auto n = net::send(c.fd, c.out.data(), c.out.size());
+      if (n < 0) return net::tryAgain(net::lastError());
       c.out.erase(0, static_cast<std::size_t>(n));
     }
     return true;
@@ -467,16 +394,16 @@ struct WebSocketListener::Impl {
     if (static_cast<std::size_t>(waiting) >= options.maxPendingHandshakes) return false;
     c.lingering = true;
     if (!c.closing) c.closing = Clock::now();
-    return ::shutdown(c.fd, SHUT_WR) == 0;
+    return net::endSending(c.fd);
   }
 
   bool readFrom(Conn &c) {
     char buf[16384];
     while (true) {
-      const ssize_t n = ::recv(c.fd, buf, sizeof buf, 0);
+      const auto n = net::recv(c.fd, buf, sizeof buf);
       if (n == 0) return false;
       if (n < 0) {
-        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
+        if (net::tryAgain(net::lastError())) break;
         return false;
       }
       c.in.append(buf, static_cast<std::size_t>(n));
@@ -595,7 +522,7 @@ struct WebSocketListener::Impl {
       refuse(c, 503, "Service Unavailable", "too many sessions");
       return true;
     }
-    c.channel->setWake([pipe = wakePipe] { pipe->notify(); });
+    c.channel->setWake([w = waker] { w->notify(); });
     c.out = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
             "Sec-WebSocket-Accept: " +
             acceptKey(h["sec-websocket-key"]) + "\r\nSec-WebSocket-Protocol: x3drc.0\r\n\r\n";

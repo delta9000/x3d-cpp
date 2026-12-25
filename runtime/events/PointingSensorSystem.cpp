@@ -146,7 +146,8 @@ PointingSensorSystem::~PointingSensorSystem() = default;
 // that is a descendant of the sensor's parent group and is typically a sibling
 // of that geometry. So we walk the path from the hit geometry upward and, at
 // each grouping ancestor, inspect its children for enabled sensor siblings;
-// the deepest such ancestor's sensors are the lowest ones and all activate.
+// the deepest such ancestor's sensors are the lowest ones and all activate. An
+// Anchor ends the walk: the sensors above it are ignored.
 // An Inline is the parent of its scene's root nodes. Root nodes outside a
 // LayerSet are the content of layer 0 (§35.4.2), so they are siblings too.
 std::vector<X3DNode *> PointingSensorSystem::resolve(const X3DExecutionContext &ctx,
@@ -158,6 +159,9 @@ std::vector<X3DNode *> PointingSensorSystem::resolve(const X3DExecutionContext &
     const X3DNode *parent = path[i - 1];
     auto siblings = enabledSensorChildrenOf(ctx.inlineScenes(), parent);
     if (!siblings.empty()) return siblings;
+    // An Anchor is a pointing device sensor too, and its own parent group, so
+    // it is lower than every sensor above it.
+    if (hasNodeKind(parent, kKindAnchor)) return {};
   }
   std::vector<X3DNode *> found;
   if (path.empty() || layering::isLayerSet(path[0])) return found;

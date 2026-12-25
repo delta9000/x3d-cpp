@@ -12,12 +12,11 @@
 #include <string>
 #include <thread>
 
-#if !defined(_WIN32)
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
+#include "../../x3drc/src/socket.hpp"
+
+#ifdef _WIN32
+#include <process.h>
+#define getpid _getpid
 #endif
 
 using namespace c_api_test;
@@ -83,23 +82,28 @@ TEST_CASE("C API: X3DRC availability and listener arguments") {
   CHECK(x3d_session_x3drc_listen(session, "policy.json", nullptr) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_x3drc_listen(session, nullptr, &port) == X3D_ERR_ARGUMENT);
   CHECK(port == 0);
+  CHECK(x3d_session_x3drc_listen_text(session, "{}", nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_x3drc_listen_text(session, nullptr, &port) == X3D_ERR_ARGUMENT);
   if (info.features & X3D_FEATURE_X3DRC) {
     CHECK(x3d_session_x3drc_listen(session, "", &port) == X3D_ERR_ARGUMENT);
     CHECK(x3d_session_x3drc_disconnect(session) == X3D_OK);
   } else {
     CHECK(x3d_session_x3drc_listen(session, "policy.json", &port) == X3D_ERR_UNSUPPORTED);
+    CHECK(x3d_session_x3drc_listen_text(session, "{}", &port) == X3D_ERR_UNSUPPORTED);
     CHECK(x3d_session_x3drc_disconnect(session) == X3D_ERR_UNSUPPORTED);
   }
   CHECK(x3d_session_tick(session, 1) == X3D_OK);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
-#if !defined(_WIN32)
+namespace net = x3d::x3drc::net;
+
 namespace {
 
 // A raw loopback WebSocket client: upgrade, then masked text frames.
-int remoteConnect(uint16_t port) {
-  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+net::Socket remoteConnect(uint16_t port) {
+  static const net::Library library;
+  const net::Socket fd = net::open(AF_INET, SOCK_STREAM, 0);
   sockaddr_in a{};
   a.sin_family = AF_INET;
   a.sin_port = htons(port);
@@ -108,15 +112,15 @@ int remoteConnect(uint16_t port) {
   const std::string req = "GET /x3drc HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                           "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
                           "Sec-WebSocket-Protocol: x3drc.0\r\n\r\n";
-  REQUIRE(::send(fd, req.data(), req.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(req.size()));
+  REQUIRE(net::send(fd, req.data(), req.size()) == static_cast<std::ptrdiff_t>(req.size()));
   std::string head;
   char c;
-  while (head.find("\r\n\r\n") == std::string::npos && ::recv(fd, &c, 1, 0) == 1) head += c;
+  while (head.find("\r\n\r\n") == std::string::npos && net::recv(fd, &c, 1) == 1) head += c;
   REQUIRE(head.find(" 101 ") != std::string::npos);
   return fd;
 }
 
-void remoteSend(int fd, const std::string &payload) {
+void remoteSend(net::Socket fd, const std::string &payload) {
   const std::size_t n = payload.size();
   REQUIRE(n < 65536);
   std::string f(1, static_cast<char>(0x81));
@@ -129,7 +133,7 @@ void remoteSend(int fd, const std::string &payload) {
   }
   f.append(4, '\0');
   f += payload;
-  REQUIRE(::send(fd, f.data(), f.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(f.size()));
+  REQUIRE(net::send(fd, f.data(), f.size()) == static_cast<std::ptrdiff_t>(f.size()));
 }
 
 } // namespace
@@ -156,7 +160,7 @@ TEST_CASE("C API: a faulting X3DRC submission fails the session, names itself an
   REQUIRE(x3d_session_add_field_listener(session, node, "translation", listener, nullptr, &id) == X3D_OK);
   uint16_t port = 0;
   REQUIRE(x3d_session_x3drc_listen(session, policy.string().c_str(), &port) == X3D_OK);
-  const int fd = remoteConnect(port);
+  const net::Socket fd = remoteConnect(port);
   remoteSend(fd, R"({"jsonrpc":"2.0","id":1,"method":"session.hello","params":{"protocol":{"min":"0.1","max":"0.1"},"auth":{"token":"fault-test-token-0123456789abcdef"}}})");
   remoteSend(fd, R"({"jsonrpc":"2.0","id":2,"method":"update.submit","params":{"ops":[{"op":"set","at":"Root#translation","value":[1,2,3]}]}})");
   x3d_status status = X3D_OK;
@@ -184,13 +188,13 @@ TEST_CASE("C API: a faulting X3DRC submission fails the session, names itself an
   std::string received;
   char buf[4096];
   for (;;) {
-    pollfd p{fd, POLLIN, 0};
-    if (::poll(&p, 1, 5000) <= 0) break;
-    const ssize_t n = ::recv(fd, buf, sizeof buf, 0);
+    net::PollEntry p{fd, POLLIN, 0};
+    if (net::poll(&p, 1, 5000) <= 0) break;
+    const std::ptrdiff_t n = net::recv(fd, buf, sizeof buf);
     if (n <= 0) break;
     received.append(buf, static_cast<std::size_t>(n));
   }
-  ::close(fd);
+  net::close(fd);
   CHECK(received.find(R"("state":"failed")") != std::string::npos);
   CHECK(received.find(R"("effects":"partialOrUnknown")") != std::string::npos);
   CHECK(x3d_session_destroy(session) == X3D_OK);
@@ -216,17 +220,22 @@ TEST_CASE("C API: X3DRC refuses a policy without tokens or with unknown nodes an
     uint16_t port = 42;
     CHECK(x3d_session_x3drc_listen(session, path.string().c_str(), &port) == X3D_ERR_ARGUMENT);
     CHECK(port == 0);
+    port = 42;
+    CHECK(x3d_session_x3drc_listen_text(session, policy.c_str(), &port) == X3D_ERR_ARGUMENT);
+    CHECK(port == 0);
     CHECK(x3d_session_tick(session, 0) == X3D_OK); // the refusal leaves the session running
   }
-  std::ofstream(path) << "{" + tokens + R"(, "expose": [{"at": "Root", "fields": ["translation"]}]})";
+  const std::string good = "{" + tokens + R"(, "expose": [{"at": "Root", "fields": ["translation"]}]})";
+  std::ofstream(path) << good;
   uint16_t port = 0;
   CHECK(x3d_session_x3drc_listen(session, path.string().c_str(), &port) == X3D_OK);
+  CHECK(port != 0);
+  port = 0;
+  CHECK(x3d_session_x3drc_listen_text(session, good.c_str(), &port) == X3D_OK);
   CHECK(port != 0);
   std::filesystem::remove(path);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
-
-#endif
 
 TEST_CASE("C API excludes StaticGroup descendants from live DEF lookup") {
   const char xml[] = "<X3D version='4.0' profile='Full'><Scene>"

@@ -349,8 +349,8 @@ std::vector<SceneRoute> AuthoredScene::routes() {
     if (a && b) found.push_back({{a.slot, source->field, b.slot, sink->field}, {*source, *sink}});
   });
   std::ranges::sort(found, {}, [](const auto &entry) -> const auto & { return entry.first; });
-  const auto repeated = std::ranges::unique(found, {}, [](const auto &entry) -> const auto & { return entry.first; });
-  found.erase(repeated.begin(), repeated.end());
+  const auto same = [](const auto &a, const auto &b) { return a.first == b.first; };
+  found.erase(std::unique(found.begin(), found.end(), same), found.end());
 
   std::vector<SceneRoute> out;
   std::unordered_map<const X3DNode *, const X3DNode *> mounts;

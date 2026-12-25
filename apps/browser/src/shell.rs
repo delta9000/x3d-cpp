@@ -1,10 +1,11 @@
 //! Runs the window, again on a new device when the old one is lost.
 use crate::{
+    about,
     app::{self, App},
     store::{Item, Session, Store},
 };
 use anyhow::Result;
-use eframe::egui;
+use eframe::{egui, egui_wgpu::WgpuError};
 use std::{
     cell::RefCell,
     panic::{AssertUnwindSafe, catch_unwind, resume_unwind},
@@ -37,6 +38,31 @@ fn icon() -> egui::IconData {
     eframe::icon_data::from_png_bytes(png).expect("the icon is a PNG file")
 }
 
+// No graphics device is the likeliest reason that a first start fails.
+fn explain(error: eframe::Error) -> anyhow::Error {
+    // Without any driver it is already the surface that fails.
+    let device = matches!(
+        &error,
+        eframe::Error::Wgpu(
+            WgpuError::CreateSurfaceError(_)
+                | WgpuError::RequestAdapterError(_)
+                | WgpuError::RequestDeviceError(_)
+        )
+    );
+    if !device {
+        return anyhow::anyhow!("{error}");
+    }
+    let needs = if cfg!(windows) {
+        "a graphics driver for Direct3D 12"
+    } else if cfg!(target_os = "macos") {
+        "a graphics device for Metal"
+    } else {
+        "a Vulkan driver, such as the package mesa-vulkan-drivers"
+    };
+    let guide = about::page("how-to/use-the-desktop-browser/#when-it-does-not-start");
+    anyhow::anyhow!("X3D Browser needs {needs}.\n{guide}\n\n{error}")
+}
+
 pub fn run(address: Option<Url>) -> Result<()> {
     #[cfg(target_os = "macos")]
     crate::finder::listen();
@@ -66,7 +92,7 @@ pub fn run(address: Option<Url>) -> Result<()> {
         }));
         let lost = app.borrow().as_ref().is_some_and(App::lost);
         match ran {
-            Ok(result) => result.map_err(|error| anyhow::anyhow!("{error}"))?,
+            Ok(result) => result.map_err(explain)?,
             // egui panics when the device goes away between two of its calls.
             // The next window then ends at once, and the one after it opens.
             Err(_) if lost => {}

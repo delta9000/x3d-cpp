@@ -466,7 +466,7 @@ Value: Transform.translation="": expected 3 values, got 0 (line 1)
   </Scene>
 </X3D>
 === import and export
-<X3D version='4.0' profile='Immersive'><Scene><Inline DEF='I'/><IMPORT inlineDEF='I' importedDEF='X'/><IMPORT inlineDEF='I' importedDEF='X' AS='Y'/><IMPORT inlineDEF='I' exportedDEF='X'/><EXPORT localDEF='I'/><EXPORT localDEF='I' AS='J'/></Scene></X3D>
+<X3D version='4.0' profile='Immersive'><Scene><Inline DEF='I'/><IMPORT inlineDEF='I' importedDEF='X'/><IMPORT inlineDEF='I' importedDEF='X' AS='Y'/><IMPORT inlineDEF='I' exportedDEF='X' AS='Z'/><IMPORT inlineDEF='I'/><EXPORT localDEF='I'/><EXPORT localDEF='I' AS='J'/></Scene></X3D>
 --- warnings
 Syntax (kept): IMPORT names no importedDEF and imports nothing (line 1)
 --- scene
@@ -475,6 +475,7 @@ Syntax (kept): IMPORT names no importedDEF and imports nothing (line 1)
     <Inline DEF="I"/>
     <IMPORT inlineDEF="I" importedDEF="X"/>
     <IMPORT inlineDEF="I" importedDEF="X" AS="Y"/>
+    <IMPORT inlineDEF="I" importedDEF="X" AS="Z"/>
     <IMPORT inlineDEF="I" importedDEF=""/>
     <EXPORT localDEF="I"/>
     <EXPORT localDEF="I" AS="J"/>

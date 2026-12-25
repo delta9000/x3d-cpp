@@ -24,6 +24,7 @@ Choose a starting point:
 | You want to | Go to |
 |---|---|
 | Learn X3D itself, in the browser | [Learn X3D in the browser](tutorials/learn-x3d/index.md) |
+| Open X3D worlds in a window on Linux, macOS or Windows | [Install and start the desktop browser](how-to/use-the-desktop-browser.md) |
 | Try the runtime without writing code | [Tour the x3d command line](tutorials/cli-tour.md) |
 | Write a first C++ host | [Load, run and extract your first scene](tutorials/first-scene.md) |
 | Write a first C host | [Run your first scene from C](tutorials/first-scene-c.md) |

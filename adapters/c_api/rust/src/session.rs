@@ -1,13 +1,12 @@
 use crate::{
     document::{Cancel, Document, c_string, ptr_out, take_buffer, text, view_text},
-    error::{Error, Result, Status, check, out, sized},
+    error::{Result, check, out, sized},
     resource::{self, Shared},
     sys::*,
     tiles::TileSelection,
 };
 use std::{
     ffi::{c_int, c_void},
-    path::Path,
     ptr,
     sync::{
         Mutex, PoisonError,
@@ -524,16 +523,12 @@ impl Session {
             .collect()
     }
 
-    /// Lets programs with a token of an X3DRC policy file control this world
+    /// Lets programs with a token of this X3DRC policy (JSON) control this world
     /// at `ws://127.0.0.1:<port>/x3drc`, and returns the port. Ticks answer
     /// them. An earlier listener ends. Needs `sys::X3D_FEATURE_X3DRC`.
-    pub fn serve(&mut self, policy: &Path) -> Result<u16> {
-        let policy = policy.to_str().map(c_string);
-        let policy = policy.unwrap_or_else(|| {
-            let text = "the policy's path is not UTF-8";
-            Err(Error::new(Status::Argument, text))
-        })?;
-        out(|p| unsafe { x3d_session_x3drc_listen(self.raw, policy.as_ptr(), p) })
+    pub fn serve(&mut self, policy: &str) -> Result<u16> {
+        let policy = c_string(policy)?;
+        out(|p| unsafe { x3d_session_x3drc_listen_text(self.raw, policy.as_ptr(), p) })
     }
     /// Closes the listener of [`Session::serve`] and its connections.
     pub fn stop_serving(&mut self) -> Result<()> {

@@ -447,6 +447,8 @@ std::optional<X3DFieldType> uniformFieldType(X3DFieldType type);
 //
 //   * `global` is the authored flag, carried not promoted. Verified spec
 //     defaults: DirectionalLight global=false, PointLight/SpotLight global=true.
+//     A global light below an Inline whose own global is FALSE is false here,
+//     scoped to that Inline (§9.4.2).
 //     A consumer must not silently promote a global=false light to scene-wide.
 //   * scopeRoot identifies the enclosing grouping node; scopePath identifies
 //     its placement, so local lights stay separate across USE instances.
