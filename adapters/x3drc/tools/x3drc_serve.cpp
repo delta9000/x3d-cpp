@@ -182,6 +182,16 @@ int main(int argc, char **argv) {
   }
   if (scenePath.empty()) return misuse("no SCENE given");
   if (!stdio && listen.empty()) return misuse("give --listen HOST:PORT, --stdio or both");
+  std::string listenHost;
+  std::uint16_t listenPort = 0;
+  if (!listen.empty()) {
+    const auto colon = listen.rfind(':');
+    if (colon == std::string::npos) return misuse("--listen is HOST:PORT");
+    const auto port = decimal(std::string_view(listen).substr(colon + 1));
+    if (!port || *port > 65535) return misuse("--listen port must be a number from 0 to 65535");
+    listenHost = listen.substr(0, colon);
+    listenPort = static_cast<std::uint16_t>(*port);
+  }
 #ifndef X3DRC_HAVE_JAVA
   if (java) {
     std::cerr << "x3drc-serve: built without the Java Script host (needs a JDK 17+ at configure time)\n";
@@ -316,26 +326,22 @@ int main(int argc, char **argv) {
   std::unique_ptr<rc::StdioTransport> io;
   try {
     if (!listen.empty()) {
-      const auto colon = listen.rfind(':');
-      if (colon == std::string::npos) throw std::runtime_error("--listen is HOST:PORT");
       rc::WebSocketOptions wo;
-      wo.host = listen.substr(0, colon);
+      wo.host = listenHost;
       if (wo.host.size() > 2 && wo.host.front() == '[' && wo.host.back() == ']')
         wo.host = wo.host.substr(1, wo.host.size() - 2);
-      const auto port = decimal(std::string_view(listen).substr(colon + 1));
-      if (!port || *port > 65535) throw std::runtime_error("--listen port must be a number from 0 to 65535");
-      wo.port = static_cast<std::uint16_t>(*port);
+      wo.port = listenPort;
       wo.allowRemote = allowRemote;
       wo.maxMessageBytes = options.limits.maxMessageBytes;
       wo.consolePage = consolePage;
       ws = std::make_unique<rc::WebSocketListener>(server, options.policy, wo);
-      std::cerr << "x3drc-serve: listening on ws://" << listen.substr(0, colon) << ":" << ws->port()
+      std::cerr << "x3drc-serve: listening on ws://" << listenHost << ":" << ws->port()
                 << "/x3drc" << std::endl;
       if (options.policy.tokens.empty())
         std::cerr << "x3drc-serve: the policy has no tokens, so no WebSocket client can log in (see --policy)"
                   << std::endl;
       if (!consolePage.empty())
-        std::cerr << "x3drc-serve: console at http://" << listen.substr(0, colon) << ":" << ws->port() << "/"
+        std::cerr << "x3drc-serve: console at http://" << listenHost << ":" << ws->port() << "/"
                   << std::endl;
     }
     if (stdio)

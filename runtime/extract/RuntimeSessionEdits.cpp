@@ -50,6 +50,21 @@ FieldInfo writableNodeField(const X3DExecutionContext &ctx, const X3DNode &paren
   return info;
 }
 
+std::string containerField(const X3DExecutionContext &ctx, const X3DNode &parent, const X3DNode &child) {
+  std::string field = child.defaultContainerField();
+  if (field == "value" && !findEffectiveField(parent, ctx.authorFields(), field)) field = "metadata";
+  return field;
+}
+
+// The field of `parent` that a node of `child`'s type goes into when the edit names none.
+std::string usualField(const X3DExecutionContext &ctx, const X3DNode &parent, const X3DNode &child) {
+  auto field = containerField(ctx, parent, child);
+  if (!ctx.protoFieldInfo(parent, field) && !findEffectiveField(parent, ctx.authorFields(), field))
+    refuse(Kind::UnknownField, "a node of type " + describe(child) + " goes into a field '" + field + "', and " +
+                                   describe(parent) + " has none");
+  return field;
+}
+
 MFNode currentNodes(const X3DNode &parent, const FieldInfo &info) {
   if (!info.get) return {};
   const std::any value = info.get(parent);
@@ -89,16 +104,11 @@ void refuseWrongRoot(const X3DNode &child) {
     refuse(Kind::Refused, describe(child) + " cannot be a root node");
 }
 
-std::string containerField(const X3DExecutionContext &ctx, const X3DNode &parent, const X3DNode &child) {
-  std::string field = child.defaultContainerField();
-  if (field == "value" && !findEffectiveField(parent, ctx.authorFields(), field)) field = "metadata";
-  return field;
-}
-
 void refuseChild(const X3DExecutionContext &ctx, X3DNode &parent, const FieldInfo &info,
                  const std::shared_ptr<X3DNode> &child) {
   if (ctx.wouldContain(parent, std::any(child)))
-    refuse(Kind::Contains, describe(*child) + " contains " + describe(parent));
+    refuse(Kind::Contains, "a node cannot go inside itself: the " + describe(*child) + " holds the " + describe(parent) +
+                               " it would go into");
   refuseWrongType(ctx, parent, info.x3dName, *child);
 }
 
@@ -254,7 +264,7 @@ void RuntimeSession::insertNode(X3DNode *parent, std::string field, std::size_t 
     if (!ctx_.addRootNode(scene, child, index))
       refuse(Kind::Refused, "the scene refuses " + describe(*child) + " as a root node");
   } else {
-    const auto info = writableNodeField(ctx_, *parent, field.empty() ? containerField(ctx_, *parent, *child) : field);
+    const auto info = writableNodeField(ctx_, *parent, field.empty() ? usualField(ctx_, *parent, *child) : field);
     auto value = withChild(ctx_, *parent, info, child, [&](const MFNode &nodes) { return std::min(index, nodes.size()); });
     checkWritten(ctx_.writeField(parent, info.x3dName, std::move(value)), *parent, info);
   }
@@ -400,7 +410,7 @@ public:
     auto [parent, field] = placeOf(first);
     if (!parent) return 0;
     if (field.empty()) {
-      field = containerField(ctx_, *parent, *first.node);
+      field = usualField(ctx_, *parent, *first.node);
       std::size_t same = 1;
       while (same < count && containerField(ctx_, *parent, *edits[at + same].node) == field) ++same;
       count = same;
@@ -444,7 +454,7 @@ public:
       if (std::ranges::any_of(slots, [&](const NodeSlot &slot) {
             return slot.parent != first.parent || slot.field != first.field;
           }))
-        refuse(Kind::Ambiguous, "the " + describe(*edit.before) + " to insert before stands in several places");
+        refuse(Kind::Ambiguous, "the " + describe(*edit.before) + " to insert before stands in several places; name the parent with into");
       parent = first.parent;
       field = first.field;
     }
@@ -463,7 +473,7 @@ public:
         refuse(Kind::Refused, "the scene refuses " + describe(*child) + " as a root node");
       return tell(edit, number, {nullptr, {}, index}, true);
     }
-    const auto info = writableNodeField(ctx_, *parent, field.empty() ? containerField(ctx_, *parent, *child) : field);
+    const auto info = writableNodeField(ctx_, *parent, field.empty() ? usualField(ctx_, *parent, *child) : field);
     const auto value = withChild(ctx_, *parent, info, child, at);
     checkWritten(stage_.write(parent.get(), info.x3dName, value), *parent, info);
     parents_.push_back(parent);
@@ -480,7 +490,7 @@ public:
     if (slots.empty())
       refuse(Kind::NoNode, "the " + describe(*edit.node) + " is not " + (edit.from ? "in that place" : "in the scene"));
     if (slots.size() > 1 && edit.kind != SceneEdit::Kind::RemoveAll)
-      refuse(Kind::Ambiguous, "the " + describe(*edit.node) + " stands in several places; name one");
+      refuse(Kind::Ambiguous, "the " + describe(*edit.node) + " stands in several places; say which one with from");
     // From the back, so the indexes before stay right.
     for (auto slot = slots.rbegin(); slot != slots.rend(); ++slot) {
       if (!slot->parent) {
