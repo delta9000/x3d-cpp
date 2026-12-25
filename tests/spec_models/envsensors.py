@@ -790,9 +790,10 @@ class VisibilitySensor(Model):
         "disable-exit": Rule(
             "22.4.3", "Disabling an active sensor sends isActive FALSE and exitTime, the current "
             "time (finding AUD-ENV-2).", "reading"),
-        "zero-volume": Rule(
-            "22.4.3", "A box with a zero size component has no effect on the view, so it is "
-            "never visible.", "reading"),
+        "flat": Rule(
+            "22.4.3", "A box with a zero size component is a rectangle, a line or a point, and is "
+            "visible when that is in view. Only 22.4.1 and 22.4.2 rule out a zero volume, though "
+            "22.3.1 calls a sensor of the default size 0 0 0 essentially disabled.", "reading"),
         "disabled": Rule("22.4.3", "A disabled sensor sends no events."),
         "store": Rule("22.3.1", "enabled, center and size hold the last value received."),
         "frustum": Rule(
@@ -808,10 +809,8 @@ class VisibilitySensor(Model):
         self.frame_s = s
         self.center = f32v([rng.uniform(-0.5, 0.5) for _ in range(3)])
         self.size = f32v([rng.uniform(0.2, 1.0) / s for _ in range(3)])
-        if rng.random() < 0.05:
-            sizes = list(self.size)
-            sizes[rng.randrange(3)] = 0.0
-            self.size = tuple(sizes)
+        if rng.random() < 0.15:
+            self.size = self.flatten(rng, self.size)
         self.enabled = rng.random() < 0.85
         center = self.center
         self.sends.append(act(0, self.draw_view(rng, center)))
@@ -826,8 +825,16 @@ class VisibilitySensor(Model):
                     center = f32v([rng.uniform(-0.5, 0.5) for _ in range(3)])
                     self.sends.append(Send(k, "set_center", "SFVec3f", center))
                 else:
-                    self.sends.append(Send(k, "set_size", "SFVec3f",
-                                           f32v([rng.uniform(0.2, 1.0) / s for _ in range(3)])))
+                    size = f32v([rng.uniform(0.2, 1.0) / s for _ in range(3)])
+                    if rng.random() < 0.25:
+                        size = self.flatten(rng, size)
+                    self.sends.append(Send(k, "set_size", "SFVec3f", size))
+
+    @staticmethod
+    def flatten(rng, size):
+        """The size with one, two or all three components zero."""
+        zero = rng.sample(range(3), rng.randint(1, 3))
+        return tuple(0.0 if axis in zero else v for axis, v in enumerate(size))
 
     def draw_view(self, rng, center) -> str:
         """A viewer pose a few metres from the box, looking at it or away from it."""
@@ -869,8 +876,6 @@ class VisibilitySensor(Model):
 
     def seen(self, eye, rotation, center, size):
         """True visible, False wholly behind the viewer, None undecided."""
-        if any(z == 0.0 for z in size):
-            return False
         inv = xm.quat_conj(xm.quat(rotation))
         frame = self.frame_matrix()
         c = xm.rotate(inv, xm.sub(point(frame, center), eye))
@@ -929,19 +934,18 @@ class VisibilitySensor(Model):
                 p.emit(k, "enterTime" if view else "exitTime", ANY, "frustum", OPEN)
                 active = view
                 continue
-            zero = any(z == 0.0 for z in size)
             if view != active:
-                if k == 0:
+                if view and 0.0 in size:
+                    rule = "flat"
+                elif k == 0:
                     rule = "load"
                 elif not was_enabled:
                     rule = "enable-enter"
                 else:
-                    rule = "visible" if view else ("zero-volume" if zero else "behind")
+                    rule = "visible" if view else "behind"
                 p.emit(k, "isActive", exact(view), rule)
                 p.emit(k, "enterTime" if view else "exitTime", exact(t), rule)
                 active = view
-            elif zero and (s is not None or k == 0):
-                p.emit(k, "isActive", ANY, "zero-volume", NEVER)
         return p
 
 

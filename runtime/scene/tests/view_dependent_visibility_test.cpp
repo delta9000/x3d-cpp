@@ -61,6 +61,47 @@ TEST_CASE("view dependent: an unbounded visibility sensor is visible from anywhe
   CHECK_FALSE(getF<bool>(vs, "isActive"));
 }
 
+// §22.4.3 has no zero volume rule: a rectangle, a line or a point can be in view.
+TEST_CASE("view dependent: a flat visibility sensor is visible while it is in view") {
+  SFVec3f size;
+  SUBCASE("rectangle") { size = {2, 2, 0}; }
+  SUBCASE("rectangle seen edge on") { size = {0, 2, 2}; }
+  SUBCASE("line") { size = {0, 2, 0}; }
+  SUBCASE("point") { size = {0, 0, 0}; }
+  auto vs = createX3DNode("VisibilitySensor");
+  setF(vs, "size", std::any(size));
+  auto vp = createX3DNode("Viewpoint");
+  Scene scene; scene.addRootNode(vp); scene.addRootNode(vs);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  SUBCASE("default volume") {}
+  SUBCASE("host view volume") {
+    // Sees x and y from -1 to 1 and z from -1 to 1.
+    REQUIRE(ctx.setViewVolumes(std::array{Mat4::identity()}));
+  }
+  ctx.tick(1);
+  CHECK(getF<bool>(vs, "isActive"));
+  CHECK(getF<SFTime>(vs, "enterTime") == 1.0);
+  setF(vs, "center", std::any(SFVec3f{0, 0, 50})); // behind the camera
+  ctx.tick(2);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+  CHECK(getF<SFTime>(vs, "exitTime") == 2.0);
+}
+
+TEST_CASE("view dependent: a negative size component hides a visibility sensor") {
+  auto vs = createX3DNode("VisibilitySensor");
+  setF(vs, "size", std::any(SFVec3f{2, 2, 2}));
+  auto vp = createX3DNode("Viewpoint");
+  Scene scene; scene.addRootNode(vp); scene.addRootNode(vs);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  attachViewDependent(scene, ctx);
+  ctx.tick(1);
+  REQUIRE(getF<bool>(vs, "isActive"));
+  setF(vs, "size", std::any(SFVec3f{2, -2, 2}));
+  ctx.tick(2);
+  CHECK_FALSE(getF<bool>(vs, "isActive"));
+}
+
 TEST_CASE("view dependent: empty view volumes preserve visibility events") {
   auto vs = createX3DNode("VisibilitySensor");
   setF(vs, "size", std::any(SFVec3f{2, 2, 2}));
