@@ -67,18 +67,20 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
 | Scene outline | `RuntimeSession::outline` | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at` | [Sessions](sessions.md#outline) |
 | Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `editScene`, `addRoute`, `removeRoute` | `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_create_diagnostics`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_edit`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
+| The running scene as text | `RuntimeSession::writeScene` | `x3d_session_write` | [Sessions](sessions.md#editing-a-running-scene) |
 | Inline and Anchor load reports | `RuntimeSession::newInlineWarnings`, `anchorDiagnostics` | `x3d_session_inline_diagnostics`, `x3d_session_anchor_diagnostics` | [Sessions](sessions.md) |
 | ROUTE binding report | `RuntimeSession::routes` | `x3d_session_route_report` | [Sessions](sessions.md) |
 | Tracked viewer pose | `X3DExecutionContext::setViewerWorldPose`, `clearViewerWorldPose` | `x3d_session_set_viewer_pose` | [Sessions](sessions.md#interaction) |
 | Room and device input | `ext::installCaveInput`, `CaveInputSystem::submit`, `warnings` | `x3d_load_options.extensions`, `x3d_session_submit_room_frame`, `x3d_session_room_diagnostics` | [Sessions](sessions.md#room-and-device-input) |
 | Viewpoint order | `X3DExecutionContext::sceneViewpoints` | `x3d_session_viewpoint_count`, `x3d_session_viewpoint_at`, `x3d_session_bind_viewpoint` | [Sessions](sessions.md#interaction) |
 | First, last, next and previous viewpoint | `X3DExecutionContext::stepViewpoint` | `x3d_session_change_viewpoint` | [Sessions](sessions.md#interaction) |
-| Analog move and look | `NavigationSystem::setMove`, `setLook` | `x3d_session_nav_move`, `x3d_session_nav_look` | [Sessions](sessions.md#interaction) |
+| Analog move and look, a turn by radians | `NavigationSystem::setMove`, `setLook`, `lookDelta` | `x3d_session_nav_move`, `x3d_session_nav_look`, `x3d_session_nav_look_delta` | [Sessions](sessions.md#interaction) |
 | Description, browser options and rendering properties | `X3DExecutionContext::browser`, `SessionOptions::browser` | `x3d_session_description`, `x3d_session_set_browser_option`, `x3d_session_set_rendering_properties` | [Services](services.md#the-browser-object) |
 | Requests made by autoRefresh | `extract::RefreshScope::current` | `x3d_resource_reply_refresh` | [Documents](documents.md#resource-handler) |
 | Limits of documents loaded at run time | `SessionOptions::parseLimits` | `x3d_load_options` of the session's document | [Documents](documents.md#load-options-and-cancel) |
 | Physics clock and capacity, Script and extraction limits, tessellation, voice count | `PhysicsOptions`, `JoltOptions`, `ScriptEngine`, `MeshBuildOptions`, `SoundSystem::setMaxVoices` | `x3d_session_options` | [Sessions](sessions.md#session-options) |
 | Pointer rays per layer | `X3DExecutionContext::setPointerLayerRays` | `x3d_session_set_layer_rays` | [Sessions](sessions.md#interaction) |
+| Move the viewer in a held scene | `X3DExecutionContext::advanceViewer` | `x3d_session_advance_viewer` | [Sessions](sessions.md#interaction) |
 | View an object, level view, speed factor, collision off | `NavigationSystem::viewObject`, `levelView`, `setSpeedScale`, `setCollision` | `x3d_session_nav_view_object`, `x3d_session_nav_level`, `x3d_session_set_nav_speed`, `x3d_session_set_nav_collision` | [Sessions](sessions.md#interaction) |
 | Pan and fit across host views | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` | [Sessions](sessions.md#interaction) |
 | Host view volumes and eyes | `RuntimeSession::setViews`, `ViewVolume`, `ViewEye`, `ClipDepth` | `x3d_session_set_views`, `x3d_view` | [Views](views.md#multiple-views) |

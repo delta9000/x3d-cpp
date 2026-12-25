@@ -86,6 +86,7 @@ Gesture calls accumulate until the next `update`. When the active layer has an e
 | `pan(dx, dy)` | Eye and pivot slide across the view, grabbing the world (normalized screen units) | Strafe and rise | Strafe and move forward |
 | `setMove(f, r, u)` | Forward zooms, right/up orbit (held until changed) | Travel in three axes, clamped with the keys | Horizontal travel; `u` ignored |
 | `setLook(right, up)` | Orbit the eye right and up, 2 radians per second at 1 (held until changed); nothing in LOOKAT | Turn the view right and up at the same rate | Same as FLY |
+| `lookDelta(right, up)` | Nothing | Turn the view by radians, once. Calls add up to at most a full turn per axis | Same as FLY |
 | `viewAll()` | Frame the scene (below) | Same | Same |
 | `viewObject()` | Go to the object under the pointer as a LOOKAT click does, or `viewAll` where there is none | Same | Same |
 | `levelView()` | Turn to the horizon, without pitch or roll. The eye and the heading stay | Same | Same |
@@ -93,6 +94,22 @@ Gesture calls accumulate until the next `update`. When the active layer has an e
 | `setCollision(false)` | Collision nodes report no contact | The same, and geometry does not stop the avatar | Same as FLY, and the avatar stands on the ground |
 | `resetView()` | Clear the user offset, pan pivot and LOOKAT transition | Same, plus the held fly orientation | Same |
 | `setViewOffset(m)` | Replace the user offset (the bound viewpoint's local `ViewpointOffset`) on the next update and end any LOOKAT transition; `viewOffset()` reads it as of the last update | Same | Same |
+
+#### A held scene
+
+A host pauses a scene by ticking at an unchanged time. Drags, `zoom` and `pan` need no
+time and work then. What takes time follows the scene's time plus the seconds the
+host passes to `X3DExecutionContext::advanceViewer(seconds)` before the tick:
+
+| Takes time | Without `advanceViewer` in a held scene |
+|---|---|
+| Held keys, `setMove`, `setLook` | Do nothing |
+| WALK's fall | Hangs in the air |
+| LOOKAT and `viewObject()` transitions | Stay at their start, and drags do nothing until they end |
+| Viewpoint transitions (§23.3.1) | The view stays at the old viewpoint |
+
+`now()`, TimeSensors and the timestamps of events, `transitionComplete` and
+`collideTime` included, stay the scene's.
 
 `setForcedMode(mode)` overrides `NavigationInfo.type` until reset with
 `std::nullopt`; `activeMode()` reports the mode the last update used.

@@ -1,7 +1,7 @@
 //! The window: its tabs, its keys and what fills it.
 use crate::{
     engine::{Command, Engine, Link, Setup},
-    keys, location,
+    input, keys, location,
     pad::Pad,
     panel::{self, Message, Panel},
     permit::Grant,
@@ -72,6 +72,8 @@ pub struct App {
     setup: Setup,
     pad: Pad,
     title: String,
+    // The front world has the mouse.
+    captured: bool,
     // Brings the front tab's button and the address field into play.
     pub(crate) reveal: bool,
     pub(crate) to_address: bool,
@@ -127,6 +129,7 @@ impl App {
             render,
             pad: Pad::default(),
             title: String::new(),
+            captured: false,
             reveal: false,
             to_address: false,
             new_focus: false,
@@ -519,11 +522,25 @@ impl App {
     }
     fn write_copy(&self, mut copy: Copy, path: impl FnOnce() -> Option<PathBuf> + Send + 'static) {
         let (saved, ctx) = (self.saved.0.clone(), self.ctx.clone());
+        // The world as it is at this moment, however long the file dialog is open.
+        let text = copy.wants().map(|world| {
+            let (answer, text) = mpsc::channel();
+            self.tab().engine.send(Command::Write(world, answer));
+            text
+        });
         thread::spawn(move || {
-            if let Some(path) = path() {
-                let _ = saved.send(copy.write(&path).map(Done::File));
-                ctx.request_repaint();
-            }
+            let Some(path) = path() else { return };
+            // The engine drops the answer when another world runs.
+            let done = match text.map(|text| text.recv()) {
+                Some(Ok(Err(error))) => Err(error).context("no copy was saved"),
+                Some(Ok(Ok(text))) => {
+                    copy.give(text);
+                    copy.write(&path)
+                }
+                _ => copy.write(&path),
+            };
+            let _ = saved.send(done.map(Done::File));
+            ctx.request_repaint();
         });
     }
 
@@ -637,6 +654,12 @@ impl eframe::App for App {
                 self.statistics(ui, world);
                 self.bubble(ui, world);
             });
+        let tab = &mut self.tabs[self.front];
+        let captured = tab.input.captures(&tab.engine);
+        if captured != self.captured {
+            input::capture(ui.ctx(), captured);
+            self.captured = captured;
+        }
         self.keep(ui);
     }
 

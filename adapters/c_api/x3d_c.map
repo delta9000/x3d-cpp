@@ -104,6 +104,7 @@ X3D_C_7 {
     x3d_resource_reply_url;
     x3d_reverse_projection;
     x3d_session_action_key;
+    x3d_session_advance_viewer;
     x3d_session_add_field_listener;
     x3d_session_add_route;
     x3d_session_anchor_diagnostics;
@@ -177,6 +178,7 @@ X3D_C_7 {
     x3d_session_movie_count;
     x3d_session_nav_level;
     x3d_session_nav_look;
+    x3d_session_nav_look_delta;
     x3d_session_nav_move;
     x3d_session_nav_pan;
     x3d_session_nav_reset;
@@ -236,6 +238,7 @@ X3D_C_7 {
     x3d_session_viewpoint_group_count;
     x3d_session_visible_bounds;
     x3d_session_visible_items;
+    x3d_session_write;
     x3d_session_write_glb;
     x3d_session_x3drc_disconnect;
     x3d_session_x3drc_listen;

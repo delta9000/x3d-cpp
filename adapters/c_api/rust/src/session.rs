@@ -709,6 +709,12 @@ impl Session {
     pub fn view_all(&mut self) -> Result<()> {
         check(unsafe { x3d_session_nav_view_all(self.raw) })
     }
+    /// Gives the user `seconds` beyond the world's time, before the next tick.
+    /// Held keys and transitions then go on while [`Session::tick`] holds the
+    /// world still.
+    pub fn advance_viewer(&mut self, seconds: f64) -> Result<()> {
+        check(unsafe { x3d_session_advance_viewer(self.raw, seconds) })
+    }
     /// Turns the view to the horizon on the next tick.
     pub fn level_view(&mut self) -> Result<()> {
         check(unsafe { x3d_session_nav_level(self.raw) })

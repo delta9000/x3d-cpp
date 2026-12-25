@@ -8,9 +8,11 @@
 
 #include <any>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace sdk = x3d::sdk;
 namespace vec3 = x3d::runtime::vec3;
@@ -410,6 +412,115 @@ TEST_CASE("the user goes to the object under the pointer in any mode, or sees th
     CHECK(eye(s).z != doctest::Approx(20));
     CHECK(near(forward(s), {0, 0, -1}));
   }
+}
+
+TEST_CASE("the viewer moves on while the host holds the scene's time") {
+  using Nav = x3d::runtime::NavigationSystem;
+  struct Case {
+    const char *mode;
+    bool keys, turns; // what held keys and a held look do
+  };
+  for (const Case c : {Case{"EXAMINE", true, true}, Case{"EXPLORE", true, true}, Case{"FLY", true, true},
+                       Case{"WALK", true, true}, Case{"LOOKAT", false, false}, Case{"NONE", false, false}}) {
+    CAPTURE(c.mode);
+    const auto open_ = [&] {
+      auto s = open(std::string("<NavigationInfo type='\"") + c.mode + "\"'/><Viewpoint position='0 0 20'/>" +
+                    "<TimeSensor DEF='Clock' loop='true' cycleInterval='7'/>");
+      s->tick(5);
+      return s;
+    };
+    // Half a second of a held scene moves the user as half a second of a running one.
+    const auto held = open_(), running = open_();
+    int fractions = 0;
+    held->context().observe(held->scene().resolve("Clock").get(), "fraction_changed",
+                            [&](const auto &event) { fractions += event.time != 5; });
+    const auto run = [&](int steps) {
+      for (int i = 0; i < steps; ++i) {
+        held->context().advanceViewer(0.1);
+        held->tick(5);
+        running->tick(running->context().now() + 0.1);
+      }
+    };
+    for (const auto &s : {std::cref(held), std::cref(running)}) s.get()->context().keys().setKey(Nav::kKeyForward, true);
+    run(5);
+    CHECK(near(eye(held), eye(running)));
+    CHECK((eye(held).z < 19.7f) == c.keys);
+    for (const auto &s : {std::cref(held), std::cref(running)}) {
+      s.get()->context().keys().setKey(Nav::kKeyForward, false);
+      s.get()->navigation()->setLook(1, 0);
+    }
+    run(5);
+    CHECK(near(forward(held), forward(running)));
+    CHECK((std::abs(forward(held).x) > 0.5f) == c.turns);
+    CHECK(held->context().now() == 5);
+    CHECK(fractions == 0);
+
+    // The scene goes on without a leap.
+    held->navigation()->setLook(0, 0);
+    held->context().keys().setKey(Nav::kKeyForward, true);
+    const auto before = eye(held);
+    held->tick(5);
+    CHECK(near(eye(held), before));
+  }
+}
+
+TEST_CASE("a held scene lets WALK fall and transitions arrive") {
+  const auto still = [](const Session &s, int steps) {
+    for (int i = 0; i < steps; ++i) {
+      s->context().advanceViewer(0.1);
+      s->tick(1);
+    }
+  };
+  const auto walk = open(R"(<NavigationInfo type='"WALK"'/><Viewpoint position='0 5 0'/>
+    <Shape><Box size='100 0.2 100'/></Shape>)");
+  walk->tick(1);
+  still(walk, 3);
+  CHECK(eye(walk).y < 4.9f);
+  CHECK(eye(walk).y > 2);
+  still(walk, 20);
+  CHECK(eye(walk).y == doctest::Approx(1.7).epsilon(0.01));
+
+  const auto s = open(R"(<NavigationInfo DEF='N' type='"EXAMINE"' transitionTime='1'/>
+    <Viewpoint position='0 0 20'/><Viewpoint DEF='B' position='8 0 20'/>
+    <Transform translation='0 6 0'><Shape><Box/></Shape></Transform>)");
+  std::vector<double> completed;
+  s->context().observe(s->scene().resolve("N").get(), "transitionComplete",
+                       [&](const auto &event) { completed.push_back(event.time); });
+  s->tick(1);
+  send(s, "B", "set_bind", SFBool{true});
+  s->tick(1);
+  CHECK(near(eye(s), {0, 0, 20}));
+  still(s, 5);
+  CHECK(near(eye(s), {4, 0, 20}));
+  still(s, 6);
+  CHECK(near(eye(s), {8, 0, 20}));
+  CHECK(completed == std::vector<double>{1});
+
+  // To the object under the pointer, after which a drag turns the view again.
+  s->context().setPointer({{0, 6, 20}, {0, 0, -1}});
+  s->context().setPointerPresent(true);
+  s->navigation()->viewObject();
+  s->tick(1);
+  still(s, 11);
+  const auto arrived = eye(s);
+  CHECK(near(forward(s), vec3::normalize(vec3::sub({0, 6, 0}, arrived))));
+  CHECK(completed == std::vector<double>{1, 1});
+  s->context().setPointerScreen(0, 0);
+  s->context().setPointerButton(true);
+  s->tick(1);
+  s->context().setPointerScreen(0.2f, 0);
+  s->tick(1);
+  CHECK(!near(eye(s), arrived, 0.1f));
+}
+
+TEST_CASE("viewer time only goes forward") {
+  const auto s = open("<Viewpoint/>");
+  auto &ctx = s->context();
+  for (const double bad : {-1.0, 0.0, std::nan(""), HUGE_VAL}) ctx.advanceViewer(bad);
+  CHECK(ctx.viewerLead() == 0);
+  ctx.advanceViewer(0.25);
+  ctx.advanceViewer(0.5);
+  CHECK(ctx.viewerLead() == 0.75);
 }
 
 TEST_CASE("levelling the view keeps the eye and the heading in any mode") {

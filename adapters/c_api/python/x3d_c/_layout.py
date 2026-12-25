@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 22
+X3D_C_API_MINOR = 25
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -2182,6 +2182,7 @@ FUNCTIONS = {
     "x3d_session_add_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),
     "x3d_session_remove_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),
     "x3d_session_edit": (C.c_int32, [C.c_void_p, C.POINTER(x3d_scene_edit), C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_session_write": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_uint32, C.c_uint64, C.POINTER(x3d_buffer), C.POINTER(C.c_void_p)]),
     "x3d_session_item_shader": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
     "x3d_shader_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_shader_data), C.c_size_t]),
     "x3d_shader_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_shader_stage_data), C.c_size_t]),
@@ -2229,10 +2230,12 @@ FUNCTIONS = {
     "x3d_session_action_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),
     "x3d_session_modifier_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),
     "x3d_session_string_key": (C.c_int32, [C.c_void_p, C.c_uint32]),
+    "x3d_session_advance_viewer": (C.c_int32, [C.c_void_p, C.c_double]),
     "x3d_session_nav_zoom": (C.c_int32, [C.c_void_p, C.c_float]),
     "x3d_session_nav_pan": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
     "x3d_session_nav_move": (C.c_int32, [C.c_void_p, C.c_float, C.c_float, C.c_float]),
     "x3d_session_nav_look": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
+    "x3d_session_nav_look_delta": (C.c_int32, [C.c_void_p, C.c_float, C.c_float]),
     "x3d_session_nav_view_all": (C.c_int32, [C.c_void_p]),
     "x3d_session_nav_view_object": (C.c_int32, [C.c_void_p]),
     "x3d_session_nav_level": (C.c_int32, [C.c_void_p]),

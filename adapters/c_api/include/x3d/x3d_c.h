@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 22u
+#define X3D_C_API_MINOR 25u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2002,6 +2002,22 @@ typedef struct x3d_scene_edit {
 X3D_C_API x3d_status x3d_session_edit(x3d_session *session, const x3d_scene_edit *edits, size_t count,
                                       size_t *failed);
 
+/* The running scene as text that loads as the same scene: with the edits, field
+ * values and ROUTEs of anyone since the document loaded. With `node`, that node,
+ * what is below it, the ROUTEs between those nodes and the PROTO declarations
+ * they use. An Inline keeps its url and a PROTO instance its interface values,
+ * so what changed inside either is not in the text. Comments and layout are
+ * lost, an animated value is written as it stands, and Scripts start again when
+ * the text loads. A DEF name that two nodes share gets a number (Lamp_2).
+ * XML, CLASSIC or JSON; any other encoding is ERR_ARGUMENT, as is a node of a PROTO
+ * instance's body. ERR_LIMIT when the text is longer than max_bytes; 0: no limit.
+ * `omitted`, unless NULL, receives an X3D_DIAGNOSTIC_OMITTED warning for each
+ * ROUTE the text cannot say. The scene stays as it is, but DEF names and pick
+ * paths borrowed from the session end here. Free *out with x3d_buffer_free.
+ * Since 7.25. */
+X3D_C_API x3d_status x3d_session_write(x3d_session *session, const x3d_node *node, x3d_encoding encoding,
+                                       uint64_t max_bytes, x3d_buffer *out, x3d_diagnostics **omitted);
+
 /* ---- Render feed: §31 programmable shaders ---- */
 
 /* The program a placement draws with instead of its material: the first
@@ -2908,6 +2924,13 @@ enum {
   X3D_NAV_NONE = 1, X3D_NAV_EXAMINE = 2, X3D_NAV_FLY = 3, X3D_NAV_WALK = 4,
   X3D_NAV_LOOKAT = 5, X3D_NAV_EXPLORE = 6
 };
+/* Give the viewer `seconds` beyond the scene's time, before the next tick. A
+ * paused host ticks at an unchanged time and passes the time that went by, so
+ * that held keys, x3d_session_nav_move, x3d_session_nav_look, WALK's fall and
+ * the transitions to a viewpoint or an object go on in the still scene. Events
+ * keep the scene's time. ERR_ARGUMENT unless finite and not negative. Added in
+ * minor 23. */
+X3D_C_API x3d_status x3d_session_advance_viewer(x3d_session *session, double seconds);
 /* Browser gestures for the next tick. Zoom > 0 moves toward the point of
  * rotation (distance times exp(-zoom)) or forward (FLY/WALK: zoom * 10 s of
  * travel at speed). Pan is a normalized screen drag that grabs the world.
@@ -2922,6 +2945,10 @@ X3D_C_API x3d_status x3d_session_nav_move(x3d_session *session, float forward, f
  * EXPLORE orbit the eye right and up: 2 radians per second at full deflection.
  * A non-finite amount is ERR_ARGUMENT. */
 X3D_C_API x3d_status x3d_session_nav_look(x3d_session *session, float right, float up);
+/* Turn the view right and up by radians on the next tick, as a captured mouse
+ * does. Only FLY and WALK turn. Calls before one tick add up, to at most a full
+ * turn per axis. A non-finite amount is ERR_ARGUMENT. Added in minor 24. */
+X3D_C_API x3d_status x3d_session_nav_look_delta(x3d_session *session, float right, float up);
 /* Frame the whole scene (§23.4.6 viewAll), or return to the bound viewpoint. */
 X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);
 /* Go to the object under the last x3d_session_set_pointer on the next tick, as

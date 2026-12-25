@@ -106,6 +106,9 @@ public:
   /// view right and up; EXAMINE/EXPLORE orbit the eye right and up around the
   /// point of rotation.
   void setLook(float right, float up);
+  /// One-shot view turn in radians, right and up (WALK/FLY).
+  /// Finite deltas accumulate up to +/- 2*pi per axis for the next update.
+  void lookDelta(float right, float up);
   /// Frame the whole scene on the next update (§23.4.6 viewAll behaviour).
   void viewAll();
   /// Go to the object under the pointer on the next update, as a LOOKAT click
@@ -232,7 +235,7 @@ private:
   static bool isTeleport(NavigationInfo *nav);
 
   // cross-tick state
-  double lastNow_ = 0.0;
+  double lastNow_ = 0.0; // the viewer's time, as is LookatState::t0
   NavigationInfo *geoNav_ = nullptr;
   MFFloat baseAvatar_;
   MFFloat scaledAvatar_;
@@ -250,6 +253,7 @@ private:
   float zoom_ = 0.0f, panX_ = 0.0f, panY_ = 0.0f;
   float moveF_ = 0.0f, moveR_ = 0.0f, moveU_ = 0.0f;
   float lookR_ = 0.0f, lookU_ = 0.0f;
+  float lookDeltaR_ = 0.0f, lookDeltaU_ = 0.0f;
   bool viewAllRequested_ = false, resetRequested_ = false;
   bool viewObjectRequested_ = false, levelRequested_ = false;
   float speedScale_ = 1.0f;

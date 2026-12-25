@@ -186,6 +186,33 @@ fn every_viewpoint_gets_its_picture() {
     );
 }
 
+#[test]
+fn a_paused_world_gets_its_pictures() {
+    let folder = Folder::new("still-tour");
+    let mut window = start(Some(world("still.x3d")), folder.store());
+    wait(&mut window, "the world", |r| r.viewpoints.len() == 2);
+    redraw(&mut window);
+    press(&mut window, "Pause");
+    press(&mut window, "Menu");
+    press(&mut window, "Save a picture from each viewpoint");
+    let from = Instant::now();
+    while window.query_by_label_contains("Saved 2 pictures").is_none() {
+        assert!(from.elapsed() < Duration::from_secs(40));
+        std::thread::sleep(Duration::from_millis(5));
+        window.step();
+    }
+    let title = window.state().tab().title();
+    // The way there was animated, and the red box is to the left of the second.
+    let [one, two] = ["One", "Two"].map(|name| {
+        let path = folder.0.join(format!("pictures/{title} {name}.png"));
+        let picture = image::open(path).unwrap().into_rgb8();
+        let red = picture.enumerate_pixels().filter(|p| p.2.0 == [255, 0, 0]);
+        let places: Vec<_> = red.map(|p| p.0 as f32).collect();
+        places.iter().sum::<f32>() / places.len() as f32
+    });
+    assert!((one - 400.).abs() < 5. && two < 100., "{one} {two}");
+}
+
 // Where the focus goes with the Tab key, by name.
 fn walk(window: &mut Window) -> BTreeSet<String> {
     let mut names = BTreeSet::new();

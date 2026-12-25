@@ -10,7 +10,7 @@ use crate::{
     microphone::{Microphone, Use},
     overlay::{Counting, Marks, Statistics},
     remote::Remote,
-    save::Original,
+    save::{Original, Written},
     sound::Sound,
     source, text,
     tiles::Tiles,
@@ -25,7 +25,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
@@ -34,8 +34,8 @@ use std::{
 };
 use url::Url;
 use x3d::{
-    Event, Key, NavKey, Navigation, Pointer, RenderingProperties, Request, StringKey, Target,
-    Viewpoint, ViewpointStep,
+    Encoding, Event, Key, NavKey, Navigation, Pointer, RenderingProperties, Request, StringKey,
+    Target, Viewpoint, ViewpointStep,
     sys::{X3D_RESOURCE_REASON_UNRESOLVED, x3d_camera_data},
 };
 use x3d_wgpu::{
@@ -59,6 +59,9 @@ pub enum Command {
         shown: Shown,
     },
     Inspect(Inspect),
+    /// Answers with the world as XML, as it is now. Without an answer it is
+    /// not the world that runs.
+    Write(Weak<World>, Sender<x3d::Result<Written>>),
     /// Lets other programs control the world, or no longer.
     Serve(bool),
     Pointer(Pointer),
@@ -69,6 +72,8 @@ pub enum Command {
     Travel([f32; 3]),
     /// Turns the head right and up, from -1 to 1. It lasts a moment too.
     Look([f32; 2]),
+    /// One-shot view turn in radians, right and up.
+    LookDelta([f32; 2]),
     NavKey(NavKey, bool),
     Key(Key, bool),
     StringKey(StringKey),
@@ -583,6 +588,7 @@ impl State {
                 | Command::Pan(_)
                 | Command::Travel(_)
                 | Command::Look(_)
+                | Command::LookDelta(_)
                 | Command::NavKey(..)
                 | Command::ResetView
                 | Command::Level
@@ -599,6 +605,7 @@ impl State {
                 world.travel(forward, right, up)?;
                 running.steered = Some(Instant::now());
             }
+            Command::LookDelta([right, up]) => world.look_delta(right, up)?,
             Command::Look([right, up]) => {
                 world.look(right, up)?;
                 running.steered = Some(Instant::now());
@@ -642,6 +649,13 @@ impl State {
             Command::Tour(take) => {
                 let home = View::of(&world, running.frame_all, running.controls)?;
                 running.tour = Tour::start(&mut world, home, take)?;
+            }
+            Command::Write(wanted, answer) if wanted.as_ptr() == Arc::as_ptr(&running.assets) => {
+                let text = world.write(None, Encoding::Xml);
+                let _ = answer.send(text.map(|(text, omitted)| Written {
+                    text,
+                    omitted: omitted.into_iter().map(|d| d.message).collect(),
+                }));
             }
             Command::Level => world.level_view()?,
             Command::Inspect(command) => {
@@ -888,9 +902,10 @@ impl State {
             let mut world = running.view.session().world.borrow_mut();
             let Surface { size, scale } = self.surface;
             world.set_surface(size, scale)?;
-            // The way to a viewpoint takes the world's time.
-            if !self.paused || running.tour.is_some() {
-                running.time += elapsed;
+            // The user goes on moving in a paused world.
+            match self.paused {
+                true => world.advance_viewer(elapsed)?,
+                false => running.time += elapsed,
             }
             if running.frame_all && running.arrived_bounds != running.assets.arrived() {
                 running.arrived_bounds = running.assets.arrived();

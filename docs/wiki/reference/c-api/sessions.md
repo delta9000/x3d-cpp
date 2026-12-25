@@ -171,6 +171,7 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 | `x3d_session_remove` | Takes the node at an index out of a node field or the roots; `ERR_NOT_FOUND` when there is none. |
 | `x3d_session_add_route`, `x3d_session_remove_route` | ROUTEs between nodes in the scene, with the rules of a document ROUTE: output to input of one type, `set_x` and `x_changed` naming inputOutput `x`, PROTO interfaces followed. Unknown field, or no such ROUTE to remove: `ERR_NOT_FOUND`; direction or type: `ERR_TYPE`. |
 | `x3d_session_edit` | Makes a list of `x3d_scene_edit` as one change of the scene, or none of it: insert, move, remove, remove from every place, add or remove a ROUTE. A place is a parent and field, in front of a sibling (`before`) or at the end. Each edit is checked against the scene that the ones before it leave; ROUTEs are bound last. A node with several places needs `has_from` to say which one it leaves. A refused edit has the status of the single call, and its index goes to `*failed`. |
+| `x3d_session_write` (minor 25) | The running scene as XML, ClassicVRML or JSON text that loads as the same scene, or one node of it with what is below it, the ROUTEs between those nodes and the PROTO declarations they use. See the rows on saving below. Longer than `max_bytes`: `ERR_LIMIT`. A node of a PROTO instance's body, or another encoding: `ERR_ARGUMENT`. |
 
 | Rule | Behavior |
 |---|---|
@@ -179,7 +180,10 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 | Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` and `x3d_session_edit` until it is placed. One that is never placed is freed with the session. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF and IMPORT names stay local to it. Its EXTERNPROTOs load as the scene's do, and one still pending is filled in after its nodes are placed; its Inlines load once placed. |
 | Removal | A node left with no placement leaves the scene with its subtree: their handles report `ERR_DETACHED` and their ROUTEs are deleted. |
 | Moves | A node that `x3d_session_edit` moves never leaves the scene: its clocks run on, a bound viewpoint stays bound, and its handle, ROUTEs and values last. |
-| Documents | A session edit is not written to any `x3d_doc`. A host that saves its edits makes them on a document as well. |
+| Documents | A session edit is not written to any `x3d_doc`. `x3d_session_write` gives the scene with its edits as text; load that and call `x3d_doc_write_with` for VRML97 or other urls. |
+| What saved text has | Field values, nodes and ROUTEs as they are, whoever changed them, and the interface values of a PROTO instance. An Inline is its url, so what changed inside an Inline or a PROTO instance's body is not in the text. Comments and layout are lost. Each ROUTE the text cannot say is an `X3D_DIAGNOSTIC_OMITTED` warning. |
+| What starts again | Scripts, with the initial values of their `initializeOnly` and `inputOutput` fields as they stand, looping TimeSensors, followers, sequencers and physics. A node that a Script built in `initialize` is in the text, and the Script builds it again. |
+| Names | A DEF name that two nodes share gets a number in the text (`Lamp_2`), and a nameless node that a ROUTE or a second place needs gets one from its type. |
 | Callbacks | From a callback during a tick the calls are `ERR_BUSY`. |
 
 ## Interaction
@@ -210,6 +214,8 @@ as a tracked room, leaves `X3D_INTERACTION_NAVIGATION` out.
 | `x3d_session_key_character`, `x3d_session_action_key`, `x3d_session_modifier_key` | KeySensor and StringSensor input: one well-formed UTF-8 character, a §21 Table 21.2 action key code (1–20), or a modifier (1 shift, 2 control, 3 alt). Other values return `X3D_ERR_ARGUMENT`. |
 | `x3d_session_string_key` | StringSensor editing (§21.4.2): `X3D_STRING_KEY_TERMINATE` ends the string (`finalText`), `X3D_STRING_KEY_DELETE` removes the preceding character. |
 | `x3d_session_nav_zoom`, `x3d_session_nav_pan`, `x3d_session_nav_move`, `x3d_session_nav_look` (minor 10) | Navigation gestures. See [Navigation](../subsystems/system-navigation.md#exposed-interface). |
+| `x3d_session_nav_look_delta` | Turns the view right and up by radians in FLY and WALK, as a captured mouse does (minor 24). Calls before one tick add up, to at most a full turn per axis. |
+| `x3d_session_advance_viewer` | Gives the viewer time beyond the scene's, before the next tick (minor 23). A paused host ticks at an unchanged time and passes the seconds that went by, so that [the user moves on](../subsystems/system-navigation.md#a-held-scene). Seconds that are negative or not finite are `X3D_ERR_ARGUMENT`. Works without any interaction bit. |
 | `x3d_session_nav_view_all`, `x3d_session_nav_reset` | Frame the whole scene (§23.4.6), or return to the bound viewpoint. |
 | `x3d_session_nav_view_object` | Goes to the object under the pointer in any mode, as a click does in LOOKAT, or frames the whole scene where the pointer is on none (minor 13). |
 | `x3d_session_view_offset`, `x3d_session_set_view_offset` | Read the user's navigation offset from the bound viewpoint as of the last tick (column-major 4×4 in the viewpoint's frame; identity before the first tick), or replace it on the next tick. A host keeps the view across a reload of the same world by reading it and the bound viewpoint first, then binding that viewpoint and setting the offset. A non-finite element is `X3D_ERR_ARGUMENT`. |
