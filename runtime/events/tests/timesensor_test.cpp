@@ -410,6 +410,57 @@ TEST_CASE("timesensor: 4.1 cycle completion outputs (single shot, stop)") {
   CHECK(s.ts->getCycleCount() == 0);
 }
 
+TEST_CASE("timesensor: a scheduled stop counts whole cycles through the stop instant") {
+  for (bool loop : {false, true}) {
+    for (double stop : {0.75, 1.0, 1.25, 3.0, 3.25}) {
+      for (double tick : {stop, 4.5}) {
+        INFO("loop=" << loop << ", stopTime=" << stop << ", tick=" << tick);
+        Rig r;
+        r.ts->setCycleInterval(1.0);
+        r.ts->setLoop(loop);
+        r.ts->setStopTime(stop);
+        r.ctx.tick(0.0);
+        r.ctx.tick(tick);
+        CHECK_FALSE(active(r.ts));
+        const double end = loop || stop < 1.0 ? stop : 1.0;
+        const int completed = static_cast<int>(end);
+        CHECK(r.ts->getTime() == end);
+        CHECK(r.ts->getElapsedTime() == end);
+        CHECK(r.ts->getFraction_changed() == (end == completed ? 1.0 : end - completed));
+        CHECK(r.ts->getCycleCount() == completed);
+        CHECK(r.ts->getCycleComplete() == (completed > 0));
+        if (completed) CHECK(r.ts->getCycleCompleteTime() == completed);
+      }
+    }
+  }
+}
+
+TEST_CASE("timesensor: decimal boundaries and their immediate neighbours agree on cycle and fraction") {
+  Rig r;
+  constexpr double interval = 0.1;
+  r.ts->setCycleInterval(interval);
+  r.ts->setLoop(true);
+  r.ctx.tick(0.0);
+  // Division rounds up at 3, down at 43, and onto the integer for a
+  // neighbouring tick at 9 and 17. Only the boundary itself ends the cycle.
+  for (int i : {3, 6, 9, 12, 17, 43}) {
+    CAPTURE(i);
+    const double boundary = i * interval;
+    r.ctx.tick(std::nextafter(boundary, 0.0));
+    CHECK(r.ts->getCycleCount() == i - 1);
+    CHECK(r.ts->getFraction_changed() == 1.0f); // rounds to 1 as SFFloat
+    r.ctx.tick(boundary);
+    CHECK(r.ts->getCycleCount() == i);
+    CHECK(r.ts->getCycleTime() == boundary);
+    CHECK(r.ts->getCycleCompleteTime() == boundary);
+    CHECK(r.ts->getFraction_changed() == 1.0f);
+    r.ctx.tick(std::nextafter(boundary, boundary + 1.0));
+    CHECK(r.ts->getCycleCount() == i);
+    CHECK(r.ts->getFraction_changed() > 0.0f);
+    CHECK(r.ts->getFraction_changed() < 1e-12f);
+  }
+}
+
 // §4.4.8.3: a tick re-runs Systems until its cascade settles. The continuous
 // outputs go out once per tick, to observers and ROUTEs alike, while a sensor a
 // ROUTE starts during that cascade still runs in the same tick.
@@ -571,6 +622,26 @@ struct Loaded {
   TimeSensor &sensor() { return dynamic_cast<TimeSensor &>(*doc.scene.rootNodes.at(0)); }
 };
 } // namespace
+
+TEST_CASE("timesensor: a decimal stop at the cycle end with a nonzero start sends completion once") {
+  // 1.2 - 1.0 rounds below 0.2, but 1.0 + 0.2 is exactly the stop.
+  for (const std::string loop : {"true", "false"}) {
+    CAPTURE(loop);
+    Loaded s("4.1", "startTime='1' cycleInterval='0.2' stopTime='1.2' loop='" + loop + "'");
+    int completions = 0;
+    s.ctx.addFieldWriteListener([&](const FieldAddress &a) {
+      if (a.field == "cycleComplete") ++completions;
+    });
+    s.ctx.tick(1.0);
+    s.ctx.tick(1.2);
+    s.ctx.tick(1.5);
+    CHECK(completions == 1);
+    CHECK(s.sensor().getCycleCount() == 1);
+    CHECK(s.sensor().getCycleCompleteTime() == 1.2);
+    CHECK(s.sensor().getFraction_changed() == 1.0f);
+    CHECK_FALSE(s.sensor().X3DTimeDependentNode::getIsActive());
+  }
+}
 
 // X3D 4.1 §8.2.4: a node activated with loop TRUE starts at its activation time.
 TEST_CASE("timesensor: a looping sensor in a 4.1 file starts its first cycle on activation") {

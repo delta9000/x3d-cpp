@@ -2,7 +2,7 @@
 title: Time
 summary: TimeSensor system and the time-dependent node base that drives all time-indexed behaviors.
 tags: [subsystem, time, timesensor, time-dependent]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - execution-context.md
@@ -74,9 +74,10 @@ sys->attach(timeSensorNode, ctx);
 | A `stopTime` after `startTime` that passed before the node was read | The node stays inactive and sends no events | §8.2.4.3 |
 | Enabling a node | Activity is decided from the fields as they are then; an earlier completed run does not block it | §8.4.1 |
 | A non-looping cycle end and a `stopTime` both passed since the last tick | The node ends at the earlier of the two, with the final `time` and `elapsedTime` of that instant | §8.4.1 |
+| A scheduled stop at a cycle boundary | The cycle counts as complete, including when the tick overshoots the stop. A looping sensor reports the latest cycle completed through `stopTime` | 4.1 §8.4.1 |
+| A tick exactly at `cycleBase + N × cycleInterval` for positive N | The cycle count advances and the fraction reaches 1 even if dividing elapsed time by the interval rounds above or below N. The next representable tick is already in the next cycle | §8.4.1 |
 | A stop or disable once a later cycle has begun | The final `fraction_changed` is the cycle fraction, whatever `loop` is then | §8.4.1 |
 | A node paused with its clock at `startTime` | On resume `fraction_changed` is 0: the end-of-cycle 1 applies only once the node's own time, without paused spans, has passed `startTime` | §8.2.4.4, §8.4.1 |
-
 | A looping node whose `startTime` has passed when it first runs, in a file that declares X3D 4.1 or later | `startTime` is sent with the activation time, so the first cycle begins then. Earlier or undeclared versions keep the authored `startTime`; so does a start that comes due while the node waits | 4.1 §8.2.4 |
 | `TimeSensor.reverse` TRUE (X3D 4.1) | `fraction_changed` is 1 minus the fraction in the rows above, so a reversed run ends at 0 | 4.1 §8.4.1 |
 
@@ -87,7 +88,7 @@ State lives in the system, never on the node — the node and its reflection `Fi
 - `X3DExecutionContext::addSystem` / `tick` — The execution context drives the system on every tick. See [Execution context](execution-context.md).
 - `emitCycleOutputs` (virtual hook) — Derived systems override this to emit their node-specific continuous outputs each active, unpaused tick. `TimeSensorSystem` emits `time` and `fraction_changed` here.
 - `emitCycleTime` (virtual hook) — Derived systems override this to emit a cycle-start pulse. `TimeSensorSystem` emits `cycleTime` here.
-- `emitCycleComplete` (virtual hook) — called with a NaN end time and count 0 at each run start (activation or restart in place), and at the end of each completed cycle with the cycle's end time and the number of cycles completed in the run. Several boundaries crossed in one tick produce one call with the latest values; a stop or disable mid-cycle produces none. The cycle index is counted in a double and capped at 2^53, so a `cycleInterval` far below the tick spacing keeps `cycleTime` at the current cycle's start; `cycleCount` saturates at the SFInt32 maximum. `TimeSensorSystem` sends `cycleCount` on every call and `cycleComplete` TRUE plus `cycleCompleteTime` at a cycle end.
+- `emitCycleComplete` (virtual hook) — called with a NaN end time and count 0 at each run start (activation or restart in place), and at the end of each completed cycle with the cycle's end time and the number of cycles completed in the run. Several boundaries crossed in one tick produce one call with the latest values. A partial cycle contributes nothing. The cycle index is capped at 2^53 and `cycleCount` saturates at the SFInt32 maximum. `TimeSensorSystem` sends `cycleCount` on every call and `cycleComplete` TRUE plus `cycleCompleteTime` at a cycle end.
 - `readEnabled` / `readLoop` / `readCycleInterval` (virtual reads) — Overridable per node type. `MediaTimeSystem` (`runtime/events/MediaTimeSystem.hpp`, attached by `attachStandardRuntime`) uses them for `AudioClip` and `MovieTexture`: `enabled`, `loop`, and a cycle of one media pass, `duration_changed` divided by the pitch or speed captured at activation; active `set_pitch` and `set_speed` deliveries are ignored. An unknown duration (-1 before load) plays until `stopTime`. A non-looping node with a `startTime` before `SessionOptions::startTime` stays inactive until its duration is known, since the run may have ended before the session began. A consumer that opens a movie calls `reportMovieDuration(ctx, movie, seconds)` once its duration is known; this posts `duration_changed` through the event cascade and supplies the lifecycle clock.
 - Removal — `beforeDetach`: an active node that leaves the scene sends `isActive` FALSE (and `isPaused` FALSE when paused) in the removal's timestamp.
 - Timing input filter — The shared base registers a filter with each execution context it is attached to (once per context). It rejects active `startTime` and `stopTime <= startTime` input events before the cascade writes or routes them (§8.2.4.3). This covers TimeSensor, AudioClip, MovieTexture, and SoundTimeSystem's v4 sound nodes; ordered stop-then-start restart remains accepted. `MediaTimeSystem` adds its own filter on the same hook for active `set_pitch` / `set_speed`.

@@ -18,7 +18,8 @@ bench-scenes/
 *.o
 *.os
 
-# generated_cpp_bindings/ is golden and tracked; ignore only the generator's smoke-test output.
+# The generated sources are golden. The generator tracks local output and smoke tests separately.
+generated_cpp_bindings/.x3d-cpp-gen.json
 generated_cpp_bindings/test.cpp
 generated_cpp_bindings/x3d/nodes/test.cpp
 
