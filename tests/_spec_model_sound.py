@@ -82,7 +82,7 @@ def test_processors_on_a_few_samples() -> None:
 
 def test_compressor_gain_moves_ten_decibels_in_its_attack_and_release_times() -> None:
     model = sound_signals.CompressorSignal(random.Random(0), fw.Clock(125, 0.0, 16))
-    model.now = {"threshold": -20.0, "ratio": 2.0, "attack": 0.01, "release": 0.02, "gain": 1.0}
+    model.now = {"threshold": -20.0, "ratio": 2.0, "attack": 0.01, "release": 0.02, "gain": 1.0, "knee": 0.0}
     model.planes = [[1.0] * 100 + [0.1] * 200]
     _, moves = model.envelope([])
     # 20 dB over at 2:1 asks for 10 dB, 80 frames away at 8 kHz; back takes 160.
@@ -211,3 +211,22 @@ def test_a_processor_mixes_two_inputs_to_one_width() -> None:
     assert model.signal([])[0][0] == 0.75       # a mono input reaches both sides
     model.discrete = True
     assert model.signal([])[0][0] == 0.5        # or the first channel alone
+
+
+def test_compressor_knee_meets_the_ratio_line_16_4_11() -> None:
+    reduction = sound_signals.CompressorSignal.reduction
+    assert reduction(-1.0, 6.0, 4.0) == 0.0
+    assert reduction(8.0, 0.0, 4.0) == 6.0          # 8 dB in, 2 dB out
+    assert reduction(3.0, 6.0, 4.0) == pytest.approx(0.5625)
+    assert reduction(6.0, 6.0, 4.0) == pytest.approx(2.25)
+    assert reduction(10.0, 6.0, 4.0) - reduction(6.0, 6.0, 4.0) == pytest.approx(3.0)
+
+
+def test_a_new_loop_end_turns_playback_back_16_4_5() -> None:
+    from tests.spec_models.sound_edits import BufferLoopChange
+
+    model = BufferLoopChange(random.Random(0), AUDIO_CLOCK)
+    model.rule, model.fields = "loop-end", {"loop": True, "loopStart": 24, "loopEnd": 260}
+    change = fw.Send(4, "Clip.set_loopEnd", "SFTime", 205 / 8000)
+    out, _ = model.signal([change])
+    assert [round(v * 512) - 1 for v in out[203:207]] == [203, 204, 24, 25]

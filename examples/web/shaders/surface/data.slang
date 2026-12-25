@@ -108,6 +108,9 @@ struct ProjectorNode { float3 a; uint skip; float3 b; float3 c; };
 #else
 static const bool smoothText = false;
 #endif
+#ifdef CORNER_SQUARES
+[SpecializationConstant] const float cornerSide = 1.0;
+#endif
 #ifdef FLOAT_TARGET
 [SpecializationConstant] const bool premultiply = false;
 #endif

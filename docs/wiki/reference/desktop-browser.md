@@ -140,7 +140,7 @@ start, and lasts for the tab.
 
 | Entry | What it shows |
 |---|---|
-| Surfaces, Wireframe, Points | The world's triangles filled, by their edges or by their corners, with both sides. Lines, points and Text stay as they are. An entry the graphics device cannot draw is greyed out: Points on macOS and Windows |
+| Surfaces, Wireframe, Points | The world's triangles filled, by their edges or by their corners, with both sides. A corner is 3 pixels wide, more on a display that is scaled up, and one device pixel where the world has a shader program of its own. Lines, points and Text stay as they are. Wireframe is greyed out if the graphics device cannot draw it |
 | Bounding boxes | A box around each object, seen through others. At most 2,000 |
 | Viewpoints | A small camera with its name where each viewpoint of the active layer's list is, the same size from near and far. At most 200 |
 | Statistics | Frames a second, the time a frame takes the world and the drawing, the objects in view and in all, triangles, draw calls and lights, over half a second |
