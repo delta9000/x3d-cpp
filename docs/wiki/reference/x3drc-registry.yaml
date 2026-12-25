@@ -9,6 +9,7 @@ transports:
 
 definitions:
   address: {type: string, description: "[context '::'] node ['#' field]; see x3drc.md#addresses"}
+  editAddress: {type: string, description: "an address, or '$' as ['::' DEF] of an insert earlier in the request"}
   handle: {type: string, pattern: "^n-[0-9]+$"}
   clock:
     type: object
@@ -57,7 +58,9 @@ definitions:
         properties:
           kind: {enum: [not_initialized, auth_failed, version_mismatch, denied, not_found,
                         stale_handle, invalid_value, type_mismatch, access, index_out_of_range,
-                        cancelled, resource_limit, faulted]}
+                        cancelled, resource_limit, faulted, containment_cycle, invalid_route,
+                        invalid_scene_text, placement_changed, occupied, refused]}
+          list: {enum: [edits, ops], description: "the list of update.structure that op counts in"}
           op: {type: integer, minimum: 0}
           select: {type: integer, minimum: 0}
           pointer: {type: string}
@@ -65,15 +68,86 @@ definitions:
           range: {type: array, items: {type: number}, minItems: 2, maxItems: 2}
           tokens: {type: array, items: {type: string}}
           supported: {type: array, items: {type: string}}
+          reason: {enum: [node_left, not_there, several_places]}
+          problems:
+            type: array
+            maxItems: 50
+            items:
+              type: object
+              required: [message]
+              properties: {line: {type: integer, minimum: 1}, message: {type: string}}
+          more: {const: true, description: "there are more problems than listed"}
   op:
     type: object
     additionalProperties: false
     required: [op, at]
     properties:
-      op: {enum: [set, setIndex, append, removeIndex, clear]}
+      op: {enum: [set, setIndex, append, removeIndex, clear, send]}
       at: {$ref: "#/definitions/address"}
       index: {type: integer, minimum: 0}
       value: {$ref: "#/definitions/value"}
+  editFrom:
+    type: object
+    additionalProperties: false
+    properties:
+      into: {$ref: "#/definitions/editAddress"}
+      field: {type: string}
+      index: {type: integer, minimum: 0}
+  edit:
+    oneOf:
+      - type: object
+        additionalProperties: false
+        required: [edit]
+        oneOf: [{required: [text]}, {required: [node]}]
+        properties:
+          edit: {const: insert}
+          text: {type: string, description: "nodes in XML, ClassicVRML or JSON, with or without the X3D and Scene around them"}
+          node: {$ref: "#/definitions/editAddress"}
+          into: {$ref: "#/definitions/editAddress"}
+          field: {type: string}
+          before: {$ref: "#/definitions/editAddress"}
+          as: {type: string, pattern: "^[A-Za-z0-9_-]{1,64}$", description: "with text only; not of the form n-4"}
+      - type: object
+        additionalProperties: false
+        required: [edit, node]
+        properties:
+          edit: {const: move}
+          node: {$ref: "#/definitions/editAddress"}
+          from: {$ref: "#/definitions/editFrom"}
+          into: {$ref: "#/definitions/editAddress"}
+          field: {type: string}
+          before: {$ref: "#/definitions/editAddress"}
+      - type: object
+        additionalProperties: false
+        required: [edit, node]
+        properties:
+          edit: {const: remove}
+          node: {$ref: "#/definitions/editAddress"}
+          from: {$ref: "#/definitions/editFrom"}
+          all: {type: boolean, description: "every place of the node; not with from"}
+      - type: object
+        additionalProperties: false
+        required: [edit, from, to]
+        properties:
+          edit: {enum: [addRoute, removeRoute]}
+          from: {$ref: "#/definitions/editAddress"}
+          to: {$ref: "#/definitions/editAddress"}
+  editResult:
+    type: object
+    properties:
+      nodes:
+        type: array
+        description: the root nodes of an insert's text
+        items: {type: object, required: [h, type], properties: {h: {$ref: "#/definitions/handle"}, type: {type: string}}}
+      into: {$ref: "#/definitions/handle"}
+      field: {type: string}
+      names: {type: object, additionalProperties: {$ref: "#/definitions/handle"}, description: "by the DEF names of the text"}
+      local: {type: array, items: {type: string}, description: "names the scene did not take"}
+      more: {const: true, description: "there are more names than listed"}
+      removed:
+        type: object
+        required: [h, type]
+        properties: {h: {$ref: "#/definitions/handle"}, type: {type: string}}
 
 methods:
   session.hello:
@@ -90,7 +164,7 @@ methods:
             max: {type: string, pattern: "^[0-9]+\\.[0-9]+$"}
         auth: {type: object, properties: {token: {type: string}}}
         client: {type: object, properties: {name: {type: string}, version: {type: string}}}
-        want: {type: array, items: {enum: [scene.read, events.subscribe, update.submit]}}
+        want: {type: array, items: {enum: [scene.read, events.subscribe, update.submit, update.structure]}}
     result:
       type: object
       required: [protocol, server, role, granted, x3d, clock, limits]
@@ -101,7 +175,7 @@ methods:
           required: [name]
           properties: {name: {type: string}, version: {type: string}}
         role: {enum: [observer, operator, editor, admin]}
-        granted: {type: array, items: {enum: [scene.read, events.subscribe, update.submit]}}
+        granted: {type: array, items: {enum: [scene.read, events.subscribe, update.submit, update.structure]}}
         x3d:
           type: object
           required: [version, profile, components]
@@ -113,7 +187,7 @@ methods:
         limits:
           type: object
           required: [maxMessageBytes, maxQueuedSubmits, maxQueuedSubmitBytes, maxSelectedFields,
-                     maxOps, queryPageMax]
+                     maxOps, queryPageMax, maxEdits, maxEditTextBytes, maxEditNodes]
           additionalProperties: {type: integer, minimum: 0}
     errors: [-32602, -32011, -32010]
 
@@ -293,6 +367,24 @@ methods:
         state: {const: accepted}
     errors: [-32602, -32012, -32013, -32014, -32015, -32016, -32017, -32018, -32022, -32024]
 
+  update.structure:
+    capability: update.structure
+    params:
+      type: object
+      additionalProperties: false
+      required: [edits]
+      properties:
+        edits: {type: array, minItems: 1, items: {$ref: "#/definitions/edit"}, description: "at most limits.maxEdits"}
+        ops: {type: array, items: {$ref: "#/definitions/op"}, description: "at most limits.maxOps; at may be an editAddress"}
+    result:
+      type: object
+      required: [submission, state]
+      properties:
+        submission: {type: string}
+        state: {const: accepted}
+    errors: [-32602, -32012, -32013, -32014, -32015, -32016, -32017, -32018, -32019, -32020, -32022, -32023, -32024,
+             -32025, -32026, -32027]
+
   events.subscribe:
     capability: events.subscribe
     params:
@@ -347,6 +439,7 @@ notifications:
         world: {type: string}
         time: {type: number}
         ops: {type: array, items: {enum: [applied, superseded, filtered]}}
+        edits: {type: array, items: {$ref: "#/definitions/editResult"}, description: "update.structure only, one per edit"}
         effects: {enum: [none, partialOrUnknown]}
         error: {$ref: "#/definitions/error"}
 

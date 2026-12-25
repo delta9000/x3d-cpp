@@ -25,6 +25,7 @@ from pathlib import Path
 
 from x3drc import Client, ConnectionClosed, RpcError
 from x3drc.client import WebSocketTransport
+from x3drc.mcp import TOOLS, Adapter
 
 SERVE = os.environ.get("X3DRC_SERVE", "x3drc-serve")
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -879,6 +880,55 @@ class Structure(AcceptanceBase):
         self.assertEqual(c.close_code, 4010)
 
 
+class Editing(AcceptanceBase):
+    def test_a_box_comes_moves_goes_and_comes_back(self):
+        with self.server.connect("ed-token") as c, self.server.connect("ed-token") as other:
+            self.assertIn("update.structure", c.session["granted"])
+            sub = other.watch_structure()
+            made = c.insert("<Transform DEF='NewBox'><Shape><Box/></Shape><TouchSensor DEF='NewTouch'/></Transform>")
+            box = made["names"]["NewBox"]
+            self.assertEqual(made["nodes"], [{"h": box, "type": "Transform"}])
+            self.assertTrue(sub.next()["roots"])
+            self.assertEqual(c.add_route("NewTouch#isActive", "NewBox#visible"), {})
+            self.assertEqual(len(c.routes("NewTouch")), 1)
+            c.remove_route("NewTouch#isActive", "NewBox#visible")
+            root = other.query(name="Root")["nodes"][0]["h"]
+            self.assertEqual(other.move("NewBox", into="$" + root), {"into": root, "field": "children"})
+            c.insert(node="$" + box, before="Lamp")
+            with self.assertRaises(RpcError) as e:
+                c.remove("NewBox")
+            self.assertEqual((e.exception.kind, e.exception.data["reason"]), ("placement_changed", "several_places"))
+            self.assertEqual(c.remove("NewBox", from_={"into": "Root"}), {})
+            self.assertEqual(c.remove("NewBox", all=True), {"removed": {"h": box, "type": "Transform"}})
+            self.assertEqual(c.query(name="NewTouch")["nodes"], [])
+            c.insert(node="$" + box)
+            self.assertEqual(c.query(name="NewBox")["nodes"][0]["h"], box)
+            c.remove("NewBox")
+
+    def test_ops_go_with_the_edits(self):
+        with self.server.connect("ed-token") as c:
+            status = c.edit([{"edit": "insert", "as": "v", "text": "<Viewpoint DEF='Seat'/>"}],
+                            [{"op": "set", "at": "$v#position", "value": [0, 0, 7]},
+                             {"op": "send", "at": "$v#set_bind", "value": True}]).wait()
+            self.assertEqual(status["ops"], ["applied", "applied"])
+            self.assertEqual([f["value"] for f in c.read(["Seat#position", "Seat#isBound"])["fields"]], [[0, 0, 7], True])
+            c.remove("Seat")
+
+    def test_refusals(self):
+        with self.server.connect("ed-token") as c:
+            before = c.export()["text"]
+            for text, kind in (("<Shape><Bax/></Shape>", "invalid_scene_text"), ("<Script/>", "denied"),
+                               ("<Inline url='\"x.x3d\"'/>", "denied")):
+                with self.assertRaises(RpcError) as e:
+                    c.insert(text)
+                self.assertEqual(e.exception.kind, kind)
+            self.assertEqual(c.export()["text"].count("<"), before.count("<"))
+        with self.server.connect() as c:
+            with self.assertRaises(RpcError) as e:
+                c.insert("<Group/>")
+            self.assertEqual(e.exception.kind, "denied")
+
+
 class Stdio(unittest.TestCase):
     def test_session_over_stdio(self):
         c = Client.stdio([SERVE, str(WORLD), "--policy", str(POLICY), "--stdio", "--rate", "100"])
@@ -923,7 +973,7 @@ class Mcp(unittest.TestCase):
             proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
             tools = {t["name"] for t in rpc(2, "tools/list")["result"]["tools"]}
             self.assertEqual(tools, {"x3d_query", "x3d_describe", "x3d_read", "x3d_write", "x3d_watch", "x3d_status",
-                                     "x3d_tree", "x3d_routes", "x3d_export"})
+                                     "x3d_tree", "x3d_routes", "x3d_export", "x3d_edit"})
             w = rpc(3, "tools/call", {"name": "x3d_write", "arguments": {
                 "ops": [{"op": "set", "at": "Lamp#intensity", "value": 0.75}]}})
             self.assertFalse(w["result"]["isError"])
@@ -937,6 +987,23 @@ class Mcp(unittest.TestCase):
         finally:
             proc.stdin.close()
             proc.wait(timeout=10)
+
+
+class McpEditing(unittest.TestCase):
+    def test_the_example_in_the_tool_description_works(self):
+        client = Client.stdio([SERVE, str(WORLD), "--policy", str(POLICY), "--stdio", "--stdio-role", "editor",
+                               "--rate", "100"])
+        self.addCleanup(client.close)
+        adapter = Adapter(client)
+        self.assertIn("x3d_edit", adapter.instructions())
+        text = next(t["description"] for t in TOOLS if t["name"] == "x3d_edit")
+        example = next(line for line in text.split("\n") if line.startswith("{"))
+        status = adapter.call_tool("x3d_edit", json.loads(example))
+        self.assertEqual((status["state"], status["ops"]), ("processed", ["applied"]))
+        self.assertEqual(sorted(status["edits"][0]["names"]), ["RedBox", "Touch"])
+        self.assertEqual(client.read(["RedBox#scale"])["fields"][0]["value"], [2, 2, 2])
+        with self.assertRaises(ValueError):
+            adapter.call_tool("x3d_edit", {"edits": [{"edit": "copy", "node": "RedBox"}]})
 
 
 class McpRole(unittest.TestCase):

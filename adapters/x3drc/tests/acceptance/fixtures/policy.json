@@ -1,6 +1,7 @@
 {
   "tokens": {"obs-token": "observer", "op-token": "operator", "ed-token": "editor", "adm-token": "admin"},
   "origins": ["http://console.example"],
+  "structure": "editor",
   "expose": [
     {"at": "Lamp", "fields": ["intensity", "on", "color"], "ranges": {"intensity": [0, 1]},
      "labels": {"intensity": "Key light"}},

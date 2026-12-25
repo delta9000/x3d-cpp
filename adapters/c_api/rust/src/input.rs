@@ -223,6 +223,11 @@ impl Session {
     pub fn look(&mut self, right: f32, up: f32) -> Result<()> {
         check(unsafe { x3d_session_nav_look(self.as_ptr(), right, up) })
     }
+    /// One-shot view turn in radians, right and up (WALK/FLY).
+    pub fn look_delta(&mut self, right: f32, up: f32) -> Result<()> {
+        check(unsafe { x3d_session_nav_look_delta(self.as_ptr(), right, up) })
+    }
+
     /// Presses or releases a direction key.
     pub fn nav_key(&mut self, key: NavKey, down: bool) -> Result<()> {
         let key = match key {

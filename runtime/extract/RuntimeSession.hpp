@@ -228,6 +228,21 @@ struct SceneEdit {
   std::string toField{};
 };
 
+/// One place that RuntimeSession::editScene takes or leaves, told to the caller
+/// while the batch can still be refused.
+struct SceneEditStep {
+  std::size_t edit;                     ///< Index of the edit.
+  const std::shared_ptr<X3DNode> &node; ///< Holds its new content already.
+  const NodeSlot &slot;
+  bool placed; ///< False: the node leaves the slot.
+  /// How often the parent stands in the scene, each way down to it counted, and
+  /// the longest of those ways. 1 and 0 for the root nodes; 0 and 0 when the
+  /// parent is not in the scene yet.
+  std::size_t copies, depth;
+};
+/// Refuses the whole batch by throwing, and must not change the scene.
+using SceneEditCheck = std::function<void(const SceneEditStep &)>;
+
 /// One surface from RuntimeSession::pickAll or pickPixel.
 struct PickHit : PickResult {
   /// The placement in the last extraction, else kInvalidRenderItemId.
@@ -463,6 +478,14 @@ public:
   /// The same with the root nodes of a document of the host's own making,
   /// whatever its profile. Its PROTO instances must be expanded.
   MFNode createNodes(X3DDocument made);
+  /// The first half of createNodes(text): the document, for the caller to look
+  /// at before createNodes(document) makes it part of this session. Without
+  /// `loadProtos` no EXTERNPROTO is fetched.
+  X3DDocument readNodes(const std::string &text, const codec::ParseLimits &limits,
+                        std::size_t maxRoots = static_cast<std::size_t>(-1),
+                        std::vector<SceneTextProblem> *problems = nullptr, bool loadProtos = true) const;
+  /// SessionOptions::baseUrl.
+  const std::string &baseUrl() const { return createdText_.baseUrl; }
 
   /// Put `child` into node field `field` of `parent` at `index` (past the
   /// end appends), or into the root nodes for a null parent. An empty field
@@ -480,7 +503,8 @@ public:
                                       std::size_t index);
 
   /// Where a node of the scene stands: each slot of a node field, StaticGroup
-  /// children left out, and of the root nodes (null parent).
+  /// children left out, and of the root nodes (null parent). A slot in a PROTO
+  /// body that an interface field stands for is that field of the instance.
   std::vector<NodeSlot> placements(const std::shared_ptr<X3DNode> &node);
 
   /// Make several edits as one change of the scene, or none: a refused edit
@@ -490,8 +514,10 @@ public:
   /// moves never leaves the scene, so its clocks run on, a bound Viewpoint
   /// stays bound, and its ROUTEs and identity last. Host input filters can be
   /// asked about a batch that is refused afterwards. Returns where each edit put
-  /// its node, or took it from.
-  std::vector<NodeSlot> editScene(std::span<const SceneEdit> edits);
+  /// its node, or took it from. `check` hears of each place as it is taken or left.
+  std::vector<NodeSlot> editScene(std::span<const SceneEdit> edits, const SceneEditCheck &check = {});
+  /// Throws what editScene would throw now, and changes nothing.
+  void checkEdits(std::span<const SceneEdit> edits, const SceneEditCheck &check = {});
 
   /// Add a ROUTE with the rules of a document ROUTE: an output to an input of
   /// the same type, `set_`/`_changed` aliases accepted, PROTO interfaces
@@ -505,6 +531,7 @@ public:
 
 private:
   class Batch;
+  std::vector<NodeSlot> applyEdits(std::span<const SceneEdit> edits, const SceneEditCheck &check, bool commit);
   PickHits collectPicks(std::optional<Ray> ray, std::size_t capacity,
                         std::optional<std::size_t> view, float limit) const;
 

@@ -202,6 +202,45 @@ fn the_user_moves_in_a_paused_world() {
     }
 }
 
+#[test]
+fn a_captured_mouse_turns_the_head_until_it_is_let_go() {
+    let mut window = enter("still.x3d");
+    // How far to the right the user looks.
+    let ahead = |window: &Window| {
+        let report = window.state().tab().engine.report();
+        -report.camera.as_ref().unwrap().view[2]
+    };
+    let turn = |window: &mut Window| {
+        let before = ahead(window);
+        window.event(Event::MouseMoved(Vec2::new(40., 0.)));
+        redraw(window);
+        ahead(window) - before
+    };
+    press(&mut window, "View");
+    press(&mut window, "FPS mouse look");
+    assert_eq!(turn(&mut window), 0.);
+    let world = pos2(20., 300.);
+    click(&mut window, world);
+    assert!(turn(&mut window) > 0.1);
+    window.key_down(Key::W);
+    goes(&mut window, "W", 0.2);
+    window.key_press(Key::Escape);
+    redraw(&mut window);
+    let stopped = eye(&window);
+    redraw(&mut window);
+    assert!(moved(stopped, eye(&window)) < 0.001);
+    assert_eq!(turn(&mut window), 0.);
+
+    // A dialog takes the mouse back too.
+    press(&mut window, "View");
+    press(&mut window, "FPS mouse look");
+    click(&mut window, world);
+    assert!(turn(&mut window) > 0.05);
+    window.key_press(Key::F1);
+    window.run_steps(3);
+    assert_eq!(turn(&mut window), 0.);
+}
+
 // The events of egui-winit: the first finger is the pointer as well.
 struct Fingers(Vec<Pos2>);
 impl Fingers {
