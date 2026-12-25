@@ -2,7 +2,7 @@
 title: "ADR-0055: H-Anim Skinning Through a Descriptor With a Reference CPU Skinner"
 summary: Extraction gives renderers a compact skin description and joint matrices, and a reference CPU skinner defines the result.
 tags: [adr, hanim, skinning, extraction]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../reference/subsystems/hanim.md
   - ../../reference/subsystems/extract.md
@@ -104,6 +104,16 @@ from `RenderItem::SkinDesc`. No consumer needs an independent copy: the shared
 `item.mesh` already owns the same `sourceCoordIndex` and `sourceNormalIndex`
 arrays. CPU and GPU consumers read those arrays there; the binding and pose
 version remain in `SkinDesc`.
+
+## Amendment (2026-12-25)
+
+Weights are no longer always divided by their sum. ISO/IEC 19774-1 §4.4 has a
+joint affect a vertex by the factor of its weight, so weights that add to less
+than 1 leave the rest of the vertex at its bind position. The binding stores
+that share as an influence of a rest entry, an identity matrix at the end of the
+palette. Influences still add to 1 per vertex, and GPU skinners run the same
+loop. Weights that add to more than 1 are still divided by their sum, which
+keeps a vertex between the places its joints give it.
 
 ## Related
 

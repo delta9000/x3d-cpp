@@ -106,7 +106,10 @@ class HAnimSkin(Model):
                           "that joint's coordinate system."),
         "blend": Rule(JOINT, "A skin point several joints hold is the sum of the places each "
                       "joint alone gives it, times the weights, which add to 1.", "reading"),
-        "partial": Rule(JOINT, "Weights that do not add to 1 are divided by their sum.", "reading"),
+        "partial": Rule(JOINT, "Each joint moves a skin point by the factor of its weight "
+                        "(ISO/IEC 19774-1 4.4): what weights that add to less than 1 leave of the "
+                        "point stays where skinCoord has it.", "reading"),
+        "excess": Rule(JOINT, "Weights that add to more than 1 are divided by their sum.", "reading"),
         "unheld": Rule(JOINT, "A skin point no joint names stays where skinCoord has it in the "
                        "humanoid's coordinate system."),
         "bind-pose": Rule(SKIN, "skinBindingCoords holds the points while each joint has the "
@@ -129,8 +132,9 @@ class HAnimSkin(Model):
                                "skinNormal's place."),
         "normal-stretch": Rule(SKIN, "Under an uneven scale the normal stays perpendicular to the "
                                "surface, by the inverse transpose, with length 1.", "reading"),
-        "normal-blend": Rule(SKIN, "The normal of a point several joints hold is the weighted sum "
-                             "of what the inverse transpose of each gives, made length 1.",
+        "normal-blend": Rule(SKIN, "The normal of a point several joints hold, or one holds in "
+                             "part, is the weighted sum of what the inverse transpose of each "
+                             "gives and the part left as it was, made length 1.",
                              "reading"),
         "normal-unheld": Rule(SKIN, "The normal of a point no joint names is unchanged."),
         "normal-displaced": Rule("26.3.1", "How a displacement changes an authored normal is not "
@@ -190,7 +194,8 @@ class HAnimSkin(Model):
             elif pick < 0.9 or self.bound:
                 held = {rng.choice(JOINTS): 0.5}
                 if rng.random() < 0.5:
-                    held = dict(zip(rng.sample(JOINTS, 2), (0.25, 0.25)))
+                    held = dict(zip(rng.sample(JOINTS, 2),
+                                    rng.choice(((0.25, 0.25), (0.5, 0.125), (0.75, 0.5)))))
             else:
                 held = {}
             self.holds.append(held)
@@ -313,6 +318,17 @@ class HAnimSkin(Model):
                 f'<{shape[0]} solid="false"{shape[1]}><Coordinate USE="{name}_{"Points" if self.bound else "Base"}"/>'
                 f'{used}{texture}</{shape[0]}></Shape></HAnimHumanoid>')
 
+    def blend(self, i, value, moved):
+        """The parts of point i's value that its joints move, and the part they leave."""
+        held = self.holds[i]
+        if not held:
+            return value
+        total = sum(held.values())
+        out = xm.scale(value, max(0.0, 1.0 - total))
+        for j, w in held.items():
+            out = xm.add(out, xm.scale(moved(j, value), w / max(1.0, total)))
+        return out
+
     def world(self, values):
         """Each joint's map to the humanoid's coordinate system for (T, R, S) values."""
         maps = {}
@@ -353,18 +369,14 @@ class HAnimSkin(Model):
                     point = xm.add(point, xm.scale(swollen[i], self.bulge[2]))
                 held = self.holds[i]
                 total = sum(held.values())
-                place = point
-                if held:
-                    place = (0.0, 0.0, 0.0)
-                    for j, w in held.items():
-                        place = xm.add(place, xm.scale(apply(moves[j], point), w / total))
+                place = self.blend(i, point, lambda j, q: apply(moves[j], q))
                 offset = None
                 if weight and i in self.morph_index:
                     offset = xm.scale(self.morph[self.morph_index.index(i)], weight)
                     place = xm.add(place, linear(joints[self.owner][0], offset))
                 rule = ("displace" if offset else "bulge" if i in swollen else "edited" if tick == 1
                         else "bind-pose" if bind else "unheld" if not held
-                        else "partial" if total != 1.0 else "one-joint" if len(held) == 1 else "blend")
+                        else "partial" if total < 1.0 else "excess" if total > 1.0 else "one-joint" if len(held) == 1 else "blend")
                 places.append((apply(outer, place), rule))
             checks = p.frames[tick] = []
             for f, face in enumerate(FACES):
@@ -372,27 +384,17 @@ class HAnimSkin(Model):
                     place, rule = places[i]
                     checks.append(self.check(f, c, "positions", place, rule))
                     n = self.corner_normal(f, c)
-                    held = self.holds[i]
-                    total = sum(held.values())
                     if self.normals:
-                        vector = normals[n]
-                        if held:
-                            vector = (0.0, 0.0, 0.0)
-                            for j, w in held.items():
-                                turned = linear(normal_matrix(moves[j][0]), normals[n])
-                                vector = xm.add(vector, xm.scale(turned, w / total))
+                        vector = self.blend(
+                            i, normals[n], lambda j, v: linear(normal_matrix(moves[j][0]), v))
                         checks.append(self.check(
                             f, c, "normals", xm.normalize(linear(outer_normal, vector)),
                             self.normal_rule(i, weight, moves)))
                     else:
                         checks.append(self.generated(f, c, places, weight))
                     if self.tangents:
-                        vector = self.tangents[n][:3]
-                        if held:
-                            vector = (0.0, 0.0, 0.0)
-                            for j, w in held.items():
-                                turned = linear(moves[j][0], self.tangents[n][:3])
-                                vector = xm.add(vector, xm.scale(turned, w / total))
+                        vector = self.blend(
+                            i, self.tangents[n][:3], lambda j, v: linear(moves[j][0], v))
                         want = xm.normalize(linear(outer[0], vector))
                         checks.append(self.check(f, c, "tangents", (*want, self.tangents[n][3]),
                                                  "tangent"))
@@ -407,7 +409,7 @@ class HAnimSkin(Model):
             return "normal-displaced"
         if not held:
             return "normal-unheld"
-        if len(held) > 1:
+        if len(held) > 1 or sum(held.values()) < 1.0:
             return "normal-blend"
         if not keeps_angles(moves[next(iter(held))][0]):
             return "normal-stretch"
@@ -421,7 +423,8 @@ class HAnimSkin(Model):
         held = [self.holds[i] for i in FACES[f]]
         moved = any(self.displaced(i, weight) for i in FACES[f])
         a, b, d = (places[i][0] for i in FACES[f])
-        whole = not moved and len(held[0]) < 2 and all(set(h) == set(held[0]) for h in held)
+        whole = (not moved and len(held[0]) < 2 and sum(held[0].values()) in (0, 1.0)
+                 and all(h == held[0] for h in held))
         return self.check(f, c, "normals", xm.normalize(cross(xm.sub(b, a), xm.sub(d, a))),
                           "generated" if whole else "generated-bent")
 

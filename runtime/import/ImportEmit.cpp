@@ -1474,19 +1474,6 @@ private:
     return a;
   }
 
-  static bool blendsFrame(const ImportMesh &mesh) {
-    for (const auto &vertex : mesh.influences) {
-      bool frame = false, weighted = false;
-      for (const auto &[index, weight] : vertex) {
-        if (!(weight > 0)) continue;
-        if (index == 0) frame = true;
-        else weighted = true;
-      }
-      if (frame && weighted) return true;
-    }
-    return false;
-  }
-
   void buildSkinGroups() {
     const std::size_t ns = s_.skins.size();
     skinGroupOf_.assign(ns, -1);
@@ -1574,9 +1561,7 @@ private:
                root >= 0 && skin.skeleton == root && skin.joints.front() == root &&
                (skin.inverseBind.empty() || skin.inverseBind.front().m == Mat4{}.m);
       });
-      if (marked && std::none_of(g.parts.begin(), g.parts.end(), [&](const SkinPart &part) {
-            return blendsFrame(s_.meshes[static_cast<std::size_t>(part.mesh)]);
-          })) {
+      if (marked) {
         g.hanim = &*s_.skins[static_cast<std::size_t>(g.skins.front())].hanim;
         g.joints.erase(root);
         for (int index : g.skins) {
@@ -1976,15 +1961,24 @@ private:
           s_.skins[static_cast<std::size_t>(s_.nodes[static_cast<std::size_t>(part.node)].skin)];
       if (m.influences.size() != m.positions.size())
         clamped("skinned meshes without per-vertex weights left in the bind pose");
-      for (std::size_t v = 0; v < m.influences.size() && v < m.positions.size(); ++v)
+      for (std::size_t v = 0; v < m.influences.size() && v < m.positions.size(); ++v) {
+        const auto valid = [&](int ji, float wt) {
+          return ji >= 0 && static_cast<std::size_t>(ji) < skin.joints.size() && wt > 0;
+        };
+        // The source formats blend by weights that add to 1. In X3D a smaller
+        // sum leaves the rest of the vertex at its bind position, which is
+        // also what a weight of the synthetic frame means.
+        float sum = 0;
+        for (const auto &[ji, wt] : m.influences[v])
+          if (valid(ji, wt)) sum += wt;
+        const bool rescale = sum > 0 && std::isfinite(sum) && std::fabs(sum - 1) > 1e-5f;
         for (const auto &[ji, wt] : m.influences[v]) {
-          if (ji < 0 || static_cast<std::size_t>(ji) >= skin.joints.size() || !(wt > 0) ||
-              (ji == 0 && g.hanim))
-            continue;
+          if (!valid(ji, wt) || (ji == 0 && g.hanim)) continue;
           auto &e = weights[skin.joints[static_cast<std::size_t>(ji)]];
           e.first.push_back(static_cast<int>(part.offset + v));
-          e.second.push_back(wt);
+          e.second.push_back(rescale ? wt / sum : wt);
         }
+      }
       NodePtr shape = buildSkinShape(g, m, part, coord, normal);
       gated_.push_back({part.node, shape, "visible"});
       const int scope = nearestFogScope(part.node);

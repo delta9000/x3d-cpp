@@ -1,0 +1,16 @@
+- id: HANIM-PARTIAL-WEIGHTS
+  nodes: [HAnimJoint, HAnimHumanoid]
+  component: HAnim
+  clause: "26.3.3; ISO/IEC 19774-1:2019 4.4, 6.3"
+  severity: minor
+  status: fixed
+  fields: [HAnimJoint.skinCoordWeight]
+  summary: "Skin weights that add to less than 1 were divided by their sum, so a vertex with one weight of 0.5 followed its joint fully."
+  note: >-
+    ISO/IEC 19774-1 4.4 has a joint affect a vertex by the factor of its
+    skinCoordWeight and gives no formula. What the weights leave of a vertex now
+    stays at its bind position, in the CPU skinner, the GPU skinning data and
+    glTF export and import. Weights that add to more than 1 are divided by their
+    sum. Tests: hanim_skin_test.cpp, c_api_hanim_test.cpp,
+    gltf_writer_hanim_test.cpp, emit_test.cpp, roundtrip_test.cpp,
+    skin_gl_test.py and the HAnimSkin model.

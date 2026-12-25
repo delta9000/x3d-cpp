@@ -121,7 +121,7 @@ namespace {
 const char kSkin[] = R"(<X3D version='4.1' profile='Full'><Scene>
   <HAnimHumanoid DEF='Human' name='human'>
     <HAnimJoint DEF='Root' name='humanoid_root' containerField='skeleton' rotation='0 1 0 0.6'
-                skinCoordIndex='0 1 2 3' skinCoordWeight='1 0.5 1 1'>
+                skinCoordIndex='0 1 2 3' skinCoordWeight='1 0.5 1 0.25'>
       <HAnimJoint DEF='Arm' name='l_shoulder' center='1 0 0' rotation='0 0 1 1.1'
                   skinCoordIndex='1' skinCoordWeight='0.5'>
         <HAnimDisplacer name='l_shoulder_bulge' coordIndex='1 2' displacements='0 0 0.25 0.1 0 0'
@@ -176,8 +176,11 @@ TEST_CASE("C API GPU skinning input reproduces the deformed mesh") {
     REQUIRE(x3d_skin_view(skin, &s, sizeof s) == X3D_OK);
     REQUIRE(x3d_skin_pose_view(pose, &p, sizeof p) == X3D_OK);
     CHECK(s.source_count == 5);
-    CHECK(s.joint_count == 2);
-    CHECK(p.joint_count == 2);
+    // Two joints and the entry that holds the rest of point 3.
+    CHECK(s.joint_count == 3);
+    CHECK(p.joint_count == 3);
+    CHECK(s.influence_joints[s.influence_offsets[4] - 1] == 2);
+    CHECK(s.influence_weights[s.influence_offsets[4] - 1] == 0.75f);
     CHECK(s.has_displacers == 1);
     REQUIRE(p.pre_offsets != nullptr);
     REQUIRE(p.post_offsets != nullptr);
