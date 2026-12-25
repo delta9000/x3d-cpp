@@ -41,7 +41,7 @@ private:
   std::size_t width_ = 0, count_ = 0;
   bool active_ = false, closed_ = false;
 
-  void factor();
+  void factor(bool position);
   bool solve();
   void apply(bool position);
   void setup(float deltaTime);

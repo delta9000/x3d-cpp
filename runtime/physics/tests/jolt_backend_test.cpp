@@ -895,6 +895,55 @@ TEST_CASE("nearby hinges keep a swinging chain's soft support stable") {
   CHECK(peakEnergy < 1.0f); // The chain starts at rest at zero height, with no spring preload.
 }
 
+TEST_CASE("a long loop stays supported against gravity parallel to its hinge axes") {
+  // Rotate the whole mechanism off the coordinate axes. Each link extends
+  // 4 m perpendicular to gravity. None of the hinges permits it to sag.
+  constexpr int count = 64;
+  const SFVec3f axis{0.36f, 0.48f, 0.8f};
+  for (bool twoSupports : {false, true}) {
+    CAPTURE(twoSupports);
+    JoltBackend backend;
+    const auto world = backend.createWorld({-kG * axis.x, -kG * axis.y, -kG * axis.z});
+    backend.setSolverSettings(world, SolverSettings{10, 0.8f});
+    const auto hinge = [&](BodyHandle a, BodyHandle b, SFVec3f point) {
+      ConstraintDesc d;
+      d.kind = ConstraintDesc::Kind::Hinge;
+      d.bodyA = a;
+      d.bodyB = b;
+      d.anchor = point;
+      d.axis = axis;
+      d.minLimit = -3.14159265f;
+      d.maxLimit = 3.14159265f;
+      d.constantForceMix = 0.0001f;
+      REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    };
+    SFVec3f rest[count];
+    BodyHandle bodies[count];
+    SFVec3f point = kZero;
+    for (int i = 0; i < count; ++i) {
+      rest[i] = {point.x + 3.2f, point.y - 2.4f, 0};
+      bodies[i] = backend.addBody(world, ShapeDesc::sphere(kChainRadius), MassProperties{1},
+                                  false, rest[i], kNoRot, kZero, kZero);
+      REQUIRE(bodies[i] != kInvalidBodyHandle);
+      hinge(bodies[i], i ? bodies[i - 1] : kInvalidBodyHandle, point);
+      point = rest[i];
+    }
+    hinge(bodies[count - 1], twoSupports ? kInvalidBodyHandle : bodies[0], point);
+
+    float peak = 0;
+    for (int step = 0; step < 120; ++step) {
+      backend.step(world, kStep);
+      for (int i = 0; i < count; ++i) {
+        const auto p = bodyPos(backend, world, bodies[i]);
+        const float travel = std::hypot(p.x - rest[i].x, p.y - rest[i].y, p.z);
+        REQUIRE(std::isfinite(travel));
+        peak = std::max(peak, travel);
+      }
+    }
+    CHECK(peak < 0.002f);
+  }
+}
+
 TEST_CASE("a hinge chain splits, rejoins and takes a new world hinge at the other end") {
   JoltBackend backend(2);
   const auto world = backend.createWorld({0, -kG, 0});
