@@ -45,7 +45,7 @@ class, as do pushes, schedules and dispatch.
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
 | `cpp` | on `cpp` or `cpp_tests` | yes | yes |
 | `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
-| `cpp-soak` (every suite scene for a long session, [memory must not keep growing](build-and-tasks.md#long-session-soak)) | no | no | nightly and dispatch only |
+| `cpp-soak` (every suite scene and a combined kiosk for a long session, [memory must not keep growing](build-and-tasks.md#long-session-soak)) | no | no | nightly and dispatch only |
 | `cpp-clang` (current Clang with libc++, as on macOS; `-Werror`) | on `cpp`, without the spec models and header isolation | same as a pull request | yes (every test in the nightly run and on dispatch) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |

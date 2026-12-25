@@ -196,6 +196,7 @@ void X3DExecutionContext::attachOwnedNode(X3DNode *node, AttachmentLists *lists)
     state_->parkedRoutes_.erase(parked);
   }
   cascade_.removed_.erase(node);
+  if (!state_->retired_.empty()) state_->retired_.erase(node);
   if (state_->pendingDetach_.erase(node) || retiringBindingSources_.erase(node)) {
     if (!isStaticDescendant(node) && dynamic_cast<X3DBindableNode *>(node))
       state_->bindings_.enrollAdditional(node);
@@ -447,6 +448,8 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
     if (eraseAuthorFields || !state_->parkedRoutes_.count(n)) {
       unrouted.insert(n);
       state_->parkedRoutes_.erase(n);
+      if (const auto owned = attachedOwners_.find(n); owned != attachedOwners_.end() && owned->second)
+        state_->retired_.insert_or_assign(n, owned->second);
     }
   graph_.removeNodes(unrouted);
   cascade_.suspendNodes(nodes);

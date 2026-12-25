@@ -283,10 +283,11 @@ A bounded run is a smoke check, not exhaustive input coverage.
 <a id="long-session-soak"></a>
 ## Long-session soak
 
-`mise run soak` (`scripts/soak.sh [SECONDS]`) builds `x3d_scene_soak` in
-`build-soak/` (Release, with physics) and runs the suite scenes in it, each for
-SECONDS (default 2) in every mode. It fails when the heap keeps growing or a
-scene cannot run. Linux with glibc only.
+`mise run soak` (`scripts/soak.sh [SECONDS]`) builds `x3d_scene_soak` and
+`x3d_kiosk_soak` in `build-soak/` (Release, with physics). It runs the suite
+scenes in the first, each for SECONDS (default 2) in every mode, and then
+300,000 ticks of the second. It fails when the heap keeps growing, a scene
+cannot run or a check of the kiosk does not hold. Linux with glibc only.
 
 | Mode | One iteration |
 | --- | --- |
@@ -301,6 +302,24 @@ because tables that are swept once they double grow for a while without leaking.
 A scene that seems to grow runs four times as long before it counts as a leak.
 Run one scene with
 `build-soak/x3d_scene_soak edit --seconds 10 tests/scenes/Networking/inline-geometry.x3d`.
+
+`x3d_kiosk_soak [--ticks N] [--leak BYTES]` is one session of a C API host at
+30 Hz. Every 600 ticks it goes through the same visit:
+
+| Part | In one visit |
+| --- | --- |
+| `autoRefresh` | An Inline, a texture and an AudioClip reload, with late answers and an outage in which every fetch fails |
+| Inline swaps | One Inline goes through an animation, a physics scene, a Script with PROTO instances, and particles with an audio graph |
+| X3DRC | One client inserts, changes, removes and puts back nodes and watches a field; a second one connects and leaves |
+| Physics, sound | Jolt drops four bodies; the host pulls the sound of every tick |
+| Input | A click that a Script counts, picks, and nodes that the host inserts and removes |
+
+After each visit the items left by the render deltas must equal a fresh
+snapshot, item ids stay small and are never added twice, handles of nodes that
+stayed are unchanged, those of removed nodes report `X3D_ERR_DETACHED`, and no
+file descriptor or thread is left over. Over the run neither the heap nor the
+resident set may keep growing, apart from the node handles and load warnings
+that a session keeps until it is destroyed. `ctest` runs 6,000 ticks as `x3d_kiosk_soak_smoke`.
 
 ## Floating-point determinism
 

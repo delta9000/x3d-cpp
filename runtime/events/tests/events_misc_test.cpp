@@ -596,6 +596,27 @@ struct RewiringSystem : System {
 };
 } // namespace
 
+TEST_CASE("a destroyed resource node's address accepts events for a new node") {
+  alignas(IntegerTrigger) unsigned char storage[sizeof(IntegerTrigger)];
+  auto construct = [&] {
+    return std::shared_ptr<IntegerTrigger>(new (storage) IntegerTrigger,
+        [](IntegerTrigger *p) { p->~IntegerTrigger(); });
+  };
+  auto node = construct();
+  Scene scene;
+  scene.rootNodes = {createX3DNode("Group"), node};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.detachNodes({node.get()}); // as the content of an unloaded Inline is
+  scene.rootNodes.pop_back();
+  CHECK(ctx.postEvent(node.get(), "integerKey", SFInt32{1}) == FieldWriteResult::DetachedNode);
+  std::weak_ptr<IntegerTrigger> weak = node;
+  node.reset();
+  REQUIRE(weak.expired());
+  auto fresh = construct(); // same address, never inserted into the scene
+  CHECK(ctx.postEvent(fresh.get(), "integerKey", SFInt32{4}) == FieldWriteResult::Ok);
+}
+
 TEST_CASE("a node write made while a removal is reported neither re-reports nor resurrects") {
   auto holder = createX3DNode("Group");
   auto a = createX3DNode("Group");

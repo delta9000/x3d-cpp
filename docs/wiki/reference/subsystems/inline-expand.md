@@ -201,7 +201,8 @@ loader's Inline callback must handle its cycle exception themselves.
   ancestry take precedence over the fallback for those nodes; replacing the
   fallback does not replace retained callbacks. Nodes without retained state
   use the supplied fallback. `InlineRuntimeSystem` attempts a deferred URL
-  once per value; `load=FALSE` unloads an expanded subtree, and an event to
+  once per write of `url`, so a host that writes the same value after a failed
+  load asks again; `load=FALSE` unloads an expanded subtree, and an event to
   `url`, the value already loaded included, replaces it (§9.4.2).
 
 ### Pending content

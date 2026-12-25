@@ -186,11 +186,11 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
       scene_.pendingInlineFallbacks.erase(n);
       continue;
     }
-    const auto url = inline_detail::readUrl(*n);
-    if (auto it = attempted_.find(n); it != attempted_.end() && it->second == url &&
+    const Attempt attempt{inline_detail::readUrl(*n), urlWrites(n)};
+    if (auto it = attempted_.find(n); it != attempted_.end() && it->second == attempt &&
         !(poll && scene_.pendingInlines.count(n)))
       continue;
-    attempted_[n] = url;
+    attempted_[n] = attempt;
     due.insert(n);
   }
   if (due.empty()) return;
@@ -298,7 +298,7 @@ std::optional<ChildStatus> InlineRuntimeSystem::loadStatus(const X3DNode *node) 
     return ChildStatus::Ready;
   // A url not asked for yet is loaded by this tick's update.
   const auto tried = attempted_.find(key);
-  if (tried == attempted_.end() || tried->second != url || scene_.pendingInlines.contains(node))
+  if (tried == attempted_.end() || tried->second != Attempt{url, urlWrites(node)} || scene_.pendingInlines.contains(node))
     return ChildStatus::Loading;
   return ChildStatus::Failed;
 }
