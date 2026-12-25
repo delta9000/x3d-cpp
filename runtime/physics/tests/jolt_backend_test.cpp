@@ -892,6 +892,112 @@ TEST_CASE("a hinge chain splits, rejoins and takes a new world hinge at the othe
   for (auto body : bodies) CHECK(std::fabs(y(body) - pin.anchor.y) < 0.02f);
 }
 
+TEST_CASE("branched and redundant hinges hold a transverse load until released") {
+  enum Layout { Star, Duplicate, Loop, SpinningLoop, OffsetHinge, TwoSupports };
+  Layout layout = Star;
+  SUBCASE("star") { layout = Star; }
+  SUBCASE("duplicate hinge") { layout = Duplicate; }
+  SUBCASE("closed loop") { layout = Loop; }
+  SUBCASE("spinning loop") { layout = SpinningLoop; }
+  SUBCASE("spinning with a second hinge 1 mm away") { layout = OffsetHinge; }
+  SUBCASE("both ends pinned") { layout = TwoSupports; }
+
+  JoltBackend backend;
+  const auto world = backend.createWorld({0, -kG, 0});
+  backend.setSolverSettings(world, SolverSettings{10, 0.8f});
+  const auto hinge = [&](BodyHandle a, BodyHandle b, SFVec3f anchor) {
+    ConstraintDesc d;
+    d.kind = ConstraintDesc::Kind::Hinge;
+    d.bodyA = a;
+    d.bodyB = b;
+    d.anchor = anchor;
+    d.axis = {0, 1, 0};
+    d.minLimit = -3.14159265f;
+    d.maxLimit = 3.14159265f;
+    const auto id = backend.addConstraint(world, d);
+    REQUIRE(id != kInvalidConstraintHandle);
+    return id;
+  };
+  // Five 6 m links in a straight line, or four diagonal spokes on the first link.
+  const float a = 6.0f / std::sqrt(2.0f);
+  SFVec3f rest[5] = {{6, 0, 0}, {6 + a, 0, a}, {6 - a, 0, a}, {6 - a, 0, -a}, {6 + a, 0, -a}};
+  BodyHandle bodies[5];
+  for (int i = 0; i < 5; ++i) {
+    if (layout != Star) rest[i] = {6.0f * (i + 1), 0, 0};
+    bodies[i] = backend.addBody(world, ShapeDesc::sphere(kChainRadius), MassProperties{1.0f},
+                                false, rest[i], kNoRot, kZero, kZero);
+    REQUIRE(bodies[i] != kInvalidBodyHandle);
+  }
+  const auto root = hinge(bodies[0], kInvalidBodyHandle, kZero);
+  for (int i = 1; i < 5; ++i) {
+    const int parent = layout == Star ? 0 : i - 1;
+    hinge(bodies[i], bodies[parent], rest[parent]);
+    if (layout == Duplicate && i == 1) hinge(bodies[i], bodies[parent], rest[parent]);
+    if (layout == OffsetHinge && i == 1) hinge(bodies[i], bodies[parent], {6.001f, 0, 0});
+  }
+  if (layout == Loop || layout == SpinningLoop) hinge(bodies[4], bodies[0], rest[4]);
+  const auto tip = layout == TwoSupports ? hinge(bodies[4], kInvalidBodyHandle, rest[4])
+                                          : kInvalidConstraintHandle;
+
+  for (int step = 0; step < 180; ++step) {
+    backend.step(world, kStep);
+    for (int i = 0; i < 5; ++i) {
+      const auto p = bodyPos(backend, world, bodies[i]);
+      REQUIRE(std::hypot(p.x - rest[i].x, p.y, p.z - rest[i].z) < 0.05f);
+    }
+  }
+  if (layout == SpinningLoop || layout == OffsetHinge) {
+    // Rotation around the vertical is allowed. In a nearly straight loop
+    // the redundant rows used to amplify roundoff within a few frames.
+    for (int i = 0; i < 5; ++i)
+      backend.setBodyVelocity(world, bodies[i], {0, 0, -0.6f * rest[i].x}, {0, 0.6f, 0});
+    for (int i = 0; i < 200; ++i) {
+      backend.step(world, kStep);
+      const auto tipPos = bodyPos(backend, world, bodies[4]);
+      REQUIRE(std::fabs(std::hypot(tipPos.x, tipPos.z) - 30.0f) < 0.05f);
+      REQUIRE(std::fabs(tipPos.y) < 0.05f);
+    }
+    CHECK(bodyPos(backend, world, bodies[4]).z < -20.0f);
+    return;
+  }
+  // The internal constraints cannot resist uniform free fall.
+  backend.removeConstraint(world, root);
+  if (tip != kInvalidConstraintHandle) backend.removeConstraint(world, tip);
+  for (int i = 0; i < 30; ++i) backend.step(world, kStep);
+  const double drop = kG * kStep * kStep * 30 * 31 / 2;
+  for (auto body : bodies) CHECK(std::fabs(bodyPos(backend, world, body).y + drop) < 0.05);
+}
+
+TEST_CASE("two world hinges hold a rotated thin box in either order") {
+  const SFVec3f axes[] = {{0.03915251f, -0.83313410f, -0.55168347f},
+                          {0.12515634f, 0.87736776f, 0.46320806f}};
+  for (int first : {0, 1}) {
+    CAPTURE(first);
+    JoltBackend backend;
+    const auto world = backend.createWorld({0, -kG, 0});
+    const SFVec3f rest{6, 0, 0};
+    const SFRotation orientation{-0.66549426f, 0.70648579f, 0.24082196f, 0.97f};
+    const auto box = backend.addBody(world, ShapeDesc::box({0.05f, 5, 0.05f}), MassProperties{1},
+                                     false, rest, orientation, kZero, kZero);
+    REQUIRE(box != kInvalidBodyHandle);
+    for (int i : {first, 1 - first}) {
+      ConstraintDesc d;
+      d.kind = ConstraintDesc::Kind::Hinge;
+      d.bodyA = box;
+      d.reversed = true;
+      d.axis = axes[i];
+      d.minLimit = -3.14159265f;
+      d.maxLimit = 3.14159265f;
+      REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    }
+    for (int i = 0; i < 30; ++i) {
+      backend.step(world, kStep);
+      const auto p = bodyPos(backend, world, box);
+      REQUIRE(std::hypot(p.x - rest.x, p.y, p.z) < 0.005f);
+    }
+  }
+}
+
 TEST_CASE("a joint switches from rigid to soft at the step stiffness limit") {
   // A 1 kg load and ERP 0.8 put the crossing at CFM = 0.8 h.
   const float limit = 0.8f * static_cast<float>(kStep);

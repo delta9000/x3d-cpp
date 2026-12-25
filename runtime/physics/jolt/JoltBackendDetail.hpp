@@ -1,7 +1,7 @@
 #pragma once
 
 #include "JoltBackend.hpp"
-#include "JointConstraint.hpp"
+#include "JointGroup.hpp"
 
 #include <Jolt/Jolt.h>
 
@@ -122,7 +122,8 @@ struct JoltWorld {
   std::vector<ConstraintDesc> constraintDescs;  // parallel: what each was built from
   std::vector<JointStop> stops;                 // parallel: each joint's stop
   std::vector<std::size_t> freeConstraints; // slots removeConstraint emptied
-  bool jointsChanged = false;               // the next step refreshes the jointed pairs
+  std::vector<JointGroup> groups;
+  bool jointsChanged = false;               // refresh jointed pairs and groups before stepping
   std::unique_ptr<ContactCollector> contacts;  // per-world contact buffer
   bool optimized = false;           // broadphase optimized after bulk insertion
   // The step length the soft contacts were computed for (ODE's softness
