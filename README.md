@@ -1,24 +1,49 @@
 # x3d-cpp
 
-[![CI](https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml)
-[![Documentation](https://img.shields.io/badge/docs-delta9000.github.io-blue)](https://delta9000.github.io/x3d-cpp/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+<p align="center">
+  <strong>Run interactive 3D worlds inside your own application.</strong><br>
+  A headless X3D runtime for C++ and C. It loads and runs the scene; your renderer draws it.
+</p>
 
-x3d-cpp runs [X3D](https://www.web3d.org/x3d/what-x3d) scenes inside your
-application. It loads a scene, runs its animation, sensors, Scripts and
-physics, and tells your renderer what to draw and what changed. It is a C++20
-library with a C API, and it opens no window and draws nothing itself.
+<p align="center">
+  <a href="https://delta9000.github.io/x3d-cpp/viewer/"><strong>Live demo</strong></a> ·
+  <a href="https://delta9000.github.io/x3d-cpp/download/"><strong>Download the browser</strong></a> ·
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
+  <a href="https://delta9000.github.io/x3d-cpp/"><strong>Documentation</strong></a>
+</p>
 
-[![A skinned H-Anim figure walking a circle](docs/wiki/images/walker.webp)](https://delta9000.github.io/x3d-cpp/tutorials/learn-x3d/11-characters/)
+<p align="center">
+  <a href="https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml"><img src="https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml/badge.svg?branch=main&event=push" alt="CI"></a>
+  <a href="https://delta9000.github.io/x3d-cpp/"><img src="https://img.shields.io/badge/docs-delta9000.github.io-blue" alt="Documentation"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
+</p>
 
-*A skinned H-Anim character with a motion-driven walk, physically based
-materials and shadows, drawn by the in-tree
-[CPU renderer](https://delta9000.github.io/x3d-cpp/reference/examples/cpu-raster/).*
+<p align="center">
+  <a href="https://delta9000.github.io/x3d-cpp/tutorials/learn-x3d/11-characters/"><img src="docs/wiki/images/walker.webp" alt="A skinned H-Anim figure walking a circle" width="640"></a>
+</p>
 
-## Try it in the browser
+<p align="center"><em>
+  A skinned H-Anim character with a motion-driven walk, physically based materials and shadows,<br>
+  drawn by the in-tree <a href="https://delta9000.github.io/x3d-cpp/reference/examples/cpu-raster/">CPU renderer</a>.
+</em></p>
 
-The runtime also compiles to WebAssembly. These pages need a browser with
-WebGPU and nothing installed:
+[X3D](https://www.web3d.org/x3d/what-x3d) is the ISO standard for interactive 3D
+scenes and the successor to VRML: geometry, materials, animation, sensors, sound
+and scripting in one open file format. x3d-cpp is a C++20 library with a C API
+that runs those scenes. It loads a world, runs its animation, sensors, Scripts
+and physics, and tells your renderer what to draw and what changed. It opens no
+window and draws nothing itself, so it fits a game engine, a CAVE, a web page or
+a command-line tool equally well.
+
+## Three ways in
+
+<table>
+<tr>
+<td width="33%" valign="top">
+<a href="https://delta9000.github.io/x3d-cpp/viewer/playground.html?scene=worlds/village.x3d"><img src="docs/images/gallery/playground.png" alt="The playground: X3D source on the left, the running world on the right"></a>
+<h3>1. In a web page</h3>
+
+Nothing to install. The runtime compiles to WebAssembly and draws with WebGPU.
 
 - [Demo worlds](https://delta9000.github.io/x3d-cpp/viewer/): walk around, click
   things, follow Anchors.
@@ -27,20 +52,81 @@ WebGPU and nothing installed:
 - [Learn X3D](https://delta9000.github.io/x3d-cpp/tutorials/learn-x3d/): eleven
   lessons with exercises, from a first shape to animated characters.
 
-## Install the desktop browser
+</td>
+<td width="33%" valign="top">
+<a href="https://delta9000.github.io/x3d-cpp/download/"><img src="docs/images/gallery/desktop-browser.webp" alt="The start page of X3D Browser, with pictures of its example worlds"></a>
+<h3>2. On your desktop</h3>
 
-X3D Browser opens X3D, VRML and glTF worlds from your disk and the web in a window on Linux, macOS and
-Windows. [Download](https://delta9000.github.io/x3d-cpp/download/) a nightly package and
-[install and start it](https://delta9000.github.io/x3d-cpp/how-to/use-the-desktop-browser/), or [build it](https://delta9000.github.io/x3d-cpp/how-to/build-the-desktop-browser/).
+X3D Browser opens X3D, VRML and glTF worlds from your disk and the web in a
+window on Linux, macOS and Windows. It comes with 17 example worlds, each about
+one part of X3D.
+
+- [Download](https://delta9000.github.io/x3d-cpp/download/) the newest nightly
+  package.
+- Follow the [install guide](https://delta9000.github.io/x3d-cpp/how-to/use-the-desktop-browser/),
+  or [build it yourself](https://delta9000.github.io/x3d-cpp/how-to/build-the-desktop-browser/).
+
+The packages are unsigned previews, so macOS and Windows ask before the first
+start.
+
+</td>
+<td width="33%" valign="top">
+<a href="#quick-start"><img src="docs/images/gallery/teapot.png" alt="A copper-coloured teapot made of NURBS patches"></a>
+<h3>3. In your application</h3>
+
+Embed the runtime and keep your own renderer, window and event loop.
+
+- [Quick start](#quick-start): build it and try the `x3d` tool on a demo world.
+- First host, step by step:
+  [in C++](https://delta9000.github.io/x3d-cpp/tutorials/first-scene/) or
+  [in C](https://delta9000.github.io/x3d-cpp/tutorials/first-scene-c/).
+- From [Python](https://delta9000.github.io/x3d-cpp/how-to/use-x3d-cpp-from-python/)
+  or [Rust](https://delta9000.github.io/x3d-cpp/reference/subsystems/rust-crate/).
+
+</td>
+</tr>
+</table>
+
+## How it fits into your program
+
+```mermaid
+flowchart LR
+    files["<b>Scene files</b><br>X3D, VRML, glTF"] --> runtime
+    host["<b>Your application</b><br>clock, input, file access"] -- "tick, events in" --> runtime
+    runtime(["<b>x3d-cpp</b><br>loads the world, runs it,<br>works out what to draw"])
+    runtime -- "one full snapshot,<br>then only the changes" --> renderer["<b>Your renderer</b>"]
+    runtime -- "sound, events out" --> host
+```
+
+Your program stays in charge. The runtime starts no threads and reads no clock:
+time advances when you call `tick`. The images, Inlines, sounds and Scripts a
+scene asks for come through resolvers that you can replace, so a world reaches
+only the files and addresses you allow.
+
+```cpp
+#include "x3d/sdk.hpp"
+namespace sdk = x3d::sdk;
+
+auto session = sdk::RuntimeSession::create(sdk::parseFile("scene.x3d"));
+auto initial = session->fullSnapshot();   // upload every item once
+// each frame:
+session->tick(now);                       // seconds on a monotonic clock
+auto changes = session->delta();          // apply only what changed
+```
+
+The [example renderers](https://delta9000.github.io/x3d-cpp/reference/examples/)
+in the tree show the other half and are there to build on: a CPU rasterizer,
+WebGPU in a web page, a native wgpu host, OpenGL and SVG.
 
 ## What it does
 
 | | |
 |---|---|
-| **Reads and writes** | X3D 3.0 to 4.0 and the 4.1 draft as XML, ClassicVRML and JSON, plus VRML97. Imports glTF, BVH and Gaussian splat captures, and exports glTF |
+| **Reads and writes** | X3D 3.0 to 4.0 and the 4.1 draft as XML, ClassicVRML and JSON, plus VRML97. Imports glTF, BVH and Gaussian splat captures, streams 3D Tiles, and exports glTF |
 | **Runs** | ROUTEs, interpolators, sensors, navigation, prototypes, Inlines, ECMAScript Scripts, particles, H-Anim, sound, and rigid-body physics with the optional Jolt backend |
-| **Feeds a renderer** | Meshes, materials, textures, lights, cameras, volumes and splats: one full snapshot, then only the changes each frame |
-| **Embeds** | C++ from source, or an installed C library with Python bindings |
+| **Feeds a renderer** | Meshes, materials, textures, movies, lights, cameras, volumes and splats: one full snapshot, then only the changes each frame |
+| **Treats files as untrusted** | Size, depth, time and file paths are limited while a scene loads and runs, and a scene's Scripts run under time and memory limits |
+| **Embeds** | C++ from source, or an installed C library with Python and Rust bindings |
 | **Can be controlled** | Another process can read, watch and change a running scene over [X3DRC](https://delta9000.github.io/x3d-cpp/explanation/x3drc/), a JSON-RPC protocol with an MCP adapter for agents |
 
 [SDK capabilities](https://delta9000.github.io/x3d-cpp/reference/capabilities/)
@@ -48,9 +134,10 @@ has the full list. The
 [conformance status](https://delta9000.github.io/x3d-cpp/reference/conformance-status/)
 page lists the known gaps against the standard and what the tests reach.
 
-x3d-cpp is alpha software with no release yet: pin a commit, and see
-[API stability](https://delta9000.github.io/x3d-cpp/reference/api-stability/)
-for what may change.
+> [!NOTE]
+> x3d-cpp is alpha software with no release yet: pin a commit, and see
+> [API stability](https://delta9000.github.io/x3d-cpp/reference/api-stability/)
+> for what may change.
 
 ## Gallery
 
@@ -58,14 +145,13 @@ for what may change.
 |---|---|
 | <img src="docs/images/gallery/campfire.png" alt="A campfire among pine trees at dusk" width="420"> | <img src="docs/images/gallery/garden.png" alt="A garden with a red gate, stepping stones and a pond" width="420"> |
 | [Campfire](examples/web/web/worlds/campfire.x3d): point light and animated flames | [Garden](examples/web/web/worlds/garden.x3d): built from primitive shapes |
-| <img src="docs/images/gallery/teapot.png" alt="A copper-coloured teapot" width="420"> | <img src="docs/images/gallery/playground.png" alt="The playground: X3D source on the left, the running world on the right" width="420"> |
-| [Teapot](examples/cpu_raster/assets/gallery/hero_teapot_nurbs.x3d): NURBS patches | The [playground](https://delta9000.github.io/x3d-cpp/viewer/playground.html?scene=worlds/village.x3d), drawn with WebGPU |
 
-![A flight through the Kelp Forest exhibit](docs/images/gallery/anim-kelp.gif)
+<img src="docs/images/gallery/anim-kelp.gif" alt="A flight through the Kelp Forest exhibit">
 
 The [Kelp Forest exhibit](examples/cpu_raster/assets/kelp_flythrough/) by Don
-Brutzman, NPS MOVES Institute, with a flight path added. The CPU renderer drew every picture here
-except the playground.
+Brutzman, NPS MOVES Institute, with a flight path added. The CPU renderer drew
+these pictures and the [teapot](examples/cpu_raster/assets/gallery/hero_teapot_nurbs.x3d)
+above.
 
 ## Quick start
 
@@ -98,15 +184,14 @@ add_subdirectory(path/to/x3d-cpp x3d_cpp EXCLUDE_FROM_ALL)
 target_link_libraries(my_app PRIVATE x3d_cpp::sdk)
 ```
 
-```cpp
-#include "x3d/sdk.hpp"
-namespace sdk = x3d::sdk;
+Then drive a session as in [How it fits into your program](#how-it-fits-into-your-program).
+The [first C++ host](https://delta9000.github.io/x3d-cpp/tutorials/first-scene/)
+tutorial builds a complete program from here. A C program links the installed
+library instead:
 
-auto session = sdk::RuntimeSession::create(sdk::parseFile("scene.x3d"));
-auto initial = session->fullSnapshot();   // upload every item once
-// each frame:
-session->tick(now);                       // seconds on a monotonic clock
-auto changes = session->delta();          // apply only what changed
+```cmake
+find_package(x3d_cpp CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE x3d_cpp::c_api)
 ```
 
 ## Where to go next
@@ -115,7 +200,7 @@ auto changes = session->delta();          // apply only what changed
 |---|---|
 | Build a first host step by step | [in C++](https://delta9000.github.io/x3d-cpp/tutorials/first-scene/) or [in C](https://delta9000.github.io/x3d-cpp/tutorials/first-scene-c/) |
 | Try the tool without code | [Tour the x3d command line](https://delta9000.github.io/x3d-cpp/tutorials/cli-tour/) |
-| See a scene in the browser while you edit it | [View a scene while you edit it](https://delta9000.github.io/x3d-cpp/how-to/view-a-scene-live/) |
+| See a scene in a web browser while you edit it | [View a scene while you edit it](https://delta9000.github.io/x3d-cpp/how-to/view-a-scene-live/) |
 | Build, install and link | [Build, embed and install x3d-cpp](https://delta9000.github.io/x3d-cpp/how-to/build-and-install/) |
 | Integrate with a renderer and event loop | [Integrate a native host](https://delta9000.github.io/x3d-cpp/how-to/integrate-a-native-host/) |
 | Build scenes in code | [Build a scene in code](https://delta9000.github.io/x3d-cpp/how-to/build-a-scene-in-code/) |

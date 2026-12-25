@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK.
 tags: [index]
-updated: 2026-12-24
+updated: 2026-12-25
 related: []
 ---
 
@@ -17,20 +17,23 @@ X3D 4.0 is the current ISO standard.
 
 The [demo worlds](https://delta9000.github.io/x3d-cpp/viewer/) and the
 [playground](https://delta9000.github.io/x3d-cpp/viewer/playground.html) run in
-any browser with WebGPU.
+any web browser with WebGPU. To open worlds of your own in a window,
+[download X3D Browser](https://delta9000.github.io/x3d-cpp/download/) for Linux, macOS or Windows. It comes with 17
+[example worlds](reference/desktop-browser.md#example-worlds).
 
 Choose a starting point:
 
 | You want to | Go to |
 |---|---|
-| Learn X3D itself, in the browser | [Learn X3D in the browser](tutorials/learn-x3d/index.md) |
-| Open X3D worlds in a window on Linux, macOS or Windows | [Install and start the desktop browser](how-to/use-the-desktop-browser.md) |
+| Learn X3D itself, in a web browser | [Learn X3D in the browser](tutorials/learn-x3d/index.md) |
+| Install X3D Browser and open a first world | [Install and start the desktop browser](how-to/use-the-desktop-browser.md) |
 | Try the runtime without writing code | [Tour the x3d command line](tutorials/cli-tour.md) |
 | Write a first C++ host | [Load, run and extract your first scene](tutorials/first-scene.md) |
 | Write a first C host | [Run your first scene from C](tutorials/first-scene-c.md) |
 | Run a scene in a Python program | [Use x3d-cpp from Python](how-to/use-x3d-cpp-from-python.md) |
+| Run a scene in a Rust program | [Rust crate](reference/subsystems/rust-crate.md) |
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
-| See a scene in the browser while you edit it | [View a scene while you edit it](how-to/view-a-scene-live.md) |
+| See a scene in a web browser while you edit it | [View a scene while you edit it](how-to/view-a-scene-live.md) |
 | Check whether a feature or node is supported | [SDK capabilities](reference/capabilities.md), [Node reference](reference/nodes/index.md) |
 | Look up session methods and option defaults | [RuntimeSession and SessionOptions](reference/runtime-session.md) |
 | Report a bug | [Report a bug with a scene](how-to/report-a-bug.md) |
