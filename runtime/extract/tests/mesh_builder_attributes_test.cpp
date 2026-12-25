@@ -300,7 +300,7 @@ TEST_CASE("custom vertex attributes reach grids, lines and points") {
   attachCoord(indexed, points);
   setF(indexed, "coordIndex", std::any(std::vector<int>{3, 1, 0, -1}));
   weights(indexed);
-  check(*indexed, {3, 1, 1, 0});
+  check(*indexed, {3, 1, 0});
 
   auto lines = createX3DNode("LineSet");
   attachCoord(lines, points);

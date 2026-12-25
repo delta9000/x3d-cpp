@@ -8557,7 +8557,7 @@
   note: >-
     Rasterizer::drawLines dashes lines with Table 12.3 linetypes 2 to 5 (runs in pixels times the
     line width, continuing along a polyline) when applied is TRUE; other values draw solid, as
-    12.4.4 requires for an unsupported linetype. The WebGPU and PoC renderers still draw solid.
+    12.4.4 requires for an unsupported linetype.
     Found by the 2026-12-10 random spec sample. Test: linepoint_style_test.cpp linetypes.
 
 - id: COLOR-INTERP-HUE-SHORTER-ARC

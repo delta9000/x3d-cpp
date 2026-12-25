@@ -474,7 +474,9 @@ drops whole pixels.
 (`LINE_QUADS`), so its cost does not depend on its length on screen. Exact mode draws the
 steps of the CPU rasterizer, with a vertex for each pixel of the target's longer side. A
 transparent wide line takes its opacity once; the steps of exact mode blend over each other.
-A line pattern starts again every 512 segments.
+The shader finds where a line pattern stands by walking back along the polyline. For a
+polyline of more than 512 segments, or a mesh drawn in parts, `pattern_offsets` counts it on
+the CPU for each eye instead, and such a line is not retained.
 
 Live triangle pipelines set the constants `classicSurface` for simple Phong or
 unlit materials and `fullCoverage` when no fragment can discard. Both keep
@@ -539,7 +541,7 @@ SpotLight, and compares retained eyes with the full renderer: equal bytes in
 exact mode, the live bound in live mode.
 `line_views` compares thin, wide, patterned and coloured lines of `tests/lines.x3d` the way
 `window_views` does. `oversized_meshes` draws triangles, points and lines on a device that
-binds 256 KB at a time and requires the image of a device without that limit.
+binds 256 KB at a time, with a pattern along the lines, and requires the image of a device without that limit.
 `undrawable_shapes` checks that a shape the device cannot hold leaves the others drawn.
 `dependent_cave_views` draws `tests/projectors.x3d` (two shadowed projectors),
 `tests/environment.x3d` (generated cube maps lighting the scene) and

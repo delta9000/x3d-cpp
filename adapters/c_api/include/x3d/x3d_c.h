@@ -729,6 +729,8 @@ enum { X3D_TRIANGLES = 1, X3D_LINES = 2, X3D_POINTS = 3 };
 typedef struct x3d_mesh_data {
   const float *positions;    /* 3 floats per vertex. */
   const float *normals;      /* 3 floats per vertex, or NULL. */
+  /* 3, 2 or 1 per triangle, line segment or point. A segment that starts at the
+   * last index of the one before it continues its polyline and line pattern. */
   const uint32_t *indices;
   size_t vertex_count, index_count;
   x3d_topology topology;

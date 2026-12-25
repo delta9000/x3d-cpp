@@ -108,7 +108,7 @@ A delta's change flags:
 | Mesh array | Contents |
 |---|---|
 | `positions`, `normals` | 3 floats per vertex. `normals` is NULL when the geometry has none. |
-| `indices`, `topology`, `ccw`, `solid` | Triangle, line or point indices and the face rules. |
+| `indices`, `topology`, `ccw`, `solid` | Triangle, line or point indices and the face rules. A line segment that starts at the last index of the one before it [continues its polyline](../subsystems/extract-topology.md#lines) and its line pattern. |
 | `texcoords`, `texcoord_set_count` | Set 0, 2 floats per vertex, or NULL. A texture's `texcoord_set` names the set it samples: below `texcoord_set_count`, with a MultiTexture stage past the last set using the last one, or 0 when the mesh has none. |
 | `colors`, `color_alpha` | RGBA per vertex, or NULL. Per-vertex colour replaces the material's diffuse or base colour. Its alpha replaces `1 - transparency` only when `color_alpha` is 1 (a ColorRGBA node, particles, splats); a Color node's fourth float is a filler 1. |
 | `tangents` | X3D 4.1 `Tangent`: xyz and the bitangent sign per vertex, or NULL. |

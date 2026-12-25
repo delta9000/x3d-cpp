@@ -30,8 +30,8 @@ TEST_CASE("nurbs_curve_arm_emits_lines") {
   CHECK(rec);
   CHECK(mesh.topology == Topology::Lines);
   CHECK(mesh.solid == false);
-  // 9 samples => 8 segments => 16 expanded line-pair positions
-  CHECK(mesh.positions.size() == 16);
+  // 9 samples => 8 segments, each starting where the last one ends
+  CHECK(mesh.positions.size() == 9);
   CHECK(mesh.indices.size() == 16);
 }
 

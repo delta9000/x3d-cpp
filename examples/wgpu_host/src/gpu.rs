@@ -620,7 +620,6 @@ impl Gpu {
                         vert = "vsSegment";
                         frag = "fsSegment";
                         constants.push(("wideLine", wide as u8 as f64));
-                        constants.push(("boundedPattern", 1.));
                     }
                     Points => {
                         vert = "vsPoint";

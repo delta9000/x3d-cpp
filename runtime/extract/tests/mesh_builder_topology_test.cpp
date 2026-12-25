@@ -77,14 +77,20 @@ TEST_CASE("mesh builder topology: line and point sets") {
     CHECK((m.hasNormals == false));
     CHECK((m.normals.empty()));
     CHECK((m.solid == false)); // line meshes are non-solid (cull-disabled / unlit).
-    // 2 segments * 2 endpoints = 4 expanded vertices, indices 0..3.
-    CHECK((m.positions.size() == 4));
-    CHECK((m.indices.size() == 4));
-    for (std::size_t i = 0; i < m.indices.size(); ++i)
-      CHECK((m.indices[i] == static_cast<std::uint32_t>(i)));
-    // Segment 1: P0,P1.  Segment 2: P1,P2.
-    CHECK((posEq(m, 0, P0) && posEq(m, 1, P1)));
-    CHECK((posEq(m, 2, P1) && posEq(m, 3, P2)));
+    // The two segments share the vertex where they meet (§12.4.4 patterns).
+    CHECK((m.positions.size() == 3));
+    CHECK((m.indices == std::vector<std::uint32_t>{0, 1, 1, 2}));
+    CHECK((posEq(m, 0, P0) && posEq(m, 1, P1) && posEq(m, 2, P2)));
+  }
+
+  // 2b. Separate polylines share no vertex, nor do the two sides of a bad index.
+  SUBCASE("IndexedLineSet: a new polyline or a bad index starts afresh") {
+    auto g = createX3DNode("IndexedLineSet");
+    attachCoord(g, {P0, P1, P2, P3});
+    setF(g, "coordIndex", std::any(std::vector<int>{0, 1, -1, 1, 2, 9, 2, 3, 0, -1, 3}));
+    MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    CHECK((m.indices == std::vector<std::uint32_t>{0, 1, 2, 3, 4, 5, 5, 6}));
+    CHECK((m.sourceCoordIndex == std::vector<std::uint32_t>{0, 1, 1, 2, 2, 3, 0}));
   }
 
   // 3a. IndexedLineSet per-vertex Color (RGB promoted alpha=1)
@@ -123,9 +129,9 @@ TEST_CASE("mesh builder topology: line and point sets") {
     CHECK((m.topology == Topology::Lines));
     CHECK((m.hasNormals == false));
     CHECK((m.solid == false));
-    CHECK((m.positions.size() == 4)); // 2 segments * 2 endpoints.
-    CHECK((posEq(m, 0, P0) && posEq(m, 1, P1)));
-    CHECK((posEq(m, 2, P1) && posEq(m, 3, P2)));
+    CHECK((m.positions.size() == 3));
+    CHECK((m.indices == std::vector<std::uint32_t>{0, 1, 1, 2}));
+    CHECK((posEq(m, 0, P0) && posEq(m, 1, P1) && posEq(m, 2, P2)));
   }
 
   // 4b. LineSet two polylines {2,2}
@@ -136,6 +142,7 @@ TEST_CASE("mesh builder topology: line and point sets") {
     MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
     CHECK((m.topology == Topology::Lines));
     CHECK((m.positions.size() == 4)); // 2 segments, 1 per polyline.
+    CHECK((m.indices == std::vector<std::uint32_t>{0, 1, 2, 3}));
     CHECK((posEq(m, 0, P0) && posEq(m, 1, P1)));
     CHECK((posEq(m, 2, P2) && posEq(m, 3, P3)));
   }

@@ -6,7 +6,7 @@ use crate::{
     program::Attributes,
 };
 use anyhow::{Result, ensure};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3, Vec4, Vec4Swizzles};
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -143,7 +143,8 @@ impl Part {
     pub fn corners(&self) -> Range<u32> {
         0..6 * self.vertices
     }
-    pub fn primitive(&self, g: &Gpu, mesh: &Mesh, m: &x3d_material_data) -> BindGroup {
+    // The bindings of `prim`, with a line pattern's words if it has one.
+    fn primitive(&self, g: &Gpu, pattern: Option<&[f32]>) -> BindGroup {
         let group = |dash: &Buffer| {
             let ib = self.ib.as_ref().unwrap_or(&g.empty);
             g.group(
@@ -151,15 +152,75 @@ impl Part {
                 &[&self.vb, ib, dash].map(|b| b.as_entire_binding()),
             )
         };
-        let dashed =
-            mesh.topology == X3D_LINES && m.line_applied != 0 && (2..=5).contains(&m.line_type);
-        if dashed {
-            group(&g.storage(&[m.line_type as f32, m.linewidth_scale.max(1.)]))
-        } else {
-            let plain = self.primitive.get_or_init(|| group(&g.empty));
-            plain.clone()
+        match pattern {
+            Some(words) => group(&g.storage(words)),
+            None => self.primitive.get_or_init(|| group(&g.empty)).clone(),
         }
     }
+}
+/// Where a line pattern is laid out: from a mesh's space to clip space, and
+/// the size of the viewport.
+#[derive(Clone, Copy)]
+pub struct Screen {
+    pub clip: Mat4,
+    pub size: [u32; 2],
+}
+// The segments of a chain up to which the shader finds a pattern's offsets. It
+// walks back along the chain, which costs the square of the length.
+const WALKED_CHAIN: usize = 512;
+fn joined(indices: &[u32], segment: usize) -> bool {
+    segment > 0 && indices[2 * segment] == indices[2 * segment - 1]
+}
+fn longest_chain(indices: &[u32]) -> usize {
+    let (mut longest, mut length) = (0, 0);
+    for segment in 0..indices.len() / 2 {
+        length = if joined(indices, segment) {
+            length + 1
+        } else {
+            1
+        };
+        longest = longest.max(length);
+    }
+    longest
+}
+// The pixels of its chain before each segment, as Rasterizer::drawLines counts
+// them: the length inside the view volume.
+fn pattern_offsets(vertices: &[[f32; STRIDE]], indices: &[u32], screen: Screen) -> Vec<f32> {
+    let clip = |i: u32| screen.clip * Vec3::from_slice(&vertices[i as usize]).extend(1.);
+    let half = Vec2::from(screen.size.map(|n| n as f32)) * 0.5;
+    let mut along = 0.;
+    let mut b = Vec4::ZERO;
+    (0..indices.len() / 2)
+        .map(|segment| {
+            let a = if joined(indices, segment) {
+                b
+            } else {
+                along = 0.;
+                clip(indices[2 * segment])
+            };
+            b = clip(indices[2 * segment + 1]);
+            let before = along;
+            let (mut enter, mut leave) = (0f32, 1f32);
+            let planes = |c: Vec4| [c.w - c.x, c.w + c.x, c.w - c.y, c.w + c.y, c.z, c.w - c.z];
+            for (da, db) in planes(a).into_iter().zip(planes(b)) {
+                if da < 0. && db < 0. {
+                    leave = -1.;
+                } else if da < 0. {
+                    enter = enter.max(da / (da - db));
+                } else if db < 0. {
+                    leave = leave.min(da / (da - db));
+                }
+            }
+            if enter <= leave {
+                let (start, end) = (a.lerp(b, enter), a.lerp(b, leave));
+                if start.w > 0. && end.w > 0. {
+                    let pixels = |c: Vec4| c.xy() / c.w * half;
+                    along += pixels(start).distance(pixels(end));
+                }
+            }
+            before
+        })
+        .collect()
 }
 fn corners(vertices: &[[f32; STRIDE]], indices: &[u32]) -> u32 {
     (if indices.is_empty() {
@@ -217,6 +278,8 @@ pub struct Upload {
     // upload. Equal meshes share instanced draws; a hit still compares bytes.
     pub fingerprint: u64,
     topology: u32,
+    // The most segments of a line that follow on from each other.
+    chain: usize,
     /// One, unless the device cannot bind that much at once.
     pub parts: Arc<[Part]>,
     // The buffers of a mesh in several parts for an author's program, whose
@@ -239,6 +302,11 @@ impl Upload {
             X3D_POINTS => 1,
             _ => 3,
         };
+        let chain = if topology == X3D_LINES {
+            longest_chain(&indices)
+        } else {
+            0
+        };
         let mut parts = Vec::new();
         let most = [cap / (4 * STRIDE), cap / 4];
         pieces(&vertices, &indices, corners, most, |vertices, indices| {
@@ -249,6 +317,7 @@ impl Upload {
             indices,
             fingerprint,
             topology,
+            chain,
             parts: parts.into(),
             whole: OnceLock::new(),
         }
@@ -656,9 +725,43 @@ impl Mesh {
             }
         }
     }
-    pub fn primitives(&self, g: &Gpu, m: &x3d_material_data) -> Vec<BindGroup> {
-        let parts = self.parts.iter();
-        parts.map(|part| part.primitive(g, self, m)).collect()
+    fn dashed(&self, m: &x3d_material_data) -> bool {
+        self.topology == X3D_LINES && m.line_applied != 0 && (2..=5).contains(&m.line_type)
+    }
+    /// Whether the line pattern has to be laid out here for each eye.
+    pub fn pattern_by_eye(&self, m: &x3d_material_data) -> bool {
+        self.dashed(m) && (self.chain > WALKED_CHAIN || self.parts.len() > 1)
+    }
+    /// The bindings of each part. `screen` is where a pattern that
+    /// `pattern_by_eye` is laid out.
+    pub fn primitives(
+        &self,
+        g: &Gpu,
+        m: &x3d_material_data,
+        screen: Option<Screen>,
+    ) -> Vec<BindGroup> {
+        if !self.dashed(m) {
+            return (self.parts.iter().map(|part| part.primitive(g, None))).collect();
+        }
+        let offsets = match screen {
+            Some(screen) if self.pattern_by_eye(m) => {
+                pattern_offsets(&self.vertices, &self.indices, screen)
+            }
+            _ => Vec::new(),
+        };
+        let follow = !offsets.is_empty();
+        let head = [
+            m.line_type as f32,
+            m.linewidth_scale.max(1.),
+            follow as u8 as f32,
+        ];
+        let mut rest = &offsets[..];
+        let parts = self.parts.iter().map(|part| {
+            let own;
+            (own, rest) = rest.split_at(rest.len().min(part.count as usize / 2));
+            part.primitive(g, Some(&[&head[..], own].concat()))
+        });
+        parts.collect()
     }
     pub fn indexed(&self) -> bool {
         !self.indices.is_empty()

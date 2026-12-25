@@ -172,9 +172,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
       meshRefs.erase(rit);
       auto mit = gpuMeshes.find(gid);
       if (mit != gpuMeshes.end()) {
-        glDeleteVertexArrays(1, &mit->second.vao);
-        glDeleteBuffers(1, &mit->second.vbo);
-        glDeleteBuffers(1, &mit->second.ebo);
+        destroyMesh(mit->second);
         gpuMeshes.erase(mit);
       }
     }
@@ -627,11 +625,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
 
   // 6. Teardown.
   if (uiEnabled) diagnostics.shutdown();
-  for (auto &kv : gpuMeshes) {
-    glDeleteVertexArrays(1, &kv.second.vao);
-    glDeleteBuffers(1, &kv.second.vbo);
-    glDeleteBuffers(1, &kv.second.ebo);
-  }
+  for (auto &kv : gpuMeshes) destroyMesh(kv.second);
   for (auto &kv : gpuSkins) destroySkin(kv.second);
   if (programs.phongProg) glDeleteProgram(programs.phongProg);
   if (programs.unlitProg) glDeleteProgram(programs.unlitProg);

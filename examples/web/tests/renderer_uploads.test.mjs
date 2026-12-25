@@ -14,7 +14,7 @@ function countingDevice() {
   const queue = new Proxy({
     writeTexture: (_, data) => log.texWrites.push(data.byteLength),
     writeBuffer: (buffer, offset, data, start = 0, size) =>
-      log.bufWrites.push({ buffer, offset, bytes: size ?? data.byteLength - start }),
+      log.bufWrites.push({ buffer, offset, data, bytes: size ?? data.byteLength - start }),
   }, { get: (t, k) => t[k] ?? standIn() });
   const counted = new Proxy({}, { get: (_, key) => {
     if (key === 'queue') return queue;
@@ -284,6 +284,20 @@ test('a TextureProjector edit alone reaches the view', async () => {
     s.tick(2);
     assert.equal(s.view.projectors.length, 0);
     assert.ok([...s.view.items.values()].every(it => !it.projectorMask));
+  } finally { s.close(); }
+});
+
+test('a line pattern carries on along a polyline and starts afresh on the next one', async () => {
+  const s = await open(scene(`<Shape><Appearance><UnlitMaterial/><LineProperties linetype='2'/></Appearance>
+    <LineSet vertexCount='3 2'><Coordinate point='-1 0 0 0 0 0 1 0 0 -1 1 0 1 1 0'/></LineSet></Shape>`));
+  try {
+    s.render();
+    const { data } = s.log.bufWrites.find(w => w.buffer === s.view.dashPool[0]);
+    const [type, unit, follow, ...offsets] = data;
+    assert.deepEqual([type, unit, follow, offsets.length], [2, 1, 1, 3]);
+    assert.equal(offsets[0], 0);
+    assert.ok(offsets[1] > 1, `the second segment starts ${offsets[1]} pixels in`);
+    assert.equal(offsets[2], 0);
   } finally { s.close(); }
 });
 

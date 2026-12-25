@@ -97,7 +97,8 @@ TEST_CASE("untrusted input: fan, strip and line counts are clamped to the points
     setF(g, "coord", std::any(coord(3)));
     setF(g, "vertexCount", std::any(std::vector<int>{INT_MAX, INT_MAX}));
     const MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
-    CHECK(m.positions.size() == 4); // two segments over the 3 points
+    CHECK(m.positions.size() == 3);
+    CHECK(m.indices.size() == 4); // two segments over the 3 points
   }
 }
 

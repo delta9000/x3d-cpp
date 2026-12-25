@@ -48,7 +48,7 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1\|4] [--camera FILE] [--splat-lod PX COUNT]`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and this renderer at 96 × 96 and gates the differences against `webgpu/suite_baseline.json` ([suite gate](#suite-gate)) |
 | `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on |
-| `webgpu/scenes/` | Comparison scenes for textured and lit Text, shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion, displayed bounding boxes and reverse Z at 5 km, 10 km and 50 km |
+| `webgpu/scenes/` | Comparison scenes for textured and lit Text, shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, a composed cube on an EnvironmentLight, projector occlusion, displayed bounding boxes, line patterns along curves and reverse Z at 5 km, 10 km and 50 km |
 
 ## Shader options
 
@@ -66,7 +66,7 @@ modules of a host. A new host adds an entry under `hosts` and picks from these.
 | `FLOAT_TARGET` | Lit colour is not clamped, a `premultiply` constant serves blending into byte targets, and `capture` and `resolve` gain a `quantize` pass that rounds samples to bytes | `vulkan` |
 | `SHADER_BLEND` | `volume` reads the stored colour and blends in the CPU framebuffer's arithmetic order | `vulkan` |
 | `SNAPPED_COVERAGE` | Vertices snap to the CPU's 1/16 pixel grid for coverage, and capture triangles are clipped at the near plane first | `vulkan` |
-| `LINE_PATTERN_WALK` | `vsLine` sums a line pattern's offset over the preceding segments, instead of reading it from the host | `vulkan` |
+| `LINE_PATTERN_WALK` | A line pattern's offset is summed over the preceding segments where the host gives none | `vulkan` |
 | `PER_SAMPLE_CAPTURE` | `fsCapture` runs per sample and discards the others, instead of writing a sample mask | `vulkan` |
 | `LATE_DISCARD` | Clip-plane and glyph tests run after shading | `vulkan` |
 | `CORNER_SQUARES` | `surface` gains `vsCorner` and `fsCorner`, which draw a square for each corner of a mesh of triangles | `vulkan` |

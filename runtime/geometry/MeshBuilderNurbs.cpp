@@ -519,13 +519,8 @@ bool mesh_detail::Builder::buildNurbs() {
     auto pts = nurbs::tessellateCurve(c, segs);
     if (pts.size() < 2)
       return true;
-    for (std::size_t k = 0; k + 1 < pts.size(); ++k) {
-      mesh.positions.push_back(pts[k]);
-      mesh.positions.push_back(pts[k + 1]);
-    }
-    mesh.indices.resize(mesh.positions.size());
-    for (std::uint32_t i = 0; i < mesh.indices.size(); ++i)
-      mesh.indices[i] = i;
+    mesh.positions.assign(pts.begin(), pts.end());
+    indexPolyline(mesh);
     mesh.topology = Topology::Lines;
     mesh.solid = false;
     return true;

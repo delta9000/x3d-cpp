@@ -17,7 +17,9 @@ namespace x3d::runtime::extract {
 // Geometry stays in its local frame; RenderItem supplies the per-path transform.
 // Indices are always populated, including the trivial run for expanded meshes.
 // UVs use a bottom-left origin without a V flip.
-// Lines use consecutive index pairs; points use one index per vertex.
+// Lines use consecutive index pairs; points use one index per vertex. A segment
+// that starts at the previous one's end index continues its polyline, and a line
+// pattern (§12.4.4) carries on across the two.
 // Without normals, use an unlit shader and omit normal-matrix/light uniforms.
 // Lines and points with authored normals can be lit (§11.2.2.5); all line/point
 // meshes disable culling with solid=false.
