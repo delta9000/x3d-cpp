@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection>
+      <RigidBody DEF="BallBob" containerField="bodies" position="3 0 0">
+        <CollidableShape containerField="geometry"><Shape><Sphere radius="0.2"/></Shape></CollidableShape>
+      </RigidBody>
+      <BallJoint containerField="joints" anchorPoint="0 3 0">
+        <RigidBody USE="BallBob" containerField="body2"/>
+      </BallJoint>
+      <RigidBody DEF="HingeBob" containerField="bodies" position="3 0 10">
+        <CollidableShape containerField="geometry"><Shape><Sphere radius="0.2"/></Shape></CollidableShape>
+      </RigidBody>
+      <SingleAxisHingeJoint containerField="joints" anchorPoint="0 3 10" axis="0 0 1">
+        <RigidBody USE="HingeBob" containerField="body2"/>
+      </SingleAxisHingeJoint>
+      <RigidBody DEF="UniversalBob" containerField="bodies" position="3 0 20">
+        <CollidableShape containerField="geometry"><Shape><Sphere radius="0.2"/></Shape></CollidableShape>
+      </RigidBody>
+      <UniversalJoint containerField="joints" anchorPoint="0 3 20" axis1="0 0 1" axis2="0 1 0">
+        <RigidBody USE="UniversalBob" containerField="body2"/>
+      </UniversalJoint>
+      <RigidBody DEF="DoubleBob" containerField="bodies" position="3 0 30">
+        <CollidableShape containerField="geometry"><Shape><Sphere radius="0.2"/></Shape></CollidableShape>
+      </RigidBody>
+      <DoubleAxisHingeJoint containerField="joints" anchorPoint="0 3 30" axis1="0 0 1" axis2="0 1 0">
+        <RigidBody USE="DoubleBob" containerField="body2"/>
+      </DoubleAxisHingeJoint>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

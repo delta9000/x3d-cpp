@@ -1,7 +1,7 @@
 #pragma once
 
 #include "JoltBackend.hpp"
-#include "HookeConstraint.hpp"
+#include "JointConstraint.hpp"
 
 #include <Jolt/Jolt.h>
 
@@ -118,16 +118,14 @@ struct JoltWorld {
   // index+1 is the BodyHandle we hand out, also kept as the body's user data
   std::vector<JPH::BodyID> bodies;
   std::vector<JPH::Body *> bodyPtrs;     // parallel: the Body* for constraint Create()
-  std::vector<JPH::Ref<JPH::Constraint>> constraints;  // keep joints alive for the world
+  std::vector<JPH::Ref<JointConstraint>> constraints;  // keep joints alive for the world
   std::vector<ConstraintDesc> constraintDescs;  // parallel: what each was built from
   std::vector<JointStop> stops;                 // parallel: each joint's stop
-  // parallel: the axis row of a Universal or DoubleAxisHinge joint, else null
-  std::vector<JPH::Ref<HookeConstraint>> hookes;
   std::vector<std::size_t> freeConstraints; // slots removeConstraint emptied
   bool jointsChanged = false;               // the next step refreshes the jointed pairs
   std::unique_ptr<ContactCollector> contacts;  // per-world contact buffer
   bool optimized = false;           // broadphase optimized after bulk insertion
-  // The step length the soft springs were computed for (ODE's softness
+  // The step length the soft contacts were computed for (ODE's softness
   // depends on it); step() recomputes them when a step's length differs.
   float springStep = 1.0f / 60.0f;
   float maxCorrectionSpeed = -1.0f; // of the solver settings; negative = no limit
@@ -160,7 +158,6 @@ JPH::Body *bodyPtrForHandle(const JoltWorld &w, BodyHandle h);
 bool bothAdded(const JPH::BodyInterface &bi, const JPH::TwoBodyConstraint &c);
 JPH::SpringSettings odeSpring(float erp, float cfm, float h);
 void refreshJointedPairs(JoltWorld &w);
-void refreshJointSprings(JoltWorld &w, float h);
 void applyJointStops(JoltWorld &w, float h);
 
 } // namespace jolt

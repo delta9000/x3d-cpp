@@ -149,14 +149,11 @@ JoltBackend::JoltBackend(const JoltOptions &options) {
 // reference the bodies they join).
 static void clearWorld(JoltWorld &world) {
   if (!world.physics) return;
-  for (Ref<Constraint> &c : world.constraints)
-    if (c != nullptr) world.physics->RemoveConstraint(c.GetPtr());
-  for (Ref<jolt::HookeConstraint> &c : world.hookes)
+  for (Ref<jolt::JointConstraint> &c : world.constraints)
     if (c != nullptr) world.physics->RemoveConstraint(c.GetPtr());
   world.constraints.clear();
   world.constraintDescs.clear();
   world.stops.clear();
-  world.hookes.clear();
   world.freeConstraints.clear();
   BodyInterface &bi = world.physics->GetBodyInterface();
   for (BodyID id : world.bodies) {
@@ -283,7 +280,6 @@ void JoltBackend::step(WorldHandle world, double dt) {
     // ODE's softness is per step: recompute the springs for this length.
     w.springStep = h;
     w.contacts->refreshSpring(h);
-    refreshJointSprings(w, h);
     capCorrection(w);
   }
   if (std::exchange(w.jointsChanged, false)) refreshJointedPairs(w);
