@@ -83,6 +83,8 @@ SceneExtractor::Impl::Impl(const X3DExecutionContext &ctx, const Scene &scene,
                             ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
                             : nullptr) {
   textures_.enableRefreshFeedback(ctx_);
+  meshOptions_.fontMetrics = ctx_.scopedFonts(std::move(meshOptions_.fontMetrics));
+  meshOptions_.fontShaper = ctx_.scopedFonts(std::move(meshOptions_.fontShaper));
   // §15.4.2 outputs come from the layout this extractor draws.
   if (auto *text = ctx_.findSystem<TextSystem>())
     text->setFontMetrics(meshOptions_.fontMetrics, meshOptions_.fontShaper);

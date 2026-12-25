@@ -6,7 +6,7 @@ use fontique::Blob;
 use std::sync::Arc;
 
 fn plain(family: &str) -> Style {
-    Style::new(family, "PLAIN", "")
+    Style::new(family, "PLAIN", "", 0)
 }
 fn lefts(line: &Line) -> Vec<f32> {
     line.glyphs.iter().map(|g| g.left).collect()
@@ -21,8 +21,8 @@ fn a_machine_without_fonts_still_writes() {
         let sorted = lefts(&line);
         assert!(sorted.is_sorted() && line.advance > 0., "{text} {sorted:?}");
     }
-    assert!(fonts.has("SANS") && fonts.has("Hack"));
-    assert!(!fonts.has("No such font"));
+    assert!(fonts.has(&plain("SANS")) && fonts.has(&plain("Hack")));
+    assert!(!fonts.has(&plain("No such font")));
     // Letters of one width in TYPEWRITER, and not in SANS.
     let width = |fonts: &mut Fonts, family, c| fonts.glyph(&plain(family), c).unwrap().advance;
     let [i, m] = ['i', 'm'].map(|c| width(&mut fonts, "TYPEWRITER", c));
@@ -42,7 +42,7 @@ fn letters_kern() {
 fn styles_differ() {
     let mut fonts = Fonts::new(false);
     let mut width = |style| {
-        let glyph = fonts.glyph(&Style::new("SANS", style, ""), 'l').unwrap();
+        let glyph = fonts.glyph(&Style::new("SANS", style, "", 0), 'l').unwrap();
         let placed = glyph.placed.unwrap();
         placed.right - placed.left
     };
@@ -116,7 +116,7 @@ fn scripts_run_and_join_as_they_should() {
 #[test]
 fn odd_text_is_harmless() {
     let mut fonts = Fonts::new(false);
-    let style = Style::new("SERIF", "BOLDITALIC", "not a language");
+    let style = Style::new("SERIF", "BOLDITALIC", "not a language", 0);
     let long = "é".repeat(100_000);
     for text in [
         "",
@@ -155,9 +155,10 @@ fn a_font_of_the_world_comes_first() {
         fonts.bring(&[Own {
             family: "SANS".into(),
             file: Blob::new(Arc::new(unpack(file).unwrap())),
+            scopes: vec![0],
         }]);
         for family in ["SANS", "Squares"] {
-            assert!(fonts.has(family));
+            assert!(fonts.has(&plain(family)));
             let glyph = fonts.glyph(&plain(family), 'A').unwrap();
             let p = glyph.placed.unwrap();
             assert_eq!(
@@ -169,12 +170,34 @@ fn a_font_of_the_world_comes_first() {
         assert!(fonts.glyph(&plain("SANS"), 'B').unwrap().placed.is_some());
         assert!(fonts.glyph(&plain("TYPEWRITER"), 'A').unwrap().advance < 0.9);
         fonts.bring(&[]);
-        assert!(!fonts.has("Squares"));
+        assert!(!fonts.has(&plain("Squares")));
         assert_eq!(
             fonts.glyph(&plain("SANS"), 'A').unwrap().advance,
             before.advance
         );
     }
+}
+
+#[test]
+fn a_font_is_for_its_own_file_and_those_around_it() {
+    let mut fonts = Fonts::new(false);
+    let of = |family: &str, scope| Style::new(family, "PLAIN", "", scope);
+    fonts.bring(&[Own {
+        family: "Mine".into(),
+        file: Blob::new(Arc::new(unpack(FILES[0]).unwrap())),
+        scopes: vec![2, 0],
+    }]);
+    fonts.expect("Later", &[3, 0]);
+    for family in ["Mine", "Squares"] {
+        assert!([0, 2].into_iter().all(|n| fonts.has(&of(family, n))));
+        assert!([1, 3].into_iter().all(|n| !fonts.has(&of(family, n))));
+    }
+    // The answers for one file are not those for another.
+    let mut advance = |scope| fonts.glyph(&of("Mine", scope), 'A').unwrap().advance;
+    assert_eq!([advance(0), advance(2)], [1., 1.]);
+    assert!(advance(1) < 0.95 && advance(3) < 0.95);
+    assert!(fonts.expects(&of("Later", 0)) && fonts.expects(&of("Later", 3)));
+    assert!(!fonts.expects(&of("Later", 1)) && !fonts.expects(&of("Later", 2)));
 }
 
 #[test]
@@ -196,6 +219,7 @@ fn damaged_fonts_are_refused_or_harmless() {
             fonts.bring(&[Own {
                 family: "Mine".into(),
                 file: Blob::new(Arc::new(font)),
+                scopes: vec![0],
             }]);
             if let Some(line) = fonts.line(&plain("Mine"), "A A", true) {
                 assert!(line.advance.is_finite());

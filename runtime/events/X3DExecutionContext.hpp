@@ -526,6 +526,14 @@ public:
       std::function<std::shared_ptr<const extract::MeshData>(const X3DNode *)> source);
   std::shared_ptr<const extract::MeshData> particlePickMesh(const X3DNode *system) const;
   void setTextBoundsMetrics(extract::FontMetrics metrics, extract::FontShaper shaper = {});
+  /// The file that holds a Text or FontLibrary (FontKey::scope), and the files
+  /// whose Text can use a FontLibrary in `scope` (FontLibraryDesc::scopes).
+  extract::FontScope fontScopeOf(const X3DNode *node) const;
+  std::vector<extract::FontScope> fontScopeUsers(extract::FontScope scope) const;
+  /// `metrics` or `shaper` told the file of each Text it is asked about. The
+  /// result must not outlive this context.
+  extract::FontMetrics scopedFonts(extract::FontMetrics metrics) const;
+  extract::FontShaper scopedFonts(extract::FontShaper shaper) const;
   /// PickSystem::setMeshLimit() for this scene.
   void setPickMeshLimit(std::size_t positions);
   void setParticleBoundsSource(std::function<Aabb(const X3DNode *)> source);

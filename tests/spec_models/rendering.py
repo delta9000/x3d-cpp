@@ -41,6 +41,9 @@ def triangle_rules(clause: str, smooth: bool = True) -> dict[str, Rule]:
             "angle-weighted mean.", "reading"),
         "normal-node": Rule(
             "11.3.2", "A Normal node's vectors apply to the vertices as the coordinates do."),
+        "face-normal-node": Rule(
+            "11.3.2", "With normalPerVertex FALSE a Normal node's vectors go to the faces, one each. "
+            "The face is a triangle, as for generated normals, also in a fan or strip.", "reading"),
         "color-node": Rule(
             clause, "A Color or ColorRGBA node's colours apply to the vertices as the coordinates "
             "do, whatever colorPerVertex says; a Color colour is opaque."),
@@ -59,7 +62,7 @@ def triangle_rules(clause: str, smooth: bool = True) -> dict[str, Rule]:
         "undefined": Rule(
             clause, "Counts below 3, more vertices asked for than the coordinates hold, indices "
             "out of range, fewer colours, normals or texture coordinates than coordinates, "
-            "per-face normals from a Normal node, and authored normals facing against ccw "
+            "and authored normals facing against ccw "
             "leave the result undefined.", "open"),
     }
     if not smooth:
@@ -145,12 +148,12 @@ class TriangleModel(MeshModel):
         if self.normals is not None:
             tris, ok = self.triangles()
             if ok:
-                for (a, b, c), _scope in tris:
+                for t, ((a, b, c), _scope) in enumerate(tris):
                     if max(a, b, c) >= n:
                         continue
                     pts = [self.points[i] for i in (a, b, c)]
                     front = self.front(face_normal(*pts))
-                    for i in (a, b, c):
+                    for i in (a, b, c) if self.npv else (t,):
                         if i < len(self.normals) and xm.dot(self.normals[i], front) < 0 \
                                 and rng.random() < 0.9:
                             self.normals[i] = tuple(-x for x in self.normals[i])
@@ -224,13 +227,13 @@ class TriangleModel(MeshModel):
 
     def normal_at(self, i, t, scope, tris, geo, sharing):
         if self.normals is not None:
-            if not self.npv or i >= len(self.normals) or len(self.normals) < len(self.points):
+            if len(self.normals) < len(self.points) or (not self.npv and len(self.normals) < len(tris)):
                 return None
-            vector = self.normals[i]
+            vector = self.normals[i if self.npv else t]
             rh = geo[t][0]
             if xm.dot(vector, self.front(rh)) <= 0:
                 return None
-            return exact(vector, tol=1e-4), "normal-node", ()
+            return exact(vector, tol=1e-4), "normal-node" if self.npv else "face-normal-node", ()
         if self.flat_only or not self.npv:
             return exact(xm.normalize(self.front(geo[t][0])), tol=1e-4), "flat-normal", ()
         faces = sharing[(scope, i)]

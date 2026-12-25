@@ -40,7 +40,7 @@ plain JavaScript values.
 
 ## The console and errors
 
-`Browser.print(text)` writes a line to the console under the view. A function
+`Browser.println(text)` writes a line to the console under the view. A function
 that throws, such as one that calls something undefined, writes the error
 there too and the world keeps running. A Script that does not compile is an
 error in the report, with the engine's message.

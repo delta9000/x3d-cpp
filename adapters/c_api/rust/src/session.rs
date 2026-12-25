@@ -233,6 +233,8 @@ pub struct FontLibrary {
     pub base: String,
     /// Grows when the file is to be read again.
     pub refresh: u64,
+    /// The files whose Text can use it, as `x3d_glyph_request.scope` numbers them.
+    pub scopes: Vec<u64>,
 }
 
 /// A resource a world could not load.
@@ -654,6 +656,7 @@ impl Session {
                     urls: strings(f.urls, f.url_count),
                     base: view_text(f.base_url),
                     refresh: f.refresh_generation,
+                    scopes: std::slice::from_raw_parts(f.scopes, f.scope_count).to_vec(),
                 })
             })
             .collect()

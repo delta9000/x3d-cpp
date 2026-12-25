@@ -116,7 +116,7 @@ triangles.
 | Property nodes | An `attrib` list whose length does not match the vertices (implementation specific, 31.2.2.4), an empty `depth` list, short tangent lists, tangents a browser generates |
 | Closed NURBS curves and surfaces | Texture coordinates; weights of a closed surface; normals where edges touch without a smooth closing (open) |
 | NurbsTrimmingCurves | Curves of a higher order; loops that do not close, cross or share an edge |
-| Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; normals from a Normal node with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
+| Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; fewer normals than triangles with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
 
 ## Related
 

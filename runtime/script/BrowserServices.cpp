@@ -834,6 +834,22 @@ const char *const kBrowserPrelude = R"JS((function (G, B) {
   getter(B, 'name', function () { return B.getName(); });
   getter(B, 'version', function () { return B.getVersion(); });
   getter(B, 'currentSpeed', function () { return call('currentSpeed'); });
+  var write = B.print, text = String;
+  function printer(end) {
+    return function () {
+      var out = '';
+      for (var i = 0; i < arguments.length; i++) out += (i ? ' ' : '') + text(arguments[i]);
+      write(out + end);
+    };
+  }
+  B.print = printer('');
+  B.println = printer('\n');
+  // TRUE and FALSE are in ISO/IEC 14772-1 annex C. The others are no standard's,
+  // but older scripts use them. A script can replace any of them.
+  G.print = G.println = G.trace = B.println;
+  G.TRUE = true;
+  G.FALSE = false;
+  G.NULL = null;
   B.getCurrentSpeed = function () { return call('currentSpeed'); };
   B.getCurrentFrameRate = function () { return B.currentFrameRate; };
   B.getWorldURL = function () { return call('worldURL'); };

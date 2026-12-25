@@ -171,7 +171,7 @@ runtime::extract::FontMetrics glyphMetricsFor(x3d_glyph_handler handler, void *u
     m.ascent = defaults.ascent;
     m.descent = defaults.descent;
     const x3d_glyph_request request{key.family.c_str(), key.style.c_str(), key.codepoint,
-                                    key.language.c_str()};
+                                    key.language.c_str(), key.scope};
     const bool outer = std::exchange(state->inHook, true);
     const x3d_glyph_status status = handler(user, &request, &m);
     state->inHook = outer;
@@ -216,7 +216,7 @@ runtime::extract::FontShaper fontShaperFor(x3d_text_handler handler, void *user,
     out.descent = shaped.descentEm;
     const std::string family(line.family), style(line.style), language(line.language);
     const x3d_text_request request{viewOf(line.text), family.c_str(), style.c_str(), language.c_str(),
-                                   line.horizontal, line.leftToRight, line.topToBottom};
+                                   line.horizontal, line.leftToRight, line.topToBottom, line.scope};
     const bool outer = std::exchange(state->inHook, true);
     const bool handled = handler(user, &request, &out) != 0;
     state->inHook = outer;
@@ -473,7 +473,8 @@ x3d_status x3d_session_font_library_at(const x3d_session *pointer, size_t index,
     const auto node = session.runtime->context().sceneNodeRef(desc.node);
     require(node != nullptr, X3D_ERR_INTERNAL, "font library is not in the scene");
     result = {handleFor(session, node), viewOf(desc.family), urls.empty() ? nullptr : urls.data(),
-              urls.size(), viewOf(desc.baseUrl), desc.refreshGeneration};
+              urls.size(), viewOf(desc.baseUrl), desc.refreshGeneration, desc.scopes.data(),
+              desc.scopes.size()};
   });
 }
 

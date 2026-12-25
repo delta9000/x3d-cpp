@@ -104,7 +104,7 @@
       if (MATRIX[type]) {
         var m = [];
         for (var k = 0; k < v.length; ++k) m.push(num(type, v[k]));
-        return m;
+        return adopt(m, type);
       }
       if (type === 'SFImage') {
         var img = { x: v[0], y: v[1], comp: v[2], array: [] };
@@ -386,7 +386,6 @@
       B.getName = function () { return info.name; };
       B.getVersion = function () { return info.version; };
       B.print = function (s) { if (arguments.length > 0) print(toStr(s)); };
-      B.println = B.print;
       B.addRoute = function (a, b, c, d) { routeOp('sai.addRoute', 'addRoute', [a, b, c, d]); };
       B.deleteRoute = function (a, b, c, d) { routeOp('sai.deleteRoute', 'deleteRoute', [a, b, c, d]); };
       B.createX3DFromString = createFromString;

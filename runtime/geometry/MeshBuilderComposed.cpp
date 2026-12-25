@@ -521,7 +521,6 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
     };
     for (std::size_t p = 0; p < idx.size(); ++p) {
       if (idx[p] < 0) {
-        if (p != start) ++faceNo; // One normal per nonempty run.
         start = p + 1;
         continue;
       }
@@ -532,6 +531,7 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
         std::swap(b, c); // Winding flip on odd strip triangles.
       if (ok(a.coord) && ok(b.coord) && ok(c.coord))
         addTriangle(a, b, c);
+      ++faceNo; // §11.4.7, §11.4.9: each triangle is a face.
     }
   } else if (t == "IndexedQuadSet") {
     const auto idx = indices();
@@ -556,9 +556,9 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
     const auto counts =
         geombounds::getField<std::vector<int>>(*geom, "fanCount", {});
     reserveRuns(counts);
-    // One color/normal per fan, not per triangle.
-    forEachRun(counts, [&](int v0, int c, int faceNo) {
-      for (int k = 1; k + 1 < c; ++k)
+    int faceNo = 0; // §11.4.13: each triangle is a face.
+    forEachRun(counts, [&](int v0, int c, int) {
+      for (int k = 1; k + 1 < c; ++k, ++faceNo)
         addTriangle(Corner{v0, v0, faceNo}, Corner{v0 + k, v0 + k, faceNo},
                     Corner{v0 + k + 1, v0 + k + 1, faceNo});
     });
@@ -566,9 +566,9 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
     const auto counts =
         geombounds::getField<std::vector<int>>(*geom, "stripCount", {});
     reserveRuns(counts);
-    // One color/normal per strip, not per triangle.
-    forEachRun(counts, [&](int v0, int c, int faceNo) {
-      for (int k = 0; k + 2 < c; ++k) {
+    int faceNo = 0; // §11.4.15: each triangle is a face.
+    forEachRun(counts, [&](int v0, int c, int) {
+      for (int k = 0; k + 2 < c; ++k, ++faceNo) {
         int ai = v0 + k, bi = v0 + k + 1, di = v0 + k + 2;
         if (k & 1)
           std::swap(bi, di); // winding flip on odd triangles.

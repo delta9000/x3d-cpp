@@ -1,0 +1,41 @@
+- id: FONT-LIBRARY-INLINE-SCOPE
+  nodes: [FontLibrary, Inline, InlineGeometry, Text]
+  component: Text
+  clause: "ISO/IEC 19775-1 v4.1 draft §15.4.1"
+  severity: minor
+  status: fixed
+  summary: "The Text of an Inline could use the fonts of FontLibrary nodes in the scene around it."
+  note: >-
+    The draft scopes FontLibrary fonts to their model: a scene can use those of its Inlines, and a
+    child scene does not see those of its parent. FontKey::scope and TextShapingRequest::scope number
+    the file that holds a Text, FontLibraryDesc::scopes lists the files that can use a library, and
+    the C ABI passes both (minor 28). StbttFontLibrary and the desktop browser follow them. Tests:
+    runtime/io/tests/font_library_tests.cpp, apps/browser/src/text/tests.rs.
+
+- id: FONT-LIBRARY-INLINE-GEOMETRY
+  nodes: [FontLibrary, InlineGeometry]
+  component: Text
+  clause: "ISO/IEC 19775-1 v4.1 draft §15.4.1"
+  severity: minor
+  status: open
+  summary: "A FontLibrary in the file of an InlineGeometry is not loaded, so a Text taken from that file falls back to its next family."
+  note: "Only the geometry of that file joins the scene, and FontLibrary nodes are found in the scene."
+
+- id: FONT-LIBRARY-PROTO-SCOPE
+  nodes: [FontLibrary, Text]
+  component: Text
+  clause: "ISO/IEC 19775-1 v4.1 draft §15.4.1"
+  severity: low
+  status: closed
+  kind: interpretation
+  summary: "The draft does not say whether the Text of a PROTO or EXTERNPROTO instance sees the fonts of the scene that places it."
+  note: "It does: an instance belongs to the file that places it, and the draft's note rules out child scenes only."
+
+- id: FONT-LIBRARY-REQUIRED-FAMILIES
+  nodes: [FontLibrary, FontStyle]
+  component: Text
+  clause: "ISO/IEC 19775-1 v4.1 draft §15.2.2.2"
+  severity: minor
+  status: open
+  summary: "A FontLibrary whose family is SERIF, SANS or TYPEWRITER replaces that font, which the draft forbids."
+  note: "Both StbttFontLibrary and the desktop browser let a library serve these families."

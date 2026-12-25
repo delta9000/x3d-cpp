@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <head><meta name="title" content="A file that does not see the fonts of own-font.x3d"/></head>
+  <Scene>
+    <Shape>
+      <Appearance><Material diffuseColor="0 1 0"/></Appearance>
+      <Text string='"A"'><FontStyle family='"Mine" "SANS"' size="2"/></Text>
+    </Shape>
+  </Scene>
+</X3D>

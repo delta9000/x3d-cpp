@@ -34,7 +34,8 @@ branches, loaded Inline children, and instantiated PROTO peers, and visits each
 `Text` identity once.
 
 Each `sdk::TextGlyphRequest` supplies `node`, `families` (the authored fallback
-list), `style` (the effective style), `resolvedFamily`, and `codepoints`. The
+list), `style` (the effective style), `resolvedFamily`, `scope` (the file that holds
+the Text, as `FontKey::scope`; pass it to the single-node query) and `codepoints`. The
 codepoints are UTF-32 and appear once each, in first-appearance order across
 the `string` entries. The results own their request data and borrow `node`.
 Keep the graph stable while reading it, including when enumerating on a loader
