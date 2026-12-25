@@ -2,7 +2,7 @@
 title: Generator pipeline
 summary: Reads the X3D Unified Object Model (UOM) XML and emits C++ bindings via a parse → model → emit pipeline.
 tags: [subsystem, generator, codegen, python]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - generated-bindings.md
@@ -60,7 +60,7 @@ The pipeline owns everything from the spec XML to the `.hpp`/`.cpp` files in `ge
 | `src/x3d_cpp_gen/templates/` | Jinja2 templates — `class_template.hpp.jinja`, `class_template.cpp.jinja`, `test_template.cpp.jinja` — see [Templates](templates.md) |
 | `src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.1.xml` | Packaged default UOM spec (ADR-0077); resolved via `importlib.resources`, never relative to CWD |
 | `src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.0.xml` | The 4.0 UOM. Used by 4.0 conformance tests |
-| `src/x3d_cpp_gen/cli.py` | `x3d-cpp-gen` CLI entry point: checks the arguments, parses the UOM, applies the errata, generates into a temporary directory, publishes it to `--out` and runs the smoke test. Options are in `README.generator.md` |
+| `src/x3d_cpp_gen/cli.py` | `x3d-cpp-gen` checks the arguments, parses the UOM, applies the errata, generates into a temporary directory, runs the optional smoke test and publishes to `--out`. Options are in `README.generator.md` |
 
 ## Interfaces and seams
 
@@ -131,14 +131,18 @@ node headers.
 
 ### Output directory
 
-`x3d-cpp-gen` generates and formats the whole tree in a temporary directory,
-then copies only the files that differ into `--out`. A failed run leaves the
-existing output alone, and an unchanged file keeps its timestamp, so a build
-does not recompile it. C++ files in `x3d/core/` and `x3d/nodes/` that the run did
-not generate are listed in a warning and never deleted.
+`x3d-cpp-gen` generates and formats the whole tree in a temporary directory.
+After generation and the optional smoke test succeed, `output.py` copies only
+the files that differ into `--out`. Unchanged files keep their timestamps.
 
-The smoke test runs after that copy. `test.cpp` stays in `x3d/nodes/`; the
-objects and the program are built in a temporary directory. Each compiler process
+`.x3d-cpp-gen.json` records relative paths and SHA-256 digests of the published
+files. When switching versions, the generator removes obsolete headers and
+sources in `x3d/core/` and `x3d/nodes/` only if they still match that record.
+It warns about other C++ files and leaves them in place.
+
+The smoke test publishes `x3d/nodes/test.cpp` alongside the bindings. A later
+`--no-test` run removes this file if unchanged. The objects and program stay
+in a temporary directory. Each compiler process
 takes a batch of sources that share one parse of the headers, so a source that
 only lacks an `#include` can still pass.
 

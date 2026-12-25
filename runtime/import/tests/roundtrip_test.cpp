@@ -34,6 +34,45 @@ TEST_CASE("roundtrip: static geometry, materials, lights and viewpoint") {
   compareOver(rt, {0.0});
 }
 
+TEST_CASE("roundtrip: shear between animated transforms preserves box corners") {
+  // The static scale and rotation cannot share one glTF matrix. Exercise both
+  // the placement of a mesh and the frame above another animation target.
+  const std::string boxes =
+      "<Transform DEF='Slide'>"
+      "  <Transform scale='2 1 1'><Transform rotation='0 0 1 0.785398163'>"
+      "    <Shape DEF='BoxShape'><Appearance><Material/></Appearance><Box/></Shape>"
+      "    <Transform DEF='Spin' translation='0 3 0'><Shape USE='BoxShape'/></Transform>"
+      "  </Transform></Transform>"
+      "</Transform>";
+  std::string animation;
+  SUBCASE("static") {}
+  SUBCASE("animated") {
+    animation =
+        "<TimeSensor DEF='Clock' cycleInterval='2' loop='true'/>"
+        "<PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0  2 0 0'/>"
+        "<OrientationInterpolator DEF='R' key='0 1' keyValue='0 1 0 0  0 1 0 1'/>"
+        "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='P' toField='set_fraction'/>"
+        "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='R' toField='set_fraction'/>"
+        "<ROUTE fromNode='P' fromField='value_changed' toNode='Slide' toField='translation'/>"
+        "<ROUTE fromNode='R' fromField='value_changed' toNode='Spin' toField='rotation'/>";
+  }
+  RoundTrip rt = roundTrip(boxes + animation, animation.empty() ? "shear" : "shear-animated");
+  CHECK(rt.exportReport.animationChannels == (animation.empty() ? 0 : 2));
+  // Inspect each local transform before the importer can compensate for shear.
+  for (const auto &node : rt.imported.scene.nodes) {
+    const auto &m = node.localTransform.m;
+    const auto dot = [&](std::size_t i, std::size_t j) {
+      return m[i] * m[j] + m[i + 1] * m[j + 1] + m[i + 2] * m[j + 2];
+    };
+    for (std::size_t i = 0; i < 12; i += 4) {
+      CHECK(dot(i, i) > 0);
+      for (std::size_t j = i + 4; j < 12; j += 4)
+        CHECK(std::abs(dot(i, j)) <= 1e-5f * std::sqrt(dot(i, i) * dot(j, j)));
+    }
+  }
+  compareOver(rt, {0.0, 0.5, 1.5}, 1e-4f);
+}
+
 TEST_CASE("roundtrip: glTF environment and geographic camera") {
   const std::string background =
       " skyColor='1 0 0, 0 1 0, 0 0 1' skyAngle='0.25 1'"

@@ -6,7 +6,6 @@
 #include "stl_write.hpp"
 #include "x3d/extract.hpp"
 
-#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -56,41 +55,36 @@ std::string readConfinedImage(const std::string &inPath, const std::string &url,
     return bytes;
 }
 
-// Normals transform by the inverse transpose of the upper 3x3, so a
-// non-uniform scale keeps them perpendicular to the surface.
-sdk::Mat4 normalMatrix(const sdk::Mat4 &W) {
-    const sdk::Mat4 inv = W.inverse();
-    sdk::Mat4 n = sdk::Mat4::identity();
-    for (int c = 0; c < 3; ++c)
-        for (int r = 0; r < 3; ++r) n.m[static_cast<std::size_t>(c * 4 + r)] = inv.m[static_cast<std::size_t>(r * 4 + c)];
-    return n;
-}
-
-SFVec3f transformNormal(const sdk::Mat4 &N, const SFVec3f &n) {
-    SFVec3f d = N.transformDirection(n);
-    const float len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-    if (!(len > 1e-20f) || !std::isfinite(len)) return SFVec3f{0.0f, 0.0f, 0.0f};
-    return SFVec3f{d.x / len, d.y / len, d.z / len};
+// Only the linear part of the world transform affects winding. Evaluate
+// in double so large or small scales do not overflow or underflow the sign.
+bool reflects(const sdk::Mat4 &world) {
+    const auto &m = world.m;
+    const double a = m[0], b = m[4], c = m[8];
+    const double d = m[1], e = m[5], f = m[9];
+    const double g = m[2], h = m[6], i = m[10];
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g) < 0;
 }
 
 } // namespace
 
 int cmdExtract(const std::vector<std::string> &args) {
-    // x3d extract <in> [-o out.stl|out.glb] [-f stl|glb]
+    // x3d extract <in> [-o out.stl|out.glb] [-f stl|glb] [--allow-partial]
     static const char *kUsage =
-        "usage: x3d extract <input> [-o <output.stl|output.glb>] [-f stl|glb]\n"
+        "usage: x3d extract <input> [-o <output.stl|output.glb>] [-f stl|glb] [--allow-partial]\n"
         "\n"
         "  Export the geometry of an X3D scene as it stands before the first tick.\n"
         "\n"
         "  Options:\n"
-        "    -o <output>    output file; '-', or no -o, is stdout\n"
-        "    -f stl|glb     output format. Default: the output file's extension, and\n"
-        "                   STL for stdout\n"
+        "    -o <output>      output file; '-', or no -o, is stdout\n"
+        "    -f stl|glb       output format. Default: the output file's extension, and\n"
+        "                     STL for stdout\n"
+        "    --allow-partial  write an incomplete scene if extraction hits a walk or\n"
+        "                     vertex limit. By default no output is written.\n"
         "\n"
         "  glb: binary glTF 2.0.\n"
-        "    Shapes      one node per placed shape with its world matrix; shared\n"
-        "                meshes for DEF/USE; normals, texture coordinates, vertex\n"
-        "                colours, lines and points; H-Anim humanoids as skins\n"
+        "    Shapes      world-space placements, shared meshes for DEF/USE; normals,\n"
+        "                texture coordinates, vertex colours, lines and points;\n"
+        "                H-Anim humanoids as skins\n"
         "    Materials   PhysicalMaterial directly, Material approximated,\n"
         "                UnlitMaterial as KHR_materials_unlit\n"
         "    Textures    PixelTexture, and ImageTexture files (PNG, JPEG) under the\n"
@@ -108,7 +102,7 @@ int cmdExtract(const std::vector<std::string> &args) {
         "  Anything left out is listed on stderr.\n"
         "\n"
         "  Exit codes: 0 ok (also for a scene without geometry), 1 usage error, 2 parse\n"
-        "  or IO failure.\n";
+        "  or IO failure, or incomplete extraction without --allow-partial.\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
@@ -123,8 +117,11 @@ int cmdExtract(const std::vector<std::string> &args) {
     std::string inPath;
     std::string outPath;
     std::string format;
-    while (a.next())
-        if (!a.output("-o", outPath) && !a.value("-f", format)) a.input(inPath);
+    bool allowPartial = false;
+    while (a.next()) {
+        if (a.flag("--allow-partial")) allowPartial = true;
+        else if (!a.output("-o", outPath) && !a.value("-f", format)) a.input(inPath);
+    }
     if (inPath.empty()) throw UsageError("missing input file");
     if (!format.empty()) {
         format = detail::toLower(format);
@@ -153,7 +150,6 @@ int cmdExtract(const std::vector<std::string> &args) {
     std::string glbBytes;
     sdk::GltfWriteReport glbReport;
     std::vector<SFVec3f> positions; // world-space, 3 per tri.
-    std::vector<SFVec3f> normals;   // world-space per-vertex normals (3 per tri).
     std::map<std::string, int> skipped;
     std::map<std::string, int> notInStl; // meshed, but STL has no line or point facets
 
@@ -165,6 +161,20 @@ int cmdExtract(const std::vector<std::string> &args) {
         sdk::MeshBuildOptions opts;
         sdk::SceneExtractor ex(ctx, doc.scene, opts);
         sdk::RenderDelta frame0 = ex.fullSnapshot();
+
+        if (frame0.truncated) {
+            std::cerr << (allowPartial ? "warning: " : "error: ") << "scene extraction truncated";
+            if (ex.budgetExceeded())
+                std::cerr << ": scene walk reached the limit of " << opts.maxWalkVisits << " visits";
+            if (const auto dropped = ex.droppedForSize())
+                std::cerr << ": " << dropped << " geometry node(s) exceeded the vertex limits ("
+                          << opts.maxMeshVertices << " per mesh, " << opts.maxSceneVertices << " per scene)";
+            if (!allowPartial) {
+                std::cerr << ". Use --allow-partial to export the incomplete scene.\n";
+                return 2;
+            }
+            std::cerr << ". Writing a partial scene.\n";
+        }
 
         // Gather skipped geometry types.
         skipped = ex.skippedGeometryCounts();
@@ -195,7 +205,8 @@ int cmdExtract(const std::vector<std::string> &args) {
                 ++notInStl[mesh.topology == sdk::Topology::Lines ? "line set" : "point set"];
                 continue;
             }
-            const sdk::Mat4 N = normalMatrix(W);
+            // STL uses counterclockwise faces. A reflection flips the authored winding.
+            const bool reverse = mesh.ccw == reflects(W);
             const std::size_t triCount = mesh.indices.size() / 3;
             for (std::size_t t = 0; t < triCount; ++t) {
                 const std::uint32_t *tri = &mesh.indices[t * 3];
@@ -204,16 +215,9 @@ int cmdExtract(const std::vector<std::string> &args) {
                 if (tri[0] >= mesh.positions.size() || tri[1] >= mesh.positions.size() ||
                     tri[2] >= mesh.positions.size())
                     continue;
-                for (int v = 0; v < 3; ++v) {
-                    const std::uint32_t idx = tri[v];
-                    positions.push_back(W.transformPoint(mesh.positions[idx]));
-                    // One normal per corner keeps `normals` parallel to
-                    // `positions`; a zero normal makes the writer use the
-                    // facet's geometric normal.
-                    normals.push_back(mesh.hasNormals && idx < mesh.normals.size()
-                                          ? transformNormal(N, mesh.normals[idx])
-                                          : SFVec3f{0.0f, 0.0f, 0.0f});
-                }
+                positions.push_back(W.transformPoint(mesh.positions[tri[0]]));
+                positions.push_back(W.transformPoint(mesh.positions[tri[reverse ? 2 : 1]]));
+                positions.push_back(W.transformPoint(mesh.positions[tri[reverse ? 1 : 2]]));
             }
         }
     } catch (const std::exception &e) {
@@ -251,7 +255,7 @@ int cmdExtract(const std::vector<std::string> &args) {
     }
 
     const std::string bytes =
-        glb ? std::move(glbBytes) : x3d::cli::writeStlBinary(positions, normals);
+        glb ? std::move(glbBytes) : x3d::cli::writeStlBinary(positions);
     detail::writeOutput(outPath, bytes);
 
     std::cerr << "extract: ";

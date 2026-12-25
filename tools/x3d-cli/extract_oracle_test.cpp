@@ -102,7 +102,6 @@ static bool run_oracle(const std::string &path, const std::string &label,
 
     // 2. Extract → collect world-space positions.
     std::vector<SFVec3f> positions;
-    std::vector<SFVec3f> normals;
 
     try {
         sdk::X3DExecutionContext ctx;
@@ -123,8 +122,6 @@ static bool run_oracle(const std::string &path, const std::string &label,
                     const uint32_t idx = mesh.indices[t * 3 + static_cast<std::size_t>(v)];
                     if (idx >= mesh.positions.size()) continue;
                     positions.push_back(W.transformPoint(mesh.positions[idx]));
-                    if (mesh.hasNormals && idx < mesh.normals.size())
-                        normals.push_back(W.transformDirection(mesh.normals[idx]));
                 }
             }
         }
@@ -146,7 +143,7 @@ static bool run_oracle(const std::string &path, const std::string &label,
     // 3. Write STL.
     std::string stlBytes;
     try {
-        stlBytes = x3d::cli::writeStlBinary(positions, normals);
+        stlBytes = x3d::cli::writeStlBinary(positions);
     } catch (const std::exception &e) {
         std::cerr << "FAIL: " << label << ": write error: " << e.what() << "\n";
         return false;

@@ -80,7 +80,7 @@ inline KeySpan locateKeySpan(const MFFloat &key, float fraction) {
 
 // Scalar / vector lerps
 
-inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
+inline float lerpf(float a, float b, float t) { return std::lerp(a, b, t); }
 
 inline SFVec2f lerpVec2(const SFVec2f &a, const SFVec2f &b, float t) {
   return SFVec2f{lerpf(a.x, b.x, t), lerpf(a.y, b.y, t)};
@@ -225,11 +225,11 @@ inline Quat quatFromRotation(const SFRotation &r) {
 
 inline SFRotation rotationFromQuat(const Quat &q) {
   double vlen = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z);
-  if (vlen < 1e-9) {
+  if (vlen == 0.0) {
     return SFRotation{0.0f, 1.0f, 0.0f, 0.0f};
   }
-  double w = std::clamp(q.w, -1.0, 1.0);
-  float angle = static_cast<float>(std::acos(w) * 2.0);
+  // The vector part still resolves small angles when w rounds to 1.
+  float angle = static_cast<float>(2.0 * std::atan2(vlen, q.w));
   return SFRotation{static_cast<float>(q.x / vlen),
                     static_cast<float>(q.y / vlen),
                     static_cast<float>(q.z / vlen), angle};
@@ -238,7 +238,7 @@ inline SFRotation rotationFromQuat(const Quat &q) {
 /**
  * @brief Spherical linear interpolation of two unit quaternions (shorter path).
  * @details Negates q2 when the dot product is negative so the interpolation
- *          takes the shorter arc; falls back to NLERP-style linear blend when
+ *          takes the shorter arc; falls back to normalized linear blending when
  *          the quaternions are nearly parallel (sin(omega) ~ 0).
  */
 inline Quat slerp(const Quat &q1, const Quat &q2, double ratio) {
@@ -250,7 +250,8 @@ inline Quat slerp(const Quat &q1, const Quat &q2, double ratio) {
   }
 
   double scale1, scale2;
-  if ((1.0 - cosomega) > 1e-9) {
+  const bool linear = (1.0 - cosomega) <= 1e-9;
+  if (!linear) {
     double omega = std::acos(cosomega);
     double sinomega = std::sin(omega);
     scale1 = std::sin((1.0 - ratio) * omega) / sinomega;
@@ -261,8 +262,13 @@ inline Quat slerp(const Quat &q1, const Quat &q2, double ratio) {
   }
   scale2 *= sign;
 
-  return Quat{scale1 * q1.x + scale2 * q2.x, scale1 * q1.y + scale2 * q2.y,
-              scale1 * q1.z + scale2 * q2.z, scale1 * q1.w + scale2 * q2.w};
+  Quat q{scale1 * q1.x + scale2 * q2.x, scale1 * q1.y + scale2 * q2.y,
+         scale1 * q1.z + scale2 * q2.z, scale1 * q1.w + scale2 * q2.w};
+  if (linear) {
+    const double length = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    q = {q.x / length, q.y / length, q.z / length, q.w / length};
+  }
+  return q;
 }
 
 /**

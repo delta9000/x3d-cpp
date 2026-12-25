@@ -1,5 +1,6 @@
 """x3d-cpp-gen end to end: errors, the output directory and the smoke test."""
 
+import json
 import shutil
 from pathlib import Path
 
@@ -14,6 +15,10 @@ SPEC = Path(__file__).parent / "fixtures" / "X3dUnifiedObjectModel-4.1-synthetic
 def run(*args, out, spec=SPEC, test=False):
     return cli.main(["--spec", str(spec), "--out", str(out), "--clang-format", "",
                      *([] if test else ["--no-test"]), *args])
+
+
+def snapshot(out):
+    return {p.relative_to(out): p.read_bytes() for p in out.rglob("*") if p.is_file()}
 
 
 @pytest.mark.parametrize("content, message", [
@@ -55,7 +60,7 @@ def test_missing_compiler_is_reported_before_generating(tmp_path, capsys):
 def test_failures_while_generating_keep_the_old_output(tmp_path, capsys):
     out = tmp_path / "out"
     assert run(out=out) == 0
-    before = {p: p.read_bytes() for p in out.rglob("*") if p.is_file()}
+    before = snapshot(out)
 
     assert run("--templates", str(tmp_path), out=out) == 1
     assert "template error" in capsys.readouterr().err
@@ -64,7 +69,64 @@ def test_failures_while_generating_keep_the_old_output(tmp_path, capsys):
     failing.chmod(0o755)
     assert run("--clang-format", str(failing), out=out) == 1
     assert "broken style" in capsys.readouterr().err
-    assert {p: p.read_bytes() for p in out.rglob("*") if p.is_file()} == before
+    assert run("--compiler", str(failing), out=out, test=True) == 1
+    assert "does not compile" in capsys.readouterr().err
+    assert snapshot(out) == before
+
+
+def test_reusing_output_matches_a_fresh_tree_in_both_directions(tmp_path):
+    out = tmp_path / "out"
+    fresh = tmp_path / "fresh"
+    newer = cli.DEFAULT_SPEC
+    older = newer.parent / "X3dUnifiedObjectModel-4.0.xml"
+    assert run(out=out, spec=newer) == 0
+    expected_newer = snapshot(out)
+    assert run(out=fresh, spec=older) == 0
+    assert run(out=out, spec=older) == 0
+    assert snapshot(out) == snapshot(fresh)
+    assert run(out=out, spec=newer) == 0
+    assert snapshot(out) == expected_newer
+
+
+def test_obsolete_sources_are_kept_if_edited(tmp_path, capsys):
+    out = tmp_path / "out"
+    assert run(out=out) == 0
+    nodes = out / "x3d" / "nodes"
+    header = nodes / "QuantumWidget.hpp"
+    header.write_text("local changes")
+    replacement = tmp_path / "replacement.xml"
+    replacement.write_text(SPEC.read_text().replace("QuantumWidget", "Replacement"))
+    assert run(out=out, spec=replacement) == 0
+    assert header.read_text() == "local changes"
+    assert "x3d/nodes/QuantumWidget.hpp" in capsys.readouterr().err
+    assert not (nodes / "QuantumWidget.cpp").exists()
+
+
+def test_manifest_cannot_prune_paths_outside_the_generated_directories(tmp_path):
+    out = tmp_path / "out"
+    assert run(out=out) == 0
+    manifest = out / ".x3d-cpp-gen.json"
+    files = json.loads(manifest.read_bytes())
+    source = out / "x3d/nodes/QuantumWidget.cpp"
+    for name in ("../Keep.cpp", "Keep.cpp", "x3d/nodes/Keep.txt"):
+        shutil.copyfile(source, out / name)
+        files[name] = files["x3d/nodes/QuantumWidget.cpp"]
+    manifest.write_text(json.dumps(files))
+    assert run(out=out) == 0
+    assert (tmp_path / "Keep.cpp").exists()
+    assert (out / "Keep.cpp").exists()
+    assert (out / "x3d/nodes/Keep.txt").exists()
+
+
+def test_invalid_manifest_is_reported_before_publication(tmp_path, capsys):
+    out = tmp_path / "out"
+    assert run(out=out) == 0
+    (out / ".x3d-cpp-gen.json").write_text("{")
+    (out / "x3d/nodes/QuantumWidget.cpp").write_text("local changes")
+    before = snapshot(out)
+    assert run(out=out) == 2
+    assert "invalid generator manifest" in capsys.readouterr().err
+    assert snapshot(out) == before
 
 
 def test_unchanged_files_are_not_rewritten_and_leftovers_are_named(tmp_path, capsys):
@@ -96,6 +158,8 @@ def test_smoke_test_compiles_and_runs_this_runs_sources(tmp_path, capsys):
     assert run("--compiler", "g++", out=tmp_path, test=True) == 0
     assert "3 default-value assertions passed" in capsys.readouterr().out
     assert not list(tmp_path.rglob("*.o"))
+    assert run(out=tmp_path) == 0
+    assert not (nodes / "test.cpp").exists()
 
 
 @pytest.mark.parametrize("main, message", [
