@@ -2,7 +2,7 @@
 title: "ADR-0126: A running session is walked and edited through the C ABI"
 summary: The C ABI can add, move and remove nodes and ROUTEs in a running scene through existing runtime calls.
 tags: [adr, c-api, sdk, authoring]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - 0074-sai-adopt-session.md
   - 0098-retire-sai-sdk.md
@@ -57,6 +57,7 @@ operations, and adds no scene rule to the adapter.
 | Create | `x3d_session_create_nodes` parses X3D text (any encoding) into detached nodes; the text's PROTO interfaces, ROUTEs and author fields join the session, and its DEF names stay local to it | `codec::parseSceneText`, the parser behind `createX3DFromString` |
 | Place and remove | `x3d_session_insert`, `x3d_session_remove` on a node slot or the roots | `writeField` with node values, `addRootNode`, `removeRootNode` |
 | Several edits at once | `x3d_session_edit` takes all of a list of edits or none, and moves nodes without taking them out of the scene | `SceneStage`: list writes checked by the rules of a single edit, committed together |
+| Save | `x3d_session_write` gives the running scene, or a node of it, as text | `writeScene`, which X3DRC `scene.export` uses too |
 | ROUTEs | `x3d_session_add_route`, `x3d_session_remove_route` | `routeEndpoint` (the SAI `addRoute` rules), `addRoute`, `removeRoute` |
 | Images | `X3D_SFIMAGE` and `X3D_MFIMAGE` cross `x3d_session_get_field`, `set_field` and `post_event` as `x3d_image` elements | `writeField` |
 
@@ -74,8 +75,8 @@ Further rules:
 4. The document edit calls stay. `x3d_doc_child_at` and `x3d_session_child_at` share
    argument order and index rules, and `x3d_doc_insert` and
    `x3d_session_insert` likewise.
-5. Session edits are not written back to a document. A host that saves its
-   edits makes them on an `x3d_doc`.
+5. Session edits are not written back to a document. `x3d_session_write` gives
+   the running scene as text, which a host saves or loads as an `x3d_doc`.
 6. A list of edits is staged between ticks. The node lists are written and
    checked in turn, and put back when one is refused; nodes attach, detach and
    send events only once the whole list has passed. A move made of a removal and

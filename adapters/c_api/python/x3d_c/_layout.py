@@ -2197,6 +2197,7 @@ FUNCTIONS = {
     "x3d_session_add_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),
     "x3d_session_remove_route": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_char_p, C.c_void_p, C.c_char_p]),
     "x3d_session_edit": (C.c_int32, [C.c_void_p, C.POINTER(x3d_scene_edit), C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_session_write": (C.c_int32, [C.c_void_p, C.c_void_p, C.c_uint32, C.c_uint64, C.POINTER(x3d_buffer), C.POINTER(C.c_void_p)]),
     "x3d_session_item_shader": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
     "x3d_shader_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_shader_data), C.c_size_t]),
     "x3d_shader_stage_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_shader_stage_data), C.c_size_t]),

@@ -211,8 +211,18 @@ impl Inspector {
                 } else {
                     let open: Vec<_> = self.open.iter().copied().collect();
                     let rows = world.outline(&open, ROWS)?.rows;
-                    let row = rows.into_iter().find(|row| row.node == node);
+                    let at = rows.iter().position(|row| row.node == node);
+                    let inside = at.is_some_and(|at| {
+                        let mut depth = rows[at].depth;
+                        rows[..at].iter().rev().any(|row| {
+                            let above = row.depth < depth;
+                            depth = depth.min(row.depth);
+                            above && (row.enters_inline || !row.proto_name.is_empty())
+                        })
+                    });
+                    let row = at.and_then(|at| rows.into_iter().nth(at));
                     change = row.map(|row| Change {
+                        inside,
                         path: world.node_path(node).unwrap_or_default(),
                         node_type: if row.proto_name.is_empty() {
                             row.node_type
