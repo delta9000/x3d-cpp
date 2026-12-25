@@ -158,15 +158,15 @@ TEST_CASE("x3drc service: a peer that floods requests takes turns with the other
   CHECK(result(calm.call("session.ping")));
   CHECK(answered(flood) == 1);
   // The rest waits, and waitForWork does not sleep on it.
-  const auto far = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+  const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(60);
   std::size_t later = 0;
   for (int i = 0; i < 49; ++i) {
-    h.server->waitForWork(far);
+    h.server->waitForWork(limit);
     h.server->service();
     later += answered(flood);
   }
   CHECK(later == 49);
-  CHECK(std::chrono::steady_clock::now() < far);
+  CHECK(std::chrono::steady_clock::now() < limit);
 }
 
 TEST_CASE("x3drc service: messages a departed peer left behind") {
