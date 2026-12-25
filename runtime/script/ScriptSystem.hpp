@@ -269,9 +269,13 @@ public:
       // and the new one initialized at that event's timestamp.
       urlListener_ = true;
       ctx.addFieldWriteListener(ctx.guardCallback(*this, [this, &ctx](const FieldAddress &a) {
-        if (a.field != "url" && a.field != "set_url") return;
+        const bool load = a.field == "load" || a.field == "set_load";
+        if (!load && a.field != "url" && a.field != "set_url") return;
         auto *target = dynamic_cast<x3d::nodes::Script *>(a.node);
-        if (target && entryFor(target)) setUrl(target, target->getUrl(), ctx);
+        Entry *entry = target ? entryFor(target) : nullptr;
+        if (!entry) return;
+        if (load) loadChanged(*entry, ctx);
+        else setUrl(target, target->getUrl(), ctx);
       }));
     }
     if (script->getLoad()) {
@@ -738,6 +742,24 @@ private:
     return false;
   }
 
+  /// §9.3.2 a write to load: TRUE reads a program that was deferred, and the
+  /// refresh window opens afresh; FALSE stops the refreshes. A program that is
+  /// already running keeps running.
+  void loadChanged(Entry &e, X3DExecutionContext &ctx) {
+    e.refresh.close();
+    if (!e.script->getLoad()) {
+      e.pendingFetch = false;
+      return;
+    }
+    if (e.handle != kInvalidScriptHandle) {
+      if (ctx.tickGeneration() != 0) e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());
+      return;
+    }
+    if (e.running || e.reloading) return;
+    IterationGuard guard(*this); // initialize() may remove the Script
+    loadAndInitialize(e, ctx);
+  }
+
   /// Say once, on the Script's log, that no url entry could be loaded.
   void logUrlFailure(Entry &e, const MFString &url) {
     if (e.detached || e.urlPending || e.urlFailureLogged) return;
@@ -780,7 +802,9 @@ private:
     if (!loaded) return; // pending fetch / no content -> inert
     runScript(e, [&] { e.engine->initialize(e.handle); });
     if (e.detached || e.handle == kInvalidScriptHandle) return;
-    e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());
+    // The host's clock is known from the first tick on: runAutoRefresh opens
+    // the window of a Script loaded before it.
+    if (ctx.tickGeneration() != 0) e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());
   }
 
   /**
@@ -818,6 +842,8 @@ private:
       Entry &e = *scripts_[i];
       if (outOfTime()) break;
       if (e.detached) continue;
+      if (e.handle != kInvalidScriptHandle && !e.refresh.open)
+        e.refresh.loaded(now, e.script->getAutoRefresh());
       if (!e.refresh.due(now, e.script->getAutoRefresh(),
                          e.script->getAutoRefreshTimeLimit()))
         continue;

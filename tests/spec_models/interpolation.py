@@ -396,7 +396,8 @@ class SquadOrientationInterpolator(Model):
 
     node = "SquadOrientationInterpolator"
     outputs = {"value_changed": "SFRotation"}
-    covers = ("set_fraction", "key", "keyValue", "value_changed")
+    stored = {"normalizeVelocity": "SFBool"}
+    covers = ("set_fraction", "key", "keyValue", "normalizeVelocity", "value_changed")
     rules = {
         "at-key": Rule("19.4.13", "At a key the value is the key rotation."),
         "clamp": Rule("19.2.2", "A fraction outside the keys gives the nearest end's key value.", "reading"),
@@ -404,7 +405,10 @@ class SquadOrientationInterpolator(Model):
                                    "and of their inner quaternions, by 2h(1 - h).", "reading"),
         "ends": Rule("19.4.13", "The inner quaternion of the first and last key is the key itself, for which "
                                 "the clause gives no rule (finding INTERP-SQUAD-END-KEYS).", "reading"),
+        "no-velocity": Rule("19.2.4", "normalizeVelocity rescales keyVelocity values. The node has no such "
+                                      "field, so the value is the same with the flag set.", "reading"),
         "initial": KeyframeModel.rules["initial"],
+        "store": KeyframeModel.rules["store"],
     }
 
     def configure(self, rng: random.Random) -> None:
@@ -418,6 +422,10 @@ class SquadOrientationInterpolator(Model):
             axis = xm.scale(q[1:], 1 / max(xm.norm(q[1:]), 1e-9))
             self.value.append(tuple(map(xm.f32, (*axis, 2 * math.atan2(xm.norm(q[1:]), q[0])))))
         self.key = [i / 8 for i in range(len(turns))]
+        self.normalize = rng.random() < 0.5
+        if rng.random() < 0.5:
+            self.sends.append(Send(rng.randrange(1, self.clock.ticks), "set_normalizeVelocity", "SFBool",
+                                   not self.normalize))
         for k in range(self.clock.ticks):
             if rng.random() < 0.7:
                 fraction = rng.choice((rng.randrange(-8, 72) / 64, rng.choice(self.key)))
@@ -425,7 +433,8 @@ class SquadOrientationInterpolator(Model):
 
     def xml(self, name: str) -> str:
         return (f'<SquadOrientationInterpolator DEF="{name}" key="{encode("MFFloat", self.key)}" '
-                f'keyValue="{encode("MFRotation", self.value)}"/>')
+                f'keyValue="{encode("MFRotation", self.value)}" '
+                f'normalizeVelocity="{encode("SFBool", self.normalize)}"/>')
 
     def evaluate(self, t: float) -> tuple[tuple, str]:
         if t < self.key[0] or t > self.key[-1]:
@@ -448,8 +457,15 @@ class SquadOrientationInterpolator(Model):
     def predict(self, sends: list[Send]) -> Prediction:
         p = Prediction()
         p.initial["value_changed"] = (exact(self.value[0]), "initial")
+        normalize = self.normalize
         for s in sends:
+            if s.field == "set_normalizeVelocity":
+                normalize = s.value
+                p.store(s.tick, "normalizeVelocity", exact(normalize), "store")
+                continue
             want, rule = self.evaluate(s.value)
+            if normalize and rule in ("between", "ends"):
+                p.note("no-velocity")
             p.emit(s.tick, "value_changed", exact(want, tol=1e-4), rule)
         return p
 

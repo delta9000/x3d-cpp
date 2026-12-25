@@ -4,6 +4,9 @@ the host is given.
 ViewpointCamera binds and unbinds four viewpoints, one of them orthographic and
 one in a ViewpointGroup, under a TELEPORT transition, edits their fields and
 travels between the binds. ViewAllFraming looks at a random scene with viewAll.
+ViewpointJump binds one viewpoint over another and unbinds it, with jump TRUE
+or FALSE on each. ViewpointList reads which viewpoints of nested ViewpointGroups
+are usable and listed as the viewer moves.
 """
 
 from __future__ import annotations
@@ -263,12 +266,13 @@ class ViewAllFraming(Model):
     feed_ticks = (0, 4, 9)
     clocks = [(8, 0.0), (16, 0.0)]
     CHANGE = 2
+    VIEWS = "VO"
 
     def configure(self, rng: random.Random) -> None:
         def vec(reach):
             return tuple(rng.randint(-4 * reach, 4 * reach) / 4 for _ in range(3))
 
-        self.view = rng.choice("VO")
+        self.view = rng.choice(self.VIEWS)
         self.way = rng.choice(("bind", "bind", "set", "off"))
         self.boxes = [(vec(20), tuple(rng.randint(1, 24) / 4 for _ in range(3)), i == 0 or
                        rng.random() < 0.7) for i in range(rng.randint(1, 4))]
@@ -290,6 +294,13 @@ class ViewAllFraming(Model):
             f'<Transform translation="{encode("SFVec3f", at)}">'
             f'<Shape visible="{encode("SFBool", shown)}"><Box size="{encode("SFVec3f", size)}"/>'
             '</Shape></Transform>' for at, size, shown in self.boxes)
+        return (f'<Group DEF="{name}"><NavigationInfo type=\'"EXAMINE"\' '
+                f'transitionType=\'"TELEPORT"\'/><Viewpoint/>'
+                f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.place[0])}" '
+                f'rotation="{encode("SFRotation", self.place[1])}">{self.view_xml(name)}'
+                f'</Transform>{shapes}</Group>')
+
+    def view_xml(self, name: str) -> str:
         fields = (f'position="{encode("SFVec3f", self.pose[0])}" '
                   f'orientation="{encode("SFRotation", self.pose[1])}" '
                   f'nearDistance="{self.near}" farDistance="{self.far}"')
@@ -297,13 +308,17 @@ class ViewAllFraming(Model):
         def on(v):
             return encode("SFBool", self.way == "bind" and v == self.view)
 
-        return (f'<Group DEF="{name}"><NavigationInfo type=\'"EXAMINE"\' '
-                f'transitionType=\'"TELEPORT"\'/><Viewpoint/>'
-                f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.place[0])}" '
-                f'rotation="{encode("SFRotation", self.place[1])}">'
-                f'<Viewpoint DEF="{name}_V" fieldOfView="{self.angle}" viewAll="{on("V")}" '
-                f'{fields}/><OrthoViewpoint DEF="{name}_O" viewAll="{on("O")}" {fields}/>'
-                f'</Transform>{shapes}</Group>')
+        return (f'<Viewpoint DEF="{name}_V" fieldOfView="{self.angle}" viewAll="{on("V")}" '
+                f'{fields}/><OrthoViewpoint DEF="{name}_O" viewAll="{on("O")}" {fields}/>')
+
+    def eye(self) -> tuple[tuple, float]:
+        """The viewpoint's own place in the world, and how far off it may be."""
+        return (xm.add(self.place[0], xm.rotate(xm.quat(self.place[1]), self.pose[0])), 6.4e-4)
+
+    def center(self, middle: tuple):
+        """The value centerOfRotation takes for a box centred at `middle`."""
+        local = xm.rotate(xm.quat_conj(xm.quat(self.place[1])), xm.sub(middle, self.place[0]))
+        return exact(local, scale=32.0)
 
     def predict(self, sends) -> Prediction:
         p = Prediction()
@@ -317,11 +332,11 @@ class ViewAllFraming(Model):
         def check(rule, expected, test):
             return FrameCheck("", rule, expected, test, "camera")
 
-        outer = xm.quat(self.place[1])
         if not framed:
-            eye = xm.add(self.place[0], xm.rotate(outer, self.pose[0]))
+            eye, slack = self.eye()
             for k in (4, 9):
-                p.frames[k] = [check("off", f"at {eye}", lambda c: near(c["position"], eye, 32.0))]
+                p.frames[k] = [check("off", f"at {eye}", lambda c:
+                                     xm.norm(xm.sub(c["position"], eye)) <= slack)]
             return p
         points = [c for at, size, shown in self.boxes if shown for c in corners(at, size)]
         lo, hi = bounds(points)
@@ -361,10 +376,232 @@ class ViewAllFraming(Model):
                 check("fit", "the box in the field of view", fits) if self.view == "V" else
                 check("fit-ortho", "the box in the extents", holds),
                 check("clip", "the box between the clipping planes", clips)]
-        local = xm.rotate(xm.quat_conj(outer), xm.sub(middle, self.place[0]))
-        p.store(4, f"{self.view}.centerOfRotation", exact(local, scale=32.0), "center")
+        p.store(4, f"{self.view}.centerOfRotation", self.center(middle), "center")
         p.store(4, "V.fieldOfView", exact(self.angle), "same-angle")
         return p
 
 
-MODELS = [ViewpointCamera, ViewAllFraming]
+class ViewpointJump(Model):
+    """A viewpoint bound over another and unbound again, with jump TRUE or FALSE."""
+
+    node = "OrthoViewpoint"
+    root = "Group"
+    parts = {"A": "Viewpoint", "V": "Viewpoint", "O": "OrthoViewpoint", "G": "GeoViewpoint"}
+    outputs = {f"{v}.isBound": "SFBool" for v in "AVOG"}
+    stored = outputs
+    covers = (*(f"{v}.jump" for v in "AVOG"), *(f"{v}.isBound" for v in "AVOG"))
+    rules = {
+        "jump": Rule("23.3.1", "With jump TRUE a bind takes the view to the new viewpoint's position "
+                     "and orientation."),
+        "no-jump": Rule("23.3.1", "With jump FALSE a bind leaves the view unchanged."),
+        "carried": Rule("23.3.1", "The view a bind left unchanged is an offset from the bound "
+                        "viewpoint, and travels with it.", "reading"),
+        "un-jump": Rule("23.3.1", "Unbinding returns the view to the next viewpoint with the relative "
+                        "transform stored for it, when jump is TRUE on both."),
+        "stay": Rule("23.3.1", "Unbinding leaves the view unchanged when jump is FALSE on both."),
+        "whose-jump": Rule("23.3.1", "Which viewpoint's jump decides an unbind is stated twice, once "
+                           "as the next one's and once as the unbound one's.", "open"),
+        "bound": Rule("23.3.1", "isBound reports the bind and the unbind whatever jump is."),
+    }
+    solo = True
+    navigation = True
+    ticks = 12
+    feed_ticks = tuple(range(12))
+    clocks = [(8, 0.0), (16, 0.0)]
+    BIND, MOVE, UNBIND = 2, 5, 9
+
+    def configure(self, rng: random.Random) -> None:
+        def pose():
+            axis = rng.choice(((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.6, 0.0, 0.8)))
+            return (tuple(rng.randint(-32, 32) / 4 for _ in range(3)),
+                    (*axis, rng.randint(-10, 10) / 8))
+
+        self.view = rng.choice("VOG")
+        self.poses = {"A": pose(), "B": pose()}
+        self.to = pose()[0]
+        self.jumps = {"A": rng.random() < 0.6, "B": rng.random() < 0.5}
+        self.sends.append(Send(self.BIND, f"{self.view}.set_bind", "SFBool", True))
+        if self.view != "G" and rng.random() < 0.5:
+            self.sends.append(Send(self.MOVE, f"{self.view}.position", "SFVec3f", self.to))
+        for n, view in (("A", "A"), ("B", self.view)):
+            if rng.random() < 0.4:
+                self.sends.append(Send(rng.choice((3, 4, 6, 7)), f"{view}.jump", "SFBool",
+                                       not self.jumps[n]))
+        self.sends.append(Send(self.UNBIND, f"{self.view}.set_bind", "SFBool", False))
+
+    # On the equator at longitude 0, east is +Y, up is +X and south is -Z.
+    GROUND = 6378137.0
+
+    @classmethod
+    def ground(cls, v: tuple) -> tuple:
+        """A vector of the GeoViewpoint's frame, x east, y up, z south, in the world's."""
+        return (v[1], v[0], -v[2])
+
+    def xml(self, name: str) -> str:
+        def view(kind, tag, n, extra=""):
+            at, turn = self.poses[n]
+            return (f'<{kind} DEF="{name}_{tag}" jump="{encode("SFBool", self.jumps[n])}" '
+                    f'orientation="{encode("SFRotation", turn)}" '
+                    + (extra or f'position="{encode("SFVec3f", at)}"/>'))
+
+        # A geocentric position on the X axis, where the frame's directions are the world's.
+        geo = (f'geoSystem=\'"GC"\' position="{self.GROUND + self.poses["B"][0][0]!r} 0 0">'
+               f'<GeoOrigin containerField="geoOrigin" geoSystem=\'"GC"\' '
+               f'geoCoords="{self.GROUND!r} 0 0"/></GeoViewpoint>')
+        return (f'<Group DEF="{name}"><NavigationInfo type=\'"EXAMINE"\' '
+                f'transitionType=\'"TELEPORT"\'/>{view("Viewpoint", "A", "A")}'
+                f'{view("Viewpoint", "V", "B")}{view("OrthoViewpoint", "O", "B")}'
+                f'{view("GeoViewpoint", "G", "B", geo)}</Group>')
+
+    def aimed(self, n: str, at: tuple) -> tuple[tuple, tuple, tuple]:
+        """Viewpoint n's eye, view direction and up vector with its position at `at`."""
+        turn = xm.quat(self.poses[n][1])
+        ahead, up = xm.rotate(turn, (0.0, 0.0, -1.0)), xm.rotate(turn, (0.0, 1.0, 0.0))
+        if n == "B" and self.view == "G":
+            return (at[0], 0.0, 0.0), self.ground(ahead), self.ground(up)
+        return at, ahead, up
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        jumps = dict(self.jumps)
+        eye, ahead, up = self.aimed("A", self.poses["A"][0])
+        at, bound, rule = self.poses["B"][0], "A", "jump"
+        for v in "AVOG":
+            p.initial[f"{v}.isBound"] = (exact(v == "A"), "bound")
+        for k in range(self.clock.ticks):
+            for s in (s for s in sends if s.tick == k):
+                field = s.field.split(".")[1]
+                if field == "jump":
+                    jumps["A" if s.field[0] == "A" else "B"] = s.value
+                elif field == "position":
+                    if bound == "B":
+                        eye, rule = xm.add(eye, xm.sub(s.value, at)), "carried" if rule == "no-jump" \
+                            else rule
+                    at = s.value
+                elif s.value:
+                    bound, rule = "B", "jump" if jumps["B"] else "no-jump"
+                    if jumps["B"]:
+                        eye, ahead, up = self.aimed("B", at)
+                elif bound == "B":
+                    bound = "A"
+                    if jumps["A"] != jumps["B"]:
+                        rule = "whose-jump"
+                    elif jumps["A"]:
+                        rule = "un-jump"
+                        eye, ahead, up = self.aimed("A", self.poses["A"][0])
+                    else:
+                        rule = "stay"
+                if field == "set_bind":
+                    p.emit(k, f"{self.view}.isBound", exact(s.value), "bound")
+                    p.emit(k, "A.isBound", exact(not s.value), "bound")
+            want = (eye, ahead, up)
+            p.frames[k] = [FrameCheck(
+                "", rule, f"at {eye}, facing {ahead}, up {up}",
+                (lambda c: None) if rule == "whose-jump" else
+                lambda c, want=want: all(near(c[key], v, 32.0) for key, v in
+                                         zip(("position", "direction", "up"), want)), "camera")]
+        return p
+
+
+class ViewpointList(Model):
+    """Which viewpoints of nested ViewpointGroups the viewpoint list shows and a user can choose."""
+
+    node = "ViewpointGroup"
+    root = "Group"
+    parts = {"T": "Transform", "R": "ViewpointGroup", "S": "ViewpointGroup"}
+    FIELDS = {"center": "SFVec3f", "size": "SFVec3f", "displayed": "SFBool"}
+    covers = ("R.center", "R.size", "R.displayed", "S.center", "S.size", "S.displayed")
+    rules = {
+        "inside": Rule("23.4.7", "A group is usable while the viewer is inside the box of size about "
+                       "center, in the group's coordinate system."),
+        "outside": Rule("23.4.7", "Outside that box its viewpoints are neither usable nor on the "
+                        "list."),
+        "always": Rule("23.4.7", "With size 0 0 0 a group is always usable."),
+        "hidden": Rule("23.4.7", "displayed FALSE takes a group's viewpoints off the list, and "
+                       "leaves them usable.", "reading"),
+        "nested": Rule("23.4.7", "A group within a group is usable, and on the list, only while "
+                       "the outer one is.", "reading"),
+    }
+    solo = True
+    navigation = True
+    ticks = 20
+    feed_ticks = tuple(range(20))
+    clocks = [(8, 0.0), (16, 0.0)]
+
+    def value(self, rng: random.Random, field: str):
+        if field == "displayed":
+            return rng.random() < 0.7
+        if field == "center":
+            return tuple(rng.randint(-12, 12) / 4 for _ in range(3))
+        return (0.0, 0.0, 0.0) if rng.random() < 0.2 else \
+            tuple(rng.choice((2.0, 4.0, 8.0, 16.0)) for _ in range(3))
+
+    def configure(self, rng: random.Random) -> None:
+        self.place = (tuple(rng.randint(-12, 12) / 4 for _ in range(3)),
+                      (*rng.choice(((0.0, 1.0, 0.0), (0.6, 0.0, 0.8))), rng.randint(-10, 10) / 8))
+        self.start = {g: {f: self.value(rng, f) for f in self.FIELDS} for g in "RS"}
+        for k in range(self.clock.ticks):
+            if k == 0 or rng.random() < 0.5:
+                # Eighths off the quarter grid, away from the faces of a box; the
+                # turn and the shift are undone by the group's own frame.
+                local = tuple(rng.randint(-20, 20) / 4 + 0.0625 for _ in range(3))
+                at = xm.add(self.place[0], xm.rotate(xm.quat(self.place[1]), local))
+                self.sends.append(act(k, "viewer " + " ".join(xm.fmt32(c) for c in at) + " 0 0 1 0"))
+            elif rng.random() < 0.6:
+                field = rng.choice(list(self.FIELDS))
+                self.sends.append(Send(k, f"{rng.choice('RS')}.{field}", self.FIELDS[field],
+                                       self.value(rng, field)))
+
+    def xml(self, name: str) -> str:
+        def group(g, inner):
+            attrs = "".join(f' {f}="{encode(self.FIELDS[f], v)}"' for f, v in self.start[g].items())
+            return f'<ViewpointGroup DEF="{name}_{g}"{attrs}>{inner}</ViewpointGroup>'
+
+        return (f'<Group DEF="{name}"><NavigationInfo/><Viewpoint position="0 0 0"/>'
+                f'<Transform DEF="{name}_T" translation="{encode("SFVec3f", self.place[0])}" '
+                f'rotation="{encode("SFRotation", self.place[1])}">'
+                + group("R", f'<Viewpoint DEF="{name}_P"/>'
+                        + group("S", f'<Viewpoint DEF="{name}_Q"/>'))
+                + "</Transform></Group>")
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        groups = {g: dict(f) for g, f in self.start.items()}
+        eye = (0.0, 0.0, 0.0)
+        for k in range(self.clock.ticks):
+            for s in (s for s in sends if s.tick == k):
+                if s.field == "viewer":
+                    eye = tuple(map(float, s.value.split()[1:4]))
+                else:
+                    g, f = s.field.split(".")
+                    groups[g][f] = s.value
+            local = xm.rotate(xm.quat_conj(xm.quat(self.place[1])), xm.sub(eye, self.place[0]))
+
+            def state(g):
+                f = groups[g]
+                if not any(f["size"]):
+                    return True, "always"
+                within = all(abs(x - c) < size / 2 for x, c, size in zip(local, f["center"], f["size"]))
+                return within, "inside" if within else "outside"
+
+            outer, rule = state("R")
+            inner, inner_rule = state("S")
+            checks = [("P", outer, groups["R"]["displayed"], rule)]
+            if outer:
+                checks.append(("Q", inner, groups["R"]["displayed"] and groups["S"]["displayed"],
+                               inner_rule))
+            else:
+                checks.append(("Q", False, False, "nested"))
+            p.frames[k] = []
+            for view, usable, displayed, why in checks:
+                p.frames[k].append(FrameCheck(
+                    view, why, f"usable {usable}",
+                    lambda v, usable=usable: v.get("usable") is usable, "viewpoints"))
+                p.frames[k].append(FrameCheck(
+                    view, why if displayed or not usable else "hidden",
+                    f"listed {usable and displayed}",
+                    lambda v, want=usable and displayed: v.get("listed") is want, "viewpoints"))
+        return p
+
+
+MODELS = [ViewpointCamera, ViewAllFraming, ViewpointJump, ViewpointList]

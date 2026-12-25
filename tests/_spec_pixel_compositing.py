@@ -278,3 +278,38 @@ def test_volume_fog_shadow_and_disabled_styles_41_4() -> None:
     blend.first, blend.styled, blend.enabled, blend.opaque = (255, 0, 0), (0.0, 1.0, 0.0), False, False
     blend.which, blend.null, blend.constant = 0, True, 1.0
     assert blend.colour(32, 32) == pytest.approx((1.0, 0.0, 0.0))
+
+
+def test_a_layout_under_a_viewport_is_measured_against_it_36_4_2() -> None:
+    from tests.spec_models import layout as lay
+
+    whole = {"size": (1.0, 1.0), "sizeUnits": ("FRACTION",), "scaleMode": ("FRACTION",)}
+    left = {**whole, "size": (0.5, 1.0), "align": ("LEFT", "CENTER")}
+    stack = lay.Stack([lay.Layout(whole), lay.Layout(left)], RED, size=(4.0, 4.0))
+    stack.viewports = {0: (0.5, 1.0, 0.0, 1.0), 1: (0.0, 0.5, 0.0, 0.5)}
+    # The layer keeps x from 32 to 64 of 64, and the group the lower left quarter of that.
+    region = stack.regions(None)[1]
+    assert (region.x0, region.y0, region.w, region.h) == (32.0, 0.0, 16.0, 32.0)
+    # Its layout takes the left half of that quarter, but only the viewports clip.
+    inner = stack.frames(None)[1]
+    assert (inner.x0, inner.y0, inner.w, inner.h) == (32.0, 0.0, 8.0, 32.0)
+    assert stack.covers(47.0, 31.0, None) and not stack.covers(49.0, 31.0, None)
+    assert not stack.covers(47.0, 33.0, None) and not stack.covers(31.0, 31.0, None)
+
+
+def test_splat_harmonics_along_the_axes() -> None:
+    from tests.spec_models import splats
+
+    # The degree 1 values are 0.4886 times -y, z and -x, and 3z^2 - 1 leaves -1 or 2.
+    third = math.sqrt(3 / (4 * math.pi))
+    x, y, z = (splats.basis(axis) for axis in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
+    assert x[1:4] == approx((0.0, 0.0, -third))
+    assert y[1:4] == approx((-third, 0.0, 0.0))
+    assert z[1:4] == approx((0.0, third, 0.0))
+    assert (x[6], z[6]) == approx((-math.sqrt(5 / (16 * math.pi)), 2 * math.sqrt(5 / (16 * math.pi))))
+    assert z[12] == pytest.approx(math.sqrt(7 / (4 * math.pi)))
+    # Each degree has the same power in every direction: (2l + 1) / 4 pi.
+    slanted = splats.basis((0.6, 0.0, 0.8))
+    for degree in range(4):
+        values = slanted[degree ** 2:(degree + 1) ** 2]
+        assert sum(v * v for v in values) == pytest.approx((2 * degree + 1) / (4 * math.pi))

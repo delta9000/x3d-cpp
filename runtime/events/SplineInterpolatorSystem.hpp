@@ -61,7 +61,7 @@ public:
       if (interp->getKey().empty() || interp->getKeyValue().empty()) return; // §19.3.1
       ctx.postInterpolatorOutput(interp, "value_changed",
           squadOrientation(interp->getKey(), interp->getKeyValue(),
-                           fraction, interp->getNormalizeVelocity()));
+                           fraction));
     }));
   }
   void detach(X3DNode *node, X3DExecutionContext &) override {

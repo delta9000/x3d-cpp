@@ -126,6 +126,8 @@ class WeightTables(SingleSample):
 class BoundaryOpacity(SingleSample):
     """A ramp along X, or a constant volume, coloured by a transfer function first.
 
+    The equation has no term for surfaceNormals, so a texture there changes nothing.
+
     Only opacities of 0 and 1 are drawn: any other builds up along the ray by a
     step the clause leaves to the browser.
     """
@@ -139,7 +141,8 @@ class BoundaryOpacity(SingleSample):
                                 "small difference no opacity."),
         "boundary-colour": Rule("41.4.2", "The colour is passed on unmodified."),
     }
-    covers = {"BoundaryEnhancementVolumeStyle": ("boundaryOpacity", "opacityFactor", "retainedOpacity")}
+    covers = {"BoundaryEnhancementVolumeStyle": ("boundaryOpacity", "opacityFactor", "retainedOpacity",
+                                                 "surfaceNormals")}
 
     def configure(self, rng):
         self.painted = bright(rng)
@@ -148,6 +151,7 @@ class BoundaryOpacity(SingleSample):
         self.retained = rng.choice((0, 0, 1)) if self.ramp else rng.randrange(2)
         self.boundary = rng.randrange(2) if self.ramp else 1
         self.factor = rng.choice((0, 12)) if self.ramp else 2
+        self.normal = rng.choice((None, (128, 128, 255), (255, 128, 128)))
 
     def scene(self):
         values = [(i * self.step if self.ramp else 100,) for i in range(8)]
@@ -156,7 +160,9 @@ class BoundaryOpacity(SingleSample):
             + '<ComposedVolumeStyle containerField="renderStyle">' + flat(self.painted)
             + '<BoundaryEnhancementVolumeStyle containerField="renderStyle" '
             f'retainedOpacity="{self.retained}" boundaryOpacity="{self.boundary}" '
-            f'opacityFactor="{self.factor}"/></ComposedVolumeStyle></VolumeData>')
+            f'opacityFactor="{self.factor}">'
+            + (texture3d("surfaceNormals", 3, [self.normal]) if self.normal else "")
+            + '</BoundaryEnhancementVolumeStyle></ComposedVolumeStyle></VolumeData>')
 
     def colour(self, x, y, broken=None):
         retained = 1 - self.retained if broken == "boundary-retained" else self.retained

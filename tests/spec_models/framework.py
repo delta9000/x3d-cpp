@@ -657,9 +657,9 @@ def observe_cases(result: dict, watched: dict[str, set[str]]) -> dict[str, Obser
                 case.frames["pdus", k] = {"": {"sent": tick["pdus"]}}
             if "fetched" in tick:
                 case.frames["fetched", k] = {"": {"urls": [u for u in tick["fetched"] if u.startswith(name + "-")]}}
-    for stream, kind in (("feed", "feeds"), ("renderedTextures", "feeds"),
-                         ("boundingBoxes", "feeds"), ("disPduVisuals", "feeds"), ("movies", "feeds"), ("mesh", "meshes")):
-        for entry in result.get(kind, ()):
+    for stream in ("feed", "renderedTextures", "boundingBoxes", "disPduVisuals", "movies", "viewpoints",
+                   "environmentLights", "mesh"):
+        for entry in result.get("meshes" if stream == "mesh" else "feeds", ()):
             if stream == "renderedTextures" and stream not in entry["feed"]:
                 continue
             items = (entry["items"] if stream == "mesh"

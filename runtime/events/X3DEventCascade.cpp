@@ -670,19 +670,22 @@ void EventCascade::deliver(const FieldAddress &addr, const FieldInfo *info, cons
 
 /// X3D §10.2.1: addChildren appends nodes not already among the children;
 /// removeChildren removes the listed nodes, ignoring absent ones. The same
-/// edit semantics apply to trimmingContour. Deliver the updated list in
-/// this cascade so the field is marked dirty and its changed ROUTEs fire.
+/// edit semantics apply to trimmingContour and to a NurbsSet's geometry.
+/// Deliver the updated list in this cascade so the field is marked dirty and
+/// its changed ROUTEs fire.
 std::any EventCascade::editNodeList(const FieldAddress &addr, const std::any &value,
                                     bool publish, const std::any &owner) {
-  const bool add =
-      addr.field == "addChildren" || addr.field == "addTrimmingContour";
+  const std::string_view name = addr.field;
+  const bool add = name.starts_with("add");
+  if (!add && !name.starts_with("remove")) return {};
+  const std::string_view list = name.substr(add ? 3 : 6);
   const char *field;
-  if (addr.field == "addChildren" || addr.field == "removeChildren")
+  if (list == "Children")
     field = "children";
-  else if ((addr.field == "addTrimmingContour" ||
-            addr.field == "removeTrimmingContour") &&
-           addr.node->nodeTypeName() == "NurbsTrimmedSurface")
+  else if (list == "TrimmingContour" && addr.node->nodeTypeName() == "NurbsTrimmedSurface")
     field = "trimmingContour";
+  else if (list == "Geometry" && addr.node->nodeTypeName() == "NurbsSet")
+    field = "geometry";
   else
     return {};
   using Nodes = std::vector<std::shared_ptr<X3DNode>>;

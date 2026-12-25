@@ -41,6 +41,7 @@ class Font:
     size: float
     spacing: float
     justify: tuple[str, ...]
+    language: str = ""
 
     @property
     def major(self) -> int:
@@ -61,7 +62,7 @@ class Font:
             f'<FontStyle DEF="{name}" horizontal="{encode("SFBool", self.horizontal)}" '
             f'leftToRight="{encode("SFBool", self.left_to_right)}" '
             f'topToBottom="{encode("SFBool", self.top_to_bottom)}" '
-            f'size="{self.size}" spacing="{self.spacing}" '
+            f'size="{self.size}" spacing="{self.spacing}" language="{self.language}" '
             f'justify={quoteattr(encode("MFString", self.justify))}/>'
         )
 
@@ -125,7 +126,7 @@ class Text(Model):
     stored = {"Reference.lineBounds": "MFVec2f"}
     covers = ("Text.string", "Text.fontStyle", "Text.length", "Text.maxExtent", "Text.solid", *outputs,
               "Style.horizontal", "Style.leftToRight", "Style.topToBottom", "Style.justify",
-              "Style.size", "Style.spacing")
+              "Style.size", "Style.spacing", "Style.language")
     ticks = 11
     feed_ticks = (0,)
     rules = {
@@ -145,6 +146,8 @@ class Text(Model):
                        "the local text plane."),
         "justify": Rule("15.2.2.3", "Major alignment positions each line and minor alignment "
                         "positions the block using the appropriate direction and axis."),
+        "language": Rule("15.2.2.4", "language gives the context of the text, and the layout of a string does "
+                         "not follow from it."),
         "sides": Rule("15.4.2", "solid says whether the glyphs show one side or both; the default, "
                       "FALSE, shows both."),
     }
@@ -155,7 +158,8 @@ class Text(Model):
             choice = tuple(rng.choice(justify) for _ in range(rng.randrange(3)))
             return Font(rng.choice((True, False)), rng.choice((True, False)),
                         rng.choice((True, False)), rng.choice((0.5, 1.0, 2.0)),
-                        rng.choice((0.0, 0.75, 1.0, 1.5, 2.0)), choice)
+                        rng.choice((0.0, 0.75, 1.0, 1.5, 2.0)), choice,
+                        rng.choice(("", "en", "en-USA", "zho")))
 
         self.font, self.alternate = choose_font(), choose_font()
         glyph = rng.choice("HOM")
@@ -244,6 +248,8 @@ class Text(Model):
             p.note("max-extent")
         p.emit(tick, "Text.lineBounds", line_check, "measure", presence)
         p.note("spacing")
+        if font.language:
+            p.note("language")
         p.note("direction")
         p.emit(tick, "Text.textBounds", block_check, "block", presence)
         p.note("justify")

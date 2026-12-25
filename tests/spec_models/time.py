@@ -44,8 +44,8 @@ class TimeSensor(Model):
                "fraction_changed": "SFFloat", "elapsedTime": "SFTime",
                "cycleCount": "SFInt32", "cycleComplete": "SFBool", "cycleCompleteTime": "SFTime"}
     stored = {"isActive": "SFBool", "startTime": "SFTime", "stopTime": "SFTime",
-              "loop": "SFBool", "enabled": "SFBool", "cycleInterval": "SFTime"}
-    covers = ("startTime", "stopTime", "loop", "enabled", "cycleInterval", "isActive",
+              "loop": "SFBool", "enabled": "SFBool", "cycleInterval": "SFTime", "reverse": "SFBool"}
+    covers = ("startTime", "stopTime", "loop", "enabled", "cycleInterval", "reverse", "isActive",
               "cycleTime", "time", "fraction_changed", "elapsedTime",
               "cycleCount", "cycleComplete", "cycleCompleteTime")
     rules = {
@@ -59,6 +59,9 @@ class TimeSensor(Model):
         "fraction": Rule(
             "8.4.1", "fraction_changed is the fractional part of (now - startTime) / "
             "cycleInterval, and 1 at the end of a cycle."),
+        "reverse": Rule(
+            "8.4.1", "With reverse TRUE fraction_changed is 1 less the fraction, at the end of a "
+            "cycle too (4.1 draft)."),
         "cycle-time": Rule(
             "8.4.1", "cycleTime is sent when the sensor starts and when a new cycle begins; its "
             "value is the time the current cycle began."),
@@ -131,12 +134,15 @@ class TimeSensor(Model):
                      "after": self.start + 2 * dt + on_grid(0, span * 0.6)}[stop_kind]
         self.explicit = {name: rng.random() < 0.5 for name in ("loop", "enabled", "interval")}
 
+        self.reverse = rng.random() < 0.3
+
         state = {"start": self.start, "stop": self.stop}
         for k in range(clock.ticks):
             if rng.random() > 0.12:
                 continue
             now = clock.time(k)
-            what = rng.choice(["start", "start", "stop", "stop", "loop", "enabled", "interval"])
+            what = rng.choice(["start", "start", "stop", "stop", "loop", "enabled", "interval",
+                               "reverse"])
             if what == "start":
                 value = rng.choice([now, now, now + on_grid(dt, span * 0.3), now - on_grid(0, 0.25)])
                 state["start"] = value
@@ -145,6 +151,8 @@ class TimeSensor(Model):
                 value = rng.choice([now, now + 2 * dt + on_grid(0, span * 0.3),
                                     state["start"] - on_grid(0, 1), now - on_grid(0, 0.5)])
                 self.sends.append(Send(k, "set_stopTime", "SFTime", value))
+            elif what == "reverse":
+                self.sends.append(Send(k, "set_reverse", "SFBool", rng.random() < 0.5))
             elif what == "loop":
                 self.sends.append(Send(k, "set_loop", "SFBool", rng.random() < 0.5))
             elif what == "enabled":
@@ -165,6 +173,8 @@ class TimeSensor(Model):
             attrs.append(f'enabled="{encode("SFBool", self.enabled)}"')
         if self.interval != 1.0 or self.explicit["interval"]:
             attrs.append(f'cycleInterval="{encode("SFTime", self.interval)}"')
+        if self.reverse:
+            attrs.append('reverse="true"')
         return f"<TimeSensor {' '.join(attrs)}/>"
 
     # ---- 8.2.4 and 8.4.1
@@ -173,7 +183,7 @@ class TimeSensor(Model):
         p = Prediction()
         clock = self.clock
         start, stop, loop = self.start, self.stop, self.loop
-        enabled, interval = self.enabled, self.interval
+        enabled, interval, reverse = self.enabled, self.interval, self.reverse
         active = False
         over_for: float | None = None     # the startTime whose run is over
         activated_at = 0.0                # the tick that made it active
@@ -190,6 +200,13 @@ class TimeSensor(Model):
 
         def elapsed(t: float):
             return one_of(t - start, t - activated_at)
+
+        def send_fraction(k: int, t: float, rule: str) -> None:
+            fraction = fraction_at(t, start, interval)
+            if reverse:
+                p.note("reverse")
+                fraction = 1 - fraction
+            p.emit(k, "fraction_changed", exact(fraction), rule)
 
         def complete(k: int, end: float, presence: str = MUST) -> None:
             """A cycle ends at `end`: the 4.1 outputs of its completion."""
@@ -228,7 +245,7 @@ class TimeSensor(Model):
                 p.emit(k, "cycleTime", exact(began), "cycle-time")
             late_cycle_time = None
             p.emit(k, "time", exact(now), "time")
-            p.emit(k, "fraction_changed", exact(fraction_at(now, start, interval)), "fraction")
+            send_fraction(k, now, "fraction")
             p.emit(k, "elapsedTime", elapsed(now), "elapsed")
 
         def open_from(k: int) -> None:
@@ -270,7 +287,7 @@ class TimeSensor(Model):
                     if by_loop:
                         p.note("loop")
                     p.emit(k, "time", exact(t), rule)
-                    p.emit(k, "fraction_changed", exact(fraction_at(t, start, interval)), rule)
+                    send_fraction(k, t, rule)
                     p.emit(k, "elapsedTime", elapsed(t), "elapsed", MAY)
                     p.emit(k, "isActive", exact(False), rule)
                     active, over_for, changed_state = False, start, True
@@ -288,8 +305,7 @@ class TimeSensor(Model):
                     if by_loop:
                         p.note("loop")
                     p.emit(k, "time", exact(now), "time")
-                    p.emit(k, "fraction_changed", exact(fraction_at(now, start, interval)),
-                           "fraction")
+                    send_fraction(k, now, "fraction")
                     p.emit(k, "elapsedTime", elapsed(now), "elapsed")
             elif enabled and now >= start and over_for != start:
                 if not ended(now):
@@ -328,6 +344,9 @@ class TimeSensor(Model):
                             over_for = start
                             p.emit(k, "isActive", ANY, "enable", "never")
                     enabled = value
+                elif name == "reverse":
+                    reverse = value
+                    p.store(k, "reverse", exact(value), "store")
                 elif name == "loop":
                     loop, loop_set = value, True
                     p.store(k, "loop", exact(value), "store")

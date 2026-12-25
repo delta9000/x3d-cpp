@@ -1057,4 +1057,58 @@ class LateReader(NetworkModel):
 
 TransmitterRadio, ReceiverRadio, SignalRadio = (radio(node) for node in RADIOS)
 
-MODELS = [EntityWriter, EntityReader, EntityArrivals, ManagedEntity, LateReader, TransmitterRadio, ReceiverRadio, SignalRadio]
+class MappedModelRefresh(NetworkModel):
+    """When the model a DISEntityTypeMapping names for an entity is read."""
+
+    node = "DISEntityTypeMapping"
+    root = "Group"
+    parts = {"Mapping": "DISEntityTypeMapping"}
+    covers = ("Mapping.url", "Mapping.load", "Mapping.autoRefresh", "Mapping.autoRefreshTimeLimit")
+    media = True
+    clocks = [(8, 0.0), (16, 100.0)]
+    rules = {
+        "load": Rule("28.3.2", "The url of the mapping an entity matches is read when the entity "
+                     "joins."),
+        "refresh": Rule("9.3.2", "It is read again every autoRefresh seconds."),
+        "limit": Rule("9.3.2", "autoRefreshTimeLimit seconds after the load the refreshes end.",
+                      "reading"),
+        "off": Rule("9.3.2", "With load FALSE it is not read."),
+        "idle": Rule("9.3.2", "Between those times, and before the entity joins, nothing is read."),
+    }
+
+    def draw(self, rng):
+        self.load = rng.random() < 0.8
+        self.every = rng.choice((0, 3, 5))
+        self.limit = rng.choice((None, 6.5, 11.5))
+        self.joins = rng.randint(1, 5)
+        self.sends.append(pdu(self.joins, self.port, "EntityState", {
+            "entity": (1, 2, 3), "type": (1, 2, 3, 0, 0, 0, 0), "location": (1.0, 2.0, 3.0), "deadReckoning": 1}))
+
+    def files(self, name):
+        return {f"{name}-model.x3d": '<X3D profile="Interchange" version="4.0"><Scene>'
+                '<Shape><Box/></Shape></Scene></X3D>'}
+
+    def xml(self, name):
+        limit = "" if self.limit is None else f' autoRefreshTimeLimit="{self.limit / self.clock.fps!r}"'
+        return (f'<Group DEF="{name}"/><DISEntityManager DEF="{name}_Manager" address="{ADDRESS}" port="{self.port}">'
+                f'<DISEntityTypeMapping DEF="{name}_Mapping" url="&quot;{name}-model.x3d&quot;" kind="1" '
+                f'load="{str(self.load).lower()}" autoRefresh="{self.every / self.clock.fps!r}"{limit}/>'
+                f'</DISEntityManager><ROUTE fromNode="{name}_Manager" fromField="addedEntities" toNode="{name}" '
+                'toField="addChildren"/>')
+
+    def predict(self, sends):
+        p = Prediction()
+        joined = min((s.tick for s in sends), default=None)
+        for tick in range(self.clock.ticks):
+            age = -1 if joined is None else tick - joined
+            due = self.load and (age == 0 or age > 0 and self.every and age % self.every == 0)
+            late = age > 0 and self.limit is not None and age > self.limit
+            read = bool(due and not late)
+            rule = ("idle" if age < 0 else "off" if not self.load else "limit" if due and late else
+                    "idle" if not due else "refresh" if age else "load")
+            p.frames[tick] = [FrameCheck("", rule, "the model is read" if read else "nothing is read",
+                                         lambda item, read=read: bool(item["urls"]) is read, "fetched")]
+        return p
+
+
+MODELS = [MappedModelRefresh, EntityWriter, EntityReader, EntityArrivals, ManagedEntity, LateReader, TransmitterRadio, ReceiverRadio, SignalRadio]

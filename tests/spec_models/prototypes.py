@@ -86,10 +86,11 @@ class Instance:
 class PrototypeTree(Model):
     node = "ProtoDeclare"
     root = "Group"
-    parts = {name: "IntegerTrigger" for name in ("V", "OA", "OB", "RA", "RB", "EA", "EB", "T")}
+    parts = {**{name: "IntegerTrigger" for name in ("V", "OA", "OB", "RA", "RB", "EA", "EB", "T")},
+             "IA": "ProtoInstance"}
     outputs = {f"{name}.integerKey": "SFInt32" for name in ("RA", "RB", "EA", "EB", "T")}
     stored = {"RA.integerKey": "SFInt32", "RB.integerKey": "SFInt32"}
-    covers = ()
+    covers = ("IA.fieldValue",)
     ticks = 16
     rules = {
         "definition": Rule("4.4.4.3", "An event into an inputOnly interface field reaches the "
@@ -239,7 +240,8 @@ class PrototypeTree(Model):
             return (f'<ROUTE fromNode="{name}_{a}" fromField="{x}" '
                     f'toNode="{name}_{b}" toField="{y}"/>')
 
-        text = "".join(f'<IntegerTrigger DEF="{name}_{part}"/>' for part in self.parts)
+        text = "".join(f'<IntegerTrigger DEF="{name}_{part}"/>' for part, tag in self.parts.items()
+                       if tag == "IntegerTrigger")
         for who, (gain, offset) in zip("AB", self.own):
             text += f'<ProtoInstance name="{name}_P{top}" DEF="{name}_I{who}">'
             text += f'<fieldValue name="gain" value="{gain}"/>' if gain is not None else ""

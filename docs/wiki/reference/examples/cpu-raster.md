@@ -2,7 +2,7 @@
 title: Headless CPU rasterizer
 summary: What x3d_cpu_raster covers, how to build and run it, its options and author-shader conventions.
 tags: [reference, examples, rendering]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - index.md
   - ../subsystems/layering.md
@@ -49,11 +49,11 @@ it per pixel as CTest `x3d_cpuraster_spec_pixels`.
 |---|---|
 | Phong and unlit colour of a flat face: emissive, ambient, diffuse and specular terms; light colour, attenuation, radius and spot factor under ancestor transforms; light scope and defaults; the headlight; LINEAR and EXPONENTIAL fog; `solid`, `ccw` and two-sided lighting; Viewpoint projection; sky colour (§17.2.2.3 to §17.2.2.5, §17.4, §23.4.4, §24.4.2) | EnvironmentLight, particles, text |
 | PhysicalMaterial, smooth Sphere, Cylinder and Cone normals, `creaseAngle`, clip planes, scoped and authored fog, texture projectors, volume styles and author shader programs, each by its own [model](../spec-models/pixels.md#physicallylitface) | What each model leaves open is listed with it |
-| `GaussianSplats` checks the two filtered variances and opacity gains for rotated ellipses in perspective and orthographic views ([ADR-0116](../../explanation/decisions/0116-mip-splatting.md)). The splat render test checks two overlapping splats of different colour spaces over blue at 1× and 4× | Higher spherical harmonics |
+| `GaussianSplats` checks the two filtered variances and opacity gains for rotated ellipses in perspective and orthographic views ([ADR-0116](../../explanation/decisions/0116-mip-splatting.md)). The splat render test checks two overlapping splats of different colour spaces over blue at 1× and 4×. `SplatHarmonics` checks the colour by direction for degrees 0 to 3 | Harmonics on elongated or overlapping splats |
 | `ShadowedFace` checks a clear and a blocked path for directional, point and spot lights, full and partial `shadowIntensity`, `castShadow`, scope, BLEND, MASK and a receiver outside the shadow frustum (§12.3.5, §12.4.2, §17.2.1.2, §17.2.2.8, §17.3.1) | Shadow edges, bias and cube-face ties follow [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) |
 | A textured face: PixelTexture images, boundary modes, NEAREST_PIXEL and AVG_PIXEL, texture coordinates and TextureTransform, `Appearance.texture` against the material's textures, a Material's emissive, specular, ambient, shininess and occlusion textures, Color and ColorRGBA, transparency and `alphaMode` (§5.3.6, §12.2.5, §12.4.2, §13.3.6, §17.2.2, §18.2.3, §18.4.9, §18.4.10) | JPEG and DDS decoding, mipmap filters, anisotropy |
 | PNG formats, MultiTexture stages with every mode, source and function, texture mapping names, normal textures, 3D textures, projector lights, generated texture coordinates and the six faces of a cube map ([models](../spec-models/pixels.md#pngtextureformats)) | ImageCubeMapTexture, generated cube maps, RenderedTexture |
-| Layout rectangles: `LayoutLayer` and nested `LayoutGroup` placement, alignment, offsets, `FRACTION`/`PIXEL`/`WORLD` units, `scaleMode` (`NONE`/`FRACTION`/`PIXEL`/`STRETCH`), `ScreenGroup`, `LayoutLayer` clipping and `LayerSet.order` (§35.4.2, §36.4.1–§36.4.3, §36.4.5) | `ScreenFontStyle`, `LayoutGroup.viewport`, `ImageTexture`, `Text` |
+| Layout rectangles: `LayoutLayer` and nested `LayoutGroup` placement, alignment, offsets, `FRACTION`/`PIXEL`/`WORLD` units, `scaleMode` (`NONE`/`FRACTION`/`PIXEL`/`STRETCH`), `ScreenGroup`, `viewport` clipping and `LayerSet.order` (§35.4.2, §36.4.1–§36.4.3, §36.4.5) | `ScreenFontStyle`, `ImageTexture`, `Text` |
 
 Conventions the standard leaves to the renderer, fixed by ADR-0027: Material
 and UnlitMaterial colours are written without a transfer function, a component

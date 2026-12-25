@@ -148,15 +148,29 @@ class HAnimRig(Model):
         )
         return (
             f'<HAnimHumanoid DEF="{name}" name="Model" {self.humanoid.attrs()}>'
-            f'<HAnimJoint DEF="{name}_Root" name="humanoid_root" containerField="skeleton" {self.parent.attrs()}>'
-            f'<HAnimJoint DEF="{name}_Child" name="l_hip" {self.child.attrs()}>'
+            f'<HAnimJoint DEF="{name}_Root" name="humanoid_root" containerField="skeleton" {self.parent.attrs()}{self.notes("Root")}>'
+            f'<HAnimJoint DEF="{name}_Child" name="l_hip" {self.child.attrs()}{self.notes("Child")}>'
             f'<HAnimSegment DEF="{name}_Segment" name="l_thigh">'
             f'<Coordinate DEF="{name}_Coord" containerField="coord" point="{points}"/>'
             f'{"".join(displacers)}'
             f'<Shape DEF="{name}_Face"><TriangleSet solid="false"><Coordinate USE="{name}_Coord"/></TriangleSet></Shape>'
-            '</HAnimSegment></HAnimJoint></HAnimJoint>'
-            f'{marker}</HAnimHumanoid>'
+            f'{self.inside(name)}</HAnimSegment></HAnimJoint></HAnimJoint>'
+            f'{marker}{self.lists(name)}</HAnimHumanoid>'
         )
+
+    # What HAnimReference adds to the rig.
+
+    def notes(self, joint):
+        """More attributes of a joint."""
+        return ""
+
+    def inside(self, name):
+        """More children of the segment."""
+        return ""
+
+    def lists(self, name):
+        """More children of the humanoid."""
+        return ""
 
     def predict(self, sends):
         p = Prediction()
@@ -191,6 +205,117 @@ class HAnimRig(Model):
                 feed_vector("Face", "worldMin", tuple(map(min, zip(*posed))), "joint-hierarchy"),
                 feed_vector("Face", "worldMax", tuple(map(max, zip(*posed))), "joint-hierarchy"),
             ]
+        return p
+
+
+class HAnimReference(HAnimRig):
+    """The rig with the fields that describe it for tools, and a mesh of its own at a site."""
+
+    further = True
+    parts = {**HAnimRig.parts, "Site": "HAnimSite", "Patch": "Shape", "Spot": "Coordinate",
+             "Move": "HAnimDisplacer"}
+    outputs = {**{f"{j}.{f}": "SFFloat" for j in ("Root", "Child") for f in ("minAngle", "maxAngle")},
+               **{f"{j}.{f}": "MFFloat" for j in ("Root", "Child") for f in ("llimit", "ulimit")},
+               "skeletalConfiguration": "SFString", "Site.meshVertexIndex": "SFInt32", "Site.purpose": "SFString"}
+    stored = outputs
+    covers = ("joints", "segments", "sites", "viewpoints", "skeletalConfiguration", "Site.coord", "Site.displacers",
+              "Site.meshVertexIndex", "Site.purpose", "Move.weight",
+              *(f"{j}.{f}" for j in ("Root", "Child") for f in ("minAngle", "maxAngle", "llimit", "ulimit")))
+    rules = {
+        "limits": Rule("26.3.3", "The limits of a joint are for information. Whatever they are, the joint "
+                       "is drawn at its own rotation."),
+        "lists": Rule("26.3.2", "joints, segments, sites and viewpoints name nodes that are in the skeleton "
+                      "already, and nothing is drawn a second time.", "reading"),
+        "site-mesh": Rule("26.3.6", "The displacers of a site move the points of its coord, as those of a "
+                          "segment move its own.", "reading"),
+        "described": Rule("26.3.2", "skeletalConfiguration, meshVertexIndex and purpose describe the model "
+                          "for tools: an event stores the value and sends it on."),
+    }
+    TYPES = {"minAngle": "SFFloat", "maxAngle": "SFFloat", "llimit": "MFFloat", "ulimit": "MFFloat"}
+
+    def configure(self, rng):
+        super().configure(rng)
+
+        def narrow():
+            """Limits that shut out every rotation of the rig."""
+            low = rng.randint(6, 10) / 4
+            return {"minAngle": low, "maxAngle": low + 0.25, "llimit": [low] * 3, "ulimit": [low + 0.25] * 3}
+
+        self.limits = {joint: narrow() for joint in ("Root", "Child")}
+        self.present = {field: rng.random() < 0.7 for field in ("joints", "segments", "sites", "viewpoints")}
+        self.about = {"skeletalConfiguration": rng.choice(("BASIC", "custom")),
+                      "Site.meshVertexIndex": rng.randint(-1, 2), "Site.purpose": rng.choice(("", "VIEW", "TIP"))}
+        self.spot = Pose(tuple(rng.randint(-4, 4) / 4 for _ in range(3)), rng.choice((-0.5, 0.75)))
+        self.spot_offsets = (((1, 2), tuple(tuple(rng.randint(-4, 4) / 4 for _ in range(3)) for _ in range(2))),)
+        self.spot_weight = rng.choice((0.5, 1.0))
+        self.sends += [
+            Send(1, "Site.purpose", "SFString", rng.choice(("POINT", "CONNECTION"))),
+            Send(1, "Site.meshVertexIndex", "SFInt32", rng.randint(3, 6)),
+            Send(2, "skeletalConfiguration", "SFString", "other"),
+            Send(4, "Move.weight", "SFFloat", rng.choice((0.0, -1.0, 2.0)))]
+        for tick, field in enumerate(self.TYPES, 3):
+            self.sends.append(Send(tick, f"{rng.choice(('Root', 'Child'))}.{field}", self.TYPES[field],
+                                   narrow()[field]))
+
+    def notes(self, joint):
+        return " " + attributes((f, self.TYPES[f], v) for f, v in self.limits[joint].items())
+
+    def inside(self, name):
+        (indices, vectors), = self.spot_offsets
+        moved = attributes((("coordIndex", "MFInt32", indices), ("displacements", "MFVec3f", vectors),
+                            ("weight", "SFFloat", self.spot_weight)))
+        about = attributes((("meshVertexIndex", "SFInt32", self.about["Site.meshVertexIndex"]),
+                            ("purpose", "SFString", self.about["Site.purpose"])))
+        return (f'<HAnimSite DEF="{name}_Site" name="l_thigh_view" {self.spot.attrs()} {about}>'
+                f'<Coordinate DEF="{name}_Spot" containerField="coord" point="{encode("MFVec3f", self.points)}"/>'
+                f'<HAnimDisplacer DEF="{name}_Move" containerField="displacers" {moved}/>'
+                f'<Shape DEF="{name}_Patch"><TriangleSet solid="false"><Coordinate USE="{name}_Spot"/></TriangleSet>'
+                '</Shape><Viewpoint/></HAnimSite>')
+
+    def lists(self, name):
+        nodes = {"joints": ("HAnimJoint", ("Root", "Child")), "segments": ("HAnimSegment", ("Segment",)),
+                 "sites": ("HAnimSite", ("Site",)), "viewpoints": ("HAnimSite", ("Site",))}
+        return "".join(f'<{kind} USE="{name}_{part}" containerField="{field}"/>'
+                       for field, (kind, parts) in nodes.items() if self.present[field] for part in parts)
+
+    def xml(self, name):
+        text = super().xml(name)
+        return text.replace('name="Model"', 'name="Model" skeletalConfiguration="'
+                            f'{self.about["skeletalConfiguration"]}"', 1)
+
+    def predict(self, sends):
+        own = {"Site.purpose", "Site.meshVertexIndex", "skeletalConfiguration", "Move.weight",
+               *(f"{j}.{f}" for j in ("Root", "Child") for f in self.TYPES)}
+        base = super().predict([s for s in sends if s.field not in own])
+        p = Prediction()
+        pose = (self.humanoid, self.parent, self.child)
+        weight = self.spot_weight
+        for field, value in self.about.items():
+            p.initial[field] = (exact(value), "described")
+        for tick in range(self.clock.ticks):
+            for s in (s for s in sends if s.tick == tick):
+                if s.field == "Move.weight":
+                    weight = s.value
+                elif s.field in own:
+                    rule = "limits" if s.field.split(".")[-1] in self.TYPES else "described"
+                    p.emit(tick, s.field, exact(s.value), rule)
+                    p.store(tick, s.field, exact(s.value), rule)
+                elif s.field == "translation":
+                    pose = (replace(pose[0], translation=s.value), *pose[1:])
+                elif s.field == "Root.translation":
+                    pose = (pose[0], replace(pose[1], translation=s.value), pose[2])
+                elif s.field == "Child.rotation":
+                    pose = (*pose[:2], replace(pose[2], angle=s.value[3]))
+            corners = displaced(self.points, self.spot_offsets, (weight,))
+            origin = self.spot.point(ZERO)
+            for part in reversed(pose):
+                origin = part.point(origin)
+            p.frames[tick] = [replace(check, rule="limits") for check in base.frames[tick]] + [
+                feed_vector("Patch", "origin", origin, "limits"),
+                feed_vector("Patch", "boundsMin", tuple(map(min, zip(*corners))), "site-mesh"),
+                feed_vector("Patch", "boundsMax", tuple(map(max, zip(*corners))), "site-mesh"),
+                *(FrameCheck(f"{part}@2", "lists", "drawn once", lambda item: not item)
+                  for part in ("Face", "Patch"))]
         return p
 
 
@@ -314,7 +439,7 @@ class HAnimPose(Model):
     stored = {"Pose.isActive": "SFBool", "PoseKnee.rotation": "SFRotation",
               **{f"{joint}.{name}": kind for joint in ("Root", "Knee", "Free")
                  for name, kind in (("rotation", "SFRotation"), ("scale", "SFVec3f"))}}
-    covers = ("children", "Pose.children", "Pose.commencePose", "Pose.set_startTime",
+    covers = ("children", "poses", "Pose.children", "Pose.commencePose", "Pose.set_startTime",
               "Pose.set_fraction", "Pose.resetAllJoints", "Pose.transitionDuration",
               "Pose.enabled", "Pose.isActive")
     rules = {
@@ -322,6 +447,7 @@ class HAnimPose(Model):
                       "has that joint's rotation and scale."),
         "unmatched": Rule(POSE, "Skeleton joints the pose does not name, and all joints before a "
                           "pose starts, keep their values."),
+        "holder": Rule(POSE, "A pose works the same in poses and in children."),
         "source": Rule(POSE, "The pose's own joints do not change during the animation."),
         "duration": Rule(POSE, "transitionDuration is the time taken from the current values to "
                          "the pose, for every joint; zero applies the pose at once."),
@@ -360,6 +486,7 @@ class HAnimPose(Model):
         self.initial = {joint: (rotation(), scale()) for joint in self.JOINTS}
         self.pose = {joint: (rotation(), scale()) for joint in ("Root", "Knee")}
         self.nested = rng.choice((True, False))
+        self.held = rng.choice(("children", "poses"))       # the humanoid's field that holds the pose
         self.kind = rng.choice(("commence", "commence", "schedule", "fraction", "stop", "disabled"))
         self.steps = rng.choice((0, 2, 4, 8)) if self.kind in ("commence", "schedule") else 8
         when = rng.randint(2, 6)
@@ -397,7 +524,7 @@ class HAnimPose(Model):
                  else joint("PoseRoot", self.pose["Root"]) + knee)
         return (f'<HAnimHumanoid DEF="{name}" name="PoseModel">'
                 f'{joint("Root", self.initial["Root"], limbs, "skeleton")}'
-                f'<HAnimPose DEF="{name}_Pose" name="posed" containerField="children" '
+                f'<HAnimPose DEF="{name}_Pose" name="posed" containerField="{self.held}" '
                 f'transitionDuration="{encode("SFTime", self.steps / self.clock.fps)}">{posed}'
                 '<HAnimJoint name="r_wrist" rotation="1 0 0 1"/></HAnimPose></HAnimHumanoid>')
 
@@ -441,6 +568,8 @@ class HAnimPose(Model):
                 done = (tick - start) / self.steps if self.steps else 1.0
                 if tick == start:
                     p.note("start")
+                    if self.held == "poses":
+                        p.note("holder")
                     if self.steps:
                         p.emit(tick, "Pose.isActive", exact(True), "active")
                     else:
@@ -713,4 +842,4 @@ class HAnimAttachment(Model):
         return p
 
 
-MODELS = [HAnimRig, HAnimMotion, HAnimPose, HAnimMotionChannels, HAnimAttachment]
+MODELS = [HAnimRig, HAnimReference, HAnimMotion, HAnimPose, HAnimMotionChannels, HAnimAttachment]
