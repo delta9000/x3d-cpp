@@ -713,10 +713,18 @@ TEST_CASE("joint constantForceMix lets a locked translation give by ODE's spring
   CHECK(softY == doctest::Approx(-1.0f - odeSag(0.1f, 0.8f, kG)).epsilon(0.002));
 }
 
-TEST_CASE("four long hinges carrying a transverse load do not gain energy at default settings") {
-  // Four horizontal 4 m links pivot about vertical axes. Gravity loads the
-  // locked directions. With a moving lever across the anchor gap this chain
-  // gained over 18 kJ in six seconds, even at the default constantForceMix.
+namespace {
+
+SFVec3f turned(const SFRotation &r, const SFVec3f &v);
+
+struct ChainPeaks {
+  float energy = 0, speed = 0, tipTravel = 0, anchorGap = 0;
+};
+
+// Four 1 kg spheres, initially at rest at x = link, 2 link, 3 link, 4 link.
+// The first hinge joins the world at the origin. Each subsequent hinge
+// joins the previous sphere at its centre. All angles are unrestricted.
+ChainPeaks runHingeChain(float link, float cfm, SFVec3f axis) {
   JoltBackend backend;
   const auto world = backend.createWorld({0, -kG, 0});
   SolverSettings settings;
@@ -724,7 +732,7 @@ TEST_CASE("four long hinges carrying a transverse load do not gain energy at def
   settings.errorCorrection = 0.8f;
   backend.setSolverSettings(world, settings);
 
-  constexpr float radius = 0.2f, link = 4.0f;
+  constexpr float radius = 0.2f;
   BodyHandle bodies[4];
   for (int i = 0; i < 4; ++i) {
     bodies[i] = backend.addBody(world, ShapeDesc::sphere(radius), MassProperties{1.0f},
@@ -736,28 +744,91 @@ TEST_CASE("four long hinges carrying a transverse load do not gain energy at def
     d.bodyB = i == 0 ? kInvalidBodyHandle : bodies[i];
     d.reversed = i == 0;
     d.anchor = {i * link, 0, 0};
-    d.axis = {0, 1, 0};
+    d.axis = axis;
     d.minLimit = -3.14159265f;
     d.maxLimit = 3.14159265f;
-    d.constantForceMix = 0.0001f;
+    d.constantForceMix = cfm;
     REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
   }
 
+  ChainPeaks peak;
   const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
   for (int step = 0; step < 360; ++step) {
+    CAPTURE(step);
     backend.step(world, kStep);
     float energy = 0.0f;
+    SFVec3f previous = kZero;
     for (const auto body : bodies) {
-      SFVec3f v, w;
+      SFVec3f p, v, w;
+      SFRotation q;
+      backend.getBodyTransform(world, body, p, q);
       backend.getBodyVelocity(world, body, v, w);
-      // Each 1 kg solid sphere starts at rest at height 0, I = 2/5 m r².
-      energy += 0.5f * squared(v) + 0.2f * radius * radius * squared(w)
-                + kG * bodyPos(backend, world, body).y;
+      // Each solid sphere has inertia 2/5 m r². Initial energy is zero.
+      energy += 0.5f * squared(v) + 0.2f * radius * radius * squared(w) + kG * p.y;
+      peak.speed = std::max(peak.speed, std::sqrt(squared(v)));
+      // Check the actual anchors. Centre spacing alone misses sideways drift.
+      const auto arm = turned(q, {-link, 0, 0});
+      const SFVec3f gap{p.x + arm.x - previous.x, p.y + arm.y - previous.y, p.z + arm.z - previous.z};
+      const float distance = std::sqrt(squared(gap));
+      REQUIRE(std::isfinite(distance));
+      peak.anchorGap = std::max(peak.anchorGap, distance);
+      previous = p;
     }
-    CAPTURE(step);
-    // Allow 1% of the 392 J released by a fully vertical chain.
-    REQUIRE(energy < 0.01f * kG * link * (1 + 2 + 3 + 4));
+    REQUIRE(std::isfinite(energy));
+    peak.energy = std::max(peak.energy, energy);
+    peak.tipTravel = std::max(peak.tipTravel, std::fabs(previous.y));
   }
+  return peak;
+}
+
+void checkRigidChain(const ChainPeaks &peak) {
+  CHECK(peak.speed < 0.25f);
+  CHECK(peak.tipTravel < 0.05f);
+  CHECK(peak.anchorGap < 0.02f);
+}
+
+// Gravity could release this much energy if the chain swung straight down.
+float fullDrop(float link) { return kG * link * (1 + 2 + 3 + 4); }
+
+} // namespace
+
+TEST_CASE("four long hinges carrying a transverse load do not gain energy at default settings") {
+  // Vertical hinge axes forbid any downward swing. The energy check alone
+  // passed even when the tip of the 16 m chain dropped almost 10 m.
+  for (float link : {4.0f, 6.0f}) {
+    CAPTURE(link);
+    const auto peak = runHingeChain(link, 0.0001f, {0, 1, 0});
+    CHECK(peak.energy < 0.01f * fullDrop(link));
+    checkRigidChain(peak);
+  }
+}
+
+TEST_CASE("four long hinges stay stable across both constantForceMix transitions") {
+  // At 60 Hz and ERP 0.8 the world hinge softens at 0.8/60, the other
+  // three at 1.6/60. Just above the first crossing this chain gained 47 kJ.
+  constexpr float link = 6.0f;
+  for (float cfm : {0.01332f, 0.01334f, 0.02f, 0.02665f, 0.02668f}) {
+    CAPTURE(cfm);
+    const auto peak = runHingeChain(link, cfm, {0, 1, 0});
+    CHECK(peak.energy < 0.01f * fullDrop(link));
+    if (cfm < 0.8f * kStep) {
+      checkRigidChain(peak);
+    } else {
+      // Allow the springs to give. No single 1 kg body can take more
+      // kinetic energy than the whole chain releases, plus a small margin.
+      CHECK(0.5f * peak.speed * peak.speed < 1.05f * fullDrop(link));
+      CHECK(peak.anchorGap < 0.1f);
+      CHECK(peak.tipTravel > 0.01f);
+    }
+  }
+}
+
+TEST_CASE("four long hinges swing freely about horizontal axes") {
+  constexpr float link = 4.0f;
+  const auto peak = runHingeChain(link, 0.0001f, {0, 0, 1});
+  CHECK(peak.tipTravel > 3 * link);
+  CHECK(peak.anchorGap < 0.05f);
+  CHECK(peak.energy < 0.01f * fullDrop(link));
 }
 
 TEST_CASE("a joint switches from rigid to soft at the step stiffness limit") {
