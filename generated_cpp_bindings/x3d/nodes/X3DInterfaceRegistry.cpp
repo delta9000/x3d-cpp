@@ -5,7 +5,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 
 #include <algorithm>
-#include <initializer_list>
+#include <array>
 #include <unordered_map>
 #include <utility>
 
@@ -454,7 +454,7 @@ const std::vector<ChildTypes>& childTypes() {
 
 // Sorted by node type, then field. `types` indexes childTypes().
 struct ChildRule { std::string_view node, field; std::uint8_t types; };
-constexpr std::initializer_list<ChildRule> kChildRules = {
+constexpr std::array<ChildRule, 638> kChildRules = {{
     {"AcousticProperties", "metadata", 13},
     {"Analyser", "children", 40},
     {"Analyser", "metadata", 13},
@@ -1093,7 +1093,7 @@ constexpr std::initializer_list<ChildRule> kChildRules = {
     {"WaveShaper", "metadata", 13},
     {"WindPhysicsModel", "metadata", 13},
     {"WorldInfo", "metadata", 13},
-};
+}};
 }  // namespace
 
 std::span<const InterfaceId>

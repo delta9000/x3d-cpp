@@ -450,8 +450,9 @@ TEST_CASE("x3drc edit: send reaches inputOnly fields") {
 }
 
 TEST_CASE("x3drc edit: who may") {
-  for (const auto &[policy, may] : std::vector<std::pair<std::string, std::set<std::string>>>{
+  for (const auto &[structure, may] : std::vector<std::pair<std::string, std::set<std::string>>>{
            {"", {}}, {R"("structure":"editor",)", {"ed", "adm"}}, {R"("structure":"admin",)", {"adm"}}}) {
+    const std::string &policy = structure; // Clang 14 cannot capture a structured binding
     CAPTURE(policy);
     World w(("{" + policy + R"("tokens":{"obs":"observer","op":"operator","ed":"editor","adm":"admin"}})").c_str());
     for (const char *token : {"obs", "op", "ed", "adm"}) {

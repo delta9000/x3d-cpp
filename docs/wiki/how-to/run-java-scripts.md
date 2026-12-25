@@ -2,7 +2,7 @@
 title: Run Java Scripts
 summary: Build the Java Script host and run Script nodes written in Java with x3d sim, x3drc-serve or your own host.
 tags: [how-to, script, java, x3drc]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../explanation/external-script-hosts.md
   - ../reference/subsystems/system-script.md
@@ -107,7 +107,7 @@ Without `--java`, the same command prints `10 0 0` from the ECMAScript entry. Af
 | Option (`x3d sim`, `x3drc-serve`) | Effect |
 |---|---|
 | `--java` | Adds the Java engine next to ECMAScript |
-| `--java-classpath CP` | Appends `CP` (directories and jars, `:`-separated) to the host's classpath for `java:` entries; implies `--java` |
+| `--java-classpath CP` | Appends `CP` (directories and jars, `:`-separated, `;` on Windows) to the host's classpath for `java:` entries; implies `--java` |
 
 `x3d run` and the C ABI have no Java engine.
 
@@ -190,7 +190,7 @@ int main(int argc, char **argv) {
   auto resolver = x3d::runtime::io::file::makeFileResolver(folder);
 
   x3d::x3drc::ScriptHostOptions host;
-  host.command = x3d::x3drc::javaHostCommand(argv[2]);
+  host.command = x3d::x3drc::javaHostCommand({argv[2]});
   host.scene = &session->scene();
   host.document = &session->document();
   host.resolver = resolver;
