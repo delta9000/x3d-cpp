@@ -30,17 +30,11 @@ void JoltBackend::removeBody(WorldHandle world, BodyHandle body) {
   Body *ptr = w.bodyPtrs[i];
   if (ptr == nullptr) return;
   // A joint on the body goes with it; its handle stays allocated and empty.
-  for (std::size_t j = 0; j < w.constraints.size(); ++j) {
-    Ref<Constraint> &c = w.constraints[j];
-    // Every constraint createConstraint makes is six-DOF, a
-    // TwoBodyConstraint; Jolt is built without C++ RTTI.
-    auto *two = c != nullptr ? static_cast<TwoBodyConstraint *>(c.GetPtr()) : nullptr;
-    if (two && (two->GetBody1() == ptr || two->GetBody2() == ptr)) {
+  for (Ref<jolt::JointConstraint> &c : w.constraints) {
+    if (c != nullptr && (c->GetBody1() == ptr || c->GetBody2() == ptr)) {
       w.physics->RemoveConstraint(c.GetPtr());
       c = nullptr;
       w.jointsChanged = true;
-      if (w.hookes[j] != nullptr) w.physics->RemoveConstraint(w.hookes[j].GetPtr());
-      w.hookes[j] = nullptr;
     }
   }
   BodyInterface &bi = w.physics->GetBodyInterface();
@@ -406,9 +400,7 @@ void JoltBackend::setBodyEnabled(WorldHandle world, BodyHandle body, bool enable
     bi.RemoveBody(id);
   }
   // A constraint holds only while both its bodies are in the simulation.
-  for (Ref<Constraint> &c : w.constraints)
-    if (c != nullptr) c->SetEnabled(bothAdded(bi, static_cast<TwoBodyConstraint &>(*c)));
-  for (Ref<jolt::HookeConstraint> &c : w.hookes)
+  for (Ref<jolt::JointConstraint> &c : w.constraints)
     if (c != nullptr) c->SetEnabled(bothAdded(bi, *c));
 }
 

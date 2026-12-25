@@ -150,7 +150,8 @@ replaces it with a fresh copy, and that `autoRefreshTimeLimit` ends that
 
 ## Rigid body physics
 
-The models below run on the Jolt backend, 64 ticks a second, without gravity.
+The models below run on the Jolt backend, 64 ticks a second, without gravity
+unless the table says otherwise.
 
 | Model | Checks |
 |---|---|
@@ -165,6 +166,7 @@ The models below run on the Jolt backend, 64 ticks a second, without gravity.
 | `ColliderSwitches` | `enabled` at each level from collidable to sensor, and `useGeometry` |
 | `ContactValues` | Normal, position, depth and response parameters of the Contact a CollisionSensor sends, and the bodies and collidables it names, read by a Script |
 | `BallBodies`, `SingleAxisHingeBodies`, `DoubleAxisHingeBodies`, `UniversalBodies`, `SliderBodies` | A joint given a new `body1` or `body2` while the scene runs |
+| `BallPendulum`, `SingleAxisHingePendulum`, `UniversalPendulum`, `DoubleAxisHingePendulum` | A small body on a lever of 1 to 6 m swings under gravity as a compound pendulum, at the collection's default settings |
 | `SliderStops`, `HingeStopChange` | `stopBounce` at a slider's stop; axis 1 limits of a DoubleAxisHingeJoint moved past the body, with `stop1ErrorCorrection` 0 and 1 |
 | `SuspensionCorrection` | Of two suspensions under one load, the one with the larger `suspensionErrorCorrection` gives way less |
 | `MotorStops`, `UniversalStops` | The stop fields of joints without angle limits change nothing |

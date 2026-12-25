@@ -114,10 +114,10 @@ if(X3D_CPP_BUILD_PHYSICS)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBodies.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltJoints.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltContacts.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/HookeConstraint.cpp")
-    # HookeConstraint derives from Jolt classes, and Jolt builds without RTTI:
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JointConstraint.cpp")
+    # JointConstraint derives from Jolt classes, and Jolt builds without RTTI:
     # with it, the derived class would need base typeinfo Jolt never emits.
-    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/HookeConstraint.cpp"
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JointConstraint.cpp"
         PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/GR-,-fno-rtti>")
     if(X3D_CPP_SAN)
         # UBSan's vptr check needs the typeinfo Jolt does not emit.

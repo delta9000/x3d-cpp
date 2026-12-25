@@ -1,0 +1,80 @@
+title: A ball on a long lever swings as a pendulum on every joint that turns, at the collection's default settings
+component: RigidBodyPhysics
+spec:
+- §37.4.11 RigidBodyCollection
+- §37.4.1 BallJoint
+- §37.4.8 DoubleAxisHingeJoint
+- §37.4.12 SingleAxisHingeJoint
+- §37.4.14 UniversalJoint
+covers:
+- RigidBody
+run:
+  fps: 30
+  duration: 2
+requires:
+- physics
+expect:
+- field: BallBob.linearVelocity
+  during:
+  - 0
+  - 2
+  min: -5.1 -5.1 -0.05
+  max: 5.1 5.1 0.05
+  why: '§37.4.11: gravity 0 -9.8 0 does at most the work of the 1.243 m the ball drops to below the anchor, 4.94 m/s; the
+    joint does none.'
+- field: BallBob.position
+  during:
+  - 0
+  - 2
+  min: -3.05 -1.3 -0.05
+  max: 3.05 0.05 0.05
+  why: '§37.3.3: the joint holds the ball 4.243 m from the anchor, in the plane it starts in, so it swings between its starting height
+    and 1.243 m below it.'
+- field: HingeBob.linearVelocity
+  during:
+  - 0
+  - 2
+  min: -5.1 -5.1 -0.05
+  max: 5.1 5.1 0.05
+  why: '§37.4.11: gravity 0 -9.8 0 does at most the work of the 1.243 m the ball drops to below the anchor, 4.94 m/s; the
+    joint does none.'
+- field: HingeBob.position
+  during:
+  - 0
+  - 2
+  min: -3.05 -1.3 9.95
+  max: 3.05 0.05 10.05
+  why: '§37.3.3: the joint holds the ball 4.243 m from the anchor, in the plane it starts in, so it swings between its starting height
+    and 1.243 m below it.'
+- field: UniversalBob.linearVelocity
+  during:
+  - 0
+  - 2
+  min: -5.1 -5.1 -0.05
+  max: 5.1 5.1 0.05
+  why: '§37.4.11: gravity 0 -9.8 0 does at most the work of the 1.243 m the ball drops to below the anchor, 4.94 m/s; the
+    joint does none.'
+- field: UniversalBob.position
+  during:
+  - 0
+  - 2
+  min: -3.05 -1.3 19.95
+  max: 3.05 0.05 20.05
+  why: '§37.3.3: the joint holds the ball 4.243 m from the anchor, in the plane it starts in, so it swings between its starting height
+    and 1.243 m below it.'
+- field: DoubleBob.linearVelocity
+  during:
+  - 0
+  - 2
+  min: -5.1 -5.1 -0.05
+  max: 5.1 5.1 0.05
+  why: '§37.4.11: gravity 0 -9.8 0 does at most the work of the 1.243 m the ball drops to below the anchor, 4.94 m/s; the
+    joint does none.'
+- field: DoubleBob.position
+  during:
+  - 0
+  - 2
+  min: -3.05 -1.3 29.95
+  max: 3.05 0.05 30.05
+  why: '§37.3.3: the joint holds the ball 4.243 m from the anchor, in the plane it starts in, so it swings between its starting height
+    and 1.243 m below it.'

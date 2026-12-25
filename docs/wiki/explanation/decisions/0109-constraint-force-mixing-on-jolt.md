@@ -1,21 +1,21 @@
 ---
-title: "ADR-0109: Constraint force mixing on Jolt through a contact-spring patch and six-DOF joints"
+title: "ADR-0109: Constraint force mixing on Jolt through a contact-spring patch and a joint constraint"
 summary: constantForceMix and errorCorrection soften contacts and joints as in ODE, through a small vendored Jolt patch.
 tags: [adr, physics, jolt]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../reference/subsystems/physics.md
   - 0019-physics-seam.md
   - 0104-collision-shapes-and-sleep.md
 ---
 
-# ADR-0109: Constraint force mixing on Jolt through a contact-spring patch and six-DOF joints
+# ADR-0109: Constraint force mixing on Jolt through a contact-spring patch and a joint constraint
 
 ## Status
 
-Accepted; amended 2026-12-08: a UniversalJoint or DoubleAxisHingeJoint with both
-axes adds a second constraint, `HookeConstraint`, for its rotation (see the
-Joints row).
+Accepted; amended 2026-12-25: a joint is one `JointConstraint`, which solves its
+locked rows together, in place of Jolt's six-DOF constraint, and a stiff joint
+stays rigid as a stiff contact does (see the Joints rows).
 
 ## Context
 
@@ -36,7 +36,8 @@ take springs only on their limits.
 | Contacts | `runtime/physics/jolt/jolt-soft-contacts.patch` gives `ContactSettings` a normal spring and a cap on the penetration it acts on. A contact with a spring solves its non-penetration row as Jolt's soft constraint, and the position solver leaves it alone. The build applies the patch to the fetched source, like `tinyusdz.patch` |
 | Contact softness | `PhysicsBackend::setContactSoftness` carries CFM, ERP and maxCorrectionSpeed per world; the contact listener sets the spring on each contact |
 | Stiff contacts | A contact spring stiffer than m / h² (m the pair's reduced mass) stays rigid |
-| Joints | Every joint is one six-DOF constraint. A locked translation is a spring limit and a locked rotation a position motor, both with the ODE spring. A UniversalJoint or DoubleAxisHingeJoint with both axes leaves its rotation to `HookeConstraint`, one angular row that keeps axis1 perpendicular to axis2, hard or with the same spring, because a six-DOF twist lock or position motor lets the axes drift once both turn |
+| Joints | Every joint is one `JointConstraint`, a Jolt constraint of ours with a row per locked translation and rotation, hard or with the ODE spring, solved together as one linear system. A UniversalJoint or DoubleAxisHingeJoint with both axes has one angular row that keeps axis1 perpendicular to axis2 |
+| Stiff joints | A joint spring stiffer than m / h² (m the bodies' reduced mass) stays rigid, like a contact's |
 | Stops | SingleAxisHinge, Slider and DoubleAxisHinge stops are ODE limit rows: an impulse before each step, solved with the joint's locked axes, softened by the stop's CFM |
 | Changes | A run-time change to CFM or ERP updates the spring in place from the next step |
 
@@ -53,7 +54,13 @@ while its spring has no stiffness.
   defaults this covers bodies under 133 kg, whose own weight would sink them
   less than g h², and it keeps the implicit step from turning impact
   penetration into a rebound.
-- Jolt's hinge, slider and point constraints are no longer used; a backend
+- Jolt's six-DOF constraint solves soft rows one after another. A small body on
+  a long lever then never converges and gains energy without bound: a 1 kg ball
+  on a 4 m BallJoint reached 100,000 m/s at the default settings. Solving the
+  rows together removes this for one joint. Joints that share a body are still
+  solved in turn, so long chains of hinges, sliders or universal joints with
+  small bodies can gain speed.
+- Jolt's own joint constraints are not used; a backend
   other than Jolt maps the same `ConstraintDesc` fields.
 
 ## Related
