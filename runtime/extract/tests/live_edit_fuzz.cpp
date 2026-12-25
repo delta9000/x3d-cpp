@@ -241,6 +241,8 @@ public:
 
   /// Compares with a new session of the edited document.
   void compareFresh() {
+    // The last step may have skipped its delta.
+    expectNone(host_.apply(extractor(), session_->delta()), where_ + ": a host that follows deltas");
     auto document = parse(source_, isFile_);
     NodeTable table;
     for (const auto &root : document.scene.rootNodes) table.add(root);

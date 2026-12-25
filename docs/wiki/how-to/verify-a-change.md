@@ -35,6 +35,7 @@ ctest --preset dev -j "$(getconf _NPROCESSORS_ONLN)"
 | You changed | Also run |
 |---|---|
 | Risky C++ | `mise run ci-all` (adds sanitizers, the import backends, the Jolt physics build, the example renderers and the Java Script host) |
+| Code that threads may share: the C ABI's sessions and results, X3DRC, DIS, a resolver or decoder | `mise run build-tsan` (needs `libcurl4-openssl-dev`) |
 | Mesh import (`runtime/import/`, `x3d import`) | `mise run build-import` (needs `libassimp-dev`) |
 | Physics (`runtime/physics/`) | `mise run build-physics` (fetches Jolt) |
 | The public surface used by the example renderers | `mise run validate-examples` |
