@@ -1,0 +1,23 @@
+- id: VISIBILITY-FLAT-BOX
+  nodes: [VisibilitySensor]
+  component: EnvironmentalSensor
+  clause: "22.4.3, 22.3.1"
+  severity: minor
+  status: fixed
+  fields: [VisibilitySensor.size]
+  summary: "A VisibilitySensor with a zero size component never became visible."
+  note: >-
+    22.4.1 and 22.4.2 say that a box of zero volume sends no events; 22.4.3 does not, and allows components of
+    zero. A flat box is now a rectangle, line or point that is visible while in view. This includes the default
+    size 0 0 0, which 22.3.1 calls "essentially disabled": the sentence is about an active volume, which 22.4.3
+    does not ask for. Tests: view_dependent_visibility_test.cpp and the VisibilitySensor spec model.
+
+- id: GEOVIEWPOINT-SEA-LEVEL-SPEED
+  nodes: [GeoViewpoint]
+  component: Geospatial
+  clause: "25.3.11"
+  severity: minor
+  status: fixed
+  fields: [GeoViewpoint.speedFactor]
+  summary: "A viewer at or below the ellipsoid could not move while a GeoViewpoint was bound: the recommended speed, elevation / 10, is zero there."
+  note: "The speed is max(1, elevation / 10) times speedFactor. Test: GeoViewpoint navigation moves at and below the ellipsoid, in navigation_test.cpp."
