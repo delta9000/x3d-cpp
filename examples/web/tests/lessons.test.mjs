@@ -97,6 +97,13 @@ test('the lesson 11 walker validates and walks', async () => {
   assert.notDeepEqual(browser.itemMesh(skins[0], true).positions, mesh, 'the skin moves');
 });
 
+// The playground marks the line a message names in its margin.
+test('the report names the line of a mistake', async () => {
+  const text = `<X3D profile='Interchange' version='4.0'>\n<Scene>\n<Spher/>\n<Shape><Sphere raduis='1'/></Shape>\n</Scene></X3D>`;
+  const { diagnostics } = await facts(text);
+  assert.deepEqual(diagnostics.map(d => /\(line (\d+)\)/.exec(d.message)?.[1]).sort(), ['3', '4'], JSON.stringify(diagnostics));
+});
+
 test('each lesson leads to the next one', () => {
   const names = readdirSync(lessons).filter(n => n.endsWith('.json')).sort();
   names.forEach((name, i) => {
