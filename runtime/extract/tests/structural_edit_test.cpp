@@ -197,8 +197,8 @@ struct World {
         "<Group><GeoLOD geoSystem='\"GC\"' range='6' rootUrl='\"tiles.x3d\"' child1Url='\"shared.x3d\"' child2Url='\"environment.x3d\"'/></Group>"};
     static const char *const labels[] = {
         "<Shape><Text string='\"p%0\"'/></Shape>",
-        "<Transform translation='%0 0 0'><Shape><Text DEF='T' string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape>"
-        "<Transform translation='0 2 0'><Shape><Text USE='T'/></Shape></Transform></Transform>",
+        ("<Transform translation='%0 0 0'><Shape><Text DEF='T' string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape>"
+        "<Transform translation='0 2 0'><Shape><Text USE='T'/></Shape></Transform></Transform>"),
         "<Group><Switch whichChoice='%0'><Shape><Text string='\"p\"'/></Shape><Shape><Text string='\"b\"'/></Shape></Switch></Group>",
         "<FontLibrary family='Own' url='\"f\"'/>",
         "<Group><FontLibrary family='Own' url='\"font\"'/><Shape><Text string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape></Group>"};
