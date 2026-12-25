@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <head>
+    <meta name="title" content="Textures"/>
+    <meta name="description" content="A film on a screen, a ball that mirrors the moving room, a monitor with the view of a camera, and planks with a normal map."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background DEF="Evening" skyColor="0.05 0.06 0.1, 0.12 0.13 0.2" skyAngle="1.6" groundColor="0.03 0.03 0.04"/>
+    <Viewpoint description="The room" position="0 2.1 7.6" orientation="1 0 0 -0.06" centerOfRotation="0 1.4 0"/>
+    <Viewpoint description="The mirror ball" position="-0.4 1.5 3.4" orientation="0 1 0 0" centerOfRotation="0 1.2 0"/>
+    <Viewpoint description="The film" position="-1.9 2.2 1.6" orientation="0 1 0 0.35" centerOfRotation="-2.6 2.2 -2.4"/>
+    <Viewpoint description="The monitor" position="2 2 1.8" orientation="0 1 0 -0.35" centerOfRotation="2.6 2 -2.4"/>
+
+    <PointLight location="0 4.6 2.4" color="1 0.92 0.8" intensity="9" attenuation="1 0 0.12" radius="30" shadows="true"/>
+    <DirectionalLight direction="0.3 -0.4 -1" color="0.7 0.8 1" intensity="0.5"/>
+
+    <!-- The floor: colour and bumps from images. -->
+    <Transform DEF="Floor">
+      <Shape>
+        <Appearance>
+          <PhysicalMaterial metallic="0" roughness="0.45" normalScale="1">
+            <ImageTexture containerField="baseTexture" url='"textures/planks.jpg"'><TextureProperties anisotropicDegree="8" generateMipMaps="true" minificationFilter="AVG_PIXEL_AVG_MIPMAP"/></ImageTexture>
+            <ImageTexture containerField="normalTexture" url='"textures/planks-normal.jpg"'><TextureProperties anisotropicDegree="8" generateMipMaps="true" minificationFilter="AVG_PIXEL_AVG_MIPMAP"/></ImageTexture>
+          </PhysicalMaterial>
+          <TextureTransform scale="4 4"/>
+        </Appearance>
+        <IndexedFaceSet solid="false" coordIndex="0 1 2 3 -1">
+          <Coordinate point="-5 0 4, 5 0 4, 5 0 -3, -5 0 -3"/>
+          <TextureCoordinate point="0 0, 1 0, 1 0.7, 0 0.7"/>
+        </IndexedFaceSet>
+      </Shape>
+    </Transform>
+    <Transform translation="0 2 -3.05">
+      <Shape><Appearance><PhysicalMaterial baseColor="0.3 0.33 0.4" metallic="0" roughness="0.9"/></Appearance><Box size="10 4 0.1"/></Shape>
+    </Transform>
+
+    <!-- The film. A click stops it and lets it go on. -->
+    <Transform translation="-2.6 2.2 -2.9">
+      <TouchSensor DEF="Projector" description="Stop the film, or let it go on"/>
+      <Shape><Appearance DEF="Black"><PhysicalMaterial baseColor="0.03 0.03 0.03" metallic="0" roughness="0.4"/></Appearance><Box size="3.1 2.38 0.12"/></Shape>
+      <Transform translation="0 0 0.065">
+        <Shape>
+          <Appearance>
+            <UnlitMaterial/>
+            <MovieTexture DEF="Film" url='"textures/leader.mpg"' loop="true"/>
+          </Appearance>
+          <Rectangle2D size="2.9 2.18"/>
+        </Shape>
+      </Transform>
+    </Transform>
+    <Script DEF="Hand">
+      <field name="press" type="SFTime" accessType="inputOnly"/>
+      <field name="pause_changed" type="SFTime" accessType="outputOnly"/>
+      <field name="resume_changed" type="SFTime" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        var still = false;
+        function press(value, when) {
+          still = !still;
+          if (still) pause_changed = when; else resume_changed = when;
+        }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Projector" fromField="touchTime" toNode="Hand" toField="press"/>
+    <ROUTE fromNode="Hand" fromField="pause_changed" toNode="Film" toField="pauseTime"/>
+    <ROUTE fromNode="Hand" fromField="resume_changed" toNode="Film" toField="resumeTime"/>
+
+    <!-- The mirror ball: six pictures of the room, taken anew all the time. -->
+    <Transform translation="0 1.35 0.2">
+      <Shape>
+        <Appearance>
+          <UnlitMaterial emissiveColor="0.95 0.96 1"/>
+          <GeneratedCubeMapTexture update="ALWAYS" size="256"/>
+        </Appearance>
+        <IndexedFaceSet DEF="BallFaces" creaseAngle="3.2">
+          <TextureCoordinateGenerator mode="CAMERASPACEREFLECTIONVECTOR"/>
+        </IndexedFaceSet>
+      </Shape>
+    </Transform>
+    <Transform translation="0 0.25 0.2"><Shape><Appearance USE="Black"/><Cylinder radius="0.35" height="0.5"/></Shape></Transform>
+
+    <!-- What moves in the room. -->
+    <Transform DEF="Carousel" translation="0 1.35 0.2">
+      <Transform translation="1.7 0 0">
+        <Shape><Appearance><PhysicalMaterial baseColor="0.9 0.25 0.1" metallic="0" roughness="0.4"/></Appearance><Box size="0.5 0.5 0.5"/></Shape>
+      </Transform>
+      <Transform translation="-0.85 0.2 1.47">
+        <Shape><Appearance><PhysicalMaterial baseColor="0.1 0.6 0.3" metallic="0" roughness="0.4"/></Appearance><Cone bottomRadius="0.32" height="0.7"/></Shape>
+      </Transform>
+      <Transform translation="-0.85 -0.1 -1.47">
+        <Shape><Appearance><PhysicalMaterial baseColor="0.95 0.75 0.1" metallic="0" roughness="0.4"/></Appearance><Sphere radius="0.32"/></Shape>
+      </Transform>
+    </Transform>
+    <TimeSensor DEF="Clock" cycleInterval="12" loop="true"/>
+    <OrientationInterpolator DEF="Round" key="0 0.5 1" keyValue="0 1 0 0, 0 1 0 3.14159, 0 1 0 6.28318"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Round" toField="set_fraction"/>
+    <ROUTE fromNode="Round" fromField="value_changed" toNode="Carousel" toField="rotation"/>
+
+    <!-- The monitor shows what the camera sees: a scene of its own. -->
+    <Transform translation="2.6 2 -2.9">
+      <Shape><Appearance USE="Black"/><Box size="2.7 2.05 0.12"/></Shape>
+      <Transform translation="0 0 0.065">
+        <Shape>
+          <Appearance>
+            <UnlitMaterial/>
+            <RenderedTexture width="512" height="384" singleFrame="false" updateInterval="0.04">
+              <Viewpoint position="0 3.6 4" orientation="1 0 0 -0.62"/>
+              <Background skyColor="0.1 0.2 0.18"/>
+              <PointLight location="0 4 3" intensity="4" attenuation="1 0 0.1"/>
+              <Transform USE="Carousel"/>
+              <Transform USE="Floor"/>
+            </RenderedTexture>
+          </Appearance>
+          <Rectangle2D size="2.5 1.85"/>
+        </Shape>
+      </Transform>
+    </Transform>
+
+    <Script DEF="Lathe" directOutput="true">
+      <field name="ball" type="SFNode" accessType="initializeOnly"><IndexedFaceSet USE="BallFaces"/></field>
+      <![CDATA[ecmascript:
+        function initialize() {
+          var at = new MFVec3f(), faces = [], rows = 32, turns = 64;
+          for (var i = 0; i <= rows; i++) for (var j = 0; j < turns; j++) {
+            var a = i / rows * Math.PI, b = j / turns * 2 * Math.PI;
+            at[i * turns + j] = new SFVec3f(0.85 * Math.sin(a) * Math.sin(b), 0.85 * Math.cos(a), 0.85 * Math.sin(a) * Math.cos(b));
+          }
+          for (var i = 0; i < rows; i++) for (var j = 0; j < turns; j++) {
+            var k = (j + 1) % turns;
+            faces.push(i * turns + j, (i + 1) * turns + j, (i + 1) * turns + k, i * turns + k, -1);
+          }
+          var coord = Browser.currentScene.createNode('Coordinate');
+          coord.point = at;
+          ball.coord = coord;
+          ball.set_coordIndex = new MFInt32(...faces);
+        }
+      ]]>
+    </Script>
+  </Scene>
+</X3D>

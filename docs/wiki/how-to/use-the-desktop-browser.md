@@ -84,21 +84,23 @@ To run it without installing, unpack all of `x3d-browser-0.1.0-windows-x86_64.zi
 
 ## 4. Open a world
 
-Paste this address into the field at the top and press Enter:
-
-```text
-https://delta9000.github.io/x3d-cpp/viewer/worlds/garden.x3d
-```
-
-You should see a garden with a red gate and a pond.
+The browser starts with pictures of its [example worlds](../reference/desktop-browser.md#example-worlds).
+Click **Controls**, for instance. You should see a desk with a red lamp. The row above it says what
+to try, the arrows there lead to the other worlds, and **All examples** goes back to the pictures.
 
 - Drag to look around, turn the wheel to go nearer, and move with the arrow keys or W, A, S and D.
 - **Viewpoints**, at the bottom, has the places the author chose. **View all** brings you back when
   you are lost.
 - F1 lists every key.
 
+To open a world from the web, paste its address into the field at the top and press Enter:
+
+```text
+https://delta9000.github.io/x3d-cpp/viewer/worlds/garden.x3d
+```
+
 Your own worlds open with **Open…**, by dropping a file on the window, with a double click in the file
-manager, or with an address in the field at the top. The [reference](../reference/desktop-browser.md) describes
+manager, or with their path in the field at the top. The [reference](../reference/desktop-browser.md) describes
 every control, what a world may reach, and the files the browser keeps.
 
 ## When it does not start

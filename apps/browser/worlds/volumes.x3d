@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="title" content="Volumes"/>
+    <meta name="description" content="One scan of a person, drawn from the same numbers as skin over bone, as a film on a light box, as a drawing and as bare bones. The scan is made up, not of a real person."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.03 0.04 0.06, 0.09 0.11 0.15" skyAngle="1.57" groundColor="0.03 0.03 0.04, 0.09 0.11 0.15" groundAngle="1.57"/>
+    <Viewpoint description="All four" position="0 0 5.6" centerOfRotation="0 0 0"/>
+    <Viewpoint description="Skin over bone" position="-2.7 0.3 3.2" centerOfRotation="-2.7 0 0"/>
+    <Viewpoint description="X-ray" position="-0.9 0.3 3.2" centerOfRotation="-0.9 0 0"/>
+    <Viewpoint description="Cartoon" position="0.9 0.3 3.2" centerOfRotation="0.9 0 0"/>
+    <Viewpoint description="Bones" position="2.7 0.3 3.2" centerOfRotation="2.7 0 0"/>
+    <DirectionalLight direction="-0.5 -0.5 -0.8" intensity="0.9" color="1 0.96 0.9" global="true"/>
+    <DirectionalLight direction="0.8 0.1 -0.4" intensity="0.35" color="0.6 0.75 1" global="true"/>
+
+    <!-- Each figure turns by hand. -->
+    <ProtoDeclare name="Stand">
+      <ProtoInterface>
+        <field name="at" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
+        <field name="label" type="MFString" accessType="initializeOnly" value='""'/>
+        <field name="figure" type="MFNode" accessType="initializeOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS><connect nodeField="translation" protoField="at"/></IS>
+          <CylinderSensor DEF="Turn" description="Drag to turn"/>
+          <Transform DEF="Turned"><Group><IS><connect nodeField="children" protoField="figure"/></IS></Group></Transform>
+          <Transform translation="0 -1.05 0"><Shape><Appearance><Material diffuseColor="0.25 0.27 0.32" specularColor="0.2 0.2 0.2"/></Appearance><Cylinder radius="0.8" height="0.08"/></Shape></Transform>
+          <Transform translation="0 -1.38 0.5"><Shape><Appearance><UnlitMaterial emissiveColor="0.8 0.85 0.95"/></Appearance><Text solid="false"><IS><connect nodeField="string" protoField="label"/></IS><FontStyle family='"SANS"' size="0.17" justify='"MIDDLE" "MIDDLE"'/></Text></Shape></Transform>
+          <ROUTE fromNode="Turn" fromField="rotation_changed" toNode="Turned" toField="rotation"/>
+        </Transform>
+      </ProtoBody>
+    </ProtoDeclare>
+
+    <ProtoInstance name="Stand">
+      <fieldValue name="at" value="-2.7 0 0"/><fieldValue name="label" value='"Skin over bone"'/>
+      <fieldValue name="figure">
+        <VolumeData dimensions="1.6 1.8 1.1">
+          <ImageTexture3D DEF="Scan" containerField="voxels" url='"volumes/person.nrrd"'/>
+          <ComposedVolumeStyle containerField="renderStyle">
+            <OpacityMapVolumeStyle>
+              <PixelTexture containerField="transferFunction" image="64 1 4 0x00000000 0x0f121a00 0x1f243400 0x2e364d00 0x3e486700 0x4d5a7f00 0x5e607e01 0x6f677d02 0x806d7c02 0x91737a03 0xa17a7904 0xb2807805 0xc3877605 0xd48d7506 0xe4947407 0xf2987208 0xee956f07 0xeb926b06 0xe78e6805 0xe5866205 0xe27a5a07 0xe06e5208 0xde614909 0xdc55410a 0xda48390c 0xd73e320e 0xd33a3111 0xcf362f15 0xcd393319 0xd14a4120 0xd55c4f27 0xda6e5d2e 0xde7f6b36 0xe291793d 0xe6a38744 0xeab4954b 0xeec6a452 0xf2d8b259 0xf3dbb664 0xf4ddba6f 0xf5dfbd7b 0xf6e2c186 0xf7e4c591 0xf8e6c99d 0xf9e9cca8 0xfaebd0b3 0xfbedd4bf 0xfdefd7ca 0xfef2dbd5 0xfff4dfe1 0xfff5e1e7 0xfff5e2e8 0xfff6e3ea 0xfff6e4ec 0xfff7e5ee 0xfff7e6f0 0xfff7e7f2 0xfff8e8f4 0xfff8e8f6 0xfff8e9f7 0xfff9eaf9 0xfff9ebfb 0xfffaecfd 0xfffaedff"><TextureProperties boundaryModeS="CLAMP_TO_EDGE" boundaryModeT="CLAMP_TO_EDGE"/></PixelTexture>
+            </OpacityMapVolumeStyle>
+            <ShadedVolumeStyle lighting="true"/>
+          </ComposedVolumeStyle>
+        </VolumeData>
+      </fieldValue>
+    </ProtoInstance>
+    <ProtoInstance name="Stand">
+      <fieldValue name="at" value="-0.9 0 0"/><fieldValue name="label" value='"X-ray"'/>
+      <fieldValue name="figure">
+        <VolumeData dimensions="1.6 1.8 1.1">
+          <ImageTexture3D USE="Scan" containerField="voxels"/>
+          <ProjectionVolumeStyle containerField="renderStyle" type="MAX"/>
+        </VolumeData>
+      </fieldValue>
+    </ProtoInstance>
+    <ProtoInstance name="Stand">
+      <fieldValue name="at" value="0.9 0 0"/><fieldValue name="label" value='"Cartoon"'/>
+      <fieldValue name="figure">
+        <IsoSurfaceVolumeData dimensions="1.6 1.8 1.1" surfaceValues="0.18" surfaceTolerance="0.02">
+          <ImageTexture3D USE="Scan" containerField="voxels"/>
+          <CartoonVolumeStyle containerField="renderStyle" colorSteps="5" orthogonalColor="1 0.82 0.62 1" parallelColor="0.35 0.12 0.2 1"/>
+        </IsoSurfaceVolumeData>
+      </fieldValue>
+    </ProtoInstance>
+    <ProtoInstance name="Stand">
+      <fieldValue name="at" value="2.7 0 0"/><fieldValue name="label" value='"Bones"'/>
+      <fieldValue name="figure">
+        <IsoSurfaceVolumeData dimensions="1.6 1.8 1.1" surfaceValues="0.62" surfaceTolerance="0.02">
+          <ImageTexture3D USE="Scan" containerField="voxels"/>
+          <ShadedVolumeStyle containerField="renderStyle" lighting="true">
+            <Material diffuseColor="0.9 0.86 0.74" specularColor="0.25 0.25 0.25" shininess="0.3" ambientIntensity="0.2"/>
+          </ShadedVolumeStyle>
+        </IsoSurfaceVolumeData>
+      </fieldValue>
+    </ProtoInstance>
+  </Scene>
+</X3D>

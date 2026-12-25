@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="title" content="The trees of the walk"/>
+  </head>
+  <Scene>
+    <!-- A fir, and from further off a simpler one. -->
+    <ProtoDeclare name="Fir">
+      <ProtoInterface>
+        <field name="translation" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
+        <field name="rotation" type="SFRotation" accessType="initializeOnly" value="0 1 0 0"/>
+        <field name="scale" type="SFVec3f" accessType="initializeOnly" value="1 1 1"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS><connect nodeField="translation" protoField="translation"/><connect nodeField="rotation" protoField="rotation"/><connect nodeField="scale" protoField="scale"/></IS>
+          <LOD range="34" center="0 2 0">
+            <Group>
+              <Transform translation="0 0.6 0"><Shape><Appearance DEF="Bark"><PhysicalMaterial baseColor="0.25 0.16 0.09" metallic="0" roughness="0.95"/></Appearance><Cylinder radius="0.15" height="1.8"/></Shape></Transform>
+              <Transform translation="0 1.75 0"><Shape><Appearance DEF="Green"><PhysicalMaterial baseColor="0.07 0.22 0.09" metallic="0" roughness="0.95"/></Appearance><Cone bottomRadius="1.25" height="1.9"/></Shape></Transform>
+              <Transform translation="0.03 2.75 0" rotation="0 0 1 0.03"><Shape><Appearance USE="Green"/><Cone bottomRadius="1" height="1.7"/></Shape></Transform>
+              <Transform translation="-0.02 3.7 0" rotation="1 0 0 0.03"><Shape><Appearance USE="Green"/><Cone bottomRadius="0.72" height="1.5"/></Shape></Transform>
+              <Transform translation="0 4.55 0"><Shape><Appearance USE="Green"/><Cone bottomRadius="0.42" height="1.2"/></Shape></Transform>
+            </Group>
+            <Group>
+              <Transform translation="0 2.9 0"><Shape><Appearance USE="Green"/><Cone bottomRadius="1.15" height="4.3"/></Shape></Transform>
+            </Group>
+          </LOD>
+        </Transform>
+      </ProtoBody>
+    </ProtoDeclare>
+  </Scene>
+</X3D>

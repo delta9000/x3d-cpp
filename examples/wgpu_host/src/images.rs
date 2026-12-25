@@ -38,7 +38,43 @@ fn translucent(rgba: &[u8]) -> bool {
     rgba.as_chunks::<4>().0.iter().any(|p| p[3] < 255)
 }
 
+/// The voxels of a volume file.
+fn voxels(bytes: &[u8], limit: u32) -> Option<Image> {
+    let mut handle = std::ptr::null_mut();
+    // SAFETY: the library reads the bytes during the call only.
+    if unsafe { x3d_voxels_decode(bytes.as_ptr(), bytes.len(), &mut handle) }
+        != X3D_OK as x3d_status
+    {
+        return None;
+    }
+    let mut v = x3d_voxel_data::default();
+    // SAFETY: the view lasts until the handle is freed, after the copy.
+    let data = unsafe {
+        let status = x3d_voxels_view(handle, &mut v, size_of_val(&v));
+        let size = [v.width, v.height, v.depth, 4].map(|n| n as usize);
+        let fits = status == X3D_OK as x3d_status && v.width <= limit && v.height <= limit;
+        let data = fits.then(|| std::slice::from_raw_parts(v.rgba, size.iter().product()).to_vec());
+        x3d_voxels_free(handle);
+        data?
+    };
+    let channel = matches!(v.components, 2 | 4);
+    Some(Image {
+        w: v.width,
+        h: v.height,
+        d: v.depth,
+        alpha: channel && translucent(&data),
+        channel,
+        data,
+        components: v.components,
+        movie: None,
+    })
+}
+
 pub(crate) fn decode(bytes: &[u8], limit: u32) -> Option<Image> {
+    // The image crate knows a DDS file, but does not read it here.
+    if bytes.starts_with(b"DDS ") || image::guess_format(bytes).is_err() {
+        return voxels(bytes, limit);
+    }
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;

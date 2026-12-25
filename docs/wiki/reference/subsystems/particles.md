@@ -57,8 +57,8 @@ and drawn). Steps longer than 1/60 s are split into sub-steps of at most 1/60 s
 | `maxParticles` | Never more alive; when the cap shrinks, the oldest go first. Values above 2^20 (`kMaxParticlesPerSystem`) act as 2^20, and all systems of a scene together hold at most 2^22 (`kMaxParticlesPerScene`): past that a system emits only as others' particles die |
 | `particleLifetime`, `lifetimeVariation` | A particle's lifetime is `particleLifetime · (1 + lifetimeVariation · U(−1, 1))`; it dies when its age reaches it |
 | `particleSize` | Read at birth into `ParticleFrame::sizes` |
-| `colorRamp`, `colorKey` | Color or ColorRGBA keyed by [particle age](#simulation), interpolated in HSV (alpha linearly), held after the last key |
-| `texCoordRamp`, `texCoordKey` | TextureCoordinate keyed by [particle age](#simulation), stepping at each key: four coordinates per key for QUAD and TRIANGLE, two for LINE |
+| `color`, `colorKey` | Color or ColorRGBA keyed by [particle age](#simulation), interpolated in HSV (alpha linearly), held after the last key |
+| `texCoord`, `texCoordKey` | TextureCoordinate keyed by [particle age](#simulation), stepping at each key: four coordinates per key for QUAD and TRIANGLE, two for LINE |
 | `emitter` | Births (below); NULL emits nothing |
 | `physics` | Every enabled model, each sub-step; several models of one type add up |
 | `geometryType`, `geometry` | How the renderer expands particles (`particleMesh`); `geometry` is the template for GEOMETRY |

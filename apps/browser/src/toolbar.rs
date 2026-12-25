@@ -142,6 +142,9 @@ impl App {
             full_screen(ui);
         }
         ui.separator();
+        if !self.examples.list.is_empty() && item(ui, true, "Example worlds", "") {
+            self.show_examples();
+        }
         if item(ui, true, "Keys", "F1") {
             self.show_keys = true;
         }

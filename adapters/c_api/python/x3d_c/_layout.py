@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 26
+X3D_C_API_MINOR = 27
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -1089,6 +1089,18 @@ class x3d_volume_style_data(C.Structure):
 _verify(x3d_volume_style_data, 232, 8, (0, 4, 8, 12, 16, 20, 24, 28, 32, 48, 64, 80, 84, 88, 92, 96, 100, 104, 105, 106, 107, 108, 120, 132, 144, 148, 152, 156, 172, 188, 192, 196, 200, 204, 208, 212, 216, 224))
 
 
+class x3d_voxel_data(C.Structure):
+    _fields_ = [
+        ("width", C.c_uint32),
+        ("height", C.c_uint32),
+        ("depth", C.c_uint32),
+        ("components", C.c_uint32),
+        ("rgba", C.POINTER(C.c_uint8)),
+    ]
+
+_verify(x3d_voxel_data, 24, 8, (0, 4, 8, 12, 16))
+
+
 class x3d_splat_data(C.Structure):
     _fields_ = [
         ("count", C.c_size_t),
@@ -2144,6 +2156,9 @@ FUNCTIONS = {
     "x3d_volume_texture_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_texture_data), C.c_size_t]),
     "x3d_volume_style_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_volume_style_data), C.c_size_t]),
     "x3d_volume_free": (None, [C.c_void_p]),
+    "x3d_voxels_decode": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.POINTER(C.c_void_p)]),
+    "x3d_voxels_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_voxel_data), C.c_size_t]),
+    "x3d_voxels_free": (None, [C.c_void_p]),
     "x3d_session_item_splats": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
     "x3d_splats_view": (C.c_int32, [C.c_void_p, C.POINTER(x3d_splat_data), C.c_size_t]),
     "x3d_splats_free": (None, [C.c_void_p]),

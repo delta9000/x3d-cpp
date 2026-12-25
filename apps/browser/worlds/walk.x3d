@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="title" content="A walk"/>
+    <meta name="description" content="A valley to walk in: the ground holds you up, walls stop you, stairs lead to the roof, doors open as you come near, and fog hides the far hills. The land, the house and the trees are files of their own."/>
+  </head>
+  <Scene>
+    <NavigationInfo type='"WALK" "ANY"' avatarSize="0.25 1.6 0.55" speed="2.4" headlight="false" visibilityLimit="160"/>
+    <Fog color="0.77 0.83 0.88" visibilityRange="130" fogType="LINEAR"/>
+    <Background skyColor="0.2 0.42 0.72, 0.5 0.68 0.86, 0.77 0.83 0.88" skyAngle="0.9 1.5" groundColor="0.77 0.83 0.88"/>
+    <Viewpoint description="The path" position="0.6 1.7 15" orientation="0 1 0 0.03" centerOfRotation="0 1.5 0"/>
+    <Viewpoint description="At the door" position="0 1.7 6.6" centerOfRotation="0 1.5 0"/>
+    <Viewpoint description="Inside" position="2.6 1.7 1.9" orientation="0 1 0 0.95" centerOfRotation="0 1.5 0"/>
+    <Viewpoint description="On the roof" position="1.5 4.95 2.2" orientation="0 1 0 -2.6" centerOfRotation="0 4 0"/>
+    <DirectionalLight direction="0.6 -0.4 -0.7" intensity="0.6" color="0.65 0.8 1" global="true"/>
+    <DirectionalLight direction="-0.3 -0.3 0.9" intensity="0.45" color="0.65 0.8 1" global="true"/>
+    <DirectionalLight direction="0 1 0" intensity="0.3" color="0.75 0.85 0.65" global="true"/>
+    <!-- The sun lights each group by itself, so that all of its shadow map goes to what is near. -->
+    <Group>
+      <DirectionalLight direction="-0.55 -0.62 -0.56" intensity="2.5" color="1 0.95 0.85"/>
+      <Inline url='"walk/far.x3d"'/>
+    </Group>
+    <Group>
+      <DirectionalLight direction="-0.55 -0.62 -0.56" intensity="2.5" color="1 0.95 0.85" shadows="true"/>
+      <Inline url='"walk/near.x3d"'/>
+      <Inline url='"walk/house.x3d"'/>
+
+      <!-- A sign by the path. -->
+      <Transform translation="-1.7 0 9.6" rotation="0 1 0 0.35">
+        <Transform translation="0 0.6 0"><Shape><Appearance DEF="Post"><PhysicalMaterial baseColor="0.3 0.19 0.1" metallic="0" roughness="0.9"/></Appearance><Box size="0.1 1.2 0.1"/></Shape></Transform>
+        <Transform translation="0 1.3 0.06"><Shape><Appearance USE="Post"/><Box size="1.5 0.62 0.07"/></Shape></Transform>
+        <Transform translation="0 1.3 0.1"><Shape><Appearance><UnlitMaterial emissiveColor="0.95 0.9 0.75"/></Appearance><Text string='"Doors open for you." "Stairs to the roof: right."'><FontStyle family='"SANS"' size="0.115" spacing="1.5" justify='"MIDDLE" "MIDDLE"'/></Text></Shape></Transform>
+      </Transform>
+    </Group>
+  </Scene>
+</X3D>

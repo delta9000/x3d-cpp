@@ -98,7 +98,17 @@ impl Input {
         if (!self.mouse_look || *finding) && !self.touch(ui, area, pixels, engine) {
             self.point(ui, area, pixels, engine, finding);
         }
-        if area.clicked() || area.drag_started() || area.is_pointer_button_down_on() {
+        // The world has the keyboard unless the Tab key or a text field took it. A
+        // click on a button gives it back.
+        let ctx = ui.ctx();
+        let elsewhere = ctx.text_edit_focused()
+            || ctx.any_popup_open()
+            || ctx.memory(|m| m.top_modal_layer().is_some());
+        let idle = ctx.memory(|m| m.focused().is_none());
+        if area.is_pointer_button_down_on()
+            || area.clicked()
+            || !elsewhere && (idle || ui.input(|i| i.pointer.any_released()))
+        {
             area.request_focus();
         }
         if area.has_focus() {

@@ -29,6 +29,7 @@ done
 sed "s/@VERSION@/$version/" "$here/Info.plist" > "$app/Info.plist"
 plutil -lint -s "$app/Info.plist"
 cp "$here/x3d-browser.icns" "$app/Resources/"
+bash "$here/../worlds/stage.sh" "$app/Resources/worlds"
 cp "$root/LICENSE" "$root/NOTICE" "$app/Resources/licences/"
 python3 "$here/licences.py" "$(rustc -vV | sed -n 's/^host: //p')" > "$app/Resources/licences/third-party.txt"
 cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$app/Resources/licences/rust-library.html"
