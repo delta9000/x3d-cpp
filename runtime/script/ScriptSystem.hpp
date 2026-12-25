@@ -275,6 +275,7 @@ public:
       }));
     }
     if (script->getLoad()) {
+      IterationGuard guard(*this); // initialize() may remove the Script
       loadAndInitialize(*e, ctx);
     }
   }
@@ -357,6 +358,7 @@ public:
                          std::any value, X3DFieldType type, double timestamp) {
     Entry *e = entryFor(script);
     if (!e) return;
+    IterationGuard guard(*this); // the function may remove the Script
     if (e->handle == kInvalidScriptHandle) {
       awaitProgram(*e, DeferredEvent{eventName, std::move(value), type, timestamp});
       return;
@@ -437,6 +439,7 @@ public:
     // kMaxReloads times in one tick: a program that sets its own url as it
     // starts would otherwise reload without end inside one cascade.
     e->urlPending = true;
+    IterationGuard guard(*this); // either program may remove the Script
     if (!e->running) finishCall(*e);
   }
 

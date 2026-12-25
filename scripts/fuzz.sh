@@ -3,8 +3,8 @@
 #
 #   scripts/fuzz.sh [SECONDS] [HARNESS...]
 #
-# SECONDS defaults to 60; HARNESS defaults to parse shader script decode draco
-# media tiles tileset dis x3drc. Select ktx2 to enable the optional Basis Universal decoder.
+# SECONDS defaults to 60; HARNESS defaults to parse shader script lifecycle decode
+# draco media tiles tileset dis x3drc. Select ktx2 to enable the optional Basis Universal decoder.
 # Builds the `fuzz` preset first. Corpora persist under build-fuzz/corpus/<name>
 # and are seeded from repository fixtures; reproducers land in
 # build-fuzz/artifacts/<name>/. Exits nonzero when any harness finds a crash.
@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 secs="${1:-60}"
 shift || true
 harnesses=("$@")
-[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse shader script decode draco media tiles tileset dis x3drc)
+[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse shader script lifecycle decode draco media tiles tileset dis x3drc)
 
 configure_args=()
 for h in "${harnesses[@]}"; do
@@ -50,6 +50,15 @@ EOF
     script)
       # Statement indices with their k bytes; 0xFF separates the functions.
       printf '\x00\x01\x05\x02\x08\x00\xff\x06\x01\x10\x02\x15\x00\xff\x18\x00' > "$dir/seed-mixed" ;;
+    lifecycle)
+      # Choices in the order that lifecycle_fuzz.cpp reads them.
+      python3 - "$dir" <<'PY'
+import pathlib, random, sys
+random.seed(1)
+for i in range(32):
+    (pathlib.Path(sys.argv[1]) / f"seed-{i}").write_bytes(random.randbytes(96))
+PY
+      ;;
     decode)
       # First byte selects the decoder (see runtime/io/tests/decode_fuzz.cpp).
       { printf '\x04'; cat tests/scenes/Sound/probe-source.wav; } > "$dir/wav"

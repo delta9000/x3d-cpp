@@ -325,7 +325,7 @@ jobs:
         run: ctest --preset san ${{ matrix.select }} --output-on-failure -j "$(nproc)"
 
   # Coverage-guided fuzzing (scripts/fuzz.sh): parseDocument, scene GLSL, Script-driven
-  # scene edits, binary decoders/importers, DIS datagrams and X3DRC requests. 45 s per harness
+  # scene edits and node lifetimes, binary decoders/importers, DIS datagrams and X3DRC requests. 45 s per harness
   # on PRs, merges and the daytime schedules, 10 min each in the nightly run,
   # with corpora kept between runs. Four harnesses run at a time. The nightly
   # run and dispatches first minimize the corpora: a run replays its whole corpus
@@ -377,6 +377,46 @@ jobs:
         with:
           name: fuzz-artifacts
           path: build-fuzz/artifacts
+
+  # Every suite scene for a long session, in search of memory that keeps growing
+  # (scripts/soak.sh). Nightly and on dispatch. The nodes that outlive their
+  # session are checked by x3d_scene_soak_teardown in the sanitizer job, and
+  # random lifetimes by x3d_lifecycle_fuzz in the fuzz job.
+  cpp-soak:
+    name: Long-session memory soak
+    needs: changes
+    if: needs.changes.outputs.skip != 'true' && (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install compiler + ccache
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-soak-${{ github.sha }}
+          restore-keys: ccache-soak-
+      - name: Bound ccache storage
+        run: ccache --max-size=500M
+      - name: Soak
+        run: scripts/soak.sh
+      - name: Trim ccache
+        if: ${{ !cancelled() }}
+        run: ccache --evict-older-than 3600s
+      - name: Save ccache
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-soak-${{ github.sha }}
+      - name: Upload the log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: soak-log
+          path: build-soak/soak.log
 
   # Runs on PRs that touch physics (the `physics` class) and on the schedules,
   # not on merges.
@@ -1065,6 +1105,7 @@ jobs:
       - variants
       - cpp-san
       - cpp-fuzz
+      - cpp-soak
       - physics
       - examples-gate
       - wasm-compile

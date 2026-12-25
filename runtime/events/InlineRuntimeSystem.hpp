@@ -102,11 +102,13 @@ private:
   struct Loaded {
     SFNode original;
     SFNode geometry; // selected node in a substituted InlineGeometry slot
-    std::vector<X3DNode *> parents; // placements of the substituted geometry
+    std::vector<std::weak_ptr<X3DNode>> parents; // placements of the substituted geometry
     MFString url;
     std::uint64_t generation = 0; // UrlRefreshSystem::generation at load
     bool smooth = true;           // InlineGeometry.smooth at load (§9.4.3)
     std::uint64_t urlWrites = 0;  // urlWrites() at load
+    // How often the document the geometry came from names it; counted once it has left.
+    std::optional<long> documentUses = std::nullopt;
   };
   struct GeometryPlacement;
 
@@ -120,6 +122,7 @@ private:
   void releaseTile(Tile &tile, X3DExecutionContext &ctx);
   void finishReleases(X3DExecutionContext &ctx);
   void releaseRemoved(X3DExecutionContext &ctx);
+  bool geometryInUse(Loaded &entry) const;
   void enrollInlineGeometry(X3DExecutionContext &ctx);
   void showGeoLod(x3d::nodes::GeoLOD *lod, GeoLodState &state, int level,
                   X3DExecutionContext &ctx);
@@ -138,7 +141,8 @@ private:
   std::unordered_map<X3DNode *, std::uint64_t> urlWrites_; // url events received
   std::uint64_t lastPoll_ = ~std::uint64_t{0}; // tick of the last pending poll
   OrderedNodeMap<X3DNode, Loaded> loaded_;
-  // Inlines that left the scene with their content, and the scene topology
+  // Inlines (and InlineGeometry originals whose geometry left) that left the
+  // scene with their content, and the scene topology
   // for which that content was last found in use.
   std::unordered_map<X3DNode *, std::uint64_t> removed_;
   OrderedNodeMap<X3DNode, GeoLodState> geoLods_;

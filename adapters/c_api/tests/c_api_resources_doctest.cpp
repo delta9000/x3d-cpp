@@ -9,8 +9,10 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace c_api_test;
@@ -1021,6 +1023,141 @@ TEST_CASE("C API: handlers a Script's shutdown() reaches cannot use the session 
   closing.session = session;
   CHECK(x3d_session_destroy(session) == X3D_OK);
   CHECK(closing.answers == std::vector<x3d_status>(3, X3D_ERR_BUSY));
+}
+
+namespace {
+
+/// What a host callback can call on the session that is running it.
+struct Reentry {
+  using Call = x3d_status (*)(x3d_session *);
+  static constexpr std::pair<const char *, Call> kCalls[] = {
+      {"destroy", [](x3d_session *s) { return x3d_session_destroy(s); }},
+      {"tick", [](x3d_session *s) { return x3d_session_tick(s, 99); }},
+      {"remove", [](x3d_session *s) { return x3d_session_remove(s, nullptr, "", 0); }},
+      {"create_nodes",
+       [](x3d_session *s) {
+         const x3d_node *node = nullptr;
+         size_t count = 0;
+         return x3d_session_create_nodes(s, "#X3D V4.0 utf8\nPROFILE Full\nShape {}", &node, 1, &count);
+       }},
+      {"find_def",
+       [](x3d_session *s) {
+         const x3d_node *node = nullptr;
+         return x3d_session_find_def(s, "T", &node);
+       }},
+      {"snapshot",
+       [](x3d_session *s) {
+         x3d_delta *delta = nullptr;
+         const x3d_status status = x3d_session_snapshot(s, X3D_VIEW_NONE, &delta);
+         if (status == X3D_OK) x3d_delta_free(delta);
+         return status;
+       }},
+      {"child_count",
+       [](x3d_session *s) {
+         size_t count = 0;
+         return x3d_session_child_count(s, nullptr, "", &count);
+       }},
+      {"script_log",
+       [](x3d_session *s) {
+         x3d_buffer log{};
+         const x3d_status status = x3d_session_script_log(s, &log);
+         if (status == X3D_OK) x3d_buffer_free(&log);
+         return status;
+       }},
+  };
+
+  x3d_session *session = nullptr;
+  std::size_t call = 0;
+  bool inside = false;
+  // Which callback ran, and what its call answered.
+  std::map<std::string, std::set<x3d_status>> answers;
+
+  static void from(void *user, const char *callback) {
+    auto &self = *static_cast<Reentry *>(user);
+    if (!self.session || self.inside) return;
+    self.inside = true;
+    self.answers[callback].insert(kCalls[self.call].second(self.session));
+    self.inside = false;
+  }
+};
+
+} // namespace
+
+TEST_CASE("C API: no host callback can end or change the session that runs it") {
+  if (!x3d_test_build().script_engine) return;
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform DEF='T'><Shape><Text DEF='X' string='"a"'/></Shape><Inline url='"i.x3d"'/></Transform>
+    <TimeSensor DEF='C' loop='true'/>
+    <Script DEF='S' directOutput='true'>
+      <field name='t' type='SFNode' accessType='initializeOnly'><Transform USE='T'/></field>
+      <field name='x' type='SFNode' accessType='initializeOnly'><Text USE='X'/></field>
+      <field name='f' type='SFTime' accessType='inputOnly'/><![CDATA[ecmascript:
+      function f() {
+        Browser.loadURL(new MFString('w.x3d'), new MFString());
+        x.string = new MFString('b'); t.translation = new SFVec3f(1, 2, 3);
+        Browser.createX3DFromURL(new MFString('i.x3d'));
+      }
+      function shutdown() {
+        t.translation = new SFVec3f(3, 2, 1); x.string = new MFString('zz');
+        Browser.currentScene.addRootNode(Browser.createX3DFromURL(new MFString('i.x3d')).rootNodes[0]);
+      }]]></Script>
+    <ROUTE fromNode='C' fromField='time' toNode='S' toField='f'/></Scene></X3D>)";
+  std::set<std::string> reached;
+  for (std::size_t call = 0; call < std::size(Reentry::kCalls); ++call) {
+    CAPTURE(Reentry::kCalls[call].first);
+    Reentry reentry;
+    reentry.call = call;
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.scripts = 1;
+    options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
+    options.interaction = X3D_INTERACTION_ALL;
+    options.enable_audio = 1;
+    options.resource_handler = [](void *user, const char *, x3d_resource_kind,
+                                  x3d_resource_reply *reply) -> x3d_resource_status {
+      Reentry::from(user, "resource");
+      const std::string child = "<X3D version='4.0'><Scene><Transform DEF='Q'/></Scene></X3D>";
+      x3d_resource_reply_data(reply, reinterpret_cast<const uint8_t *>(child.data()), child.size());
+      return X3D_RESOURCE_READY;
+    };
+    options.resource_user = &reentry;
+    options.glyph_handler = [](void *user, const x3d_glyph_request *, x3d_glyph_metrics *) -> x3d_glyph_status {
+      Reentry::from(user, "glyph");
+      return X3D_GLYPH_READY;
+    };
+    options.glyph_user = &reentry;
+    options.browser_handler = [](void *user, const x3d_browser_request *) { Reentry::from(user, "browser"); };
+    options.browser_user = &reentry;
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+    const x3d_node *transform = nullptr;
+    REQUIRE(x3d_session_find_def(session, "T", &transform) == X3D_OK);
+    x3d_listener_id listener = 0;
+    REQUIRE(x3d_session_add_field_listener(
+                session, transform, "translation",
+                [](void *user, const x3d_node *, const char *, const x3d_value *) { Reentry::from(user, "listener"); },
+                &reentry, &listener) == X3D_OK);
+    reentry.session = session;
+    for (int tick = 0; tick < 3; ++tick) {
+      CHECK(x3d_session_tick(session, tick * 0.1) == X3D_OK);
+      x3d_delta *delta = nullptr;
+      REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_OK);
+      x3d_delta_free(delta);
+    }
+    CHECK(x3d_session_destroy(session) == X3D_OK);
+    for (const auto &[callback, statuses] : reentry.answers) {
+      CAPTURE(callback);
+      reached.insert(callback);
+      for (const x3d_status status : statuses) {
+        CAPTURE(status);
+        // The first four would change the session; the rest may be answered.
+        CHECK((status == X3D_ERR_BUSY || (call >= 4 && status == X3D_OK)));
+      }
+    }
+  }
+  CHECK(reached == std::set<std::string>{"browser", "glyph", "listener", "resource"});
 }
 
 TEST_CASE("C API: without a browser handler loadURL throws in script code") {

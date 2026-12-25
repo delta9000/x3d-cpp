@@ -36,7 +36,7 @@ bool smoothOf(const X3DNode &n) {
 // The target may occur more than once under the same parent through USE.
 struct InlineRuntimeSystem::GeometryPlacement {
   SFNode node;
-  std::vector<X3DNode *> parents;
+  std::vector<std::weak_ptr<X3DNode>> parents; // empty at the top of the scene
 };
 
 InlineRuntimeSystem::InlineRuntimeSystem(Scene &scene, InlineResolver resolver, std::string baseUrl)
@@ -95,6 +95,12 @@ void InlineRuntimeSystem::detach(X3DNode *node, X3DExecutionContext &) {
       if (tile->group) departed_.push_back(std::move(*tile));
     geoLods_.erase(node);
   }
+  // The original InlineGeometry stands outside the scene, so only the geometry
+  // in its place shows that it left.
+  if (const auto original = scene_.expandedInlines.find(node); original != scene_.expandedInlines.end())
+    if (const auto entry = loaded_.find(original->second.get());
+        entry != loaded_.end() && entry->second.geometry.get() == node)
+      removed_[entry->first] = ~std::uint64_t{0};
   if (!seen_.erase(node)) return;
   inlines_.erase(std::remove(inlines_.begin(), inlines_.end(), node), inlines_.end());
   attempted_.erase(node);
@@ -161,8 +167,12 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
     if (it != loaded_.end() &&
         (!inline_detail::readLoad(*n) || it->second.url != inline_detail::readUrl(*n) ||
          it->second.urlWrites != urlWrites(n) || it->second.generation != generation(n) ||
-         it->second.smooth != smoothOf(*n)))
+         it->second.smooth != smoothOf(*n))) {
+      const Loaded entry = it->second; // unload() can drop the last owners
       unload(n, ctx);
+      // An InlineGeometry whose geometry had left stands nowhere in the scene.
+      if (entry.geometry && !ctx.sceneNodes().contains(n)) ctx.detachNodes({n});
+    }
   }
 
   // Inlines to (re)load this pass: new or changed urls, and, once per tick,
@@ -257,7 +267,7 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
                  generation(original.get()), smoothOf(*original), urlWrites(original.get())};
         ctx.attachNewSubtree(mounted.get(), joined);
       }
-      entry.parents.push_back(geometryParent);
+      entry.parents.push_back(ctx.sceneNodeRef(geometryParent));
     }
     enrollInlineGeometry(ctx);
     for (std::size_t i = oldPeers; i < scene_.protoPeerNodes.size(); ++i)
@@ -487,6 +497,45 @@ void InlineRuntimeSystem::finishReleases(X3DExecutionContext &ctx) {
   ctx.resourceNodesChanged(scene_);
 }
 
+// Whether something besides the loader's own records holds the geometry of an
+// InlineGeometry, such as a Shape outside the scene or a Script's field.
+bool InlineRuntimeSystem::geometryInUse(Loaded &entry) const {
+  const SFNode &geometry = entry.geometry;
+  long uses = 1; // Loaded::geometry
+  if (geometry.use_count() == uses) return false;
+  const auto names = [&](const ResolvedProtoRoute &r) { return (r.from == geometry) + (r.to == geometry); };
+  for (const auto *routes : {&scene_.resolvedInlineRoutes, &scene_.resolvedProtoRoutes})
+    for (const auto &r : *routes) uses += names(r);
+  if (!entry.documentUses) {
+    // The geometry stays in the document it came from, at its own place there.
+    long named = 0;
+    if (const auto mounted = scene_.expandedInlineScenes.find(entry.original);
+        mounted != scene_.expandedInlineScenes.end() && mounted->second) {
+      const Scene &document = *mounted->second;
+      std::unordered_set<const X3DNode *> seen;
+      std::vector<const X3DNode *> pending;
+      const auto visit = [&](const SFNode &node) {
+        if (node == geometry) ++named;
+        if (node && seen.insert(node.get()).second) pending.push_back(node.get());
+      };
+      for (const auto *roots : {&document.rootNodes, &document.protoPeerNodes})
+        for (const auto &root : *roots) visit(root);
+      for (const auto &def : document.defs) visit(def.second);
+      while (!pending.empty()) {
+        const auto *node = pending.back();
+        pending.pop_back();
+        forEachSceneChild(document.expandedInlineScenes, *node,
+                          [&](const FieldInfo &, const SFNode &child) { visit(child); });
+        scene_.authorFields->forEachHeldNode(*node, visit);
+      }
+      for (const auto *routes : {&document.resolvedInlineRoutes, &document.resolvedProtoRoutes})
+        for (const auto &r : *routes) named += names(r);
+    }
+    entry.documentUses = named;
+  }
+  return geometry.use_count() > uses + *entry.documentUses;
+}
+
 // An Inline that leaves the scene keeps its content while something else owns
 // it, because it can return. Once only the loader's own records do, nothing can
 // put it back: drop them, or each Inline that comes and goes stays in memory.
@@ -494,7 +543,7 @@ void InlineRuntimeSystem::releaseRemoved(X3DExecutionContext &ctx) {
   const auto revision = ctx.sceneTopologyRevision();
   std::vector<Loaded> released;
   std::vector<std::shared_ptr<Scene>> scopes; // their documents
-  std::unordered_set<const X3DNode *> nodes, peerRoots;
+  std::unordered_set<const X3DNode *> nodes, peerRoots, originals;
   X3DExecutionContext::NodeRefs refs;
   for (auto it = removed_.begin(); it != removed_.end();) {
     X3DNode *node = it->first;
@@ -504,7 +553,15 @@ void InlineRuntimeSystem::releaseRemoved(X3DExecutionContext &ctx) {
     const auto mounted = scene_.expandedInlineScenes.find(node);
     long owners = 1 + ctx.inlineSnapshotOwners(node); // Loaded::original
     if (mounted != scene_.expandedInlineScenes.end()) ++owners;
-    if (it->second == revision || entry->second.geometry || original.use_count() > owners) { ++it; continue; }
+    const SFNode &geometry = entry->second.geometry; // a copy would count as an owner
+    if (geometry) {
+      if (ctx.sceneNodes().contains(geometry.get())) { it = removed_.erase(it); continue; } // it returned
+      const auto placed = scene_.expandedInlines.find(geometry.get());
+      if (placed != scene_.expandedInlines.end() && placed->second == original) ++owners;
+      if (const auto held = ctx.attachedOwners_.find(node); held != ctx.attachedOwners_.end() && held->second) ++owners;
+    }
+    if (it->second == revision || original.use_count() > owners ||
+        (geometry && geometryInUse(entry->second))) { ++it; continue; }
     if (mounted != scene_.expandedInlineScenes.end() && mounted->second) {
       std::unordered_set<const X3DNode *> content, peers;
       std::vector<X3DNode *> found;
@@ -525,6 +582,10 @@ void InlineRuntimeSystem::releaseRemoved(X3DExecutionContext &ctx) {
       scopes.push_back(mounted->second);
       scene_.expandedInlineScenes.erase(mounted);
     }
+    if (geometry) {
+      scene_.expandedInlines.erase(geometry.get());
+      originals.insert(node);
+    }
     nodes.insert(node);
     refs.emplace(node, original);
     ctx.dropInlineSnapshots(node);
@@ -541,6 +602,7 @@ void InlineRuntimeSystem::releaseRemoved(X3DExecutionContext &ctx) {
   std::erase_if(scene_.resolvedProtoRoutes, touches);
   if (std::erase_if(scene_.protoPeerNodes, [&](const SFNode &peer) { return peerRoots.contains(peer.get()); }))
     ctx.resourceNodesChanged(scene_);
+  if (!originals.empty()) ctx.detachNodes(originals); // the scene's own nodes were detached as they left
   released.clear();
   scopes.clear();
   // A node that something else still owns keeps what is known about it.
@@ -640,11 +702,11 @@ InlineRuntimeSystem::GeometryPlacement
 InlineRuntimeSystem::geometryPlacement(const X3DNode *target) const {
   GeometryPlacement result;
   std::unordered_set<const X3DNode *> seen;
-  std::vector<std::pair<X3DNode *, SFNode>> pending;
+  std::vector<std::pair<SFNode, SFNode>> pending;
   for (const auto *roots : {&scene_.rootNodes, &scene_.protoPeerNodes})
     for (const auto &root : *roots) pending.emplace_back(nullptr, root);
   while (!pending.empty()) {
-    X3DNode *parent = pending.back().first;
+    const SFNode parent = std::move(pending.back().first);
     SFNode node = std::move(pending.back().second);
     pending.pop_back();
     if (!node) continue;
@@ -653,7 +715,7 @@ InlineRuntimeSystem::geometryPlacement(const X3DNode *target) const {
       result.parents.push_back(parent);
     } else if (seen.insert(node.get()).second) {
       forEachSceneChild(scene_.expandedInlineScenes, *node, [&](const FieldInfo &, const SFNode &child) {
-        pending.emplace_back(node.get(), child);
+        pending.emplace_back(node, child);
       });
     }
   }
@@ -747,8 +809,8 @@ void InlineRuntimeSystem::unload(X3DNode *inlineNode, X3DExecutionContext &ctx) 
     if (scope) scope->expandedInlineScenes.erase(old.original);
   scene_.expandedInlineScenes.erase(old.original);
   if (old.geometry) scene_.expandedInlines.erase(old.geometry.get());
-  for (X3DNode *parent : old.parents) {
-    if (parent) inline_detail::replaceInParent(*parent, old.geometry.get(), old.original);
+  for (const auto &placement : old.parents) {
+    if (const auto parent = placement.lock()) inline_detail::replaceInParent(*parent, old.geometry.get(), old.original);
     else for (auto *roots : {&scene_.rootNodes, &scene_.protoPeerNodes})
       for (auto &root : *roots)
         if (root.get() == old.geometry.get()) root = old.original;
