@@ -15,6 +15,8 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 using namespace x3d::runtime::extract;
@@ -44,6 +46,33 @@ const char* const kLosslessFixtures[] = {
 };
 
 }  // namespace
+
+TEST_CASE("texture resolvers: threads share one resolver from its first use") {
+  // native-host-contract.md, "Sharing callbacks between sessions".
+  std::vector<std::pair<TextureResolver, std::string>> shared;
+  for (const char* name : kLosslessFixtures) {
+    shared.emplace_back(makeStbTextureResolver(), fx(name));
+    shared.emplace_back(makeWuffsTextureResolver(), fx(name));
+  }
+#ifdef X3D_CPP_BUILD_KTX2
+  for (const char* name : {"ktx2/Dot_C.ktx2", "ktx2/Hex_N.ktx2"})
+    shared.emplace_back(x3d::runtime::io::ktx2::makeKtx2TextureResolver(), fx(name));
+#endif
+  std::vector<std::vector<TextureResult>> got(4);
+  std::vector<std::thread> threads;
+  for (auto& mine : got)
+    threads.emplace_back([&shared, &mine] {
+      for (const auto& [resolver, path] : shared) mine.push_back(resolver(path));
+    });
+  for (auto& thread : threads) thread.join();
+  for (const auto& mine : got) {
+    for (std::size_t i = 0; i < shared.size(); ++i) {
+      INFO(shared[i].second);
+      REQUIRE(mine[i].ready());
+      CHECK(mine[i].pixels->rgba == got[0][i].pixels->rgba);
+    }
+  }
+}
 
 TEST_CASE("texture_backend_a_stb") {
   TextureResolver r = makeStbTextureResolver();

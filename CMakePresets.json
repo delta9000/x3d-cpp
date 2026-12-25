@@ -123,6 +123,29 @@
       }
     },
     {
+      "name": "tsan",
+      "displayName": "TSan (ThreadSanitizer)",
+      "description": "The tests labelled `threads` under ThreadSanitizer: the C ABI threading rules over every suite scene, X3DRC, and the backends that sessions may share. GCC; Clang needs its TSan runtime package. `mise run build-tsan` drives it; the GitHub `cpp-tsan` job runs it.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-tsan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "X3D_CPP_TSAN": "ON",
+        "X3D_CPP_BUILD_C_API": "ON",
+        "X3D_CPP_BUILD_X3DRC": "ON",
+        "X3D_CPP_BUILD_EXAMPLES": "OFF",
+        "X3D_CPP_PER_HEADER_CHECKS": "OFF",
+        "X3D_CPP_BUILD_STB": "ON",
+        "X3D_CPP_BUILD_WUFFS": "ON",
+        "X3D_CPP_BUILD_KTX2": "ON",
+        "X3D_CPP_BUILD_STBTT": "ON",
+        "X3D_CPP_BUILD_CURL": "ON",
+        "X3D_CPP_BUILD_DIS": "ON",
+        "X3D_CPP_BUILD_PLMPEG": "ON",
+        "X3D_CPP_BUILD_PHYSICS": "ON"
+      }
+    },
+    {
       "name": "bench",
       "displayName": "Bench (Release + frame pointers, benchmark tools)",
       "description": "Optimized build of the benchmark tools (x3d_cave_bench, x3d_runtime_tick_profile) for timing: Release, frame pointers kept for perf, tests off. `cmake --preset bench && cmake --build --preset bench --target x3d_cave_bench`.",
@@ -183,6 +206,10 @@
       "configurePreset": "san"
     },
     {
+      "name": "tsan",
+      "configurePreset": "tsan"
+    },
+    {
       "name": "bench",
       "configurePreset": "bench"
     },
@@ -228,6 +255,13 @@
       "name": "san",
       "configurePreset": "san",
       "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error", "stopOnFailure": false }
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan",
+      "output": { "outputOnFailure": true },
+      "filter": { "include": { "label": "^threads$" } },
       "execution": { "noTestsAction": "error", "stopOnFailure": false }
     }
   ]
