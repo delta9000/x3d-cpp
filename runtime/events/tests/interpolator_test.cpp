@@ -69,6 +69,26 @@ TEST_CASE("interpolator: scalar") {
   CHECK_MESSAGE((feq(interp->getValue_changed(), 10.0f)), ("scalar f=2 (off-key) clamps to 10"));
 }
 
+TEST_CASE("interpolator: finite opposite-sign key values have finite scalar and vector midpoints") {
+  constexpr float large = 2e38f;
+  ScalarInterpolator scalar;
+  scalar.setKey({0, 1});
+  scalar.setKeyValue({-large, large});
+  PositionInterpolator position;
+  position.setKey({0, 1});
+  position.setKeyValue({{-large, large, 2}, {large, -large, 4}});
+  X3DExecutionContext ctx;
+  InterpolatorSystem<ScalarInterpolator, float> scalars(lerpf);
+  InterpolatorSystem<PositionInterpolator, SFVec3f> positions(lerpVec3);
+  scalars.attach(&scalar, ctx);
+  positions.attach(&position, ctx);
+  post(ctx, &scalar, 0.5f);
+  post(ctx, &position, 0.5f);
+  CHECK(scalar.getValue_changed() == 0.0f);
+  CHECK(position.getValue_changed() == SFVec3f{0, 0, 3});
+  CHECK(lerpVec2({-large, large}, {large, -large}, 0.5f) == SFVec2f{0, 0});
+}
+
 // PositionInterpolator
 TEST_CASE("interpolator: position") {
   auto interp = std::make_shared<PositionInterpolator>();
@@ -181,6 +201,19 @@ TEST_CASE("interpolator: color") {
   post(ctx, interp.get(), 1.0f);
   c = interp->getValue_changed();
   CHECK_MESSAGE((feq(c.r, 0) && feq(c.g, 1) && feq(c.b, 0)), ("color f=1 -> green"));
+}
+
+TEST_CASE("interpolator: a small rotation has a unit quaternion and half the angle at its midpoint") {
+  const SFRotation start{0, 0, 1, 0};
+  for (float angle : {8e-5f, 1e-8f, 1e-10f}) {
+    CAPTURE(angle);
+    const SFRotation end{0, 0, 1, angle};
+    const auto q = slerp(quatFromRotation(start), quatFromRotation(end), 0.5);
+    CHECK(std::fabs(q.z * q.z + q.w * q.w - 1.0) < 1e-14);
+    const auto half = slerpRotation(start, end, 0.5f);
+    CHECK(half.z == 1.0f);
+    CHECK(std::fabs(half.angle - angle * 0.5f) < 1e-6f * angle);
+  }
 }
 
 // OrientationInterpolator (SLERP)

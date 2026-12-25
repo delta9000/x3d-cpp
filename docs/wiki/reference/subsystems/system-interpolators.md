@@ -2,7 +2,7 @@
 title: Interpolators
 summary: Linear and spline interpolator systems for animating field values driven by TimeSensor fractions.
 tags: [subsystem, interpolators, animation, spline, linear]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - system-time.md
@@ -123,7 +123,9 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 - ColorInterpolator interpolates in HSV, not RGB, lerping hue along the shorter arc (Foley & van Dam conversion). A grey, white or black key (saturation 0) has no hue and takes the hue of the other key, so a blend from yellow to white stays yellow. `lerpColorHsv` in `Interpolation.hpp`; particle `colorRamp` uses the same function.
 
-- OrientationInterpolator uses quaternion SLERP choosing the shorter path (negate quaternion when dot product < 0); falls back to NLERP when sin(ω) ≈ 0. Implemented as `slerpRotation` in `Interpolation.hpp`.
+- Scalar, position and coordinate interpolators use `std::lerp` per component. Blending finite values of opposite signs stays finite even when their difference exceeds the float range.
+
+- OrientationInterpolator uses quaternion SLERP along the shorter arc and a normalized linear blend for nearly parallel quaternions. `rotationFromQuat` uses twice the angle from `atan2` of the vector length and scalar part to resolve small rotations.
 
 - NormalInterpolator uses spherical SLERP (`slerpNormal`), renormalizing the result.
 
