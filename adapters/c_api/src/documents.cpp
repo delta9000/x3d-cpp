@@ -119,10 +119,6 @@ x3d::Budget budgetFor(const x3d_cancel *cancel, double timeout) {
   return budget;
 }
 
-} // namespace x3d::c_api
-
-namespace {
-
 sdk::Encoding parseEncoding(x3d_encoding encoding) {
   switch (encoding) {
   case X3D_ENCODING_AUTO: return sdk::Encoding::Unknown;
@@ -132,6 +128,10 @@ sdk::Encoding parseEncoding(x3d_encoding encoding) {
   default: throw Error{X3D_ERR_ARGUMENT, "unknown input encoding"};
   }
 }
+
+} // namespace x3d::c_api
+
+namespace {
 
 std::string serialize(const sdk::X3DDocument &doc, x3d_encoding encoding,
                       const sdk::WriterOptions &options = {}) {

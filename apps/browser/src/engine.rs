@@ -10,7 +10,7 @@ use crate::{
     microphone::{Microphone, Use},
     overlay::{Counting, Marks, Statistics},
     remote::Remote,
-    save::Original,
+    save::{Original, Written},
     sound::Sound,
     source, text,
     tiles::Tiles,
@@ -25,7 +25,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
@@ -34,8 +34,8 @@ use std::{
 };
 use url::Url;
 use x3d::{
-    Event, Key, NavKey, Navigation, Pointer, RenderingProperties, Request, StringKey, Target,
-    Viewpoint, ViewpointStep,
+    Encoding, Event, Key, NavKey, Navigation, Pointer, RenderingProperties, Request, StringKey,
+    Target, Viewpoint, ViewpointStep,
     sys::{X3D_RESOURCE_REASON_UNRESOLVED, x3d_camera_data},
 };
 use x3d_wgpu::{
@@ -59,6 +59,9 @@ pub enum Command {
         shown: Shown,
     },
     Inspect(Inspect),
+    /// Answers with the world as XML, as it is now. Without an answer it is
+    /// not the world that runs.
+    Write(Weak<World>, Sender<x3d::Result<Written>>),
     /// Lets other programs control the world, or no longer.
     Serve(bool),
     Pointer(Pointer),
@@ -717,6 +720,13 @@ impl State {
             Command::Tour(take) => {
                 let home = View::of(&world, running.frame_all, running.controls)?;
                 running.tour = Tour::start(&mut world, home, take)?;
+            }
+            Command::Write(wanted, answer) if wanted.as_ptr() == Arc::as_ptr(&running.assets) => {
+                let text = world.write(None, Encoding::Xml);
+                let _ = answer.send(text.map(|(text, omitted)| Written {
+                    text,
+                    omitted: omitted.into_iter().map(|d| d.message).collect(),
+                }));
             }
             Command::Level => world.level_view()?,
             Command::Inspect(command) => {
