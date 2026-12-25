@@ -57,7 +57,11 @@ struct SceneExtractor::Impl {
   // generated cube map.
   void indexCubeUser(RenderItemId id);
   CameraDesc renderedCamera(const X3DNode *texture) const;
+  bool displaysBoundingBox() const;
   std::vector<BoundingBoxDisplayDesc> boundingBoxDisplays() const;
+  // The bboxDisplay fields of the scene's nodes at a topology revision.
+  mutable std::vector<const SFBool *> boxFlags_;
+  mutable std::optional<std::uint64_t> boxFlagsRevision_;
 
   using ExternalGeometryStatus = ExternalGeometryResult::Status;
   struct ExternalGeometryAnswer {

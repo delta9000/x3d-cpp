@@ -22,7 +22,8 @@ Task guide: [Serve a scene over X3DRC](../how-to/x3drc-serve-a-scene.md).
 
 ## Options
 
-At least one of `--listen` and `--stdio` is required.
+At least one of `--listen` and `--stdio` is required. A value follows its option
+as `--rate 30` or `--rate=30`, and `--` ends the options.
 
 | Option | Default | Effect |
 |---|---|---|

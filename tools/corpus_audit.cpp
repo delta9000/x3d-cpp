@@ -1,6 +1,7 @@
 // Audit a scene directory and emit JSONL findings.
-// Findings are data: exit 0 after a sweep, 64 for invalid arguments.
+// Findings are data: a sweep that finds some still exits 0.
 // A missing directory is skipped for portable ctest runs.
+#include "cli_args.hpp"
 #include "corpus_audit.hpp"
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -20,10 +22,29 @@ namespace fs = std::filesystem;
 
 namespace {
 
-struct Args {
+const char *const kUsage =
+    "usage: x3d_corpus_audit <dir> [options]\n"
+    "\n"
+    "  Check every scene file under <dir> that parses: finite bounds, repeatable\n"
+    "  ticks and extraction, and a write and re-read in each encoding. Findings go\n"
+    "  to a JSON Lines file, one object per line; stdout gets one line per file and\n"
+    "  a summary. A <dir> that does not exist is skipped with exit 0.\n"
+    "\n"
+    "  Options:\n"
+    "    --out PATH            findings file\n"
+    "                          (default /tmp/corpus_audit_findings.jsonl)\n"
+    "    --limit N             audit only the first N files, in path order\n"
+    "    --roundtrip-limit N   write and re-read only the first N parsed files\n"
+    "    --invariants-only     do not write and re-read any file\n"
+    "    --quiet               print only the summary\n"
+    "\n"
+    "  Exit codes: 0 done, findings included, 1 usage error, 2 the findings file\n"
+    "  cannot be written.\n";
+
+struct Options {
   std::string dir;
-  long limit = -1;
-  long roundtripLimit = -1; // -1 = all parsed files.
+  int limit = -1;
+  int roundtripLimit = -1; // -1 = all parsed files.
   bool invariantsOnly = false;
   bool quiet = false;
   std::string out = "/tmp/corpus_audit_findings.jsonl";
@@ -74,41 +95,29 @@ void writeJsonl(std::ostream &os, const audit::Finding &f) {
      << "\"signature\":\"" << jesc(f.signature) << "\"}" << '\n';
 }
 
-} // namespace
-
-int main(int argc, char **argv) {
-  Args a;
-  std::vector<std::string> pos;
-  for (int i = 1; i < argc; ++i) {
-    std::string s = argv[i];
-    // A flag's value is required; a missing one is a usage error.
-    auto value = [&]() -> std::string {
-      if (i + 1 >= argc) throw std::invalid_argument(s + " requires a value");
-      return argv[++i];
-    };
-    try {
-      if (s == "--limit") a.limit = std::stol(value());
-      else if (s == "--roundtrip-limit") a.roundtripLimit = std::stol(value());
-      else if (s == "--invariants-only") a.invariantsOnly = true;
-      else if (s == "--quiet") a.quiet = true;
-      else if (s == "--out") a.out = value();
-      // An unknown flag or a second directory would silently switch a check off.
-      else if (!s.empty() && s[0] == '-') throw std::invalid_argument("unknown option " + s);
-      else if (!pos.empty()) throw std::invalid_argument("unexpected argument " + s);
-      else pos.push_back(s);
-    } catch (const std::exception &e) {
-      std::cerr << "error: " << e.what() << "\n";
-      std::cerr << "usage: corpus_audit <dir> [--roundtrip-limit N] "
-                   "[--invariants-only] [--out PATH] [--limit N] [--quiet]\n";
-      return 64;
-    }
+int run(const std::vector<std::string> &args) {
+  if (args.empty()) {
+    std::cerr << kUsage;
+    return 1;
   }
-  if (pos.empty()) {
-    std::cerr << "usage: corpus_audit <dir> [--roundtrip-limit N] "
-                 "[--invariants-only] [--out PATH] [--limit N] [--quiet]\n";
-    return 64;
+  x3d::cli::Args walk(args);
+  if (walk.wantsHelp()) {
+    std::cout << kUsage;
+    return 0;
   }
-  a.dir = pos.front();
+  constexpr int kMax = std::numeric_limits<int>::max();
+  Options a;
+  // An unknown flag or a second directory would silently switch a check off.
+  for (std::string v; walk.next();) {
+    if (walk.value("--out", a.out)) continue;
+    if (walk.value("--limit", v)) a.limit = x3d::cli::parseInteger("--limit", v, 0, kMax);
+    else if (walk.value("--roundtrip-limit", v))
+      a.roundtripLimit = x3d::cli::parseInteger("--roundtrip-limit", v, 0, kMax);
+    else if (walk.flag("--invariants-only")) a.invariantsOnly = true;
+    else if (walk.flag("--quiet")) a.quiet = true;
+    else walk.input(a.dir);
+  }
+  if (a.dir.empty()) throw x3d::cli::UsageError("missing directory");
 
   std::error_code ec;
   if (!fs::exists(a.dir, ec) || !fs::is_directory(a.dir, ec)) {
@@ -126,14 +135,11 @@ int main(int argc, char **argv) {
       files.push_back(it->path());
   }
   std::sort(files.begin(), files.end());
-  if (a.limit >= 0 && static_cast<long>(files.size()) > a.limit)
-    files.resize(a.limit);
+  if (a.limit >= 0 && files.size() > static_cast<std::size_t>(a.limit))
+    files.resize(static_cast<std::size_t>(a.limit));
 
   std::ofstream jsonl(a.out, std::ios::trunc);
-  if (!jsonl) {
-    std::cerr << "FATAL: cannot open findings output: " << a.out << "\n";
-    return 1;
-  }
+  if (!jsonl) throw std::runtime_error("cannot write '" + a.out + "'");
 
   long total = 0, parsed = 0, parseErr = 0, rtRan = 0;
   long long findingCount = 0;
@@ -181,7 +187,7 @@ int main(int argc, char **argv) {
       std::cout << (findings.empty() ? "CLEAN " : "FIND  ") << rel << "  ("
                 << findings.size() << " finding(s))\n";
   }
-  jsonl.flush();
+  if (!jsonl.flush()) throw std::runtime_error("cannot write '" + a.out + "'");
   const auto t1 = std::chrono::steady_clock::now();
   const double secs = std::chrono::duration<double>(t1 - t0).count();
 
@@ -223,4 +229,11 @@ int main(int argc, char **argv) {
   }
   std::cout << "===================================================\n";
   return 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  return x3d::cli::runCommand("x3d_corpus_audit",
+                              [&] { return run({argv + 1, argv + argc}); });
 }

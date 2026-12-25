@@ -66,7 +66,8 @@ and pixel size before ticking and takes the snapshot for view zero.
 It uses the built-in 8×8 glyphs, disables interactive navigation
 and fits an unbound camera for scenes without a LayerSet. Each layer draws
 its background (black without a bound node, §7.2.2), opaque geometry and
-back-to-front transparency. Volumes read
+back-to-front transparency. The boxes of `bboxDisplay` follow the opaque
+geometry as [white lines](cpu-raster.md#what-it-covers). Volumes read
 the resulting depth. Splats share a distance order across placements.
 Compute passes project them and [list the splats of each tile](webgpu.md#gaussian-splats).
 The device keeps the attributes of each set of splats while the session holds
@@ -202,7 +203,8 @@ pipelines, bindings and draw calls.
 2. Read one delta and apply it to every drawing target. Removals apply before
    additions, because an addition in the same delta can reuse a removed ID.
 3. Reread the layer, so a ROUTE to `NavigationInfo.headlight` takes effect
-   even when the delta reports no lighting change.
+   even when the delta reports no lighting change. Reread the boxes of
+   `bboxDisplay` too, which no delta lists.
 4. Query visibility once per viewport size for all eyes. Eye `e` reads bit
    `e % 16` of the masks of the `e / 16`-th group of 16 views, so every
    target uses room-wide eye indices. Query a separate set of caster masks
@@ -555,6 +557,8 @@ each frame with an independent snapshot.
 `undrawn_frames` applies 40 deltas between two draws.
 `background_images` checks that a view that decodes in the background ends with the picture
 of one that does not.
+`displayed_boxes` turns bounding boxes on and off, moves them and compares each
+frame with an independent snapshot.
 `shared_images` checks that three shapes with one image hold one texture
 through material edits and that dropping the scene frees it.
 `shared_meshes` checks the same for the buffers of three equal boxes.
@@ -659,7 +663,7 @@ also miss in the CPU render. For example, seed 0, case 0 predicts
 (63.75, 63.75, 63.75) at (28, 37). Both renderers resolve the four samples
 to (112, 112, 48).
 
-All seven fixtures under `examples/web/webgpu/scenes/` and all three under
+All fixtures under `examples/web/webgpu/scenes/` and
 its `reverse-z/` subdirectory must match at both settings. Mesa crashes on
 `textured-text.x3d` if the glyph test runs before the texture derivatives.
 

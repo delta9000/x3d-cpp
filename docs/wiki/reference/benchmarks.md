@@ -2,7 +2,7 @@
 title: Benchmark tools
 summary: What the tick profile and CAVE benchmark tools measure, their options, their output fields and the generated scenes.
 tags: [reference, performance, benchmark]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../how-to/measure-tick-phases.md
   - native-host-contract.md
@@ -10,7 +10,9 @@ related:
 
 # Benchmark tools
 
-To run them, see [Measure tick phases](../how-to/measure-tick-phases.md).
+To run them, see [Measure tick phases](../how-to/measure-tick-phases.md). Both
+print their options with `--help` and exit 0 when done, 1 on a usage error and 2
+when the scene cannot be read or the run fails.
 
 ## x3d_runtime_tick_profile
 

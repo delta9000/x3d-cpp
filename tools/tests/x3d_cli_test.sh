@@ -1122,7 +1122,7 @@ check "import of an unknown extension fails" "$ec" "2"
 ec=$("$CLI" import "$TD/missing.glb" -o "$TD/missing.x3d" >/dev/null 2>&1; echo $?)
 check "import of a missing file fails" "$ec" "2"
 ec=$("$CLI" import "$FIXTURE_XML" --backend nope -o "$TD/x.x3d" >/dev/null 2>&1; echo $?)
-check "import with an unknown backend fails" "$ec" "2"
+check "import with an unknown backend is a usage error" "$ec" "1"
 
 cat > "$TD/hanim.gltf" <<'EOF'
 {
@@ -1653,6 +1653,12 @@ if ! grep -q "no script engine" "$TD/drops.sim"; then
     check "run prints the Script log" "$(grep -c '^script S (load): .*gone.js' "$TD/drops.run")" "1"
 fi
 
+# A watch that can trace nothing is said, and the run goes on.
+printf 'ticks 1\nwatch T.nope\n' > "$TD/watch.sc"
+printf '%s' '<X3D version="4.0" profile="Interchange"><Scene><Transform DEF="T"/></Scene></X3D>' > "$TD/watch.x3d"
+check "run warns about a watch of no field" "$("$CLI" run "$TD/watch.x3d" "$TD/watch.sc" 2>&1 >/dev/null)" \
+    "warning: scenario: watch names no traced field: T.nope"
+
 # A scenario line is read whole.
 scenario_error() {
     local err ec
@@ -1667,6 +1673,9 @@ scenario_error "at 0 button 1 7" "button needs 0|1"
 scenario_error "at 0 key-action z down" "not an integer: 'z'"
 scenario_error "at 0 nav-move 1 0 0x" "not a number: '0x'"
 scenario_error "at 0 feed 2" "feed takes no arguments"
+scenario_error "at 0 button 2" "button needs 0|1, not '2'"
+scenario_error "at 0 key-char a 2" "key-char needs down|up, not '2'"
+scenario_error "audio x" "audio takes a whole number of voices, not 'x'"
 ec=$("$CLI" run "$FIXTURE_XML" "$TD" >/dev/null 2>&1; echo $?)
 check "a directory as the scenario exits 1" "$ec" "1"
 if [[ $POSIX == 1 && -c /dev/full ]]; then

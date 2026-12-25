@@ -1,7 +1,9 @@
 #include "scene_run_dis.hpp"
 
+#include "FromChars.hpp"
 #include "scene_run_detail.hpp"
 
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -131,7 +133,14 @@ template <class F> void parts(Orientation &v, F &&f) { f(v.psi), f(v.theta), f(v
 std::vector<double> numbersOf(const std::string &text) {
   std::vector<double> out;
   std::istringstream in(text);
-  for (std::string word; std::getline(in, word, ',');) out.push_back(std::stod(word));
+  for (std::string word; std::getline(in, word, ',');) {
+    double value = 0;
+    const char *end = word.data() + word.size();
+    const auto [rest, error] = x3d::codec::fromChars(word.data(), end, value);
+    if (error != std::errc{} || rest != end)
+      throw std::invalid_argument("not a number: '" + word + "'");
+    out.push_back(value);
+  }
   return out;
 }
 
@@ -247,7 +256,10 @@ void ScenarioDis::inject(const std::vector<std::string> &words) {
   if (words.size() < 3) throw std::invalid_argument("pdu needs ADDRESS PORT TYPE [field=value ...]");
   Endpoint endpoint;
   endpoint.address = words[0];
-  endpoint.port = std::stoi(words[1]);
+  const char *end = words[1].data() + words[1].size();
+  const auto [rest, error] = std::from_chars(words[1].data(), end, endpoint.port);
+  if (error != std::errc{} || rest != end || endpoint.port < 0 || endpoint.port > 65535)
+    throw std::invalid_argument("pdu port must be from 0 to 65535, not '" + words[1] + "'");
   Pdu pdu;
   pdu.body = bodyNamed(words[2]);
   bool rtp = false;

@@ -75,7 +75,8 @@ def gl(binp: str, scene: str, timeout: float) -> dict:
     return {"bucket": "GL_OK", "sig": ""}
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__.split("\nUsage:")[0],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("root", nargs="?", default=str(DEFAULT_ROOT))
     ap.add_argument("--bin", default=str(DEFAULT_BIN))
     ap.add_argument("--gl", action="store_true", help="also run the real GL pipeline under xvfb")

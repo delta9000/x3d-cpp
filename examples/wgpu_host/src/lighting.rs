@@ -299,7 +299,7 @@ impl Lights {
     pub fn refresh(&mut self, s: &Session, items: &mut [Item]) -> Result<bool> {
         let list = Self::read_list(s)?;
         let mut reusable = list.len() == self.list.len();
-        for it in items {
+        for it in items.iter_mut().filter(|it| it.id < BOXES) {
             let lights =
                 indices(|p, n, c| unsafe { x3d_session_item_lights(s.raw, it.id, p, n, c) })?;
             if lights != it.lights {

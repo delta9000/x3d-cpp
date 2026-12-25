@@ -151,7 +151,7 @@ load time or memory ([ADR-0115](../../explanation/decisions/0115-session-load.md
 | `projectors()`, `environmentLights()` | §42 texture projectors and X3D 4.1 EnvironmentLights. Test scope with `projectorApplies` and `environmentLightApplies` |
 | `renderedTextures()`, `generatedCubeMaps()` | Images for the host to draw this frame; see [Textures](extract-textures.md) |
 | `fontLibraries()`, `invalidateText()`, `invalidateGlyphs(atlas)` | Fonts to load, and how to lay Text out again when fonts or an atlas change; see [Text extraction](extract-text.md) |
-| `boundingBoxDisplays()` | One box per placement with `bboxDisplay` TRUE, in the node's frame; `world` maps it out. An authored `bboxSize` wins over the computed box (§10.3.1) |
+| `boundingBoxDisplays()` | One box per placement with `bboxDisplay` TRUE, in the node's frame; `world` maps it out. An authored `bboxSize` wins over the computed box (§10.3.1). A host can ask every frame: a scene that displays no box is not walked |
 | `disPduVisuals()` | Radio PDU placements whose `whichGeometry` is not -1, for the host to draw (§28.4.4 to §28.4.6) |
 | `geoMetadata()`, `resolveGeoMetadata(node, &chosen)` | See [Geospatial metadata](#geospatial-metadata) |
 | `skippedGeometryCounts()`, `failedGeometryCounts()`, `geometryDiagnostics()` | Unsupported geometry by node type, failed external geometry by node type, and the latest refusal of each node |

@@ -2,7 +2,7 @@
 title: Conformance infrastructure
 summary: Conformance validator, prose-anchor manifests, fidelity metrics, corpus audit/sweep, and the conformance view generator.
 tags: [subsystem, conformance, validator, corpus-audit, conformance-view]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -50,14 +50,16 @@ The conformance infrastructure joins structural checks, generated-source checks,
 
 - Two C++ tools drive the full X3D conformance archive through the `x3d::sdk`
   façade.
-- The sweep (`corpus_sweep`) verifies the full parse-extract-tick pipeline at
+- The sweep (`x3d_corpus_sweep`) verifies the full parse-extract-tick pipeline at
   breadth.
-- The audit (`corpus_audit`) runs oracle-free invariant checks (bounds
+- The audit (`x3d_corpus_audit`) runs oracle-free invariant checks (bounds
   finiteness, tick determinism, re-extract stability) and round-trip fidelity
   (write → reparse → semantic fingerprint comparison across
   XML/JSON/ClassicVRML) to surface codec bugs without needing golden answers.
-- Both exit 64 on an unknown flag, a flag without its value, a malformed
-  number or a second directory, so a misspelt threshold cannot turn a gate off.
+- Both exit 1 on an unknown flag, a flag without its value, a malformed or
+  out-of-range number or a second directory, so a misspelt threshold cannot turn
+  a gate off, and 2 when a sweep gate fails or the findings file cannot be
+  written. `--help` lists their options.
 
 ## Key files
 

@@ -217,7 +217,7 @@ impl View<'_> {
                     masks
                 }
             };
-            Ok(masks[id as usize] != 0)
+            Ok(seen(masks, id) != 0)
         };
         let mut particles = std::collections::HashMap::new();
         for &it in &self.items {
@@ -549,7 +549,8 @@ impl Scene {
             camera.host_projection = Some(projection);
             camera.ortho = projection.w_axis.w != 0.;
         } else if self.fit && self.layers.len() == 1 && layer.data.ordinal == 0 {
-            camera.fit(&items);
+            let own: Vec<_> = items.iter().copied().filter(|it| it.id < BOXES).collect();
+            camera.fit(&own);
         }
         self.fit_depth(g, &mut camera, &items, false)?;
         Ok(Some(View {

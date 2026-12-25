@@ -99,6 +99,17 @@ private:
   GLint uBgHasPanorama = -1;
 };
 
+// The lines of bboxDisplay (§10.3.1).
+struct BoxPass {
+  explicit BoxPass(const std::string &shaderDir);
+  void draw(const View &viewParams) const;
+  void release();
+
+private:
+  GLuint prog = 0, vao = 0, corners = 0, edges = 0;
+  GLint uModel = -1, uView = -1, uProjection = -1;
+};
+
 struct VolumePass {
   explicit VolumePass(const std::string &shaderDir);
   void draw(const View &viewParams, const std::vector<ex::LocalFogDesc> &localFogs,
@@ -233,7 +244,7 @@ struct DrawPrograms {
   void drawItems(const View &viewParams, ex::SceneExtractor &extractor,
                  const GpuMeshes &gpuMeshes, const GpuSkins &gpuSkins,
                  MaterialTextures &textures, CubeTextures &cubes, const ViewLights &lighting,
-                 GLuint glyphAtlasTex, int frameNo, bool wireframe,
+                 const BoxPass &boxes, GLuint glyphAtlasTex, int frameNo, bool wireframe,
                  VolumeItems &volumeItems, std::vector<const ex::RenderItem *> &splatItems);
 
   GLuint phongProg = 0, unlitProg = 0, pbrProg = 0;
