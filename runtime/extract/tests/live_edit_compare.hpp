@@ -20,8 +20,20 @@
 
 namespace x3d::test::live_edit {
 
-using namespace x3d::runtime;
-using namespace x3d::runtime::extract;
+using runtime::Aabb;
+using runtime::extract::ClipPlaneDesc;
+using runtime::extract::LightDesc;
+using runtime::extract::LocalFogDesc;
+using runtime::Mat4;
+using runtime::extract::MaterialDesc;
+using runtime::extract::MeshData;
+using runtime::extract::PathKey;
+using runtime::PickResult;
+using runtime::extract::RenderDelta;
+using runtime::extract::RenderItem;
+using runtime::extract::RenderItemId;
+using runtime::extract::SceneExtractor;
+using runtime::extract::TextureRef;
 using core::FieldInfo;
 using core::MFNode;
 using core::SFNode;

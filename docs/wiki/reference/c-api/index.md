@@ -175,7 +175,8 @@ fields with [the session edit calls](sessions.md#editing-a-running-scene).
 the linked library's ABI major, and the shared library's `SOVERSION`
 (`libx3d_c.so.7`) and ELF symbol version (`X3D_C_7`) are the same number. The
 shared library exports exactly the functions the header declares, listed in
-`adapters/c_api/x3d_c.map`. Functions that only read a session take
+`adapters/c_api/x3d_c.map`. A build with shared runtime libraries, which cannot be
+installed, also exports C++ type information. Functions that only read a session take
 `const x3d_session *`.
 
 `X3D_C_API_MINOR` counts the additive changes within a major and restarts at 0

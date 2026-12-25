@@ -27,6 +27,8 @@
 
 namespace {
 
+using namespace x3d::runtime;
+using namespace x3d::runtime::extract;
 using namespace x3d::test::live_edit;
 using x3d::core::AccessType;
 using x3d::core::X3DFieldType;
