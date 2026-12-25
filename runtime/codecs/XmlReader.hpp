@@ -605,8 +605,10 @@ private:
     authoredNames_.recordPrototype(decl->name, "ExternProtoDeclare", protoWarnings_);
     decl->appinfo = el.attrOr("appinfo", "");
     decl->documentation = el.attrOr("documentation", "");
-    if (const std::string *u = el.attr("url"))
+    if (const std::string *u = el.attr("url")) {
+      noteValueSyntax(decl->name, "url", X3DFieldType::MFString, *u);
       decl->url = parseMFString(*u);
+    }
     // Extern interface <field>s carry no defaults, but reading them through the
     // shared path is harmless (no value attr / node child => no default).
     readInterfaceFields(el, decl->name, scene, decl->interface);

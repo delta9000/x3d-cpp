@@ -304,12 +304,13 @@ Syntax: Box in 'geometry' dropped: Shape holds one node there and a later Sphere
 <X3D version='4.0' profile='Immersive'><Scene><Switch whichChoice='0x1'/><IndexedFaceSet coordIndex='[0, 1 ,2 -1]'/><WorldInfo info='a b' title=' x '/><WorldInfo info='"a", "b"'/><WorldInfo info='["a" "b"]'/></Scene></X3D>
 --- warnings
 Value: IndexedFaceSet.coordIndex="[0, 1 ,2 -1]": '[0' is not an integer (line 1)
+Value (kept): WorldInfo.info="a b": not in double quotes; read as one string (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
     <Switch whichChoice="1"/>
     <IndexedFaceSet coordIndex="0 1 2 -1"/>
-    <WorldInfo info="&quot;a&quot; &quot;b&quot;" title=" x "/>
+    <WorldInfo info="&quot;a b&quot;" title=" x "/>
     <WorldInfo info="&quot;a&quot; &quot;b&quot;"/>
     <WorldInfo info="&quot;a&quot; &quot;b&quot;"/>
   </Scene>
@@ -317,12 +318,13 @@ Value: IndexedFaceSet.coordIndex="[0, 1 ,2 -1]": '[0' is not an integer (line 1)
 === enum values
 <X3D version='4.0' profile='Immersive'><Scene><NavigationInfo type='"WALK" "ANY"'/><NavigationInfo type='WALK ANY'/><Fog fogType='EXPONENTIAL'/><Fog fogType='BOGUS'/><FontStyle justify='"MIDDLE" "END"' style='BOLD'/></Scene></X3D>
 --- warnings
+Value (kept): NavigationInfo.type="WALK ANY": not in double quotes; read as one string (line 1)
 Value: Fog.fogType="BOGUS": not one of LINEAR, EXPONENTIAL; the default is kept (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
     <NavigationInfo type="&quot;WALK&quot; &quot;ANY&quot;"/>
-    <NavigationInfo type="&quot;WALK&quot; &quot;ANY&quot;"/>
+    <NavigationInfo type="&quot;WALK ANY&quot;"/>
     <Fog fogType="EXPONENTIAL"/>
     <Fog/>
     <FontStyle justify="MIDDLE END" style="BOLD"/>
@@ -913,5 +915,62 @@ Syntax: Script interface field '' is not a valid identifier (line 32)
         <PixelTexture3D image="" containerField="texture"/>
       </Appearance>
     </Shape>
+  </Scene>
+</X3D>
+=== string lists without double quotes
+<X3D version='4.0' profile='Immersive'><Scene>
+<Text string='Hello World'/>
+<Text string=' it said "hi", twice\n '/>
+<Text string='[Hello World]'/>
+<Text string='["a b" "c"]'/>
+<Text string='"a b", "c"'/>
+<Text string=','/>
+<Text string=' '/>
+<Text string='"'/>
+<Inline load='false' url='my world.x3d'/>
+<Script><field name='s' type='MFString' accessType='initializeOnly' value='one two'/></Script>
+<ExternProtoDeclare name='E' url='a b.x3d#E'><field name='s' type='MFString' accessType='initializeOnly'/></ExternProtoDeclare>
+<ProtoDeclare name='P'><ProtoInterface><field name='s' type='MFString' accessType='initializeOnly' value='d e'/></ProtoInterface><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+<ProtoInstance name='P'><fieldValue name='s' value='f g'/></ProtoInstance>
+</Scene></X3D>
+--- warnings
+Value (kept): Text.string="Hello World": not in double quotes; read as one string (line 2)
+Value (kept): Text.string=" it said "hi", twice\n ": not in double quotes; read as one string (line 3)
+Value (kept): Text.string="[Hello World]": not in double quotes; read as one string (line 4)
+Value (kept): Text.string=",": not in double quotes; read as one string (line 7)
+Value (kept): Inline.url="my world.x3d": not in double quotes; read as one string (line 10)
+Value (kept): Script.s="one two": not in double quotes; read as one string (line 11)
+Value (kept): E.url="a b.x3d#E": not in double quotes; read as one string (line 12)
+Value (kept): P.s="d e": not in double quotes; read as one string (line 13)
+Value (kept): P.s="f g": not in double quotes; read as one string (line 14)
+--- scene
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ExternProtoDeclare name="E" url="&quot;a b.x3d#E&quot;">
+      <field name="s" type="MFString" accessType="initializeOnly"/>
+    </ExternProtoDeclare>
+    <ProtoDeclare name="P">
+      <ProtoInterface>
+        <field name="s" type="MFString" accessType="initializeOnly" value="&quot;d e&quot;"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group/>
+      </ProtoBody>
+    </ProtoDeclare>
+    <Text string="&quot;Hello World&quot;"/>
+    <Text string="&quot;it said \&quot;hi\&quot;, twice\\n&quot;"/>
+    <Text string="&quot;[Hello World]&quot;"/>
+    <Text string="&quot;a b&quot; &quot;c&quot;"/>
+    <Text string="&quot;a b&quot; &quot;c&quot;"/>
+    <Text string="&quot;,&quot;"/>
+    <Text/>
+    <Text string="&quot;&quot;"/>
+    <Inline load="false" url="&quot;my world.x3d&quot;"/>
+    <Script>
+      <field name="s" type="MFString" accessType="initializeOnly" value="&quot;one two&quot;"/>
+    </Script>
+    <ProtoInstance name="P">
+      <fieldValue name="s" value="&quot;f g&quot;"/>
+    </ProtoInstance>
   </Scene>
 </X3D>

@@ -544,7 +544,7 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   }();
   for (const auto &d : valueDiagnostics)
     doc.readerWarnings.push_back(
-        {runtime::ReaderWarning::Kind::Value, d.message(), false, {}, d.line});
+        {runtime::ReaderWarning::Kind::Value, d.message(), d.preserved, {}, d.line});
   // Strings keep malformed bytes as read; the writers replace each with U+FFFD.
   if (const auto bad = utf8::firstInvalid(body); bad != std::string_view::npos) {
     runtime::ReaderWarning warning{

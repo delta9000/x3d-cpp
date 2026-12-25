@@ -28,3 +28,14 @@
   status: fixed
   summary: "A second child in one SFNode field replaced the first without a warning."
   note: "The later node still stands; the replaced one is reported. Tests: reader_text_test."
+
+- id: READ-XML-UNQUOTED-MFSTRING
+  nodes: [Text, ImageTexture, Inline]
+  component: Core
+  clause: "ISO/IEC 19776-1 5.15"
+  severity: minor
+  status: fixed
+  summary: "An XML MFString attribute without double quotes, such as string='Hello World', was split into one string per word."
+  note: >-
+    The clause makes such text invalid and does not say how to read it. It now reads as one string, with a
+    ReaderWarning{Kind::Value} that says so. Tests: reader_text_test, data/reader_text.

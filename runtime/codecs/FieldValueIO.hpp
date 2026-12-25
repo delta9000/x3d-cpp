@@ -53,7 +53,9 @@ double parseUnitConversionFactor(const std::string &s);
 int parseInt(const std::string &s);
 
 // MFString parsing: X3D wraps each string in double quotes, e.g.
-// '"a" "b c" "d"'. Tokens are quoted strings; unquoted runs are taken whole.
+// '"a" "b c" "d"'. Text with no quoted string at its start is one string, all of
+// it: 'Hello World' is not two. White space at either end is dropped and
+// backslashes are kept. After a quoted string, a bare run ends at white space.
 // Also accept the bracketed `[ "a" "b" ]` form (the canonical
 // ClassicVRML wire form for any MF value per ISO/IEC 19776-2); strip a single
 // leading '[' and trailing ']' before tokenizing so parseValue is symmetric
@@ -157,6 +159,7 @@ struct ValueDiagnostic {
   std::string value;   // the authored text (truncated to 64 characters)
   std::string problem; // checkValueSyntax's explanation
   std::uint32_t line = 0; // of the statement, 0 when unknown
+  bool preserved = false; // the whole text was kept, so nothing is lost
   std::string message() const;
 };
 
@@ -183,6 +186,7 @@ void noteEnumValue(const std::string &node, const FieldInfo &field, const std::s
 void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire);
 
 // Check `wire` for `node.field` and record a diagnostic into the active scope.
+// Also notes an MFString whose text is not in double quotes.
 // No-op (and no parsing cost) when no scope is active.
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire);

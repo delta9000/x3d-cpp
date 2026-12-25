@@ -189,6 +189,16 @@ accepted; trailing garbage or another JSON value throws. The regression case
 
     - `Vrml97Reader::warnings()` keeps its own string list of the same recoveries for strict mode.
 
+- String lists in XML attributes: ISO/IEC 19776-1 5.15 has every string of an MFString in double quotes and does not say how to read text without them. `parseMFString` (`codecs/FieldValueIO.cpp`) reads:
+
+    | Attribute text | Strings |
+    |---|---|
+    | `"a b" "c"`, with or without commas or one pair of brackets | `a b` and `c` |
+    | `Hello World` | One: all the text, without the white space at its ends. Backslashes, quotes further in and brackets are kept. A preserved `value` warning says so |
+    | Empty or only white space | None |
+
+    A field the X3D model limits to fixed values, such as `Layout.align`, reads each bare word as one value, since no value holds a space. A list in ClassicVRML or VRML97 keeps bare words apart.
+
 - Version fit (ADR-0077, `runtime/X3DVersionFit.cpp`) — the front door runs `collectVersionWarnings(doc)` after the read and before PROTO and Inline expansion, so only authored content counts.
 
     | Piece | Behaviour |
