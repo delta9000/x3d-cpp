@@ -1,4 +1,5 @@
 [
+  {"file": "orrery.x3d", "title": "The orrery", "shows": "Clockwork planets in a hall", "try": "Drag the red knob on the desk: right is faster, left runs the years back. Click the lamp, the blue button and the pendulum, and press Page Down to ride behind the Earth."},
   {"file": "materials.x3d", "title": "Materials", "shows": "Metal, plastic and bronze", "try": "Drag to look round. Each pile goes from smooth to rough, and all of it mirrors the garden."},
   {"file": "lights.x3d", "title": "Lights and shadows", "shows": "Spotlights, shadows, a projector", "try": "Click the four lamps to switch the lights. Where two shadows cross, the colours show how light adds up."},
   {"file": "textures.x3d", "title": "Textures", "shows": "A film, a mirror, a camera", "try": "Watch the ball: it mirrors the room as it is now. The screen on the right shows the room from another camera."},

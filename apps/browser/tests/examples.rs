@@ -14,7 +14,7 @@ fn the_examples_open_one_after_another() {
     save_picture(&mut window, "gallery.png");
     press(&mut window, "Controls");
     wait(&mut window, "the example", |r| title(r) == "Controls");
-    assert!(window.query_by_label_contains("of 17").is_some());
+    assert!(window.query_by_label_contains("of 18").is_some());
     redraw(&mut window);
     save_picture(&mut window, "example.png");
 
