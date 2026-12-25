@@ -29,27 +29,15 @@ For an Intel Mac, a Linux computer with an arm64 processor or an older Linux,
 
 ## 2. Download the package
 
-You need a [GitHub](https://github.com/login) account, since GitHub gives the files of a build
-only to users who are signed in.
-
-1. Open the [scheduled builds of `main`](https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml?query=branch%3Amain+event%3Aschedule).
-2. Open the newest one. A red cross is no obstacle: it can be for a part that has nothing to do with the browser.
-3. Scroll down to **Artifacts** and click the name for your system. If it is not there, go back
-   and take the next older build. Not every build makes every package.
-
-| System | Artifact |
-|---|---|
-| Linux | `x3d-browser-linux-x86_64` |
-| macOS | `x3d-browser-macos-arm64` |
-| Windows | `x3d-browser-windows-x86_64` |
-
-The download is a `.zip` with the package in it. Unpack it first.
+Take the file for your system from the
+[download page](https://delta9000.github.io/x3d-cpp/download/). It has the newest nightly build of each,
+with its date and checksum.
 
 ## 3. Install and start it
 
 ### Debian and Ubuntu
 
-In the folder with the unpacked files:
+In the folder with the download:
 
 ```sh
 sudo apt install ./x3d-browser_0.1.0_amd64.deb

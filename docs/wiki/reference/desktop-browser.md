@@ -25,7 +25,8 @@ The guides say how to [install and start](../how-to/use-the-desktop-browser.md) 
 ## Packages
 
 Nightly and manual runs of the [CI workflow](https://github.com/delta9000/x3d-cpp/actions/workflows/ci.yml)
-on `main` keep them as artifacts, and `mise run browser-package` builds those of the system it runs on.
+on `main` keep them as artifacts, and the [download page](https://delta9000.github.io/x3d-cpp/download/)
+has the newest of each. `mise run browser-package` builds those of the system it runs on.
 
 | Artifact | Package | What it is |
 |---|---|---|

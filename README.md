@@ -30,8 +30,8 @@ WebGPU and nothing installed:
 ## Install the desktop browser
 
 X3D Browser opens X3D, VRML and glTF worlds from your disk and the web in a window on Linux, macOS and
-Windows. [Install and start it](https://delta9000.github.io/x3d-cpp/how-to/use-the-desktop-browser/) from a
-nightly package, or [build it](https://delta9000.github.io/x3d-cpp/how-to/build-the-desktop-browser/).
+Windows. [Download](https://delta9000.github.io/x3d-cpp/download/) a nightly package and
+[install and start it](https://delta9000.github.io/x3d-cpp/how-to/use-the-desktop-browser/), or [build it](https://delta9000.github.io/x3d-cpp/how-to/build-the-desktop-browser/).
 
 ## What it does
 

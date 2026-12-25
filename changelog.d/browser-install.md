@@ -1,5 +1,7 @@
 ### Added
 
+- A [download page](https://delta9000.github.io/x3d-cpp/download/) with the newest nightly packages of the
+  desktop browser for Linux, macOS and Windows.
 - Guides to [install and start](docs/wiki/how-to/use-the-desktop-browser.md) and to
   [build](docs/wiki/how-to/build-the-desktop-browser.md) the desktop browser on Linux, macOS and Windows.
 - The desktop browser's menu has Help and About, with the version, commit and graphics driver to copy
