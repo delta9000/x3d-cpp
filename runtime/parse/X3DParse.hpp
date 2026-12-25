@@ -38,6 +38,11 @@ runtime::X3DDocument parseFetchedDocument(
     const std::string &text, Encoding hint, const std::string &baseUrl,
     const std::string &documentUrl, const ProtoDeclarationResolver &resolver,
     const runtime::InlineResolver &inlineResolver);
+/// Throws std::runtime_error when `doc`, read from `source`, is not X3D: no root
+/// element, root object or file header, and no X3D node or PROTO after it. An
+/// HTML error page reads as such a document. Every Inline loader calls this, so
+/// that the next url is tried (ISO/IEC 19775-1 §9.3.2).
+void requireX3D(const runtime::X3DDocument &doc, const std::string &source);
 } // namespace detail
 
 namespace detail {

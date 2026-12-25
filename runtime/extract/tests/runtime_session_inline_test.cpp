@@ -279,6 +279,53 @@ TEST_CASE("RuntimeSession: SessionOptions.assetResolver drives LoadSensor (§9)"
   CHECK(ls->getLoadTime() == 3.0);
 }
 
+TEST_CASE("RuntimeSession: a LoadSensor follows the load of its Inline, not the arrival of bytes (9.4.3)") {
+  struct Case { const char *name; const char *urls; bool loaded; };
+  for (const Case &c : {Case{"malformed", R"("broken.x3d")", false},
+                        Case{"not X3D", R"("page.x3d")", false},
+                        Case{"missing", R"("missing.x3d")", false},
+                        Case{"none usable", R"("page.x3d" "broken.x3d" "missing.x3d")", false},
+                        Case{"backup", R"("page.x3d" "broken.x3d" "good.x3d")", true}}) {
+    for (const bool runtimeLoad : {false, true}) {
+      CAPTURE(c.name);
+      CAPTURE(runtimeLoad);
+      const AssetResolver assets = [](const std::string &url, AssetKind) {
+        if (url.ends_with("missing.x3d")) return AssetResult::makeFailed();
+        const std::string body = url.ends_with("broken.x3d") ? "<X3D><Scene><Group></Scene></X3D>"
+            : url.ends_with("page.x3d") ? "<html><body>Not Found</body></html>"
+            : "<X3D profile='Full' version='4.0'><Scene><Group/></Scene></X3D>";
+        return AssetResult::makeReady({body.begin(), body.end()});
+      };
+      const auto resolvers = x3d::codec::assetResolversFrom(assets);
+      auto doc = x3d::codec::parseDocument(
+          std::string("<X3D profile='Full' version='4.0'><Scene><Inline DEF='I' load='") +
+              (runtimeLoad ? "false" : "true") + "' url='" + c.urls +
+              "'/><LoadSensor DEF='L'><Inline USE='I' containerField='children'/></LoadSensor></Scene></X3D>",
+          x3d::codec::Encoding::XML, "memory://world", resolvers.proto, resolvers.inlineScene);
+      SessionOptions options;
+      options.assetResolver = assets;
+      options.inlineResolver = resolvers.inlineScene;
+      options.baseUrl = "memory://world";
+      auto session = RuntimeSession::create(std::move(doc), std::move(options));
+      auto &ctx = session->context();
+      const auto sensor = session->scene().resolve("L");
+      REQUIRE(sensor);
+      std::string events;
+      ctx.addNodeFieldWriteListener(sensor.get(), [&](const auto &event) {
+        if (event.field == "isLoaded") events += std::any_cast<bool>(event.value) ? "loaded " : "failed ";
+        if (event.field == "loadTime") events += "time ";
+      });
+      session->tick(0);
+      if (runtimeLoad) {
+        CHECK(events.empty());
+        CHECK(ctx.writeField(session->scene().resolve("I").get(), "load", true) == FieldWriteResult::Ok);
+      }
+      for (int tick = 1; tick < 5; ++tick) session->tick(tick);
+      CHECK(events == (c.loaded ? "loaded time " : "failed "));
+    }
+  }
+}
+
 TEST_CASE("Session: deferred asset Inline cycles retain source ancestry") {
   for (bool mutual : {false, true}) {
     unsigned loads = 0;

@@ -4,6 +4,7 @@
 #ifndef X3D_RUNTIME_ECMASCRIPT_MARSHAL_HPP
 #define X3D_RUNTIME_ECMASCRIPT_MARSHAL_HPP
 
+#include "FieldWriteOrder.hpp"
 #include "ScriptEngine.hpp"
 #include "x3d/core/X3DReflection.hpp"
 
@@ -25,14 +26,15 @@ struct CallDeadline {
 };
 
 /// Per-script heap state, passed to Duktape as the heap udata: the call
-/// deadline, plus the byte counts of the counting allocator that enforces
-/// ScriptEngine::memoryLimit() for this script alone.
+/// deadline, the output field assignments, and the byte counts of the counting
+/// allocator that enforces ScriptEngine::memoryLimit() for this script alone.
 struct HeapState {
   CallDeadline deadline;
   std::size_t used = 0;
   std::size_t limit = 0; ///< 0 = unlimited
   /// The engine-wide account (ScriptEngine::setTotalMemoryLimit).
   ScriptEngine::MemoryTotal *total = nullptr;
+  FieldWriteOrder writes; ///< the output fields this callback assigned
 };
 
 /// Push a boxed field value onto the Duktape stack as its JS form. An empty

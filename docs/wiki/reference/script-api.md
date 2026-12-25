@@ -284,6 +284,11 @@ reproducible under `x3d sim`'s deterministic clock. `Date` with arguments,
 | To an `inputOutput` global with an unchanged value | None. Values compare as field values: a different node, or NaN changed to Infinity, is a change |
 | To an `inputOutput` global with a new value | Generated after the handler returns |
 
+The events of one function are sent after it returns, in the order in which the
+script first assigned each field. Assigning a field again keeps its place and sends
+the last value. Fields changed only through a component or element come last, in
+declaration order (SCRIPT-OUTPUT-ORDER).
+
 ## Related
 
 - [Script execution](subsystems/system-script.md)

@@ -38,30 +38,35 @@ constexpr const char *kNodeIdKey = "\xff" "x3dNodeId";  // SFNode handle id
 constexpr const char *kStashSaiKey = "sai";  // global-stash slot: SaiContext*
 // global-stash slot: field-type name -> prototype (FieldTypesPrelude.hpp)
 constexpr const char *kStashProtosKey = "fieldProtos";
-constexpr const char *kOutputOnlyKey = "\xff" "x3dOutputOnly";
+constexpr const char *kOutputFieldKey = "\xff" "x3dOutputField";
 constexpr const char *kAssignedKey = "\xff" "x3dAssignedKey";
+constexpr const char *kFieldIndexKey = "\xff" "x3dFieldIndex"; // place in the field list
 
-std::string outputOnlyValueKey(const std::string &name) {
-  return "\xff" "x3dOutputOnly:" + name;
+std::string outputFieldValueKey(const std::string &name) {
+  return "\xff" "x3dOutputField:" + name;
 }
 
-duk_ret_t outputOnlyGet(duk_context *ctx) {
+duk_ret_t outputFieldGet(duk_context *ctx) {
   duk_push_this(ctx);
   duk_push_current_function(ctx);
-  duk_get_prop_string(ctx, -1, kOutputOnlyKey);
+  duk_get_prop_string(ctx, -1, kOutputFieldKey);
   duk_get_prop(ctx, -3);
   return 1;
 }
 
-duk_ret_t outputOnlySet(duk_context *ctx) {
+duk_ret_t outputFieldSet(duk_context *ctx) {
   duk_push_this(ctx);
   duk_push_current_function(ctx);
-  duk_get_prop_string(ctx, -1, kOutputOnlyKey);
+  duk_get_prop_string(ctx, -1, kOutputFieldKey);
   duk_dup(ctx, 0);
   duk_put_prop(ctx, -4);
   duk_get_prop_string(ctx, -1, kAssignedKey);
   duk_push_true(ctx);
   duk_put_prop(ctx, -4);
+  duk_get_prop_string(ctx, -1, kFieldIndexKey);
+  duk_memory_functions memory;
+  duk_get_memory_functions(ctx, &memory);
+  static_cast<ecmascript::HeapState *>(memory.udata)->writes.wrote(duk_get_uint(ctx, -1));
   return 0;
 }
 
@@ -1434,7 +1439,7 @@ struct Entry {
   // over values an earlier program emitted.
   struct OutputState {
     explicit OutputState(const std::string &name)
-        : assignedKey(outputOnlyValueKey(name) + ":assigned") {}
+        : assignedKey(outputFieldValueKey(name) + ":assigned") {}
 
     std::string assignedKey;
     std::any lastValue;
@@ -1579,33 +1584,41 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
       duk_put_prop_string(c, -3, kStashNodeMethodsKey);
       duk_del_prop_string(c, -1, browser::kNodeMethodsName);
       duk_pop_2(c);
-      // outputOnly author fields become accessors that remember an assignment
-      // (§29.2.4: an event is generated when the script assigns the field). A
-      // plain global stays defined after its first assignment, so readback
-      // could not otherwise tell a fresh assignment (always an event) from a
-      // value left from an earlier call (an event only if changed in place).
+      // Output author fields (outputOnly and inputOutput) become accessors
+      // that remember an assignment and its place among the callback's
+      // assignments. §29.2.4: an event is generated when the script assigns an
+      // outputOnly field. A plain global stays defined after its first
+      // assignment, so readback could not otherwise tell a fresh assignment
+      // (always an event) from a value left from an earlier call (an event only
+      // if changed in place).
       duk_push_global_object(c);
       const auto fields = sai.context().authorFields().authorFieldList(scriptNode);
-      for (const FieldInfo &info : *fields) {
-        if (info.access != AccessType::OutputOnly) continue;
-        const std::string valueKey = outputOnlyValueKey(info.x3dName);
+      entry.heap->writes.enroll(*fields);
+      for (std::size_t i = 0; i < fields->size(); ++i) {
+        const FieldInfo &info = (*fields)[i];
+        const bool outputOnly = info.access == AccessType::OutputOnly;
+        if (!outputOnly && info.access != AccessType::InputOutput) continue;
+        const std::string valueKey = outputFieldValueKey(info.x3dName);
         const auto &output = entry.outputs.try_emplace(info.x3dName, info.x3dName).first->second;
         duk_push_string(c, info.x3dName.c_str());
-        duk_push_c_function(c, outputOnlyGet, 0);
+        duk_push_c_function(c, outputFieldGet, 0);
         duk_push_string(c, valueKey.c_str());
-        duk_put_prop_string(c, -2, kOutputOnlyKey);
-        duk_push_c_function(c, outputOnlySet, 1);
+        duk_put_prop_string(c, -2, kOutputFieldKey);
+        duk_push_c_function(c, outputFieldSet, 1);
         duk_push_string(c, valueKey.c_str());
-        duk_put_prop_string(c, -2, kOutputOnlyKey);
+        duk_put_prop_string(c, -2, kOutputFieldKey);
         duk_push_string(c, output.assignedKey.c_str());
         duk_put_prop_string(c, -2, kAssignedKey);
+        duk_push_uint(c, static_cast<duk_uint_t>(i));
+        duk_put_prop_string(c, -2, kFieldIndexKey);
         duk_def_prop(c, -4,
                      DUK_DEFPROP_HAVE_GETTER | DUK_DEFPROP_HAVE_SETTER |
                          DUK_DEFPROP_SET_ENUMERABLE |
                          DUK_DEFPROP_SET_CONFIGURABLE);
-        // Until the script assigns it, the field reads as its type's default,
-        // so `out[0] = x` or `out.multiply(...)` work on a fresh field.
-        if (std::any v = fieldTypeDefault(info.type); v.has_value()) {
+        // Until the script assigns it, an outputOnly field reads as its type's
+        // default, so `out[0] = x` or `out.multiply(...)` work on a fresh one.
+        // An inputOutput field gets its value from seedAuthorGlobals.
+        if (std::any v = outputOnly ? fieldTypeDefault(info.type) : std::any(); v.has_value()) {
           pushValue(c, v, info.type);
           duk_put_prop_string(c, -2, valueKey.c_str());
         }
@@ -1736,6 +1749,7 @@ void EcmaScriptBackend::updateField(ScriptHandle handle, const std::string &name
   ArmDeadline armed(&e->heap->deadline, callBudget());
   // Protected: the script may have made this global a throwing accessor.
   e->unread = true;
+  const FieldWriteOrder::Pause pause(e->heap->writes);
   protectedRun(e->ctx, "update of '" + name + "'", [&](duk_context *c) {
     pushValue(c, value, type);
     duk_put_global_string(c, name.c_str());
@@ -1754,6 +1768,7 @@ namespace {
 void seedAuthorGlobals(Entry &e) {
   duk_context *ctx = e.ctx;
   const auto fields = e.sai->context().authorFields().authorFieldList(*e.node);
+  const FieldWriteOrder::Pause pause(e.heap->writes);
   for (const FieldInfo &info : *fields) {
     // Only fields with a persistent value (initializeOnly/inputOutput) seed a
     // global; inputOnly/outputOnly carry no initial value. isReadable() == has
@@ -1774,7 +1789,9 @@ void seedAuthorGlobals(Entry &e) {
 }
 
 // readbackAuthorGlobals(): JS global -> store + cascade event, per readable
-// author field (outputOnly/inputOutput) the script defined. Does nothing when
+// author field (outputOnly/inputOutput) the script defined, in the order of the
+// first assignment to each. A field changed only in place (`out.x = 1`) follows
+// them, in declaration order. Does nothing when
 // no script code ran since the last readback: a Script without prepareEvents()
 // or eventsProcessed() pays for neither.
 
@@ -1783,12 +1800,13 @@ void readbackAuthorGlobals(Entry &e) {
   e.unread = false;
   duk_context *ctx = e.ctx;
   const auto fields = e.sai->context().authorFields().authorFieldList(*e.node);
-  for (const FieldInfo &info : *fields) {
+  e.heap->writes.take(*fields, [&](std::size_t i) {
+    const FieldInfo &info = (*fields)[i];
     // Read back only fields the script may emit: outputOnly + inputOutput.
     // initializeOnly is readable too, but it has no output: reading it here
     // would convert (possibly large) arrays and run script getters after
     // every callback for nothing.
-    if (info.access != AccessType::OutputOnly && info.access != AccessType::InputOutput) continue;
+    if (info.access != AccessType::OutputOnly && info.access != AccessType::InputOutput) return;
     // Read the global and convert it under protection: the value may be an
     // accessor, carry a toJSON, or be a Proxy, and any of those can throw. A
     // throw drops this field's event for this callback (logged), nothing else.
@@ -1853,7 +1871,7 @@ void readbackAuthorGlobals(Entry &e) {
       value = std::move(current);
     });
     if (!read) e.unread = true;  // tried again at the next readback
-    if (!value.has_value()) continue;
+    if (!value.has_value()) return;
     // Output-only readback is published by the cascade when it admits the
     // event. The JS global already holds the script's own assigned value.
     try {
@@ -1861,12 +1879,12 @@ void readbackAuthorGlobals(Entry &e) {
     } catch (const std::length_error &error) {
       e.unread = true;
       e.sai->printError("readback of '" + info.x3dName + "' error: " + error.what() + "\n");
-      continue;
+      return;
     }
     if (!output)
       e.sai->context().authorFields().setValue(*e.node, info.x3dName, value);
     e.sai->setField(e.node, info.x3dName, std::move(value));
-  }
+  });
 }
 
 void callGlobalNoArgs(Entry &e, const char *fnName) {

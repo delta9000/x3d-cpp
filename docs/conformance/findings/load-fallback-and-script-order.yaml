@@ -1,0 +1,50 @@
+- id: INLINE-NOT-X3D-FALLBACK
+  nodes: [Inline, InlineGeometry, GeoLOD]
+  component: Networking
+  clause: "9.3.2"
+  severity: major
+  status: fixed
+  fields: [Inline.url, InlineGeometry.url]
+  summary: "A file that reads without an error but is not X3D, such as an HTML or JSON error page served under an X3D name, counted as an empty world, so the next url was never tried."
+  note: >-
+    The readers are lenient, so such a file gave a document with no nodes. Every Inline loader
+    now rejects a document with no X3D root element, root object or file header and no X3D node or
+    PROTO after it. An X3D file with an empty scene still loads. Tests: asset_loader_policy_test,
+    inline_import_test.
+
+- id: LOADSENSOR-UNUSABLE-INLINE
+  nodes: [LoadSensor, Inline]
+  component: Networking
+  clause: "9.4.3"
+  severity: major
+  status: fixed
+  fields: [LoadSensor.isLoaded, LoadSensor.loadTime]
+  summary: "A LoadSensor sent isLoaded TRUE for a watched Inline whose file arrived but could not be parsed."
+  note: >-
+    A watched Inline follows its own load in InlineRuntimeSystem, not the arrival of bytes.
+    A session without an Inline loader still judges by the bytes. Tests: runtime_session_inline_test.
+
+- id: SCRIPT-OUTPUT-ORDER
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  component: Scripting
+  clause: "29.2.4"
+  severity: minor
+  status: fixed
+  summary: "The events of a Script's own output fields were sent in declaration order, not in the order the script wrote them."
+  note: >-
+    The clause gives no order. QuickJS, Duktape and the ECMAScript host send the assigned fields in
+    the order of their first assignment, as directOutput writes to other nodes already were
+    (ADR-0107). A field changed only in place has no recorded assignment and follows, in
+    declaration order. Tests: ScriptBackendTestCases.hpp.
+
+- id: READ-NULL-IN-NODE-LIST
+  nodes: [Group, Script]
+  component: Core
+  clause: "ISO/IEC 19776-2 A.4"
+  severity: minor
+  status: fixed
+  summary: "The ClassicVRML and VRML97 readers dropped a NULL in a list of nodes without a warning."
+  note: >-
+    The list grammar has node statements only, so the NULL is still skipped, now with
+    ReaderWarning{Kind::Syntax}. Tests: reader_text_test.

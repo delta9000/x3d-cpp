@@ -578,11 +578,34 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   auto picks = std::make_shared<PickSensorSystem>(&scene); // §38 pick sensors
   attachNodes(scene, ctx, *picks, kKindPickSensor);
   ctx.addSystem(picks);
-  // A compiler-backed LoadSensor samples the shader system's stage status.
-  const auto shaders = shaderOptions.compiler ? attachShaders(scene, ctx, std::move(shaderOptions)) : nullptr;
+  const bool compilesShaders = static_cast<bool>(shaderOptions.compiler);
+  const auto shaders = attachShaders(scene, ctx, std::move(shaderOptions)); // §31 isSelected/isValid
+  attachGeneratedCubeMaps(scene, ctx); // §34.4.2 `NEXT_FRAME_ONLY` reset
+  attachRenderedTextures(scene, ctx);  // §18.4.7 capture schedule, isActive
+  attachTextureProjectors(scene, ctx); // §42 aspectRatio
+  attachText(scene, ctx);              // §15.4.2 origin, lineBounds, textBounds
+  attachParticleSystems(scene, ctx);   // §40 particle simulation
+  attachDis(scene, ctx);               // §28 DIS (network via DisSystem::setNetwork)
+  std::shared_ptr<InlineRuntimeSystem> inlines;
+  if (inlineResolver) {
+    inlines = std::make_shared<InlineRuntimeSystem>(scene, std::move(inlineResolver), baseUrl);
+    attachNodes(scene, ctx, *inlines, kKindInline | kKindGeoLOD);
+    detail::forEachInlineGeometry(scene, [&](X3DNode *, const SFNode &original) {
+      inlines->attach(original.get(), ctx);
+    });
+    ctx.addSystem(inlines);
+  }
+  // §9 LoadSensor, after the loaders whose outcome it reports.
   const auto loaders = attachLoadSensors(scene, ctx, std::move(assetResolver),
-                                        std::move(assetResolverWithBase), baseUrl); // §9 LoadSensor
-  if (shaders) {
+                                         std::move(assetResolverWithBase), std::move(baseUrl));
+  if (inlines)
+    loaders->setInlineLoadProbe([weak = std::weak_ptr(inlines)](const X3DNode *node)
+                                    -> std::optional<ChildStatus> {
+      const auto system = weak.lock();
+      return system ? system->loadStatus(node) : std::nullopt;
+    });
+  // A compiler-backed LoadSensor samples the shader system's stage status.
+  if (compilesShaders)
     loaders->setShaderLoadProbe([weak = std::weak_ptr(shaders)](const X3DNode *part)
                                     -> std::optional<ShaderLoadReport> {
       const auto system = weak.lock();
@@ -595,24 +618,6 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
       else if (report->source == SourceState::Pending) source = ChildStatus::Loading;
       return ShaderLoadReport{source, report->compiled, report->refreshGeneration};
     });
-  } else {
-    attachShaders(scene, ctx, std::move(shaderOptions)); // §31 isSelected/isValid
-  }
-  attachGeneratedCubeMaps(scene, ctx); // §34.4.2 `NEXT_FRAME_ONLY` reset
-  attachRenderedTextures(scene, ctx);  // §18.4.7 capture schedule, isActive
-  attachTextureProjectors(scene, ctx); // §42 aspectRatio
-  attachText(scene, ctx);              // §15.4.2 origin, lineBounds, textBounds
-  attachParticleSystems(scene, ctx);   // §40 particle simulation
-  attachDis(scene, ctx);               // §28 DIS (network via DisSystem::setNetwork)
-  if (inlineResolver) {
-    auto inlines = std::make_shared<InlineRuntimeSystem>(
-        scene, std::move(inlineResolver), std::move(baseUrl));
-    attachNodes(scene, ctx, *inlines, kKindInline | kKindGeoLOD);
-    detail::forEachInlineGeometry(scene, [&](X3DNode *, const SFNode &original) {
-      inlines->attach(original.get(), ctx);
-    });
-    ctx.addSystem(inlines);
-  }
 }
 
 std::shared_ptr<NavigationSystem>
