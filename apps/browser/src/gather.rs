@@ -100,7 +100,9 @@ fn gather(original: &Original, load: Arc<Load>) -> Result<Files> {
         found.extend(used.map(|resource| (resource.url.clone(), resource)));
     }
     let mut lists = Lists::default();
-    lists.add(&original.url, save::urls(original)?);
+    if !original.replaced {
+        lists.add(&original.url, save::urls(original)?);
+    }
     for resource in found.values() {
         ensure!(!load.stopped(), "stopped");
         // A file may have gone since the world read it. Writing the copy tells.

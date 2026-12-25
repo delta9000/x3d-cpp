@@ -45,17 +45,23 @@ fn save(window: &mut Window, path: &Path) -> String {
     }
 }
 
-// Until the dialog has the files.
+// Until the dialog has the files. It stays where it is then.
 fn searched(window: &mut Window) {
     let start = Instant::now();
+    let mut at = None;
     while {
         window.step();
         window
             .query_by_label_contains("Looking for the files")
             .is_some()
     } {
+        at = Some(window.get_by_label("Cancel").rect());
         assert!(start.elapsed().as_secs() < 30, "the search goes on");
         std::thread::sleep(Duration::from_millis(5));
+    }
+    window.run_steps(2);
+    if let Some(at) = at {
+        assert_eq!(window.get_by_label("Cancel").rect(), at);
     }
 }
 
@@ -385,7 +391,7 @@ fn a_change_goes_to_its_own_node_or_nowhere() {
 }
 
 #[test]
-fn a_world_in_the_place_of_the_files_has_no_copy() {
+fn a_world_in_the_place_of_the_files_is_saved_as_it_is() {
     let folder = Folder::new("replaced");
     let script = "<Script directOutput='true'><![CDATA[ecmascript: function initialize() {
         Browser.replaceWorld(Browser.createX3DFromString(
@@ -399,7 +405,11 @@ fn a_world_in_the_place_of_the_files_has_no_copy() {
     };
     wait(&mut window, "the other world", has("New"));
     keys(&mut window, Modifiers::COMMAND, Key::S);
-    assert!(window.query_by_label("Save a copy").is_none());
+    assert!(window.query_by_label("The world's file").is_none());
+    let copy = folder.0.join("copy.x3d");
+    assert_eq!(save(&mut window, &copy), "saved");
+    let text = fs::read_to_string(&copy).unwrap();
+    assert!(text.contains("New") && !text.contains("Old"), "{text}");
     // The file is still the one the user works on.
     let text = fs::read_to_string(folder.0.join("world.x3d")).unwrap();
     let text = text
@@ -408,7 +418,7 @@ fn a_world_in_the_place_of_the_files_has_no_copy() {
     fs::write(folder.0.join("world.x3d"), text).unwrap();
     wait(&mut window, "the changed file", has("Newer"));
     keys(&mut window, Modifiers::COMMAND, Key::S);
-    window.get_by_label("Save a copy");
+    window.get_by_label("The world's file");
 }
 
 #[test]
@@ -493,4 +503,88 @@ fn the_village_is_saved_with_its_windmill() {
     keys(&mut window, Modifiers::COMMAND, Key::S);
     searched(&mut window);
     assert!(window.query_by_label_contains("not in the copy").is_none());
+}
+
+const LIVE: &str = "The world as it is now";
+
+fn open_copy(window: &mut Window, copy: &Path) {
+    let url = location::file(copy).unwrap();
+    window.state_mut().tab_mut().open(url.clone());
+    wait(window, "the copy", |r| {
+        r.world.as_ref().is_some_and(|(open, _)| *open == url)
+    });
+    redraw(window);
+}
+
+#[test]
+fn a_copy_of_the_world_as_it_is_has_what_happened_in_it() {
+    const RED: [u8; 3] = [255, 0, 0];
+    const CYAN: [u8; 3] = [0, 255, 255];
+    let folder = Folder::new("live");
+    let world = folder.0.join("world.x3d");
+    // A click turns the box green and adds one of another colour beside it.
+    let text = r##"<X3D version="4.0" profile="Full"><Scene>
+<NavigationInfo type='"NONE"' headlight="false"/><Viewpoint position="0 0 8"/>
+<Group DEF="All"><TouchSensor DEF="Touch"/><Shape><Appearance><Material DEF="Paint" emissiveColor="1 0 0" diffuseColor="0 0 0"/></Appearance>
+<Box size="4 4 1"/></Shape></Group>
+<Script DEF="Builder" directOutput="true"><field name="hit" type="SFTime" accessType="inputOnly"/>
+<field name="paint" type="SFNode" accessType="initializeOnly"><Material USE="Paint"/></field>
+<field name="all" type="SFNode" accessType="initializeOnly"><Group USE="All"/></field><![CDATA[ecmascript:
+function hit() {
+  paint.emissiveColor = new SFColor(0, 1, 0);
+  all.addChildren = Browser.createVrmlFromString('Transform { translation 0 2.5 0 children Shape { ' +
+    'appearance Appearance { material Material { emissiveColor 0 1 1 diffuseColor 0 0 0 } } geometry Box { size 4 1 1 } } }');
+}]]></Script>
+<ROUTE fromNode="Touch" fromField="touchTime" toNode="Builder" toField="hit"/></Scene></X3D>"##;
+    fs::write(&world, text).unwrap();
+    let mut window = start(Some(location::file(&world).unwrap()), Store::default());
+    wait(&mut window, "the world", |r| r.world.is_some());
+    redraw(&mut window);
+    let (_, on_box) = find(&mut window, RED);
+    click(&mut window, on_box);
+    let from = Instant::now();
+    while find(&mut window, CYAN).0 < 1000 {
+        assert!(from.elapsed().as_secs() < 30, "the click did nothing");
+        redraw(&mut window);
+    }
+
+    // The file's copy has none of it, and the world's all.
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    let of_file = folder.0.join("file.x3d");
+    assert_eq!(save(&mut window, &of_file), "saved");
+    assert_eq!(fs::read_to_string(&of_file).unwrap(), text);
+    for name in ["live.x3d", "live.x3dv", "live.x3dz"] {
+        let copy = folder.0.join(name);
+        keys(&mut window, Modifiers::COMMAND, Key::S);
+        press(&mut window, LIVE);
+        if name == "live.x3d" {
+            save_picture(&mut window, "live-copy.png");
+        }
+        assert_eq!(save(&mut window, &copy), "saved");
+        open_copy(&mut window, &copy);
+        assert_eq!(find(&mut window, RED).0, 0, "{name}");
+        assert!(find(&mut window, GREEN).0 > 1000, "{name}");
+        assert!(find(&mut window, CYAN).0 > 1000, "{name}");
+        let problems = &window.state().tab().messages;
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+}
+
+#[test]
+fn a_model_is_saved_as_the_world_made_of_it() {
+    let folder = Folder::new("live-model");
+    let mut window = open("tiles/coarse.gltf");
+    wait(&mut window, "the model", |r| r.world.is_some());
+    redraw(&mut window);
+    let red = find(&mut window, [255, 0, 0]).0;
+    assert!(red > 5000);
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    press(&mut window, LIVE);
+    window.get_by_label("Format");
+    let copy = folder.0.join("m.x3d");
+    assert_eq!(save(&mut window, &copy), "saved");
+    assert_eq!(below(&folder.0), std::slice::from_ref(&copy));
+    open_copy(&mut window, &copy);
+    let again = find(&mut window, [255, 0, 0]).0;
+    assert!(again.abs_diff(red) < red / 100, "{red} {again}");
 }

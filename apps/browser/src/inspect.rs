@@ -175,6 +175,15 @@ pub struct Tree {
     pub found: u64,
 }
 
+#[derive(Clone)]
+struct Known {
+    node: Node,
+    /// Its type, or its PROTO's name.
+    kind: String,
+    /// It is in an Inline or a PROTO instance.
+    inside: bool,
+}
+
 #[derive(Default)]
 pub struct Inspector {
     open: HashSet<Node>,
@@ -183,8 +192,8 @@ pub struct Inspector {
     refused: Option<String>,
     // Visible before the user hid them.
     hidden: HashSet<Node>,
-    // The type of the selected node, whose row may be closed.
-    kind: Option<(Node, String)>,
+    // The selected node, whose row may be closed.
+    known: Option<Known>,
     // When the next look is due.
     due: Option<Instant>,
 }
@@ -208,22 +217,23 @@ impl Inspector {
             }
             Inspect::Select(node) if here(node) => {
                 self.selected = Some(node);
-                self.kind = self.kind_of(world, node)?.map(|kind| (node, kind));
+                self.known = self.about(world, node)?;
             }
             Inspect::Set { node, field, text } => {
                 if let Err(error) = world.set_field_text(node, &field, &text) {
                     self.refused = Some(format!("{field}: {error}"));
                 } else {
-                    let known = self.kind.iter().find(|(of, _)| *of == node);
-                    let kind = match known {
-                        Some((_, kind)) => Some(kind.clone()),
-                        None => self.kind_of(world, node)?,
+                    let known = self.known.iter().find(|known| known.node == node);
+                    let known = match known {
+                        Some(known) => Some(known.clone()),
+                        None => self.about(world, node)?,
                     };
                     let path = world.node_path(node).unwrap_or_default();
                     change = Some(Change {
+                        inside: known.as_ref().is_none_or(|known| known.inside),
                         counts: world.child_counts(&path),
                         path,
-                        node_type: kind.unwrap_or_else(|| "node".into()),
+                        node_type: known.map_or_else(|| "node".into(), |known| known.kind),
                         field,
                         text,
                     });
@@ -257,7 +267,7 @@ impl Inspector {
                 if let Some((last, above)) = world.nodes_at_pointer()?.split_last() {
                     self.open.extend(above);
                     self.selected = Some(*last);
-                    self.kind = self.kind_of(world, *last)?.map(|kind| (*last, kind));
+                    self.known = self.about(world, *last)?;
                     self.found += 1;
                 }
             }
@@ -267,14 +277,28 @@ impl Inspector {
         Ok(change)
     }
 
-    // The type in the node's row, or its PROTO's name. None without a row.
-    fn kind_of(&self, world: &Session, node: Node) -> x3d::Result<Option<String>> {
+    // What the node's row tells. None without a row.
+    fn about(&self, world: &Session, node: Node) -> x3d::Result<Option<Known>> {
         let open: Vec<_> = self.open.iter().copied().collect();
-        let mut rows = world.outline(&open, ROWS)?.rows.into_iter();
-        let row = rows.find(|row| row.node == node);
-        Ok(row.map(|row| match row.proto_name.is_empty() {
-            true => row.node_type,
-            false => row.proto_name,
+        let rows = world.outline(&open, ROWS)?.rows;
+        let Some(at) = rows.iter().position(|row| row.node == node) else {
+            return Ok(None);
+        };
+        let row = &rows[at];
+        let mut depth = row.depth;
+        let inside = rows[..at].iter().rev().any(|row| {
+            let above = row.depth < depth;
+            depth = depth.min(row.depth);
+            above && (row.enters_inline || !row.proto_name.is_empty())
+        });
+        let kind = match row.proto_name.is_empty() {
+            true => &row.node_type,
+            false => &row.proto_name,
+        };
+        Ok(Some(Known {
+            node,
+            kind: kind.clone(),
+            inside,
         }))
     }
 

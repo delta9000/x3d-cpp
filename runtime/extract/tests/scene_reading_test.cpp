@@ -6,6 +6,7 @@
 #include "x3d/nodes/Transform.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -278,6 +279,44 @@ TEST_CASE("the text keeps UNITs and names what an Inline exports") {
   CHECK(routes(*loaded) == routes(*session));
   CHECK(std::dynamic_pointer_cast<x3d::nodes::Transform>(named(*loaded, "Box"))->getTranslation().x == 3);
   CHECK(loaded->writeScene() == text);
+}
+
+TEST_CASE("A PROTO field that leads to enumerated fields keeps its values") {
+  const auto session = open(R"(<ProtoDeclare name="Label"><ProtoInterface>
+      <field name="look" type="SFString" accessType="inputOutput" value="ITALIC"/>
+      <field name="place" type="MFString" accessType="inputOutput" value='"END" "FIRST"'/></ProtoInterface>
+      <ProtoBody><Shape><Text><FontStyle><IS><connect nodeField="style" protoField="look"/>
+        <connect nodeField="justify" protoField="place"/></IS></FontStyle></Text></Shape></ProtoBody></ProtoDeclare>
+      <ProtoInstance DEF="Tag" name="Label"/>)");
+  (void)session->context().postEvent(named(*session, "Tag").get(), "look", SFString("BOLD"));
+  (void)session->context().postEvent(named(*session, "Tag").get(), "place", MFString{"MIDDLE", "BEGIN"});
+  session->tick(1);
+  const auto text = session->writeScene();
+  CAPTURE(text);
+  CHECK(text.find("<fieldValue name=\"look\" value=\"BOLD\"/>") != std::string::npos);
+  CHECK(text.find("MIDDLE") != std::string::npos);
+  CHECK(RuntimeSession::create(x3d::codec::parseDocument(text))->writeScene() == text);
+}
+
+TEST_CASE("Every scene of the suite is written as text that loads as the same scene") {
+  std::size_t scenes = 0;
+  for (const auto &entry : std::filesystem::recursive_directory_iterator(X3D_SCENE_SUITE_DIR)) {
+    if (entry.path().extension() != ".x3d") continue;
+    CAPTURE(entry.path().string());
+    ++scenes;
+    const auto load = [&](X3DDocument doc) {
+      SessionOptions options;
+      options.baseUrl = entry.path().parent_path().string();
+      return RuntimeSession::create(std::move(doc), std::move(options));
+    };
+    const auto session = load(x3d::codec::parseFile(entry.path().string()));
+    for (const double now : {1000.0, 1000.5, 1001.0}) session->tick(now);
+    std::vector<std::string> omitted;
+    const auto text = session->writeScene(Encoding::XML, nullptr, &omitted);
+    CHECK(Lines(omitted.begin(), omitted.end()) == Lines{});
+    CHECK(load(x3d::codec::parseDocument(text))->writeScene() == text);
+  }
+  CHECK(scenes > 400);
 }
 
 TEST_SUITE_END();

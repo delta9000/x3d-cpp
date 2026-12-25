@@ -185,18 +185,23 @@ values that follow the world four times a second.
 
 ## Saving a copy
 
-The copy is the world as its file has it, with the values changed in the [scene panel](#scene-panel).
-Messages lists a change to a node that the file itself does not have, such as one in an
-Inline, a PROTO's body or a glTF model: it is not in the copy. What else has happened in the world,
-such as what its Scripts changed, is not in it either. A change is also left out, and listed, where the
-running world has added nodes beside the changed one, or beside one above it, or removed some: its place in
-the file is not known then. A node with a DEF name is always found.
-A tileset cannot be saved, nor a world that a Script has put in the place of the file's with
-`Browser.replaceWorld`.
+A copy is made of one of two things. A tileset cannot be saved. Of a world that a Script has put in the
+place of the file's with `Browser.replaceWorld` there is only a copy as it is now.
+
+| Copy of | What it has |
+|---|---|
+| The world's file | The world as its author wrote it, with the values changed in the [scene panel](#scene-panel). What else has happened in the world, such as what its Scripts changed or another program [added](#remote-control), is not in it |
+| The world as it is now | Every node, value and ROUTE as it stands when Save is pressed, whoever changed it, and what the panel hides stays hidden. An animated value is saved as it is at that moment. Comments and layout are lost. When the copy opens, clocks and Scripts start again, so a Script that builds nodes at the start builds them a second time |
+
+Messages lists a panel change that is not in the copy: one in an Inline or a PROTO's body and,
+in a copy of the file, one to a node that the file does not have, such as a glTF model's. A copy of
+the file also leaves a change out, and Messages lists it, where the running world has added nodes beside the
+changed one, or beside one above it, or removed some: its place in the file is not known then. A node with a
+DEF name is always found.
 
 | Choice | Effect |
 |---|---|
-| Format | X3D as XML, ClassicVRML or JSON, or VRML97. The extension of the name in the file dialog decides, so `.x3dz`, `.x3dvz`, `.wrz` or a final `.gz` saves a compressed file. A glTF model or splat capture keeps its format |
+| Format | X3D as XML, ClassicVRML or JSON, or VRML97. The extension of the name in the file dialog decides, so `.x3dz`, `.x3dvz`, `.wrz` or a final `.gz` saves a compressed file. The file of a glTF model or splat capture keeps its format, and the world made of it is saved as X3D |
 | With the files it uses | Every Inline, EXTERNPROTO, image, sound, movie, font, shader and Script goes with it, also the ones the world has not loaded yet |
 
 The dialog looks for these files when it opens. It takes what the world has loaded, and
@@ -208,11 +213,12 @@ does not change. Of a url list with several entries, the copy has the first that
 |---|---|
 | A file that cannot be read, or is outside the world's folder and was not allowed | The dialog says so, and Messages lists it when the copy is saved |
 | A file whose address only a Script's code makes | It cannot be found. Load it in the world first, and it goes with the copy |
+| A file that only a node added since the world opened names, and that is not loaded yet | The url still leads to it |
 | The world or page that an Anchor opens | The url still leads to it |
 
 | Part of the copy | What it is |
 |---|---|
-| The world's file | The same bytes, unless the format or a url changes. Then it is written anew, without its comments and layout |
+| A copy of the world's file | The same bytes, unless the format or a url changes. Then it is written anew, without its comments and layout |
 | A file below the world's own folder | Goes to the same place below the copy's folder |
 | A file from elsewhere | Goes to a folder with the name of its server, or to `files` for one on this machine, and the urls that lead to it change |
 | A url that leads to no saved file | Becomes a whole address in a world from the web, and stays as it is in a world from a file. The code of a Script and the urls inside a glTF model stay as they are |
@@ -234,8 +240,8 @@ python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
 
 | Rule | Behaviour |
 |---|---|
-| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene writes `inputOutput` and `inputOnly` fields, and adds, moves and removes objects. It cannot bring in or change Scripts, shaders, Inlines, microphones, network endpoints and urls, except pictures and sounds inside the text itself (`data:` urls) |
-| The file | Stays as it is. Changes last until the world is opened again |
+| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene, writes `inputOutput` and `inputOnly` fields, and adds, moves and removes objects. It cannot bring in or change Scripts, shaders, Inlines, microphones, network endpoints and urls, except pictures and sounds inside the text itself (`data:` urls) |
+| The file | Stays as it is. Changes last until the world is opened again. A [copy](#saving-a-copy) of the world as it is now keeps them |
 | Address | On the loopback interface only, at a free port |
 | Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
 | Sign | "Remote" in the status line |

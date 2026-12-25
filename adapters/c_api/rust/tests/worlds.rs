@@ -775,3 +775,28 @@ fn child_counts_tell_where_a_scene_has_other_nodes() {
     assert_eq!(s.child_counts(path), [2, 2]);
     assert_eq!(document.child_counts(path), [3, 0]);
 }
+
+#[test]
+fn the_running_world_as_text() {
+    let mut s = start(world("<Transform DEF='T'/><Group DEF='G'/>"));
+    let node = s.find_path("T").unwrap();
+    s.set_field_text(node, "translation", "1 2 3").unwrap();
+    s.tick(1.0).unwrap();
+    let text = |s: &mut Session, node, encoding| {
+        let (text, omitted) = s.write(node, encoding).unwrap();
+        assert!(omitted.is_empty(), "{omitted:?}");
+        String::from_utf8(text).unwrap()
+    };
+    let whole = text(&mut s, None, Encoding::Xml);
+    assert!(
+        whole.contains("1 2 3") && whole.contains("Group"),
+        "{whole}"
+    );
+    let part = text(&mut s, Some(node), Encoding::ClassicVrml);
+    assert!(
+        part.starts_with("#X3D") && !part.contains("Group"),
+        "{part}"
+    );
+    let refused = s.write(None, Encoding::Vrml97).unwrap_err();
+    assert_eq!(refused.status, Status::Argument);
+}

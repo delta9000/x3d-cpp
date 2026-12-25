@@ -182,6 +182,23 @@ impl App {
             ui.add_space(8.);
             let searching = copy.searching();
             let files = copy.files();
+            let mut live = copy.is_live();
+            let file = match copy.changes() {
+                0 => "The world's file",
+                _ => "The world's file, with your changes in the scene panel",
+            };
+            if copy.has_file() {
+                ui.radio_value(&mut live, false, file);
+                ui.radio_value(&mut live, true, "The world as it is now");
+            }
+            if live != copy.is_live() {
+                copy.set_live(live);
+            }
+            ui.weak(match live {
+                false => "The copy is the world as its author wrote it, without what else has happened in it since.",
+                true => "The copy has what has happened in the world since it opened. Its Scripts start again when the copy opens. Comments and layout are lost.",
+            });
+            ui.add_space(8.);
             match &mut copy.format {
                 Format::X3d(encoding, _) => {
                     let name = |encoding| {
@@ -217,26 +234,22 @@ impl App {
             };
             let any = searching || files > 0;
             ui.add_enabled(any, egui::Checkbox::new(&mut copy.with_files, with));
-            if searching && copy.with_files {
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Looking for the files it uses…");
-                });
-            } else if copy.with_files {
-                match copy.missing.len() {
-                    0 => {}
-                    1 => _ = ui.label(format!("One file is not in the copy: {}", copy.missing[0])),
-                    more => {
-                        ui.label(format!("{more} files could not be read. Messages will list them."));
+            // One row all the time: the dialog would move under a click that the
+            // end of the search falls into.
+            ui.horizontal(|ui| {
+                ui.set_min_height(ui.spacing().interact_size.y);
+                let told = match copy.missing.len() {
+                    _ if !copy.with_files => return,
+                    _ if searching => {
+                        ui.spinner();
+                        "Looking for the files it uses…".into()
                     }
-                }
-            }
-            ui.add_space(4.);
-            let text = match copy.changes() {
-                0 => "The copy is the world as its author wrote it, without what has happened in it since.",
-                _ => "The copy is the world as its author wrote it, with your changes in the scene panel.",
-            };
-            ui.label(text);
+                    0 => return,
+                    1 => format!("One file is not in the copy: {}", copy.missing[0]),
+                    more => format!("{more} files could not be read. Messages will list them."),
+                };
+                ui.add(egui::Label::new(told).truncate());
+            });
             ui.add_space(8.);
             ui.horizontal(|ui| {
                 let ready = !searching || !copy.with_files;

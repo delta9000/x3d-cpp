@@ -96,7 +96,7 @@ pub enum Encoding {
     Vrml97,
 }
 impl Encoding {
-    fn raw(self) -> x3d_encoding {
+    pub(crate) fn raw(self) -> x3d_encoding {
         match self {
             Self::Auto => X3D_ENCODING_AUTO,
             Self::Xml => X3D_ENCODING_XML,

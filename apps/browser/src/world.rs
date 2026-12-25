@@ -148,6 +148,7 @@ pub fn open(
         world: Arc::downgrade(&assets),
         near,
         sites,
+        replaced: false,
         url: url.clone(),
         changes: Vec::new(),
     });
