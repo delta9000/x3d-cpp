@@ -418,7 +418,7 @@ public:
   struct PointerTarget {
     bool hit = false;    ///< the pointer is over geometry
     bool sensor = false; ///< a pointing sensor would take the press
-    bool anchor = false; ///< an Anchor would activate (never together with sensor)
+    bool anchor = false; ///< an Anchor would activate; with `sensor` when the sensor is directly in it
     SFVec3f point{};     ///< world-space hit point
     std::string description; ///< the sensor's or the Anchor's description
   };

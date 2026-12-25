@@ -230,6 +230,9 @@ struct AttrResolvers {
   std::vector<SFVec3f> texcoords3;
   std::vector<std::vector<SFVec3f>> texcoordSets3;
   std::vector<std::vector<SFVec2f>> texcoordSets;
+  // The fourth component of TextureCoordinate4D points, as MeshData has it.
+  std::vector<float> texcoordWeights;
+  std::vector<std::vector<float>> texcoordSetWeights;
 
   std::vector<int> normalIndex;
   std::vector<int> colorIndex;

@@ -1,0 +1,29 @@
+title: A TouchSensor directly in an Anchor activates together with it
+component: PointingDeviceSensor
+spec:
+  - "§20.2.1 Overview of pointing device sensors"
+  - "§9.4.1 Anchor"
+covers: [TouchSensor]
+run: {fps: 10, duration: 1.4}
+inputs:
+  - {at: 0.2, pointer: {origin: [4, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.3, button: down}
+  - {at: 0.4, button: up}
+  - {at: 0.7, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.8, button: down}
+  - {at: 0.9, button: up}
+expect:
+  - event: Lamp.touchTime
+    count: 1
+    why: "§20.2.1: Lamp is the lowest sensor on the Shade's path, so the click there activates it"
+  - event: Doorway.isBound
+    during: [0, 0.7]
+    count: 0
+    why: "§20.2.1: the Anchor is higher than Lamp on that path, so it is ignored"
+  - event: Bell.touchTime
+    count: 1
+    why: "§20.2.1: the Anchor itself is the parent group of an Anchor and also of Bell, so on the Door's path the two are tied for lowest, and each tied sensor is activated"
+  - field: Doorway.isBound
+    at: 1.1
+    equals: true
+    why: "§20.2.1: the tied Anchor is activated as well, and §9.4.1 its url '#Doorway' binds that Viewpoint"

@@ -308,6 +308,55 @@ TEST_CASE("Session: interaction targets reflect nested Anchor and sensor arbitra
   CHECK(activated == std::vector<sdk::X3DNode *>{innerOnly.anchor, outerOnly.anchor});
 }
 
+TEST_CASE("Session: a sensor directly in an Anchor is tied with it") {
+  sdk::SessionOptions options;
+  options.interaction.pointingSensors = true;
+  options.interaction.anchors = true;
+  unsigned followed = 0;
+  options.anchorActivationHandler = [&](const auto &) { ++followed; };
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Interactive' version='4.0'><Scene>
+  <Anchor description='Next' url='"next.x3d"'>
+    <TouchSensor DEF='Tied'/>
+    <Shape><Box/></Shape>
+    <Transform translation='5 0 0'>
+      <TouchSensor DEF='Below' description='Lamp'/><Shape><Box/></Shape>
+    </Transform>
+  </Anchor>
+</Scene></X3D>)"), options);
+  auto &ctx = session->context();
+  unsigned tied = 0, below = 0;
+  ctx.addFieldWriteListener([&](const auto &address) {
+    if (address.field != "touchTime") return;
+    if (address.node->getDEF() == "Tied") ++tied;
+    if (address.node->getDEF() == "Below") ++below;
+  });
+  session->tick(0);
+  ctx.setPointerPresent(true);
+  double now = 0;
+  const auto click = [&](float x) {
+    ctx.setPointer(sdk::Ray{{x, 0, 10}, {0, 0, -1}});
+    const auto target = session->pointerTarget();
+    ctx.setPointerButton(true);
+    session->tick(++now);
+    ctx.setPointerButton(false);
+    session->tick(++now);
+    return target;
+  };
+  auto target = click(0);
+  CHECK((target.sensor && target.anchor));
+  CHECK(target.description == "Next"); // the sensor has none
+  CHECK(tied == 1);
+  CHECK(followed == 1);
+
+  target = click(5);
+  CHECK((target.sensor && !target.anchor));
+  CHECK(target.description == "Lamp");
+  CHECK(below == 1);
+  CHECK(tied == 1);
+  CHECK(followed == 1);
+}
+
 TEST_CASE("Interaction: incremental low-level installation retains arbitration order") {
   auto doc = sdk::parseDocument(R"(
 <X3D profile='Interactive' version='4.0'><Scene>

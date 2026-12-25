@@ -32,8 +32,9 @@ Pointing sensor, Anchor and navigation installation are independent choices.
 Compose them in sensor, Anchor, navigation order through one set of options,
 `SessionOptions::interaction`. Use the same target resolvers for a
 host's fresh-press query and the systems' activation checks. An Anchor
-counts as a sensor under §20.2.1: it hides the sensors in the groups above it, and a
-sensor in the Anchor or below it has priority.
+counts as a sensor under §20.2.1: it hides the sensors in the groups above it, a
+sensor in a group below it has priority, and a sensor directly in it is tied with
+it, so a press activates both.
 
 Use [ADR-0079](0079-resource-requests-and-typed-diagnostics.md) provenance for
 each authored URL in an Anchor handoff. Report missing in-scene viewpoint

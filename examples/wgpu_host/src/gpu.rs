@@ -614,7 +614,7 @@ impl Gpu {
                             constants.push(("classicSurface", classic as u8 as f64));
                             constants.push(("fullCoverage", full_coverage as u8 as f64));
                         }
-                        attrs = 10;
+                        attrs = 11;
                         if instanced {
                             vert = "vsLive";
                         }
@@ -638,7 +638,7 @@ impl Gpu {
                         primitive.topology = PrimitiveTopology::TriangleStrip;
                     }
                     Shadow => {
-                        attrs = 10;
+                        attrs = 11;
                         if instanced {
                             vert = "vsLive";
                         }
@@ -707,11 +707,16 @@ impl Gpu {
                     ..Default::default()
                 })
         });
-        let mut attributes = vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x4,3=>Float32,4=>Float32x4,5=>Float32x4,6=>Float32x3,7=>Float32x3,8=>Float32x3,9=>Float32x3];
+        let mut attributes = vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x4,3=>Float32,4=>Float32x4,5=>Float32x4,6=>Float32x3,7=>Float32x3,8=>Float32x3,9=>Float32x3,10=>Float32x4];
         // Every set reads the same coordinates in a mesh with one.
-        for (k, a) in attributes[6..].iter_mut().enumerate() {
+        for (k, a) in attributes[6..10].iter_mut().enumerate() {
             a.offset = 4 * (TC3 + k * sets) as u64;
         }
+        attributes[10].offset = if stride == WIDE_STRIDE {
+            4 * TC_WEIGHTS as u64
+        } else {
+            0
+        };
         let buffers = [Some(VertexBufferLayout {
             array_stride: (stride * 4) as _,
             step_mode: VertexStepMode::Vertex,

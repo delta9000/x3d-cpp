@@ -15,8 +15,10 @@ struct VOut {
   [[vk::location(10)]] float3 tc3b;
   [[vk::location(11)]] float3 tc3c;
   [[vk::location(12)]] float3 tc3d;
+  // With WEIGHTED_COORDS the coordinates above are multiplied by the weight of their set.
+  [[vk::location(13)]] float4 weights;
 #ifdef INSTANCED
-  [[vk::location(13)]] nointerpolation uint slot;
+  [[vk::location(14)]] nointerpolation uint slot;
 #endif
 };
 
@@ -50,9 +52,14 @@ struct Vertex {
   [[vk::location(7)]] float3 tc3b;
   [[vk::location(8)]] float3 tc3c;
   [[vk::location(9)]] float3 tc3d;
+  // Any data in a mesh without WEIGHTED_COORDS.
+  [[vk::location(10)]] float4 weights;
 };
 VOut placedVertex(Vertex v) {
-  return triangleVertex(v.p, v.n, v.c, v.fogDepth, v.uv01, v.uv23, { v.tc3a, v.tc3b, v.tc3c, v.tc3d });
+  var q = float4(1.0);
+  if ((I.coords3 & WEIGHTED_COORDS) != 0u) { q = v.weights; }
+  return triangleVertex(v.p, v.n, v.c, v.fogDepth, v.uv01 * q.xxyy, v.uv23 * q.zzww,
+    { v.tc3a * q.x, v.tc3b * q.y, v.tc3c * q.z, v.tc3d * q.w }, q);
 }
 #ifdef INSTANCED
 VOut instanceVertex(Vertex v, uint slot) {
@@ -63,7 +70,7 @@ VOut instanceVertex(Vertex v, uint slot) {
 }
 // The host's vertex buffer holds the placement of each instance.
 [shader("vertex")]
-VOut vsInstanced(Vertex v, [[vk::location(10)]] uint slot) { return instanceVertex(v, slot); }
+VOut vsInstanced(Vertex v, [[vk::location(11)]] uint slot) { return instanceVertex(v, slot); }
 #endif
 #ifdef INSTANCE_SLOTS
 // A shadow draw passes the caster's placement as its first instance, because
@@ -75,10 +82,11 @@ VOut vsLive(Vertex v, uint instance : SV_InstanceID) {
 #endif
 [shader("vertex")]
 VOut vs(Vertex v) { return placedVertex(v); }
-VOut triangleVertex(float3 p, float3 n, float4 c, float fd, float4 uv01, float4 uv23, float3 tc3[4]) {
+VOut triangleVertex(float3 p, float3 n, float4 c, float fd, float4 uv01, float4 uv23, float3 tc3[4], float4 weights) {
   VOut o = {};
   o.uv01 = uv01; o.uv23 = uv23; o.posLocal = p; o.normalLocal = n;
   o.tc3a = tc3[0]; o.tc3b = tc3[1]; o.tc3c = tc3[2]; o.tc3d = tc3[3];
+  o.weights = weights;
   let world = mul(float4(p, 1.0), itemModel());
   o.posWorld = world.xyz;
   o.fogDepth = fd;

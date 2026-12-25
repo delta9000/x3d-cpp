@@ -350,11 +350,12 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
     // TexCoords: per-vertex only (texCoordIndex or coordIndex fallback).
     if (attrs.hasTexCoord) {
       const auto appendTriangle = [&]<class Coord>(std::vector<Coord> &dest,
-                                                    const std::vector<Coord> &set) {
+                                                    const std::vector<Coord> &set,
+                                                    Coord missing = {}) {
         for (const Corner *corner : {&ca, &cb, &cc}) {
           const int index = AttrResolvers::pickIndex(set, attrs.texCoordIndex,
                                                      /*perVertex=*/true, *corner);
-          dest.push_back(index < 0 ? Coord{} : set[index]);
+          dest.push_back(index < 0 ? missing : set[index]);
         }
       };
       appendTriangle(mesh.texcoords, attrs.texcoords);
@@ -369,6 +370,13 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
       for (std::size_t i = 0; i < attrs.texcoordSets3.size(); ++i)
         if (!attrs.texcoordSets3[i].empty())
           appendTriangle(mesh.texcoordSets3[i], attrs.texcoordSets3[i]);
+      if (!attrs.texcoordWeights.empty())
+        appendTriangle(mesh.texcoordWeights, attrs.texcoordWeights, 1.0f);
+      if (mesh.texcoordSetWeights.empty())
+        mesh.texcoordSetWeights.resize(attrs.texcoordSetWeights.size());
+      for (std::size_t i = 0; i < attrs.texcoordSetWeights.size(); ++i)
+        if (!attrs.texcoordSetWeights[i].empty())
+          appendTriangle(mesh.texcoordSetWeights[i], attrs.texcoordSetWeights[i], 1.0f);
     }
   };
 
@@ -640,6 +648,8 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
     else
       generateDefaultTexCoords(mesh);
   }
+
+  dropEqualTexcoordWeights(mesh);
 
   mesh.hasNormals = pending || !mesh.normals.empty();
   mesh.hasColors = !mesh.colors.empty();

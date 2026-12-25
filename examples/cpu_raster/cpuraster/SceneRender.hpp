@@ -323,6 +323,9 @@ inline std::vector<Vertex> toVertices(const rt::extract::MeshData &m,
     v[i].texcoord = (i < m.texcoords.size()) ? glsl::vec2(m.texcoords[i])
                                              : glsl::vec2{0, 0};
     if (i < m.fogDepths.size()) v[i].fogDepth = m.fogDepths[i];
+    if (i < m.texcoordWeights.size()) v[i].texcoordWeight = m.texcoordWeights[i];
+    for (const auto &set : m.texcoordSetWeights)
+      v[i].texcoordSetWeights.push_back(i < set.size() ? set[i] : 1.0f);
   }
   return v;
 }

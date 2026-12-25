@@ -1,8 +1,9 @@
 implementing surface;
 // Sizes shared with webgpu/layout.js. examples/web/tests/shaders.test.mjs compares them.
 static const uint STRIDE = 22u;          // floats per vertex
-static const uint WIDE_STRIDE = 31u;     // of a mesh with several sets of 3D coordinates
+static const uint WIDE_STRIDE = 35u;     // of a mesh with several sets of 3D coordinates, or with weights
 static const uint TC3 = 19u;             // a vertex's first 3D coordinate
+static const uint TC_WEIGHTS = 31u;      // the weights of its four sets in a wide vertex
 static const int SLOTS = 10;            // texture slots per placement
 static const int SHADOW_SIDE = 1024;    // texels per shadow map side
 static const int MAX_SHADOW_FACES = 48;
@@ -49,6 +50,7 @@ struct Material {
   float metallic; float roughness; float normalScale; float occlusionStrength;
 };
 static const uint BOX_COORDS = 16u;
+static const uint WEIGHTED_COORDS = 32u;
 struct Item {
 #ifdef TRANSFORM_TABLE
   uint slot;
@@ -60,6 +62,7 @@ struct Item {
   float3 fogColor; float fogType;  // the item's fog: its LocalFog, else the bound Fog
   float fogRange; uint clipCount; uint alphaMode; float alphaCutoff;
   // coords3: bit k for an authored 3D set k, or BOX_COORDS for the defaults of clause 33.2.4.
+  // WEIGHTED_COORDS: the coordinates are to be interpolated times their weights (clause 33.4.5).
   uint coords3; uint projectorMask; uint glyph; uint indexed;
   float4 clip[6];  // world planes; visible where dot(plane, (p, 1)) >= 0
   float3 hatchColor; int hatchStyle;

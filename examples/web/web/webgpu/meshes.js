@@ -1,5 +1,5 @@
 import { C } from '../x3d_c.js';
-import { STRIDE, WIDE_STRIDE, TC3 } from './layout.js';
+import { STRIDE, WIDE_STRIDE, TC3, TC_WEIGHTS, WEIGHTED_COORDS } from './layout.js';
 import { indexRuns, packAttributes } from './programs.js';
 import { f32, mul } from './math.js';
 
@@ -94,11 +94,14 @@ export const meshMethods = {
         const atlasUv = m.glyph_mesh && m.texcoords ? f32(m.texcoords, 2) : null;
         if (!sets.length && m.texcoords) sets.push(f32(m.texcoords, 2));
         // The authored 3D coordinates of each channel, whose set is the last one past the mesh's own.
-        const o3 = a.out(), channels3 = [0, 1, 2, 3].map(k =>
-          b.fn.x3d_mesh_texcoord_set3_at(mp, Math.min(k, Math.max(1, m.texcoord_set_count) - 1), o3) === C.X3D_OK ? b.u32(o3) : 0);
+        const o3 = a.out(), channels = read => [0, 1, 2, 3].map(k =>
+          read(mp, Math.min(k, Math.max(1, m.texcoord_set_count) - 1), o3) === C.X3D_OK ? b.u32(o3) : 0);
+        const channels3 = channels(b.fn.x3d_mesh_texcoord_set3_at);
+        const weights = m.topology === C.X3D_TRIANGLES ? channels(b.fn.x3d_mesh_texcoord_weights_at).map(p => f32(p, 1)) : [];
+        const weighted = weights.some(Boolean);
         const authored3 = [...new Set(channels3.filter(Boolean))];
-        const coords3 = channels3.reduce((mask, p, k) => p ? mask | 1 << k : mask, 0);
-        const wide = authored3.length > 1 && m.topology === C.X3D_TRIANGLES;
+        const coords3 = channels3.reduce((mask, p, k) => p ? mask | 1 << k : mask, weighted ? WEIGHTED_COORDS : 0);
+        const wide = weighted || authored3.length > 1 && m.topology === C.X3D_TRIANGLES;
         const tc3 = (wide ? channels3 : authored3.slice(0, 1)).map(p => f32(p, 3));
         const indices = m.index_count ? M.HEAPU32.subarray(m.indices >> 2, (m.indices >> 2) + m.index_count) : null;
         // The program's §31.4.2 inputs. Meshes with any are not compared for sharing.
@@ -106,7 +109,7 @@ export const meshMethods = {
           const v = br._read('x3d_vertex_attribute_data', b.fn.x3d_mesh_vertex_attribute_at, mp, k);
           return { name: b.str(v.name), components: v.components, values: f32(v.values, v.components) };
         });
-        const identity = atRest && !named.length ? this._meshIdentity([P, N, Cc, FD, atlasUv, indices, ...sets, ...tc3],
+        const identity = atRest && !named.length ? this._meshIdentity([P, N, Cc, FD, atlasUv, indices, ...sets, ...tc3, ...weights],
           [sets.length, coords3, m.topology, !!m.ccw, !!m.solid, !!m.glyph_mesh, !!m.color_alpha]) : null;
         if (identity?.equal) return identity;
         const S = wide ? WIDE_STRIDE : STRIDE, v = new Float32Array(n * S);
@@ -126,6 +129,7 @@ export const meshMethods = {
           // A glyph quad's atlas coordinates (x3d_mesh_data.texcoords) ride in set 3; its sets are the surface's.
           if (atlasUv) { v[i * S + 17] = atlasUv[2 * i]; v[i * S + 18] = atlasUv[2 * i + 1]; }
           tc3.forEach((set, k) => { if (set) v.set(set.subarray(i * 3, i * 3 + 3), i * S + TC3 + 3 * k); });
+          if (wide) for (let k = 0; k < 4; k++) v[i * S + TC_WEIGHTS + k] = weights[k]?.[i] ?? 1;
           if (!coords3) { v[i * S + TC3] = (P[i * 3] - blo[0]) * binv[0]; v[i * S + TC3 + 1] = (P[i * 3 + 1] - blo[1]) * binv[1]; v[i * S + TC3 + 2] = (bhi[2] - P[i * 3 + 2]) * binv[2]; }
         }
         const idx = indices && indices.slice();

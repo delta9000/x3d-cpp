@@ -795,6 +795,34 @@ TEST_CASE("texture extract: 3D texture coordinates, authored and default") {
     REQUIRE(m.texcoords3.size() == 3);
     CHECK((feq(m.texcoords3[0].x, 0.5f) && feq(m.texcoords3[0].y, 1.0f) &&
            feq(m.texcoords3[0].z, 1.5f)));
+    // The first triangle's fourth component varies, so its weights are kept.
+    CHECK(m.texcoordWeights == std::vector<float>{2, 1, 1});
+  }
+  {
+    // A grid whose fourth component varies along one side, and a transform baked over it.
+    auto tc = createX3DNode("TextureCoordinate4D");
+    auto grid = createX3DNode("ElevationGrid");
+    setF(grid, "xDimension", std::any(2));
+    setF(grid, "zDimension", std::any(2));
+    setF(grid, "height", std::any(std::vector<float>{0, 0, 0, 0}));
+    setF(grid, "texCoord", std::any(std::shared_ptr<X3DNode>(tc)));
+    const auto build = [&](float q) {
+      setF(tc, "point", std::any(std::vector<SFVec4f>{
+                            {0, 0, 0, 2}, {2, 0, 0, 2}, {0, q, 0, q}, {q, q, 0, q}}));
+      return buildLocalMesh(grid.get(), geo::builtinProjection());
+    };
+    CHECK(build(2).texcoordWeights.empty()); // the same everywhere
+    MeshData m = build(4);
+    REQUIRE(m.texcoordWeights.size() == m.positions.size());
+    for (std::size_t i = 0; i < m.positions.size(); ++i)
+      CHECK(m.texcoordWeights[i] == (m.positions[i].z > 0 ? 4.0f : 2.0f));
+    auto shift = createX3DNode("TextureTransform");
+    setF(shift, "translation", std::any(SFVec2f{0.5f, 0.0f}));
+    const auto before = m.texcoordWeights;
+    const auto shifted = appearanceWith(shift);
+    bakeTextureCoordinates(m, planFor(m, shifted.get()));
+    CHECK(m.texcoordWeights == before);
+    CHECK(m.texcoordSetWeights == std::vector<std::vector<float>>{before});
   }
   {
     // No authored 3D coordinates: the §33.2.4 bounding-box default.

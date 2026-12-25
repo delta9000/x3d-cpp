@@ -39,7 +39,7 @@ std::optional<NarrowHit> finish(const extract::MeshData &mesh, std::optional<Nar
                                                  mesh.positions[ic]);
   // Barycentric-interpolate vertex texcoords; (0,0) if there are none.
   if (mesh.texcoords.size() > std::max({ia, ib, ic})) {
-    const auto &w = hit->barycentric;
+    const auto w = extract::texcoordBarycentric(mesh.texcoordWeights, hit->barycentric, ia, ib, ic);
     const auto &ta = mesh.texcoords[ia], &tb = mesh.texcoords[ib], &tc = mesh.texcoords[ic];
     hit->texCoord = {w.x * ta.x + w.y * tb.x + w.z * tc.x, w.x * ta.y + w.y * tb.y + w.z * tc.y};
   }
@@ -97,6 +97,7 @@ PickMesh::PickMesh(extract::MeshData mesh) {
   mesh_.positions = std::move(mesh.positions);
   mesh_.indices = std::move(mesh.indices);
   mesh_.texcoords = std::move(mesh.texcoords);
+  mesh_.texcoordWeights = std::move(mesh.texcoordWeights);
   mesh_.splats = std::move(mesh.splats);
   buildBoxes();
 }

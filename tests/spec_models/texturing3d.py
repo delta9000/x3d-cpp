@@ -5,7 +5,8 @@ PixelTexture3D or a ComposedTexture3D. Its 3D or 4D texture coordinates are
 linear over the quad, and a transform may move, turn and scale them.
 NamedVolumeTexture adds ImageTexture3D (an NRRD file) and mapping names that
 pick one of two coordinate nodes and transforms, which a renderer can lack
-while it draws the rest. A volume is sampled at the nearest texel, or, where the
+while it draws the rest. ProjectedCoordinates gives a 4D coordinate node a
+fourth component that varies over the quad. A volume is sampled at the nearest texel, or, where the
 scene leaves the filter to the browser, only where the texels around the
 sample agree.
 """
@@ -198,6 +199,8 @@ class VolumeTexture(PixelModel):
         words = [f"0x{r << 16 | g << 8 | b:06X}" for r, g, b in self.stored()]
         if self.node == "PixelTexture3D":
             attrs += f' image="3 {w} {h} {d} {" ".join(words)}"'
+        elif self.node == "PixelTexture":
+            attrs += f' image="{w} {h} 3 {" ".join(words)}"'
         elif self.node == "ImageTexture3D":
             attrs += " url='\"volume.nrrd\"'"
         else:
@@ -208,7 +211,11 @@ class VolumeTexture(PixelModel):
                 for k in range(d))
         return f"<{self.node}{attrs}>{body}</{self.node}>"
 
-    def coordinate_at(self, x: float, y: float):
+    def weight_at(self, x: float, y: float) -> float:
+        """The fourth component of a 4D coordinate at a point of the quad."""
+        return self.w
+
+    def coordinate_at(self, x: float, y: float, broken: str | None = None):
         return xm.add(self.start, xm.add(xm.scale(self.along_x, x), xm.scale(self.along_y, y)))
 
     def corners(self):
@@ -220,7 +227,8 @@ class VolumeTexture(PixelModel):
         if self.coordinates is not None:
             points = [self.coordinate_at(x, y) for x, y in self.corners()]
             if self.coordinates == "4D":
-                points = [(*xm.scale(p, self.w), self.w) for p in points]
+                weights = [self.weight_at(x, y) for x, y in self.corners()]
+                points = [(*xm.scale(p, w), w) for p, w in zip(points, weights)]
             geometry = (f'<TextureCoordinate{self.coordinates}{name} '
                         f'point="{text(c for p in points for c in p)}"/>')
             if self.named:
@@ -352,11 +360,11 @@ class VolumeTexture(PixelModel):
             if self.in_material != (broken == "defaults-material"):
                 t *= top / 2                # 13.3.6: the short side ends at the ratio
             return (s, t, 0.0)
-        p = self.coordinate_at(x, y)
+        p = self.coordinate_at(x, y, broken)
         if self.named and broken == "mapping-coordinates" and self.decoy_first:
             p = (0.0, 0.0, 0.0)
         if self.coordinates == "4D" and broken == "homogeneous":
-            p = xm.scale(p, self.w)
+            p = xm.scale(p, self.weight_at(x, y))
         if broken == "third-coordinate":
             p = (*p[:2], 0.0)
         return self.moved(p, broken)
@@ -407,4 +415,55 @@ class NamedVolumeTexture(VolumeTexture):
     }
 
 
-MODELS = [VolumeTexture, NamedVolumeTexture]
+class ProjectedCoordinates(VolumeTexture):
+    """4D coordinates whose fourth component differs between the vertices of a face."""
+
+    nodes = ("PixelTexture3D", "PixelTexture")
+    covers = {"TextureCoordinate4D": ("point",)}
+    rules = {
+        "homogeneous": VolumeTexture.rules["homogeneous"],
+        "projective": Rule(
+            "33.4.5", "A face interpolates all four components of a homogeneous coordinate and "
+            "divides at each point, not at the vertices.", "reading"),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        super().configure(rng)
+        self.coordinates = "4D"
+        if not self.nearest:
+            self.nearest, self.double, self.size = True, 1, self.logical
+        # Both textures read their boundary modes here, whatever their repeat fields default to.
+        self.properties = self.properties or {}
+        self.repeats = {}
+        if self.node == "PixelTexture":
+            self.transform = None
+            self.properties = {k: v for k, v in self.properties.items() if k != "boundaryModeR"}
+            w, h, _ = self.size = self.logical = (*self.logical[:2], 1)
+            if w * h == 1:
+                w, h, _ = self.size = self.logical = (2, 1, 1)
+            self.texels = (self.texels * 2)[:w * h]
+            if len(set(self.texels)) == 1:
+                self.texels = [(255, 0, 0), (0, 0, 255)]
+        while True:
+            self.weight = tuple(rng.choice((-0.25, -0.125, 0.0, 0.125, 0.25)) for _ in range(2))
+            if any(self.weight):
+                break
+        self.sign = rng.choice((1.0, 1.0, -1.0))
+
+    def simpler(self) -> list[VolumeTexture]:
+        return [other for other in super().simpler() if other.coordinates == "4D"]
+
+    def weight_at(self, x: float, y: float) -> float:
+        return self.sign * (1.25 + self.weight[0] * x + self.weight[1] * y)
+
+    def coordinate_at(self, x: float, y: float, broken: str | None = None):
+        if broken == "projective":
+            # Divided at the vertices, then linear over each triangle of the quad.
+            a, b, c, d = (self.coordinate_at(*corner) for corner in self.corners())
+            u, v = (x + 2) / 4, (y + self.half_height) / (2 * self.half_height)
+            along, up = (xm.sub(b, a), xm.sub(c, b)) if u > v else (xm.sub(c, d), xm.sub(d, a))
+            return xm.add(a, xm.add(xm.scale(along, u), xm.scale(up, v)))
+        return xm.scale(super().coordinate_at(x, y), self.sign / self.weight_at(x, y))
+
+
+MODELS = [VolumeTexture, NamedVolumeTexture, ProjectedCoordinates]

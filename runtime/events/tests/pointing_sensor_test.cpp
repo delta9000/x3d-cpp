@@ -19,6 +19,7 @@
 #include "x3d/nodes/SphereSensor.hpp"
 #include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/TextureCoordinate.hpp"
+#include "x3d/nodes/TextureCoordinate4D.hpp"
 #include "x3d/nodes/TouchSensor.hpp"
 #include "x3d/nodes/GeoTouchSensor.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"
@@ -371,6 +372,20 @@ TEST_CASE("pointing sensor: hit tex coord mesh barycentric") {
   CHECK_MESSAGE((sensor->getIsOver() == true), ("(4b-mesh) over the quad"));
   SFVec2f tc = sensor->getHitTexCoord_changed();
   CHECK_MESSAGE((feq(tc.x, 0.5f, 1e-2f) && feq(tc.y, 0.5f, 1e-2f)), ("(4b-mesh) barycentric texcoord at quad center == (0.5,0.5)"));
+
+  // §33.4.5: the same corners with the fourth components 1, 1, 3, 1. Halfway
+  // along the diagonal the coordinate is (0 + 3) / (1 + 3).
+  auto projected = std::make_shared<TextureCoordinate4D>();
+  setF(projected, "point",
+       std::any(std::vector<SFVec4f>{{0, 0, 0, 1}, {1, 0, 0, 1}, {3, 3, 0, 3}, {0, 1, 0, 1}}));
+  setF(ifs, "texCoord", std::any(std::shared_ptr<X3DNode>(projected)));
+  Rig r2; r2.build(scene);
+  r2.ctx.setPointerPresent(true);
+  r2.ctx.setPointer(Ray{{0, 0, 10}, {0, 0, -1}});
+  r2.ctx.tick(1.0);
+  tc = sensor->getHitTexCoord_changed();
+  CHECK(feq(tc.x, 0.75f));
+  CHECK(feq(tc.y, 0.75f));
 }
 // (5) isActive + touchTime click. Down-over→up-over ⇒ touchTime==now;
 //     up-after-leave ⇒ no touchTime.

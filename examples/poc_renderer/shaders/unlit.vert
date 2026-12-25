@@ -8,15 +8,15 @@
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal; // only the §18.4.8 generators read it.
 layout(location = 2) in vec4 aColor;
-layout(location = 3) in vec2 aTexCoord; // X3D LOCAL (bottom-left = GL); no flip.
+layout(location = 3) in vec3 aTexCoord; // (s, t, 1) times a weight (mesh_upload.cpp). X3D LOCAL (bottom-left = GL); no flip.
 // §18.4.3 MultiTexture: UV sets 1..7 (set 0 is aTexCoord); stages pick by channel.
-layout(location = 5) in vec2 aTexCoord1;
-layout(location = 6) in vec2 aTexCoord2;
-layout(location = 7) in vec2 aTexCoord3;
-layout(location = 8) in vec2 aTexCoord4;
-layout(location = 9) in vec2 aTexCoord5;
-layout(location = 10) in vec2 aTexCoord6;
-layout(location = 11) in vec2 aTexCoord7;
+layout(location = 5) in vec3 aTexCoord1;
+layout(location = 6) in vec3 aTexCoord2;
+layout(location = 7) in vec3 aTexCoord3;
+layout(location = 8) in vec3 aTexCoord4;
+layout(location = 9) in vec3 aTexCoord5;
+layout(location = 10) in vec3 aTexCoord6;
+layout(location = 11) in vec3 aTexCoord7;
 layout(location = 12) in float aFogDepth; // §24.4.3 FogCoordinate; -1 = none.
 layout(location = 13) in vec4 aVolumeCoords[3]; // §33 3D texture coordinates, four packed (s, t, r).
 
@@ -59,6 +59,7 @@ out vec4 vColor;
 out vec2 vTexCoord;        // passed through un-flipped for the sampler.
 out vec4 vVolumeCoords[3];  // §33 (texgen.glsl).
 out vec4 vUvPairs[4];       // §18.4.3 UV sets 0..7, two per vector (texgen.glsl).
+out vec4 vUvWeights[2];     // their weights, four per vector.
 out float vFogDepth;
 out vec3 vPosLocal;        // §18.4.8 generator inputs (texgen.glsl).
 out vec3 vNormalLocal;
@@ -67,13 +68,15 @@ out vec3 vPosEye;          // eye-space position (for the §17 fog distance).
 
 void main() {
     vColor = aColor;
-    vTexCoord = aTexCoord;
+    vTexCoord = aTexCoord.xy / aTexCoord.z;
     vFogDepth = aFogDepth;
     vVolumeCoords = aVolumeCoords;
-    vUvPairs[0] = vec4(aTexCoord, aTexCoord1);
-    vUvPairs[1] = vec4(aTexCoord2, aTexCoord3);
-    vUvPairs[2] = vec4(aTexCoord4, aTexCoord5);
-    vUvPairs[3] = vec4(aTexCoord6, aTexCoord7);
+    vUvPairs[0] = vec4(aTexCoord.xy, aTexCoord1.xy);
+    vUvPairs[1] = vec4(aTexCoord2.xy, aTexCoord3.xy);
+    vUvPairs[2] = vec4(aTexCoord4.xy, aTexCoord5.xy);
+    vUvPairs[3] = vec4(aTexCoord6.xy, aTexCoord7.xy);
+    vUvWeights[0] = vec4(aTexCoord.z, aTexCoord1.z, aTexCoord2.z, aTexCoord3.z);
+    vUvWeights[1] = vec4(aTexCoord4.z, aTexCoord5.z, aTexCoord6.z, aTexCoord7.z);
     vPosLocal = skinPosition(aPos);
     vNormalLocal = aNormal;
     vNormalEye = transpose(inverse(mat3(uView * uModel))) * aNormal;

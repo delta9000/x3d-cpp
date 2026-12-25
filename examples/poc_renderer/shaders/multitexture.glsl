@@ -46,7 +46,7 @@ uniform bool      uVolumeBoxCoords; // without a set, the §33.2.4 default inste
 vec4 sampleVolumeStage(int k, vec3 posEye, vec3 normalEye) {
 #if POC_MAX_STAGES > 4
     int set = uVolumeBoxCoords ? 0 : volumeSet(k);
-    vec3 str = set >= 0 ? volumeCoord(set) : vec3(mapUv(k, posEye, normalEye), 0.0);
+    vec3 str = set >= 0 ? volumeCoord(set, k) : vec3(mapUv(k, posEye, normalEye), 0.0);
     vec4 c = uStageVolumeMatrix * vec4(str, 1.0);
     str = c.xyz / (c.w != 0.0 ? c.w : 1.0);
     return texture(uStageVolume, mix(str, clamp(str, 0.0, 1.0), bvec3(uStageVolumeClamp)));

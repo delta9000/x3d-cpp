@@ -43,6 +43,7 @@ use an infinite perspective projection in this case.
 | `x3d_mesh_view`, `x3d_mesh_free` | Borrow mesh arrays and topology, or release the mesh. |
 | `x3d_mesh_texcoord_set_at` | Borrows texture coordinate set *n* (2 floats per vertex). |
 | `x3d_mesh_texcoord_set3_at` | Borrows set *n*'s authored TextureCoordinate3D/4D (s, t, r), 3 floats per vertex (a 4D coordinate divided by q); `X3D_ERR_NOT_FOUND` without one. Set 0 is the primary stream, also when `texcoord_set_count` is 0. |
+| `x3d_mesh_texcoord_weights_at` | Borrows the q that set *n*'s 2D and 3D coordinates are divided by, 1 float per vertex, for a TextureCoordinate4D whose q varies within a face (minor 29). Interpolate coordinate × q and q with perspective, then divide. `X3D_ERR_NOT_FOUND` for every other set, which needs no such step. |
 | `x3d_session_item_material` | Copies the placement's material, its textures and its back material. |
 | `x3d_material_view`, `x3d_material_texture_at`, `x3d_material_texture_stage_at`, `x3d_material_back`, `x3d_material_acoustic`, `x3d_material_free` | Borrow material parameters, a texture, a texture's stage, the back material, or the AcousticProperties, or release the copy. |
 | `x3d_session_item_shader` | Copies the placement's §31 shader program, or `X3D_ERR_NOT_FOUND` when it draws with its material. |

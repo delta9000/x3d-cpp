@@ -58,7 +58,7 @@ to the InlineGeometry, so writers emit the InlineGeometry.
 | `solid` | Written to the geometry's `solid`. |
 | Child state | ROUTEs, deferred PROTO routes and nested Inline state (expanded, pending, retained loaders) come along only for nodes inside the selected geometry's subtree. |
 | `smooth` | For a geometry without a Normal node: `creaseAngle` π (TRUE) or 0 (FALSE) and `normalPerVertex` to match, where the geometry has those fields. A changed `smooth` (inputOutput) reloads the geometry. |
-| Rest of the document | Not placed: its Transforms, other Shapes, bindable nodes and sensors are dropped. ROUTEs whose two ends lie in the selected geometry's subtree are kept. |
+| Rest of the document | Not placed: its Transforms, other Shapes, bindable nodes and sensors are dropped. Its [FontLibrary](system-font-metrics.md#fontlibrary-x3d-41) nodes still serve a selected Text. ROUTEs whose two ends lie in the selected geometry's subtree are kept. |
 | Run time | `InlineRuntimeSystem` treats an InlineGeometry like an Inline: `load` FALSE puts the InlineGeometry back in the slot, a changed url or an [autoRefresh](system-asset-io.md#autorefresh) loads again. |
 
 Failures are `InlineWarning`s whose `resource.nodeType` is `InlineGeometry`:

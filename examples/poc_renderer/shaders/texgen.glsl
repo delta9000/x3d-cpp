@@ -29,6 +29,10 @@ const int kSlotMappings = 7;
 const int kMaxMappings = kSlotMappings + POC_MAX_STAGES;
 
 in vec4 vUvPairs[kMaxUvSets / 2]; // UV sets 0..7, two per vector (transforms baked).
+// §33.4.5: the UV sets and the volume coordinates arrive times the weight of
+// their set, to be divided by it here.
+in vec4 vUvWeights[kMaxUvSets / 4];
+uniform bool uWeightedUv; // some weight is not 1.
 
 uniform ivec3 uMapInfo[kMaxMappings];  // (UV set, generator mode, parameter count).
 uniform vec3  uMapParamA[kMaxMappings]; // generator parameter[0..2].
@@ -36,21 +40,28 @@ uniform vec3  uMapParamB[kMaxMappings]; // generator parameter[3..5].
 uniform mat3  uMapTransform[kMaxMappings]; // generated-coordinate TextureTransform.
 uniform ivec2 uMapClamp[kMaxMappings];  // 1: boundary mode CLAMP holds s or t in [0, 1].
 
+float uvWeight(int c) {
+    float q = uWeightedUv ? vUvWeights[c / 4][c % 4] : 1.0;
+    return q != 0.0 ? q : 1.0;
+}
+
 vec2 uvSet(int c) {
     c = clamp(c, 0, kMaxUvSets - 1);
     vec4 p = vUvPairs[c / 2];
-    return (c % 2) == 0 ? p.xy : p.zw;
+    return ((c % 2) == 0 ? p.xy : p.zw) / uvWeight(c);
 }
 
 // §33 (s, t, r): the mesh's authored sets, or the bounding-box default first.
 in vec4 vVolumeCoords[3];
 uniform int uVolumeSets[kMaxUvSets]; // which of them UV set c has, or -1.
 int volumeSet(int k) { return uVolumeSets[clamp(uMapInfo[k].x, 0, kMaxUvSets - 1)]; }
-vec3 volumeCoord(int set) {
-    return set == 0 ? vVolumeCoords[0].xyz
+// Coordinates `set` for mapping k.
+vec3 volumeCoord(int set, int k) {
+    vec3 str = set == 0 ? vVolumeCoords[0].xyz
          : set == 1 ? vec3(vVolumeCoords[0].w, vVolumeCoords[1].xy)
          : set == 2 ? vec3(vVolumeCoords[1].zw, vVolumeCoords[2].x)
                     : vVolumeCoords[2].yzw;
+    return str / uvWeight(clamp(uMapInfo[k].x, 0, kMaxUvSets - 1));
 }
 
 in vec3 vPosLocal;    // pre-transform (skinned) vertex position.
@@ -149,7 +160,7 @@ vec3 envDirection(int k, vec3 posEye, vec3 normalEye) {
                         mode == 9 || mode == 10;
         d = eyeSpace ? uEyeToWorld * v : v;
     } else if (volumeSet(k) >= 0) {
-        d = volumeCoord(volumeSet(k));
+        d = volumeCoord(volumeSet(k), k);
     } else {
         d = uEyeToWorld * generatedVec(k, 4, posEye, normalEye);
     }

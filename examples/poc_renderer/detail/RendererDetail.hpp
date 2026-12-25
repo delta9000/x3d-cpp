@@ -102,6 +102,7 @@ struct GpuMesh {
   // The authored TextureCoordinate3D/4D of each UV set: which of the vertex's
   // aVolumeCoords it is, or -1 without one.
   std::array<int, kMaxUvSets> volumeSets{};
+  bool weightedUv = false; // the coordinates carry weights other than 1 (§33.4.5).
   bool isGlyphMesh = false;  // Texcoords index the font atlas, not a material slot.
   // the mesh's local-frame centroid (mean of positions). Transformed by the
   // per-path worldTransform at draw time to get a world-space sort key for the

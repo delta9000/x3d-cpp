@@ -103,6 +103,12 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
   `texcoordSets3` holds those of each child of a MultiTextureCoordinate, empty
   for a child without 3D coordinates; without it `texcoords3` serves every
   channel.
+- `MeshData::texcoordWeights` holds the fourth component of a
+  TextureCoordinate4D per emitted position when it varies within a face, and is
+  empty otherwise. The coordinates are divided by it already, which is exact at
+  the vertices only: interpolate coordinate × weight and the weight, then
+  divide (`texcoordBarycentric` in `runtime/geometry/RenderItemMesh.hpp`).
+  `texcoordSetWeights` holds one list for each of `texcoordSets`.
 
 `runtime/events/Texture3D.hpp` is what a renderer needs to draw one:
 

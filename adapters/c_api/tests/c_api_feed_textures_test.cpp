@@ -308,7 +308,45 @@ TEST_CASE("C feed: material mapping selects indexed 3D texture coordinates") {
   REQUIRE(x3d_mesh_texcoord_set3_at(mesh, 2, &coords) == X3D_OK);
   CHECK(coords[2] == 0.25f);
   CHECK(x3d_mesh_texcoord_set3_at(mesh, 3, &coords) == X3D_ERR_NOT_FOUND);
+  // One fourth component in the face weighs nothing.
+  CHECK(x3d_mesh_texcoord_weights_at(mesh, 1, &coords) == X3D_ERR_NOT_FOUND);
   x3d_mesh_free(mesh);
+}
+
+TEST_CASE("C feed: a fourth texture coordinate component that varies over a face") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+      <TextureCoordinate4D point='0 0 0 1  2 0 4 2  0 1 1 0'/>
+    </IndexedFaceSet></Shape>
+    <Shape><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+      <MultiTextureCoordinate>
+        <TextureCoordinate point='0 0  1 0  0 1'/>
+        <TextureCoordinate4D point='0 0 0 1  2 0 4 2  0 1 1 0'/>
+      </MultiTextureCoordinate>
+    </IndexedFaceSet></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+  for (size_t item = 0; item < 2; ++item) {
+    CAPTURE(item);
+    x3d_mesh *mesh = nullptr;
+    REQUIRE(x3d_session_item_mesh(s.session, s.items[item], &mesh) == X3D_OK);
+    const size_t set = item; // the 4D coordinates are the first set, then the second
+    const float *q = nullptr, *uv = nullptr, *str = nullptr;
+    REQUIRE(x3d_mesh_texcoord_weights_at(mesh, set, &q) == X3D_OK);
+    REQUIRE(x3d_mesh_texcoord_set_at(mesh, set, &uv) == X3D_OK);
+    REQUIRE(x3d_mesh_texcoord_set3_at(mesh, set, &str) == X3D_OK);
+    // The coordinates are divided already. A component of 0 names no point and is read as 1.
+    CHECK(std::vector<float>(q, q + 3) == std::vector<float>{1, 2, 1});
+    CHECK(uv[2] == 1.0f);
+    CHECK(str[5] == 2.0f);
+    CHECK(str[7] == 1.0f);
+    if (item) CHECK(x3d_mesh_texcoord_weights_at(mesh, 0, &q) == X3D_ERR_NOT_FOUND);
+    CHECK(x3d_mesh_texcoord_weights_at(mesh, set + 1, &q) == X3D_ERR_NOT_FOUND);
+    CHECK(x3d_mesh_texcoord_weights_at(nullptr, set, &q) == X3D_ERR_ARGUMENT);
+    x3d_mesh_free(mesh);
+  }
 }
 
 TEST_CASE("C feed: MultiTexture stages in a material, multi_mode and texcoord_set") {

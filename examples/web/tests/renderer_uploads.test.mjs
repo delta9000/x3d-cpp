@@ -318,13 +318,15 @@ const quad = (coordinates, texture = "<PixelTexture3D image='1 1 1 2 0 255'/>") 
   <IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate point='0 0 0 1 0 0 0 1 0'/>${coordinates}</IndexedFaceSet></Shape>`);
 const MULTI = children => `<MultiTextureCoordinate>${children}</MultiTextureCoordinate>`;
 const COORD2 = "<TextureCoordinate point='0 0 1 0 0 1'/>", COORD3 = r => `<TextureCoordinate3D point='0 0 ${r} 1 0 ${r} 0 1 ${r}'/>`;
+const COORD4 = (a, b, c) => `<TextureCoordinate4D point='0 0 0 ${a} 1 0 0 ${b} 0 1 0 ${c}'/>`;
 
 test('a mesh carries each set of 3D coordinates that a channel can name', async () => {
   const cases = [
     ['', 0, 22], [COORD2, 0, 22], [COORD3(0.5), 0b1111, 22],
     [MULTI(COORD2 + COORD3(0.5)), 0b1110, 22],
-    [MULTI(COORD3(0.25) + COORD2 + COORD3(0.75)), 0b1101, 31],
-    [MULTI(COORD3(0.25) + COORD3(0.75)), 0b1111, 31],
+    [MULTI(COORD3(0.25) + COORD2 + COORD3(0.75)), 0b1101, 35],
+    [MULTI(COORD3(0.25) + COORD3(0.75)), 0b1111, 35],
+    [COORD4(2, 2, 2), 0b1111, 22], [COORD4(1, 1, 2), 0b101111, 35], [MULTI(COORD2 + COORD4(1, 1, 2)), 0b101110, 35],
   ];
   for (const [coordinates, coords3, stride] of cases) {
     const s = await open(quad(coordinates));
