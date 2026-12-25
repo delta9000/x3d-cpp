@@ -2,7 +2,7 @@
 title: External Script hosts
 summary: Why a Script program can run in another process or a browser Worker, and how it still takes part in the event cascade.
 tags: [explanation, script, x3drc, java, wasm]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - tick-model.md
   - x3drc.md
@@ -28,7 +28,7 @@ limits are in [Script host wire](../reference/script-host-wire.md).
 An [X3DRC](x3drc.md) client sees events after the tick has settled, and its writes take
 effect in a later tick. A Script written that way would break ISO/IEC 19775-1 §29.2:
 
-| Rule | What a 0.1 client does instead |
+| Rule | What an X3DRC client does instead |
 |---|---|
 | Outputs carry the timestamp of the event that caused them | They carry the next tick's timestamp |
 | A chain Sensor → Script → Interpolator → … settles in one cascade | Each external Script in the chain adds a tick of lag |

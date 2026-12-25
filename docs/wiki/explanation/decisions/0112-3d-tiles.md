@@ -2,7 +2,7 @@
 title: "ADR-0112: Host-ticked 3D Tiles selection"
 summary: A 3D Tiles tileset stays a streaming hierarchy next to the scene and supplies ordinary X3D scenes for the tiles in view.
 tags: [adr, geospatial, import]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../reference/subsystems/3d-tiles.md
   - 0101-pending-inline-content.md
@@ -28,8 +28,10 @@ changes size, and LOD has no rule for children that have not arrived.
 ## Decision
 
 `Tileset` (`runtime/import/tiles/`, public in `x3d/tiles.hpp`) keeps the hierarchy.
-The tiles it selects are ordinary X3D scenes with placement matrices, which the host
-adds to its world or exports.
+The tiles it selects are ordinary X3D scenes with placement matrices. The host exports
+them, draws them itself, or makes them children of a node in a running scene with
+`ManagedChildren` (C: `x3d_session_show_tiles`), where lights, picking and collision
+reach them.
 
 **Selection.** Each tick the host gives the eye position, vertical field of view and
 viewport height, and optionally the world-to-clip matrix.
@@ -60,8 +62,7 @@ for the host to sample.
 ## Consequences
 
 - Explicit and implicit tilesets follow the same selection and loading rules.
-- The host adds the selected scenes to its world and samples feature and property
-  textures.
+- The host samples feature and property textures.
 - An export holds the tiles shown at that moment, not the streaming hierarchy.
 
 ## Alternatives rejected

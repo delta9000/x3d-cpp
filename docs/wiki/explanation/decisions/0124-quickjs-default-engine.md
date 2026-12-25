@@ -2,7 +2,7 @@
 title: "ADR-0124: QuickJS is the default ECMAScript engine"
 summary: quickjs-ng is vendored and runs Scripts in every default build; Duktape is an opt-in ES5 engine.
 tags: [adr, ecmascript, quickjs, duktape, script]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - 0013-js-engine-choice.md
   - 0022-scriptengine-second-backend-swap-test.md
@@ -55,11 +55,10 @@ Static archive text and data, engine plus backend: QuickJS 1.68 MB, Duktape
   `X3D_CPP_BUILD_QUICKJS` defaults to ON and needs no network.
 - QuickJS runs Scripts in `x3d sim`, `x3d validate`, `x3d_scene_run`,
   `x3drc-serve`, the Script fuzz harness and the C ABI (`X3D_C_API_SCRIPT_ENGINE`
-  `AUTO` picks QuickJS first). It installs as `x3d_cpp::quickjs` with
-  `QuickJsBackend.hpp`.
+  `AUTO` picks QuickJS first). C++ hosts link `x3d_cpp::quickjs`.
 - Duktape stays as an opt-in ES5 engine: `X3D_CPP_BUILD_DUKTAPE` (OFF by
   default, renamed from `X3D_CPP_BUILD_SCRIPT`) builds it, its tests and the
-  swap test. It installs as `x3d_cpp::duktape`, and the C ABI selects it with
+  swap test. C++ hosts link `x3d_cpp::duktape`, and the C ABI selects it with
   `X3D_C_API_SCRIPT_ENGINE=DUKTAPE`. The `ci-backends` and `full` presets turn
   it on, so CI keeps running both engines.
 - Writes to a component or element of a peer node's field value

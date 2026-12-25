@@ -2,7 +2,7 @@
 title: Seams, ports and backends
 summary: Why resource IO and engines sit behind host-supplied interfaces, and what comparing two backends proves.
 tags: [explanation, seams, embedding]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - architecture.md
   - ../reference/seam-matrix.md
@@ -47,17 +47,18 @@ implementations, tests and stability.
 |---|---|---|
 | Local files named by a scene | Read from the scene's own directory | Host resolvers, curl for HTTP and FTP |
 | Images | None: textures fall back | stb_image, Wuffs, KTX2 |
-| Fonts | Fixed-width metrics | stb_truetype |
+| Fonts | Fixed-width metrics | stb_truetype; a host can also shape whole lines |
 | Scripts | None until the host attaches an engine | QuickJS (built by default), Duktape |
 | Sound | Built-in processing; the host plays the samples | WAV decoder, MP3 through libmpg123 |
 | Movies | None | pl_mpeg for MPEG-1 |
 | Physics | None | Jolt |
 | Geospatial conversion | Built-in | PROJ |
+| DIS network | None; loopback for scenes in one process | UDP |
 
 Optional backends are chosen with the `X3D_CPP_BUILD_*` options
 ([Build and mise tasks](../reference/build-and-tasks.md)). Building one makes it
 available. The host still connects it to the session, except in the C library, which
-carries the script engine and physics it was built with.
+carries the script engine, physics, movie decoder and DIS network it was built with.
 
 ## Files the core opens itself
 

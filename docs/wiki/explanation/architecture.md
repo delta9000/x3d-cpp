@@ -2,7 +2,7 @@
 title: Architecture
 summary: How x3d-cpp fits together, from the generated nodes to the programs that draw and control a scene.
 tags: [explanation, architecture]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - tick-model.md
   - seams.md
@@ -28,7 +28,7 @@ flowchart TB
     EXTRACT --> CPP["C++ SDK"]
     EXTRACT --> CABI["C ABI"]
     CPP --> INTREE["Hosts built in this source tree"]
-    CABI --> OUT["All other hosts: browser, Rust, Python"]
+    CABI --> OUT["All other hosts: desktop browser,<br/>web viewer, Rust, Python"]
     CTX <--> X3DRC["X3DRC server"] <--> CLIENTS["Programs in other processes"]
     BACK["Backends and host callbacks:<br/>files, images, fonts, scripts, sound, physics"] -.-> CTX
     BACK -.-> EXTRACT
@@ -61,8 +61,9 @@ The C++ runtime defines the behaviour, and the C ABI only passes data in and out
 process and joins the event cascade over the same wire as X3DRC
 ([External Script hosts](external-script-hosts.md)).
 
-The repository also holds example renderers, which are starting points and not
-products: a CPU rasterizer that serves as the reference picture, WebGPU for browsers,
+The [desktop browser](../reference/desktop-browser.md) in `apps/browser` is a program for
+users, built on the C ABI and the wgpu renderer. The repository also holds example
+renderers, which are starting points and not products: a CPU rasterizer that serves as the reference picture, WebGPU for browsers,
 wgpu for native programs, OpenGL and SVG
 ([Examples](../reference/examples/index.md)).
 

@@ -2,7 +2,7 @@
 title: "ADR-0084: Independent interaction systems"
 summary: Install pointer behavior independently, share target resolution with hosts, and hand off Anchor URLs with their source provenance.
 tags: [adr, pointing, anchor, navigation, embedding]
-updated: 2026-12-02
+updated: 2026-12-25
 related:
   - 0064-pointing-without-navigation.md
   - 0079-resource-requests-and-typed-diagnostics.md
@@ -29,15 +29,16 @@ source information.
 ## Decision
 
 Pointing sensor, Anchor and navigation installation are independent choices.
-Compose them in sensor, Anchor, navigation order and map the legacy session
-flags onto the same installation path. Use the same target resolvers for a
-host's fresh-press query and the systems' activation checks. Pointing sensors
-have priority under §20.2.1 even when the query also finds an Anchor.
+Compose them in sensor, Anchor, navigation order through one set of options,
+`SessionOptions::interaction`. Use the same target resolvers for a
+host's fresh-press query and the systems' activation checks. An Anchor
+counts as a sensor under §20.2.1: it hides the sensors in the groups above it, and a
+sensor in the Anchor or below it has priority.
 
 Use [ADR-0079](0079-resource-requests-and-typed-diagnostics.md) provenance for
 each authored URL in an Anchor handoff. Report missing in-scene viewpoint
 targets through the typed diagnostic channel while continuing candidate
-selection. Keep the callback with the original signature as an adapter.
+selection.
 
 ## Consequences
 

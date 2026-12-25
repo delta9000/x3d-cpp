@@ -2,7 +2,7 @@
 title: "ADR-0122: The C++ runtime is canonical and the C ABI is the host boundary"
 summary: "Scene semantics live in the C++ runtime; the C ABI marshals them for every host outside the source tree and must reach each host-facing feature."
 tags: [adr, c-api, sdk]
-updated: 2026-12-13
+updated: 2026-12-25
 related:
   - 0089-c-api-abi.md
   - ../../reference/c-api/index.md
@@ -22,7 +22,7 @@ The SDK has two embedding surfaces.
 | Surface | Form | Users |
 |---|---|---|
 | C++ SDK (`include/x3d/`) | `using` declarations over runtime types: standard containers, node classes, exceptions | Code built with the source tree: the CLI tools, the X3DRC server, `cpu_raster`, the tests |
-| C ABI (`adapters/c_api`) | Opaque handles, C99 structs and status codes ([ADR-0089](0089-c-api-abi.md)) | Every other host: the WebAssembly viewer, the native wgpu host, and the generated JavaScript, Python and Rust bindings |
+| C ABI (`adapters/c_api`) | Opaque handles, C99 structs and status codes ([ADR-0089](0089-c-api-abi.md)) | Every other host: the WebAssembly viewer, the native wgpu host, the desktop browser, and the JavaScript, Python and Rust bindings |
 
 The C++ surface exposes runtime types directly, so it cannot be a binary
 boundary. The C header is the interface the generated bindings read. The
