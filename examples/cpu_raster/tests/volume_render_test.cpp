@@ -58,7 +58,7 @@ static const std::string kMagenta =
     "image='2 1 4 0x00000000 0xFF00FFFF'/></OpacityMapVolumeStyle>";
 
 int main() {
-  const g::vec3 clear{0.10f, 0.12f, 0.18f}, magenta{1, 0, 1}, blue{0, 0, 1};
+  const g::vec3 clear{0, 0, 0}, magenta{1, 0, 1}, blue{0, 0, 1};
   {
     const Framebuffer fb = draw(volume(255, kMagenta));
     CHECK(near(fb.colorAt(64, 64).xyz(), magenta));

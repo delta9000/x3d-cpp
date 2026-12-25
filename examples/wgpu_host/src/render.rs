@@ -10,13 +10,6 @@ use wgpu::{
     RenderPassDescriptor, TextureView,
 };
 
-pub(crate) const SKY: Color = Color {
-    r: 26. / 255.,
-    g: 31. / 255.,
-    b: 46. / 255.,
-    a: 1.,
-};
-
 pub struct View<'a> {
     pub scene: &'a Scene,
     pub layer: &'a Layer,
@@ -813,7 +806,7 @@ impl Scene {
         let color_view = level(&color_tex, 0, 0);
         if layers.is_empty() {
             enc.begin_render_pass(&RenderPassDescriptor {
-                color_attachments: &[Some(color(&color_view, Some(SKY)))],
+                color_attachments: &[Some(color(&color_view, Some(Color::BLACK)))],
                 depth_stencil_attachment: Some(depth(depth_view, Some(0.), false)),
                 ..Default::default()
             });
@@ -825,7 +818,7 @@ impl Scene {
                 images,
                 &illum,
                 (&color_view, depth_view),
-                (i == 0).then_some(SKY),
+                (i == 0).then_some(Color::BLACK),
                 times.as_deref_mut(),
             )?;
         }
@@ -912,7 +905,7 @@ impl View<'_> {
             illum,
             (&color, &depth),
             Some(if target.texture().depth_or_array_layers() == 6 {
-                SKY
+                Color::BLACK
             } else {
                 Color::TRANSPARENT
             }),

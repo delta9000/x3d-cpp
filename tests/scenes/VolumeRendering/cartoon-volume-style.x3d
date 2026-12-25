@@ -6,6 +6,7 @@
     <component name="Texturing3D" level="2"/>
   </head>
   <Scene>
+    <Background skyColor="0.1 0.12 0.18"/>
     <Viewpoint DEF="View" position="0 0 6"/>
     <VolumeData DEF="Volume">
       <PixelTexture3D containerField="voxels" image="1 2 2 2 0 255 0 255 0 255 0 255"/>

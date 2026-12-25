@@ -411,8 +411,9 @@ fn same_view(a: &x3d_camera_data, b: &x3d_camera_data) -> bool {
     view(a) == view(b)
 }
 
-// How long one update puts decoded images in. The next one goes on.
-const IMAGES: Duration = Duration::from_millis(8);
+// How long one update puts decoded images in. The next one goes on. The tests
+// put one in at a time.
+const IMAGES: Duration = Duration::from_millis(if cfg!(test) { 0 } else { 8 });
 
 /// Apply the host's current delta to one replica and all its targets.
 /// A missing cache means draw the updated scene in full. On error discard
@@ -612,7 +613,9 @@ pub fn apply_delta(
         materials.extend(arrived);
         let started = Instant::now();
         let decoded = decoded.into_iter().filter(|id| !materials.contains(id));
-        let decoded = decoded.take_while(|_| started.elapsed() < IMAGES);
+        let decoded =
+            (decoded.enumerate()).take_while(|&(n, _)| n == 0 || started.elapsed() < IMAGES);
+        let decoded = decoded.map(|(_, id)| id);
         for id in materials.iter().copied().chain(decoded) {
             if changed.contains(&id) || removed.contains(&id) {
                 continue;
