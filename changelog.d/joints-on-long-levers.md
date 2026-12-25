@@ -3,8 +3,8 @@
 - A small body on a long joint no longer flies apart. At the default physics settings a 1 kg ball
   swinging on a 4 m BallJoint reached 100,000 m/s instead of 4.9 m/s, and hinge, slider and
   universal joints failed the same way. Each joint now solves all the directions it holds together.
-- A wheel hanging from a DoubleAxisHingeJoint with no body1 keeps its suspension along the
-  world’s axis1 as it spins.
+- A spinning wheel on a DoubleAxisHingeJoint with no body1 now respects the steering limits
+  and keeps its suspension along the world's axis1.
 
 ### Changed
 

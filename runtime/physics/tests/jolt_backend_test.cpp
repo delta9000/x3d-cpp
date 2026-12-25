@@ -965,6 +965,38 @@ TEST_CASE("Universal and DoubleAxisHinge joints keep axis1 perpendicular to axis
   }
 }
 
+TEST_CASE("a spinning wheel on the world stops steering at both axis1 limits") {
+  for (const float yawRate : {-2.0f, 2.0f}) {
+    CAPTURE(yawRate);
+    JoltBackend backend;
+    const auto world = backend.createWorld(kZero);
+    const auto wheel = backend.addBody(world, ShapeDesc::sphere(0.3f), MassProperties{2.0f},
+                                       false, kZero, kNoRot, kZero, {5, yawRate, 0});
+    ConstraintDesc d;
+    d.kind = ConstraintDesc::Kind::DoubleAxisHinge;
+    d.bodyA = wheel;
+    d.reversed = true; // axis1 rides the world, axis2 the spinning wheel
+    d.axis = {0, 1, 0};
+    d.axis2 = {1, 0, 0};
+    d.minLimit = -0.2f;
+    d.maxLimit = 0.3f;
+    REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    // The axle direction measures steering independently of wheel spin.
+    const float limit = yawRate < 0 ? d.minLimit : d.maxLimit;
+    for (int i = 0; i < 120; ++i) {
+      backend.step(world, kStep);
+      SFVec3f p;
+      SFRotation q;
+      backend.getBodyTransform(world, wheel, p, q);
+      const SFVec3f axle = turned(q, d.axis2);
+      const float yaw = std::atan2(-axle.z, axle.x);
+      REQUIRE(yaw >= d.minLimit - 0.001f);
+      REQUIRE(yaw <= d.maxLimit + 0.001f);
+      if (i >= 20) REQUIRE(std::fabs(yaw - limit) < 0.001f);
+    }
+  }
+}
+
 TEST_CASE("a DoubleAxisHinge motor1 turns about axis1 as its body carries it") {
   // The box carries axis1 (steering, y) and spins about the world's axis2
   // (x); motor1 turns it about its own y at 1 rad/s whatever the spin.

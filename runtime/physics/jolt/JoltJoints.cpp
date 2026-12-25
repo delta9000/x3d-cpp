@@ -209,13 +209,16 @@ void applyStop(BodyInterface &bi, jolt::JointConstraint &c, const JointStop &sto
   const bool dyn1 = b1->IsDynamic(), dyn2 = b2->IsDynamic();
   if ((!dyn1 || !b1->IsActive()) && (!dyn2 || !b2->IsActive())) return;
   const Mat44 frame1 = c.GetConstraintToBody1Matrix();
+  const Mat44 frame2 = c.GetConstraintToBody2Matrix();
   const RVec3 a1 = b1->GetCenterOfMassTransform() * frame1.GetTranslation();
-  const RVec3 a2 = b2->GetCenterOfMassTransform() * c.GetConstraintToBody2Matrix().GetTranslation();
+  const RVec3 a2 = b2->GetCenterOfMassTransform() * frame2.GetTranslation();
   const Vec3 r1 = Vec3(a1 - b1->GetCenterOfMassPosition());
   const Vec3 r2 = Vec3(a2 - b2->GetCenterOfMassPosition());
   const bool linear = stop.row == JointStop::Row::SlideX;
-  const int along = stop.row == JointStop::Row::SwingY ? 1 : 0;
-  const Vec3 n = (b1->GetRotation() * frame1.GetColumn3(along)).Normalized();
+  const bool steering = stop.row == JointStop::Row::SwingY;
+  const bool reversed = steering && c.Axis1OnBody2();
+  const Vec3 n = reversed ? (b2->GetRotation() * frame2.GetColumn3(1)).Normalized()
+                          : (b1->GetRotation() * frame1.GetColumn3(steering ? 1 : 0)).Normalized();
 
   float position = 0.0f, rate = 0.0f;
   if (linear) {
@@ -228,8 +231,11 @@ void applyStop(BodyInterface &bi, jolt::JointConstraint &c, const JointStop &sto
       position = 2.0f * std::atan2(q.GetX(), q.GetW());
     } else {
       Quat swing, twist;
-      q.GetSwingTwist(swing, twist);
+      // Remove wheel spin in the frame carrying axis1, then express the
+      // steering angle in the same body2-relative-to-body1 sign as the rate.
+      (reversed ? q.Conjugated() : q).GetSwingTwist(swing, twist);
       position = 2.0f * std::atan2(swing.GetY(), swing.GetW());
+      if (reversed) position = -position;
     }
     rate = (b2->GetAngularVelocity() - b1->GetAngularVelocity()).Dot(n);
   }

@@ -34,3 +34,14 @@
     JointConstraint measures the suspension and its transverse locks in the frame carrying axis1.
     The spinning wheel test in jolt_backend_test checks the same spring deflection under gravity
     with an omitted body1 and an explicit fixed chassis.
+- id: CONF-RBP-DAH-WORLD-STOP
+  component: RigidBodyPhysics
+  nodes: [DoubleAxisHingeJoint]
+  fields: [DoubleAxisHingeJoint.minAngle1, DoubleAxisHingeJoint.maxAngle1]
+  clause: "37.4.8"
+  severity: major
+  status: fixed
+  summary: "A spinning wheel could steer past its limits when the world was body1."
+  note: >-
+    The stop removes axis2 spin in the frame carrying axis1 and applies the impulse about
+    that axis. The spinning wheel test in jolt_backend_test checks both asymmetric stops.

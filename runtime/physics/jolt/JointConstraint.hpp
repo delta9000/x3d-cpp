@@ -83,6 +83,8 @@ public:
   /// a torque of 0 turns the motor off.
   void SetMotor(int axis, float rate, float maxTorque);
 
+  /// Does the world's frame on backend body 2 carry the steering axis?
+  bool Axis1OnBody2() const { return axis1OnBody2_; }
   /// The rotation of body 2's frame in body 1's.
   JPH::Quat RelativeRotation() const;
   /// Fill `out` with the rows at the bodies' current poses, for a step of

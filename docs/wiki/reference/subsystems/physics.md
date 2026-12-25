@@ -407,8 +407,9 @@ turn about each axis as its body carries it now, so motor1 steers about axis1
 while body2 spins about axis2. A zero axis locks the rotation about it. When
 body1 is the world (only body2 resolves), axis1 rides the world. A
 DoubleAxisHinge suspension then moves along that fixed axis, just as it
-would with a fixed chassis as body1. Spinning the wheel about axis2 leaves
-the suspension direction unchanged.
+would with a fixed chassis as body1. The steering stop measures the swing
+about axis1 in the same frame. Spinning the wheel about axis2 leaves both
+the suspension direction and the steering limits unchanged.
 
 The SingleAxisHinge, Slider and DoubleAxisHinge axis1 stops are ODE's
 joint-limit rows. The backend applies each as an impulse before every step,
