@@ -35,7 +35,7 @@ def exported(nm: str, library: Path) -> set[str]:
     names = set()
     for line in out.splitlines():
         parts = line.split()
-        if len(parts) >= 3 and parts[1] in {"T", "W", "D", "B", "R", "i"}:
+        if len(parts) >= 3 and parts[1] in {"T", "W", "V", "D", "B", "R", "i"}:
             names.add(parts[2].split("@")[0])
     return names
 
