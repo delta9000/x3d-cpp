@@ -16,14 +16,38 @@
   nodes: [SingleAxisHingeJoint, SliderJoint, UniversalJoint, DoubleAxisHingeJoint]
   clause: "37.4.11"
   severity: minor
-  status: open
-  summary: "A chain of three or more hinges, sliders or universal joints whose links are about ten or more times longer than their bodies can gain speed, most of all with a constantForceMix that softens the joints (about 0.02 to 0.2 for 1 kg bodies)."
+  status: fixed
+  summary: "A chain of long links could drift under a transverse load and gain energy as constantForceMix softened the first joint."
   note: >-
-    Joints that share a body are solved in turn, iterations times a step, and these chains need more
-    turns to converge. Chains of BallJoints and chains of planar hinges with links five times their
-    bodies' radius are stable at the default settings (joint_engine_test). Measuring each anchor's
-    own velocity prevents energy gain on four horizontal 4 m hinges under a transverse load at
-    default settings (jolt_backend_test). Link lengths can still drift under this load.
+    JointGroup solves the locked and suspension rows of an open chain together. The Jolt
+    backend tests check anchor separation, tip displacement and mechanical energy over six
+    seconds on four 4 m and 6 m links, including both softness thresholds. A horizontal-axis
+    control still swings. Branches and loops also use the coupled solve when the matrix band
+    spans at most eight joints. Wider graphs keep the iterative per-joint solve.
+- id: CONF-RBP-CLOSED-LOOP
+  component: RigidBodyPhysics
+  nodes: [SingleAxisHingeJoint, RigidBodyCollection]
+  clause: "37.4.11"
+  severity: minor
+  status: open
+  summary: "A large closed hinge loop can drift, and almost coincident hinges in a partly soft mechanism can add energy."
+  note: >-
+    In an oblique frame at 60 Hz, a closed loop of 64 rigid 4 m links under a transverse
+    load drifted by 0.112 m in two seconds. A swinging chain of five 6 m links with an extra
+    hinge 1 mm from the second hinge and constantForceMix 0.01334 gained up to 14.4 J in
+    six seconds. Only the world hinge was soft. The spheres had mass 1 kg and radius 0.2 m.
+- id: CONF-RBP-CHAIN-IMPACT
+  component: RigidBodyPhysics
+  nodes: [SingleAxisHingeJoint, RigidBodyCollection]
+  clause: "37.4.11"
+  severity: minor
+  status: open
+  summary: "During a fast collision the last contact correction can briefly pull the anchors of a long hinge apart."
+  note: >-
+    Four horizontal 6 m links ending in 1 kg spheres of radius 0.2 m swing about parallel
+    horizontal axes into a floor 14.4 m below the pivot. With rigid joints at 60 Hz and ERP
+    0.8 the last anchor gap peaked at 0.46 m and fell below 0.03 m three frames later.
+    Jolt corrects contacts after joints in each position iteration.
 - id: CONF-RBP-DAH-WORLD-SUSPENSION
   component: RigidBodyPhysics
   nodes: [DoubleAxisHingeJoint]

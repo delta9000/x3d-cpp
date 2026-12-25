@@ -366,6 +366,7 @@ bool JoltBackend::rebuildBody(WorldHandle world, BodyHandle body, const ShapeDes
   const BodyID id = b->GetID();
   // Making the body static deactivates it and zeroes its velocities; making
   // it dynamic leaves it at rest until it is activated below.
+  if (b->IsDynamic() == fixed) w.jointsChanged = true;
   bi.SetMotionType(id, settings.mMotionType, EActivation::DontActivate);
   if (fixed) bi.SetLinearAndAngularVelocity(id, Vec3::sZero(), Vec3::sZero());
   // SetShape keeps the body's origin where it is when the centre of mass moves.
@@ -399,6 +400,7 @@ void JoltBackend::setBodyEnabled(WorldHandle world, BodyHandle body, bool enable
     // RemoveBody deactivates the body, which zeroes its velocities.
     bi.RemoveBody(id);
   }
+  w.jointsChanged = true;
   // A constraint holds only while both its bodies are in the simulation.
   for (Ref<jolt::JointConstraint> &c : w.constraints)
     if (c != nullptr) c->SetEnabled(bothAdded(bi, *c));
