@@ -52,7 +52,7 @@ Selection deltas are decided in
 |---|---|
 | Polygonal, `ElevationGrid`, `Extrusion`, line and point sets | Yes, with standard attribute nodes |
 | `Box`, `Sphere`, `Cone`, `Cylinder` | Yes |
-| `Text` | Yes, once the host has every glyph. Not between [files with different fonts](system-font-metrics.md#fontlibrary-x3d-41) |
+| `Text` | Yes, once the host has every glyph. The mesh cache indexes equal labels by [font scope](system-font-metrics.md#fontlibrary-x3d-41) so a lookup only compares labels in the same scope. |
 | 2D, NURBS, geospatial geometry, `GaussianSplats` | Yes |
 | A surface in a `NurbsSet` | No: it is tessellated with its neighbours |
 | Geometry displaced by an HAnimSegment or HAnimSite | No: one mesh per owner |
@@ -176,7 +176,7 @@ under any of the following conditions.
 | Ambiguous placement | An unknown, inactive or shared parent, a missing root or child edge, a path outside ordinary Group and Transform ancestry, a geometry dependency, a reordered child list, a member that leaves and returns, an edit or batch that reuses a node placed before, a node shared across arriving documents, an unloaded node still reachable elsewhere, or a removed branch that holds a node still placed elsewhere. Shapes on either side can share an appearance or a geometry with the rest of the scene. |
 | Additional document scopes | A substituted InlineGeometry anywhere in the scene; an arriving PROTO instance whose body nodes beside the first one hold a light, a TextureProjector or an Inline; a nested Inline in the arriving or departing branch. |
 | Scene-wide or ordered state | A Fog or LocalFog, LayerSet, GeoLOD, ClipPlane, layout or screen nodes, H-Anim, DIS PDU visuals, RenderedTexture, GeneratedCubeMapTexture or NurbsSet in either census. |
-| Fonts | A FontLibrary that arrives or leaves: Text anywhere can use its font. Text, and a FontLibrary that stays, do not prevent a scoped result, and the host is not asked again for the glyphs of a Text that stays. |
+| Fonts | A FontLibrary that arrives or leaves can affect Text anywhere. This includes a font in the source file of the last InlineGeometry removed. Unchanged Text and FontLibrary nodes allow a scoped result without asking the host for those glyphs again. |
 | Other replacement dependencies | A field marked `DirtyField` in the arriving graph, a finite visibility limit, a zero-scale transition, a cached descriptor edit or a geometry diagnostic. |
 | Traversal limits | Scoped refresh disabled, an incomplete baseline, a depth or visit limit, insufficient remaining snapshot visits or an oversized mesh. |
 

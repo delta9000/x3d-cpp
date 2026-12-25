@@ -128,10 +128,10 @@ const MeshCache::Entry &MeshCache::raw(const X3DNode *geom, const X3DNode *owner
   // Every geometry keeps its own version, dependencies and eviction key, so a
   // later write evicts and rebuilds only the written node's entry.
   const auto hash = geom ? contentHash(*geom, inputs) : std::nullopt;
+  const auto key = std::pair{hash.value_or(0), inputs.fontScope};
   Slot slot;
-  slot.fontScope = inputs.fontScope;
-  auto [hit, end] = hash ? contents_.equal_range(*hash) : std::pair{contents_.end(), contents_.end()};
-  while (hit != end && (raw_.at(hit->second).fontScope != slot.fontScope || !sameContent(*hit->second, *geom))) ++hit;
+  auto [hit, end] = hash ? contents_.equal_range(key) : std::pair{contents_.end(), contents_.end()};
+  while (hit != end && !sameContent(*hit->second, *geom)) ++hit;
   if (hit != end) {
     slot.entry = raw_.at(hit->second).entry;
     if (const auto glyphs = glyphAtlases_.find(hit->second); glyphs != glyphAtlases_.end())
@@ -141,7 +141,7 @@ const MeshCache::Entry &MeshCache::raw(const X3DNode *geom, const X3DNode *owner
   }
   const auto it = raw_.emplace(geom, std::move(slot)).first;
   // A Text that waits for glyphs is rebuilt until the host has them.
-  if (hash && !it->second.entry.pendingGlyphs) it->second.content = contents_.emplace(*hash, geom);
+  if (hash && !it->second.entry.pendingGlyphs) it->second.content = contents_.emplace(key, geom);
   return it->second.entry;
 }
 

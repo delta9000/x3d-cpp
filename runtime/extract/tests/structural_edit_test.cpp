@@ -1040,6 +1040,39 @@ TEST_CASE("Text that comes and goes keeps every other placement live") {
   }
 }
 
+TEST_CASE("removing the last InlineGeometry retires its source file's FontLibrary in the delta") {
+  World world(1, "<Shape><InlineGeometry url='\"font.x3d\"'/></Shape>"
+                 "<Shape><Text string='\"other\"'><FontStyle family='\"Own\"'/></Text></Shape>", true);
+  auto &session = *world.session;
+  REQUIRE(session.scene().expandedInlines.size() == 1);
+  REQUIRE(world.fonts->libraries.size() == 1);
+  // Only the Text was placed. Its sibling FontLibrary belongs to the source file.
+  REQUIRE_FALSE(session.context().sceneNodes().contains(world.fonts->libraries.front().node));
+  REQUIRE(session.removeNode(nullptr, "", 0));
+  session.tick(world.time += 1);
+  const auto delta = session.delta();
+  REQUIRE(delta.replacement.has_value());
+  world.apply(delta);
+  CHECK(session.extractor().fontLibraries().empty());
+  CHECK(world.loadFonts());
+  world.check();
+}
+
+TEST_CASE("equal Text meshes share within one font scope and stay separate across files") {
+  World world(1, "<FontLibrary family='Own' url='\"library\"'/>"
+                 "<Shape><Text string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape>"
+                 "<Shape><Text string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape>"
+                 "<Inline url='\"text.x3d\"'/>", true);
+  std::vector<const MeshData *> meshes;
+  for (const auto id : world.session->extractor().placementOrder()) {
+    const auto &item = world.session->extractor().item(id);
+    if (item.geometry.node->nodeTypeName() == "Text") meshes.push_back(item.mesh.get());
+  }
+  REQUIRE(meshes.size() == 3);
+  CHECK(meshes[0] == meshes[1]);
+  CHECK(meshes[1] != meshes[2]);
+}
+
 TEST_CASE("random edits of Text and FontLibraries give the feed of a fresh build") {
   const std::string inlines = "<Inline DEF='I0' url='\"text.x3d\"'/><Transform DEF='H' translation='0 9 0'>"
                               "<Inline DEF='I1' url='\"font.x3d\"' load='false'/></Transform>";

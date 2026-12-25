@@ -12,3 +12,5 @@
 
 - Equal `Text` nodes in two files no longer share one mesh when a `FontLibrary`
   gives the files different fonts.
+- Removing the last `InlineGeometry` refreshes the font list in the next delta
+  even when the font belongs only to the geometry's source file.

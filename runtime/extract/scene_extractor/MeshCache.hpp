@@ -140,15 +140,14 @@ private:
   Entry build(const X3DNode *geom, const X3DNode *owner, const BuildInputs &inputs,
               bool deferNormals);
 
-  // Geometry by content hash, compared field by field on a hash hit. Every
-  // node here has a raw_ entry built from the fields it has now.
-  using Contents = std::multimap<std::size_t, const X3DNode *>;
+  // Index the file scope too, so a label repeated across many Inlines
+  // searches only meshes built with the same fonts. Check fields on a hit.
+  using Contents = std::multimap<std::pair<std::size_t, FontScope>, const X3DNode *>;
   std::optional<std::size_t> contentHash(const X3DNode &geom, const BuildInputs &inputs);
 
   struct Slot {
     Entry entry;
     std::optional<Contents::iterator> content{};
-    FontScope fontScope = 0;
   };
   std::unordered_map<const X3DNode *, Slot> raw_;
   Contents contents_;
