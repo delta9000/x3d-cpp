@@ -181,8 +181,8 @@ cd build-embed && ./x3d_embed_authoring && ./x3d_embed_minimal
 The authoring example writes `hello.x3d`. The SDK example loads it and reports
 one render item. `mise run build-install` checks an install: it builds the
 `install` preset, installs it, builds and runs a C99 host against the prefix
-before and after moving it, with CMake and with pkg-config, and runs the installed X3DRC, Java Script and
-viewer pieces.
+before and after moving it, with CMake and with pkg-config, runs the installed X3DRC, Java Script and
+viewer pieces, and runs [hosts in other languages](../reference/gates.md#installed-library-hosts).
 
 ## Next steps
 

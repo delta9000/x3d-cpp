@@ -195,7 +195,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache + Assimp + PROJ
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libassimp-dev libproj-dev libmpg123-dev
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libassimp-dev libproj-dev libmpg123-dev libclang-dev pkg-config glslang-tools spirv-tools
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -227,12 +227,18 @@ jobs:
           cmake -S . -B build-proj -G Ninja -DX3D_CPP_BUILD_MPG123=ON -DX3D_CPP_BUILD_C_API=ON
           cmake --build build-proj --target x3d_mpg123_tests x3d_c
           ctest --test-dir build-proj --output-on-failure -R x3d_mpg123_tests -V
-      - name: Installed C library and C99 host
+      # Swift, Rust and Node come with the runner image.
+      - name: Installed C library and hosts in C, Python, Rust, Swift and Node
         if: ${{ !cancelled() }}
+        env:
+          X3D_INSTALL_HOSTS: dlopen python rust swift node
         run: |
           cmake --preset install
           cmake --build --preset install
           bash scripts/verify_install_embed.sh build-install build-install/smoke
+      - name: Translated scene shaders in naga and glslang
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check_shader_translations.py build-install
       - name: ccache statistics
         if: ${{ !cancelled() }}
         run: ccache --show-stats
@@ -950,6 +956,8 @@ jobs:
           cmake --build --preset full -- -k 0
       - name: (macOS) Install build for macOS 13.3
         if: ${{ !cancelled() && runner.os == 'macOS' }}
+        env:
+          X3D_INSTALL_HOSTS: dlopen python rust swift node
         run: |
           cmake --preset install -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
           cmake --build --preset install

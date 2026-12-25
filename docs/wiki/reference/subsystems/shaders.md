@@ -255,6 +255,7 @@ The [WebGPU](../examples/webgpu.md#author-shader-programs) and
 [native wgpu](../examples/wgpu-host.md#author-shader-programs) renderers compile the result
 with naga ([ADR-0134](../../explanation/decisions/0134-scene-glsl-through-naga.md)). C hosts reach it
 through [`x3d_shader_translate`](../c-api/render-feed.md#translated-programs).
+CI compiles translated programs with [naga and glslang](../gates.md#translated-shaders).
 
 ## PoC consumer dispatch (Phase 5)
 

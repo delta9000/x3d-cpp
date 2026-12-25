@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <!-- Every host in this directory runs this world and must print expected.txt.
+       The Inline goes through the host's resource handler, the box moves on a
+       ROUTE and the sphere on a Script. -->
+  <Scene>
+    <TimeSensor DEF="Clock" cycleInterval="4" loop="true"/>
+    <PositionInterpolator DEF="Path" key="0 1" keyValue="1 1 1 9 1 1"/>
+    <Transform DEF="Box"><Shape><Box/></Shape></Transform>
+    <Transform DEF="Ball" translation="1 1 1"><Shape><Sphere/></Shape></Transform>
+    <Transform translation="1 2 3"><Inline url='"part.x3d"'/></Transform>
+    <Script DEF="Lift">
+      <field name="set_fraction" type="SFFloat" accessType="inputOnly"/>
+      <field name="moved" type="SFVec3f" accessType="outputOnly"/><![CDATA[ecmascript:
+        function set_fraction(f) { moved = new SFVec3f(1, 1 + 10 * f, 1); }
+      ]]></Script>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
+    <ROUTE fromNode="Path" fromField="value_changed" toNode="Box" toField="set_translation"/>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Lift" toField="set_fraction"/>
+    <ROUTE fromNode="Lift" fromField="moved" toNode="Ball" toField="set_translation"/>
+  </Scene>
+</X3D>
