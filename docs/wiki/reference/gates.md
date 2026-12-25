@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - scene-suite.md
   - spec-models/index.md
@@ -45,7 +45,7 @@ class, as do pushes, schedules and dispatch.
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
 | `cpp` | on `cpp` or `cpp_tests` | yes | yes |
 | `variants`, `cpp-fuzz` | on `cpp` | yes | yes (fuzzing 10 min per harness in the nightly run, 45 s otherwise) |
-| `cpp-clang` (current Clang with libc++, as on macOS; `-Werror`) | on `cpp`, build only | build only | yes (tests in the nightly run and on dispatch) |
+| `cpp-clang` (current Clang with libc++, as on macOS; `-Werror`) | on `cpp`, without the spec models and header isolation | same as a pull request | yes (every test in the nightly run and on dispatch) |
 | `physics` | on `physics` | no | yes |
 | `examples-gate` | on `examples` | no | yes |
 | `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO; page-module tests) | on `wasm` | yes | dispatch only (`examples-webgpu-pixels` builds the optimized viewer) |
@@ -73,6 +73,7 @@ before merging a risky change.
 |---|---|
 | `cpp` | The `x3d` Rust crate (`adapters/c_api/rust/check.sh`), backend tests (texture decoders, the Duktape backend and its QuickJS swap test, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
 | `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), the MP3 decoder on the system libmpg123 (`x3d_mpg123_tests`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved, compares the library's reported features with the build options, and drives the moved prefix's X3DRC listener, `x3drc-serve` and Java Script host. A failing variant does not stop the later ones. |
+| `cpp-clang` | `scripts/check_clang14_captures.py` runs the build and fails on a lambda that captures a structured binding, which Clang 14 rejects and newer compilers accept. The job uses the default build options, so it does not compile the C ABI, X3DRC or the optional backends; `cpp-matrix` does |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server, and `gl_test_helpers.py` turns off llvmpipe's shader optimizer (`GALLIVM_PERF=nopt`), because compiling each case's shader variants takes longer than drawing them |
 | `examples-wgpu-pixels` | `examples/wgpu_host/check.sh` in a Fedora container: the pixel models, the scene suite, the off-axis views and the CAVE tests, every render under the Khronos validation layer except the CAVE tests |

@@ -949,13 +949,12 @@ jobs:
           call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
           ctest --preset dev -L behavior --output-on-failure -j 4 --timeout 600
 
-  # Current Clang with warnings as errors. Pull requests and merges only build:
-  # Clang rejects code that GCC accepts, and Apple Clang and Clang 14 run on the
-  # schedules alone. It uses libc++, as macOS does: libstdc++ headers include
-  # others that libc++ and MSVC do not, which hides a missing #include. The
-  # nightly run and dispatch also run the tests.
+  # Current Clang with warnings as errors: Clang rejects code that GCC accepts,
+  # and Apple Clang and Clang 14 run on the schedules alone. It uses libc++, as
+  # macOS does: libstdc++ headers include others that libc++ and MSVC do not,
+  # which hides a missing #include, and some tests fail only with libc++.
   cpp-clang:
-    name: C++ build (clang + libc++, -Werror)
+    name: C++ build + ctest (clang + libc++, -Werror)
     needs: changes
     if: needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-24.04
@@ -976,10 +975,13 @@ jobs:
         env:
           CC: clang
           CXX: clang++
-        run: cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON -DCMAKE_CXX_FLAGS=-stdlib=libc++
-      # Keep going, so one run lists every error.
+        run: >-
+          cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON
+          -DCMAKE_CXX_FLAGS="-stdlib=libc++ -Wpre-c++20-compat -Wno-error=pre-c++20-compat"
+      # The script also fails on a lambda that captures a structured binding,
+      # which Clang 14 rejects. Keep going, so one run lists every error.
       - name: Build
-        run: cmake --build build -- -k 0
+        run: scripts/check_clang14_captures.py cmake --build build -- -k 0
       - name: ccache statistics
         run: ccache --show-stats
       - name: Trim ccache
@@ -990,9 +992,12 @@ jobs:
         with:
           path: ~/.cache/ccache
           key: ccache-clang-libcxx-${{ github.sha }}
+      # The spec models and header isolation take three quarters of the suite's
+      # time, and the gcc job runs both, so they wait for the nightly run.
       - name: Test
-        if: github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch'
-        run: ctest --test-dir build --output-on-failure -j "$(nproc)"
+        env:
+          SKIP: ${{ github.event.schedule != '17 7 * * *' && github.event_name != 'workflow_dispatch' && '^x3d_(spec_models_|header_isolation$)' || '^$' }}
+        run: ctest --test-dir build --output-on-failure -j "$(nproc)" -E "$SKIP"
 
   # Heavy baseline matrix: the oldest supported toolchains (GCC 11 with CMake
   # 3.21.0, Clang 14), current GCC, and GCC on arm64 Linux, where plain char is
