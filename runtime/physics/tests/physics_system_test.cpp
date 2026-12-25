@@ -1,6 +1,7 @@
 // §37 physics integration: body poses and ROUTE events through PhysicsSystem.
 #include "doctest/doctest.h"
 #include "JoltBackend.hpp"
+#include "Mat4.hpp"
 #include "PhysicsSystem.hpp"
 
 #include "X3DExecutionContext.hpp"
@@ -800,13 +801,22 @@ TEST_CASE("skid-steer vehicle dynamics") {
     for (int i = 0; i < 30; ++i) b.step(v.world, 1.0 / 60.0);  // settle
     auto p0 = chassisPose(b, v);
     for (int i = 0; i < 180; ++i) {
-      // applyForce(world, body, force, torque): zero force, opposing axle torque
-      // (left wheels +16, right -16) -> skid-steer yaw.
-      b.applyForce(v.world, v.wheels[0], kZero, SFVec3f{16,0,0});
-      b.applyForce(v.world, v.wheels[2], kZero, SFVec3f{16,0,0});
-      b.applyForce(v.world, v.wheels[1], kZero, SFVec3f{-16,0,0});
-      b.applyForce(v.world, v.wheels[3], kZero, SFVec3f{-16,0,0});
+      // applyForce takes world-space torque. Follow the axle as the
+      // chassis turns, or the drive reverses after a quarter turn.
+      const Mat4 frame = Mat4::rotation(chassisPose(b, v).second);
+      for (int wheel = 0; wheel < 4; ++wheel) {
+        const float drive = wheel % 2 == 0 ? 16.0f : -16.0f;
+        b.applyForce(v.world, v.wheels[wheel], kZero, frame.transformDirection({drive, 0, 0}));
+      }
       b.step(v.world, 1.0 / 60.0);
+      // A final axis-angle pose alone cannot distinguish a full turn
+      // from reversing direction and returning to the same heading.
+      if (i >= 30) {
+        SFVec3f linear, angular;
+        b.getBodyVelocity(v.world, v.chassis, linear, angular);
+        CAPTURE(i);
+        REQUIRE(angular.y > 0.0f);
+      }
     }
     auto p1 = chassisPose(b, v);
     return std::make_pair(p0, p1);
