@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace x3d::runtime::extract::mesh_detail {
 
@@ -74,18 +75,27 @@ void buildGaussianSplats(const x3d::nodes::GaussianSplats &g, MeshData &mesh) {
   mesh.splats = std::move(s);
 }
 
+void indexPolyline(MeshData &m) {
+  if (m.positions.size() < 2) return;
+  const auto segments = static_cast<std::uint32_t>(m.positions.size() - 1);
+  m.indices.reserve(2 * std::size_t{segments});
+  for (std::uint32_t k = 0; k < segments; ++k) {
+    m.indices.push_back(k);
+    m.indices.push_back(k + 1);
+  }
+}
+
 void CoordinateSet::buildLinesAndPoints() {
   // line/point topology. Authored normals enable lighting (§11.2.2.5).
   //
-  // Each emitted index is its own expanded corner (one fresh position + a
-  // 0..N-1 index entry), matching the triangle funnel's layout so the GPU
-  // upload path is identical. Color is resolved per corner via the shared
-  // AttrResolvers (colorPerVertex / colorIndex honored); normals use the
-  // coordinate index.
+  // Each point, and each vertex of a polyline, is one emitted position. The
+  // segments of a polyline share the vertex where they meet, which is how a
+  // renderer knows to carry a line pattern on (§12.4.4). Color is resolved per
+  // vertex via the shared AttrResolvers (colorPerVertex / colorIndex honored);
+  // normals use the coordinate index.
   mesh.solid = false;
   const auto emitVertex = [&](const Corner &cr) {
     mesh.positions.push_back(pts[cr.coord]);
-    mesh.indices.push_back(static_cast<std::uint32_t>(mesh.indices.size()));
     mesh.sourceCoordIndex.push_back(static_cast<std::uint32_t>(cr.coord));
     if (attrs.hasNormal)
       mesh.normals.push_back(cr.coord < static_cast<int>(attrs.normals.size())
@@ -99,12 +109,28 @@ void CoordinateSet::buildLinesAndPoints() {
       mesh.colors.push_back(s < 0 ? SFColorRGBA{1.0f, 1.0f, 1.0f, 1.0f}
                                   : attrs.colors[s]);
     }
+    return static_cast<std::uint32_t>(mesh.positions.size() - 1);
+  };
+  // `corner(k)` is vertex k of `count`. An index outside the coordinates
+  // leaves out the segments it ends, and the polyline starts afresh.
+  const auto emitPolyline = [&](std::size_t count, const auto &corner) {
+    std::optional<std::uint32_t> last;
+    for (std::size_t k = 0; k + 1 < count; ++k) {
+      const Corner a = corner(k), b = corner(k + 1);
+      if (!ok(a.coord) || !ok(b.coord)) {
+        last.reset();
+        continue;
+      }
+      const std::uint32_t start = last ? *last : emitVertex(a);
+      last = emitVertex(b);
+      mesh.indices.push_back(start);
+      mesh.indices.push_back(*last);
+    }
   };
 
   if (t == "IndexedLineSet") {
-    // coordIndex: each -1-delimited run is a POLYLINE; emit it as consecutive
-    // vertex pairs (segment endpoints) so a GL_LINES draw renders the whole
-    // polyline (v0-v1, v1-v2, ...). colorPerVertex=false => one color per
+    // coordIndex: each -1-delimited run is a POLYLINE; emit it as index pairs
+    // (v0-v1, v1-v2, ...) for a GL_LINES draw. colorPerVertex=false => one color per
     // polyline (face); colorPerVertex=true => per coordIndex element.
     mesh.topology = Topology::Lines;
     const auto idx =
@@ -112,11 +138,7 @@ void CoordinateSet::buildLinesAndPoints() {
     std::vector<Corner> run;
     int faceNo = 0;
     const auto flush = [&] {
-      for (std::size_t k = 0; k + 1 < run.size(); ++k)
-        if (ok(run[k].coord) && ok(run[k + 1].coord)) {
-          emitVertex(run[k]);
-          emitVertex(run[k + 1]);
-        }
+      emitPolyline(run.size(), [&](std::size_t k) { return run[k]; });
       run.clear();
       ++faceNo;
     };
@@ -137,17 +159,18 @@ void CoordinateSet::buildLinesAndPoints() {
     const auto counts =
         geombounds::getField<std::vector<int>>(*geom, "vertexCount", {});
     forEachRun(counts, [&](int v0, int c, int faceNo) {
-      for (int k = 0; k + 1 < c; ++k) {
-        emitVertex(Corner{v0 + k, v0 + k, faceNo});
-        emitVertex(Corner{v0 + k + 1, v0 + k + 1, faceNo});
-      }
+      if (c < 2) return;
+      emitPolyline(static_cast<std::size_t>(c), [&](std::size_t k) {
+        const int v = v0 + static_cast<int>(k);
+        return Corner{v, v, faceNo};
+      });
     });
   } else { // PointSet
     // The whole coord `point` array is one 0..N-1 run of GL_POINTS. Color is
     // per-vertex by coord index (PointSet has no colorIndex/colorPerVertex).
     mesh.topology = Topology::Points;
     for (std::size_t i = 0; i < pts.size(); ++i)
-      emitVertex(Corner{static_cast<int>(i), static_cast<int>(i), 0});
+      mesh.indices.push_back(emitVertex(Corner{static_cast<int>(i), static_cast<int>(i), 0}));
   }
 }
 

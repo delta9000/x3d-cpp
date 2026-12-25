@@ -442,7 +442,7 @@ mod tests {
     #[test]
     #[ignore = "requires Vulkan"]
     fn line_views() -> Result<()> {
-        views(&["lines"], Polygons::Filled)
+        views(&["lines", "turning-line"], Polygons::Filled)
     }
     #[test]
     #[ignore = "requires Vulkan"]
@@ -931,7 +931,8 @@ mod tests {
                 solid='false' creaseAngle='3' height='{heights}'/>
             </Shape></Transform>
             <Shape><PointSet><Coordinate point='{points}'/></PointSet></Shape>
-            <Shape><LineSet vertexCount='12000'><Coordinate point='{line}'/></LineSet></Shape>
+            <Shape><Appearance><Material emissiveColor='1 1 1'/><LineProperties linetype='4'/></Appearance>
+              <LineSet vertexCount='12000'><Coordinate point='{line}'/></LineSet></Shape>
             </Scene></X3D>"
         );
         let folder = std::env::temp_dir().join(format!("x3d-oversized-{}", std::process::id()));

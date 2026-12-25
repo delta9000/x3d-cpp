@@ -43,8 +43,8 @@ TEST_CASE("geom2d_arc2d") {
   CHECK(rec);
   CHECK(m.topology == Topology::Lines);
   CHECK(m.solid == false);
-  CHECK(m.positions.size() == 2 * 16); // ceil((pi/2)/step) = 16 chords.
-  CHECK(m.positions.size() % 2 == 0);
+  CHECK(m.positions.size() == 17); // ceil((pi/2)/step) = 16 chords.
+  CHECK(m.indices.size() == 2 * 16);
   for (const auto &p : m.positions) {
     CHECK(feq(p.z, 0.0f));
     CHECK(feq(std::sqrt(p.x * p.x + p.y * p.y), 2.0f)); // on the radius.
@@ -85,7 +85,8 @@ TEST_CASE("geom2d_circle2d") {
   MeshData m = buildLocalMesh(c.get(), geo::builtinProjection());
   CHECK(m.topology == Topology::Lines);
   CHECK(m.solid == false);
-  CHECK(m.positions.size() == 2 * 64); // full circle -> 64 chords.
+  CHECK(m.positions.size() == 65); // full circle -> 64 chords, end to end.
+  CHECK(m.indices.size() == 2 * 64);
 
   Aabb b = localGeometryBounds(c.get(), geo::builtinProjection());
   CHECK((feq(b.min.x, -3) && feq(b.max.x, 3) && feq(b.min.y, -3) && feq(b.max.y, 3)));
@@ -102,8 +103,8 @@ TEST_CASE("geom2d_polyline2d") {
   MeshData m = buildLocalMesh(p.get(), geo::builtinProjection());
   CHECK(m.topology == Topology::Lines);
   CHECK(m.solid == false);
-  CHECK(m.positions.size() == 4); // 2 segments as endpoint pairs.
-  CHECK(m.indices.size() == 4);
+  CHECK(m.positions.size() == 3);
+  CHECK(m.indices == std::vector<std::uint32_t>{0, 1, 1, 2}); // the segments share a vertex.
 
   Aabb b = localGeometryBounds(p.get(), geo::builtinProjection());
   CHECK((feq(b.min.x, 0) && feq(b.max.x, 1) && feq(b.max.y, 1)));
@@ -206,7 +207,7 @@ TEST_CASE("geom2d_disk2d") {
   setF(c, "innerRadius", std::any(2.0f));
   MeshData cm = buildLocalMesh(c.get(), geo::builtinProjection());
   CHECK(cm.topology == Topology::Lines);
-  CHECK(cm.positions.size() == 2 * 64);
+  CHECK(cm.positions.size() == 65);
 
   // Even the thinnest representable annulus remains surface geometry.
   setF(c, "innerRadius", std::any(std::nextafter(2.0f, 0.0f)));
@@ -273,7 +274,7 @@ TEST_CASE("geom2d: angles 2pi or more apart draw the whole circle") {
     auto arc = createX3DNode("Arc2D");
     setF(arc, "startAngle", std::any(a0));
     setF(arc, "endAngle", std::any(a1));
-    CHECK(buildLocalMesh(arc.get(), geo::builtinProjection()).positions.size() == 64 * 2);
+    CHECK(buildLocalMesh(arc.get(), geo::builtinProjection()).indices.size() == 64 * 2);
   }
 }
 

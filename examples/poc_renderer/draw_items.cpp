@@ -1,6 +1,7 @@
 #include "detail/FrameDetail.hpp"
 
 #include "../LayerRender.hpp"
+#include "../LinePattern.hpp"
 #include "ShaderBindingPlan.hpp"
 #include "Texture3D.hpp"
 #include "draw_math.hpp"
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <optional>
 #include <string_view>
 #include <type_traits>
 #include <variant>
@@ -506,8 +508,24 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
     auto mit = gpuMeshes.find(it.geometry);
     if (mit == gpuMeshes.end()) return;
     auto skinIt = gpuSkins.find(id);
-    const GpuMesh &g = skinIt == gpuSkins.end() ? mit->second : skinIt->second.mesh;
     const ex::MaterialDesc &mat = it.material;
+    // §12.4.4: a line pattern is cut for each view from the line as it is posed.
+    // As in the other renderers, an author's program draws the whole line.
+    struct Dashes {
+      std::optional<GpuMesh> mesh;
+      ~Dashes() { if (mesh) destroyMesh(*mesh); }
+    } dashes;
+    if (it.mesh->topology == ex::Topology::Lines && mat.line.applied && !it.shaderProgram &&
+        !x3d::examples::linePattern(mat.line.linetype).empty()) {
+      const ex::MeshData posed = it.particles ? extractor.particleMesh(id)
+                                 : it.skin    ? extractor.deformedMesh(id)
+                                              : ex::MeshData{};
+      dashes.mesh = uploadDashes(it.particles || it.skin ? posed : *it.mesh, mat.line.linetype,
+                                 mat.line.linewidthScaleFactor, proj * view * it.worldTransform,
+                                 itemRegion);
+    }
+    const GpuMesh &g = dashes.mesh ? *dashes.mesh
+                       : skinIt == gpuSkins.end() ? mit->second : skinIt->second.mesh;
     // §11.4.1: the extractor carries world planes; the shaders
     // and the vocabulary's `clipPlane` uniform take them in eye space.
     const int numClips = static_cast<int>(it.clipPlanes.size);
@@ -1029,7 +1047,7 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
     glGetIntegerv(GL_CURRENT_PROGRAM, &activeProgram);
     GLint skinLoc = glGetUniformLocation(static_cast<GLuint>(activeProgram), "uSkinEnabled");
     if (skinLoc >= 0) {
-      bool enabled = skinIt != gpuSkins.end() && !skinIt->second.cpuFallback;
+      bool enabled = !dashes.mesh && skinIt != gpuSkins.end() && !skinIt->second.cpuFallback;
       glUniform1i(skinLoc, enabled ? 1 : 0);
       // Active sampler types must not alias the same texture unit, even
       // when this draw takes the unskinned shader branch.

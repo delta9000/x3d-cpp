@@ -96,10 +96,6 @@ struct ProjectorNode { float3 a; uint skip; float3 b; float3 c; };
 [SpecializationConstant] const bool msaa = false;     // capture into a multisampled target
 [SpecializationConstant] const bool wideLine = false;
 [SpecializationConstant] const bool wideVertex = false; // capture reads WIDE_STRIDE floats per vertex
-#ifdef LINE_QUADS
-// Limits how far back vsSegment reads a line pattern.
-[SpecializationConstant] const bool boundedPattern = false;
-#endif
 // The CPU framebuffer rounds half steps up when storing opaque colour.
 [SpecializationConstant] const bool byteTarget = true;
 // A host that knows the material may drop work the item's fields would skip.

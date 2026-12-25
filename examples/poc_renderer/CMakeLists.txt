@@ -199,6 +199,11 @@ add_test(NAME x3d_poc_cube_map_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/cube_map_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>)
 
+# Real GL regression: §12.4.4 line patterns along lines and curves.
+add_test(NAME x3d_poc_line_pattern_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/line_pattern_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer>)
+
 # Real GL regression: §33 3D textures sampled through the stage combiner.
 add_test(NAME x3d_poc_texture_3d_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/texture_3d_gl_test.py"

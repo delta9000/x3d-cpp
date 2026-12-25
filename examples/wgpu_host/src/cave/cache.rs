@@ -22,7 +22,7 @@ use crate::{
     gpu::*,
     lighting::{Illumination, Lights},
     material::{Captures, Requests},
-    mesh::{Mesh, Part},
+    mesh::{Mesh, Part, Screen},
     program::Pass,
     render::{Draw, FOG_WORD, fog_words, item_data},
     shadow::{ShadowMaps, ShadowVisibility},
@@ -560,9 +560,11 @@ impl Cache {
         let shape = self.shape(g, it, mesh, mat);
         // Particles face each eye, captured images are redrawn each frame, and
         // an author's program takes its uniforms from the session for each eye.
-        // Exact triangles take an instance for every sample.
+        // Exact triangles take an instance for every sample. A long line's
+        // pattern is laid out for each eye.
         if it.info.kind != X3D_ITEM_MESH
             || mat.captured()
+            || mesh.pattern_by_eye(&mat.front)
             || mat.program.is_some()
             || (shape == Shape::Capture && self.mode == Mode::Smooth)
         {
@@ -581,7 +583,7 @@ impl Cache {
         }
         let primitives = match shape {
             Shape::Triangles { .. } => Vec::new(),
-            _ => mesh.primitives(g, &mat.front),
+            _ => mesh.primitives(g, &mat.front, None),
         };
         let slot = match self.index(it.id) {
             Some(i) => self.placements[i].slot,
@@ -1254,7 +1256,14 @@ impl Cache {
                     samples,
                     self.format,
                 ),
-                primitives: mesh.primitives(g, &mat.front),
+                primitives: mesh.primitives(
+                    g,
+                    &mat.front,
+                    viewport.map(|_| Screen {
+                        clip: camera.projection(rect) * camera.view * it.model,
+                        size: [rect.w, rect.h],
+                    }),
+                ),
             });
             draws.push(Draw {
                 it,

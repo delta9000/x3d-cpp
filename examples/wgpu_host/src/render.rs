@@ -1,7 +1,15 @@
 use crate::cave::{Eye, Times, cpu};
 use crate::{
-    camera::*, feed::*, ffi::*, gpu::*, images::mipmaps, lighting::Illumination, material::*,
-    mesh::Mesh, program, splats::LodView,
+    camera::*,
+    feed::*,
+    ffi::*,
+    gpu::*,
+    images::mipmaps,
+    lighting::Illumination,
+    material::*,
+    mesh::{Mesh, Screen},
+    program,
+    splats::LodView,
 };
 use anyhow::{Context, Result, ensure};
 use glam::{Mat4, Vec3};
@@ -448,8 +456,12 @@ impl View<'_> {
             pass.set_bind_group(0, &*frame, &[]);
             pass.set_bind_group(1, &d.item, &[]);
             pass.set_bind_group(2, &d.textures, &[]);
-            for part in mesh.parts.iter() {
-                pass.set_bind_group(3, &part.primitive(g, mesh, &m), &[]);
+            let screen = Screen {
+                clip: self.camera.projection(r) * self.camera.view * it.model,
+                size: [r.w, r.h],
+            };
+            for (part, group) in mesh.parts.iter().zip(&mesh.primitives(g, &m, Some(screen))) {
+                pass.set_bind_group(3, group, &[]);
                 shape.draw(&mut pass, part, r, n);
             }
         }

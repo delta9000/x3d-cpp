@@ -60,6 +60,15 @@ Topology topology = Topology::Triangles;
 
 Both fields default to `Triangles`, so code written before B4 is unaffected.
 
+### Lines
+
+`indices` holds a pair for each segment. A segment whose first index equals the
+last index of the segment before it continues the same polyline, and a
+`LineProperties.linetype` pattern carries on across the two (§12.4.4). The
+segments of IndexedLineSet, LineSet, Polyline2D, Arc2D, Circle2D and NurbsCurve
+share the vertex where they meet, so `indices` is not a plain 0, 1, 2 run. Two
+polylines never share a vertex, so each one starts its pattern afresh.
+
 ### Seam points
 
 - MeshBuilder → MeshData — `mesh_detail::buildMesh()` in `runtime/geometry/MeshBuilder.cpp` builds the AoS mesh. Its line and point builder in `runtime/geometry/MeshBuilderLinesAndPoints.cpp` sets `mesh.topology = Topology::Lines` in the `IndexedLineSet` and `LineSet` branches, and `mesh.topology = Topology::Points` in the `PointSet` branch. All other branches (T1/T2 composed sets, T4 analytic primitives, Text glyph quads) leave the default `Triangles`.

@@ -1,0 +1,29 @@
+- id: LINETYPE-POLYLINE-RESTART
+  nodes: [LineProperties, IndexedLineSet, LineSet, Polyline2D, Arc2D, Circle2D, NurbsCurve]
+  component: Shape
+  clause: "12.4.4"
+  severity: major
+  status: fixed
+  fields: [LineProperties.linetype]
+  summary: "A line pattern started again at every segment, so a curve of segments shorter than a dash drew solid in every renderer, and the OpenGL example drew every pattern solid."
+  note: >-
+    The line meshes gave each segment two vertices of its own, while the renderers carry a pattern on only
+    where a segment starts at the index the last one ended at. The segments of a polyline now share that
+    vertex. The wgpu host restarted a pattern every 512 segments and at each part of an oversized mesh; it
+    now counts those offsets on the CPU. The OpenGL example cuts lines into their dashes. Tests:
+    mesh_builder_topology_test.cpp, mesh_builder_geom2d_test.cpp, line_pattern_gl_test.py,
+    examples/web/webgpu/scenes/line-patterns.x3d and the wgpu host's line_views and oversized_meshes.
+
+- id: LINETYPE-ALONG-POLYLINE
+  nodes: [LineProperties]
+  component: Shape
+  clause: "12.4.4"
+  severity: minor
+  status: closed
+  kind: interpretation
+  fields: [LineProperties.linetype]
+  summary: "12.4.4 names the line patterns but does not say where one starts; the renderers lay it along each polyline in screen pixels."
+  note: >-
+    The clause places the arrowheads of linetypes 6 and 8 at the ends of "each individual list of points
+    passed to a polyline", so the list, not the segment, is the line. Each list starts its pattern afresh.
+    Lengths are pixels times the line width, counted over the part inside the view.

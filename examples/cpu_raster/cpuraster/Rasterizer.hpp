@@ -19,6 +19,7 @@
 #ifndef X3D_CPURASTER_RASTERIZER_HPP
 #define X3D_CPURASTER_RASTERIZER_HPP
 
+#include "../../LinePattern.hpp"
 #include "Framebuffer.hpp"
 #include "RenderItem.hpp"
 #include "glsl.hpp"
@@ -207,29 +208,15 @@ public:
     }
   }
 
-  // §12.4.4 Table 12.3 linetypes 1-5 as on/off runs in units of the line
-  // width (pixels at width 1): solid, dashed, dotted, dashed-dotted and
-  // dash-dot-dot. Any other value is drawn as 1, solid, as §12.4.4 requires
-  // for a linetype the browser does not support.
+  // Whether linePattern draws the point `along` pixels from the line's start.
   static bool linetypeOn(int linetype, float along, float width) {
-    static constexpr float kDashed[] = {8, 4};
-    static constexpr float kDotted[] = {2, 3};
-    static constexpr float kDashDot[] = {8, 3, 2, 3};
-    static constexpr float kDashDotDot[] = {8, 3, 2, 3, 2, 3};
-    const float *runs = nullptr;
-    int count = 0;
-    switch (linetype) {
-    case 2: runs = kDashed; count = 2; break;
-    case 3: runs = kDotted; count = 2; break;
-    case 4: runs = kDashDot; count = 4; break;
-    case 5: runs = kDashDotDot; count = 6; break;
-    default: return true;
-    }
+    const auto runs = examples::linePattern(linetype);
+    if (runs.empty()) return true;
     const float unit = std::max(1.0f, width);
     float period = 0;
-    for (int i = 0; i < count; ++i) period += runs[i] * unit;
+    for (const float run : runs) period += run * unit;
     float at = std::fmod(std::max(0.0f, along), period);
-    for (int i = 0; i < count; ++i) {
+    for (std::size_t i = 0; i < runs.size(); ++i) {
       if (at < runs[i] * unit) return i % 2 == 0;
       at -= runs[i] * unit;
     }

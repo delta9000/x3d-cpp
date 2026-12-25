@@ -2,9 +2,9 @@ implementing surface;
 // Rasterizer::stamp: a square of whole pixels centred on each rounded DDA step or point.
 [[vk::binding(0, 3)]] StructuredBuffer<float> verts;
 [[vk::binding(1, 3)]] StructuredBuffer<uint> indices;
-// §12.4.4 linetype: (linetype, run unit), as Rasterizer drawLines carries the pattern along a chain
-// of segments; linetype 1 draws solid. Without LINE_PATTERN_WALK the host appends each segment's
-// pattern offset in pixels.
+// §12.4.4 linetype: (linetype, run unit, whether offsets follow), as Rasterizer drawLines carries the
+// pattern along a chain of segments; linetype 1 draws solid. The offsets are the pixels of the chain
+// before each segment. Only with LINE_PATTERN_WALK may the host leave them out.
 [[vk::binding(2, 3)]] StructuredBuffer<float> dash;
 // Rasterizer linetypeOn: Table 12.3 runs in units of the line width.
 bool linetypeOn(uint lt, float along, float unit) {
@@ -83,16 +83,11 @@ bool clipSegment(uint seg, out Prim fa, out Prim fb, out float3 sa, out float3 s
   return true;
 }
 #ifdef LINE_PATTERN_WALK
-// The length in pixels of the segments before this one in its connected run.
-float patternOffset(uint seg) {
+// The length in pixels of the segments before this one in its chain. The walk is quadratic in the
+// length of the chain, so the host gives the offsets of a long one.
+float walkedOffset(uint seg) {
   uint first = seg;
-#ifdef LINE_QUADS
-  // The walk is quadratic in the length of the run, so a long one starts its pattern again.
-  let start = select(boundedPattern, seg - seg % 512u, 0u);
-#else
-  let start = 0u;
-#endif
-  while (first > start && indices[2u * first - 1u] == indices[2u * first]) { first--; }
+  while (first > 0u && indices[2u * first - 1u] == indices[2u * first]) { first--; }
   float distance = 0.0;
   for (uint i = first; i < seg; i++) {
     Prim fa; Prim fb; float3 sa; float3 sb;
@@ -100,9 +95,13 @@ float patternOffset(uint seg) {
   }
   return distance;
 }
-#else
-float patternOffset(uint seg) { return dash[2u + seg]; }
 #endif
+float patternOffset(uint seg) {
+#ifdef LINE_PATTERN_WALK
+  if (dash[2] == 0.0) { return walkedOffset(seg); }
+#endif
+  return dash[3u + seg];
+}
 [shader("vertex")]
 VOut vsLine(uint vertex : SV_VertexID, uint seg : SV_InstanceID) {
   Prim fa; Prim fb; float3 sa; float3 sb;

@@ -224,15 +224,19 @@ export const meshMethods = {
     const g = it.mesh, m = it.material;
     if (g.topology !== C.X3D_LINES || !g.primGroup || !g.indices || !m.line_applied || !(m.line_type >= 2 && m.line_type <= 5)) return null;
     const mvp = mul(this._projection(region.width / region.height), mul(view, it.model));
-    const V = g.vertices, I = g.indices, segs = Math.floor(I.length / 2), data = new Float32Array(2 + segs);
-    data[0] = m.line_type; data[1] = Math.max(1, m.linewidth_scale > 0 ? m.linewidth_scale : 1);
-    const clipOf = i => { const o = i * STRIDE, x = V[o], y = V[o + 1], z = V[o + 2];
-      return [0, 1, 2, 3].map(r => mvp[r] * x + mvp[4 + r] * y + mvp[8 + r] * z + mvp[12 + r]); };
-    let along = 0;
+    const V = g.vertices, I = g.indices, segs = Math.floor(I.length / 2), data = new Float32Array(3 + segs);
+    data[0] = m.line_type; data[1] = Math.max(1, m.linewidth_scale > 0 ? m.linewidth_scale : 1); data[2] = 1;
+    // The ends in clip space. Along a chain the last one is the next one's first.
+    let a = [0, 0, 0, 0], b = [0, 0, 0, 0], along = 0;
+    const place = (c, i) => {
+      const o = i * STRIDE, x = V[o], y = V[o + 1], z = V[o + 2];
+      for (let r = 0; r < 4; r++) c[r] = mvp[r] * x + mvp[4 + r] * y + mvp[8 + r] * z + mvp[12 + r];
+    };
     for (let s = 0; s < segs; s++) {
-      if (s === 0 || I[2 * s] !== I[2 * s - 1]) along = 0;
-      data[2 + s] = along;
-      const a = clipOf(I[2 * s]), b = clipOf(I[2 * s + 1]);
+      if (s > 0 && I[2 * s] === I[2 * s - 1]) [a, b] = [b, a];
+      else { along = 0; place(a, I[2 * s]); }
+      place(b, I[2 * s + 1]);
+      data[3 + s] = along;
       let enter = 0, leave = 1;
       for (let k = 0; k < 6; k++) {                 // vsLine: x, y against w; z against [0, w]
         const axis = k >> 1, sg = k & 1 ? 1 : -1;
@@ -243,10 +247,9 @@ export const meshMethods = {
         else if (db < 0) leave = Math.min(leave, da / (da - db));
       }
       if (enter > leave) continue;
-      const pa = a.map((v, k) => v + (b[k] - v) * enter), pb = a.map((v, k) => v + (b[k] - v) * leave);
-      if (!(pa[3] > 0 && pb[3] > 0)) continue;
-      const sx = c => (c[0] / c[3] * 0.5 + 0.5) * region.width, sy = c => (c[1] / c[3] * 0.5 + 0.5) * region.height;
-      along += Math.hypot(sx(pb) - sx(pa), sy(pb) - sy(pa));
+      const at = (r, t) => a[r] + (b[r] - a[r]) * t, wa = at(3, enter), wb = at(3, leave);
+      if (!(wa > 0 && wb > 0)) continue;
+      along += Math.hypot((at(0, leave) / wb - at(0, enter) / wa) * region.width, (at(1, leave) / wb - at(1, enter) / wa) * region.height) / 2;
     }
     let buf = this.dashPool[n];
     if (!buf || buf.size < data.byteLength) {

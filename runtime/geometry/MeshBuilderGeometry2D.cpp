@@ -43,13 +43,8 @@ int sweepChordCount(float sweep) {
 // The arc sweep is shared with the bounds pass so meshes and bounds agree.
 using geombounds::geom2DArcSweep;
 
-void push2DLineVertex(MeshData &m, float x, float y) {
-  m.positions.push_back(SFVec3f{x, y, 0.0f});
-  m.indices.push_back(static_cast<std::uint32_t>(m.indices.size()));
-}
-
 // Arc2D / Circle2D: a linear circular arc (a full circle when sweep == 2π) as
-// Topology::Lines — consecutive endpoint pairs so a GL_LINES draw covers it.
+// Topology::Lines, one polyline.
 void emitCircleArcLines(MeshData &m, float radius, float startAngle,
                         float sweep) {
   const int segs = sweepChordCount(sweep);
@@ -58,12 +53,11 @@ void emitCircleArcLines(MeshData &m, float radius, float startAngle,
   m.topology = Topology::Lines;
   m.solid = false;
   const float inv = 1.0f / static_cast<float>(segs);
-  for (int k = 0; k < segs; ++k) {
-    const float a0 = startAngle + sweep * static_cast<float>(k) * inv;
-    const float a1 = startAngle + sweep * static_cast<float>(k + 1) * inv;
-    push2DLineVertex(m, radius * std::cos(a0), radius * std::sin(a0));
-    push2DLineVertex(m, radius * std::cos(a1), radius * std::sin(a1));
+  for (int k = 0; k <= segs; ++k) {
+    const float a = startAngle + sweep * static_cast<float>(k) * inv;
+    m.positions.push_back(SFVec3f{radius * std::cos(a), radius * std::sin(a), 0.0f});
   }
+  indexPolyline(m);
 }
 
 // Push one CCW triangle in the z=0 plane with a +Z normal per corner.
@@ -128,18 +122,21 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
     const auto pts = getField<std::vector<SFVec2f>>(geom, "lineSegments", {});
     m.topology = Topology::Lines;
     m.solid = false;
-    for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
-      push2DLineVertex(m, pts[i].x, pts[i].y);
-      push2DLineVertex(m, pts[i + 1].x, pts[i + 1].y);
-    }
+    if (pts.size() < 2)
+      return true;
+    for (const SFVec2f &p : pts)
+      m.positions.push_back(SFVec3f{p.x, p.y, 0.0f});
+    indexPolyline(m);
     return true;
   }
   if (t == "Polypoint2D") {
     const auto pts = getField<std::vector<SFVec2f>>(geom, "point", {});
     m.topology = Topology::Points;
     m.solid = false;
-    for (const SFVec2f &p : pts)
-      push2DLineVertex(m, p.x, p.y);
+    for (const SFVec2f &p : pts) {
+      m.indices.push_back(static_cast<std::uint32_t>(m.positions.size()));
+      m.positions.push_back(SFVec3f{p.x, p.y, 0.0f});
+    }
     return true;
   }
   if (t == "Rectangle2D") {

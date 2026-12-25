@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0"><Scene>
+  <Viewpoint position="0 0 6"/>
+  <!-- §12.4.4: each pattern runs on along its curve, whose segments are shorter than a dash. -->
+  <Transform translation="-1.2 1.2 0"><Shape>
+    <Appearance><Material emissiveColor="1 0.8 0.2"/><LineProperties linetype="2"/></Appearance>
+    <Circle2D radius="0.9"/>
+  </Shape></Transform>
+  <Transform translation="1.2 1.2 0"><Shape>
+    <Appearance><Material emissiveColor="0.2 1 0.4"/><LineProperties linetype="3"/></Appearance>
+    <Arc2D radius="0.9" startAngle="0.3" endAngle="5"/>
+  </Shape></Transform>
+  <!-- 900 segments, crossing the edge of the picture. -->
+  <Transform translation="0 -0.4 0"><Shape>
+    <Appearance><Material emissiveColor="1 0.4 0.8"/><LineProperties linetype="4" linewidthScaleFactor="2"/></Appearance>
+    <NurbsCurve order="4" tessellation="900"><Coordinate containerField="controlPoint" point="-3 0 0 -1 2 0 0 -2 0 1 2 0 2 -1 0 3.2 0.8 0"/></NurbsCurve>
+  </Shape></Transform>
+  <!-- Two polylines: the second starts the pattern afresh. -->
+  <Transform translation="0 -1.7 0"><Shape>
+    <Appearance><Material/><LineProperties linetype="5"/></Appearance>
+    <LineSet vertexCount="5 4">
+      <Coordinate point="-2 0 0 -1.8 0.2 0 -1.6 0.3 0 -1.4 0.2 0 -0.1 0 0, 0.1 0 0 0.3 0.2 0 1.5 0.3 0 2 -0.2 0"/>
+      <ColorRGBA color="1 1 1 1 1 0 0 1 0 1 0 1 0 0 1 1 1 1 0 1, 0 1 1 1 1 0 1 1 1 1 1 1 1 0.5 0 1"/>
+    </LineSet>
+  </Shape></Transform>
+</Scene></X3D>

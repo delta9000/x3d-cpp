@@ -211,7 +211,7 @@
             ],
             "layer": 0,
             "topology": "LINES",
-            "vertices": 128,
+            "vertices": 65,
             "indices": 128,
             "hasNormals": false,
             "hasColors": false,

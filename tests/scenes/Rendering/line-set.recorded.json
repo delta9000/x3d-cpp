@@ -314,7 +314,7 @@
             ],
             "layer": 0,
             "topology": "LINES",
-            "vertices": 6,
+            "vertices": 4,
             "indices": 6,
             "hasNormals": false,
             "hasColors": false,

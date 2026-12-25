@@ -120,6 +120,11 @@ struct GpuSkin {
 };
 
 GpuMesh uploadMesh(const ex::MeshData &m);
+// The dashes of a line mesh under the pattern `linetype` (§12.4.4), cut to the
+// view volume of `clip` (mesh space to clip space). They hold for this view.
+GpuMesh uploadDashes(const ex::MeshData &m, int linetype, float width,
+                     const x3d::runtime::Mat4 &clip, const ex::ViewportRegion &region);
+void destroyMesh(GpuMesh &g);
 void destroySkin(GpuSkin &s);
 GpuSkin uploadSkin(const ex::RenderItem &item, const ex::MeshData &mesh,
                    bool cpuFallback);
