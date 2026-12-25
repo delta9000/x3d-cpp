@@ -594,6 +594,28 @@ class FeatureTests(unittest.TestCase):
             scene.edit([])
             scene.tick(1)
 
+    def test_the_running_scene_as_text(self):
+        with LIB.load_string("""<X3D profile="Full" version="4.0"><Scene><Group DEF="A"/>
+              <TimeSensor DEF="C"/></Scene></X3D>""") as scene:
+            made, = scene.create_nodes("<Transform DEF='T'/>")
+            scene.insert(made, "A")
+            scene.add_route("C", "isActive", made, "visible")
+            scene.set_field(made, "translation", (1, 2, 3))
+            scene.tick(0)
+            omitted = []
+            text = scene.write(omitted=omitted)
+            self.assertEqual(omitted, [])
+            for part in (b'translation="1 2 3"', b'toNode="T"'):
+                self.assertIn(part, text)
+            with LIB.load_string(text.decode()) as again:
+                self.assertEqual(again.write(), text)
+            self.assertNotIn(b"TimeSensor", scene.write("A"))
+            self.assertTrue(scene.write(encoding="classic").startswith(b"#X3D"))
+            with self.assertRaises(X3DError):
+                scene.write(max_bytes=10)
+            with self.assertRaises(ValueError):
+                scene.write(encoding="vrml")
+
     def test_what_a_renderer_reads(self):
         xml = """<X3D profile="Full" version="4.0"><Scene>
           <Viewpoint DEF="V" description="front" position="0 0 9"/><Viewpoint description="far"/>

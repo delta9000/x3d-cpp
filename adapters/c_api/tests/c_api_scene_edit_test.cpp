@@ -307,6 +307,70 @@ TEST_CASE("C API takes a list of edits whole or not at all") {
   CHECK(x3d_session_destroy(s) == X3D_OK);
 }
 
+TEST_CASE("C API writes the running scene as text") {
+  x3d_session *session = start(R"(<X3D profile="Full" version="4.1"><Scene>
+    <ProtoDeclare name="Lit"><ProtoInterface><field name="on" type="SFBool" accessType="inputOutput" value="true"/></ProtoInterface>
+      <ProtoBody><PointLight><IS><connect nodeField="on" protoField="on"/></IS></PointLight></ProtoBody></ProtoDeclare>
+    <Group DEF="G"/><TimeSensor DEF="Clock"/><ProtoInstance name="Lit" DEF="L"/></Scene></X3D>)");
+  const x3d_node *group = nullptr, *clock = nullptr, *instance = nullptr, *made = nullptr;
+  REQUIRE(x3d_session_find_def(session, "G", &group) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "Clock", &clock) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "L", &instance) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_session_create_nodes(session, "<Transform DEF='G' translation='1 2 3'/>", &made, 1, &count) == X3D_OK);
+  REQUIRE(x3d_session_insert(session, group, "children", 0, made) == X3D_OK);
+  REQUIRE(x3d_session_add_route(session, clock, "isActive", made, "visible") == X3D_OK);
+  x3d_value off{};
+  off.type = X3D_SFBOOL;
+  const uint8_t no = 0;
+  off.data = &no;
+  off.count = 1;
+  REQUIRE(x3d_session_set_field(session, instance, "on", &off) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+
+  const auto write = [&](const x3d_node *node, x3d_encoding encoding, uint64_t most = 0) {
+    x3d_buffer out{};
+    x3d_diagnostics *omitted = nullptr;
+    REQUIRE(x3d_session_write(session, node, encoding, most, &out, &omitted) == X3D_OK);
+    size_t left = 1;
+    CHECK(x3d_diagnostics_count(omitted, &left) == X3D_OK);
+    CHECK(left == 0);
+    x3d_diagnostics_free(omitted);
+    std::string text(reinterpret_cast<const char *>(out.data), out.size);
+    x3d_buffer_free(&out);
+    return text;
+  };
+  const std::string text = write(nullptr, X3D_ENCODING_XML);
+  for (const char *part : {"translation=\"1 2 3\"", "DEF=\"G_2\"", "toNode=\"G_2\"", "value=\"false\""})
+    CHECK_MESSAGE(text.find(part) != std::string::npos, part << " in " << text);
+
+  // It loads, and writes itself again.
+  x3d_session *again = start(text.c_str());
+  REQUIRE(x3d_session_tick(again, 0) == X3D_OK);
+  x3d_buffer second{};
+  REQUIRE(x3d_session_write(again, nullptr, X3D_ENCODING_XML, 0, &second, nullptr) == X3D_OK);
+  CHECK(std::string(reinterpret_cast<const char *>(second.data), second.size) == text);
+  x3d_buffer_free(&second);
+  CHECK(x3d_session_destroy(again) == X3D_OK);
+
+  CHECK(write(nullptr, X3D_ENCODING_CLASSIC).rfind("#X3D", 0) == 0);
+  CHECK(write(nullptr, X3D_ENCODING_JSON).rfind("{", 0) == 0);
+  const std::string part = write(made, X3D_ENCODING_XML);
+  CHECK(part.find("Transform") != std::string::npos);
+  CHECK(part.find("TimeSensor") == std::string::npos);
+  CHECK(write(nullptr, X3D_ENCODING_XML, text.size()) == text);
+
+  x3d_buffer out{};
+  CHECK(x3d_session_write(session, nullptr, X3D_ENCODING_XML, text.size() - 1, &out, nullptr) == X3D_ERR_LIMIT);
+  CHECK(x3d_session_write(session, nullptr, X3D_ENCODING_VRML97, 0, &out, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_write(session, nullptr, X3D_ENCODING_AUTO, 0, &out, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_write(session, nullptr, X3D_ENCODING_XML, 0, nullptr, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_write(nullptr, nullptr, X3D_ENCODING_XML, 0, &out, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(out.data == nullptr);
+  CHECK(x3d_session_tick(session, 1) == X3D_OK); // a refusal leaves the session as it was
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API reads and writes SFImage and MFImage values") {
   x3d_session *session = start(R"(<X3D profile="Full" version="4.1"><Scene>
     <Shape><Appearance><PixelTexture DEF="Pixels" image="2 1 3 0xFF0000 0x00FF00"/></Appearance><Box/></Shape>

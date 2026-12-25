@@ -522,11 +522,25 @@ impl App {
     }
     fn write_copy(&self, mut copy: Copy, path: impl FnOnce() -> Option<PathBuf> + Send + 'static) {
         let (saved, ctx) = (self.saved.0.clone(), self.ctx.clone());
+        // The world as it is at this moment, however long the file dialog is open.
+        let text = copy.wants().map(|world| {
+            let (answer, text) = mpsc::channel();
+            self.tab().engine.send(Command::Write(world, answer));
+            text
+        });
         thread::spawn(move || {
-            if let Some(path) = path() {
-                let _ = saved.send(copy.write(&path).map(Done::File));
-                ctx.request_repaint();
-            }
+            let Some(path) = path() else { return };
+            // The engine drops the answer when another world runs.
+            let done = match text.map(|text| text.recv()) {
+                Some(Ok(Err(error))) => Err(error).context("no copy was saved"),
+                Some(Ok(Ok(text))) => {
+                    copy.give(text);
+                    copy.write(&path)
+                }
+                _ => copy.write(&path),
+            };
+            let _ = saved.send(done.map(Done::File));
+            ctx.request_repaint();
         });
     }
 

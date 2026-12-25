@@ -171,6 +171,7 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 | `x3d_session_remove` | Takes the node at an index out of a node field or the roots; `ERR_NOT_FOUND` when there is none. |
 | `x3d_session_add_route`, `x3d_session_remove_route` | ROUTEs between nodes in the scene, with the rules of a document ROUTE: output to input of one type, `set_x` and `x_changed` naming inputOutput `x`, PROTO interfaces followed. Unknown field, or no such ROUTE to remove: `ERR_NOT_FOUND`; direction or type: `ERR_TYPE`. |
 | `x3d_session_edit` | Makes a list of `x3d_scene_edit` as one change of the scene, or none of it: insert, move, remove, remove from every place, add or remove a ROUTE. A place is a parent and field, in front of a sibling (`before`) or at the end. Each edit is checked against the scene that the ones before it leave; ROUTEs are bound last. A node with several places needs `has_from` to say which one it leaves. A refused edit has the status of the single call, and its index goes to `*failed`. |
+| `x3d_session_write` (minor 25) | The running scene as XML, ClassicVRML or JSON text that loads as the same scene, or one node of it with what is below it, the ROUTEs between those nodes and the PROTO declarations they use. See the rows on saving below. Longer than `max_bytes`: `ERR_LIMIT`. A node of a PROTO instance's body, or another encoding: `ERR_ARGUMENT`. |
 
 | Rule | Behavior |
 |---|---|
@@ -179,7 +180,10 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 | Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` and `x3d_session_edit` until it is placed. One that is never placed is freed with the session. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF and IMPORT names stay local to it. Its EXTERNPROTOs load as the scene's do, and one still pending is filled in after its nodes are placed; its Inlines load once placed. |
 | Removal | A node left with no placement leaves the scene with its subtree: their handles report `ERR_DETACHED` and their ROUTEs are deleted. |
 | Moves | A node that `x3d_session_edit` moves never leaves the scene: its clocks run on, a bound viewpoint stays bound, and its handle, ROUTEs and values last. |
-| Documents | A session edit is not written to any `x3d_doc`. A host that saves its edits makes them on a document as well. |
+| Documents | A session edit is not written to any `x3d_doc`. `x3d_session_write` gives the scene with its edits as text; load that and call `x3d_doc_write_with` for VRML97 or other urls. |
+| What saved text has | Field values, nodes and ROUTEs as they are, whoever changed them, and the interface values of a PROTO instance. An Inline is its url, so what changed inside an Inline or a PROTO instance's body is not in the text. Comments and layout are lost. Each ROUTE the text cannot say is an `X3D_DIAGNOSTIC_OMITTED` warning. |
+| What starts again | Scripts, with the initial values of their `initializeOnly` and `inputOutput` fields as they stand, looping TimeSensors, followers, sequencers and physics. A node that a Script built in `initialize` is in the text, and the Script builds it again. |
+| Names | A DEF name that two nodes share gets a number in the text (`Lamp_2`), and a nameless node that a ROUTE or a second place needs gets one from its type. |
 | Callbacks | From a callback during a tick the calls are `ERR_BUSY`. |
 
 ## Interaction
