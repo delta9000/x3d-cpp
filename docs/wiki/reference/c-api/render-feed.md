@@ -262,6 +262,14 @@ base until the next full snapshot. The decoder runs inside ticks and
 extraction on the calling thread; session calls from it return
 `X3D_ERR_BUSY`.
 
+### Volume files
+
+`x3d_voxels_decode(bytes, size, &voxels)` (minor 27) decodes the file of an ImageTexture3D that the
+host fetched: NRRD, DICOM, `.vol` or a DDS volume. `x3d_voxels_view` gives its size, its
+number of colour channels and RGBA8 voxels, x fastest, then y, then z, from the corner at texture
+coordinate (0, 0, 0). The view lasts until `x3d_voxels_free`. The calls take no session and can run
+on any thread. Any other file is `X3D_ERR_PARSE`.
+
 ## Movies
 
 A library built with `X3D_CPP_BUILD_PLMPEG` (`X3D_FEATURE_MOVIES`) decodes MPEG-1

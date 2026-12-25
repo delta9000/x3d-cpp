@@ -283,6 +283,9 @@ X3D_C_7 {
     x3d_volume_style_at;
     x3d_volume_texture_at;
     x3d_volume_view;
+    x3d_voxels_decode;
+    x3d_voxels_free;
+    x3d_voxels_view;
     x3d_world_document;
   local: *;
 };

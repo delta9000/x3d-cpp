@@ -104,6 +104,11 @@ def shows_world(what, work, start):
     print(f"{what}: the world is on the screen", flush=True)
 
 
+def has_examples(folder):
+    if not (folder / "worlds/tour.json").is_file():
+        sys.exit(f"{folder}: no example worlds")
+
+
 def macos(work):
     image = next(PACKAGES.glob("*.dmg"))
     run("hdiutil", "attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", work / "image", image)
@@ -111,6 +116,7 @@ def macos(work):
     run("ditto", work / "image/X3D Browser.app", app)
     run("hdiutil", "detach", "-quiet", work / "image")
     run("codesign", "--verify", "--deep", "--strict", app)
+    has_examples(app / "Contents/Resources")
     shows_world("program", work, lambda: subprocess.Popen([app / "Contents/MacOS/x3d-browser", WORLD], cwd="/"))
     # Finder prefers another program's type to that of one outside /Applications.
     installed = Path("/Applications/X3D Browser.app")
@@ -132,6 +138,7 @@ def windows(work):
     archive = next(PACKAGES.glob("*.zip"))
     shutil.unpack_archive(archive, work / "moved here")
     program = next((work / "moved here").glob("*/x3d-browser.exe"))
+    has_examples(program.parent)
     bare = {**os.environ, "PATH": os.path.join(os.environ["SystemRoot"], "System32")}
     shows_world("program", work, lambda: subprocess.Popen([program, WORLD], cwd="C:\\", env=bare))
 
@@ -146,6 +153,7 @@ def windows(work):
     run(next(PACKAGES.glob("*-setup.exe")), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", f"/DIR={app}")
     if (kept("x3d"), kept("wrz")) != ("x3d-browser.world", "other.program"):
         sys.exit(f"the installer set {kept('x3d')} and {kept('wrz')}")
+    has_examples(app)
     shows_world("double click", work, lambda: os.startfile(WORLD))
     run(app / "unins000.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES")
     for _ in range(50):  # The uninstaller goes on in a copy of itself.

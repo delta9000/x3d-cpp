@@ -205,4 +205,30 @@ TEST_CASE("C feed: an iso-surface volume carries its surface values and gradient
   x3d_volume_free(volume);
 }
 
+TEST_CASE("C feed: the voxels of a volume file") {
+  const std::string file = std::string("NRRD0004\ntype: uint8\ndimension: 3\nsizes: 2 1 3\n"
+                                       "encoding: raw\n\n") + "\x01\x02\x03\x04\x05\x06";
+  const auto *bytes = reinterpret_cast<const uint8_t *>(file.data());
+  x3d_voxels *voxels = nullptr;
+  REQUIRE(x3d_voxels_decode(bytes, file.size(), &voxels) == X3D_OK);
+  x3d_voxel_data v{};
+  REQUIRE(x3d_voxels_view(voxels, &v, sizeof v) == X3D_OK);
+  CHECK(v.width == 2);
+  CHECK(v.height == 1);
+  CHECK(v.depth == 3);
+  CHECK(v.components == 1);
+  for (int i = 0; i < 6; ++i) {
+    CHECK(v.rgba[4 * i] == i + 1);
+    CHECK(v.rgba[4 * i + 3] == 255);
+  }
+  x3d_voxels_free(voxels);
+
+  // Cut short, no volume file at all, and nothing.
+  CHECK(x3d_voxels_decode(bytes, file.size() - 1, &voxels) == X3D_ERR_PARSE);
+  CHECK(voxels == nullptr);
+  CHECK(x3d_voxels_decode(bytes, 5, &voxels) == X3D_ERR_PARSE);
+  CHECK(x3d_voxels_decode(nullptr, 0, &voxels) == X3D_ERR_PARSE);
+  CHECK(x3d_voxels_decode(nullptr, 1, &voxels) == X3D_ERR_ARGUMENT);
+}
+
 TEST_SUITE_END();

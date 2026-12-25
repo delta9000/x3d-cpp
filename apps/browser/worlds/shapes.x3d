@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="title" content="Shapes"/>
+    <meta name="description" content="Ways to make a surface: primitives, an Extrusion, an ElevationGrid, NURBS patches with a control net to drag, points and lines, and Text."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.36 0.46 0.58, 0.72 0.78 0.84, 0.9 0.92 0.93" skyAngle="1.1 1.57" groundColor="0.5 0.52 0.55, 0.78 0.8 0.82" groundAngle="1.57"/>
+    <Viewpoint description="All shapes" position="0 4.4 11.4" orientation="1 0 0 -0.32" centerOfRotation="0 0.8 0"/>
+    <Viewpoint description="The NURBS patch" position="0 3.4 4.6" orientation="1 0 0 -0.55" centerOfRotation="0 0.9 0.6"/>
+    <Viewpoint description="Extrusions" position="-3.4 2.1 4.4" orientation="1 0 0 -0.2" centerOfRotation="-3.4 1 -0.4"/>
+    <Viewpoint description="Landscape" position="3.5 2.6 3.6" orientation="1 0 0 -0.4" centerOfRotation="3.5 0.6 -0.4"/>
+    <DirectionalLight direction="-0.5 -0.9 -0.6" intensity="2.4" color="1 0.97 0.92" shadows="true" global="true"/>
+    <DirectionalLight direction="0.7 -0.2 0.4" intensity="0.5" color="0.7 0.8 1" global="true"/>
+    <DirectionalLight direction="0 0.3 -1" intensity="0.35" color="0.8 0.85 1" global="true"/>
+
+    <Transform translation="0 -0.1 0">
+      <Shape><Appearance><PhysicalMaterial baseColor="0.7 0.71 0.72" metallic="0" roughness="0.9"/></Appearance><Box size="13 0.2 8"/></Shape>
+    </Transform>
+
+    <!-- Primitives, at the back. -->
+    <Transform translation="-3 0.6 -2.6"><Shape><Appearance><PhysicalMaterial baseColor="0.85 0.25 0.16" metallic="0" roughness="0.35"/></Appearance><Box size="1.1 1.1 1.1"/></Shape></Transform>
+    <Transform translation="-1 0.6 -2.6"><Shape><Appearance><PhysicalMaterial baseColor="0.95 0.6 0.1" metallic="0" roughness="0.35"/></Appearance><Sphere radius="0.6"/></Shape></Transform>
+    <Transform translation="1 0.65 -2.6"><Shape><Appearance><PhysicalMaterial baseColor="0.2 0.55 0.35" metallic="0" roughness="0.35"/></Appearance><Cone bottomRadius="0.65" height="1.3"/></Shape></Transform>
+    <Transform translation="3 0.6 -2.6"><Shape><Appearance><PhysicalMaterial baseColor="0.15 0.4 0.75" metallic="0" roughness="0.35"/></Appearance><Cylinder radius="0.5" height="1.2"/></Shape></Transform>
+
+    <!-- Extrusions: a vase that is a circle of changing size, and a twisted star. -->
+    <Transform translation="-4.2 0 -0.3">
+      <Shape>
+        <Appearance><PhysicalMaterial baseColor="0.1 0.42 0.5" metallic="0" roughness="0.15"/></Appearance>
+        <Extrusion solid="false" creaseAngle="1.2" endCap="false"
+          crossSection="1 0, 0.924 0.383, 0.707 0.707, 0.383 0.924, 0 1, -0.383 0.924, -0.707 0.707, -0.924 0.383, -1 0, -0.924 -0.383, -0.707 -0.707, -0.383 -0.924, 0 -1, 0.383 -0.924, 0.707 -0.707, 0.924 -0.383, 1 0"
+          spine="0 0 0, 0 0.08 0, 0 0.3 0, 0 0.55 0, 0 0.8 0, 0 1.05 0, 0 1.25 0, 0 1.42 0, 0 1.55 0, 0 1.65 0"
+          scale="0.36 0.36, 0.42 0.42, 0.56 0.56, 0.62 0.62, 0.58 0.58, 0.42 0.42, 0.28 0.28, 0.24 0.24, 0.3 0.3, 0.38 0.38"/>
+      </Shape>
+    </Transform>
+    <Transform translation="-2.6 0 -0.3">
+      <Shape>
+        <Appearance><PhysicalMaterial baseColor="0.85 0.6 0.15" metallic="0" roughness="0.35"/></Appearance>
+        <Extrusion creaseAngle="0.6"
+          crossSection="0 1, -0.22 0.31, -0.95 0.31, -0.36 -0.12, -0.59 -0.81, 0 -0.38, 0.59 -0.81, 0.36 -0.12, 0.95 0.31, 0.22 0.31, 0 1"
+          spine="0 0 0, 0 0.22 0, 0 0.44 0, 0 0.66 0, 0 0.88 0, 0 1.1 0, 0 1.32 0, 0 1.54 0, 0 1.76 0"
+          scale="0.6 0.6, 0.56 0.56, 0.52 0.52, 0.48 0.48, 0.44 0.44, 0.4 0.4, 0.36 0.36, 0.32 0.32, 0.28 0.28"
+          orientation="0 1 0 0, 0 1 0 0.25, 0 1 0 0.5, 0 1 0 0.75, 0 1 0 1, 0 1 0 1.25, 0 1 0 1.5, 0 1 0 1.75, 0 1 0 2"/>
+      </Shape>
+    </Transform>
+
+    <!-- A NURBS patch over sixteen control points. Drag the red ones. -->
+    <ProtoDeclare name="Grip">
+      <ProtoInterface>
+        <field name="start" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
+        <field name="moved" type="SFVec3f" accessType="outputOnly"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Group>
+          <PlaneSensor DEF="Pull" description="Drag to bend the patch" maxPosition="3.5 2.6" minPosition="-0.5 -1">
+            <IS><connect nodeField="offset" protoField="start"/><connect nodeField="translation_changed" protoField="moved"/></IS>
+          </PlaneSensor>
+          <Transform DEF="Place">
+            <IS><connect nodeField="translation" protoField="start"/></IS>
+            <Shape>
+              <Appearance><PhysicalMaterial baseColor="0.9 0.08 0.05" metallic="0" roughness="0.3"/></Appearance>
+              <Sphere radius="0.11"/>
+            </Shape>
+          </Transform>
+          <ROUTE fromNode="Pull" fromField="translation_changed" toNode="Place" toField="translation"/>
+        </Group>
+      </ProtoBody>
+    </ProtoDeclare>
+    <Transform translation="-1.5 0.35 -0.9">
+      <Shape>
+        <Appearance><PhysicalMaterial baseColor="0.55 0.2 0.5" metallic="0" roughness="0.25"/></Appearance>
+        <NurbsPatchSurface solid="false" uDimension="4" vDimension="4" uOrder="4" vOrder="4" uTessellation="40" vTessellation="40"
+          uKnot="0 0 0 0 1 1 1 1" vKnot="0 0 0 0 1 1 1 1">
+          <Coordinate DEF="Net" containerField="controlPoint" point="
+            0 0.1 0, 1 0.5 0, 2 0.5 0, 3 0.1 0,
+            0 0.5 1, 1 1.9 1, 2 -0.4 1, 3 0.5 1,
+            0 0.5 2, 1 -0.4 2, 2 1.9 2, 3 0.5 2,
+            0 0.1 3, 1 0.5 3, 2 0.5 3, 3 0.1 3"/>
+        </NurbsPatchSurface>
+      </Shape>
+      <Shape>
+        <Appearance><UnlitMaterial emissiveColor="0.15 0.15 0.2"/></Appearance>
+        <IndexedLineSet coordIndex="0 1 2 3 -1 4 5 6 7 -1 8 9 10 11 -1 12 13 14 15 -1 0 4 8 12 -1 1 5 9 13 -1 2 6 10 14 -1 3 7 11 15 -1">
+          <Coordinate USE="Net"/>
+        </IndexedLineSet>
+      </Shape>
+      <ProtoInstance DEF="Grip5" name="Grip"><fieldValue name="start" value="1 1.9 1"/></ProtoInstance>
+      <ProtoInstance DEF="Grip6" name="Grip"><fieldValue name="start" value="2 -0.4 1"/></ProtoInstance>
+      <ProtoInstance DEF="Grip9" name="Grip"><fieldValue name="start" value="1 -0.4 2"/></ProtoInstance>
+      <ProtoInstance DEF="Grip10" name="Grip"><fieldValue name="start" value="2 1.9 2"/></ProtoInstance>
+    </Transform>
+
+    <!-- The Script below makes a landscape, a grid of heights with a colour for each, and a spiral of points. -->
+    <Transform DEF="Landscape" translation="2.4 0.02 -1.4"/>
+    <Transform DEF="Spiral" translation="-5.3 0 1.9">
+      <Shape>
+        <Appearance><UnlitMaterial emissiveColor="0.1 0.12 0.2"/><LineProperties linetype="2" linewidthScaleFactor="2"/></Appearance>
+        <LineSet vertexCount="2"><Coordinate point="0 0 0, 0 1.8 0"/></LineSet>
+      </Shape>
+    </Transform>
+
+    <!-- Text, with the fonts of the system. -->
+    <Transform translation="0 0.22 3.3" rotation="1 0 0 -0.35">
+      <Shape>
+        <Appearance><UnlitMaterial emissiveColor="0.08 0.1 0.16"/></Appearance>
+        <Text string='"Shapes, Formen, 形, أشكال, Σχήματα"' solid="false"><FontStyle family='"SANS"' size="0.46" justify='"MIDDLE" "MIDDLE"'/></Text>
+      </Shape>
+    </Transform>
+
+    <Script DEF="Maker" directOutput="true">
+      <field name="net" type="SFNode" accessType="initializeOnly"><Coordinate USE="Net"/></field>
+      <field name="landscape" type="SFNode" accessType="initializeOnly"><Transform USE="Landscape"/></field>
+      <field name="spiral" type="SFNode" accessType="initializeOnly"><Transform USE="Spiral"/></field>
+      <field name="pull5" type="SFVec3f" accessType="inputOnly"/>
+      <field name="pull6" type="SFVec3f" accessType="inputOnly"/>
+      <field name="pull9" type="SFVec3f" accessType="inputOnly"/>
+      <field name="pull10" type="SFVec3f" accessType="inputOnly"/>
+      <![CDATA[ecmascript:
+        function pull5(at) { net.point[5] = at; }
+        function pull6(at) { net.point[6] = at; }
+        function pull9(at) { net.point[9] = at; }
+        function pull10(at) { net.point[10] = at; }
+
+        function initialize() {
+          var n = 49, heights = [], tints = [];
+          for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) {
+            var x = j / (n - 1) * 2 - 1, z = i / (n - 1) * 2 - 1, r = Math.sqrt(x * x + z * z);
+            var h = Math.max(0, 1 - r * 1.05) * (0.85 + 0.25 * Math.sin(5 * x + 2) * Math.cos(6 * z) + 0.12 * Math.sin(17 * x + 9 * z) + 0.06 * Math.sin(31 * z - 23 * x));
+            heights.push((h * 1.35).toFixed(3));
+            tints.push(h < 0.03 ? '0.05 0.2 0.42' : h < 0.1 ? '0.7 0.6 0.36' : h < 0.38 ? '0.13 0.32 0.09' : h < 0.66 ? '0.3 0.25 0.21' : '0.93 0.95 1');
+          }
+          landscape.addChildren = Browser.createX3DFromString(
+            '<Shape><Appearance><PhysicalMaterial metallic="0" roughness="0.9"/></Appearance>' +
+            '<ElevationGrid solid="false" creaseAngle="1.2" xDimension="49" zDimension="49" xSpacing="0.055" zSpacing="0.055" height="' + heights.join(' ') + '">' +
+            '<Color color="' + tints.join(', ') + '"/></ElevationGrid></Shape>').rootNodes;
+
+          var spots = [], hues = [];
+          for (var k = 0; k < 90; k++) {
+            var a = k * 0.28;
+            spots.push([0.45 * Math.cos(a), 0.05 + k * 0.0195, 0.45 * Math.sin(a)].join(' '));
+            hues.push([0.9 - k / 120, 0.15 + k / 200, 0.2 + k / 115].join(' '));
+          }
+          spiral.addChildren = Browser.createX3DFromString(
+            '<Shape><Appearance><PointProperties pointSizeScaleFactor="7"/></Appearance>' +
+            '<PointSet><Coordinate point="' + spots.join(', ') + '"/><Color color="' + hues.join(', ') + '"/></PointSet></Shape>').rootNodes;
+        }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Grip5" fromField="moved" toNode="Maker" toField="pull5"/>
+    <ROUTE fromNode="Grip6" fromField="moved" toNode="Maker" toField="pull6"/>
+    <ROUTE fromNode="Grip9" fromField="moved" toNode="Maker" toField="pull9"/>
+    <ROUTE fromNode="Grip10" fromField="moved" toNode="Maker" toField="pull10"/>
+  </Scene>
+</X3D>

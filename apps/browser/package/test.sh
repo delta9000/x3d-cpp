@@ -20,6 +20,10 @@ mkdir "$work/first" "$work/moved here"
 tar -C "$work/first" -xzf "$archive"
 mv "$work/first"/* "$work/moved here/x3d"
 
+for tree in "$work/moved here/x3d" "$work/deb/usr"; do
+  [[ -f $tree/share/x3d-browser/worlds/tour.json ]] || fail "$tree has no example worlds"
+done
+
 if command -v desktop-file-validate > /dev/null; then
   desktop-file-validate "$work/deb/usr/share/applications/x3d-browser.desktop"
 fi

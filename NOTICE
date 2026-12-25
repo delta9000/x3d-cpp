@@ -231,3 +231,15 @@ on the installed libcurl build:
 
     OpenSSL 3.x                                                   Apache-2.0
     zlib                                                          zlib
+
+===============================================================================
+4. Pictures and models of the desktop browser's example worlds — BUNDLED
+===============================================================================
+
+  Lion Head         polyhaven.com/a/lion_head                CC0-1.0
+                    (examples/cpu_raster/assets/models/lion_head/, and as splats in
+                     apps/browser/worlds/splats/lion.spz)
+  Suburban Garden   polyhaven.com/a/suburban_garden          CC0-1.0
+                    (apps/browser/worlds/materials/)
+  Natural Earth     naturalearthdata.com                     public domain
+                    (the coastlines and borders of apps/browser/worlds/globe/earth.jpg)

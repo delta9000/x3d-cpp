@@ -44,6 +44,7 @@ install -Dm 644 -t "$tree/share/icons/hicolor/scalable/apps" "$here/x3d-browser.
 install -Dm 644 -t "$tree/share/mime/packages" "$here/x3d-browser.xml"
 install -Dm 644 -t "$tree/share/man/man1" "$here/x3d-browser.1"
 gzip -9n "$tree/share/man/man1/x3d-browser.1"
+bash "$here/../worlds/stage.sh" "$tree/share/x3d-browser/worlds"
 install -Dm 644 -t "$doc" "$root/LICENSE" "$root/NOTICE"
 python3 "$here/licences.py" x86_64-unknown-linux-gnu > "$doc/third-party.txt"
 install -m 644 "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$doc/rust-library.html"

@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <meta name="title" content="Particles"/>
+    <meta name="description" content="A campfire of flames, sparks and smoke, a fountain that falls back into its basin, and snow in the wind. A click on the logs or the basin turns them off."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"'/>
+    <Background skyColor="0.01 0.015 0.05, 0.04 0.06 0.13, 0.1 0.13 0.22" skyAngle="1 1.57" groundColor="0.02 0.03 0.04"/>
+    <Fog color="0.07 0.09 0.16" visibilityRange="60"/>
+    <Viewpoint description="The clearing" position="0 2.6 9.5" orientation="1 0 0 -0.12" centerOfRotation="0 1 0"/>
+    <Viewpoint description="At the fire" position="-3.8 1.5 3.4" orientation="1 0 0 -0.14" centerOfRotation="-2.3 0.8 0"/>
+    <Viewpoint description="At the fountain" position="2.5 1.8 4.2" orientation="1 0 0 -0.08" centerOfRotation="2.5 1 0"/>
+    <DirectionalLight direction="-0.3 -0.8 -0.5" color="0.55 0.65 1" intensity="0.5" global="true"/>
+    <PointLight DEF="Glow" location="-2.3 1.1 0" color="1 0.5 0.18" intensity="4" attenuation="1 0 0.12" radius="25"/>
+    <PointLight location="2.5 1.1 0" color="0.3 0.65 1" intensity="1.8" attenuation="1 0 0.2" radius="25"/>
+
+    <Transform translation="0 -0.1 0">
+      <Shape><Appearance><PhysicalMaterial baseColor="0.55 0.6 0.68" metallic="0" roughness="0.95"/></Appearance><Cylinder radius="16" height="0.2"/></Shape>
+    </Transform>
+    <!-- Firs around the clearing. -->
+    <ProtoDeclare name="Fir">
+      <ProtoInterface>
+        <field name="at" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
+        <field name="size" type="SFVec3f" accessType="initializeOnly" value="1 1 1"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS><connect nodeField="translation" protoField="at"/><connect nodeField="scale" protoField="size"/></IS>
+          <Transform translation="0 0.4 0"><Shape><Appearance><PhysicalMaterial baseColor="0.16 0.09 0.05" metallic="0" roughness="0.9"/></Appearance><Cylinder radius="0.16" height="0.8"/></Shape></Transform>
+          <Transform translation="0 1.5 0"><Shape><Appearance DEF="Needles"><PhysicalMaterial baseColor="0.05 0.16 0.1" metallic="0" roughness="0.9"/></Appearance><Cone bottomRadius="1.15" height="1.7"/></Shape></Transform>
+          <Transform translation="0 2.4 0"><Shape><Appearance USE="Needles"/><Cone bottomRadius="0.9" height="1.5"/></Shape></Transform>
+          <Transform translation="0 3.25 0"><Shape><Appearance USE="Needles"/><Cone bottomRadius="0.6" height="1.3"/></Shape></Transform>
+        </Transform>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance name="Fir"><fieldValue name="at" value="-6.4 0 -3.4"/><fieldValue name="size" value="1.3 1.5 1.3"/></ProtoInstance>
+    <ProtoInstance name="Fir"><fieldValue name="at" value="-3.9 0 -5.6"/><fieldValue name="size" value="1.2 1.3 1.2"/></ProtoInstance>
+    <ProtoInstance name="Fir"><fieldValue name="at" value="-0.9 0 -6.6"/><fieldValue name="size" value="1.5 1.7 1.5"/></ProtoInstance>
+    <ProtoInstance name="Fir"><fieldValue name="at" value="1.9 0 -5.4"/><fieldValue name="size" value="1.1 1.2 1.1"/></ProtoInstance>
+    <ProtoInstance name="Fir"><fieldValue name="at" value="4.7 0 -6"/><fieldValue name="size" value="1.4 1.6 1.4"/></ProtoInstance>
+    <ProtoInstance name="Fir"><fieldValue name="at" value="7 0 -2.8"/><fieldValue name="size" value="1.2 1.4 1.2"/></ProtoInstance>
+
+    <!-- The fire. -->
+    <Transform translation="-2.3 0 0">
+      <TouchSensor DEF="Logs" description="Light the fire, or put it out"/>
+      <Transform translation="0 0.12 0" rotation="0 1 0 0.3"><Transform rotation="0 0 1 1.5708"><Shape DEF="Log"><Appearance><PhysicalMaterial baseColor="0.2 0.11 0.06" metallic="0" roughness="0.9"/></Appearance><Cylinder radius="0.12" height="1.3"/></Shape></Transform></Transform>
+      <Transform translation="0 0.2 0" rotation="0 1 0 1.35"><Transform rotation="0 0 1 1.65"><Shape USE="Log"/></Transform></Transform>
+      <Transform translation="0 0.28 0" rotation="0 1 0 2.4"><Transform rotation="0 0 1 1.5"><Shape USE="Log"/></Transform></Transform>
+      <Transform translation="0 0.3 0">
+        <ParticleSystem DEF="Smoke" geometryType="SPRITE" maxParticles="110" particleLifetime="5" particleSize="0.75 0.75" colorKey="0 0.6 2 5" castShadow="false">
+          <Appearance><ImageTexture DEF="Puff" url='"particles/puff.png"'/></Appearance>
+          <ColorRGBA containerField="color" color="0.35 0.3 0.3 0, 0.35 0.32 0.33 0.1, 0.3 0.32 0.36 0.1, 0.3 0.32 0.4 0"/>
+          <ConeEmitter position="0 0.8 0" direction="0 1 0" angle="0.18" speed="0.9" mass="0.01" surfaceArea="0.01"/>
+          <WindPhysicsModel containerField="physics" direction="1 0.15 0" speed="0.45" gustiness="0.6" turbulence="0.3"/>
+        </ParticleSystem>
+        <ParticleSystem DEF="Flames" geometryType="SPRITE" maxParticles="170" particleLifetime="0.95" lifetimeVariation="0.4" particleSize="0.5 0.62" colorKey="0 0.12 0.45 1" castShadow="false">
+          <Appearance><ImageTexture USE="Puff"/></Appearance>
+          <ColorRGBA containerField="color" color="1 0.75 0.3 0, 1 0.62 0.16 0.5, 0.95 0.24 0.04 0.32, 0.5 0.05 0.01 0"/>
+          <VolumeEmitter direction="0 1 0" speed="1.5" variation="0.5" internal="false" coordIndex="0 1 2 3 -1 7 6 5 4 -1 0 4 5 1 -1 1 5 6 2 -1 2 6 7 3 -1 3 7 4 0 -1">
+            <Coordinate point="-0.24 0 -0.24, 0.24 0 -0.24, 0.24 0 0.24, -0.24 0 0.24, -0.2 0.12 -0.2, 0.2 0.12 -0.2, 0.2 0.12 0.2, -0.2 0.12 0.2"/>
+          </VolumeEmitter>
+        </ParticleSystem>
+        <ParticleSystem DEF="Sparks" geometryType="LINE" maxParticles="45" particleLifetime="1.8" lifetimeVariation="0.6" particleSize="0.012 0.05" colorKey="0 1.2 2" castShadow="false">
+          <Appearance/>
+          <ColorRGBA containerField="color" color="1 0.85 0.45 1, 1 0.4 0.1 1, 0.6 0.1 0 0"/>
+          <ConeEmitter position="0 0.3 0" direction="0 1 0" angle="0.35" speed="2" variation="0.6" mass="0.01" surfaceArea="0.004"/>
+          <WindPhysicsModel containerField="physics" direction="1 0 0" speed="0.8" gustiness="0.8" turbulence="1"/>
+        </ParticleSystem>
+      </Transform>
+    </Transform>
+    <TimeSensor DEF="Flicker" cycleInterval="1.7" loop="true"/>
+    <ScalarInterpolator DEF="Burn" key="0 0.12 0.3 0.41 0.55 0.7 0.86 1" keyValue="4 5 3.6 4.7 3.9 5.2 3.7 4"/>
+    <ROUTE fromNode="Flicker" fromField="fraction_changed" toNode="Burn" toField="set_fraction"/>
+    <ROUTE fromNode="Burn" fromField="value_changed" toNode="Glow" toField="intensity"/>
+    <BooleanToggle DEF="Fire" toggle="true"/>
+    <BooleanFilter DEF="Down"/>
+    <ROUTE fromNode="Logs" fromField="isActive" toNode="Down" toField="set_boolean"/>
+    <ROUTE fromNode="Down" fromField="inputTrue" toNode="Fire" toField="set_boolean"/>
+    <ROUTE fromNode="Fire" fromField="toggle" toNode="Flames" toField="createParticles"/>
+    <ROUTE fromNode="Fire" fromField="toggle" toNode="Smoke" toField="createParticles"/>
+    <ROUTE fromNode="Fire" fromField="toggle" toNode="Sparks" toField="createParticles"/>
+    <ROUTE fromNode="Fire" fromField="toggle" toNode="Glow" toField="on"/>
+
+    <!-- The fountain: the drops have a mass, and gravity brings them back. -->
+    <Transform translation="2.5 0 0">
+      <TouchSensor DEF="Basin" description="Turn the water on or off"/>
+      <Transform translation="0 0.07 0"><Shape><Appearance DEF="Stone"><PhysicalMaterial baseColor="0.42 0.44 0.48" metallic="0" roughness="0.7"/></Appearance><Cylinder radius="1.5" height="0.14"/></Shape></Transform>
+      <Transform translation="0 0.16 0"><Shape><Appearance><PhysicalMaterial baseColor="0.04 0.14 0.22" metallic="0" roughness="0.1"/></Appearance><Cylinder radius="1.4" height="0.06"/></Shape></Transform>
+      <Shape><Appearance USE="Stone"/><Extrusion creaseAngle="0.6" beginCap="false" endCap="false" crossSection="0.1 0, 0.1 -0.36, -0.1 -0.36, -0.1 0, 0.1 0"
+        spine="1.5 0 0, 1.386 0 0.574, 1.061 0 1.061, 0.574 0 1.386, 0 0 1.5, -0.574 0 1.386, -1.061 0 1.061, -1.386 0 0.574, -1.5 0 0, -1.386 0 -0.574, -1.061 0 -1.061, -0.574 0 -1.386, 0 0 -1.5, 0.574 0 -1.386, 1.061 0 -1.061, 1.386 0 -0.574, 1.5 0 0"/></Shape>
+      <Transform translation="0 0.5 0"><Shape><Appearance USE="Stone"/><Cylinder radius="0.13" height="0.8"/></Shape></Transform>
+      <ParticleSystem DEF="Water" geometryType="SPRITE" maxParticles="1500" particleLifetime="1.5" lifetimeVariation="0.1" particleSize="0.075 0.075" colorKey="0 1.1 1.6" castShadow="false">
+        <Appearance><Material diffuseColor="0.1 0.2 0.3" emissiveColor="0.5 0.7 0.9"/><ImageTexture USE="Puff"/></Appearance>
+        <ColorRGBA containerField="color" color="0.8 0.92 1 0.9, 0.5 0.72 1 0.8, 0.4 0.6 1 0"/>
+        <ConeEmitter position="0 0.95 0" direction="0 1 0" angle="0.17" speed="4.6" variation="0.09" mass="0.02"/>
+        <ForcePhysicsModel containerField="physics" force="0 -0.196 0"/>
+      </ParticleSystem>
+    </Transform>
+    <BooleanToggle DEF="Tap" toggle="true"/>
+    <BooleanFilter DEF="TapDown"/>
+    <ROUTE fromNode="Basin" fromField="isActive" toNode="TapDown" toField="set_boolean"/>
+    <ROUTE fromNode="TapDown" fromField="inputTrue" toNode="Tap" toField="set_boolean"/>
+    <ROUTE fromNode="Tap" fromField="toggle" toNode="Water" toField="createParticles"/>
+
+    <!-- Snow. -->
+    <ParticleSystem geometryType="SPRITE" maxParticles="1400" particleLifetime="9" lifetimeVariation="0.1" particleSize="0.07 0.07" castShadow="false">
+      <Appearance><Material diffuseColor="0.5 0.5 0.5" emissiveColor="0.6 0.66 0.8"/><ImageTexture USE="Puff"/></Appearance>
+      <VolumeEmitter direction="0.15 -1 0" speed="0.85" variation="0.3" internal="false" coordIndex="0 1 2 3 -1 7 6 5 4 -1 0 4 5 1 -1 1 5 6 2 -1 2 6 7 3 -1 3 7 4 0 -1">
+        <Coordinate point="-10 6.6 -8, 10 6.6 -8, 10 6.6 8, -10 6.6 8, -10 7.6 -8, 10 7.6 -8, 10 7.6 8, -10 7.6 8"/>
+      </VolumeEmitter>
+    </ParticleSystem>
+  </Scene>
+</X3D>

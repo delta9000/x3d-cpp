@@ -133,6 +133,8 @@ for each eye after the kept surfaces, as they do particles.
 Scene files resolve through a synchronous callback. The host confines
 file reads to the scene directory and accepts data URLs. It decodes PNG,
 JPEG, GIF, BMP and WebP images and reads the top mip of DDS cube maps.
+The NRRD, DDS, DICOM and `.vol` files of an ImageTexture3D go through
+[`x3d_voxels_decode`](../c-api/render-feed.md#volume-files).
 Material and EnvironmentLight cubes use their respective C ABI stage
 accessors for composed faces. EnvironmentLight preserves each face’s size
 and specular magnification filter. Diffuse projection requires all six faces.

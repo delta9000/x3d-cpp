@@ -1,6 +1,7 @@
 //! The window: its tabs, its keys and what fills it.
 use crate::{
     engine::{Command, Engine, Link, Setup},
+    examples::Examples,
     input, keys, location,
     pad::Pad,
     panel::{self, Message, Panel},
@@ -98,6 +99,7 @@ pub struct App {
     pub bookmarks: Vec<Place>,
     pub recent: Vec<Place>,
     pub(crate) grants: Vec<Grant>,
+    pub(crate) examples: Examples,
     session: Session,
     saved_session: Session,
     saved_at: Instant,
@@ -146,6 +148,7 @@ impl App {
             bookmarks: read(Item::Bookmarks),
             recent: read(Item::Recent),
             grants: store.read(Item::Permissions).unwrap_or_default(),
+            examples: Examples::read(),
             store,
             saved_settings: settings.clone(),
             settings,
@@ -180,6 +183,7 @@ impl App {
         self.render = cc.wgpu_render_state.clone().context("no graphics device")?;
         self.setup = setup(&self.render, &cc.egui_ctx);
         self.title.clear();
+        self.examples.renew();
         for tab in &mut self.tabs {
             tab.renew(&self.setup);
         }
@@ -607,6 +611,7 @@ impl eframe::App for App {
 
         egui::Panel::top("tabs").show(ui, |ui| self.tab_strip(ui));
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
+        self.example(ui);
         egui::Panel::bottom("status").show(ui, |ui| self.status(ui));
         self.ask(ui);
         if let Some(panel) = self.panel {

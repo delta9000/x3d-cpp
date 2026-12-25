@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <head>
+    <component name="Geometry2D" level="1"/>
+    <meta name="title" content="The house of the walk"/>
+  </head>
+  <Scene>
+    <!-- The house is 8 by 6 metres and stands round the origin, its door to the front. -->
+    <Transform translation="0 0.05 0"><Shape><Appearance DEF="Stone"><PhysicalMaterial baseColor="0.45 0.44 0.42" metallic="0" roughness="0.9"/></Appearance><Box size="8.4 0.1 6.4"/></Shape></Transform>
+    <!-- Walls, with a doorway in the front and a window on each side of it. -->
+    <Transform translation="0 1.6 -2.9"><Shape><Appearance DEF="Wall"><PhysicalMaterial baseColor="0.86 0.82 0.74" metallic="0" roughness="0.9"/></Appearance><Box size="8 3 0.2"/></Shape></Transform>
+    <Transform translation="-3.9 1.6 0"><Shape><Appearance USE="Wall"/><Box size="0.2 3 5.6"/></Shape></Transform>
+    <Transform translation="3.9 0.6 0"><Shape><Appearance USE="Wall"/><Box size="0.2 1 5.6"/></Shape></Transform>
+    <Transform translation="3.9 2.7 0"><Shape><Appearance USE="Wall"/><Box size="0.2 0.8 5.6"/></Shape></Transform>
+    <Transform translation="3.9 1.7 -1.85"><Shape><Appearance USE="Wall"/><Box size="0.2 1.2 1.9"/></Shape></Transform>
+    <Transform translation="3.9 1.7 1.85"><Shape><Appearance USE="Wall"/><Box size="0.2 1.2 1.9"/></Shape></Transform>
+    <Transform translation="-2.4 0.6 2.9"><Shape><Appearance USE="Wall"/><Box size="3.2 1 0.2"/></Shape></Transform>
+    <Transform translation="2.4 0.6 2.9"><Shape><Appearance USE="Wall"/><Box size="3.2 1 0.2"/></Shape></Transform>
+    <Transform translation="0 2.75 2.9"><Shape><Appearance USE="Wall"/><Box size="8 0.7 0.2"/></Shape></Transform>
+    <Transform translation="-3.5 1.75 2.9"><Shape><Appearance USE="Wall"/><Box size="1 1.3 0.2"/></Shape></Transform>
+    <Transform translation="3.5 1.75 2.9"><Shape><Appearance USE="Wall"/><Box size="1 1.3 0.2"/></Shape></Transform>
+    <Transform translation="-1.2 1.75 2.9"><Shape><Appearance USE="Wall"/><Box size="0.8 1.3 0.2"/></Shape></Transform>
+    <Transform translation="1.2 1.75 2.9"><Shape><Appearance USE="Wall"/><Box size="0.8 1.3 0.2"/></Shape></Transform>
+    <Transform translation="0 3.2 0"><Shape><Appearance DEF="Roof"><PhysicalMaterial baseColor="0.55 0.52 0.48" metallic="0" roughness="0.9"/></Appearance><Box size="8.6 0.2 6.6"/></Shape></Transform>
+    <!-- A rail round the roof, open where the stairs come up. -->
+    <Transform translation="0 4.15 3.2"><Shape><Appearance DEF="Wood"><PhysicalMaterial baseColor="0.42 0.25 0.13" metallic="0" roughness="0.6"/></Appearance><Box size="8.6 0.08 0.08"/></Shape></Transform>
+    <Transform translation="0 4.15 -3.2"><Shape><Appearance USE="Wood"/><Box size="6.4 0.08 0.08"/></Shape></Transform>
+    <Transform translation="-4.2 4.15 0"><Shape><Appearance USE="Wood"/><Box size="0.08 0.08 6.4"/></Shape></Transform>
+    <Transform translation="4.2 4.15 1"><Shape><Appearance USE="Wood"/><Box size="0.08 0.08 4.4"/></Shape></Transform>
+    <Transform translation="-4.2 3.75 3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="-2.1 3.75 3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="0 3.75 3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="2.1 3.75 3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="4.2 3.75 3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="-4.2 3.75 1.1"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="-4.2 3.75 -1.1"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="4.2 3.75 1"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="4.2 3.75 -1.15"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="-4.2 3.75 -3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="-2.1 3.75 -3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="0 3.75 -3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="2.1 3.75 -3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <Transform translation="3.2 3.75 -3.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.9 0.08"/></Shape></Transform>
+    <!-- Stairs up the right side. -->
+    <Transform translation="4.85 0.103 2.60"><Shape><Appearance USE="Stone"/><Box size="1.1 0.206 0.3"/></Shape></Transform>
+    <Transform translation="4.85 0.206 2.30"><Shape><Appearance USE="Stone"/><Box size="1.1 0.412 0.3"/></Shape></Transform>
+    <Transform translation="4.85 0.309 2.00"><Shape><Appearance USE="Stone"/><Box size="1.1 0.619 0.3"/></Shape></Transform>
+    <Transform translation="4.85 0.412 1.70"><Shape><Appearance USE="Stone"/><Box size="1.1 0.825 0.3"/></Shape></Transform>
+    <Transform translation="4.85 0.515 1.40"><Shape><Appearance USE="Stone"/><Box size="1.1 1.031 0.3"/></Shape></Transform>
+    <Transform translation="4.85 0.619 1.10"><Shape><Appearance USE="Stone"/><Box size="1.1 1.237 0.3"/></Shape></Transform>
+    <Transform translation="4.85 0.722 0.80"><Shape><Appearance USE="Stone"/><Box size="1.1 1.444 0.3"/></Shape></Transform>
+    <Transform translation="4.85 0.825 0.50"><Shape><Appearance USE="Stone"/><Box size="1.1 1.65 0.3"/></Shape></Transform>
+    <Transform translation="4.85 0.928 0.20"><Shape><Appearance USE="Stone"/><Box size="1.1 1.856 0.3"/></Shape></Transform>
+    <Transform translation="4.85 1.031 -0.10"><Shape><Appearance USE="Stone"/><Box size="1.1 2.062 0.3"/></Shape></Transform>
+    <Transform translation="4.85 1.135 -0.40"><Shape><Appearance USE="Stone"/><Box size="1.1 2.269 0.3"/></Shape></Transform>
+    <Transform translation="4.85 1.238 -0.70"><Shape><Appearance USE="Stone"/><Box size="1.1 2.475 0.3"/></Shape></Transform>
+    <Transform translation="4.85 1.341 -1.00"><Shape><Appearance USE="Stone"/><Box size="1.1 2.681 0.3"/></Shape></Transform>
+    <Transform translation="4.85 1.444 -1.30"><Shape><Appearance USE="Stone"/><Box size="1.1 2.887 0.3"/></Shape></Transform>
+    <Transform translation="4.85 1.547 -1.60"><Shape><Appearance USE="Stone"/><Box size="1.1 3.094 0.3"/></Shape></Transform>
+    <Transform translation="4.85 1.650 -1.90"><Shape><Appearance USE="Stone"/><Box size="1.1 3.3 0.3"/></Shape></Transform>
+    <Transform translation="4.85 1.65 -2.65"><Shape><Appearance USE="Stone"/><Box size="1.1 3.3 1.1"/></Shape></Transform>
+
+    <!-- Two sliding doors, opened by coming near. -->
+    <Transform translation="0 1.2 2.9"><ProximitySensor DEF="Near" size="3.2 3 5"/></Transform>
+    <Script DEF="Doorman">
+      <field name="near" type="SFBool" accessType="inputOnly"/>
+      <field name="open" type="SFVec3f" accessType="outputOnly"/>
+      <field name="open2" type="SFVec3f" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        function near(come) {
+          open = new SFVec3f(come ? -1.12 : -0.4, 1.25, 2.72);
+          open2 = new SFVec3f(come ? 1.12 : 0.4, 1.25, 2.72);
+        }
+      ]]>
+    </Script>
+    <PositionDamper DEF="Left" initialValue="-0.4 1.25 2.72" initialDestination="-0.4 1.25 2.72" tau="0.18" order="3"/>
+    <PositionDamper DEF="Right" initialValue="0.4 1.25 2.72" initialDestination="0.4 1.25 2.72" tau="0.18" order="3"/>
+    <Transform DEF="LeftDoor" translation="-0.4 1.25 2.72">
+      <Shape><Appearance><PhysicalMaterial baseColor="0.1 0.32 0.36" metallic="0" roughness="0.4"/></Appearance><Box DEF="Leaf" size="0.8 2.3 0.08"/></Shape>
+    </Transform>
+    <Transform DEF="RightDoor" translation="0.4 1.25 2.72">
+      <Shape><Appearance><PhysicalMaterial baseColor="0.1 0.32 0.36" metallic="0" roughness="0.4"/></Appearance><Box USE="Leaf"/></Shape>
+    </Transform>
+    <ROUTE fromNode="Near" fromField="isActive" toNode="Doorman" toField="near"/>
+    <ROUTE fromNode="Doorman" fromField="open" toNode="Left" toField="set_destination"/>
+    <ROUTE fromNode="Doorman" fromField="open2" toNode="Right" toField="set_destination"/>
+    <ROUTE fromNode="Left" fromField="value_changed" toNode="LeftDoor" toField="translation"/>
+    <ROUTE fromNode="Right" fromField="value_changed" toNode="RightDoor" toField="translation"/>
+
+    <!-- The room: a rug, a table with a lamp, a bench and a picture. -->
+    <PointLight location="-1.5 2 -0.6" radius="7" intensity="1.1" color="1 0.8 0.55" attenuation="0.4 0.1 0.12"/>
+    <Transform translation="0 0.11 0.2"><Shape><Appearance><PhysicalMaterial baseColor="0.5 0.1 0.1" metallic="0" roughness="1"/></Appearance><Box size="3.6 0.02 2.6"/></Shape></Transform>
+    <Transform translation="-1.5 0.85 -0.6"><Shape><Appearance USE="Wood"/><Box size="1.6 0.08 1"/></Shape></Transform>
+    <Transform translation="-2.2 0.46 -1"><Shape><Appearance USE="Wood"/><Box size="0.08 0.72 0.08"/></Shape></Transform>
+    <Transform translation="-0.8 0.46 -1"><Shape><Appearance USE="Wood"/><Box size="0.08 0.72 0.08"/></Shape></Transform>
+    <Transform translation="-2.2 0.46 -0.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.72 0.08"/></Shape></Transform>
+    <Transform translation="-0.8 0.46 -0.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.72 0.08"/></Shape></Transform>
+    <Transform translation="-1.5 0.5 -2.2"><Shape><Appearance USE="Wood"/><Box size="2.4 0.08 0.5"/></Shape></Transform>
+    <Transform translation="-2.6 0.28 -2.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.36 0.4"/></Shape></Transform>
+    <Transform translation="-0.4 0.28 -2.2"><Shape><Appearance USE="Wood"/><Box size="0.08 0.36 0.4"/></Shape></Transform>
+    <Transform translation="-1.5 1.06 -0.6"><Shape><Appearance USE="Stone"/><Cylinder radius="0.05" height="0.34"/></Shape></Transform>
+    <Transform translation="-1.5 1.35 -0.6"><Shape><Appearance><UnlitMaterial emissiveColor="1 0.84 0.55"/></Appearance><Cone bottomRadius="0.24" height="0.3" bottom="false" solid="false"/></Shape></Transform>
+    <Transform translation="-1.5 1.8 -2.78"><Shape><Appearance USE="Wood"/><Box size="1.9 1.3 0.04"/></Shape></Transform>
+    <Transform translation="-1.5 1.8 -2.75"><Shape><Appearance><PhysicalMaterial metallic="0" roughness="0.8"><ImageTexture containerField="baseTexture" url='"../globe/earth.jpg"'/></PhysicalMaterial></Appearance><Rectangle2D size="1.76 0.88"/></Shape></Transform>
+  </Scene>
+</X3D>

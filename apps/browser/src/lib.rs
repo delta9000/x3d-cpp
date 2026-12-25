@@ -1,6 +1,7 @@
 //! A desktop browser for X3D worlds on the x3d-cpp runtime.
 pub mod app;
 pub mod engine;
+mod examples;
 pub mod exercise;
 mod failure;
 mod fetch;
