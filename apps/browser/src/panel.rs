@@ -140,9 +140,15 @@ impl App {
             ui.separator();
             if panel == Panel::Scene {
                 let hint = "Click an object in the world to find its node";
-                ui.toggle_value(&mut self.tab_mut().finding, "Find")
-                    .on_hover_text(hint);
-            } else if ui.button("Copy").clicked() {
+                let world = self.tree().is_some();
+                let finding = &mut self.tab_mut().finding;
+                ui.add_enabled_ui(world, |ui| {
+                    ui.toggle_value(finding, "Find").on_hover_text(hint)
+                });
+            } else if ui
+                .add_enabled(self.has_text(panel), Button::new("Copy"))
+                .clicked()
+            {
                 self.copy(ui.ctx(), panel);
             }
             if panel == Panel::Messages {
@@ -176,7 +182,7 @@ impl App {
             .stick_to_bottom(true)
             .show(ui, |ui| {
                 if messages.is_empty() {
-                    ui.weak("Nothing to tell.");
+                    ui.weak("There are no messages.");
                 }
                 for message in messages {
                     let mut text = start(&message.text, LINE).to_owned();
@@ -209,6 +215,15 @@ impl App {
     fn listed(&self) -> impl Iterator<Item = &Message> {
         let messages = self.tab().messages.iter();
         messages.filter(|m| m.kind != Kind::Printed || !self.problems_only)
+    }
+
+    // Whether there is something to copy.
+    fn has_text(&self, panel: Panel) -> bool {
+        match panel {
+            Panel::Messages => self.listed().next().is_some(),
+            Panel::Source => self.tab().engine.report().text().is_some(),
+            Panel::Scene => false,
+        }
     }
 
     fn copy(&self, ctx: &egui::Context, panel: Panel) {

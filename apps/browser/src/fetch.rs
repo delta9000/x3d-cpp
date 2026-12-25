@@ -117,7 +117,7 @@ impl Load {
 
     // The world itself, wherever its server sends the browser.
     fn get(&self, agent: &Agent, url: &Url) -> Result<Fetched> {
-        let response = agent.get(url.as_str()).call()?;
+        let response = agent.get(url.as_str()).call().map_err(refused)?;
         let url = Url::parse(&response.get_uri().to_string())?;
         let body = response.into_body();
         let expected = body.content_length().unwrap_or(0);
@@ -132,7 +132,7 @@ impl Load {
             if door(&url)? == Door::Waiting {
                 return Ok(Way::Waits(site(&url)));
             }
-            let response = agent.get(url.as_str()).call()?;
+            let response = agent.get(url.as_str()).call().map_err(refused)?;
             let leads = matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308);
             let Some(next) = response.headers().get("location").filter(|_| leads) else {
                 return self.read(url, response.into_body()).map(Way::Ends);
@@ -276,6 +276,21 @@ fn plainly(error: std::io::Error) -> anyhow::Error {
         _ => error.into(),
     }
 }
+// Why a server gave nothing.
+fn refused(error: ureq::Error) -> anyhow::Error {
+    match error {
+        ureq::Error::StatusCode(404 | 410) => anyhow!("the server has no such file"),
+        ureq::Error::StatusCode(401 | 403) => anyhow!("the server does not give out this file"),
+        ureq::Error::StatusCode(code) => anyhow!("the server answered with error {code}"),
+        ureq::Error::HostNotFound => anyhow!("there is no such server, or no network"),
+        ureq::Error::Timeout(_) => anyhow!("the server took too long to answer"),
+        ureq::Error::Io(error) => match error.kind() {
+            ErrorKind::ConnectionRefused => anyhow!("the server refused the connection"),
+            _ => error.into(),
+        },
+        error => error.into(),
+    }
+}
 // Where a missing file would be: its nearest folder without links, and the rest.
 fn nearest(path: &Path) -> PathBuf {
     let real = path.ancestors().skip(1).find_map(|folder| {
@@ -286,6 +301,7 @@ fn nearest(path: &Path) -> PathBuf {
 }
 fn read(path: &Path) -> Result<Arc<[u8]>> {
     let meta = path.metadata().map_err(plainly)?;
+    ensure!(!meta.is_dir(), "this is a folder, not a file");
     ensure!(meta.is_file(), "not a file");
     ensure!(meta.len() <= LIMIT, "larger than 256 MiB");
     let mut bytes = Vec::with_capacity(meta.len() as usize);
@@ -456,7 +472,10 @@ impl World {
                 loop {
                     let Ok(url) = lock(&queue).recv() else { return };
                     let found = load.follow(&agent, &url, |url| {
-                        ensure!(local || !names_local(url), ureq::Error::HostNotFound);
+                        ensure!(
+                            local || !names_local(url),
+                            refused(ureq::Error::HostNotFound)
+                        );
                         world.upgrade().context("stopped")?.door(&site(url))
                     });
                     let Some(world) = world.upgrade() else { return };
