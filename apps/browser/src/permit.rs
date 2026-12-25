@@ -5,10 +5,11 @@ use crate::{
     location,
     microphone::Use,
     panel::{self, Message},
+    sites::Reach,
     store::Item,
 };
 use anyhow::{Result, ensure};
-use eframe::egui::{self, Align, Label, Layout, RichText, ScrollArea, Ui, vec2};
+use eframe::egui::{self, Align, Label, Layout, RichText, ScrollArea, TextEdit, Ui, vec2};
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
@@ -18,11 +19,16 @@ use url::Url;
 
 /// The most answers that are kept.
 const GRANTS: usize = 200;
+/// The longest list of sites.
+const LISTED: usize = 10_000;
 /// A world that opens pages faster than this is asked about again.
 const PACE: Duration = Duration::from_secs(2);
 /// How long a question stands before the user can say yes to it, so that a
 /// click meant for something else does not.
 const STANDS: Duration = Duration::from_millis(500);
+
+/// The most of a site's name that a question shows.
+const SHOWN: usize = 50;
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -33,6 +39,8 @@ pub enum What {
     Microphone,
     /// It exchanges DIS messages at this address.
     Exercise(String),
+    /// It loads files from this other web site.
+    Site(String),
     /// It reads this folder and the ones below.
     Files(PathBuf),
 }
@@ -73,6 +81,7 @@ impl Grant {
             What::Email => format!("{who} starts emails"),
             What::Microphone => format!("{who} hears the microphone"),
             What::Exercise(address) => format!("{who} exchanges DIS messages at {address}"),
+            What::Site(site) => format!("{who} loads files from {site}"),
             What::Files(folder) => format!("{who} reads files in {}", folder.display()),
         }
     }
@@ -98,6 +107,7 @@ struct Request {
 enum Wish {
     Link(Link),
     Files(PathBuf),
+    Site(String),
     Microphone,
     Exercise(String),
 }
@@ -107,6 +117,7 @@ impl Wish {
             Self::Link(link) if link.url.scheme() == "mailto" => What::Email,
             Self::Link(_) => What::Pages,
             Self::Files(folder) => What::Files(folder.clone()),
+            Self::Site(site) => What::Site(site.clone()),
             Self::Microphone => What::Microphone,
             Self::Exercise(address) => What::Exercise(address.clone()),
         }
@@ -133,6 +144,7 @@ impl Wish {
                 folder.display().to_string(),
                 "Allow",
             ),
+            Self::Site(site) => ("This world wants to load files from", ending(site), "Allow"),
             Self::Microphone => (
                 "This world wants to hear",
                 "your microphone".into(),
@@ -144,6 +156,14 @@ impl Wish {
                 "Allow",
             ),
         }
+    }
+}
+
+// The end of a site's name, which tells whose it is.
+fn ending(site: &str) -> String {
+    match site.char_indices().rev().nth(SHOWN) {
+        Some((at, _)) => format!("…{}", &site[at..]),
+        None => site.to_owned(),
     }
 }
 
@@ -199,6 +219,7 @@ impl App {
                 microphone.then_some(Wish::Microphone),
                 report.exercise.clone().map(Wish::Exercise),
                 report.asking.clone().map(Wish::Files),
+                report.site.clone().map(Wish::Site),
             ];
             let world = report.world.as_ref().map(|(url, _)| url.clone());
             (report.number, world, wishes)
@@ -232,6 +253,10 @@ impl App {
             Wish::Exercise(address) => {
                 report.exercise = None;
                 Answer::Exercise(address, allow)
+            }
+            Wish::Site(site) => {
+                report.site = None;
+                Answer::Site(site, allow)
             }
             Wish::Files(folder) => {
                 report.asking = None;
@@ -319,6 +344,28 @@ impl App {
                 }
                 wish => self.answer(number, wish, yes),
             }
+        });
+    }
+
+    /// Which other sites every world may load from.
+    pub(crate) fn sites(&mut self, ui: &mut Ui) {
+        ui.add_space(8.);
+        let name = ui.label(RichText::new("Files from other web sites").strong());
+        let policy = &mut self.settings.sites;
+        for (reach, text) in [
+            (Reach::Ask, "Ask"),
+            (Reach::Listed, "Only from the sites below"),
+            (Reach::All, "Allow all"),
+        ] {
+            ui.radio_value(&mut policy.reach, reach, text);
+        }
+        ui.add_enabled_ui(policy.reach != Reach::All, |ui| {
+            let list = TextEdit::multiline(&mut policy.listed)
+                .desired_rows(2)
+                .desired_width(f32::INFINITY)
+                .char_limit(LISTED)
+                .hint_text("Sites that no world asks about: example.com, *.example.com");
+            ui.add(list).labelled_by(name.id);
         });
     }
 

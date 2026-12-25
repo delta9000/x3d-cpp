@@ -11,6 +11,7 @@ use crate::{
     overlay::{Counting, Marks, Statistics},
     remote::Remote,
     save::Original,
+    sites::Sites,
     sound::Sound,
     source, text,
     tiles::Tiles,
@@ -102,6 +103,8 @@ pub enum Command {
 pub enum Answer {
     /// Whether the world may read a folder it asked for.
     Files(PathBuf, bool),
+    /// Whether it may load from another web site.
+    Site(String, bool),
     /// Whether it may hear the user.
     Microphone(bool),
     /// Whether it may exchange DIS messages at an address.
@@ -115,6 +118,8 @@ pub struct Setup {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub wake: Arc<dyn Fn() + Send + Sync>,
+    /// Which sites the worlds may load from without a question.
+    pub(crate) sites: Sites,
     /// The device is gone, and the engine waits for a [`Command::Renew`].
     pub lost: Arc<AtomicBool>,
 }
@@ -142,6 +147,7 @@ impl Setup {
             device,
             queue,
             wake,
+            sites: Sites::default(),
             lost,
         }
     }
@@ -220,6 +226,8 @@ pub struct Report {
     pub links: Vec<Link>,
     /// A folder outside its own that the world waits to read.
     pub asking: Option<PathBuf>,
+    /// Another web site the world waits to load from.
+    pub site: Option<String>,
     pub(crate) microphone: Use,
     /// Where the world wants to exchange DIS messages.
     pub exercise: Option<String>,
@@ -345,7 +353,7 @@ impl Worker {
         let (sender, on) = (commands.clone(), setup.clone());
         let run = move || {
             let gpu = on.gpu();
-            let (wake, lost) = (on.wake, on.lost);
+            let (wake, lost, sites) = (on.wake, on.lost, on.sites);
             match gpu {
                 Ok(gpu) => {
                     let (drawn, number) = {
@@ -359,6 +367,7 @@ impl Worker {
                         outlet,
                         wake,
                         lost,
+                        sites,
                         running: None,
                         sound: None,
                         sound_at: None,
@@ -489,6 +498,7 @@ struct State {
     outlet: Outlet,
     wake: Arc<dyn Fn() + Send + Sync>,
     lost: Arc<AtomicBool>,
+    sites: Sites,
     running: Option<Running>,
     sound: Option<Sound>,
     sound_at: Option<Instant>,
@@ -649,6 +659,7 @@ impl State {
                     world.reopen_dis()?;
                 }
                 Answer::Files(folder, allow) => running.assets.answer(folder, allow),
+                Answer::Site(site, allow) => running.assets.answer_site(site, allow),
             },
             Command::Serve(on) => {
                 self.outlet.report().remote = match on {
@@ -690,7 +701,7 @@ impl State {
 
     fn open(&mut self, url: Url, again: bool) -> Result<()> {
         self.stop();
-        let load = Load::new()?;
+        let load = Load::new(self.sites.clone())?;
         self.opening = Some(Opening {
             load: load.clone(),
             again,
@@ -760,6 +771,7 @@ impl State {
                 report.fresh = true;
                 report.stale = !again && report.picture.is_some();
                 report.asking = None;
+                report.site = None;
                 report.microphone = Use::None;
                 report.exercise = None;
                 drop(report);
@@ -986,6 +998,7 @@ impl State {
             report.microphone = microphone;
             report.exercise = running.assets.exercise.asking();
             report.asking = running.assets.asking();
+            report.site = running.assets.asking_site();
             report.pending =
                 (running.assets.pending() + running.view.session().decoding()).max(decoding.into());
             report.target = world.target()?;

@@ -37,7 +37,7 @@ pub struct Search {
 }
 impl Search {
     pub fn start(original: &Original, ctx: egui::Context) -> Result<Self> {
-        let load = Load::new()?;
+        let load = Load::new(original.sites.clone())?;
         let (done, files) = mpsc::channel();
         let (original, stop) = (original.clone(), load.clone());
         thread::Builder::new().spawn(move || {
@@ -141,11 +141,15 @@ fn gather(original: &Original, load: Arc<Load>) -> Result<Files> {
                         found.insert(url.clone(), resource);
                         break;
                     }
+                    // It waits for the user, whom only the running world asks.
+                    Answer::Pending if web && fetcher.waits(url) => {
+                        let reason = "on a site that the world has not been allowed to load from";
+                        reasons.insert(url.to_string(), reason.to_owned());
+                    }
                     Answer::Pending if web => {
                         left.push((wanted, at));
                         break;
                     }
-                    // It waits for the user, whom only the running world asks.
                     Answer::Pending => {
                         reasons.insert(url.to_string(), "outside the world's folder".to_owned());
                     }

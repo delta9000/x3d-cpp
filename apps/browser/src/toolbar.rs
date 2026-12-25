@@ -163,6 +163,7 @@ impl App {
                 ui.add_enabled(settings.sound, volume).labelled_by(name);
             });
             ui.checkbox(&mut settings.restore_tabs, "Open the last tabs at start");
+            self.sites(ui);
             self.permissions(ui);
             ui.add_space(8.);
             ui.button("Close").clicked()

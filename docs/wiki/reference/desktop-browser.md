@@ -275,7 +275,7 @@ do not add up to the 1 GiB a world may keep.
 
 | File | Content |
 |---|---|
-| `$XDG_CONFIG_HOME/x3d-browser/settings.json` | Sound on or off, the volume, and whether the last tabs open at start (off by default) |
+| `$XDG_CONFIG_HOME/x3d-browser/settings.json` | Sound on or off, the volume, whether the last tabs open at start (off by default), and the [other sites](#other-sites) worlds load from |
 | `$XDG_CONFIG_HOME/x3d-browser/permissions.json` | What worlds [may do without asking](#permissions), up to 200 answers |
 | `$XDG_DATA_HOME/x3d-browser/bookmarks.json` | Up to 500 bookmarks |
 | `$XDG_STATE_HOME/x3d-browser/recent.json` | The last 20 worlds |
@@ -296,9 +296,9 @@ together hold at most 1 GiB.
 
 | World from | Files | Web |
 |---|---|---|
-| A file | Its own directory and below. Other folders once the [user agrees](#permissions) | Public addresses only |
-| A public server | None | Public addresses only |
-| A server on this machine or the local network | None | Every `http` and `https` address |
+| A file | Its own directory and below. Other folders once the [user agrees](#permissions) | Public [sites the user agrees to](#other-sites) |
+| A public server | None | Its own site, and public sites the user agrees to |
+| A server on this machine or the local network | None | Its own site, and any other site the user agrees to |
 
 A server counts as local when all the addresses its name had during the world's own download are on this
 machine or the local network. A name with a public address among them is a public server.
@@ -323,10 +323,35 @@ is shown without a user name, which could pass for its site.
 | A world wants | It is asked about | After "No" |
 |---|---|---|
 | To read a file outside its own folder, in a world from a file | For each folder, which includes the folders below. The world waits, and does not learn whether the file exists | The files count as missing until the world is loaded again |
+| To load a file from another web site: an Inline, a picture, a Script | For each [site](#other-sites). The world runs, and the file is pending | The site's files count as missing until the world is loaded again |
 | To open a web page or a new tab from a Script | Each time | Its Scripts open nothing until the world is loaded again. Messages lists what they tried, and what they asked for while the question stood |
 | To hear the microphone | When a MicrophoneSource first sounds. The world is silent there until the answer | The microphone stays closed until the world is loaded again |
 | To exchange [DIS](subsystems/dis.md) messages | For each address and port. Its DIS nodes have no network until the answer | It gets no other address until it is loaded again |
 | To start an email, from a Script or an Anchor | Each time. Only the recipient, `cc`, the subject and the text reach the email program | The same for a Script. The next click on the Anchor asks again |
+
+#### Other sites
+
+A site is a server's name, with its port where that is not the usual one: `a.b`, `www.a.b` and `a.b:8080` are
+three. An address that leads on to another site needs the user's agreement for that one too. The world's own address
+does not: the site it ends at is the world's own.
+
+The settings say what holds for every world:
+
+| Files from other web sites | A site in the list | Another site |
+|---|---|---|
+| Ask (the default) | Loads | The world's "Always" answers hold, and the user is asked about the rest |
+| Only from the sites below | Loads | Does not load, whatever was answered before |
+| Allow all | Loads | Loads |
+
+The list has sites with spaces, commas or lines between them. `*.example.com` stands for every name below
+`example.com`, not for itself. None of this lets a world from a file or a public server reach this
+machine or the local network.
+
+A glTF model opened by itself and a [copy](#saving-a-copy) do not ask. The model does not open where it needs a file from
+a site that is not listed. The copy leaves out files from sites the running world was not
+allowed to load from, and Messages lists them.
+
+#### Microphone and answers that are kept
 
 While a world hears the microphone, "Microphone on" stands below it, and a click there switches
 it off until the world is loaded again. The browser opens the system's default microphone,

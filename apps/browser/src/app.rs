@@ -7,6 +7,7 @@ use crate::{
     permit::{Asked, Grant},
     save::{Copy, ENCODINGS, Format, Saved},
     shot,
+    sites::Sites,
     source::Source,
     status,
     store::{self, Item, Place, Session, Settings, Store},
@@ -49,10 +50,13 @@ pub fn wgpu_setup() -> WgpuSetup {
     WgpuSetup::CreateNew(setup)
 }
 
-fn setup(render: &RenderState, ctx: &egui::Context) -> Setup {
+fn setup(render: &RenderState, ctx: &egui::Context, sites: &Sites) -> Setup {
     let ctx = ctx.clone();
     let (device, queue) = (render.device.clone(), render.queue.clone());
-    Setup::new(device, queue, move || ctx.request_repaint())
+    Setup {
+        sites: sites.clone(),
+        ..Setup::new(device, queue, move || ctx.request_repaint())
+    }
 }
 
 /// What a thread of the window has written.
@@ -121,12 +125,14 @@ impl App {
         let session: Session = store.read(Item::Session).unwrap_or_default();
         let read = |item| store.read(item).unwrap_or_default();
         let render = cc.wgpu_render_state.clone().context("no graphics device")?;
+        let sites = Sites::default();
+        sites.set(&settings.sites);
         let mut app = Self {
             tabs: Vec::new(),
             front: 0,
             opened: 0,
             ctx: cc.egui_ctx.clone(),
-            setup: setup(&render, &cc.egui_ctx),
+            setup: setup(&render, &cc.egui_ctx, &sites),
             render,
             pad: Pad::default(),
             title: String::new(),
@@ -180,7 +186,7 @@ impl App {
         style::apply(&cc.egui_ctx);
         self.ctx = cc.egui_ctx.clone();
         self.render = cc.wgpu_render_state.clone().context("no graphics device")?;
-        self.setup = setup(&self.render, &cc.egui_ctx);
+        self.setup = setup(&self.render, &cc.egui_ctx, &self.setup.sites);
         self.title.clear();
         for tab in &mut self.tabs {
             tab.renew(&self.setup);
@@ -273,6 +279,7 @@ impl App {
                 tab.engine.send(Command::Volume(volume));
             }
         }
+        self.setup.sites.set(&self.settings.sites);
         let (size, held) = ui.input(|i| {
             let v = i.viewport();
             let usual = v.fullscreen != Some(true) && v.maximized != Some(true);

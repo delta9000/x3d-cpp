@@ -6,6 +6,9 @@ use egui_kittest::{
     kittest::{NodeT, Queryable},
 };
 use std::{
+    collections::HashMap,
+    io::{Read, Write},
+    net::TcpListener,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
@@ -25,6 +28,32 @@ pub fn start(address: Option<Url>, store: Store) -> Window<'static> {
         .with_size([800., 600.])
         .wgpu_setup(app::wgpu_setup())
         .build_eframe(move |cc| app::App::with_store(cc, address, store).unwrap())
+}
+
+/// Serves files by their paths until the test ends.
+pub fn serve(files: HashMap<&'static str, &'static [u8]>) -> Url {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
+            let mut request = [0; 4096];
+            let read = stream.read(&mut request).unwrap_or(0);
+            let request = String::from_utf8_lossy(&request[..read]).into_owned();
+            let path = request.split(' ').nth(1).unwrap_or("");
+            let path = path.split('?').next().unwrap();
+            let (status, body) = match files.get(path) {
+                Some(body) => ("200 OK", *body),
+                None => ("404 Not Found", &b""[..]),
+            };
+            let length = body.len();
+            let head = format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+            );
+            let _ = stream.write_all(&[head.as_bytes(), body].concat());
+        }
+    });
+    Url::parse(&url).unwrap()
 }
 
 /// A folder that goes away with the test.

@@ -7,12 +7,9 @@ use egui_kittest::kittest::Queryable;
 use std::{
     collections::HashMap,
     fs,
-    io::{Read, Write},
-    net::TcpListener,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-use url::Url;
 use x3d_browser::{engine::Command, inspect::Inspect, location, store::Store};
 
 const GREEN: [u8; 3] = [0, 255, 0];
@@ -28,32 +25,6 @@ const WORLD: &str = r##"<X3D version="4.0" profile="Immersive">
 </Scene></X3D>"##;
 const PICTURE: &str = "#X3D V4.0 utf8\nPROFILE Immersive\n\
     Shape { appearance Appearance { texture ImageTexture { url \"../../shared/b.png\" } } geometry Box {} }\n";
-
-// Serves files by their paths until the test ends.
-fn serve(files: HashMap<&'static str, &'static [u8]>) -> Url {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("http://{}/", listener.local_addr().unwrap());
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.unwrap();
-            let mut request = [0; 4096];
-            let read = stream.read(&mut request).unwrap_or(0);
-            let request = String::from_utf8_lossy(&request[..read]).into_owned();
-            let path = request.split(' ').nth(1).unwrap_or("");
-            let path = path.split('?').next().unwrap();
-            let (status, body) = match files.get(path) {
-                Some(body) => ("200 OK", *body),
-                None => ("404 Not Found", &b""[..]),
-            };
-            let length = body.len();
-            let head = format!(
-                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
-            );
-            let _ = stream.write_all(&[head.as_bytes(), body].concat());
-        }
-    });
-    Url::parse(&url).unwrap()
-}
 
 // What the window says once the copy is written, or could not be.
 fn save(window: &mut Window, path: &Path) -> String {
@@ -339,6 +310,29 @@ fn inspect(window: &mut Window, commands: impl IntoIterator<Item = Inspect>) {
 fn hidden(node: x3d::Node) -> Inspect {
     let (field, text) = ("visible".into(), "false".into());
     Inspect::Set { node, field, text }
+}
+
+#[test]
+fn a_copy_asks_no_other_site() {
+    let folder = Folder::new("sites");
+    let other = serve(HashMap::from([(
+        "/green.png",
+        &include_bytes!("worlds/green.png")[..],
+    )]));
+    let world = format!(
+        "<X3D version='4.1' profile='Full'><head><meta name='title' content='Two sites'/></head>
+        <Scene><Shape><Appearance><ImageTexture url='\"{other}green.png\"'/></Appearance><Box/></Shape>
+        </Scene></X3D>"
+    );
+    let site = serve(HashMap::from([("/world.x3d", world.leak().as_bytes())]));
+    let mut window = start(Some(site.join("world.x3d").unwrap()), Store::default());
+    asked(&mut window, "Allow");
+    keys(&mut window, Modifiers::COMMAND, Key::S);
+    assert_eq!(save(&mut window, &folder.0.join("copy.x3d")), "saved");
+    let messages = &window.state().tab().messages;
+    let mut texts = messages.iter().map(|m| &m.text);
+    let told = texts.any(|text| text.contains("has not been allowed to load from"));
+    assert!(told, "{messages:?}");
 }
 
 #[test]

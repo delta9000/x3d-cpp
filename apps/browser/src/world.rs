@@ -69,7 +69,7 @@ pub fn open(
     let watch = Watch::new(address);
     let found = fetch::document(address, &load)?;
     let Fetched { url, bytes } = found.clone();
-    let near = load.is_near(&url);
+    let (near, sites) = (load.is_near(&url), load.sites.clone());
     let assets = World::new(&url, near, load.clone())?;
     let base = url.join(".")?;
     let mut name = crate::location::name(&url);
@@ -87,6 +87,11 @@ pub fn open(
                 Err(error) if error.status == Status::Pending => {
                     if let Some(folder) = assets.asking() {
                         bail!("it needs files from another folder, {}", folder.display());
+                    }
+                    if let Some(site) = assets.asking_site() {
+                        bail!(
+                            "it needs files from another site, {site}, which the settings do not list"
+                        );
                     }
                     ensure!(!load.stopped(), "stopped");
                     thread::sleep(Duration::from_millis(10));
@@ -142,6 +147,7 @@ pub fn open(
         bytes: (url.scheme() != "file").then(|| bytes.clone()),
         world: Arc::downgrade(&assets),
         near,
+        sites,
         url: url.clone(),
         changes: Vec::new(),
     });

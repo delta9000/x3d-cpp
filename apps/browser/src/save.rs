@@ -7,6 +7,7 @@ use crate::{
     fetch::{self, Fetched, Resource, World},
     gather::{self, Files, Search},
     location, shot,
+    sites::Sites,
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use eframe::egui;
@@ -37,6 +38,7 @@ pub struct Original {
     pub world: Weak<World>,
     /// It may read from this machine and its network.
     pub near: bool,
+    pub sites: Sites,
     pub format: Format,
     pub changes: Vec<Change>,
 }
@@ -731,6 +733,7 @@ mod tests {
             bytes: None,
             world: Weak::new(),
             near: false,
+            sites: Sites::default(),
             format: Format::X3d(Encoding::Xml, false),
             changes: Vec::new(),
         };

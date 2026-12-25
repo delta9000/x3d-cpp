@@ -4,6 +4,7 @@ mod common;
 use common::*;
 use egui_kittest::kittest::Queryable;
 use std::{
+    collections::HashMap,
     fs,
     path::Path,
     time::{Duration, Instant},
@@ -99,6 +100,67 @@ fn files_of_another_folder_wait_for_the_user() {
     press(&mut window, "Close");
     press(&mut window, "Reload");
     asked(&mut window, "Allow");
+}
+
+#[test]
+fn files_of_another_site_wait_for_the_user() {
+    let folder = Folder::new("other-site");
+    let other = serve(HashMap::from([(
+        "/green.png",
+        &include_bytes!("worlds/green.png")[..],
+    )]));
+    let world = format!(
+        "<X3D version='4.1' profile='Full'><head><meta name='title' content='Two sites'/></head>
+        <Scene><Viewpoint position='0 0 4'/><Shape><Appearance>
+        <ImageTexture url='\"{other}green.png\"'/></Appearance><Box/></Shape></Scene></X3D>"
+    );
+    let site = serve(HashMap::from([("/world.x3d", world.leak().as_bytes())]));
+    let start = |store| {
+        let mut window = start(Some(site.join("world.x3d").unwrap()), store);
+        wait(&mut window, "the world", |r| title(r) == "Two sites");
+        window
+    };
+    let refused = |window: &Window| {
+        let mut messages = window.state().tab().messages.iter();
+        messages.any(|m| m.text.contains("this world may not load from 127.0.0.1:"))
+    };
+
+    let mut window = start(folder.store());
+    asked(&mut window, "Allow");
+    window.get_by_label(&other.as_str()["http://".len()..other.as_str().len() - 1]);
+    save_picture(&mut window, "site.png");
+    assert_eq!(find(&mut window, GREEN).0, 0);
+    press(&mut window, "No");
+    redraw(&mut window);
+    redraw(&mut window);
+    assert!(refused(&window) && window.query_by_label("Allow").is_none());
+    press(&mut window, "Reload");
+    asked(&mut window, "Always");
+    press(&mut window, "Always");
+    green(&mut window);
+    drop(window);
+
+    // Another run knows the answer. The settings come before it.
+    let mut window = start(folder.store());
+    green(&mut window);
+    press(&mut window, "Menu");
+    press(&mut window, "Settings…");
+    save_picture(&mut window, "sites.png");
+    press(&mut window, "Only from the sites below");
+    press(&mut window, "Close");
+    press(&mut window, "Reload");
+    let from = Instant::now();
+    while !refused(&window) {
+        assert!(from.elapsed().as_secs() < 20, "it still loads");
+        redraw(&mut window);
+    }
+    assert!(window.query_by_label("Allow").is_none());
+    press(&mut window, "Menu");
+    press(&mut window, "Settings…");
+    press(&mut window, "Allow all");
+    press(&mut window, "Close");
+    press(&mut window, "Reload");
+    green(&mut window);
 }
 
 #[test]
