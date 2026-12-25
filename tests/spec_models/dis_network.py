@@ -230,7 +230,8 @@ class EntityWriter(NetworkModel):
               "articulationParameterIdPartAttachedToArray", "articulationParameterTypeArray",
               "fired1", "fired2", *MUNITION, *TARGET, *BURST, "eventNumber", "fireMissionIndex",
               "firingRange", "munitionStartPoint", "munitionEndPoint", "detonationLocation",
-              "detonationRelativeLocation", "detonationResult", "collisionType", "enabled", *outputs)
+              "detonationRelativeLocation", "detonationResult", "collisionType", "enabled",
+              *(f"set_articulationParameterValue{i}" for i in range(8)), *outputs)
     rules = {
         "interval": Rule("28.2.3", "A networkWriter sends its state every writeInterval seconds, "
                          "the first at once; 0 sends none.", "reading"),
@@ -453,7 +454,7 @@ class EntityReader(NetworkModel):
     node = "EspduTransform"
     outputs = {"isActive": "SFBool", "firedTime": "SFTime", "detonateTime": "SFTime",
                "collideTime": "SFTime", "isRtpHeaderHeard": "SFBool",
-               **{f"articulationParameterValue{i}_changed": "SFFloat" for i in range(3)}}
+               **{f"articulationParameterValue{i}_changed": "SFFloat" for i in range(8)}}
     stored = {"isActive": "SFBool", "translation": "SFVec3f", "rotation": "SFRotation", "linearVelocity": "SFVec3f",
               "linearAcceleration": "SFVec3f", "timestamp": "SFTime",
               **STATE_FIELDS, **PARTS, **EVENT_FIELDS}
@@ -476,7 +477,7 @@ class EntityReader(NetworkModel):
                               "another limit is allowed, taken as at most 15 seconds.", "reading"),
         "timestamp": Rule("28.2.3", "timestamp is the time the PDU arrived, or the time it carries.",
                           "reading"),
-        "rtp": Rule("28.2.3", "isRtpHeaderHeard reports a PDU with an RTP header."),
+        "rtp": Rule("28.2.3", "isRtpHeaderHeard reports whether the newest PDU had an RTP header."),
         "fire": Rule("28.3.3", "A Fire PDU sets fired1, firedTime and the munition fields."),
         "munition-path": Rule("28.3.3", "munitionEndPoint lies from munitionStartPoint along the "
                               "munition's velocity, firingRange away.", "reading"),
@@ -507,7 +508,7 @@ class EntityReader(NetworkModel):
                      "orientation": (f32(rng.uniform(-3, 3)), f32(rng.uniform(-1.4, 1.4)), f32(rng.uniform(-3, 3))),
                      "deadReckoning": rng.randrange(0, 11), "angularVelocity": vector(rng, 2),
                      "marking": "".join(rng.choice("ABC12") for _ in range(rng.choice((0, 5, 11)))),
-                     "articulation": [c for _ in range(rng.choice((0, 1, 2, 3))) for c in
+                     "articulation": [c for _ in range(rng.choice((0, 1, 2, 3, 8, 9))) for c in
                                       (0, rng.randrange(9), rng.randrange(9), rng.randrange(4096),
                                        rng.choice((1.5, -2.25, 0.0)))],
                      "timestamp": stamp(self.clock.time(tick)), "rtp": int(rng.random() < 0.3)}
@@ -551,7 +552,7 @@ class EntityReader(NetworkModel):
         pdus = [entry for entry, s in zip(self.pdus, self.pdu_sends()) if s in sends]
         disable = next((s.tick for s in sends if s.field == "set_enabled"), None)
         arrived, state, state_tick, heard = [], None, 0, None
-        active, values, parts = False, {}, []
+        active, values, parts, rtp = False, {}, [], False
         for tick in range(self.clock.ticks):
             now = self.clock.time(tick)
             if disable is not None and tick >= disable:
@@ -582,8 +583,11 @@ class EntityReader(NetworkModel):
                     active = True
                     stamps = [self.clock.time(at) for at, _, _ in used]
                     values["timestamp"] = one_of(*stamps, now, atol=1e-5), "timestamp"
-                    if any(f.get("rtp") for _, _, f in used):
-                        p.emit(tick, "isRtpHeaderHeard", exact(True), "rtp")
+                    # Several PDUs in one check are one timestamp: the newest one's header counts.
+                    headers = [bool(f.get("rtp")) for _, _, f in used]
+                    if any(headers) or rtp:
+                        p.emit(tick, "isRtpHeaderHeard", exact(headers[-1]), "rtp")
+                    rtp = headers[-1]
                 for at, kind, f in used:
                     if kind != "EntityState":
                         self.event(p, tick, at, kind, f, values)
@@ -599,7 +603,7 @@ class EntityReader(NetworkModel):
                     values[field] = (exact([r[i - 1] for r in records] if i else len(records)),
                                      "articulation")
                 for i, record in enumerate(records):
-                    if i >= len(parts) or parts[i] != record[4]:
+                    if i < 8 and (i >= len(parts) or parts[i] != record[4]):
                         p.emit(tick, f"articulationParameterValue{i}_changed", exact(record[4]), "articulation")
                 parts = [r[4] for r in records]
             silence = (tick - heard) * self.step if heard is not None else 0
@@ -802,11 +806,11 @@ class EntityArrivals(NetworkModel):
 
     node = "DISEntityManager"
     root = "Group"
-    parts = {"Manager": "DISEntityManager"}
+    parts = {"Manager": "DISEntityManager", "Mapping": "DISEntityTypeMapping"}
     # The runner writes a node list it sent before as an empty one; the Group shows the count.
     outputs = {"Manager.addedEntities": "MFNode", "Manager.removedEntities": "MFNode"}
     stored = {"children": "MFNode"}
-    covers = ("Manager.children", "Manager.siteID", "Manager.applicationID", *outputs)
+    covers = ("Manager.children", "Manager.siteID", "Manager.applicationID", "Mapping.url", *outputs)
     clocks = [(8, 0.0), (16, 100.0), (2, 0.0), (2, 50.0)]
     rules = {
         "added": Rule("28.3.1", "addedEntities sends an EspduTransform for each entity heard for the "
@@ -868,7 +872,7 @@ class EntityArrivals(NetworkModel):
 
     def xml(self, name):
         mappings = "".join(
-            f'<DISEntityTypeMapping url="&quot;{name}-{i}.x3d&quot;" ' + " ".join(
+            f'<DISEntityTypeMapping DEF="{name}_Mapping{i or ""}" url="&quot;{name}-{i}.x3d&quot;" ' + " ".join(
                 f'{field}="{value}"' for field, value in
                 zip(("kind", "domain", "country", "category", "subcategory", "specific", "extra"), mapping))
             + "/>" for i, mapping in enumerate(self.mappings))

@@ -622,6 +622,28 @@ TEST_CASE("a contact spring stiffer than the step resolves stays rigid") {
         doctest::Approx(0.58f - odeSag(0.0001f, 0.8f, 1000.0f * kG)).epsilon(0.005));
 }
 
+TEST_CASE("maxCorrectionSpeed limits how fast an overlap is corrected") {
+  // Two balls of radius 1 overlap by 0.5. After half a second at 0.25 m/s they
+  // are 0.125 m further apart, whatever the length of the step.
+  const auto parted = [](float speed, int stepsPerSecond) {
+    JoltBackend backend;
+    WorldHandle world = backend.createWorld(kZero);
+    SolverSettings settings;
+    settings.errorCorrection = 0.8f;
+    settings.maxCorrectionSpeed = speed;
+    backend.setSolverSettings(world, settings);
+    backend.addBody(world, ShapeDesc::sphere(1.0f), MassProperties{0.0f}, true, kZero, kNoRot, kZero, kZero);
+    BodyHandle ball = backend.addBody(world, ShapeDesc::sphere(1.0f), MassProperties{1.0f}, false,
+                                      SFVec3f{1.5f, 0, 0}, kNoRot, kZero, kZero);
+    for (int i = 0; i < stepsPerSecond / 2; ++i) backend.step(world, 1.0 / stepsPerSecond);
+    return bodyPos(backend, world, ball).x - 1.5f;
+  };
+  CHECK(parted(0.0f, 60) == doctest::Approx(0.0f).epsilon(1e-4));
+  CHECK(parted(0.25f, 60) == doctest::Approx(0.125f).epsilon(0.05));
+  CHECK(parted(0.25f, 120) == doctest::Approx(0.125f).epsilon(0.05));
+  CHECK(parted(100.0f, 60) > 0.4f);
+}
+
 TEST_CASE("maxCorrectionSpeed caps the load a soft contact holds") {
   // At equilibrium the spring's correction speed ERP * C / h balances
   // CFM * F, so a cap v holds at most F = v / CFM. With no cap (-1) the

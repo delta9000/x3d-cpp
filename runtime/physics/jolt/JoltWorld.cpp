@@ -216,6 +216,18 @@ void JoltBackend::setGravity(WorldHandle world, const SFVec3f &gravity) {
   it->second.physics->SetGravity(boundedLength(gravity, kMaxAcceleration));
 }
 
+// §37 maxCorrectionSpeed is a speed. Jolt caps the penetration that each of its
+// position steps works on, and a step corrects mBaumgarte of that, so the cap
+// for a step of length springStep is that speed's distance shared among them.
+static void capCorrection(JoltWorld &w) {
+  if (w.maxCorrectionSpeed < 0.0f) return; // setSolverSettings left Jolt's default
+  PhysicsSettings js = w.physics->GetPhysicsSettings();
+  const float shares = js.mBaumgarte * static_cast<float>(js.mNumPositionSteps);
+  js.mMaxPenetrationDistance =
+      shares > 0.0f ? bounded(w.maxCorrectionSpeed * w.springStep / shares, kMaxDistance) : 0.0f;
+  w.physics->SetPhysicsSettings(js);
+}
+
 void JoltBackend::setSolverSettings(WorldHandle world,
                                     const SolverSettings &settings) {
   auto it = impl_->worlds.find(world);
@@ -244,13 +256,6 @@ void JoltBackend::setSolverSettings(WorldHandle world,
     // closest equivalent: both are the post-contact allowed overlap.
     js.mPenetrationSlop = bounded(settings.contactSurfaceThickness, kMaxDistance);
   }
-  if (settings.maxCorrectionSpeed >= 0.0f) {
-    // §37 maxCorrectionSpeed (>=0) -> Jolt's max penetration distance corrected
-    // per position iteration (the closest real setting capping how aggressively
-    // position error is resolved). Jolt's value is a per-iteration
-    // distance (m); §37's is a speed (m/s) — Jolt has no speed-based cap.
-    js.mMaxPenetrationDistance = bounded(settings.maxCorrectionSpeed, kMaxDistance);
-  }
   if (settings.minBounceSpeed >= 0.0f)
     js.mMinVelocityForRestitution = bounded(settings.minBounceSpeed, kMaxLinearSpeed);
   if (settings.preferAccuracy) {
@@ -259,6 +264,8 @@ void JoltBackend::setSolverSettings(WorldHandle world,
     js.mNumPositionSteps *= 2;
   }
   ps->SetPhysicsSettings(js);
+  it->second.maxCorrectionSpeed = settings.maxCorrectionSpeed;
+  capCorrection(it->second);
 }
 
 void JoltBackend::step(WorldHandle world, double dt) {
@@ -277,6 +284,7 @@ void JoltBackend::step(WorldHandle world, double dt) {
     w.springStep = h;
     w.contacts->refreshSpring(h);
     refreshJointSprings(w, h);
+    capCorrection(w);
   }
   if (std::exchange(w.jointsChanged, false)) refreshJointedPairs(w);
   applyJointStops(w, h);

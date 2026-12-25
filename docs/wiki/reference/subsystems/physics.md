@@ -201,7 +201,7 @@ leaving backend defaults intact otherwise, and again whenever one changes.
 | `iterations` | Velocity-solver steps |
 | `errorCorrection` | Baumgarte factor; with `constantForceMix`, see [Constraint force mixing](#constraint-force-mixing) |
 | `contactSurfaceThickness` | Penetration slop |
-| `maxCorrectionSpeed` | Maximum penetration distance corrected per position step; on a soft contact, the most speed its spring separates bodies at |
+| `maxCorrectionSpeed` | Maximum penetration each position step works on: the distance this speed covers in the step, shared among the position steps; on a soft contact, the most speed its spring separates bodies at |
 | `preferAccuracy` | Twice the velocity- and position-solver steps |
 | `constantForceMix` | See [Constraint force mixing](#constraint-force-mixing) |
 

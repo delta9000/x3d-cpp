@@ -786,6 +786,19 @@ std::string feedJson(runtime::RuntimeSession &session,
             jstr(sourceName(l.specularTexture.source)) + "}");
   }
   section("environmentLights", entries);
+
+  entries.clear();
+  for (const auto &v : ex.disPduVisuals()) {
+    const auto &m = v.world.m;
+    std::string world;
+    for (int i = 0; i < 16; ++i) world += (i ? ", " : "") + full(m[i]);
+    entries.emplace_back(tracer.nameOf(v.node),
+                         "{\"whichGeometry\": " + std::to_string(v.whichGeometry) + ", \"world\": [" +
+                             world + "], \"bboxCenter\": " +
+                             arr(v.bboxCenter.x, v.bboxCenter.y, v.bboxCenter.z) +
+                             ", \"bboxSize\": " + arr(v.bboxSize.x, v.bboxSize.y, v.bboxSize.z) + "}");
+  }
+  section("disPduVisuals", entries);
   return out + "}";
 }
 

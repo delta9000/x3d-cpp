@@ -138,3 +138,28 @@ def test_a_nested_collidable_is_placed_from_the_inside_out_37_3_1() -> None:
     model.body = (0.0, 0.0, 3.0), (0.0, 0.0, 1.0, 0.0)
     # (1 0 0) turns to (0 1 0), moves to (1 1 0), turns to (-1 1 0) and moves to (-1 3 3).
     assert model.world((1.0, 0.0, 0.0)) == pytest.approx((-1.0, 3.0, 3.0))
+
+
+def test_a_slider_bounces_back_from_its_stop_37_4_13() -> None:
+    from tests.spec_models.physics_fields import SliderStops
+
+    model = SliderStops(random.Random(0), fw.Clock(64, 0.0, 40))
+    model.speed, model.limit, model.bounce = 2.0, 0.5, 0.5
+    fields = model.predict([]).stored[28]
+    # It reaches 0.5 after 0.25 s and comes back at 1 m/s for 0.1875 s.
+    assert fields["J.separation"][0].accepts("SFFloat", 0.5 - 0.1875)
+    assert not fields["J.separation"][0].accepts("SFFloat", 0.5)
+    assert fields["J.separationRate"][0].accepts("SFFloat", -1.0)
+    assert not fields["J.separationRate"][0].accepts("SFFloat", -2.0)
+
+
+def test_an_overlap_opens_no_faster_than_the_correction_speed_37_4_11() -> None:
+    from tests.spec_models.physics_fields import OverlapCorrection
+
+    model = OverlapCorrection(random.Random(0), fw.Clock(64, 0.0, 40))
+    model.rule, model.axis, model.depth, model.cap = "capped", (1.0, 0.0, 0.0), 0.5, 0.25
+    want = model.predict([]).stored[20]["B.position"][0]
+    # From 1.5 apart, a third of a second at 0.25 m/s.
+    assert want.accepts("SFVec3f", (1.5 + 0.25 * 20 / 64, 0.0, 0.0))
+    assert not want.accepts("SFVec3f", (2.0, 0.0, 0.0))
+    assert not want.accepts("SFVec3f", (1.5, 0.0, 0.0))

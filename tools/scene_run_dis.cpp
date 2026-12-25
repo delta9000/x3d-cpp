@@ -227,6 +227,9 @@ public:
     Pdu copy = pdu;
     sent_ += (sent_.empty() ? "" : ", ") + std::string("{\"address\": ") + jstr(endpoint_.address) +
              ", \"port\": " + std::to_string(endpoint_.port) +
+             ", \"relayHost\": " + jstr(endpoint_.multicastRelayHost) +
+             ", \"relayPort\": " + std::to_string(endpoint_.multicastRelayPort) +
+             ", \"rtp\": " + (endpoint_.rtpHeaderExpected ? "true" : "false") +
              ", \"pdu\": " + jstr(kTypes[pdu.body.index()]) +
              ", \"exercise\": " + std::to_string(pdu.exercise) +
              ", \"timestamp\": " + std::to_string(pdu.timestamp);

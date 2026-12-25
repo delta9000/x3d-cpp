@@ -9,11 +9,11 @@ CollisionSensor from a Script.
 
 from __future__ import annotations
 
-import math
+from dataclasses import dataclass
 
 from . import x3dmath as xm
 from ._physics_detail import ZERO, plans, turn, within, within_all
-from .framework import Model, Prediction, Rule, Send, Want, encode, exact, one_of
+from .framework import Model, Prediction, Relative, Rule, Send, Want, encode, exact, one_of
 
 FAST = [(64, 0.0)]
 AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
@@ -238,6 +238,10 @@ class LimitChange(Model):
                           "in one step."),
     }
 
+    def attributes(self):
+        return (f'axis="{encode("SFVec3f", self.axis)}" stopBounce="0" '
+                f'stopErrorCorrection="{0 if self.rule == "kept" else 1}"')
+
     def configure(self, rng):
         self.rule = rng.choice(list(self.rules))
         self.axis = rng.choice(AXES)
@@ -251,8 +255,7 @@ class LimitChange(Model):
 
     def xml(self, name):
         wide = " ".join(f'{field}="{value}"' for field, value in self.limits(self.wide).items())
-        attributes = (f'axis="{encode("SFVec3f", self.axis)}" stopBounce="0" {wide} '
-                      f'stopErrorCorrection="{0 if self.rule == "kept" else 1}"')
+        attributes = f"{self.attributes()} {wide}"
         motion = encode("SFVec3f", xm.scale(self.axis, self.speed))
         ground = body(f"{name}_G", 'fixed="true"') if self.grounded else ""
         return (f'<RigidBodyCollection DEF="{name}" gravity="0 0 0" constantForceMix="0">{ground}'
@@ -315,7 +318,21 @@ SEEN = {"normal": ("SFVec3f", "contactNormal"), "place": ("SFVec3f", "position")
         "bounce": ("SFFloat", "bounce"), "slowest": ("SFFloat", "minBounceSpeed"),
         "friction": ("SFVec2f", "frictionCoefficients"), "surface": ("SFVec2f", "surfaceSpeed"),
         "slip": ("SFVec2f", "slipCoefficients"), "mix": ("SFFloat", "softnessConstantForceMix"),
-        "correction": ("SFFloat", "softnessErrorCorrection")}
+        "correction": ("SFFloat", "softnessErrorCorrection"),
+        "mass1": ("SFFloat", "body1.mass"), "mass2": ("SFFloat", "body2.mass"),
+        "radius1": ("SFFloat", "geometry1.shape.geometry.radius"),
+        "radius2": ("SFFloat", "geometry2.shape.geometry.radius")}
+MASSES = 3.0, 5.0
+
+
+@dataclass(frozen=True)
+class Follows:
+    """The value that goes with each of MASSES."""
+
+    values: tuple
+
+    def __call__(self, mass):
+        return exact(self.values[MASSES.index(mass)])
 
 
 class ContactValues(Model):
@@ -323,10 +340,13 @@ class ContactValues(Model):
 
     node = "CollisionSensor"
     root = "Group"
-    parts = {"C": "CollisionSensor", "Read": "Script", "B": "RigidBody"}
+    parts = {"C": "CollisionSensor", "Read": "Script", "B": "RigidBody", "Hit": "Contact",
+             "All": "CollisionCollection"}
     script_fields = {"Read": {f: (t, "outputOnly") for f, (t, _) in SEEN.items()}}
     stored = {f"Read.{f}": t for f, (t, _) in SEEN.items()}
-    covers = ("C.contacts",)
+    covers = ("C.contacts", *(f"Hit.{field.partition('.')[0]}" for _, field in SEEN.values()),
+              *(f"All.{field}" for field in ("bounce", "minBounceSpeed", "frictionCoefficients", "surfaceSpeed",
+                                             "slipFactors", "softnessConstantForceMix", "softnessErrorCorrection")))
     requires = ("physics",)
     solo = True
     ticks = 8
@@ -337,11 +357,13 @@ class ContactValues(Model):
                        "points is not stated."),
         "place": Rule("37.4.7", "position is where the bodies touch: within their overlap.", "reading"),
         "depth": Rule("37.4.7", "depth is how deep the bodies intersect along the normal."),
+        "pair": Rule("37.4.7", "body1 and body2 are the two bodies, in an order that is not stated, and "
+                     "geometry1 and geometry2 the collidable of each."),
         "defaults": Rule("37.4.4", "A contact takes its response parameters from the CollisionCollection."),
     }
 
     def configure(self, rng):
-        self.radii = rng.choice((0.5, 1.0)), rng.choice((0.75, 1.0))
+        self.radii = rng.choice((0.5, 1.0)), rng.choice((0.75, 1.25))
         self.overlap = rng.choice((0.0625, 0.125))
         self.direction = rng.choice((*AXES, (0.0, 0.6, -0.8), (-0.6, 0.0, 0.8), (-0.8, 0.6, 0.0)))
         self.centre = rng.choice((ZERO, (2.0, -1.0, 0.5)))
@@ -365,15 +387,17 @@ class ContactValues(Model):
         code = " ".join(f"{f} = c.{field};" for f, (_, field) in SEEN.items())
         away = encode("SFVec3f", xm.add(self.centre, (9.0, 9.0, 9.0)))
         return (f'<Group DEF="{name}"><RigidBodyCollection gravity="0 0 0">'
-                + body(f"{name}_G", f'fixed="true" position="{encode("SFVec3f", self.centre)}"',
+                + body(f"{name}_G", f'fixed="true" mass="{MASSES[0]}" position="{encode("SFVec3f", self.centre)}"',
                        ball("Still", self.radii[0]))
-                + body(f"{name}_B", f'position="{away}"', ball("Ball", self.radii[1]))
+                + body(f"{name}_B", f'mass="{MASSES[1]}" position="{away}"', ball("Ball", self.radii[1]))
                 + f'<CollisionCollection DEF="{name}_All" containerField="collider" {common}>'
                 f'<CollidableShape USE="{name}_Still" containerField="collidables"/>'
                 f'<CollidableShape USE="{name}_Ball" containerField="collidables"/></CollisionCollection>'
                 f'</RigidBodyCollection><CollisionSensor DEF="{name}_C">'
                 f'<CollisionCollection USE="{name}_All" containerField="collider"/></CollisionSensor>'
                 f'<Script DEF="{name}_Read"><field name="hit" type="MFNode" accessType="inputOnly"/>{fields}'
+                # Holds the place of the Contact the sensor makes.
+                f'<field name="like" type="SFNode" accessType="initializeOnly"><Contact DEF="{name}_Hit"/></field>'
                 f"<![CDATA[ecmascript: var done = false; function hit(all) {{ if (done || !all.length) return; "
                 f"done = true; var c = all[0]; {code} }}]]></Script>"
                 f'<ROUTE fromNode="{name}_C" fromField="contacts" toNode="{name}_Read" toField="hit"/></Group>')
@@ -389,6 +413,13 @@ class ContactValues(Model):
                 p.store(tick, "Read.normal", within_all((self.direction, xm.scale(self.direction, -1.0)), 1e-3), "normal")
             elif f == "place":
                 p.store(tick, "Read.place", within(middle, self.overlap / 2 + 1e-3), "place")
+            elif f == "mass1":
+                p.store(tick, "Read.mass1", one_of(*MASSES), "pair")
+            elif f in ("mass2", "radius1", "radius2"):
+                # What body 1 is decides the others.
+                one = MASSES if f == "mass2" else self.radii[::-1]
+                p.store(tick, f"Read.{f}", Relative((("Read.mass1", "SFFloat"),),
+                                                    Follows(one if f == "radius2" else one[::-1])), "pair")
             elif f == "deep":
                 p.store(tick, "Read.deep", exact(self.overlap, atol=1e-3), "depth")
             else:
