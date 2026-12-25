@@ -1,0 +1,503 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <head>
+    <meta name="title" content="The orrery"/>
+    <meta name="description" content="A clockwork model of six planets in a candle-lit hall. A Script cuts the teeth of twelve gear wheels and turns them in mesh, the lamp at the centre throws the planets' shadows on the walls, and a pendulum swings on a hinge of the physics engine."/>
+    <meta name="reference" content="The map on the Earth: Natural Earth, public domain. Everything else is made by generate.py."/>
+  </head>
+  <Scene>
+    <NavigationInfo headlight="false" type='"EXAMINE" "ANY"' speed="2"/>
+    <Background skyColor="0.01 0.012 0.03"/>
+    <Viewpoint description="The hall" position="0 3 10.6" orientation="1 0 0 -0.0565" fieldOfView="0.95" centerOfRotation="0 2.1 0"/>
+    <Viewpoint description="The gears" position="1.9 1.75 2.3" orientation="-0.2707 0.9589 0.0849 0.6322" centerOfRotation="0.3 1.25 0"/>
+    <Viewpoint description="From the floor" position="-6.5 1.2 5.5" orientation="0.1728 -0.9817 0.0802 0.8827" centerOfRotation="0 2.6 0"/>
+    <Viewpoint description="From above" position="0 13.5 0.01" orientation="1 0 0 -1.5701" centerOfRotation="0 2 0"/>
+
+    <!-- What lights the hall: the lamp that stands for the Sun, four of the candles, and the hall mirrored in the metal. -->
+    <PointLight DEF="Lamp" location="0 2.75 0" color="1 0.86 0.62" intensity="2.6" attenuation="1 0 0.03" radius="40" shadows="true" global="true"/>
+    <PointLight location="6.9 4.6 6.9" color="1 0.6 0.3" intensity="1.6" attenuation="1 0 0.04" radius="30" global="true"/>
+    <PointLight location="-6.9 4.6 6.9" color="1 0.6 0.3" intensity="1.6" attenuation="1 0 0.04" radius="30" global="true"/>
+    <PointLight location="6.9 4.6 -6.9" color="1 0.6 0.3" intensity="1.6" attenuation="1 0 0.04" radius="30" global="true"/>
+    <PointLight location="-6.9 4.6 -6.9" color="1 0.6 0.3" intensity="1.6" attenuation="1 0 0.04" radius="30" global="true"/>
+    <EnvironmentLight intensity="0.6">
+      <ComposedCubeMapTexture DEF="Hall" containerField="specularTexture">
+        <ImageTexture containerField="frontTexture" url='"orrery/hall-front.jpg"'/>
+        <ImageTexture containerField="backTexture" url='"orrery/hall-back.jpg"'/>
+        <ImageTexture containerField="leftTexture" url='"orrery/hall-left.jpg"'/>
+        <ImageTexture containerField="rightTexture" url='"orrery/hall-right.jpg"'/>
+        <ImageTexture containerField="topTexture" url='"orrery/hall-top.jpg"'/>
+        <ImageTexture containerField="bottomTexture" url='"orrery/hall-bottom.jpg"'/>
+      </ComposedCubeMapTexture>
+      <ComposedCubeMapTexture USE="Hall" containerField="diffuseTexture"/>
+    </EnvironmentLight>
+
+    <!-- The hall. The wall with its cornice and the painted dome are outlines that the Script Mason, below, turns round the axis. -->
+    <Transform translation="0 -0.1 0">
+      <Shape>
+        <Appearance><PhysicalMaterial metallic="0" roughness="0.55"><ImageTexture containerField="baseTexture" url='"orrery/floor.jpg"'/></PhysicalMaterial></Appearance>
+        <Cylinder radius="11" height="0.2" side="false" bottom="false"/>
+      </Shape>
+    </Transform>
+    <Shape>
+      <Appearance><PhysicalMaterial baseColor="0.15 0.22 0.3" metallic="0" roughness="0.9"/></Appearance>
+      <IndexedFaceSet DEF="Wall" creaseAngle="0.5"/>
+    </Shape>
+    <Shape>
+      <Appearance><PhysicalMaterial metallic="0" roughness="0.8" emissiveColor="0.22 0.22 0.22"><ImageTexture containerField="baseTexture" url='"orrery/ceiling.jpg"'/><ImageTexture containerField="emissiveTexture" url='"orrery/ceiling.jpg"'/></PhysicalMaterial></Appearance>
+      <IndexedFaceSet DEF="Dome" creaseAngle="3.2"/>
+    </Shape>
+    <Transform rotation="0 1 0 0.2618">
+      <Transform DEF="Column" translation="10.3 0 0">
+        <Transform translation="0 0.15 0"><Shape><Appearance DEF="Stone"><PhysicalMaterial baseColor="0.74 0.7 0.63" metallic="0" roughness="0.7"/></Appearance><Box size="0.95 0.3 0.95"/></Shape></Transform>
+        <Transform translation="0 2.85 0"><Shape><Appearance USE="Stone"/><Cylinder radius="0.34" height="5.1" top="false" bottom="false"/></Shape></Transform>
+        <Transform translation="0 5.55 0"><Shape><Appearance USE="Stone"/><Box size="0.95 0.3 0.95"/></Shape></Transform>
+      </Transform>
+    </Transform>
+    <Transform rotation="0 1 0 0.785"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 1.309"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 1.833"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 2.356"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 2.88"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 3.403"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 3.927"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 4.451"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 4.974"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 5.498"><Transform USE="Column"/></Transform>
+    <Transform rotation="0 1 0 6.021"><Transform USE="Column"/></Transform>
+    <!-- A candle between each pair of columns. One flame, shown twelve times, flickers. -->
+    <Transform DEF="Sconce" translation="10.8 2.5 0">
+      <Shape><Appearance DEF="Brass"><PhysicalMaterial baseColor="0.95 0.72 0.35" metallic="1" roughness="0.3"/></Appearance><Cylinder radius="0.16" height="0.04"/></Shape>
+      <Transform translation="0 0.17 0"><Shape><Appearance><PhysicalMaterial baseColor="0.9 0.86 0.74" metallic="0" roughness="0.6" emissiveColor="0.25 0.16 0.07"/></Appearance><Cylinder radius="0.045" height="0.3"/></Shape></Transform>
+      <Transform DEF="Flame" translation="0 0.42 0" scale="0.6 1.5 0.6">
+        <Shape castShadow="false"><Appearance><UnlitMaterial emissiveColor="1 0.72 0.3"/></Appearance><Sphere radius="0.07"/></Shape>
+      </Transform>
+    </Transform>
+    <Transform rotation="0 1 0 0.524"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 1.047"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 1.571"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 2.094"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 2.618"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 3.142"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 3.665"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 4.189"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 4.712"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 5.236"><Transform USE="Sconce"/></Transform>
+    <Transform rotation="0 1 0 5.76"><Transform USE="Sconce"/></Transform>
+
+    <!-- A gear wheel. The Script cuts its teeth: the pitch is the same for every wheel, so any two of them mesh. -->
+    <ProtoDeclare name="Gear">
+      <ProtoInterface>
+        <field name="teeth" type="SFInt32" accessType="initializeOnly" value="24"/>
+        <field name="at" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
+        <field name="gapFirst" type="SFBool" accessType="initializeOnly" value="false"/>
+        <field name="colour" type="SFColor" accessType="initializeOnly" value="0.95 0.72 0.35"/>
+      </ProtoInterface>
+      <ProtoBody>
+        <Transform>
+          <IS><connect nodeField="translation" protoField="at"/></IS>
+          <Shape>
+            <Appearance><PhysicalMaterial metallic="1" roughness="0.35"><IS><connect nodeField="baseColor" protoField="colour"/></IS></PhysicalMaterial></Appearance>
+            <Extrusion DEF="Wheel" convex="false" creaseAngle="0.3" spine="0 -0.018 0, 0 0.018 0"/>
+          </Shape>
+          <Script DEF="Cutter" directOutput="true">
+            <field name="teeth" type="SFInt32" accessType="initializeOnly" value="24"/>
+            <field name="gapFirst" type="SFBool" accessType="initializeOnly" value="false"/>
+            <field name="wheel" type="SFNode" accessType="initializeOnly"><Extrusion USE="Wheel"/></field>
+            <IS><connect nodeField="teeth" protoField="teeth"/><connect nodeField="gapFirst" protoField="gapFirst"/></IS>
+            <![CDATA[ecmascript:
+              function initialize() {
+                // A tooth points along +x, or a gap along -x for the wheel that meshes from that side.
+                var pitch = 2 * Math.PI / teeth, first = gapFirst ? Math.PI + pitch / 2 : 0;
+                var root = 0.0125 * (teeth / 2 - 1.25), tip = 0.0125 * (teeth / 2 + 1), edge = new MFVec2f(), n = 0;
+                function put(angle, radius) { edge[n++] = new SFVec2f(radius * Math.cos(angle), -radius * Math.sin(angle)); }
+                for (var k = 0; k < teeth; k++) {
+                  var middle = first + k * pitch;
+                  put(middle - 0.3 * pitch, root);
+                  put(middle - 0.17 * pitch, tip);
+                  put(middle + 0.17 * pitch, tip);
+                  put(middle + 0.3 * pitch, root);
+                }
+                edge[n] = edge[0];
+                wheel.set_crossSection = edge;
+              }
+            ]]>
+          </Script>
+        </Transform>
+      </ProtoBody>
+    </ProtoDeclare>
+
+    <!-- The orrery. -->
+    <Group>
+      <Shape><Appearance USE="Stone"/><IndexedFaceSet DEF="Plinth" creaseAngle="0.5"/></Shape>
+      <Shape><Appearance USE="Brass"/><IndexedFaceSet DEF="Plate" creaseAngle="0.5"/></Shape>
+      <Transform translation="0 1.24 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.07" height="0.62"/></Shape></Transform>
+      <Transform translation="0 1.975 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.035" height="0.85"/></Shape></Transform>
+      <Transform translation="0 2.45 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.02" height="0.2"/></Shape></Transform>
+      <!-- The lamp. A click puts it out. -->
+      <Transform translation="0 2.75 0">
+        <TouchSensor DEF="LampSwitch" description="Put the lamp out, or light it"/>
+        <Shape castShadow="false"><Appearance><UnlitMaterial DEF="LampGlass" emissiveColor="1 0.86 0.5"/></Appearance><Sphere radius="0.34"/></Shape>
+        <Shape castShadow="false"><Appearance><UnlitMaterial DEF="LampHalo" emissiveColor="1 0.7 0.3" transparency="0.82"/></Appearance><Sphere radius="0.48"/></Shape>
+      </Transform>
+
+      <Transform DEF="Mercury">
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="28"/><fieldValue name="at" value="0 0.98 0"/></ProtoInstance>
+        <Transform rotation="0 1 0 0.6">
+          <Transform translation="0 2.3 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.06" height="0.09"/></Shape></Transform>
+          <Transform translation="0.275 2.3 0" rotation="0 0 1 1.5708"><Shape><Appearance USE="Brass"/><Cylinder radius="0.013" height="1.25"/></Shape></Transform>
+          <Transform translation="-0.35 2.3 0"><Shape><Appearance USE="Brass"/><Sphere radius="0.05"/></Shape></Transform>
+          <Transform translation="0.9 2.48 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.01" height="0.36"/></Shape></Transform>
+          <Transform translation="0.9 2.75 0">
+            <Transform>
+              <Shape>
+                <Appearance><PhysicalMaterial metallic="0" roughness="0.45"><ImageTexture containerField="baseTexture" url='"orrery/mercury.jpg"'/></PhysicalMaterial></Appearance>
+                <Sphere radius="0.09"/>
+              </Shape>
+            </Transform>
+            <Transform translation="0 0.25 0">
+              <Billboard axisOfRotation="0 0 0">
+                <Shape castShadow="false">
+                  <Appearance DEF="Lettering"><UnlitMaterial DEF="Ink" emissiveColor="1 0.9 0.7" transparency="1"/></Appearance>
+                  <Text string='"Mercury"'><FontStyle DEF="Small" size="0.16" justify='"MIDDLE"'/></Text>
+                </Shape>
+              </Billboard>
+            </Transform>
+          </Transform>
+        </Transform>
+      </Transform>
+      <Transform DEF="Venus">
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="38"/><fieldValue name="at" value="0 1.06 0"/></ProtoInstance>
+        <Transform rotation="0 1 0 2.4">
+          <Transform translation="0 2.16 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.06" height="0.09"/></Shape></Transform>
+          <Transform translation="0.5 2.16 0" rotation="0 0 1 1.5708"><Shape><Appearance USE="Brass"/><Cylinder radius="0.013" height="1.7"/></Shape></Transform>
+          <Transform translation="-0.35 2.16 0"><Shape><Appearance USE="Brass"/><Sphere radius="0.05"/></Shape></Transform>
+          <Transform translation="1.35 2.385 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.01" height="0.45"/></Shape></Transform>
+          <Transform translation="1.35 2.75 0">
+            <Transform>
+              <Shape>
+                <Appearance><PhysicalMaterial metallic="0" roughness="0.45"><ImageTexture containerField="baseTexture" url='"orrery/venus.jpg"'/></PhysicalMaterial></Appearance>
+                <Sphere radius="0.14"/>
+              </Shape>
+            </Transform>
+            <Transform translation="0 0.3 0">
+              <Billboard axisOfRotation="0 0 0">
+                <Shape castShadow="false"><Appearance USE="Lettering"/><Text string='"Venus"'><FontStyle USE="Small"/></Text></Shape>
+              </Billboard>
+            </Transform>
+          </Transform>
+        </Transform>
+      </Transform>
+      <Transform DEF="Earth">
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="48"/><fieldValue name="at" value="0 1.14 0"/></ProtoInstance>
+        <Transform rotation="0 1 0 5.6">
+          <Transform translation="0 2.02 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.06" height="0.09"/></Shape></Transform>
+          <Transform translation="0.775 2.02 0" rotation="0 0 1 1.5708"><Shape><Appearance USE="Brass"/><Cylinder radius="0.013" height="2.25"/></Shape></Transform>
+          <Transform translation="-0.35 2.02 0"><Shape><Appearance USE="Brass"/><Sphere radius="0.05"/></Shape></Transform>
+          <Transform translation="1.9 2.31 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.01" height="0.58"/></Shape></Transform>
+          <Transform translation="1.9 2.75 0">
+            <Transform rotation="0 0 1 0.41">
+              <Transform DEF="EarthSpin">
+                <Shape>
+                  <Appearance><PhysicalMaterial metallic="0" roughness="0.4"><ImageTexture containerField="baseTexture" url='"globe/earth.jpg"'/></PhysicalMaterial></Appearance>
+                  <Sphere radius="0.15"/>
+                </Shape>
+              </Transform>
+            </Transform>
+            <Transform DEF="MoonArm">
+              <Transform translation="0.17 0 0" rotation="0 0 1 1.5708"><Shape><Appearance USE="Brass"/><Cylinder radius="0.005" height="0.34"/></Shape></Transform>
+              <Transform translation="0.34 0 0">
+                <Shape>
+                  <Appearance><PhysicalMaterial metallic="0" roughness="0.6"><ImageTexture containerField="baseTexture" url='"orrery/moon.jpg"'/></PhysicalMaterial></Appearance>
+                  <Sphere radius="0.045"/>
+                </Shape>
+              </Transform>
+            </Transform>
+            <Transform translation="0 0.31 0">
+              <Billboard axisOfRotation="0 0 0">
+                <Shape castShadow="false"><Appearance USE="Lettering"/><Text string='"Earth"'><FontStyle USE="Small"/></Text></Shape>
+              </Billboard>
+            </Transform>
+          </Transform>
+          <Viewpoint description="Riding behind the Earth" position="3.3 3.1 0.3" orientation="-0.0981 0.9903 0.0981 1.5805" fieldOfView="0.8"/>
+        </Transform>
+      </Transform>
+      <Transform DEF="Mars">
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="59"/><fieldValue name="at" value="0 1.22 0"/></ProtoInstance>
+        <Transform rotation="0 1 0 1.5">
+          <Transform translation="0 1.88 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.06" height="0.09"/></Shape></Transform>
+          <Transform translation="1.05 1.88 0" rotation="0 0 1 1.5708"><Shape><Appearance USE="Brass"/><Cylinder radius="0.013" height="2.8"/></Shape></Transform>
+          <Transform translation="-0.35 1.88 0"><Shape><Appearance USE="Brass"/><Sphere radius="0.05"/></Shape></Transform>
+          <Transform translation="2.45 2.26 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.01" height="0.76"/></Shape></Transform>
+          <Transform translation="2.45 2.75 0">
+            <Transform>
+              <Shape>
+                <Appearance><PhysicalMaterial metallic="0" roughness="0.45"><ImageTexture containerField="baseTexture" url='"orrery/mars.jpg"'/></PhysicalMaterial></Appearance>
+                <Sphere radius="0.11"/>
+              </Shape>
+            </Transform>
+            <Transform translation="0 0.27 0">
+              <Billboard axisOfRotation="0 0 0">
+                <Shape castShadow="false"><Appearance USE="Lettering"/><Text string='"Mars"'><FontStyle USE="Small"/></Text></Shape>
+              </Billboard>
+            </Transform>
+          </Transform>
+        </Transform>
+      </Transform>
+      <Transform DEF="Jupiter">
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="72"/><fieldValue name="at" value="0 1.3 0"/></ProtoInstance>
+        <Transform rotation="0 1 0 4">
+          <Transform translation="0 1.74 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.06" height="0.09"/></Shape></Transform>
+          <Transform translation="1.45 1.74 0" rotation="0 0 1 1.5708"><Shape><Appearance USE="Brass"/><Cylinder radius="0.013" height="3.6"/></Shape></Transform>
+          <Transform translation="-0.35 1.74 0"><Shape><Appearance USE="Brass"/><Sphere radius="0.05"/></Shape></Transform>
+          <Transform translation="3.25 2.065 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.01" height="0.65"/></Shape></Transform>
+          <Transform translation="3.25 2.75 0">
+            <Transform>
+              <Shape>
+                <Appearance><PhysicalMaterial metallic="0" roughness="0.45"><ImageTexture containerField="baseTexture" url='"orrery/jupiter.jpg"'/></PhysicalMaterial></Appearance>
+                <Sphere radius="0.36"/>
+              </Shape>
+            </Transform>
+            <Transform translation="0 0.52 0">
+              <Billboard axisOfRotation="0 0 0">
+                <Shape castShadow="false"><Appearance USE="Lettering"/><Text string='"Jupiter"'><FontStyle USE="Small"/></Text></Shape>
+              </Billboard>
+            </Transform>
+          </Transform>
+        </Transform>
+      </Transform>
+      <Transform DEF="Saturn">
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="80"/><fieldValue name="at" value="0 1.38 0"/></ProtoInstance>
+        <Transform rotation="0 1 0 0.5">
+          <Transform translation="0 1.6 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.06" height="0.09"/></Shape></Transform>
+          <Transform translation="2 1.6 0" rotation="0 0 1 1.5708"><Shape><Appearance USE="Brass"/><Cylinder radius="0.013" height="4.7"/></Shape></Transform>
+          <Transform translation="-0.35 1.6 0"><Shape><Appearance USE="Brass"/><Sphere radius="0.05"/></Shape></Transform>
+          <Transform translation="4.35 2.03 0"><Shape><Appearance USE="Brass"/><Cylinder radius="0.01" height="0.86"/></Shape></Transform>
+          <Transform translation="4.35 2.75 0">
+            <Transform rotation="1 0 0 0.47">
+              <Shape>
+                <Appearance><PhysicalMaterial metallic="0" roughness="0.45"><ImageTexture containerField="baseTexture" url='"orrery/saturn.jpg"'/></PhysicalMaterial></Appearance>
+                <Sphere radius="0.29"/>
+              </Shape>
+              <Transform rotation="1 0 0 -1.5708">
+                <Shape castShadow="false">
+                  <Appearance><UnlitMaterial/><ImageTexture url='"orrery/rings.png"'/></Appearance>
+                  <Disk2D innerRadius="0.37" outerRadius="0.62" solid="false"/>
+                </Shape>
+              </Transform>
+            </Transform>
+            <Transform translation="0 0.45 0">
+              <Billboard axisOfRotation="0 0 0">
+                <Shape castShadow="false"><Appearance USE="Lettering"/><Text string='"Saturn"'><FontStyle USE="Small"/></Text></Shape>
+              </Billboard>
+            </Transform>
+          </Transform>
+          <Viewpoint description="Riding behind Saturn" position="6.05 3.25 0.5" orientation="-0.1168 0.9863 0.1168 1.5846" fieldOfView="0.9"/>
+        </Transform>
+      </Transform>
+      <!-- The shaft that drives them all, and its six wheels. -->
+      <Transform translation="0.6 0 0">
+        <Transform DEF="Shaft">
+          <Transform translation="0 1.2 0"><Shape><Appearance DEF="Steel"><PhysicalMaterial baseColor="0.78 0.79 0.82" metallic="1" roughness="0.3"/></Appearance><Cylinder radius="0.03" height="0.56"/></Shape></Transform>
+          <Transform translation="0 1.5 0"><Shape><Appearance USE="Brass"/><Sphere radius="0.05"/></Shape></Transform>
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="68"/><fieldValue name="at" value="0 0.98 0"/><fieldValue name="gapFirst" value="true"/><fieldValue name="colour" value="0.78 0.79 0.82"/></ProtoInstance>
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="58"/><fieldValue name="at" value="0 1.06 0"/><fieldValue name="gapFirst" value="true"/><fieldValue name="colour" value="0.78 0.79 0.82"/></ProtoInstance>
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="48"/><fieldValue name="at" value="0 1.14 0"/><fieldValue name="gapFirst" value="true"/><fieldValue name="colour" value="0.78 0.79 0.82"/></ProtoInstance>
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="37"/><fieldValue name="at" value="0 1.22 0"/><fieldValue name="gapFirst" value="true"/><fieldValue name="colour" value="0.78 0.79 0.82"/></ProtoInstance>
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="24"/><fieldValue name="at" value="0 1.3 0"/><fieldValue name="gapFirst" value="true"/><fieldValue name="colour" value="0.78 0.79 0.82"/></ProtoInstance>
+        <ProtoInstance name="Gear"><fieldValue name="teeth" value="16"/><fieldValue name="at" value="0 1.38 0"/><fieldValue name="gapFirst" value="true"/><fieldValue name="colour" value="0.78 0.79 0.82"/></ProtoInstance>
+        </Transform>
+      </Transform>
+      <!-- The ring of months, on four posts. -->
+      <Transform translation="0 1.5 0" rotation="1 0 0 -1.5708">
+        <Shape>
+          <Appearance><PhysicalMaterial metallic="1" roughness="0.55"><ImageTexture containerField="baseTexture" url='"orrery/months.jpg"'/></PhysicalMaterial></Appearance>
+          <Disk2D innerRadius="4.6" outerRadius="5.2" solid="false"/>
+        </Shape>
+      </Transform>
+      <Transform translation="3.465 0.75 3.465"><Shape DEF="Post"><Appearance USE="Brass"/><Cylinder radius="0.04" height="1.5"/></Shape></Transform>
+      <Transform translation="-3.465 0.75 3.465"><Shape USE="Post"/></Transform>
+      <Transform translation="-3.465 0.75 -3.465"><Shape USE="Post"/></Transform>
+      <Transform translation="3.465 0.75 -3.465"><Shape USE="Post"/></Transform>
+    </Group>
+
+    <!-- Turned shapes: the wall, the dome, and the plinth with its plate. -->
+    <Script DEF="Mason" directOutput="true">
+      <field name="wall" type="SFNode" accessType="initializeOnly"><IndexedFaceSet USE="Wall"/></field>
+      <field name="dome" type="SFNode" accessType="initializeOnly"><IndexedFaceSet USE="Dome"/></field>
+      <field name="plinth" type="SFNode" accessType="initializeOnly"><IndexedFaceSet USE="Plinth"/></field>
+      <field name="plate" type="SFNode" accessType="initializeOnly"><IndexedFaceSet USE="Plate"/></field>
+      <![CDATA[ecmascript:
+        // Turns an outline of [radius, height] pairs, from the top down, round the axis. The faces look inward or outward.
+        function turn(shape, outline, painted, outward) {
+          var at = new MFVec3f(), map = new MFVec2f(), faces = [], turns = 72, rows = outline.length - 1;
+          for (var i = 0; i <= rows; i++) for (var j = 0; j < turns; j++) {
+            var b = j / turns * 2 * Math.PI, far = i / rows;
+            at[i * turns + j] = new SFVec3f(outline[i][0] * Math.sin(b), outline[i][1], outline[i][0] * Math.cos(b));
+            map[i * turns + j] = new SFVec2f(0.5 + 0.48 * far * Math.sin(b), 0.5 + 0.48 * far * Math.cos(b));
+          }
+          for (var i = 0; i < rows; i++) for (var j = 0; j < turns; j++) {
+            var k = (j + 1) % turns;
+            if (outward) faces.push(i * turns + j, (i + 1) * turns + j, (i + 1) * turns + k, i * turns + k, -1);
+            else faces.push(i * turns + j, i * turns + k, (i + 1) * turns + k, (i + 1) * turns + j, -1);
+          }
+          var coord = Browser.currentScene.createNode('Coordinate');
+          coord.point = at;
+          shape.coord = coord;
+          if (painted) {
+            var texCoord = Browser.currentScene.createNode('TextureCoordinate');
+            texCoord.point = map;
+            shape.texCoord = texCoord;
+          }
+          shape.set_coordIndex = new MFInt32(...faces);
+        }
+        function initialize() {
+          turn(wall, [[10, 6.1], [9.75, 6.1], [9.75, 5.7], [11, 5.7], [11, 0]], false);
+          var rise = [];
+          for (var i = 0; i <= 24; i++) rise.push([10 * Math.sin(i / 24 * Math.PI / 2), 6.1 + 4.5 * Math.cos(i / 24 * Math.PI / 2)]);
+          turn(dome, rise, true);
+          turn(plinth, [[0, 0.93], [1.2, 0.93], [1.2, 0.86], [1.26, 0.84], [1.26, 0.79], [1.2, 0.77], [1.2, 0.16], [1.25, 0.14], [1.33, 0.1], [1.33, 0]], false, true);
+          turn(plate, [[0, 0.945], [1.12, 0.945], [1.12, 0.93]], false, true);
+        }
+      ]]>
+    </Script>
+
+    <!-- The pendulum: a weight on a hinge, moved by the physics engine and by nothing else. A click pushes it. -->
+    <Transform translation="-6 0 -3.5">
+      <Transform translation="0 1.9 0.5"><Shape DEF="Leg"><Appearance USE="Brass"/><Cylinder radius="0.05" height="3.8"/></Shape></Transform>
+      <Transform translation="0 1.9 -0.5"><Shape USE="Leg"/></Transform>
+      <Transform translation="0 0.06 0"><Shape><Appearance USE="Stone"/><Box size="1.1 0.12 1.5"/></Shape></Transform>
+      <Transform translation="0 3.7 0" rotation="1 0 0 1.5708"><Shape><Appearance USE="Steel"/><Cylinder radius="0.03" height="1.1"/></Shape></Transform>
+    </Transform>
+    <Transform DEF="Swing" translation="-4.817 1.052 -3.5" rotation="0 0 1 0.42">
+      <TouchSensor DEF="Push" description="Push the pendulum"/>
+      <Transform translation="0 1.45 0"><Shape><Appearance USE="Steel"/><Cylinder radius="0.018" height="2.9"/></Shape></Transform>
+      <Transform scale="1 1 0.45"><Shape><Appearance USE="Brass"/><Sphere radius="0.32"/></Shape></Transform>
+    </Transform>
+    <CollidableShape DEF="BobShape">
+      <Shape containerField="shape"><Appearance USE="Brass"/><Sphere radius="0.1"/></Shape>
+    </CollidableShape>
+    <RigidBodyCollection gravity="0 -9.8 0" iterations="30" autoDisable="false">
+      <CollisionCollection containerField="collider"><CollidableShape USE="BobShape" containerField="collidables"/></CollisionCollection>
+      <RigidBody DEF="Hook" containerField="bodies" fixed="true" position="-6 3.7 -3.5"/>
+      <RigidBody DEF="Bob" containerField="bodies" mass="30" position="-4.817 1.052 -3.5" orientation="0 0 1 0.42">
+        <CollidableShape USE="BobShape" containerField="geometry"/>
+        <Sphere containerField="massDensityModel" radius="0.3"/>
+      </RigidBody>
+      <SingleAxisHingeJoint containerField="joints" anchorPoint="-6 3.7 -3.5" axis="0 0 1">
+        <RigidBody USE="Hook" containerField="body1"/>
+        <RigidBody USE="Bob" containerField="body2"/>
+      </SingleAxisHingeJoint>
+    </RigidBodyCollection>
+    <Script DEF="Hand" directOutput="true">
+      <field name="pushed" type="SFTime" accessType="inputOnly"/>
+      <field name="bob" type="SFNode" accessType="initializeOnly"><RigidBody USE="Bob"/></field>
+      <![CDATA[ecmascript:
+        // Faster the way it is going already.
+        function pushed() {
+          var v = bob.linearVelocity, speed = Math.sqrt(v.x * v.x + v.y * v.y) || 1;
+          bob.linearVelocity = new SFVec3f(v.x + 1.2 * v.x / speed, v.y + 1.2 * v.y / speed, 0);
+        }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Push" fromField="touchTime" toNode="Hand" toField="pushed"/>
+    <ROUTE fromNode="Bob" fromField="position" toNode="Swing" toField="translation"/>
+    <ROUTE fromNode="Bob" fromField="orientation" toNode="Swing" toField="rotation"/>
+
+    <!-- The desk: a knob to drag for the speed, a button for the names, and the count of the years. -->
+    <Transform translation="0 0 6.2">
+      <Transform translation="0 0.5 0"><Shape><Appearance USE="Stone"/><Box size="1.5 1 0.5"/></Shape></Transform>
+      <Transform translation="0 1.015 0"><Shape><Appearance USE="Brass"/><Box size="1.4 0.03 0.42"/></Shape></Transform>
+      <Transform translation="-0.2 1.08 0.05">
+        <Transform rotation="0 0 1 1.5708"><Shape><Appearance USE="Steel"/><Cylinder radius="0.012" height="0.9"/></Shape></Transform>
+        <Transform translation="-0.45 -0.03 0"><Shape DEF="Stop"><Appearance USE="Brass"/><Box size="0.03 0.1 0.06"/></Shape></Transform>
+        <Transform translation="0.45 -0.03 0"><Shape USE="Stop"/></Transform>
+        <PlaneSensor DEF="Slide" description="Drag: right is faster, left runs the years back" offset="0.05 0 0" minPosition="-0.4 0" maxPosition="0.4 0"/>
+        <Transform DEF="Knob" translation="0.05 0 0">
+          <Shape><Appearance><PhysicalMaterial baseColor="0.6 0.05 0.04" metallic="0" roughness="0.25"/></Appearance><Sphere radius="0.06"/></Shape>
+        </Transform>
+      </Transform>
+      <Transform translation="0.52 1.05 0.05">
+        <TouchSensor DEF="NamesSwitch" description="Show the names, or hide them"/>
+        <Shape><Appearance USE="Steel"/><Cylinder radius="0.07" height="0.05"/></Shape>
+        <Transform translation="0 0.03 0" scale="1 0.5 1"><Shape><Appearance><PhysicalMaterial baseColor="0.1 0.3 0.6" metallic="0" roughness="0.25"/></Appearance><Sphere radius="0.05"/></Shape></Transform>
+      </Transform>
+      <Transform translation="0 1.1 -0.14">
+        <Shape castShadow="false">
+          <Appearance><UnlitMaterial emissiveColor="1 0.9 0.7"/></Appearance>
+          <Text DEF="Count" string='"Year 1"'><FontStyle size="0.13" justify='"MIDDLE"'/></Text>
+        </Shape>
+      </Transform>
+    </Transform>
+
+    <!-- The works. One angle, the shaft's, grows with the time, and every wheel turns by its share of it. -->
+    <TimeSensor DEF="Clock" loop="true"/>
+    <Script DEF="Works">
+      <field name="tick" type="SFTime" accessType="inputOnly"/>
+      <field name="slide" type="SFVec3f" accessType="inputOnly"/>
+      <field name="lampPressed" type="SFTime" accessType="inputOnly"/>
+      <field name="namesPressed" type="SFTime" accessType="inputOnly"/>
+      <field name="shaft" type="SFRotation" accessType="outputOnly"/>
+      <field name="mercury" type="SFRotation" accessType="outputOnly"/>
+      <field name="venus" type="SFRotation" accessType="outputOnly"/>
+      <field name="earth" type="SFRotation" accessType="outputOnly"/>
+      <field name="mars" type="SFRotation" accessType="outputOnly"/>
+      <field name="jupiter" type="SFRotation" accessType="outputOnly"/>
+      <field name="saturn" type="SFRotation" accessType="outputOnly"/>
+      <field name="moon" type="SFRotation" accessType="outputOnly"/>
+      <field name="day" type="SFRotation" accessType="outputOnly"/>
+      <field name="flame" type="SFVec3f" accessType="outputOnly"/>
+      <field name="count" type="MFString" accessType="outputOnly"/>
+      <field name="lampOn" type="SFBool" accessType="outputOnly"/>
+      <field name="lampColour" type="SFColor" accessType="outputOnly"/>
+      <field name="inkGone" type="SFFloat" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        var angle = 0, last = -1, speed = 1, lit = true, named = false, shown = '';
+        // The wheels on the arms; each meshes with one of 96 less its teeth on the shaft.
+        var wheels = {mercury: 28, venus: 38, earth: 48, mars: 59, jupiter: 72, saturn: 80};
+        function about(turn) { return new SFRotation(0, 1, 0, turn % (2 * Math.PI)); }
+        function tick(now) {
+          if (last >= 0) angle += speed * Math.min(now - last, 0.5) * 2 * Math.PI / 20;
+          last = now;
+          shaft = about(-angle);
+          mercury = about(angle * 68 / 28);
+          venus = about(angle * 58 / 38);
+          earth = about(angle);
+          mars = about(angle * 37 / 59);
+          jupiter = about(angle * 24 / 72);
+          saturn = about(angle * 16 / 80);
+          moon = about(angle * 5);
+          day = about(angle * 7);
+          flame = new SFVec3f(0.6, 1.5 + 0.2 * Math.sin(now * 13) * Math.sin(now * 7.3), 0.6);
+          var text = 'Year ' + (1 + Math.floor(angle / (2 * Math.PI)));
+          if (text != shown) count = new MFString(shown = text);
+        }
+        function slide(knob) { speed = knob.x * 20; }
+        function lampPressed() {
+          lit = !lit;
+          lampOn = lit;
+          lampColour = lit ? new SFColor(1, 0.86, 0.5) : new SFColor(0.16, 0.13, 0.1);
+        }
+        function namesPressed() { named = !named; inkGone = named ? 0 : 1; }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Clock" fromField="time" toNode="Works" toField="tick"/>
+    <ROUTE fromNode="Slide" fromField="translation_changed" toNode="Knob" toField="translation"/>
+    <ROUTE fromNode="Slide" fromField="translation_changed" toNode="Works" toField="slide"/>
+    <ROUTE fromNode="LampSwitch" fromField="touchTime" toNode="Works" toField="lampPressed"/>
+    <ROUTE fromNode="NamesSwitch" fromField="touchTime" toNode="Works" toField="namesPressed"/>
+    <ROUTE fromNode="Works" fromField="shaft" toNode="Shaft" toField="rotation"/>
+    <ROUTE fromNode="Works" fromField="mercury" toNode="Mercury" toField="rotation"/>
+    <ROUTE fromNode="Works" fromField="venus" toNode="Venus" toField="rotation"/>
+    <ROUTE fromNode="Works" fromField="earth" toNode="Earth" toField="rotation"/>
+    <ROUTE fromNode="Works" fromField="mars" toNode="Mars" toField="rotation"/>
+    <ROUTE fromNode="Works" fromField="jupiter" toNode="Jupiter" toField="rotation"/>
+    <ROUTE fromNode="Works" fromField="saturn" toNode="Saturn" toField="rotation"/>
+    <ROUTE fromNode="Works" fromField="moon" toNode="MoonArm" toField="rotation"/>
+    <ROUTE fromNode="Works" fromField="day" toNode="EarthSpin" toField="rotation"/>
+    <ROUTE fromNode="Works" fromField="flame" toNode="Flame" toField="scale"/>
+    <ROUTE fromNode="Works" fromField="count" toNode="Count" toField="string"/>
+    <ROUTE fromNode="Works" fromField="lampOn" toNode="Lamp" toField="on"/>
+    <ROUTE fromNode="Works" fromField="lampColour" toNode="LampGlass" toField="emissiveColor"/>
+    <ROUTE fromNode="Works" fromField="inkGone" toNode="Ink" toField="transparency"/>
+  </Scene>
+</X3D>

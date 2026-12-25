@@ -2,7 +2,7 @@
 title: Desktop browser
 summary: The packages, controls and stored files of x3d-browser, a Linux, macOS and Windows window for worlds, and what its worlds may reach.
 tags: [reference, rendering, rust, navigation]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../how-to/use-the-desktop-browser.md
   - ../how-to/build-the-desktop-browser.md
@@ -143,12 +143,13 @@ control, and each has a name for screen readers.
 
 ## Example worlds
 
-The browser comes with worlds that each show one part of X3D. They need no network. The start page
+The browser comes with a world that shows many parts of X3D at once, and worlds that each show one part. They need no network. The start page
 has them with a picture. A row above an open one says what there is to do in it, and
 leads to the previous one, the next one and all of them.
 
 | World | What it shows |
 |---|---|
+| The orrery | Six planets on arms that twelve gear wheels turn. A Script cuts the teeth and keeps the wheels in mesh at any speed, forward and back, PROTOs make the wheels, a PointLight throws the planets' shadows round a hall that the Script builds, a pendulum swings on a hinge of the physics engine, and two viewpoints ride on the arms |
 | Materials | PhysicalMaterial from rough to smooth and from plastic to metal, a scanned bronze, and light from a photograph around the world |
 | Lights and shadows | Spotlights whose colours add up, their shadows, and a picture that a projector throws |
 | Textures | A movie, normal maps, a mirror and a camera that draw the world again |

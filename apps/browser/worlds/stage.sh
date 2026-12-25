@@ -9,7 +9,7 @@ to=$1
 rm -rf "$to"
 mkdir -p "$to/lion"
 cp "$here"/*.x3d "$here/tour.json" "$to/"
-cp -R "$here"/{globe,materials,particles,pictures,splats,textures,volumes,walk} "$to/"
+cp -R "$here"/{globe,materials,orrery,particles,pictures,splats,textures,volumes,walk} "$to/"
 lion=$root/examples/cpu_raster/assets/models/lion_head
 cp "$lion"/lion_head.x3d "$lion"/*.jpg "$to/lion/"
 walker=$root/docs/wiki/tutorials/learn-x3d/scenes/11-walker

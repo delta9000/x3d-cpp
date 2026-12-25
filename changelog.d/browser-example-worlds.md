@@ -1,6 +1,6 @@
 ### Added
 
-- The desktop browser comes with 17 [example worlds](docs/wiki/reference/desktop-browser.md#example-worlds),
+- The desktop browser comes with 18 [example worlds](docs/wiki/reference/desktop-browser.md#example-worlds),
   from materials and shadows to physics, volumes, splats and a globe. They are on the start
   page and in the Menu, and a row above each leads to the next.
 - The desktop browser runs rigid body physics.
