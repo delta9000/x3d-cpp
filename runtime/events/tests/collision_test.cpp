@@ -64,6 +64,7 @@ SFVec3f cam(X3DExecutionContext &ctx) { return ctx.cameraWorldPosition(); }
 
 struct World {
   std::vector<NodeP> keep;
+  Scene scene; // the context reads it on every edit
   X3DExecutionContext ctx;
 };
 
@@ -76,7 +77,7 @@ std::shared_ptr<World> makeWorld(const std::string &type, SFVec3f vpPos,
   auto &ni = dynamic_cast<NavigationInfo &>(*nav);
   ni.setType({type});
   ni.setSpeed(speed);
-  Scene scene;
+  Scene &scene = w->scene;
   for (const NodeP &n : content) { scene.addRootNode(n); w->keep.push_back(n); }
   scene.addRootNode(vp);
   scene.addRootNode(nav);
