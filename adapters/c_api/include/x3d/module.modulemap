@@ -1,6 +1,0 @@
-// `import CX3D` in Swift, `@import CX3D;` in Objective-C.
-module CX3D {
-  header "x3d_c.h"
-  link "x3d_c"
-  export *
-}

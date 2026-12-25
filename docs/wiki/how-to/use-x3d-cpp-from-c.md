@@ -141,7 +141,7 @@ To pin the release, check `pkg-config --exists 'x3d_c >= 0.1 x3d_c < 0.2'`.
 
 ## Import it in Swift
 
-The header's directory holds a module map, so Swift needs no bridging header.
+The install holds a module map, so Swift needs no bridging header.
 Save this as `main.swift`:
 
 ```swift

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installed C library smoke (ADR-0127). Installs a static-runtime build into a
 # throwaway prefix and checks that the prefix holds the C library, x3d/x3d_c.h,
-# the x3d_cpp::c_api package, x3d_c.pc, the CX3D module map, the tools and the
+# the x3d_cpp::c_api package, x3d_c.pc, the CX3D module, the tools and the
 # licences, and no C++ header, C++ library or C++ target. On Linux and macOS it also checks that libx3d_c exports
 # only x3d_ entry points and needs no other x3d library. A C99 host
 # (tests/cmake/installed_c_host) then builds and runs against the prefix with
@@ -51,10 +51,11 @@ command -v pkg-config >/dev/null || fail "pkg-config is needed to check x3d_c.pc
 
 cmake --install "$build_dir" --prefix "$prefix"
 
-# The include tree is the C header with its module map and nothing else.
+# The include tree is the C header, the CX3D module and nothing else.
 headers="$(cd "$prefix/include" && find . -type f | LC_ALL=C sort)"
-[ "$headers" = "./x3d/module.modulemap
-./x3d/x3d_c.h" ] || fail "installed include tree is not exactly x3d/x3d_c.h and x3d/module.modulemap:
+[ "$headers" = "./CX3D/CX3D.h
+./CX3D/module.modulemap
+./x3d/x3d_c.h" ] || fail "installed include tree is not exactly x3d/x3d_c.h and the CX3D module:
 $headers"
 
 # The library directory holds the C library, its CMake package and x3d_c.pc only.
