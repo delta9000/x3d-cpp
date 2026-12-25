@@ -144,12 +144,20 @@ cmake --build --preset san --target x3d_sanitizer_tests
 ctest --preset san -L behavior --output-on-failure -j "$(getconf _NPROCESSORS_ONLN)"
 """
 
+[tasks.build-tsan]
+description = "Build and run the tests in which threads share the library, under ThreadSanitizer, using the tsan preset. Needs libcurl's development files."
+run = """
+cmake --preset tsan
+cmake --build --preset tsan --target x3d_thread_tests
+ctest --preset tsan -j "$(getconf _NPROCESSORS_ONLN)"
+"""
+
 # The libFuzzer drivers replace CTest; scripts/fuzz.sh builds and runs them.
 [tasks.build-fuzz]
 description = "Build the libFuzzer harnesses (parse, script, decode, x3drc) with Clang."
 run = """
 cmake --preset fuzz
-cmake --build --preset fuzz --target x3d_parse_fuzz x3d_shader_fuzz x3d_script_fuzz x3d_lifecycle_fuzz x3d_decode_fuzz x3d_x3drc_fuzz
+cmake --build --preset fuzz --target x3d_parse_fuzz x3d_shader_fuzz x3d_script_fuzz x3d_lifecycle_fuzz x3d_live_edit_fuzz x3d_decode_fuzz x3d_x3drc_fuzz
 """
 
 [tasks.fuzz]

@@ -570,7 +570,7 @@ private:
       stepY[k] = 32 * dx[k];
     }
 
-    const auto barycentric = [&](float sx, float sy) {
+    const auto barycentric = [&, &x = screen.x, &y = screen.y](float sx, float sy) {
       return glsl::vec3{edge(x[1], y[1], x[2], y[2], sx, sy) * invArea,
                         edge(x[2], y[2], x[0], y[0], sx, sy) * invArea,
                         edge(x[0], y[0], x[1], y[1], sx, sy) * invArea};

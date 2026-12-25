@@ -311,6 +311,25 @@ TEST_CASE("libcurl asset resolver") {
     }
   }
 
+  SUBCASE("threads share one resolver") {
+    // native-host-contract.md, "Sharing callbacks between sessions".
+    TestServer srv;
+    const int port = srv.start();
+    REQUIRE(port > 0);
+    const std::string url = "http://127.0.0.1:" + std::to_string(port) + "/ok";
+    const AssetResolver shared =
+        makeHttpResolver(HttpResolverOptions{/*allowPrivateNetworks=*/true});
+    std::atomic<int> fetched{0};
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 4; ++i)
+      threads.emplace_back([&] {
+        for (int n = 0; n < 5; ++n)
+          if (shared(url, AssetKind::Texture).bytes.size() == 5) ++fetched;
+      });
+    for (auto& thread : threads) thread.join();
+    CHECK(fetched == 20);
+  }
+
   SUBCASE("the FTP resolver honours the same guards") {
     FtpServer ftp;
     const std::string ftpUrl =

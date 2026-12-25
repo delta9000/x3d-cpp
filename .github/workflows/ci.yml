@@ -330,12 +330,51 @@ jobs:
       - name: Test (behavior suite under ASan + UBSan)
         run: ctest --preset san ${{ matrix.select }} --output-on-failure -j "$(nproc)"
 
+  # The tests in which threads share the library, under ThreadSanitizer
+  # (`mise run build-tsan`): the C ABI threading rules over every suite scene,
+  # X3DRC and the shareable backends. Nightly and on dispatch.
+  cpp-tsan:
+    name: C++ thread races (ThreadSanitizer)
+    needs: changes
+    if: needs.changes.outputs.skip != 'true' && (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install compiler + cmake + ninja + ccache + libcurl
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libcurl4-openssl-dev
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-tsan-${{ github.sha }}
+          restore-keys: ccache-tsan-
+      - name: Bound ccache storage
+        run: ccache --max-size=1G --zero-stats
+      - name: Build
+        run: |
+          cmake --preset tsan
+          cmake --build --preset tsan --target x3d_thread_tests
+      - name: ccache statistics
+        run: ccache --show-stats
+      - name: Trim ccache
+        run: ccache --evict-older-than 3600s
+      - name: Save ccache
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-tsan-${{ github.sha }}
+      - name: Test
+        run: ctest --preset tsan -j "$(nproc)"
+
   # Coverage-guided fuzzing (scripts/fuzz.sh): parseDocument, scene GLSL, Script-driven
-  # scene edits and node lifetimes, binary decoders/importers, DIS datagrams and X3DRC requests. 45 s per harness
+  # scene edits and node lifetimes, edits of a running scene, extreme field values,
+  # binary decoders/importers, DIS datagrams and X3DRC requests. 45 s per harness
   # on PRs, merges and the daytime schedules, 10 min each in the nightly run,
   # with corpora kept between runs. Four harnesses run at a time. The nightly
-  # run and dispatches first minimize the corpora: a run replays its whole corpus
-  # before it tries new inputs, so a grown corpus leaves no time to fuzz.
+  # run and dispatches first minimize the corpora: a run replays its corpus before it
+  # tries new inputs, so a grown corpus leaves no time to fuzz.
   # Sanitizer failures and crashes fail the job and upload the reproducers.
   cpp-fuzz:
     name: C++ fuzz gate (libFuzzer)
@@ -1009,8 +1048,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install Clang + cmake + ninja + ccache
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml clang libc++-dev libc++abi-dev mold
+      - name: Install Clang + cmake + ninja + ccache + libcurl + GLFW build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake ninja-build ccache python3-yaml clang libc++-dev libc++abi-dev mold \
+            libcurl4-openssl-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols extra-cmake-modules \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
@@ -1024,7 +1069,8 @@ jobs:
           CC: clang
           CXX: clang++
         run: >-
-          cmake -S . -B build -G Ninja -DX3D_CPP_WERROR=ON
+          cmake --preset full -B build -DX3D_CPP_WERROR=ON -DX3D_CPP_PER_HEADER_CHECKS=ON
+          -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_X3D2SVG=ON -DX3D_CPP_BUILD_POC=ON
           -DCMAKE_CXX_FLAGS="-stdlib=libc++ -Wpre-c++20-compat -Wno-error=pre-c++20-compat"
       # The script also fails on a lambda that captures a structured binding,
       # which Clang 14 rejects. Keep going, so one run lists every error.
@@ -1040,12 +1086,14 @@ jobs:
         with:
           path: ~/.cache/ccache
           key: ccache-clang-libcxx-${{ github.sha }}
-      # The spec models and header isolation take three quarters of the suite's
-      # time, and the gcc job runs both, so they wait for the nightly run.
+      # The spec models, the pixel models and header isolation take three quarters
+      # of the suite's time, and the gcc jobs run them, so they wait for the
+      # nightly run.
+      # The OpenGL drawing tests need a display; examples-gate runs them.
       - name: Test
         env:
-          SKIP: ${{ github.event.schedule != '17 7 * * *' && github.event_name != 'workflow_dispatch' && '^x3d_(spec_models_|header_isolation$)' || '^$' }}
-        run: ctest --test-dir build --output-on-failure -j "$(nproc)" -E "$SKIP"
+          UNTIL_NIGHTLY: ${{ github.event.schedule != '17 7 * * *' && github.event_name != 'workflow_dispatch' && 'spec_models_|header_isolation$|cpuraster_spec_pixels|' || '' }}
+        run: ctest --test-dir build --output-on-failure -j "$(nproc)" -E "^x3d_(${UNTIL_NIGHTLY}poc_(inline_images|.*_gl)$)"
 
   # Heavy baseline matrix: the oldest supported toolchains (GCC 11 with CMake
   # 3.21.0, Clang 14), current GCC, and GCC on arm64 Linux, where plain char is
@@ -1117,6 +1165,7 @@ jobs:
       - cpp
       - variants
       - cpp-san
+      - cpp-tsan
       - cpp-fuzz
       - cpp-soak
       - physics

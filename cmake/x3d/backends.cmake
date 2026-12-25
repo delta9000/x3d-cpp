@@ -65,6 +65,9 @@ if(X3D_CPP_BUILD_PHYSICS)
     set(TARGET_SAMPLES OFF)
     set(TARGET_VIEWER OFF)
     set(GENERATE_DEBUG_SYMBOLS OFF)
+    if(X3D_CPP_FUZZ)
+        set(USE_ASSERTS ON) # a failed check of Jolt's own stops the harness
+    endif()
     # The same scene and ticks give the same bodies on every compiler and
     # host: no fused multiply-add, no float contraction in Jolt.
     set(CROSS_PLATFORM_DETERMINISTIC ON)
@@ -119,7 +122,7 @@ if(X3D_CPP_BUILD_PHYSICS)
     # with it, the derived class would need base typeinfo Jolt never emits.
     set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JointConstraint.cpp"
         PROPERTIES COMPILE_OPTIONS "$<IF:$<CXX_COMPILER_ID:MSVC>,/GR-,-fno-rtti>")
-    if(X3D_CPP_SAN)
+    if(X3D_CPP_SAN OR X3D_CPP_FUZZ)
         # UBSan's vptr check needs the typeinfo Jolt does not emit.
         target_compile_options(x3d_physics_jolt PRIVATE -fno-sanitize=vptr)
     endif()

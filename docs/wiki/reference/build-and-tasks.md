@@ -2,7 +2,7 @@
 title: Build and mise tasks
 summary: Build prerequisites, presets, CMake options, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-12-24
+updated: 2026-12-25
 related: []
 ---
 
@@ -72,6 +72,7 @@ for Python commands, so you don't need to activate a virtual environment.
 | `ci` | `build-ci/` | Warnings as errors; per-header isolation enabled by default |
 | `ci-backends` | `build-ci/` | `ci` with stb_image, Wuffs, stb_truetype, libcurl, Duktape, DIS, and pl_mpeg enabled. Requires Java for the X3DRC Script host. |
 | `san` | `build-san/` | Debug; AddressSanitizer and UndefinedBehaviorSanitizer; behavior suite |
+| `tsan` | `build-tsan/` | RelWithDebInfo; ThreadSanitizer; the C ABI, X3DRC and the backends whose objects threads may share. Needs libcurl |
 | `fuzz` | `build-fuzz/` | Clang; libFuzzer, AddressSanitizer, and UndefinedBehaviorSanitizer |
 | `bench` | `build-bench/` | Release with frame pointers; examples and benchmark tools (`x3d_cave_bench`, `x3d_runtime_tick_profile`); tests off. The [benchmark recipe](benchmarks.md#generated-scenes) uses it |
 
@@ -141,6 +142,7 @@ CMake warns about a misspelled name at the end of configure
 | `X3D_CPP_WERROR` | OFF | Warnings as errors (on in `ci`) |
 | `X3D_CPP_HARDEN` | ON | [Hardening](#hardening) |
 | `X3D_CPP_SAN` | OFF | AddressSanitizer and UndefinedBehaviorSanitizer on every project target (on in `san`) |
+| `X3D_CPP_TSAN` | OFF | ThreadSanitizer on every project target; excludes the other two (on in `tsan`) |
 | `X3D_CPP_FUZZ` | OFF | libFuzzer harnesses; Clang only (on in `fuzz`) |
 | `X3D_CPP_ENABLE_DEV_TOOLING` | ON at top level | ccache, fast linker and Ninja job pool ([developer tooling](#developer-tooling)) |
 | `X3D_CPP_COMPILE_JOBS` | logical cores | Ninja compile pool size |
@@ -252,6 +254,8 @@ floating-point value converted to an integer), which `undefined` leaves out.
 | `x3d_shader_fuzz` | `runtime/extract/tests/shader_fuzz.cpp` | GLSL of one shader stage or a program, through `ShaderTranslate.hpp` |
 | `x3d_script_fuzz` | `runtime/script/tests/script_ops_fuzz.cpp` | statements from a fixed table of Browser and scene edits, assembled into a Script's functions and ticked on QuickJS |
 | `x3d_lifecycle_fuzz` | `runtime/script/tests/lifecycle_fuzz.cpp` | choices that build a scene and its host: Scripts with top-level code and `shutdown()`, Inlines, an InlineGeometry and PROTO instances whose files come late or never, host edits between ticks, and nodes kept after the session. Leaks fail too |
+| `x3d_live_edit_fuzz` | `runtime/extract/tests/live_edit_fuzz.cpp` | choices that edit a running scene. The deltas added up must equal the full extraction, a hidden and shown scene must look as before, and a new session on the same nodes must extract the same |
+| `x3d_field_value_fuzz` | `tools/field_value_fuzz.cpp` | choices that write extreme values (NaN, infinities, huge, tiny, negative, out-of-range indices, odd lengths) to the fields of a node from the suite scenes, before and while it runs with physics and sound |
 | `x3d_decode_fuzz` | `runtime/io/tests/decode_fuzz.cpp` | first byte selects DDS, NRRD, DICOM, .vol, WAV, or the glTF/GLB/BVH/splat importers |
 | `x3d_draco_fuzz` | `runtime/import/tests/draco_fuzz.cpp` | a Draco payload in a glTF envelope |
 | `x3d_media_fuzz` | `runtime/io/tests/media_fuzz.cpp` | fonts and MPEG-1 movies |
@@ -270,15 +274,40 @@ between runs.
 | Variable | Effect |
 | --- | --- |
 | `X3D_FUZZ_JOBS` | Harnesses that run at a time (default: one per CPU). Each one's output prints when it ends |
+| `X3D_FUZZ_TRACE=1` | `x3d_live_edit_fuzz` and `x3d_field_value_fuzz` print the scene and each edit; for the replay of a reproducer |
 | `X3D_FUZZ_MINIMIZE=1` | First cuts each corpus to a small set of inputs with the same edge coverage. CI does this in the nightly run and on dispatch |
 
-A run replays its whole corpus before it tries new inputs, and the replay counts
-against SECONDS.
+A run replays its corpus before it tries new inputs, and the replay counts
+against SECONDS. The harnesses that run whole scenes (`script`, `lifecycle`,
+`live_edit`, `field_value`) start from a random sample of a large corpus, so the
+replay takes about half the time.
 
 The compiled node and runtime libraries receive `fuzzer-no-link` coverage and
 ASan/UBSan instrumentation. Each harness supplies the libFuzzer driver.
 Instrumenting only the harness would leave compiled code without coverage feedback.
 A bounded run is a smoke check, not exhaustive input coverage.
+
+<a id="thread-races"></a>
+## Thread races
+
+`mise run build-tsan` builds `x3d_thread_tests` with ThreadSanitizer and runs
+the `threads` CTest label. A race fails the test that has it. The label holds
+the suites whose code starts threads (X3DRC, DIS, text, textures, movies, the
+HTTP resolver, the C ABI sessions) and `x3d_c_api_threads`
+(`adapters/c_api/tests/c_api_threads.cpp`), which uses the library as
+[the thread rules](c-api/calling-rules.md#threads) allow:
+
+| Mode | Three threads |
+| --- | --- |
+| `sessions` | each run a session of their own over the same scenes |
+| `results` | hand owned results from sessions to threads that read and free them |
+| `roam` | pass sessions between them, one group of calls at a time |
+| `busy` | call into a session that ticks. Each call works or returns `X3D_ERR_BUSY` |
+| `tiles` | run the documents that a ticking tileset selected |
+| `race` | break the rule for documents on purpose. `x3d_c_api_threads_race` passes when ThreadSanitizer reports it |
+
+Ordinary builds run the same modes, except `race`, on the `Scripting` suite
+scenes. The `tsan` preset runs them on every suite scene.
 
 <a id="long-session-soak"></a>
 ## Long-session soak
