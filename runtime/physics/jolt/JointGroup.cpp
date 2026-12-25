@@ -283,20 +283,21 @@ bool JointGroup::solveVelocity(float deltaTime) {
 }
 
 bool JointGroup::solvePosition(float deltaTime, float baumgarte) {
-  // The velocity iterations are over. Reuse the workspace for the current
-  // poses and omit the soft rows, whose bias already corrects their error.
+  // Soft rows correct their own error through velocity bias. In a loop,
+  // nearly redundant hard rows can otherwise rotate a body about its centre
+  // and stretch a soft support at the far end. Keep its compliance in the
+  // projection with zero target displacement. Only hard errors drive it.
   bool moved = false;
   std::size_t i = 0;
   for (const auto &link : links_) {
     auto *joint = link.joint;
     auto &s = joint->system_;
-    const int all = joint->Rows(deltaTime, s.rows);
-    s.count = 0;
-    for (int r = 0; r < all; ++r) {
-      if (s.rows[r].softness > 0.0f) continue;
-      moved |= s.rows[r].error != 0.0f;
-      equations_[i++].x = -double(baumgarte) * s.rows[r].error;
-      s.rows[s.count++] = s.rows[r];
+    s.count = joint->Rows(deltaTime, s.rows);
+    for (int r = 0; r < s.count; ++r) {
+      const auto &row = s.rows[r];
+      const float error = row.softness > 0.0f ? 0.0f : row.error;
+      moved |= error != 0.0f;
+      equations_[i++].x = -double(baumgarte) * error;
     }
   }
   if (!moved) return false;
