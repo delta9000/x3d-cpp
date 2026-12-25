@@ -22,3 +22,15 @@
     Joints that share a body are solved in turn, iterations times a step, and these chains need more
     turns to converge. Chains of BallJoints and chains of planar hinges with links five times their
     bodies' radius are stable at the default settings (joint_engine_test).
+- id: CONF-RBP-DAH-WORLD-SUSPENSION
+  component: RigidBodyPhysics
+  nodes: [DoubleAxisHingeJoint]
+  fields: [DoubleAxisHingeJoint.axis1, DoubleAxisHingeJoint.suspensionForce]
+  clause: "37.4.8"
+  severity: major
+  status: fixed
+  summary: "When only body2 was present, spinning it turned the suspension away from the world's axis1."
+  note: >-
+    JointConstraint measures the suspension and its transverse locks in the frame carrying axis1.
+    The spinning wheel test in jolt_backend_test checks the same spring deflection under gravity
+    with an omitted body1 and an explicit fixed chassis.

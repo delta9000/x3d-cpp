@@ -405,7 +405,10 @@ joint: one angular row about the cross product of axis1, carried by body1, and
 axis2, carried by body2, keeps them perpendicular. The DoubleAxisHinge motors
 turn about each axis as its body carries it now, so motor1 steers about axis1
 while body2 spins about axis2. A zero axis locks the rotation about it. When
-body1 is the world (only body2 resolves), axis1 rides the world.
+body1 is the world (only body2 resolves), axis1 rides the world. A
+DoubleAxisHinge suspension then moves along that fixed axis, just as it
+would with a fixed chassis as body1. Spinning the wheel about axis2 leaves
+the suspension direction unchanged.
 
 The SingleAxisHinge, Slider and DoubleAxisHinge axis1 stops are ODE's
 joint-limit rows. The backend applies each as an impulse before every step,

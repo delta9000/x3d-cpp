@@ -120,12 +120,17 @@ int JointConstraint::Rows(float deltaTime, Row (&out)[kMaxRows]) const {
 
   const Quat rotation1 = mBody1->GetRotation(), rotation2 = mBody2->GetRotation();
   const Mat44 frame = Mat44::sRotation(rotation1 * frame1_);
-  // The gap between the anchors is measured along axes that body 1 carries,
-  // so body 1's lever reaches to body 2's anchor.
-  Vec3 lever2 = rotation2 * local2_;
-  const Vec3 centres = Vec3(mBody2->GetCenterOfMassPosition() - mBody1->GetCenterOfMassPosition());
-  Vec3 lever1 = centres + lever2;
-  Vec3 gap = lever1 - rotation1 * local1_;
+  // The suspension and its transverse locks follow axis1. When the wheel
+  // is the only body, the backend puts it first and the world carries axis1.
+  // Measure the gap in the carrier's frame. Its lever reaches the other
+  // anchor, where the rotating frame measures the relative velocity.
+  const bool worldSuspension = axis1OnBody2_ && stiffness_ > 0.0f;
+  const Mat44 translationFrame = worldSuspension ? Mat44::sRotation(rotation2 * frame2_) : frame;
+  const Vec3 centres(mBody2->GetCenterOfMassPosition() - mBody1->GetCenterOfMassPosition());
+  const Vec3 arm1 = rotation1 * local1_, arm2 = rotation2 * local2_;
+  Vec3 gap = centres + arm2 - arm1;
+  Vec3 lever1 = worldSuspension ? arm1 : centres + arm2;
+  Vec3 lever2 = worldSuspension ? arm1 - centres : arm2;
   Vec3 turn = Vec3::sZero(); // Locked: the rotation error, in the frame on body 1
   if (rotation_ == Rotation::Locked) {
     turn = rotationVector(RelativeRotation());
@@ -141,7 +146,7 @@ int JointConstraint::Rows(float deltaTime, Row (&out)[kMaxRows]) const {
   for (int i = 0; i < 3; ++i) {
     const bool spring = i == 1 && !lock_[i] && stiffness_ > 0.0f && invStep > 0.0f;
     if (!lock_[i] && !spring) continue;
-    const Vec3 t = frame.GetColumn3(i);
+    const Vec3 t = translationFrame.GetColumn3(i);
     const Row row{-t, -lever1.Cross(t), t, lever2.Cross(t), gap.Dot(t)};
     if (lock_[i]) {
       add(row);
