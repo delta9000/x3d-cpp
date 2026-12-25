@@ -10,7 +10,8 @@ use crate::{
     microphone::{Microphone, Use},
     overlay::{Counting, Marks, Statistics},
     remote::Remote,
-    save::Original,
+    save::{Original, Written},
+    sites::Sites,
     sound::Sound,
     source, text,
     tiles::Tiles,
@@ -25,7 +26,7 @@ use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     path::PathBuf,
     sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
@@ -34,8 +35,8 @@ use std::{
 };
 use url::Url;
 use x3d::{
-    Event, Key, NavKey, Navigation, Pointer, RenderingProperties, Request, StringKey, Target,
-    Viewpoint, ViewpointStep,
+    Encoding, Event, Key, NavKey, Navigation, Pointer, RenderingProperties, Request, StringKey,
+    Target, Viewpoint, ViewpointStep,
     sys::{X3D_RESOURCE_REASON_UNRESOLVED, x3d_camera_data},
 };
 use x3d_wgpu::{
@@ -59,6 +60,9 @@ pub enum Command {
         shown: Shown,
     },
     Inspect(Inspect),
+    /// Answers with the world as XML, as it is now. Without an answer it is
+    /// not the world that runs.
+    Write(Weak<World>, Sender<x3d::Result<Written>>),
     /// Lets other programs control the world, or no longer.
     Serve(bool),
     Pointer(Pointer),
@@ -82,12 +86,9 @@ pub enum Command {
     /// Goes to the object under the pointer, or shows the whole world.
     ViewObject,
     ResetView,
-    /// Whether the world may read a folder it asked for.
-    Files(PathBuf, bool),
-    /// Whether the world may hear the user.
-    Microphone(bool),
-    /// Whether the world may exchange DIS messages at an address.
-    Exercise(String, bool),
+    /// What the user says to the world with this [`Report::number`]. Another
+    /// one that has come since does not get the answer.
+    Answer(u64, Answer),
     /// Turns to the horizon.
     Level,
     /// Hands out a picture from each viewpoint, then goes back. The user's own
@@ -102,6 +103,17 @@ pub enum Command {
     Quit,
 }
 
+pub enum Answer {
+    /// Whether the world may read a folder it asked for.
+    Files(PathBuf, bool),
+    /// Whether it may load from another web site.
+    Site(String, bool),
+    /// Whether it may hear the user.
+    Microphone(bool),
+    /// Whether it may exchange DIS messages at an address.
+    Exercise(String, bool),
+}
+
 /// Where the engine draws, and what it calls on its thread when the report has
 /// changed.
 #[derive(Clone)]
@@ -109,6 +121,8 @@ pub struct Setup {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub wake: Arc<dyn Fn() + Send + Sync>,
+    /// Which sites the worlds may load from without a question.
+    pub(crate) sites: Sites,
     /// The device is gone, and the engine waits for a [`Command::Renew`].
     pub lost: Arc<AtomicBool>,
 }
@@ -136,6 +150,7 @@ impl Setup {
             device,
             queue,
             wake,
+            sites: Sites::default(),
             lost,
         }
     }
@@ -174,6 +189,8 @@ pub struct Report {
     pub error: Option<String>,
     /// Why there is no world at the address opened last.
     pub failed: Option<String>,
+    /// Which of the worlds there have been is running.
+    pub number: u64,
     /// The address of the running world, and its title or the description a
     /// Script gave it.
     pub world: Option<(Url, String)>,
@@ -212,6 +229,8 @@ pub struct Report {
     pub links: Vec<Link>,
     /// A folder outside its own that the world waits to read.
     pub asking: Option<PathBuf>,
+    /// Another web site the world waits to load from.
+    pub site: Option<String>,
     pub(crate) microphone: Use,
     /// Where the world wants to exchange DIS messages.
     pub exercise: Option<String>,
@@ -337,10 +356,13 @@ impl Worker {
         let (sender, on) = (commands.clone(), setup.clone());
         let run = move || {
             let gpu = on.gpu();
-            let (wake, lost) = (on.wake, on.lost);
+            let (wake, lost, sites) = (on.wake, on.lost, on.sites);
             match gpu {
                 Ok(gpu) => {
-                    let drawn = outlet.report().drawn;
+                    let (drawn, number) = {
+                        let report = outlet.report();
+                        (report.drawn, report.number)
+                    };
                     let state = State {
                         gpu,
                         commands: sender,
@@ -348,12 +370,14 @@ impl Worker {
                         outlet,
                         wake,
                         lost,
+                        sites,
                         running: None,
                         sound: None,
                         sound_at: None,
                         silent: None,
                         opening: None,
                         generation: 0,
+                        number,
                         surface: Surface {
                             size: [800, 600],
                             scale: 1.,
@@ -392,6 +416,7 @@ impl Worker {
         }
         *report = Report {
             drawn: report.drawn,
+            number: report.number,
             messages: std::mem::take(&mut report.messages),
             failed: Some("The world did not respond and was closed.".into()),
             ..Default::default()
@@ -476,6 +501,7 @@ struct State {
     outlet: Outlet,
     wake: Arc<dyn Fn() + Send + Sync>,
     lost: Arc<AtomicBool>,
+    sites: Sites,
     running: Option<Running>,
     sound: Option<Sound>,
     sound_at: Option<Instant>,
@@ -483,6 +509,7 @@ struct State {
     silent: Option<String>,
     opening: Option<Opening>,
     generation: u64,
+    number: u64,
     surface: Surface,
     shown: Shown,
     paused: bool,
@@ -628,12 +655,15 @@ impl State {
             Command::ViewAll => world.view_all()?,
             Command::ViewObject => world.view_object()?,
             Command::ResetView => world.reset_view()?,
-            Command::Microphone(allow) => running.assets.ear.allow(allow),
-            Command::Exercise(address, allow) => {
-                running.assets.exercise.answer(address, allow);
-                world.reopen_dis()?;
-            }
-            Command::Files(folder, allow) => running.assets.answer(folder, allow),
+            Command::Answer(number, answer) if number == self.number => match answer {
+                Answer::Microphone(allow) => running.assets.ear.allow(allow),
+                Answer::Exercise(address, allow) => {
+                    running.assets.exercise.answer(address, allow);
+                    world.reopen_dis()?;
+                }
+                Answer::Files(folder, allow) => running.assets.answer(folder, allow),
+                Answer::Site(site, allow) => running.assets.answer_site(site, allow),
+            },
             Command::Serve(on) => {
                 self.outlet.report().remote = match on {
                     true => Some(Remote::start(&mut world, None)?),
@@ -646,6 +676,13 @@ impl State {
             Command::Tour(take) => {
                 let home = View::of(&world, running.frame_all, running.controls)?;
                 running.tour = Tour::start(&mut world, home, take)?;
+            }
+            Command::Write(wanted, answer) if wanted.as_ptr() == Arc::as_ptr(&running.assets) => {
+                let text = world.write(None, Encoding::Xml);
+                let _ = answer.send(text.map(|(text, omitted)| Written {
+                    text,
+                    omitted: omitted.into_iter().map(|d| d.message).collect(),
+                }));
             }
             Command::Level => world.level_view()?,
             Command::Inspect(command) => {
@@ -674,7 +711,7 @@ impl State {
 
     fn open(&mut self, url: Url, again: bool) -> Result<()> {
         self.stop();
-        let load = Load::new()?;
+        let load = Load::new(self.sites.clone())?;
         self.opening = Some(Opening {
             load: load.clone(),
             again,
@@ -710,6 +747,7 @@ impl State {
                 remote = self.outlet.report().remote.clone();
             }
             self.show(opened.session, opened.assets, &opened.url, view)?;
+            self.number += 1;
             if let Some(running) = &mut self.running {
                 running.watch = opened.watch;
                 running.tiles = opened.tiles;
@@ -719,8 +757,10 @@ impl State {
                 }
                 if let Some(remote) = remote {
                     let mut world = running.view.session().world.borrow_mut();
-                    let remote = Remote::start(&mut world, Some(remote.token))?;
-                    self.outlet.report().remote = Some(remote);
+                    match Remote::start(&mut world, Some(remote.token)) {
+                        Ok(remote) => self.outlet.report().remote = Some(remote),
+                        Err(error) => messages.push(format!("no remote control: {error:#}")),
+                    }
                 }
             }
             Ok((opened.url, opened.title))
@@ -731,14 +771,17 @@ impl State {
         match result {
             Ok(world) => {
                 report.world = Some(world);
+                report.number = self.number;
                 report.source = source;
                 report.original = original;
                 report.tree = None;
                 report.messages = messages;
                 report.printed.clear();
+                report.links.clear();
                 report.fresh = true;
                 report.stale = !again && report.picture.is_some();
                 report.asking = None;
+                report.site = None;
                 report.microphone = Use::None;
                 report.exercise = None;
                 drop(report);
@@ -965,6 +1008,7 @@ impl State {
             report.microphone = microphone;
             report.exercise = running.assets.exercise.asking();
             report.asking = running.assets.asking();
+            report.site = running.assets.asking_site();
             report.pending =
                 (running.assets.pending() + running.view.session().decoding()).max(decoding.into());
             report.target = world.target()?;
@@ -1108,12 +1152,22 @@ impl State {
                     self.message(format!("replaceWorld: {error}"));
                 }
                 Event::ReplaceWorld(Ok(doc)) => {
-                    let Some(running) = &self.running else {
+                    let Some(running) = &mut self.running else {
                         continue;
                     };
                     let (url, assets) = (running.url.clone(), running.assets.clone());
+                    let watch = running.watch.take();
                     let world = world::start(doc, &url, self.surface, self.drawing(), &assets)?;
                     self.show(world, assets, &url, None)?;
+                    if let Some(running) = &mut self.running {
+                        running.watch = watch;
+                    }
+                    let mut report = self.outlet.report();
+                    report.tree = None;
+                    if let Some(original) = &mut report.original {
+                        original.replaced = true;
+                        original.changes.clear();
+                    }
                 }
             }
         }
