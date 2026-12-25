@@ -6,7 +6,7 @@
 # only x3d_ entry points and needs no other x3d library. A C99 host
 # (tests/cmake/installed_c_host) then builds and runs against the prefix with
 # find_package(x3d_cpp), first in place and then from a moved prefix. So does a
-# program compiled with the flags pkg-config prints and, where clang or swiftc is
+# program compiled with the flags pkg-config prints and, where clang is
 # found, one that imports the CX3D module. The
 # library must report the features the build turned on, and in the moved prefix
 # the X3DRC, Java Script host and browser viewer pieces that the build has run
@@ -253,7 +253,6 @@ if [ -f "$build_jar" ]; then mv "$build_jar" "$build_jar.hidden"; fi
 run_host "$moved" "$work_dir/relocated/host-build"
 ran="C99 host with CMake and pkg-config"
 if command -v clang >/dev/null; then ran="$ran, Clang module"; fi
-if command -v swiftc >/dev/null; then ran="$ran, Swift"; fi
 if on X3D_CPP_BUILD_X3DRC; then
   check_x3drc
   ran="$ran, X3DRC"
