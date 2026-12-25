@@ -96,7 +96,7 @@ pub fn item_data(
     let m = &mat.front;
     let unlit = m.model == X3D_MATERIAL_UNLIT;
     let phys = m.model == X3D_MATERIAL_PHYSICAL;
-    let tris = mesh.topology == X3D_TRIANGLES;
+    let tris = mesh.topology == X3D_TOPOLOGY_TRIANGLES;
     put(&mut f, 0, &it.model.to_cols_array());
     put(&mut f, 16, &inverse(it.model).transpose().to_cols_array());
     pack_surface(&mut f[32..], m, phys);
@@ -226,7 +226,7 @@ impl View<'_> {
         };
         let mut particles = std::collections::HashMap::new();
         for &it in &self.items {
-            if it.info.kind == X3D_ITEM_PARTICLES {
+            if it.info.kind == X3D_ITEM_KIND_PARTICLES {
                 particles.insert(it.id, Mesh::read(g, &self.scene.session, it.id, Some(inv))?);
             }
         }
@@ -238,7 +238,8 @@ impl View<'_> {
                     let (base, mat) = surface.as_ref();
                     let mesh = particles.get(&it.id).unwrap_or(base);
                     if mesh.count() == 0
-                        || ((it.info.kind == X3D_ITEM_PARTICLES || mesh.topology != X3D_TRIANGLES)
+                        || ((it.info.kind == X3D_ITEM_KIND_PARTICLES
+                            || mesh.topology != X3D_TOPOLOGY_TRIANGLES)
                             && !mesh.indexed())
                     {
                         continue;
@@ -313,7 +314,7 @@ impl View<'_> {
             if d.blend {
                 z(
                     d.it,
-                    if d.it.info.kind == X3D_ITEM_PARTICLES {
+                    if d.it.info.kind == X3D_ITEM_KIND_PARTICLES {
                         Vec3::ZERO
                     } else {
                         d.it.center
@@ -425,7 +426,7 @@ impl View<'_> {
                 author.draw(g, &mut pass, mesh);
                 continue;
             }
-            let per_sample = mesh.topology == X3D_TRIANGLES;
+            let per_sample = mesh.topology == X3D_TOPOLOGY_TRIANGLES;
             let frame = frames.entry((r, per_sample)).or_insert_with(|| {
                 let mut f = lights.camera(self.camera, r, headlight.is_some(), per_sample, scale);
                 put(&mut f, SHADOW_OFF / 4, shadows.matrices.as_flattened());
@@ -517,7 +518,7 @@ impl Scene {
         for it in items {
             bounds.push((it.model, it.lo, it.hi));
             if let Content::Surface(surface) = &it.content {
-                let (lo, hi) = if it.info.kind == X3D_ITEM_PARTICLES {
+                let (lo, hi) = if it.info.kind == X3D_ITEM_KIND_PARTICLES {
                     Mesh::read(g, &self.session, it.id, Some(inverse(camera.view)))?.bounds
                 } else {
                     surface.0.bounds

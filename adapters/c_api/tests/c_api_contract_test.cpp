@@ -28,7 +28,7 @@ struct ReplyHost {
     auto &host = *static_cast<ReplyHost *>(user);
     host.asked.emplace_back(url);
     const auto answer = host.answers.find(url);
-    if (answer == host.answers.end()) return X3D_RESOURCE_FAILED;
+    if (answer == host.answers.end()) return X3D_RESOURCE_STATUS_FAILED;
     return answer->second(reply);
   }
 
@@ -69,7 +69,7 @@ TEST_CASE("C API resource reply: bytes are copied and the last answer counts") {
   ReplyHost host;
   host.answers["https://host/worlds/child.x3d"] = [](x3d_resource_reply *reply) {
     const std::string junk = "not a scene";
-    CHECK(x3d_test_reply(reply, junk.data(), junk.size()) == X3D_RESOURCE_READY);
+    CHECK(x3d_test_reply(reply, junk.data(), junk.size()) == X3D_RESOURCE_STATUS_READY);
     std::string transientBytes = kBoxChild;
     const auto status = x3d_test_reply(reply, transientBytes.data(), transientBytes.size());
     transientBytes.assign(transientBytes.size(), 'x');
@@ -110,7 +110,7 @@ TEST_CASE("C API resource reply: a final URL is the base of the document's own u
 }
 
 TEST_CASE("C API resource reply: bytes past the limit fail whatever the handler returns") {
-  for (const x3d_resource_status returned : {X3D_RESOURCE_READY, X3D_RESOURCE_FAILED}) {
+  for (const x3d_resource_status returned : {X3D_RESOURCE_STATUS_READY, X3D_RESOURCE_STATUS_FAILED}) {
     CAPTURE(returned);
     ReplyHost host;
     host.answers["https://host/worlds/child.x3d"] = [&](x3d_resource_reply *reply) {
@@ -266,10 +266,10 @@ TEST_CASE("C API interaction: each bit enables its own input calls") {
     CHECK(x3d_session_set_pointer(s.session, &at) == pointer);
     CHECK(x3d_session_key_character(s.session, "a", 1) == keys);
     CHECK(x3d_session_nav_zoom(s.session, 1) == navigation);
-    CHECK(x3d_session_set_nav_mode(s.session, X3D_NAV_FLY) == navigation);
+    CHECK(x3d_session_set_nav_mode(s.session, X3D_NAV_MODE_FLY) == navigation);
     x3d_navigation_data nav{};
     CHECK(x3d_session_navigation(s.session, &nav, sizeof nav) == X3D_OK);
-    if (navigation != X3D_OK) CHECK(nav.mode == X3D_NAV_NONE);
+    if (navigation != X3D_OK) CHECK(nav.mode == X3D_NAV_MODE_NONE);
     x3d_pointer_target target{};
     CHECK(x3d_session_pointer_target(s.session, &target, sizeof target) == X3D_OK);
     CHECK(x3d_session_tick(s.session, 1) == X3D_OK);
@@ -301,7 +301,7 @@ TEST_CASE("C API tileset: each hierarchy limit refuses a tileset past it") {
   x3d_tileset_options options{};
   options.struct_size = sizeof options;
   options.asset_handler = [](void *, const char *, x3d_resource_kind, x3d_resource_reply *) {
-    return x3d_resource_status{X3D_RESOURCE_PENDING};
+    return x3d_resource_status{X3D_RESOURCE_STATUS_PENDING};
   };
   const auto create = [&](const x3d_tileset_options &with) {
     x3d_tileset *set = nullptr;

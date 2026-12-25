@@ -322,11 +322,11 @@ impl Upload {
         let limits = g.device.limits();
         let cap = (limits.max_storage_buffer_binding_size).min(limits.max_buffer_size) as usize;
         let corners = match topology {
-            X3D_LINES => 2,
-            X3D_POINTS => 1,
+            X3D_TOPOLOGY_LINES => 2,
+            X3D_TOPOLOGY_POINTS => 1,
             _ => 3,
         };
-        let chain = if topology == X3D_LINES {
+        let chain = if topology == X3D_TOPOLOGY_LINES {
             longest_chain(&indices)
         } else {
             0
@@ -495,7 +495,7 @@ impl Mesh {
         }
         let stride = STRIDE;
         let vertices = Vertices { data, stride };
-        let topology = X3D_LINES;
+        let topology = X3D_TOPOLOGY_LINES;
         Self {
             bounds,
             topology,
@@ -573,7 +573,7 @@ impl Mesh {
                 slice(&mesh, p.cast::<[f32; 3]>(), n)
             });
             let weights = std::array::from_fn::<_, 4, _>(|k| {
-                if m.topology == X3D_TRIANGLES {
+                if m.topology == X3D_TOPOLOGY_TRIANGLES {
                     slice(&mesh, channel(k, x3d_mesh_texcoord_weights_at), n)
                 } else {
                     &[]
@@ -584,7 +584,7 @@ impl Mesh {
             let first = authored.next().copied();
             // One set of 3D coordinates serves every channel that has any.
             let wide = weighted
-                || m.topology == X3D_TRIANGLES
+                || m.topology == X3D_TOPOLOGY_TRIANGLES
                     && authored.any(|set| Some(set.as_ptr()) != first.map(<[_]>::as_ptr));
             let flags = if weighted { WEIGHTED_COORDS as u32 } else { 0 };
             let coords3 = (0..4).fold(flags, |mask, k| mask | (!coords[k].is_empty() as u32) << k);
@@ -801,7 +801,7 @@ impl Mesh {
         }
     }
     fn dashed(&self, m: &x3d_material_data) -> bool {
-        self.topology == X3D_LINES && m.line_applied != 0 && (2..=5).contains(&m.line_type)
+        self.topology == X3D_TOPOLOGY_LINES && m.line_applied != 0 && (2..=5).contains(&m.line_type)
     }
     /// Whether the line pattern has to be laid out here for each eye.
     pub fn pattern_by_eye(&self, m: &x3d_material_data) -> bool {
@@ -843,14 +843,14 @@ impl Mesh {
     }
     pub fn polygons(&self, g: &Gpu) -> Polygons {
         match self.topology {
-            X3D_TRIANGLES if !self.glyph => g.polygons.get(),
+            X3D_TOPOLOGY_TRIANGLES if !self.glyph => g.polygons.get(),
             _ => Polygons::Filled,
         }
     }
     pub fn shape(&self, g: &Gpu, m: &x3d_material_data) -> Shape {
         match self.topology {
-            X3D_LINES => Shape::Lines(m.line_applied != 0 && m.linewidth_scale >= 1.5),
-            X3D_POINTS => Shape::Points,
+            X3D_TOPOLOGY_LINES => Shape::Lines(m.line_applied != 0 && m.linewidth_scale >= 1.5),
+            X3D_TOPOLOGY_POINTS => Shape::Points,
             _ => match self.polygons(g) {
                 Polygons::Points(side) => Shape::Corners(side),
                 _ => Shape::Capture,

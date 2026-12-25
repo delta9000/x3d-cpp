@@ -21,7 +21,7 @@ a missing `asset_handler` `X3D_ERR_ARGUMENT`.
 
 | Option | Meaning |
 |---|---|
-| `asset_handler`, `asset_user` | Required resource handler for original tile, subtree, buffer and schema bytes. Requests use `X3D_RESOURCE_INLINE`. |
+| `asset_handler`, `asset_user` | Required resource handler for original tile, subtree, buffer and schema bytes. Requests use `X3D_RESOURCE_KIND_INLINE`. |
 | `inline_handler`, `inline_user` | Optional resource handler for model urls; without it the asset handler answers them. The adapter imports glTF and GLB bytes itself and decodes embedded GLB data URIs without a request ([Asset import](../subsystems/asset-import.md#inline-and-inlinegeometry-urls)). Any other model is parsed as an X3D document, whose nested references load through the same handler. |
 | `origin`, `basis` | Three geocentric coordinates in metres and an optional pointer to nine doubles giving the east, up and south vectors in order. With NULL basis, placements use origin subtraction alone. |
 | `json_bytes`, `content_bytes`, `resident_bytes`, `tiles`, `depth`, `children`, `instances`, `points`, `requests_per_tick`, `in_flight_requests`, `subtree_bits`, `metadata_values` | Zero and omitted trailing fields keep the [controller defaults](../subsystems/3d-tiles.md#selection-and-limits). |
@@ -38,7 +38,7 @@ governs refinement. Zero views releases all loaded content and permits NULL.
 
 | Function | Result |
 |---|---|
-| `x3d_tile_selection_pending` | A nonzero flag means more work is outstanding. A pending request leaves the tick successful and can coexist with drawable content. Tick again to retry. One tick fetches a content's bytes and a later one converts them, so even a handler that answers `X3D_RESOURCE_READY` at once needs more than one tick. |
+| `x3d_tile_selection_pending` | A nonzero flag means more work is outstanding. A pending request leaves the tick successful and can coexist with drawable content. Tick again to retry. One tick fetches a content's bytes and a later one converts them, so even a handler that answers `X3D_RESOURCE_STATUS_READY` at once needs more than one tick. |
 | `x3d_tile_selection_error_count`, `x3d_tile_selection_error_at` | Content errors as borrowed strings, one per index. |
 | `x3d_tile_selection_count`, `x3d_tile_selection_at` | Each `x3d_tile_content` gives the declaring `tileset_uri`, resolved `uri`, `group` when `has_group` is set, and `placement_count`. |
 | `x3d_tile_selection_placement_at` | Copies the indexed placement into 16 column-major doubles mapping model coordinates to X3D world coordinates. |

@@ -89,8 +89,8 @@ std::unique_ptr<x3d_shader_translation> translated(const runtime::extract::Shade
 namespace x3d::c_api {
 
 runtime::extract::ShaderValidation shaderVerdict(uint8_t verdict, const char *error) {
-  if (verdict == X3D_SHADER_PENDING) return {false, {}, true};
-  if (verdict != X3D_SHADER_INVALID) return {true, {}};
+  if (verdict == X3D_SHADER_CHECK_PENDING) return {false, {}, true};
+  if (verdict != X3D_SHADER_CHECK_INVALID) return {true, {}};
   return {false, error ? error : "rejected by the host"};
 }
 
@@ -108,7 +108,7 @@ std::unique_ptr<x3d_shader> copyShader(const runtime::extract::ShaderProgramDesc
 
 // x3d_shader_stage numbers the SDK stages in order, from 1.
 static_assert(int(runtime::extract::ShaderStageDesc::Stage::TessEval) + 1 ==
-              X3D_SHADER_TESS_EVALUATION);
+              X3D_SHADER_STAGE_TESS_EVALUATION);
 
 x3d_shader_stage_data shaderStageView(const runtime::extract::ShaderStageDesc &stage) {
   return {static_cast<x3d_shader_stage>(stage.stage) + 1,
@@ -203,7 +203,7 @@ x3d_status x3d_shader_stage_translate(const x3d_shader_stage_data *pointer,
   return boundary([&] {
     auto &result = output(out);
     const auto &stage = required(pointer);
-    require(stage.stage >= X3D_SHADER_VERTEX && stage.stage <= X3D_SHADER_TESS_EVALUATION,
+    require(stage.stage >= X3D_SHADER_STAGE_VERTEX && stage.stage <= X3D_SHADER_STAGE_TESS_EVALUATION,
             X3D_ERR_ARGUMENT, "no such shader stage");
     require(stage.source.data || !stage.source.size, X3D_ERR_ARGUMENT, "required pointer is null");
     runtime::extract::ShaderProgramDesc program;

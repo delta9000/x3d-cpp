@@ -72,7 +72,7 @@ TEST_CASE("A session lists its movies with the time each shows") {
     x3d_material *material = nullptr;
     REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
     const auto texture = textureOf(material);
-    if (texture.source == X3D_TEXTURE_MOVIE)
+    if (texture.source == X3D_TEXTURE_SOURCE_MOVIE)
       CHECK((texture.movie == movies[0].key || texture.movie == movies[1].key));
     else
       CHECK(texture.movie == 0);

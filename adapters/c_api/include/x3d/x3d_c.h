@@ -45,6 +45,10 @@ extern "C" {
  * A call x3d_foo_at reads entry `index` of a counted list, and x3d_foo_view
  * reads the contents of an owned object.
  *
+ * The constants of an enumeration share a prefix that no other enumeration's
+ * constants have: X3D_ITEM_KIND_MESH, X3D_ITEM_ROLE_VISUAL. The typedefs are
+ * plain integers, so compilers do not report a constant of the wrong one.
+ *
  * Text is UTF-8, file paths included, also on Windows.
  *
  * Float matrices are column-major. Only a matrix inside an x3d_value keeps
@@ -189,13 +193,17 @@ typedef struct x3d_buffer {
 
 typedef uint32_t x3d_resource_kind;
 enum {
-  X3D_RESOURCE_INLINE = 1, X3D_RESOURCE_EXTERNPROTO = 2, X3D_RESOURCE_TEXTURE = 3,
-  X3D_RESOURCE_MOVIE = 4, X3D_RESOURCE_AUDIO = 5, X3D_RESOURCE_SHADER = 6,
-  X3D_RESOURCE_FONT = 7, X3D_RESOURCE_EXTERNAL_GEOMETRY = 8,
-  X3D_RESOURCE_SCRIPT = 9, X3D_RESOURCE_METADATA = 10
+  X3D_RESOURCE_KIND_INLINE = 1, X3D_RESOURCE_KIND_EXTERNPROTO = 2,
+  X3D_RESOURCE_KIND_TEXTURE = 3, X3D_RESOURCE_KIND_MOVIE = 4,
+  X3D_RESOURCE_KIND_AUDIO = 5, X3D_RESOURCE_KIND_SHADER = 6,
+  X3D_RESOURCE_KIND_FONT = 7, X3D_RESOURCE_KIND_EXTERNAL_GEOMETRY = 8,
+  X3D_RESOURCE_KIND_SCRIPT = 9, X3D_RESOURCE_KIND_METADATA = 10
 };
 typedef uint32_t x3d_resource_status;
-enum { X3D_RESOURCE_READY = 1, X3D_RESOURCE_PENDING = 2, X3D_RESOURCE_FAILED = 3 };
+enum {
+  X3D_RESOURCE_STATUS_READY = 1, X3D_RESOURCE_STATUS_PENDING = 2,
+  X3D_RESOURCE_STATUS_FAILED = 3
+};
 /* Where a resource handler puts its answer. Valid until the handler returns. */
 typedef struct x3d_resource_reply x3d_resource_reply;
 /* The resource's bytes, copied before the call returns; NULL with size 0 for an
@@ -332,9 +340,10 @@ typedef void (*x3d_url_list_handler)(void *user, const x3d_string *urls, size_t 
  * Anchor opens. What is behind the urls is not read. Added in minor 22. */
 X3D_C_API x3d_status x3d_doc_resource_urls(const x3d_doc *doc, x3d_url_list_handler handler,
                                            void *user);
-/* x3d_doc_write with options, which must name the encoding. VRML97 has no place for much of X3D: `omitted`,
- * unless NULL, receives an X3D_DIAGNOSTIC_OMITTED warning for each thing left
- * out. Added in minor 16. */
+/* x3d_doc_write with options, which must name the encoding. VRML97 has no place
+ * for much of X3D: `omitted`, unless NULL, receives an
+ * X3D_DIAGNOSTIC_CATEGORY_OMITTED warning for each thing left out. Added in
+ * minor 16. */
 X3D_C_API x3d_status x3d_doc_write_with(const x3d_doc *doc, const x3d_write_options *options,
                                         x3d_buffer *out, x3d_diagnostics **omitted);
 /* Frees the bytes and clears *buffer. */
@@ -342,26 +351,26 @@ X3D_C_API void x3d_buffer_free(x3d_buffer *buffer);
 
 typedef uint32_t x3d_diagnostic_category;
 enum {
-  X3D_DIAGNOSTIC_RANGE = 1,
-  X3D_DIAGNOSTIC_PROTO = 2,
-  X3D_DIAGNOSTIC_INLINE = 3,
-  X3D_DIAGNOSTIC_READER = 4,
-  X3D_DIAGNOSTIC_VERSION = 5,
-  X3D_DIAGNOSTIC_ROUTE = 6,
-  X3D_DIAGNOSTIC_PROFILE = 7,         /* a component above the declared profile */
-  X3D_DIAGNOSTIC_DUPLICATE_META = 8,
-  X3D_DIAGNOSTIC_UNUSED_PROTO = 9,
-  X3D_DIAGNOSTIC_COORD_INDEX = 10,    /* indexed geometry with points but no coordIndex */
-  X3D_DIAGNOSTIC_HANIM = 11,
-  X3D_DIAGNOSTIC_DEF_NAME = 12,
-  X3D_DIAGNOSTIC_SCRIPT = 13,         /* a Script program the linked engine does not compile */
-  X3D_DIAGNOSTIC_IMPORT = 14,         /* model content an import could not map */
-  X3D_DIAGNOSTIC_ROOM = 15,           /* rejected room input or RoomGroup placement */
-  X3D_DIAGNOSTIC_OMITTED = 16         /* what a written document left out */
+  X3D_DIAGNOSTIC_CATEGORY_RANGE = 1,
+  X3D_DIAGNOSTIC_CATEGORY_PROTO = 2,
+  X3D_DIAGNOSTIC_CATEGORY_INLINE = 3,
+  X3D_DIAGNOSTIC_CATEGORY_READER = 4,
+  X3D_DIAGNOSTIC_CATEGORY_VERSION = 5,
+  X3D_DIAGNOSTIC_CATEGORY_ROUTE = 6,
+  X3D_DIAGNOSTIC_CATEGORY_PROFILE = 7,       /* a component above the declared profile */
+  X3D_DIAGNOSTIC_CATEGORY_DUPLICATE_META = 8,
+  X3D_DIAGNOSTIC_CATEGORY_UNUSED_PROTO = 9,
+  X3D_DIAGNOSTIC_CATEGORY_COORD_INDEX = 10,  /* indexed geometry with points but no coordIndex */
+  X3D_DIAGNOSTIC_CATEGORY_HANIM = 11,
+  X3D_DIAGNOSTIC_CATEGORY_DEF_NAME = 12,
+  X3D_DIAGNOSTIC_CATEGORY_SCRIPT = 13,       /* a Script program the linked engine does not compile */
+  X3D_DIAGNOSTIC_CATEGORY_IMPORT = 14,       /* model content an import could not map */
+  X3D_DIAGNOSTIC_CATEGORY_ROOM = 15,         /* rejected room input or RoomGroup placement */
+  X3D_DIAGNOSTIC_CATEGORY_OMITTED = 16       /* what a written document left out */
 };
 
 typedef uint32_t x3d_diagnostic_severity;
-enum { X3D_DIAGNOSTIC_WARNING = 1, X3D_DIAGNOSTIC_ERROR = 2 };
+enum { X3D_DIAGNOSTIC_SEVERITY_WARNING = 1, X3D_DIAGNOSTIC_SEVERITY_ERROR = 2 };
 
 typedef struct x3d_diagnostic {
   x3d_diagnostic_category category;
@@ -441,14 +450,14 @@ typedef struct x3d_import_options {
 /* A glTF (.gltf, .glb) or BVH model or a Gaussian splat capture (.spz, .ply)
  * as a document. File import writes the
  * model's texture images below the output directory. `warnings` (optional)
- * receives X3D_DIAGNOSTIC_IMPORT warnings for content the backend could not
- * map. ERR_IO when the file cannot be read, ERR_PARSE when no backend reads it.
+ * receives X3D_DIAGNOSTIC_CATEGORY_IMPORT warnings for content the backend
+ * could not map. ERR_IO when the file cannot be read, ERR_PARSE when no backend reads it.
  * The caller frees both results. */
 X3D_C_API x3d_status x3d_doc_import_file(const char *path, const x3d_import_options *options,
                                         x3d_doc **out, x3d_diagnostics **warnings);
 /* glTF bytes the host fetched, for use in place: nothing is written.
  * Relative uris resolve against base_url. External buffers and metadata
- * schemas come through `handler` as X3D_RESOURCE_INLINE (PENDING returns
+ * schemas come through `handler` as X3D_RESOURCE_KIND_INLINE (PENDING returns
  * X3D_PENDING); images become ImageTexture urls (embedded images as data:
  * urls) that the session resolves like any other texture. `name` labels the
  * model (may be NULL). Only hanim, autoplay and samples_per_interval apply. With
@@ -643,8 +652,8 @@ X3D_C_API x3d_status x3d_session_post_event(x3d_session *session, const x3d_node
                                            const char *field, const x3d_value *value);
 
 /* The count of authored ROUTEs the session bound and those it rejected
- * (unknown field, wrong direction, type mismatch), as X3D_DIAGNOSTIC_ROUTE errors, up to the last
- * tick: a ROUTE to an IMPORTed node binds when its Inline loads. A ROUTE that
+ * (unknown field, wrong direction, type mismatch), as
+ * X3D_DIAGNOSTIC_CATEGORY_ROUTE errors, up to the last tick: a ROUTE to an IMPORTed node binds when its Inline loads. A ROUTE that
  * names an unknown node counts in neither; x3d_doc_validate reports it. Either
  * output may be NULL, but not both. */
 X3D_C_API x3d_status x3d_session_route_report(const x3d_session *session, size_t *bound,
@@ -717,7 +726,7 @@ X3D_C_API void x3d_delta_free(x3d_delta *delta);
  * extraction the file is valid and has no meshes. */
 typedef struct x3d_glb_options {
   uint32_t struct_size;
-  /* Image bytes for texture urls, asked with X3D_RESOURCE_TEXTURE and the url
+  /* Image bytes for texture urls, asked with X3D_RESOURCE_KIND_TEXTURE and the url
    * resolved against its base. PNG and JPEG are embedded; anything else (or
    * FAILED, PENDING, NULL handler) leaves the url as a reference. Session calls
    * from it return X3D_ERR_BUSY. */
@@ -735,7 +744,7 @@ X3D_C_API x3d_status x3d_session_write_glb(const x3d_session *session, const x3d
                                           x3d_buffer *out);
 
 typedef uint32_t x3d_topology;
-enum { X3D_TRIANGLES = 1, X3D_LINES = 2, X3D_POINTS = 3 };
+enum { X3D_TOPOLOGY_TRIANGLES = 1, X3D_TOPOLOGY_LINES = 2, X3D_TOPOLOGY_POINTS = 3 };
 
 typedef struct x3d_mesh_data {
   const float *positions;    /* 3 floats per vertex. */
@@ -937,32 +946,34 @@ typedef struct x3d_material_data {
 
 typedef uint32_t x3d_texture_slot;
 enum {
-  X3D_TEXTURE_BASE_COLOR = 1, X3D_TEXTURE_NORMAL = 2, X3D_TEXTURE_EMISSIVE = 3,
-  X3D_TEXTURE_OCCLUSION = 4, X3D_TEXTURE_METALLIC_ROUGHNESS = 5, X3D_TEXTURE_SPECULAR = 6,
-  X3D_TEXTURE_DIFFUSE = 7, X3D_TEXTURE_SHININESS = 8, X3D_TEXTURE_AMBIENT = 9
+  X3D_TEXTURE_SLOT_BASE_COLOR = 1, X3D_TEXTURE_SLOT_NORMAL = 2,
+  X3D_TEXTURE_SLOT_EMISSIVE = 3, X3D_TEXTURE_SLOT_OCCLUSION = 4,
+  X3D_TEXTURE_SLOT_METALLIC_ROUGHNESS = 5, X3D_TEXTURE_SLOT_SPECULAR = 6,
+  X3D_TEXTURE_SLOT_DIFFUSE = 7, X3D_TEXTURE_SLOT_SHININESS = 8,
+  X3D_TEXTURE_SLOT_AMBIENT = 9
 };
 
 typedef uint32_t x3d_texture_source;
 enum {
-  X3D_TEXTURE_URL = 1,      /* ImageTexture: resolve urls against base_url. */
-  X3D_TEXTURE_PIXELS = 2,   /* PixelTexture: RGBA8 pixels below. */
-  X3D_TEXTURE_MOVIE = 3,    /* MovieTexture: urls, and `movie`. */
-  X3D_TEXTURE_MULTI = 4,    /* MultiTexture outside a material (a Background face, a
-                             * projector): x3d_material_texture_stage_at. A material's
-                             * MultiTexture arrives as one texture per stage instead,
-                             * each with its own source, multi_mode and texcoord_set. */
-  X3D_TEXTURE_CUBE = 5,     /* ComposedCubeMapTexture faces are stages 0-5
-                             * (front, back, left, right, top, bottom);
-                             * ImageCubeMapTexture has urls. A cube map is fixed
-                             * to the world axes. It is sampled along the
-                             * texture's generator vector (eye-space modes turned
-                             * to world space), else x3d_mesh_texcoord_set3_at, else
-                             * the reflection vector in world space, then
-                             * texture3d_matrix. */
-  X3D_TEXTURE_GENERATED_CUBE = 6, /* Rendered by the host (x3d_session_generated_cube_maps);
-                                   * face size in width/height; sampled as CUBE. */
-  X3D_TEXTURE_3D = 7,       /* X3DTexture3DNode: urls, or slices as stages. */
-  X3D_TEXTURE_RENDERED = 8  /* RenderedTexture: drawn by the host; size in width/height. */
+  X3D_TEXTURE_SOURCE_URL = 1,     /* ImageTexture: resolve urls against base_url. */
+  X3D_TEXTURE_SOURCE_PIXELS = 2,  /* PixelTexture: RGBA8 pixels below. */
+  X3D_TEXTURE_SOURCE_MOVIE = 3,   /* MovieTexture: urls, and `movie`. */
+  /* MultiTexture outside a material (a Background face, a projector):
+   * x3d_material_texture_stage_at. A material's MultiTexture arrives as one
+   * texture per stage instead, each with its own source, multi_mode and
+   * texcoord_set. */
+  X3D_TEXTURE_SOURCE_MULTI = 4,
+  /* ComposedCubeMapTexture faces are stages 0-5 (front, back, left, right, top,
+   * bottom); ImageCubeMapTexture has urls. A cube map is fixed to the world
+   * axes. It is sampled along the texture's generator vector (eye-space modes
+   * turned to world space), else x3d_mesh_texcoord_set3_at, else the reflection
+   * vector in world space, then texture3d_matrix. */
+  X3D_TEXTURE_SOURCE_CUBE = 5,
+  /* Rendered by the host (x3d_session_generated_cube_maps); face size in
+   * width/height; sampled as CUBE. */
+  X3D_TEXTURE_SOURCE_GENERATED_CUBE = 6,
+  X3D_TEXTURE_SOURCE_3D = 7,      /* X3DTexture3DNode: urls, or slices as stages. */
+  X3D_TEXTURE_SOURCE_RENDERED = 8 /* RenderedTexture: drawn by the host; size in width/height. */
 };
 
 typedef uint32_t x3d_boundary_mode;
@@ -1335,22 +1346,22 @@ X3D_C_API void x3d_environment_free(x3d_environment *environment);
 
 typedef uint32_t x3d_item_kind;
 enum {
-  X3D_ITEM_MESH = 1,       /* x3d_session_item_mesh */
-  X3D_ITEM_PARTICLES = 2,  /* x3d_session_item_particles (§40) */
-  X3D_ITEM_VOLUME = 3,     /* x3d_session_item_volume (§41); the mesh is its box */
-  X3D_ITEM_SPLATS = 4      /* x3d_session_item_splats; mesh positions are the centres */
+  X3D_ITEM_KIND_MESH = 1,       /* x3d_session_item_mesh */
+  X3D_ITEM_KIND_PARTICLES = 2,  /* x3d_session_item_particles (§40) */
+  X3D_ITEM_KIND_VOLUME = 3,     /* x3d_session_item_volume (§41); the mesh is its box */
+  X3D_ITEM_KIND_SPLATS = 4      /* x3d_session_item_splats; mesh positions are the centres */
 };
 typedef uint32_t x3d_item_role;
 enum {
-  X3D_ITEM_VISUAL = 1,
-  X3D_ITEM_COLLISION_PROXY = 2 /* §37 collision geometry; only with collision proxies on */
+  X3D_ITEM_ROLE_VISUAL = 1,
+  X3D_ITEM_ROLE_COLLISION_PROXY = 2 /* §37 collision geometry; only with collision proxies on */
 };
 
 #define X3D_MAX_CLIP_PLANES 6
 
 typedef struct x3d_item_info {
-  x3d_item_kind kind;          /* X3D_ITEM_MESH, _PARTICLES, _VOLUME or _SPLATS. */
-  x3d_item_role role;          /* X3D_ITEM_VISUAL or _COLLISION_PROXY; the numbers overlap kind's. */
+  x3d_item_kind kind;          /* X3D_ITEM_KIND_MESH, _PARTICLES, _VOLUME or _SPLATS. */
+  x3d_item_role role;          /* X3D_ITEM_ROLE_VISUAL or _COLLISION_PROXY; the numbers overlap kind's. */
   int32_t layer;               /* x3d_layer_data.ordinal of the layer it is drawn in. */
   float viewport[4];           /* left, right, bottom, top: fractions of the surface. */
   uint8_t cast_shadow;         /* X3DShapeNode.castShadow. */
@@ -1644,7 +1655,9 @@ X3D_C_API x3d_status x3d_session_item_particle_mesh(const x3d_session *session, 
 
 typedef struct x3d_volume x3d_volume;
 typedef uint32_t x3d_volume_kind;
-enum { X3D_VOLUME_DATA = 1, X3D_VOLUME_ISO_SURFACE = 2, X3D_VOLUME_SEGMENTED = 3 };
+enum {
+  X3D_VOLUME_KIND_DATA = 1, X3D_VOLUME_KIND_ISO_SURFACE = 2, X3D_VOLUME_KIND_SEGMENTED = 3
+};
 typedef struct x3d_volume_data {
   x3d_volume_kind kind;
   float dimensions[3];         /* Local box size, centred on the origin. */
@@ -1977,10 +1990,10 @@ X3D_C_API x3d_status x3d_session_create_nodes(x3d_session *session, const char *
                                              const x3d_node **out, size_t capacity,
                                              size_t *count);
 /* What the last x3d_session_create_nodes left out of its text (nothing for text
- * that did not become nodes), as
- * X3D_DIAGNOSTIC_READER warnings (an unknown node or field, a bad value, a USE of an
- * unknown name, a missing PROTO declaration) and X3D_DIAGNOSTIC_ROUTE errors
- * (a ROUTE that does not bind). Added in minor 20. */
+ * that did not become nodes), as X3D_DIAGNOSTIC_CATEGORY_READER warnings (an
+ * unknown node or field, a bad value, a USE of an unknown name, a missing PROTO
+ * declaration) and X3D_DIAGNOSTIC_CATEGORY_ROUTE errors (a ROUTE that does not
+ * bind). Added in minor 20. */
 X3D_C_API x3d_status x3d_session_create_diagnostics(const x3d_session *session,
                                                    x3d_diagnostics **out);
 /* Place child, a created node or one already in the scene (which is then
@@ -2063,7 +2076,7 @@ X3D_C_API x3d_status x3d_session_edit(x3d_session *session, const x3d_scene_edit
  * the text loads. A DEF name that two nodes share gets a number (Lamp_2).
  * XML, CLASSIC or JSON; any other encoding is ERR_ARGUMENT, as is a node of a PROTO
  * instance's body. ERR_LIMIT when the text is longer than max_bytes; 0: no limit.
- * `omitted`, unless NULL, receives an X3D_DIAGNOSTIC_OMITTED warning for each
+ * `omitted`, unless NULL, receives an X3D_DIAGNOSTIC_CATEGORY_OMITTED warning for each
  * ROUTE the text cannot say. The scene stays as it is, but DEF names and pick
  * paths borrowed from the session end here. Free *out with x3d_buffer_free.
  * Added in minor 25. */
@@ -2079,8 +2092,9 @@ typedef struct x3d_shader x3d_shader;
 
 typedef uint32_t x3d_shader_stage;
 enum {
-  X3D_SHADER_VERTEX = 1, X3D_SHADER_FRAGMENT = 2, X3D_SHADER_GEOMETRY = 3,
-  X3D_SHADER_TESS_CONTROL = 4, X3D_SHADER_TESS_EVALUATION = 5
+  X3D_SHADER_STAGE_VERTEX = 1, X3D_SHADER_STAGE_FRAGMENT = 2,
+  X3D_SHADER_STAGE_GEOMETRY = 3, X3D_SHADER_STAGE_TESS_CONTROL = 4,
+  X3D_SHADER_STAGE_TESS_EVALUATION = 5
 };
 
 typedef struct x3d_shader_data {
@@ -2133,7 +2147,7 @@ X3D_C_API x3d_status x3d_shader_stage_at(const x3d_shader *shader, size_t index,
 X3D_C_API x3d_status x3d_shader_field_at(const x3d_shader *shader, size_t index,
                                          x3d_shader_field_data *out, size_t out_size);
 /* Texture `texture` of field `field`, resolved like a material texture, for a
- * sampler uniform (Annex I Table I.2: X3D_TEXTURE_3D to sampler3D, CUBE and
+ * sampler uniform (Annex I Table I.2: X3D_TEXTURE_SOURCE_3D to sampler3D, CUBE and
  * GENERATED_CUBE to samplerCube, others to sampler2D). */
 X3D_C_API x3d_status x3d_shader_field_texture_at(const x3d_shader *shader, size_t field,
                                                  size_t texture, x3d_texture_data *out,
@@ -2178,7 +2192,7 @@ enum {
   X3D_SHADER_STREAM_COLOR = 3, X3D_SHADER_STREAM_TEXCOORD = 4, X3D_SHADER_STREAM_FOG_DEPTH = 5
 };
 typedef uint32_t x3d_shader_scalar;
-enum { X3D_SHADER_FLOAT = 1, X3D_SHADER_INT = 2, X3D_SHADER_UINT = 3 };
+enum { X3D_SHADER_SCALAR_FLOAT = 1, X3D_SHADER_SCALAR_INT = 2, X3D_SHADER_SCALAR_UINT = 3 };
 
 /* A vertex input. It reads the mesh's x3d_mesh_vertex_attribute_at stream of
  * its name when there is one, else `stream`, else zeros. */
@@ -2272,23 +2286,25 @@ X3D_C_API x3d_status x3d_session_shader_uniforms(const x3d_session *session, uin
                                                  size_t capacity);
 
 /* Results of the two callbacks below. PENDING was added in minor 9. */
-enum { X3D_SHADER_INVALID = 0, X3D_SHADER_VALID = 1, X3D_SHADER_PENDING = 2 };
+enum {
+  X3D_SHADER_CHECK_INVALID = 0, X3D_SHADER_CHECK_VALID = 1, X3D_SHADER_CHECK_PENDING = 2
+};
 
 /* A host compile and link check, called on the ticking thread while a program
  * is selected (during ticks and extraction). `shader` is borrowed for the call;
- * the x3d_shader_* reads work on it. Return X3D_SHADER_VALID if the program is
- * usable, else X3D_SHADER_INVALID and optionally point *error at a
- * NUL-terminated message, copied before the call returns. X3D_SHADER_PENDING
+ * the x3d_shader_* reads work on it. Return X3D_SHADER_CHECK_VALID if the program is
+ * usable, else X3D_SHADER_CHECK_INVALID and optionally point *error at a
+ * NUL-terminated message, copied before the call returns. X3D_SHADER_CHECK_PENDING
  * says there is no verdict yet: the next tick asks again. Session calls made
  * from it return X3D_ERR_BUSY. */
 typedef uint8_t (*x3d_shader_validator)(void *user, const x3d_shader *shader,
                                          const char **error);
 
 /* Compile one GLSL stage without linking or changing the active program.
- * The stage and its strings are borrowed for the call. Return X3D_SHADER_VALID
- * only after successful compilation. On X3D_SHADER_INVALID, *error may point to
+ * The stage and its strings are borrowed for the call. Return X3D_SHADER_CHECK_VALID
+ * only after successful compilation. On X3D_SHADER_CHECK_INVALID, *error may point to
  * a diagnostic string, copied immediately after the callback returns.
- * X3D_SHADER_PENDING asks again on the next tick. Session calls from the
+ * X3D_SHADER_CHECK_PENDING asks again on the next tick. Session calls from the
  * callback return X3D_ERR_BUSY. */
 typedef uint8_t (*x3d_shader_stage_compiler)(void *user,
                                              const x3d_shader_stage_data *stage,
@@ -2544,7 +2560,7 @@ typedef struct x3d_packed_mesh {
   x3d_component_type index_type; /* X3D_COMPONENT_USHORT or _UINT. */
   uint32_t vertex_count;
   uint32_t index_count;
-  x3d_topology topology;       /* 0 means X3D_TRIANGLES. */
+  x3d_topology topology;       /* 0 means X3D_TOPOLOGY_TRIANGLES. */
   uint8_t ccw, solid;          /* Zero-initialized: clockwise, two-sided. */
 } x3d_packed_mesh;
 /* A geometry node the SDK does not tessellate itself: an ExternalGeometry
@@ -2656,14 +2672,14 @@ typedef struct x3d_session_options {
   /* X3D_INTERACTION_* bits. Without any, x3d_session_set_pointer and
    * x3d_session_set_layer_rays return ERR_UNSUPPORTED; the KeySensor and
    * StringSensor calls need SENSORS, and the x3d_session_nav_*, nav_key, nav_mode
-   * and view_offset calls NAVIGATION. x3d_session_navigation (mode X3D_NAV_NONE),
+   * and view_offset calls NAVIGATION. x3d_session_navigation (mode X3D_NAV_MODE_NONE),
    * x3d_session_pointer_target (no hit) and the viewpoint calls always work. */
   x3d_interaction interaction;
   /* Decides each external url of an activated Anchor. NULL: they are dropped. */
   x3d_anchor_handler anchor_handler;
   void *anchor_user;
   /* Emit §37 collision geometry (RigidBodyCollection, CollisionCollection,
-   * CollisionSensor.collider) as X3D_ITEM_COLLISION_PROXY items. */
+   * CollisionSensor.collider) as X3D_ITEM_ROLE_COLLISION_PROXY items. */
   uint8_t emit_collision_proxies;
   /* Fetches Inline documents loaded at run time (load TRUE, a new url, or
    * content that was pending) and LoadSensor resources. NULL: Inlines load
@@ -2672,7 +2688,7 @@ typedef struct x3d_session_options {
   void *resource_user;
   /* Run Script nodes (§29) on the engine this library was built with
    * (x3d_build_info.script_engine). Script url entries are fetched through
-   * resource_handler (X3D_RESOURCE_SCRIPT), else from the document's directory.
+   * resource_handler (X3D_RESOURCE_KIND_SCRIPT), else from the document's directory.
    * Without an engine or script_host, creation returns X3D_ERR_UNSUPPORTED. */
   uint8_t scripts;
   /* Receives external Browser.loadURL and replaceWorld requests. NULL: those
@@ -2690,7 +2706,7 @@ typedef struct x3d_session_options {
    * succeeds. NULL: none. Must outlive the session. */
   const x3d_cancel *cancel;
   /* §31 shaders: ShaderPart and ShaderProgram urls other than data: are
-   * fetched through resource_handler (X3D_RESOURCE_SHADER), else from the
+   * fetched through resource_handler (X3D_RESOURCE_KIND_SHADER), else from the
    * document's directory. shader_validator replaces the built-in check (one
    * VERTEX and one FRAGMENT part, no duplicate types); NULL keeps it. */
   x3d_shader_validator shader_validator;
@@ -2712,7 +2728,7 @@ typedef struct x3d_session_options {
   uint8_t disable_physics;
   uint8_t enable_audio;        /* Nonzero: the built-in audio backend. */
   /* Decodes external geometry. NULL: the SDK reads binary STL (.stl url
-   * entries) through resource_handler as X3D_RESOURCE_EXTERNAL_GEOMETRY,
+   * entries) through resource_handler as X3D_RESOURCE_KIND_EXTERNAL_GEOMETRY,
    * else from the document's directory. */
   x3d_external_geometry_handler external_geometry;
   void *external_geometry_user;
@@ -2990,9 +3006,9 @@ X3D_C_API x3d_status x3d_session_string_key(x3d_session *session, x3d_string_key
 
 typedef uint32_t x3d_nav_mode;
 enum {
-  X3D_NAV_SCENE = 0,           /* Setter only: follow NavigationInfo.type. */
-  X3D_NAV_NONE = 1, X3D_NAV_EXAMINE = 2, X3D_NAV_FLY = 3, X3D_NAV_WALK = 4,
-  X3D_NAV_LOOKAT = 5, X3D_NAV_EXPLORE = 6
+  X3D_NAV_MODE_SCENE = 0,      /* Setter only: follow NavigationInfo.type. */
+  X3D_NAV_MODE_NONE = 1, X3D_NAV_MODE_EXAMINE = 2, X3D_NAV_MODE_FLY = 3,
+  X3D_NAV_MODE_WALK = 4, X3D_NAV_MODE_LOOKAT = 5, X3D_NAV_MODE_EXPLORE = 6
 };
 /* Give the viewer `seconds` beyond the scene's time, before the next tick. A
  * paused host ticks at an unchanged time and passes the time that went by, so
@@ -3047,7 +3063,7 @@ X3D_C_API x3d_status x3d_session_set_view_offset(x3d_session *session, const flo
  * returns to the bound viewpoint. ERR_ARGUMENT for a matrix that is not finite
  * and rigid leaves the current pose. */
 X3D_C_API x3d_status x3d_session_set_viewer_pose(x3d_session *session, const float matrix16[16]);
-/* Override NavigationInfo.type; X3D_NAV_SCENE restores it. Browser menus
+/* Override NavigationInfo.type; X3D_NAV_MODE_SCENE restores it. Browser menus
  * use x3d_session_navigation().offered_modes to restrict user choices. */
 X3D_C_API x3d_status x3d_session_set_nav_mode(x3d_session *session, x3d_nav_mode mode);
 /* The user's own factor on the scene's navigation speed, 1 by default. It holds
@@ -3157,7 +3173,7 @@ typedef struct x3d_room_frame {
  * the document was loaded with x3d_load_options.extensions. */
 X3D_C_API x3d_status x3d_session_submit_room_frame(x3d_session *session, const x3d_room_frame *frame);
 /* What the last tick found wrong with the room input and with RoomGroup
- * placement, as X3D_DIAGNOSTIC_ROOM warnings. Empty when the scene has no CAVE
+ * placement, as X3D_DIAGNOSTIC_CATEGORY_ROOM warnings. Empty when the scene has no CAVE
  * sensors. ERR_UNSUPPORTED as x3d_session_submit_room_frame. */
 X3D_C_API x3d_status x3d_session_room_diagnostics(const x3d_session *session, x3d_diagnostics **out);
 

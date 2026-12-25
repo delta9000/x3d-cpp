@@ -17,9 +17,9 @@ std::string shaderField(const x3d_string &s) { return std::string(s.data, s.size
 x3d_resource_status fetchShader(void *, const char *url, x3d_resource_kind kind,
                                 x3d_resource_reply *reply) {
   const std::string text(url);
-  if (kind != X3D_RESOURCE_SHADER || text.size() < 9 ||
+  if (kind != X3D_RESOURCE_KIND_SHADER || text.size() < 9 ||
       text.compare(text.size() - 9, 9, "frag.glsl") != 0)
-    return X3D_RESOURCE_FAILED;
+    return X3D_RESOURCE_STATUS_FAILED;
   return x3d_test_reply(reply, kShaderFrag, std::strlen(kShaderFrag));
 }
 
@@ -65,11 +65,11 @@ TEST_CASE("C feed: shader programs with stages, uniforms and sampler textures") 
     REQUIRE(d.stage_count == 2);
     x3d_shader_stage_data st{};
     REQUIRE(x3d_shader_stage_at(shader, 0, &st, sizeof st) == X3D_OK);
-    CHECK(st.stage == X3D_SHADER_VERTEX);
+    CHECK(st.stage == X3D_SHADER_STAGE_VERTEX);
     CHECK(shaderField(st.source) == kShaderVert);
     CHECK(std::string(st.entry_point) == "main");
     REQUIRE(x3d_shader_stage_at(shader, 1, &st, sizeof st) == X3D_OK);
-    CHECK(st.stage == X3D_SHADER_FRAGMENT);
+    CHECK(st.stage == X3D_SHADER_STAGE_FRAGMENT);
     CHECK(shaderField(st.source) == kShaderFrag); // fetched through the resource handler
     CHECK(x3d_shader_stage_at(shader, 2, &st, sizeof st) == X3D_ERR_NOT_FOUND);
 
@@ -132,11 +132,11 @@ TEST_CASE("C feed: shader programs with stages, uniforms and sampler textures") 
     REQUIRE(fields["uLayers"].texture_count == 2);
     x3d_texture_data t{};
     REQUIRE(x3d_shader_field_texture_at(shader, index["uLayers"], 0, &t, sizeof t) == X3D_OK);
-    CHECK(t.source == X3D_TEXTURE_URL);
+    CHECK(t.source == X3D_TEXTURE_SOURCE_URL);
     REQUIRE(t.url_count == 1);
     CHECK(shaderField(t.urls[0]) == "a.png");
     REQUIRE(x3d_shader_field_texture_at(shader, index["uLayers"], 1, &t, sizeof t) == X3D_OK);
-    CHECK(t.source == X3D_TEXTURE_PIXELS);
+    CHECK(t.source == X3D_TEXTURE_SOURCE_PIXELS);
     CHECK(t.width == 1);
     CHECK(x3d_shader_field_texture_at(shader, index["uLayers"], 2, &t, sizeof t) == X3D_ERR_NOT_FOUND);
     CHECK(x3d_shader_field_texture_stage_at(shader, index["uLayers"], 0, 0, &t, sizeof t) ==
@@ -249,7 +249,7 @@ TEST_CASE("C feed: GLSL stage compilation precedes explicit relinking") {
       size_t count = 0;
       log.reentry = x3d_session_item_count(log.session, &count);
     }
-    if (stage->stage != X3D_SHADER_FRAGMENT) return 1;
+    if (stage->stage != X3D_SHADER_STAGE_FRAGMENT) return 1;
     log.fragments.emplace_back(stage->source.data, stage->source.size);
     if (log.fragments.back() != "broken") return 1;
     *error = "fragment compilation failed";
@@ -422,7 +422,7 @@ TEST_CASE("C feed: a translated program with its uniform buffer") {
   REQUIRE(x3d_shader_translation_attribute_at(text, 0, &a, sizeof a) == X3D_OK);
   CHECK(std::string(a.name) == "position");
   CHECK(a.stream == X3D_SHADER_STREAM_POSITION);
-  CHECK(a.scalar == X3D_SHADER_FLOAT);
+  CHECK(a.scalar == X3D_SHADER_SCALAR_FLOAT);
   CHECK(a.rows == 3);
   REQUIRE(x3d_shader_translation_attribute_at(text, 1, &a, sizeof a) == X3D_OK);
   CHECK(a.stream == X3D_SHADER_STREAM_NONE);
@@ -437,7 +437,7 @@ TEST_CASE("C feed: a translated program with its uniform buffer") {
   REQUIRE(sampler.has_texture == 1);
   x3d_texture_data t{};
   REQUIRE(x3d_shader_translation_texture(text, 0, &t, sizeof t) == X3D_OK);
-  CHECK(t.source == X3D_TEXTURE_PIXELS);
+  CHECK(t.source == X3D_TEXTURE_SOURCE_PIXELS);
   REQUIRE(x3d_shader_translation_sampler_at(text, 1, &sampler, sizeof sampler) == X3D_OK);
   CHECK(sampler.has_texture == 0);
   CHECK(x3d_shader_translation_texture(text, 1, &t, sizeof t) == X3D_ERR_NOT_FOUND);
@@ -469,11 +469,11 @@ TEST_CASE("C feed: a translated program with its uniform buffer") {
   x3d_shader_translation_free(nullptr);
 
   const std::string broken = "uniform B { float a; }; void main() {}";
-  const x3d_shader_stage_data stage{X3D_SHADER_FRAGMENT, {broken.data(), broken.size()}, "main"};
+  const x3d_shader_stage_data stage{X3D_SHADER_STAGE_FRAGMENT, {broken.data(), broken.size()}, "main"};
   CHECK(x3d_shader_stage_translate(&stage, &text) == X3D_ERR_UNSUPPORTED);
   CHECK(std::string(x3d_last_error()).find("uniform blocks") != std::string::npos);
   CHECK(text == nullptr);
-  const x3d_shader_stage_data good{X3D_SHADER_FRAGMENT, {kShaderFrag, std::strlen(kShaderFrag)}, "main"};
+  const x3d_shader_stage_data good{X3D_SHADER_STAGE_FRAGMENT, {kShaderFrag, std::strlen(kShaderFrag)}, "main"};
   REQUIRE(x3d_shader_stage_translate(&good, &text) == X3D_OK);
   REQUIRE(x3d_shader_translation_view(text, &d, sizeof d) == X3D_OK);
   CHECK(d.vertex.size == 0);
@@ -483,7 +483,7 @@ TEST_CASE("C feed: a translated program with its uniform buffer") {
 
 TEST_CASE("C feed: a pending verdict is asked for again, and revalidation drops a refused program") {
   struct Host {
-    uint8_t verdict = X3D_SHADER_VALID;
+    uint8_t verdict = X3D_SHADER_CHECK_VALID;
     int calls = 0;
   } host;
   x3d_session_options options{};
@@ -527,7 +527,7 @@ TEST_CASE("C feed: a pending verdict is asked for again, and revalidation drops 
   CHECK(host.calls == calls);
 
   // While the new compiler has no verdict the program stays as it was.
-  host.verdict = X3D_SHADER_PENDING;
+  host.verdict = X3D_SHADER_CHECK_PENDING;
   REQUIRE(x3d_session_revalidate_shaders(s.session) == X3D_OK);
   tick();
   tick();
@@ -537,7 +537,7 @@ TEST_CASE("C feed: a pending verdict is asked for again, and revalidation drops 
   CHECK(flag("isSelected"));
   CHECK(drawn());
 
-  host.verdict = X3D_SHADER_INVALID;
+  host.verdict = X3D_SHADER_CHECK_INVALID;
   tick();
   s.snapshot();
   CHECK_FALSE(flag("isValid"));
@@ -545,7 +545,7 @@ TEST_CASE("C feed: a pending verdict is asked for again, and revalidation drops 
   CHECK_FALSE(drawn());
 
   // Pending from the start reports nothing until the verdict.
-  Host slow{X3D_SHADER_PENDING, 0};
+  Host slow{X3D_SHADER_CHECK_PENDING, 0};
   options.shader_user = &slow;
   Session late(xml, &options);
   REQUIRE(x3d_session_find_def(late.session, "S", &node) == X3D_OK);
@@ -554,7 +554,7 @@ TEST_CASE("C feed: a pending verdict is asked for again, and revalidation drops 
   x3d_shader *shader = nullptr;
   CHECK(x3d_session_item_shader(late.session, late.items.at(0), &shader) == X3D_ERR_NOT_FOUND);
   CHECK(std::string(x3d_last_error()) == "render item has no shader program");
-  slow.verdict = X3D_SHADER_VALID;
+  slow.verdict = X3D_SHADER_CHECK_VALID;
   REQUIRE(x3d_session_tick(late.session, 0.2) == X3D_OK);
   late.snapshot();
   CHECK(x3d_session_item_shader(late.session, late.items.at(0), &shader) == X3D_OK);

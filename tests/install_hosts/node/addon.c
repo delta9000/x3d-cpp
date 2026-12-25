@@ -29,7 +29,7 @@ static x3d_resource_status serve(void *user, const char *url, x3d_resource_kind 
   bool is_buffer = false;
   void *data;
   size_t size;
-  if (kind != X3D_RESOURCE_INLINE ||
+  if (kind != X3D_RESOURCE_KIND_INLINE ||
       napi_get_reference_value(w->env, w->resolver, &resolver) != napi_ok ||
       napi_get_undefined(w->env, &receiver) != napi_ok ||
       napi_create_string_utf8(w->env, url, NAPI_AUTO_LENGTH, &argument) != napi_ok ||
@@ -37,8 +37,8 @@ static x3d_resource_status serve(void *user, const char *url, x3d_resource_kind 
       napi_is_buffer(w->env, result, &is_buffer) != napi_ok || !is_buffer ||
       napi_get_buffer_info(w->env, result, &data, &size) != napi_ok ||
       x3d_resource_reply_data(reply, data, size) != X3D_OK)
-    return X3D_RESOURCE_FAILED;
-  return X3D_RESOURCE_READY;
+    return X3D_RESOURCE_STATUS_FAILED;
+  return X3D_RESOURCE_STATUS_READY;
 }
 
 static void close_world(world *w) {

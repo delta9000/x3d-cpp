@@ -199,6 +199,20 @@ compares the header with that record.
 |---|---|
 | New function, enumerator or struct, or members appended to a struct that can [grow](#struct-growth) | A higher `X3D_C_API_MINOR`, then `--update` |
 | Any other change to a recorded struct, or a removed struct or function | A new major, then `--update` |
+| A renamed constant with the same value | Neither: hosts change their source, and built ones keep working |
+
+## Constants
+
+The constants of an enumeration share a prefix that no other enumeration's
+constants have, such as `X3D_ITEM_KIND_MESH` and `X3D_ITEM_ROLE_VISUAL`.
+`x3d_status` (`X3D_OK`, `X3D_PENDING`, `X3D_ERR_*`) and `x3d_field_type`
+(`X3D_SF*`, `X3D_MF*`) have more than one. `tests/test_c_api_layout.py` checks
+the rule.
+
+Most enumeration typedefs, such as `x3d_item_kind`, are fixed-width integers.
+C and C++ compilers therefore accept a constant of another enumeration in a
+comparison, assignment or argument without a warning. The prefix makes such a
+mistake visible in the source.
 
 ## Struct growth
 
@@ -240,14 +254,14 @@ What each minor added. A struct that came with a call is not listed.
 | 6 | `x3d_session_projected_light_revisions` | [Render feed](render-feed.md#render-feed) |
 | 7 | `x3d_session_item_order` | [Render feed](render-feed.md#render-feed) |
 | 8 | `x3d_session_options.max_scene_vertices` | [Sessions](sessions.md#session-options) |
-| 9 | `x3d_shader_translate`, `x3d_shader_stage_translate`, the `x3d_shader_translation_*` calls, `x3d_session_shader_uniforms`, `x3d_session_revalidate_shaders`; `X3D_SHADER_PENDING` | [Render feed](render-feed.md#translated-programs) |
+| 9 | `x3d_shader_translate`, `x3d_shader_stage_translate`, the `x3d_shader_translation_*` calls, `x3d_session_shader_uniforms`, `x3d_session_revalidate_shaders`; `X3D_SHADER_CHECK_PENDING` | [Render feed](render-feed.md#translated-programs) |
 | 10 | `x3d_session_description`, `x3d_session_set_description`, `x3d_session_browser_option`, `x3d_session_set_browser_option`, `x3d_session_set_rendering_properties`, `x3d_session_change_viewpoint`, `x3d_session_nav_look`, `x3d_resource_reply_refresh`; `script_tick_budget_ms`, `browser_options` and `rendering_properties` of `x3d_session_options`; `refresh` of `x3d_texture_data` and `x3d_texture_pixels` | [Services](services.md#the-browser-object) |
 | 11 | `x3d_session_movie_count`, `x3d_session_movie_at`, `x3d_session_set_movie`, `x3d_movie_open`, `x3d_movie_view`, `x3d_movie_frame_at`, `x3d_movie_free`; `x3d_texture_data.movie`; `X3D_FEATURE_MOVIES` | [Render feed](render-feed.md#movies) |
 | 12 | `x3d_session_font_library_count`, `x3d_session_font_library_at`; `x3d_session_options.text_handler` | [Render feed](render-feed.md#shaped-lines) |
 | 13 | `x3d_session_nav_view_object`, `x3d_session_set_nav_speed`, `x3d_session_set_nav_collision` | [Sessions](sessions.md#interaction) |
 | 14 | `x3d_tileset_frame_of`, `x3d_session_show_tiles` | [3D Tiles](tiles.md#tiles-in-a-running-scene) |
 | 15 | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at`, `x3d_outline_free` | [Sessions](sessions.md#outline) |
-| 16 | `x3d_doc_write_with`; `X3D_ENCODING_VRML97`, `X3D_DIAGNOSTIC_OMITTED` | [Documents](documents.md#urls-of-a-written-document) |
+| 16 | `x3d_doc_write_with`; `X3D_ENCODING_VRML97`, `X3D_DIAGNOSTIC_CATEGORY_OMITTED` | [Documents](documents.md#urls-of-a-written-document) |
 | 17 | `x3d_session_dis_reopen`; `dis_handler` and `audio_input_handler` of `x3d_session_options`; `X3D_FEATURE_DIS` | [Services](services.md#dis) |
 | 18 | `x3d_session_nav_level`; `def` and `pose` of `x3d_viewpoint_data` | [Sessions](sessions.md#interaction) |
 | 19 | `x3d_session_options.start_time` | [Sessions](sessions.md#session-options) |

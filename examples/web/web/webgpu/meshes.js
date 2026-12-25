@@ -97,11 +97,11 @@ export const meshMethods = {
         const o3 = a.out(), channels = read => [0, 1, 2, 3].map(k =>
           read(mp, Math.min(k, Math.max(1, m.texcoord_set_count) - 1), o3) === C.X3D_OK ? b.u32(o3) : 0);
         const channels3 = channels(b.fn.x3d_mesh_texcoord_set3_at);
-        const weights = m.topology === C.X3D_TRIANGLES ? channels(b.fn.x3d_mesh_texcoord_weights_at).map(p => f32(p, 1)) : [];
+        const weights = m.topology === C.X3D_TOPOLOGY_TRIANGLES ? channels(b.fn.x3d_mesh_texcoord_weights_at).map(p => f32(p, 1)) : [];
         const weighted = weights.some(Boolean);
         const authored3 = [...new Set(channels3.filter(Boolean))];
         const coords3 = channels3.reduce((mask, p, k) => p ? mask | 1 << k : mask, weighted ? WEIGHTED_COORDS : 0);
-        const wide = weighted || authored3.length > 1 && m.topology === C.X3D_TRIANGLES;
+        const wide = weighted || authored3.length > 1 && m.topology === C.X3D_TOPOLOGY_TRIANGLES;
         const tc3 = (wide ? channels3 : authored3.slice(0, 1)).map(p => f32(p, 3));
         const indices = m.index_count ? M.HEAPU32.subarray(m.indices >> 2, (m.indices >> 2) + m.index_count) : null;
         // The program's §31.4.2 inputs. Meshes with any are not compared for sharing.
@@ -202,8 +202,8 @@ export const meshMethods = {
     const vb = upload(m.vertices, GPUBufferUsage.VERTEX, previous?.vb);
     if (!m.indices) previous?.ib?.destroy();
     const ib = m.indices ? upload(m.indices, GPUBufferUsage.INDEX, previous?.ib) : null;
-    const primGroup = m.topology !== C.X3D_TRIANGLES && ib ? this._primGroup(vb, ib) : null;
-    const lines = m.topology === C.X3D_LINES;
+    const primGroup = m.topology !== C.X3D_TOPOLOGY_TRIANGLES && ib ? this._primGroup(vb, ib) : null;
+    const lines = m.topology === C.X3D_TOPOLOGY_LINES;
     if (!m.attributes) previous?.ab?.destroy();
     const ab = m.attributes ? upload(m.attributeData, GPUBufferUsage.VERTEX, previous?.ab) : null;
     const streams = new Set([C.X3D_SHADER_STREAM_POSITION, ...m.hasNormals ? [C.X3D_SHADER_STREAM_NORMAL] : [],
@@ -211,7 +211,7 @@ export const meshMethods = {
     // What a program's vertex state depends on.
     const vertexLayout = [...streams, m.glyph, m.coords3, m.stride, m.attributeStride,
       ...Array.from(m.attributes ?? [], ([name, { offset, components }]) => `${name}:${offset}:${components}`)].join();
-    return { ...m, attributeData: null, ab, streams, vertexLayout, runs: m.topology === C.X3D_POINTS && m.indices ? indexRuns(m.indices) : null, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup,
+    return { ...m, attributeData: null, ab, streams, vertexLayout, runs: m.topology === C.X3D_TOPOLOGY_POINTS && m.indices ? indexRuns(m.indices) : null, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup,
       triangleOrder: previous?.triangleOrder };
   },
 
@@ -226,7 +226,7 @@ export const meshMethods = {
   // restarting where a segment does not begin at the previous one's end. Null for anything drawn solid.
   _dashGroup(it, view, region, n) {
     const g = it.mesh, m = it.material;
-    if (g.topology !== C.X3D_LINES || !g.primGroup || !g.indices || !m.line_applied || !(m.line_type >= 2 && m.line_type <= 5)) return null;
+    if (g.topology !== C.X3D_TOPOLOGY_LINES || !g.primGroup || !g.indices || !m.line_applied || !(m.line_type >= 2 && m.line_type <= 5)) return null;
     const mvp = mul(this._projection(region.width / region.height), mul(view, it.model));
     const V = g.vertices, I = g.indices, segs = Math.floor(I.length / 2), data = new Float32Array(3 + segs);
     data[0] = m.line_type; data[1] = Math.max(1, m.linewidth_scale > 0 ? m.linewidth_scale : 1); data[2] = 1;

@@ -54,13 +54,13 @@ static x3d_resource_status serve(void *user, const char *url, x3d_resource_kind 
   char *data;
   size_t size = 0;
   x3d_status status;
-  if (kind != X3D_RESOURCE_INLINE) return X3D_RESOURCE_FAILED;
+  if (kind != X3D_RESOURCE_KIND_INLINE) return X3D_RESOURCE_STATUS_FAILED;
   snprintf(path, sizeof path, "%s%s", (const char *)user, name ? name + 1 : url);
   data = read_file(path, &size);
-  if (!data) return X3D_RESOURCE_FAILED;
+  if (!data) return X3D_RESOURCE_STATUS_FAILED;
   status = CALL(x3d_resource_reply_data)(reply, (const uint8_t *)data, size);
   free(data);
-  return status == X3D_OK ? X3D_RESOURCE_READY : X3D_RESOURCE_FAILED;
+  return status == X3D_OK ? X3D_RESOURCE_STATUS_READY : X3D_RESOURCE_STATUS_FAILED;
 }
 
 #define TRY(call)                                                             \

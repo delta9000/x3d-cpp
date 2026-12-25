@@ -74,7 +74,7 @@ x3d_status x3d_session_route_report(const x3d_session *pointer, size_t *bound,
     if (rejected) {
       auto list = std::make_unique<x3d_diagnostics>();
       for (const auto &error : routes.rejected)
-        list->entries.push_back({X3D_DIAGNOSTIC_ROUTE, X3D_DIAGNOSTIC_ERROR,
+        list->entries.push_back({X3D_DIAGNOSTIC_CATEGORY_ROUTE, X3D_DIAGNOSTIC_SEVERITY_ERROR,
                                  runtime::routeErrorMessage(session.scene(), error),
                                  runtime::routeErrorLine(session.scene(), error)});
       *rejected = list.release();

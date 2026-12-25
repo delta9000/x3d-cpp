@@ -16,12 +16,12 @@ let world = [UInt8](FileManager.default.contents(atPath: directory + "world.x3d"
 let serve: x3d_resource_handler = { user, url, kind, reply in
     let name = String(cString: url!).split(separator: "/").last!
     let path = String(cString: user!.assumingMemoryBound(to: CChar.self)) + name
-    guard kind == X3D_RESOURCE_INLINE, let data = FileManager.default.contents(atPath: path) else {
-        return x3d_resource_status(X3D_RESOURCE_FAILED)
+    guard kind == X3D_RESOURCE_KIND_INLINE, let data = FileManager.default.contents(atPath: path) else {
+        return x3d_resource_status(X3D_RESOURCE_STATUS_FAILED)
     }
     let bytes = [UInt8](data)
     let status = x3d_resource_reply_data(reply, bytes, bytes.count)
-    return x3d_resource_status(status == X3D_OK ? X3D_RESOURCE_READY : X3D_RESOURCE_FAILED)
+    return x3d_resource_status(status == X3D_OK ? X3D_RESOURCE_STATUS_READY : X3D_RESOURCE_STATUS_FAILED)
 }
 
 var info = x3d_build_info()

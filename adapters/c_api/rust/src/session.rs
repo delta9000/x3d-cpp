@@ -192,12 +192,12 @@ impl NavMode {
     ];
     fn raw(self) -> x3d_nav_mode {
         match self {
-            Self::None => X3D_NAV_NONE,
-            Self::Examine => X3D_NAV_EXAMINE,
-            Self::Fly => X3D_NAV_FLY,
-            Self::Walk => X3D_NAV_WALK,
-            Self::LookAt => X3D_NAV_LOOKAT,
-            Self::Explore => X3D_NAV_EXPLORE,
+            Self::None => X3D_NAV_MODE_NONE,
+            Self::Examine => X3D_NAV_MODE_EXAMINE,
+            Self::Fly => X3D_NAV_MODE_FLY,
+            Self::Walk => X3D_NAV_MODE_WALK,
+            Self::LookAt => X3D_NAV_MODE_LOOKAT,
+            Self::Explore => X3D_NAV_MODE_EXPLORE,
         }
     }
 }
@@ -296,7 +296,7 @@ unsafe extern "C" fn on_anchor(
             }),
         );
     }
-    X3D_RESOURCE_READY
+    X3D_RESOURCE_STATUS_READY
 }
 
 unsafe extern "C" fn on_audio_input(
@@ -703,7 +703,7 @@ impl Session {
     /// Overrides the world's navigation mode. `None` gives it back. Offer only
     /// the modes in [`Navigation::offered`].
     pub fn set_navigation(&mut self, mode: Option<NavMode>) -> Result<()> {
-        let mode = mode.map_or(X3D_NAV_SCENE, NavMode::raw);
+        let mode = mode.map_or(X3D_NAV_MODE_SCENE, NavMode::raw);
         check(unsafe { x3d_session_set_nav_mode(self.raw, mode) })
     }
     /// Frames the whole world on the next tick.

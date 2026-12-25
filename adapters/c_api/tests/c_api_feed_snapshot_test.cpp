@@ -54,7 +54,7 @@ TEST_CASE("The C render feed preserves mesh arrays and separates geometry, pose 
   REQUIRE(x3d_mesh_view(original, &before, sizeof before) == X3D_OK);
   REQUIRE(before.vertex_count == 3);
   REQUIRE(before.index_count == 3);
-  CHECK(before.topology == X3D_TRIANGLES);
+  CHECK(before.topology == X3D_TOPOLOGY_TRIANGLES);
   CHECK(before.ccw == 0);
   CHECK(before.solid == 1);
   REQUIRE(before.normals != nullptr);
@@ -67,7 +67,7 @@ TEST_CASE("The C render feed preserves mesh arrays and separates geometry, pose 
     REQUIRE(x3d_session_item_mesh(session, ids[i], &mesh) == X3D_OK);
     x3d_mesh_data data{};
     REQUIRE(x3d_mesh_view(mesh, &data, sizeof data) == X3D_OK);
-    CHECK(data.topology == (i == 1 ? X3D_LINES : X3D_POINTS));
+    CHECK(data.topology == (i == 1 ? X3D_TOPOLOGY_LINES : X3D_TOPOLOGY_POINTS));
     CHECK(data.normals == nullptr);
     x3d_mesh_free(mesh);
   }
@@ -208,7 +208,7 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
   options.image_user = &images;
   options.image_handler = [](void *user, const char *url, x3d_resource_kind kind,
                              x3d_resource_reply *) -> x3d_resource_status {
-    CHECK(kind == X3D_RESOURCE_TEXTURE);
+    CHECK(kind == X3D_RESOURCE_KIND_TEXTURE);
     auto &images = *static_cast<Images *>(user);
     images.asked = url;
     // The writer walks the extraction, so the session is busy.
@@ -216,7 +216,7 @@ TEST_CASE("C API bounds, fits a camera and writes the extraction as glTF") {
     CHECK(x3d_session_tick(images.session, 1) == X3D_ERR_BUSY);
     CHECK(x3d_session_delta(images.session, X3D_VIEW_NONE, &delta) == X3D_ERR_BUSY);
     CHECK(x3d_session_destroy(images.session) == X3D_ERR_BUSY);
-    return X3D_RESOURCE_FAILED;
+    return X3D_RESOURCE_STATUS_FAILED;
   };
   options.generator = "c-test";
   REQUIRE(x3d_session_write_glb(session, &options, &glb) == X3D_OK);

@@ -35,7 +35,7 @@ pub enum Textures {
 }
 impl Textures {
     pub(crate) fn filter(self, t: &mut x3d_texture_data) {
-        if !matches!(t.source, X3D_TEXTURE_URL | X3D_TEXTURE_PIXELS) {
+        if !matches!(t.source, X3D_TEXTURE_SOURCE_URL | X3D_TEXTURE_SOURCE_PIXELS) {
             return;
         }
         match self {
@@ -121,7 +121,7 @@ mod tests {
     fn named_filters_stay() {
         // SAFETY: the struct is plain data, and zeros are values of all its fields.
         let mut t: x3d_texture_data = unsafe { std::mem::zeroed() };
-        t.source = X3D_TEXTURE_PIXELS;
+        t.source = X3D_TEXTURE_SOURCE_PIXELS;
         t.mag_filter = X3D_MAG_DEFAULT;
         t.min_filter = X3D_MIN_DEFAULT;
         t.anisotropic_degree = 1.;
@@ -137,7 +137,11 @@ mod tests {
         assert_eq!(filtered(Textures::Low, t), low);
         assert_eq!(filtered(Textures::High, t), high);
 
-        for source in [X3D_TEXTURE_MOVIE, X3D_TEXTURE_RENDERED, X3D_TEXTURE_CUBE] {
+        for source in [
+            X3D_TEXTURE_SOURCE_MOVIE,
+            X3D_TEXTURE_SOURCE_RENDERED,
+            X3D_TEXTURE_SOURCE_CUBE,
+        ] {
             for quality in [Textures::Low, Textures::High] {
                 let t = x3d_texture_data { source, ..t };
                 assert_eq!(filtered(quality, t), plain);

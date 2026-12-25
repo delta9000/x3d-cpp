@@ -149,13 +149,13 @@ export const pipelineMethods = {
       ((samples === 4) << 6) | (captureCoordinates << 7) | (environmentLighting << 8) | (instanced << 9) | (wideVertex << 10);
     let p = variants.get(key);
     if (p) return p;
-    const tris = topology === C.X3D_TRIANGLES;
+    const tris = topology === C.X3D_TOPOLOGY_TRIANGLES;
     const blendState = blend ? SURFACE_BLEND : undefined;
     if (!tris) {
       p = this.device.createRenderPipeline({ layout: this.shared.primPipelineLayout, multisample: { count: samples },
-        vertex: { module: this.module, entryPoint: topology === C.X3D_LINES ? 'vsLine' : 'vsPoint', constants: { wideLine, environmentLighting } },
+        vertex: { module: this.module, entryPoint: topology === C.X3D_TOPOLOGY_LINES ? 'vsLine' : 'vsPoint', constants: { wideLine, environmentLighting } },
         fragment: { module: this.module, entryPoint: 'fsStamp', constants: { environmentLighting }, targets: [{ format, blend: blendState }] },
-        primitive: { topology: topology === C.X3D_POINTS ? 'triangle-strip' : wideLine ? 'triangle-list' : 'point-list' },
+        primitive: { topology: topology === C.X3D_TOPOLOGY_POINTS ? 'triangle-strip' : wideLine ? 'triangle-list' : 'point-list' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'greater' } });
       variants.set(key, p);
       return p;
@@ -179,7 +179,7 @@ export const pipelineMethods = {
       fragment: { module, entryPoint: shadowPass ? 'fsShadow' : captureCoordinates ? 'fsCapture' : 'fs',
         constants: instanced ? { byteTarget } : { environmentLighting, shadowPass, msaa: samples === 4, byteTarget, wideVertex },
         targets: shadowPass ? [] : [{ format, blend: blendState }] },
-      primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_LINES ? 'line-list' : 'point-list',
+      primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_TOPOLOGY_LINES ? 'line-list' : 'point-list',
         cullMode: tris && solid ? 'back' : 'none', frontFace: ccw ? 'ccw' : 'cw' },
       depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: shadowPass ? 'less' : 'greater', depthBiasSlopeScale: shadowPass ? 1 : 0 },
     });

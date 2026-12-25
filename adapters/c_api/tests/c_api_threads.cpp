@@ -303,10 +303,10 @@ x3d_resource_status fetch(void *user, const char *url, x3d_resource_kind, x3d_re
   if (name.starts_with("file://")) name.erase(0, 7);
   const auto path = static_cast<const Host *>(user)->directory / name;
   std::error_code error;
-  if (name.empty() || !fs::is_regular_file(path, error)) return X3D_RESOURCE_FAILED;
+  if (name.empty() || !fs::is_regular_file(path, error)) return X3D_RESOURCE_STATUS_FAILED;
   const auto bytes = readFile(path);
-  return x3d_resource_reply_data(reply, asBytes(bytes), bytes.size()) == X3D_OK ? X3D_RESOURCE_READY
-                                                                               : X3D_RESOURCE_FAILED;
+  return x3d_resource_reply_data(reply, asBytes(bytes), bytes.size()) == X3D_OK ? X3D_RESOURCE_STATUS_READY
+                                                                               : X3D_RESOURCE_STATUS_FAILED;
 }
 
 x3d_resource_status decode(void *, const char *, const char *, x3d_texture_pixels *out) {
@@ -314,7 +314,7 @@ x3d_resource_status decode(void *, const char *, const char *, x3d_texture_pixel
   out->rgba = pixels;
   out->width = out->height = 4;
   out->components = 4;
-  return X3D_RESOURCE_READY;
+  return X3D_RESOURCE_STATUS_READY;
 }
 
 struct Destroy {

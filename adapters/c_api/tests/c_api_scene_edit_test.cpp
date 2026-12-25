@@ -133,7 +133,7 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   using Kinds = std::vector<x3d_diagnostic_category>;
   CHECK(lost("<Group DEF='G'><Nope/></Group>"
              "<Transform DEF='T'><ROUTE fromNode='G' fromField='visible' toNode='T' toField='scale'/></Transform>") ==
-        Kinds{X3D_DIAGNOSTIC_READER, X3D_DIAGNOSTIC_ROUTE});
+        Kinds{X3D_DIAGNOSTIC_CATEGORY_READER, X3D_DIAGNOSTIC_CATEGORY_ROUTE});
   CHECK(lost("<Group/>").empty());
   CHECK(x3d_session_create_diagnostics(session, nullptr) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_destroy(session) == X3D_OK);

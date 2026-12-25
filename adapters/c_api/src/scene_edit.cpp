@@ -240,8 +240,8 @@ x3d_status x3d_session_create_diagnostics(const x3d_session *pointer, x3d_diagno
     auto list = std::make_unique<x3d_diagnostics>();
     for (const auto &problem : checkedSession(pointer).createProblems)
       list->entries.push_back(problem.isRoute
-          ? x3d_diagnostics::Entry{X3D_DIAGNOSTIC_ROUTE, X3D_DIAGNOSTIC_ERROR, problem.message, problem.line}
-          : x3d_diagnostics::Entry{X3D_DIAGNOSTIC_READER, X3D_DIAGNOSTIC_WARNING, problem.message, problem.line});
+          ? x3d_diagnostics::Entry{X3D_DIAGNOSTIC_CATEGORY_ROUTE, X3D_DIAGNOSTIC_SEVERITY_ERROR, problem.message, problem.line}
+          : x3d_diagnostics::Entry{X3D_DIAGNOSTIC_CATEGORY_READER, X3D_DIAGNOSTIC_SEVERITY_WARNING, problem.message, problem.line});
     result = list.release();
   });
 }
@@ -354,7 +354,7 @@ x3d_status x3d_session_write(x3d_session *pointer, const x3d_node *node, x3d_enc
       throw OwnedError{X3D_ERR_ARGUMENT, e.what()};
     }
     auto list = std::make_unique<x3d_diagnostics>();
-    for (auto &one : left) list->entries.push_back({X3D_DIAGNOSTIC_OMITTED, X3D_DIAGNOSTIC_WARNING, std::move(one)});
+    for (auto &one : left) list->entries.push_back({X3D_DIAGNOSTIC_CATEGORY_OMITTED, X3D_DIAGNOSTIC_SEVERITY_WARNING, std::move(one)});
     result = ownedBuffer(text);
     if (omitted) *omitted = list.release();
   });

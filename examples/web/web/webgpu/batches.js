@@ -24,7 +24,7 @@ export function tieMargin(projection, eye, width, height) {
 }
 
 // Lines and points cover whole pixels beyond their box, and particles have none.
-const boundsOf = mesh => mesh.topology !== C.X3D_TRIANGLES ? null : mesh.poseBounds || (mesh.lo ? mesh : null);
+const boundsOf = mesh => mesh.topology !== C.X3D_TOPOLOGY_TRIANGLES ? null : mesh.poseBounds || (mesh.lo ? mesh : null);
 export const sameRect = (a, b) => a === b || (a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
 
 /** The batches of one layer, kept across frames. A draw is { it, slot, texGroup,

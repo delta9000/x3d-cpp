@@ -131,8 +131,8 @@ runtime::extract::TextureResolverWithBase textureDecoderFor(x3d_texture_decoder 
     const bool outer = std::exchange(state->inHook, true);
     const x3d_resource_status status = decoder(user, url.c_str(), base.c_str(), &out);
     state->inHook = outer;
-    if (status == X3D_RESOURCE_PENDING) return TexturePixelResult::makePending();
-    if (status != X3D_RESOURCE_READY) return TexturePixelResult::makeFailed();
+    if (status == X3D_RESOURCE_STATUS_PENDING) return TexturePixelResult::makePending();
+    if (status != X3D_RESOURCE_STATUS_READY) return TexturePixelResult::makeFailed();
     const uint64_t layers = out.layers ? out.layers : 1, depth = out.depth ? out.depth : 1;
     if (!out.rgba || !out.width || !out.height || (layers != 1 && layers != 6) ||
         (layers == 6 && depth != 1) || out.components > 4)
@@ -340,8 +340,8 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
               return handler(user, view, request.candidate);
             });
             switch (status) {
-            case X3D_RESOURCE_READY: return sdk::AssetStatus::Ready;
-            case X3D_RESOURCE_PENDING: return sdk::AssetStatus::Pending;
+            case X3D_RESOURCE_STATUS_READY: return sdk::AssetStatus::Ready;
+            case X3D_RESOURCE_STATUS_PENDING: return sdk::AssetStatus::Pending;
             default: return sdk::AssetStatus::Failed;
             }
           };

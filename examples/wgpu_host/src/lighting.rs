@@ -411,7 +411,7 @@ impl Lights {
                         nearest: if nearest(t.mag_filter) { 0x3f } else { 0 },
                         ..Default::default()
                     };
-                    if t.source != X3D_TEXTURE_CUBE {
+                    if t.source != X3D_TEXTURE_SOURCE_CUBE {
                         return Ok(cube);
                     }
                     if t.stage_count == 0 || (!t.rgba.is_null() && t.depth == 6) {
@@ -689,7 +689,7 @@ impl Lights {
                 Content::Volume(_) => read.next().unwrap(),
                 Content::Splats(_) => continue,
             };
-            if mesh.topology != X3D_TRIANGLES {
+            if mesh.topology != X3D_TOPOLOGY_TRIANGLES {
                 continue;
             }
             casters.push(Caster {

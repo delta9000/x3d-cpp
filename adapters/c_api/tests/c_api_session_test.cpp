@@ -652,7 +652,7 @@ TEST_CASE("C API writes enum tokens, indexes the bound viewpoint and keeps cube-
   REQUIRE(x3d_session_environment(session, &env) == X3D_OK);
   x3d_texture_data face{};
   REQUIRE(x3d_environment_face(env, 0, &face, sizeof face) == X3D_OK);
-  CHECK(face.source == X3D_TEXTURE_CUBE);
+  CHECK(face.source == X3D_TEXTURE_SOURCE_CUBE);
   CHECK(face.stage_count == 6);
   CHECK(x3d_environment_face(env, 1, &face, sizeof face) == X3D_ERR_NOT_FOUND);
   x3d_environment_free(env);

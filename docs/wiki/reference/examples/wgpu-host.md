@@ -414,7 +414,7 @@ Only reuse them after every consumer, including any frame replay, finishes.
   must be regular files of at most 256 MiB. `strict_urls` rejects empty
   paths, a leading `//` and any `:`, `?`, `%` or backslash in the path
   before the fragment. Data URLs remain supported. The resolver refuses
-  `X3D_RESOURCE_SCRIPT` unless `allow_script_resources` is set.
+  `X3D_RESOURCE_KIND_SCRIPT` unless `allow_script_resources` is set.
 - `LoadOptions::extensions` loads the SDK's extension nodes; the library
   must have `X3D_FEATURE_EXTENSIONS`. Submit [room and device
   input](../c-api/sessions.md#room-and-device-input) through `Session::raw`.

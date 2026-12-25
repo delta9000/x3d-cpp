@@ -30,7 +30,7 @@ static x3d_resource_status pending(void *user, const char *url, x3d_resource_kin
                                    x3d_resource_reply *reply)
 {
     (void)user, (void)url, (void)kind, (void)reply;
-    return X3D_RESOURCE_PENDING;
+    return X3D_RESOURCE_STATUS_PENDING;
 }
 
 static int leak_session(int scripts)

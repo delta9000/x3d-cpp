@@ -86,23 +86,23 @@ x3d_pointer pointerAt(float x, float y, float ox, float oy, float oz, bool down,
 
 TEST_CASE("C API reports the initial and offered NavigationInfo modes") {
   const auto bit = [](x3d_nav_mode mode) { return 1u << mode; };
-  const uint32_t all = bit(X3D_NAV_NONE) | bit(X3D_NAV_EXAMINE) | bit(X3D_NAV_FLY) |
-                       bit(X3D_NAV_WALK) | bit(X3D_NAV_LOOKAT) | bit(X3D_NAV_EXPLORE);
+  const uint32_t all = bit(X3D_NAV_MODE_NONE) | bit(X3D_NAV_MODE_EXAMINE) | bit(X3D_NAV_MODE_FLY) |
+                       bit(X3D_NAV_MODE_WALK) | bit(X3D_NAV_MODE_LOOKAT) | bit(X3D_NAV_MODE_EXPLORE);
   struct Case {
     const char *types;
     x3d_nav_mode initial;
     uint32_t offered;
   };
   for (const Case test : {
-           Case{R"('"unknown" "WALK" "FLY" "WALK"')", X3D_NAV_WALK, bit(X3D_NAV_WALK) | bit(X3D_NAV_FLY)},
-           Case{R"('"NONE" "EXAMINE"')", X3D_NAV_NONE, bit(X3D_NAV_NONE) | bit(X3D_NAV_EXAMINE)},
-           Case{R"('"LOOKAT" "EXPLORE"')", X3D_NAV_LOOKAT, bit(X3D_NAV_LOOKAT) | bit(X3D_NAV_EXPLORE)},
-           Case{R"('"FLY" "ANY"')", X3D_NAV_FLY, all},
-           Case{R"('"ANY" "WALK"')", X3D_NAV_EXAMINE, all},
-           Case{R"('"any" "WALK"')", X3D_NAV_WALK, bit(X3D_NAV_WALK)},
-           Case{R"('"any" "unrecognized"')", X3D_NAV_EXAMINE, all},
-           Case{"''", X3D_NAV_EXAMINE, all},
-           Case{nullptr, X3D_NAV_EXAMINE, all},
+           Case{R"('"unknown" "WALK" "FLY" "WALK"')", X3D_NAV_MODE_WALK, bit(X3D_NAV_MODE_WALK) | bit(X3D_NAV_MODE_FLY)},
+           Case{R"('"NONE" "EXAMINE"')", X3D_NAV_MODE_NONE, bit(X3D_NAV_MODE_NONE) | bit(X3D_NAV_MODE_EXAMINE)},
+           Case{R"('"LOOKAT" "EXPLORE"')", X3D_NAV_MODE_LOOKAT, bit(X3D_NAV_MODE_LOOKAT) | bit(X3D_NAV_MODE_EXPLORE)},
+           Case{R"('"FLY" "ANY"')", X3D_NAV_MODE_FLY, all},
+           Case{R"('"ANY" "WALK"')", X3D_NAV_MODE_EXAMINE, all},
+           Case{R"('"any" "WALK"')", X3D_NAV_MODE_WALK, bit(X3D_NAV_MODE_WALK)},
+           Case{R"('"any" "unrecognized"')", X3D_NAV_MODE_EXAMINE, all},
+           Case{"''", X3D_NAV_MODE_EXAMINE, all},
+           Case{nullptr, X3D_NAV_MODE_EXAMINE, all},
        }) {
     CAPTURE(std::string(test.types ? test.types : "no NavigationInfo"));
     std::string xml = "<X3D version='4.0' profile='Full'><Scene><Viewpoint/>";
@@ -122,12 +122,12 @@ TEST_CASE("C API reports the initial and offered NavigationInfo modes") {
     CHECK(state.offered_modes == test.offered);
     // A host can build the menu from offered_modes. The explicit override
     // remains available to an inspector even outside the authored choices.
-    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_EXPLORE) == X3D_OK);
+    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_MODE_EXPLORE) == X3D_OK);
     REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
     REQUIRE(x3d_session_navigation(session, &state, sizeof state) == X3D_OK);
-    CHECK(state.mode == X3D_NAV_EXPLORE);
+    CHECK(state.mode == X3D_NAV_MODE_EXPLORE);
     CHECK(state.offered_modes == test.offered);
-    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_SCENE) == X3D_OK);
+    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_MODE_SCENE) == X3D_OK);
     REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
     REQUIRE(x3d_session_navigation(session, &state, sizeof state) == X3D_OK);
     CHECK(state.mode == test.initial);
@@ -154,7 +154,7 @@ TEST_CASE("C API EXPLORE cursor feedback follows the Shift navigation override")
   x3d_pointer_target target{};
   REQUIRE(x3d_session_pointer_target(session, &target, sizeof target) == X3D_OK);
   CHECK(target.sensor == 1);
-  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_EXPLORE) == X3D_OK);
+  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_MODE_EXPLORE) == X3D_OK);
   REQUIRE(x3d_session_pointer_target(session, &target, sizeof target) == X3D_OK);
   CHECK(target.hit == 1);
   CHECK(target.sensor == 0);
@@ -208,7 +208,7 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
     REQUIRE(a->url_count == 1);
     l.url.assign(a->urls[0].data, a->urls[0].size);
     l.description = a->description;
-    return x3d_resource_status{X3D_RESOURCE_READY};
+    return x3d_resource_status{X3D_RESOURCE_STATUS_READY};
   };
   x3d_session_options unset = options;
   unset.struct_size = 0;
@@ -241,8 +241,8 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
 
   x3d_navigation_data nav{};
   REQUIRE(x3d_session_navigation(session, &nav, sizeof nav) == X3D_OK);
-  CHECK(nav.mode == X3D_NAV_EXAMINE);
-  CHECK(nav.offered_modes == ((1u << X3D_NAV_EXAMINE) | (1u << X3D_NAV_FLY)));
+  CHECK(nav.mode == X3D_NAV_MODE_EXAMINE);
+  CHECK(nav.offered_modes == ((1u << X3D_NAV_MODE_EXAMINE) | (1u << X3D_NAV_MODE_FLY)));
   CHECK(nav.speed == doctest::Approx(2));
   CHECK(nav.avatar_size[1] == doctest::Approx(1.6));
   CHECK(nav.near_distance == doctest::Approx(0.5));
@@ -277,17 +277,17 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
   CHECK(camera.view[14] == doctest::Approx(-10).epsilon(1e-3));
 
   // A forced FLY mode with an analog move travels at speed.
-  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_FLY) == X3D_OK);
+  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_MODE_FLY) == X3D_OK);
   REQUIRE(x3d_session_nav_move(session, 1, 0, 0) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0.3) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0.8) == X3D_OK);
   REQUIRE(x3d_session_nav_move(session, 0, 0, 0) == X3D_OK);
   REQUIRE(x3d_session_navigation(session, &nav, sizeof nav) == X3D_OK);
-  CHECK(nav.mode == X3D_NAV_FLY);
+  CHECK(nav.mode == X3D_NAV_MODE_FLY);
   REQUIRE(x3d_session_camera(session, &camera, sizeof camera) == X3D_OK);
   CHECK(camera.view[14] == doctest::Approx(-8.8).epsilon(1e-3)); // 0.6 s at speed 2
   CHECK(x3d_session_set_nav_mode(session, 99) == X3D_ERR_ARGUMENT);
-  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_SCENE) == X3D_OK);
+  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_MODE_SCENE) == X3D_OK);
   REQUIRE(x3d_session_nav_reset(session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0.9) == X3D_OK);
 
@@ -615,7 +615,7 @@ TEST_CASE("C API reports an Anchor's missing #Viewpoint as a resource diagnostic
   options.anchor_user = &log;
   options.anchor_handler = [](void *user, const x3d_anchor_activation *, size_t) {
     ++static_cast<AnchorLog *>(user)->calls;
-    return x3d_resource_status{X3D_RESOURCE_READY};
+    return x3d_resource_status{X3D_RESOURCE_STATUS_READY};
   };
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
@@ -661,7 +661,7 @@ x3d_session *interactiveSession(std::string_view xml) {
   options.script_call_budget_ms = c_api_test::kPatientScriptBudgetMs;
   x3d_session *session = nullptr;
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
-  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_NONE) == X3D_OK);
+  REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_MODE_NONE) == X3D_OK);
   return session;
 }
 
@@ -820,8 +820,8 @@ TEST_CASE("C API navigation and input calls refuse values that are not finite or
   REQUIRE(x3d_session_tick(s, 0) == X3D_OK);
 
   double now = 0;
-  for (const x3d_nav_mode mode : {X3D_NAV_NONE, X3D_NAV_EXAMINE, X3D_NAV_FLY, X3D_NAV_WALK, X3D_NAV_LOOKAT,
-                                  X3D_NAV_EXPLORE}) {
+  for (const x3d_nav_mode mode : {X3D_NAV_MODE_NONE, X3D_NAV_MODE_EXAMINE, X3D_NAV_MODE_FLY, X3D_NAV_MODE_WALK, X3D_NAV_MODE_LOOKAT,
+                                  X3D_NAV_MODE_EXPLORE}) {
     CAPTURE(mode);
     REQUIRE(x3d_session_set_nav_mode(s, mode) == X3D_OK);
     REQUIRE(x3d_session_tick(s, now += 0.01) == X3D_OK); // the mode used by the last tick
@@ -830,7 +830,7 @@ TEST_CASE("C API navigation and input calls refuse values that are not finite or
     CHECK(nav.mode == mode);
   }
   CHECK(x3d_session_set_nav_mode(s, 99) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_session_set_nav_mode(s, X3D_NAV_SCENE) == X3D_OK);
+  CHECK(x3d_session_set_nav_mode(s, X3D_NAV_MODE_SCENE) == X3D_OK);
 
   for (const float bad : {std::nanf(""), HUGE_VALF, -HUGE_VALF}) {
     CAPTURE(bad);

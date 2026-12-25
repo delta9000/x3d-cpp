@@ -156,7 +156,7 @@ export class X3DEditDocument {
         for (let i = 0; i < n; i++) {
           const [status, o] = b.fill('x3d_diagnostic', b.fn.x3d_diagnostics_at, list, i);
           this._check(status);
-          items.push({ severity: o.severity === C.X3D_DIAGNOSTIC_ERROR ? 'error' : 'warning',
+          items.push({ severity: o.severity === C.X3D_DIAGNOSTIC_SEVERITY_ERROR ? 'error' : 'warning',
             category: CATEGORIES[o.category] || 'other', message: b.str(o.message), line: o.line });
         }
         return items;
@@ -166,8 +166,8 @@ export class X3DEditDocument {
 }
 
 const CATEGORIES = Object.fromEntries(Object.entries(C)
-  .filter(([k]) => /^X3D_DIAGNOSTIC_/.test(k) && !/^X3D_DIAGNOSTIC_(WARNING|ERROR)$/.test(k))
-  .map(([k, v]) => [v, k.slice(15).toLowerCase().replace(/_/g, '-')]));
+  .filter(([k]) => k.startsWith('X3D_DIAGNOSTIC_CATEGORY_'))
+  .map(([k, v]) => [v, k.slice('X3D_DIAGNOSTIC_CATEGORY_'.length).toLowerCase().replace(/_/g, '-')]));
 
 // The struct layouts this file reads must exist in the binding.
 for (const s of ['x3d_doc_node_info', 'x3d_route_info', 'x3d_buffer', 'x3d_field_desc'])

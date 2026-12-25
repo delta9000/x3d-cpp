@@ -18,7 +18,7 @@ use std::{
 use url::Url;
 use x3d::{
     Document, LoadOptions, RenderingProperties, ResourceRequest, SessionOptions, Severity, Status,
-    sys::{X3D_DIAGNOSTIC_INLINE, X3D_FEATURE_DIS},
+    sys::{X3D_DIAGNOSTIC_CATEGORY_INLINE, X3D_FEATURE_DIS},
 };
 use x3d_wgpu::feed::use_builtins;
 
@@ -153,7 +153,7 @@ pub fn open(address: &Url, surface: Surface, drawn: Drawn, load: Arc<Load>) -> R
     let title = doc.meta()?.into_iter().find(|(name, _)| name == "title");
     let title = title.map_or(name, |(_, title)| title);
     // The running world tells what became of its Inlines.
-    let notes = (notes.into_iter()).filter(|note| note.category != X3D_DIAGNOSTIC_INLINE);
+    let notes = (notes.into_iter()).filter(|note| note.category != X3D_DIAGNOSTIC_CATEGORY_INLINE);
     let problems = notes.map(|note| {
         let kind = match note.severity {
             Severity::Warning => "warning",

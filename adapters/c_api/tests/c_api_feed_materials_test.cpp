@@ -164,12 +164,12 @@ TEST_CASE("C feed: every material texture lands in its own slot") {
   using Slots = std::map<std::string, x3d_texture_slot>;
   CHECK(slots("<Material>" + texture("ambient") + texture("diffuse") + texture("emissive") + texture("normal") +
               texture("occlusion") + texture("shininess") + texture("specular") + "</Material>") ==
-        Slots{{"ambient", X3D_TEXTURE_AMBIENT},     {"diffuse", X3D_TEXTURE_DIFFUSE},
-              {"emissive", X3D_TEXTURE_EMISSIVE},   {"normal", X3D_TEXTURE_NORMAL},
-              {"occlusion", X3D_TEXTURE_OCCLUSION}, {"shininess", X3D_TEXTURE_SHININESS},
-              {"specular", X3D_TEXTURE_SPECULAR}});
+        Slots{{"ambient", X3D_TEXTURE_SLOT_AMBIENT},     {"diffuse", X3D_TEXTURE_SLOT_DIFFUSE},
+              {"emissive", X3D_TEXTURE_SLOT_EMISSIVE},   {"normal", X3D_TEXTURE_SLOT_NORMAL},
+              {"occlusion", X3D_TEXTURE_SLOT_OCCLUSION}, {"shininess", X3D_TEXTURE_SLOT_SHININESS},
+              {"specular", X3D_TEXTURE_SLOT_SPECULAR}});
   CHECK(slots("<PhysicalMaterial>" + texture("base") + texture("metallicRoughness") + "</PhysicalMaterial>") ==
-        Slots{{"base", X3D_TEXTURE_BASE_COLOR}, {"metallicRoughness", X3D_TEXTURE_METALLIC_ROUGHNESS}});
+        Slots{{"base", X3D_TEXTURE_SLOT_BASE_COLOR}, {"metallicRoughness", X3D_TEXTURE_SLOT_METALLIC_ROUGHNESS}});
 }
 
 TEST_SUITE_END();

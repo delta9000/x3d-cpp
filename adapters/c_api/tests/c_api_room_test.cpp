@@ -94,7 +94,7 @@ TEST_CASE("C API reports bound and rejected ROUTEs") {
   REQUIRE(x3d_session_route_report(session, &bound, &rejected) == X3D_OK);
   CHECK(bound == 2);
   std::string message;
-  CHECK(categories(rejected, &message) == std::vector<x3d_diagnostic_category>{X3D_DIAGNOSTIC_ROUTE});
+  CHECK(categories(rejected, &message) == std::vector<x3d_diagnostic_category>{X3D_DIAGNOSTIC_CATEGORY_ROUTE});
   CHECK(message.find("ROUTE Clock.fraction_changed TO T.translation: ") == 0);
   CHECK(x3d_session_route_report(session, &bound, nullptr) == X3D_OK);
   CHECK(x3d_session_route_report(session, nullptr, nullptr) == X3D_ERR_ARGUMENT);
@@ -252,7 +252,7 @@ std::string roomWarnings(x3d_session *session) {
   x3d_diagnostics *list = nullptr;
   REQUIRE(x3d_session_room_diagnostics(session, &list) == X3D_OK);
   std::string out;
-  for (const auto category : categories(list, &out)) CHECK(category == X3D_DIAGNOSTIC_ROOM);
+  for (const auto category : categories(list, &out)) CHECK(category == X3D_DIAGNOSTIC_CATEGORY_ROOM);
   return out;
 }
 

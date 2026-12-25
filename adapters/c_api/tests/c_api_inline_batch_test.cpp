@@ -38,7 +38,7 @@ x3d_resource_status load(void *, const char *url, x3d_resource_kind, x3d_resourc
     if (!std::string_view(url).ends_with(name)) continue;
     return x3d_test_reply(reply, file.data(), file.size());
   }
-  return X3D_RESOURCE_FAILED;
+  return X3D_RESOURCE_STATUS_FAILED;
 }
 
 struct Item {
@@ -88,7 +88,7 @@ struct Session {
     options.world_url = "world.x3d";
     REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     REQUIRE(x3d_session_set_surface(session, 640, 400, 1) == X3D_OK);
-    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_NONE) == X3D_OK);
+    REQUIRE(x3d_session_set_nav_mode(session, X3D_NAV_MODE_NONE) == X3D_OK);
   }
   ~Session() { x3d_session_destroy(session); }
 
@@ -319,7 +319,7 @@ x3d_resource_status serve(void *user, const char *url, x3d_resource_kind, x3d_re
   ++*static_cast<int *>(user);
   const std::string_view name(url);
   const char *other = name.ends_with("a.x3d") ? "b.x3d" : name.ends_with("b.x3d") ? "a.x3d" : nullptr;
-  if (!other) return X3D_RESOURCE_FAILED;
+  if (!other) return X3D_RESOURCE_STATUS_FAILED;
   const std::string file = inline_batch::world(
       "<Inline url='\"" + std::string(other) + "\"'/>" + inline_batch::box);
   return x3d_test_reply(reply, file.data(), file.size());

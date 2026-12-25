@@ -278,7 +278,7 @@ impl Counting {
 
 fn triangles(content: &Content) -> usize {
     match content {
-        Content::Surface(surface) if surface.0.topology == x3d::sys::X3D_TRIANGLES => {
+        Content::Surface(surface) if surface.0.topology == x3d::sys::X3D_TOPOLOGY_TRIANGLES => {
             surface.0.count() as usize / 3
         }
         _ => 0,

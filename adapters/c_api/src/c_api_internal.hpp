@@ -218,8 +218,8 @@ struct x3d_session {
 namespace x3d::c_api {
 // An owned texture descriptor with stable views for x3d_texture_data.
 struct TextureCopy {
-  x3d_texture_slot slot = X3D_TEXTURE_BASE_COLOR;
-  x3d_texture_source source = X3D_TEXTURE_URL;
+  x3d_texture_slot slot = X3D_TEXTURE_SLOT_BASE_COLOR;
+  x3d_texture_source source = X3D_TEXTURE_SOURCE_URL;
   std::vector<std::string> urls;
   std::vector<x3d_string> urlViews;
   std::string baseUrl;

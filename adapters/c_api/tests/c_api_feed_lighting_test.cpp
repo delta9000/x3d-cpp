@@ -101,7 +101,7 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   CHECK(p.view[14] == doctest::Approx(-5));
   x3d_texture_data texture{};
   REQUIRE(x3d_projectors_texture(projectors, 0, &texture, sizeof texture) == X3D_OK);
-  CHECK(texture.source == X3D_TEXTURE_PIXELS);
+  CHECK(texture.source == X3D_TEXTURE_SOURCE_PIXELS);
   CHECK(texture.width == 2);
   // Only the Box in the projector's Group is lit.
   int lit = 0;
@@ -174,11 +174,11 @@ TEST_CASE("C feed: EnvironmentLight cube faces belong to the light snapshot") {
       raw, x3d_environment_lights_free);
   x3d_texture_data cube{}, face{};
   REQUIRE(x3d_environment_lights_texture(lights.get(), 0, X3D_ENVIRONMENT_DIFFUSE, &cube, sizeof cube) == X3D_OK);
-  CHECK(cube.source == X3D_TEXTURE_CUBE);
+  CHECK(cube.source == X3D_TEXTURE_SOURCE_CUBE);
   REQUIRE(cube.stage_count == 6);
   for (size_t stage = 0; stage < cube.stage_count; ++stage) {
     REQUIRE(x3d_environment_lights_texture_stage_at(lights.get(), 0, X3D_ENVIRONMENT_DIFFUSE, stage, &face, sizeof face) == X3D_OK);
-    CHECK(face.source == X3D_TEXTURE_PIXELS);
+    CHECK(face.source == X3D_TEXTURE_SOURCE_PIXELS);
     CHECK(face.width == 1);
     CHECK(face.height == 1);
     REQUIRE(face.rgba != nullptr);
@@ -186,7 +186,7 @@ TEST_CASE("C feed: EnvironmentLight cube faces belong to the light snapshot") {
     CHECK(face.rgba[3] == 255);
   }
   REQUIRE(x3d_environment_lights_texture_stage_at(lights.get(), 0, X3D_ENVIRONMENT_SPECULAR, 2, &face, sizeof face) == X3D_OK);
-  CHECK(face.source == X3D_TEXTURE_URL);
+  CHECK(face.source == X3D_TEXTURE_SOURCE_URL);
   REQUIRE(face.url_count == 2);
   CHECK(std::string(face.urls[0].data, face.urls[0].size) == "left.png");
   CHECK(std::string(face.urls[1].data, face.urls[1].size) == "fallback.png");
@@ -363,10 +363,10 @@ TEST_CASE("C feed: a projector's MultiTexture and RenderedTexture keep their kin
   for (size_t i = 0; i < count; ++i) {
     x3d_texture_data texture{};
     REQUIRE(x3d_projectors_texture(projectors, i, &texture, sizeof texture) == X3D_OK);
-    if (texture.source == X3D_TEXTURE_MULTI) {
+    if (texture.source == X3D_TEXTURE_SOURCE_MULTI) {
       multi = true;
       CHECK(texture.stage_count == 2);
-    } else if (texture.source == X3D_TEXTURE_RENDERED) {
+    } else if (texture.source == X3D_TEXTURE_SOURCE_RENDERED) {
       rendered = true;
       CHECK(texture.width == 32);
       CHECK(texture.height == 16);

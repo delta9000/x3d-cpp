@@ -22,15 +22,15 @@ const BYTES = { u8: 1, i32: 4, f32: 4, f64: 8, str: 8 };
 const HEAP = { u8: 'HEAPU8', i32: 'HEAP32', f32: 'HEAPF32', f64: 'HEAPF64' };
 const SHIFT = { u8: 0, i32: 2, f32: 2, f64: 3 };
 
-export const NAV_MODES = { NONE: C.X3D_NAV_NONE, EXAMINE: C.X3D_NAV_EXAMINE, FLY: C.X3D_NAV_FLY,
-  WALK: C.X3D_NAV_WALK, LOOKAT: C.X3D_NAV_LOOKAT, EXPLORE: C.X3D_NAV_EXPLORE };
+export const NAV_MODES = { NONE: C.X3D_NAV_MODE_NONE, EXAMINE: C.X3D_NAV_MODE_EXAMINE, FLY: C.X3D_NAV_MODE_FLY,
+  WALK: C.X3D_NAV_MODE_WALK, LOOKAT: C.X3D_NAV_MODE_LOOKAT, EXPLORE: C.X3D_NAV_MODE_EXPLORE };
 const NAV_NAMES = Object.fromEntries(Object.entries(NAV_MODES).map(([k, v]) => [v, k]));
 export const MODIFIERS = { SHIFT: C.X3D_MODIFIER_SHIFT, CTRL: C.X3D_MODIFIER_CTRL, ALT: C.X3D_MODIFIER_ALT };
 export const NAV_KEYS = { FORWARD: C.X3D_NAV_KEY_FORWARD, BACK: C.X3D_NAV_KEY_BACK,
   LEFT: C.X3D_NAV_KEY_LEFT, RIGHT: C.X3D_NAV_KEY_RIGHT };
 
 const RESOURCE_KINDS = Object.fromEntries(['INLINE', 'EXTERNPROTO', 'TEXTURE', 'MOVIE', 'AUDIO', 'SHADER', 'FONT',
-  'EXTERNAL_GEOMETRY', 'SCRIPT', 'METADATA'].map(k => [C[`X3D_RESOURCE_${k}`], k.toLowerCase()]));
+  'EXTERNAL_GEOMETRY', 'SCRIPT', 'METADATA'].map(k => [C[`X3D_RESOURCE_KIND_${k}`], k.toLowerCase()]));
 
 export class X3DError extends Error {
   /** `line` is where the text did not parse, from 1, or 0. */
@@ -212,10 +212,10 @@ export class X3DBrowser extends EventTarget {
       return this._shaderVerdict(error, out => b.fn.x3d_shader_translate(shader, out), t => this.shaderCompiler.checkProgram(t));
     const { stage_count } = this._read('x3d_shader_data', b.fn.x3d_shader_view, shader);
     const stages = Array.from({ length: stage_count }, (_, i) => this._read('x3d_shader_stage_data', b.fn.x3d_shader_stage_at, shader, i).stage);
-    return stages.sort().join() === `${C.X3D_SHADER_VERTEX},${C.X3D_SHADER_FRAGMENT}` ? C.X3D_SHADER_VALID : C.X3D_SHADER_INVALID;
+    return stages.sort().join() === `${C.X3D_SHADER_STAGE_VERTEX},${C.X3D_SHADER_STAGE_FRAGMENT}` ? C.X3D_SHADER_CHECK_VALID : C.X3D_SHADER_CHECK_INVALID;
   }
   _onShaderStage(stage, error) {
-    if (!this.shaderCompiler) return C.X3D_SHADER_VALID;
+    if (!this.shaderCompiler) return C.X3D_SHADER_CHECK_VALID;
     return this._shaderVerdict(error, out => this.b.fn.x3d_shader_stage_translate(stage, out), t => this.shaderCompiler.checkStage(t));
   }
   _shaderVerdict(errorOut, translate, check) {
@@ -226,8 +226,8 @@ export class X3DBrowser extends EventTarget {
       try { return check(b.u32(out)); }
       finally { b.fn.x3d_shader_translation_free(b.u32(out)); }
     });
-    if (verdict.state === 'pending') return C.X3D_SHADER_PENDING;
-    if (verdict.state === 'valid') return C.X3D_SHADER_VALID;
+    if (verdict.state === 'pending') return C.X3D_SHADER_CHECK_PENDING;
+    if (verdict.state === 'valid') return C.X3D_SHADER_CHECK_VALID;
     const { error } = verdict, bytes = M.lengthBytesUTF8(error) + 1;
     // The runtime copies the message when this returns.
     M._free(this._shaderError);
@@ -235,7 +235,7 @@ export class X3DBrowser extends EventTarget {
     M.stringToUTF8(error, this._shaderError, bytes);
     M.HEAPU32[errorOut >> 2] = this._shaderError;
     queueMicrotask(() => this.dispatchEvent(new CustomEvent('shader', { detail: { state: 'failed', error } })));
-    return C.X3D_SHADER_INVALID;
+    return C.X3D_SHADER_CHECK_INVALID;
   }
   _onGlyph(reqPtr, out) {
     const b = this.b, r = b.read('x3d_glyph_request', reqPtr);
@@ -294,13 +294,13 @@ export class X3DBrowser extends EventTarget {
         .then(() => this.dispatchEvent(new CustomEvent('resource', { detail: { url, kind: RESOURCE_KINDS[r.kind], state: r.state, error: r.error } })));
       this._resources.set(url, r);
     }
-    if (r.state === 'pending') return C.X3D_RESOURCE_PENDING;
-    if (r.state === 'failed') return C.X3D_RESOURCE_FAILED;
+    if (r.state === 'pending') return C.X3D_RESOURCE_STATUS_PENDING;
+    if (r.state === 'failed') return C.X3D_RESOURCE_STATUS_FAILED;
     const { b } = this;
-    if (b.fn.x3d_resource_reply_data(reply, r.ptr, r.size) !== C.X3D_OK) return C.X3D_RESOURCE_FAILED;
+    if (b.fn.x3d_resource_reply_data(reply, r.ptr, r.size) !== C.X3D_OK) return C.X3D_RESOURCE_STATUS_FAILED;
     // A document's relative urls resolve against the address that answered.
-    if (r.finalURL && b.scoped(a => b.fn.x3d_resource_reply_url(reply, a.str(r.finalURL))) !== C.X3D_OK) return C.X3D_RESOURCE_FAILED;
-    return C.X3D_RESOURCE_READY;
+    if (r.finalURL && b.scoped(a => b.fn.x3d_resource_reply_url(reply, a.str(r.finalURL))) !== C.X3D_OK) return C.X3D_RESOURCE_STATUS_FAILED;
+    return C.X3D_RESOURCE_STATUS_READY;
   }
   /** Resolves once every fetch started so far has settled. */
   async resourcesSettled() {
@@ -497,7 +497,7 @@ export class X3DBrowser extends EventTarget {
     const detail = { urls, parameters, baseURL: b.str(a.base_url), description: b.str(a.description) };
     // Dispatch after the tick: the session is busy while this callback runs.
     queueMicrotask(() => this.dispatchEvent(new CustomEvent('anchor', { detail, cancelable: true })));
-    return C.X3D_RESOURCE_READY; // the page follows the list, so no later candidate is asked for
+    return C.X3D_RESOURCE_STATUS_READY; // the page follows the list, so no later candidate is asked for
   }
 
   // A Script's Browser.loadURL or replaceWorld. replaceWorld's copy is taken
@@ -576,7 +576,7 @@ export class X3DBrowser extends EventTarget {
     b.scoped(a => this._check(b.fn.x3d_session_set_browser_option(this.session, a.str(name), a.str(value))));
   }
   /** Force a mode by name, or null to follow NavigationInfo.type. */
-  setNavigationMode(name) { this._check(this.b.fn.x3d_session_set_nav_mode(this.session, name ? NAV_MODES[name] : C.X3D_NAV_SCENE)); }
+  setNavigationMode(name) { this._check(this.b.fn.x3d_session_set_nav_mode(this.session, name ? NAV_MODES[name] : C.X3D_NAV_MODE_SCENE)); }
   zoom(amount) { this._check(this.b.fn.x3d_session_nav_zoom(this.session, amount)); }
   pan(dx, dy) { this._check(this.b.fn.x3d_session_nav_pan(this.session, dx, dy)); }
   move(forward, right, up) { this._check(this.b.fn.x3d_session_nav_move(this.session, forward, right, up)); }

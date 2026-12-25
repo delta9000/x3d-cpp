@@ -103,8 +103,9 @@ class Mesh:
 
     The streams are flat array('f') values: 3 floats per vertex in `positions` and `normals`,
     2 in `texcoords` (set 0), 4 in `colors` (RGBA) and `tangents`, 1 in `fog_depths`. An absent
-    stream is None. `indices` is an array('I'). `topology` is X3D_TRIANGLES, X3D_LINES or
-    X3D_POINTS; `ccw` and `solid` give the winding and back-face culling."""
+    stream is None. `indices` is an array('I'). `topology` is
+    X3D_TOPOLOGY_TRIANGLES, X3D_TOPOLOGY_LINES or X3D_TOPOLOGY_POINTS; `ccw` and `solid` give the
+    winding and back-face culling."""
     positions: array
     normals: array | None
     indices: array
@@ -155,8 +156,8 @@ Viewpoint = record("Viewpoint", abi.x3d_viewpoint_data, "An entry of the viewpoi
 PointerTarget = record("PointerTarget", abi.x3d_pointer_target, "What is under the pointer.",
                        ("hit", "sensor", "anchor"))
 Diagnostic = record("Diagnostic", abi.x3d_diagnostic,
-                    "`category` and `severity` are X3D_DIAGNOSTIC_* values. `line` is in the document's own "
-                    "file, from 1, or 0 when unknown.")
+                    "`category` is X3D_DIAGNOSTIC_CATEGORY_*, `severity` X3D_DIAGNOSTIC_SEVERITY_*. "
+                    "`line` is in the document's own file, from 1, or 0 when unknown.")
 Meta = record("Meta", abi.x3d_meta_data, "One <meta> statement.")
 BuildInfo = record("BuildInfo", abi.x3d_build_info,
                    "The loaded library. `features` holds X3D_FEATURE_* bits.")

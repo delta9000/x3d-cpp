@@ -19,9 +19,9 @@ const MAX_ATTRIBUTE_FLOATS = 512;     // per vertex: WebGPU's 2048-byte stride
 const STREAMS = { [C.X3D_SHADER_STREAM_POSITION]: [0, 3], [C.X3D_SHADER_STREAM_NORMAL]: [3, 3],
   [C.X3D_SHADER_STREAM_COLOR]: [6, 4], [C.X3D_SHADER_STREAM_FOG_DEPTH]: [10, 1] };
 const GLYPH_UV = 17;
-const FORMATS = { [C.X3D_SHADER_FLOAT]: ['float32', 'float32x2', 'float32x3', 'float32x4'],
-  [C.X3D_SHADER_INT]: ['sint32', 'sint32x2', 'sint32x3', 'sint32x4'],
-  [C.X3D_SHADER_UINT]: ['uint32', 'uint32x2', 'uint32x3', 'uint32x4'] };
+const FORMATS = { [C.X3D_SHADER_SCALAR_FLOAT]: ['float32', 'float32x2', 'float32x3', 'float32x4'],
+  [C.X3D_SHADER_SCALAR_INT]: ['sint32', 'sint32x2', 'sint32x3', 'sint32x4'],
+  [C.X3D_SHADER_SCALAR_UINT]: ['uint32', 'uint32x2', 'uint32x3', 'uint32x4'] };
 const VIEW_DIMENSIONS = { [C.X3D_SHADER_SAMPLER_2D]: '2d', [C.X3D_SHADER_SAMPLER_3D]: '3d', [C.X3D_SHADER_SAMPLER_CUBE]: 'cube' };
 
 /** Layouts and compiled programs, shared by the views of one device. */
@@ -70,7 +70,7 @@ class Program {
   _vertexBuffers(mesh, stepMode) {
     const own = [], named = [], zero = [];
     for (const a of this.text.attributes) {
-      const stream = mesh?.attributes?.get(a.name), float = a.scalar === C.X3D_SHADER_FLOAT;
+      const stream = mesh?.attributes?.get(a.name), float = a.scalar === C.X3D_SHADER_SCALAR_FLOAT;
       const matches = stream && float && (a.columns === 1 ? stream.components <= 4 : stream.components === a.columns * a.rows);
       let at = null;
       if (!matches && mesh && float && a.columns === 1) {
@@ -176,7 +176,7 @@ export const programMethods = {
         if (!s.has_texture) return { kind: s.kind, texture: null, srgb: false };
         const [, t] = b.fill('x3d_texture_data', b.fn.x3d_shader_translation_texture, translation, k);
         const stage = n => b.fill('x3d_texture_data', b.fn.x3d_shader_translation_texture_stage, translation, k, n)[1];
-        const source = t.source === C.X3D_TEXTURE_MULTI && t.stage_count ? stage(0) && this._readTexture(stage(0), () => null) : this._readTexture(t, stage);
+        const source = t.source === C.X3D_TEXTURE_SOURCE_MULTI && t.stage_count ? stage(0) && this._readTexture(stage(0), () => null) : this._readTexture(t, stage);
         return source ? this._programTexture(it, s, source, material) : { kind: s.kind, texture: null, srgb: false };
       });
       return it;
@@ -192,7 +192,7 @@ export const programMethods = {
   _programTexture(it, { kind, from_field }, t, material) {
     // A colour texture of a PhysicalMaterial is stored sRGB, as the surface shader reads it.
     const srgb = !from_field && material.model === C.X3D_MATERIAL_PHYSICAL &&
-      (t.slot === C.X3D_TEXTURE_BASE_COLOR || t.slot === C.X3D_TEXTURE_EMISSIVE);
+      (t.slot === C.X3D_TEXTURE_SLOT_BASE_COLOR || t.slot === C.X3D_TEXTURE_SLOT_EMISSIVE);
     const entry = { kind, srgb, texture: null, target: t.target, sampler: this._sampler(t, kind) };
     const install = texture => {
       if (this.destroyed || it.released || !texture || texture === this.white) return;
@@ -294,9 +294,9 @@ export const programMethods = {
   /** What a pass needs to draw `it` with its author's program in the viewport `r` (from the bottom)
    *  of a target `height` rows high, or null to draw its material. */
   _programDraw(encoder, it, r, height, headlight, used) {
-    const own = it.program, { program } = own, g = it.mesh, points = g.topology === C.X3D_POINTS;
+    const own = it.program, { program } = own, g = it.mesh, points = g.topology === C.X3D_TOPOLOGY_POINTS;
     if (program.state !== 'valid' || g.glyph && !program.text.glyphVertex) return null;
-    if (g.topology !== C.X3D_TRIANGLES && !g.ib) return null;
+    if (g.topology !== C.X3D_TOPOLOGY_TRIANGLES && !g.ib) return null;
     const br = it.sourceBrowser ?? this.browser, { b, M } = br, { uniformBytes } = program.text;
     const uniforms = this._pooled(this.programPool, used.programs++, Math.ceil(uniformBytes / 4) * 4, GPUBufferUsage.STORAGE);
     const camera = this.camera, env = this.env;
@@ -336,9 +336,9 @@ export const programMethods = {
 
   _drawProgram(pass, draw, blend, format, samples) {
     const { it, ccw, author } = draw, g = it.mesh, { squares } = author;
-    const topology = squares ? 'triangle-strip' : g.topology === C.X3D_TRIANGLES ? 'triangle-list' : g.topology === C.X3D_LINES ? 'line-list' : 'point-list';
+    const topology = squares ? 'triangle-strip' : g.topology === C.X3D_TOPOLOGY_TRIANGLES ? 'triangle-list' : g.topology === C.X3D_TOPOLOGY_LINES ? 'line-list' : 'point-list';
     pass.setPipeline(author.program.pipeline({ mesh: g, topology, format, samples, ccw, blend,
-      cull: g.topology === C.X3D_TRIANGLES && g.solid }));
+      cull: g.topology === C.X3D_TOPOLOGY_TRIANGLES && g.solid }));
     pass.setBindGroup(0, author.uniforms); pass.setBindGroup(1, author.textures);
     if (g.glyph) {
       if (this.glyphGroupOf !== this.glyphAtlas) {
