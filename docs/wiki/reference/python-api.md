@@ -91,6 +91,7 @@ A parent of `None` means the root nodes. A field of `None` means the child's
 | `insert(child, parent=None, field=None, index=None)` | Places a created node, or another use of one in the scene. Without an index it goes last. |
 | `remove(parent, field, index)` | Takes out the node at `index`. |
 | `edit(edits)` | Makes a list of `SceneEdit` records as one change of the scene, or none of them. A node that moves never leaves the scene, so its clocks run on. `X3DError.edit` is the index of a refused edit. |
+| `write(node=None, encoding='xml', *, max_bytes=0, omitted=None)` | The running scene, or one node with what is below it, as `"xml"`, `"classic"` or `"json"` text with every change since it loaded. `omitted`, a list, receives a `Diagnostic` for each ROUTE the text cannot say. [What the text has](c-api/sessions.md#editing-a-running-scene). |
 | `add_route(source, output, target, input)` | Adds a ROUTE. |
 | `remove_route(source, output, target, input)` | Removes a ROUTE. |
 | `rejected_routes()` | `Diagnostic` records for the authored ROUTEs that did not bind. |

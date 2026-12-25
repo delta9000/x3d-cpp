@@ -1,6 +1,8 @@
 //! Looking into a running world: its nodes and their fields.
 use crate::{
-    document::{Document, c_string, ptr_out, take_buffer, view_text},
+    document::{
+        Diagnostic, Document, Encoding, c_string, diagnostics, ptr_out, take_buffer, view_text,
+    },
     error::{Error, Result, Status, check, out, sized},
     session::Session,
     sys::*,
@@ -426,12 +428,55 @@ impl Session {
         let path = take_buffer(|p| unsafe { x3d_session_node_path(self.as_ptr(), node, p) })?;
         Ok(String::from_utf8_lossy(&path).into_owned())
     }
+    /// How many nodes there are in each list on the way to a node, from a path
+    /// that [`Self::node_path`] gave. A path by DEF name has no lists.
+    pub fn child_counts(&self, path: &str) -> Vec<usize> {
+        let count = |(parent, field): (Option<&str>, &str)| {
+            let parent = parent.map(|path| self.raw(self.find_path(path)?));
+            let parent = parent.transpose()?.unwrap_or(ptr::null());
+            let field = c_string(&unescaped(field).unwrap_or_default())?;
+            out(|p| unsafe { x3d_session_child_count(self.as_ptr(), parent, field.as_ptr(), p) })
+        };
+        lists(path).map(|list| count(list).unwrap_or(0)).collect()
+    }
+    /// The world as it is now, or one node of it with what is below it, as
+    /// text that loads as the same world. XML, ClassicVRML or JSON. What changed
+    /// inside an Inline or a PROTO instance is not in it. Comes with what the
+    /// text cannot say.
+    pub fn write(
+        &mut self,
+        node: Option<Node>,
+        encoding: Encoding,
+    ) -> Result<(Vec<u8>, Vec<Diagnostic>)> {
+        let node = node.map_or(Ok(ptr::null()), |node| self.raw(node))?;
+        let (session, mut omitted) = (self.as_ptr(), ptr::null_mut());
+        let bytes = take_buffer(|p| unsafe {
+            x3d_session_write(session, node, encoding.raw(), 0, p, &mut omitted)
+        })?;
+        Ok((bytes, diagnostics(omitted)?))
+    }
+
     pub fn find_path(&self, path: &str) -> Result<Node> {
         let path = c_string(path)?;
         let mut node = ptr::null();
         check(unsafe { x3d_session_find_path(self.as_ptr(), path.as_ptr(), &mut node) })?;
         Ok(self.node(node))
     }
+}
+
+// The lists on the way of a path: each node that has one, and the field.
+fn lists(path: &str) -> impl Iterator<Item = (Option<&str>, &str)> {
+    let places = path
+        .strip_prefix("/roots/")
+        .map(|_| path.match_indices('/'));
+    let mut slashes = places.into_iter().flatten().map(|(at, _)| at);
+    std::iter::from_fn(move || {
+        let (start, end) = (slashes.next()?, slashes.next()?);
+        Some(match start {
+            0 => (None, ""),
+            _ => (Some(&path[..start]), &path[start + 1..end]),
+        })
+    })
 }
 
 // A name in a path, without its %XX.
@@ -445,7 +490,43 @@ fn unescaped(name: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+fn nowhere() -> Error {
+    Error::new(Status::NotFound, "no such node in the document")
+}
+
 impl Document {
+    // The node at a path. `count` gets the length of each list on the way.
+    fn at_path(&mut self, path: &str, mut count: impl FnMut(usize)) -> Result<*mut x3d_doc_node> {
+        let Some(path) = path.strip_prefix("/roots/") else {
+            // Of a name in an Inline there is no such DEF.
+            let name = c_string(&unescaped(path).ok_or_else(nowhere)?)?;
+            return ptr_out(|p| unsafe { x3d_doc_find_def(self.raw, name.as_ptr(), p) });
+        };
+        let mut steps = path.split('/');
+        let mut node = ptr::null_mut();
+        let mut slot = Some("");
+        while let Some(name) = slot {
+            let name = c_string(&unescaped(name).ok_or_else(nowhere)?)?;
+            let index = steps.next().and_then(|index| index.parse().ok());
+            let index = index.ok_or_else(nowhere)?;
+            count(out(|p| unsafe {
+                x3d_doc_child_count(self.raw, node, name.as_ptr(), p)
+            })?);
+            node =
+                ptr_out(|p| unsafe { x3d_doc_child_at(self.raw, node, name.as_ptr(), index, p) })?;
+            slot = steps.next();
+        }
+        Ok(node)
+    }
+    /// What [`Session::child_counts`] is for the document. Where the two differ,
+    /// the running scene has other nodes, and the path may lead to another one.
+    pub fn child_counts(&mut self, path: &str) -> Vec<usize> {
+        let mut counts = Vec::new();
+        // A path that ends early has fewer of them.
+        let _ = self.at_path(path, |count| counts.push(count));
+        counts
+    }
+
     /// Sets a field of the node at `path`, as [`Session::node_path`] gives it
     /// for a session of this document, from text as
     /// [`Session::set_field_text`] takes it. An error where the document itself
@@ -458,26 +539,7 @@ impl Document {
         field: &str,
         text: &str,
     ) -> Result<()> {
-        let nowhere = || Error::new(Status::NotFound, "no such node in the document");
-        let node = if let Some(path) = path.strip_prefix("/roots/") {
-            let mut steps = path.split('/');
-            let mut node = ptr::null_mut();
-            let mut slot = Some("");
-            while let Some(name) = slot {
-                let name = c_string(&unescaped(name).ok_or_else(nowhere)?)?;
-                let index = steps.next().and_then(|index| index.parse().ok());
-                let index = index.ok_or_else(nowhere)?;
-                node = ptr_out(|p| unsafe {
-                    x3d_doc_child_at(self.raw, node, name.as_ptr(), index, p)
-                })?;
-                slot = steps.next();
-            }
-            node
-        } else {
-            // Of a name in an Inline there is no such DEF.
-            let name = c_string(&unescaped(path).ok_or_else(nowhere)?)?;
-            ptr_out(|p| unsafe { x3d_doc_find_def(self.raw, name.as_ptr(), p) })?
-        };
+        let node = self.at_path(path, |_| ())?;
         let there = sized::<x3d_doc_node_info>(|p, n| unsafe {
             x3d_doc_node_describe(self.raw, node, p, n)
         })?;

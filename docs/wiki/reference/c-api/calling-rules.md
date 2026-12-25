@@ -33,8 +33,8 @@ not change `x3d_last_error()`.
 | Tileset | The caller's, until `x3d_tileset_destroy`. It copies its inputs. |
 | Tile selection | The caller's, across ticks and tileset destruction. Its strings last until `x3d_tile_selection_free`. Documents obtained from it can outlive it. |
 | Type and field names | Until the session or document is freed. |
-| DEF names, descriptions, ROUTE names | Until the next tick or edit. |
-| Pick paths and their strings | Until the next pick, tick or edit. |
+| DEF names, descriptions, ROUTE names | Until the next tick, edit or `x3d_session_write`. |
+| Pick paths and their strings | Until the next pick, tick, edit or `x3d_session_write`. |
 | `urls` and `base_url` of `x3d_session_rendered_texture_at` | The session's, until the next extraction, tick or edit. |
 | Callback arguments | Until the callback returns, `x3d_browser_request.world` included. A listener's arguments also survive the API calls it makes. |
 | Callback user data | The host's. Keep a listener's until it is removed, a session's or tileset's until destruction, and a load's until the load returns, or until the document or its session is gone with `defer_extern_protos`. |
