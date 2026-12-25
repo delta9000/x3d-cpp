@@ -553,6 +553,7 @@ TEST_CASE("C feed: a pending verdict is asked for again, and revalidation drops 
   late.snapshot();
   x3d_shader *shader = nullptr;
   CHECK(x3d_session_item_shader(late.session, late.items.at(0), &shader) == X3D_ERR_NOT_FOUND);
+  CHECK(std::string(x3d_last_error()) == "render item has no shader program");
   slow.verdict = X3D_SHADER_VALID;
   REQUIRE(x3d_session_tick(late.session, 0.2) == X3D_OK);
   late.snapshot();

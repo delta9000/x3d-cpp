@@ -26,7 +26,7 @@ pub struct Pointer {
 }
 
 /// What a press at the pointer would do.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Target {
     /// The world point under the pointer.
     pub point: Option<[f32; 3]>,

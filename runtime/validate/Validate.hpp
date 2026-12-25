@@ -64,6 +64,7 @@ struct ValidateOptions {
   bool hanim = true;    ///< HAnimHumanoid structure and names
   bool profile = true;  ///< components above the declared profile and components
   bool defNames = true; ///< DEF names that are not XML Names
+  bool fits = true;     ///< ValidationReport::profileFit and versionFit
   bool fileHeader = false; ///< require an authored file header and profile on parsed X3D inputs
   /// Optional asset bytes for profile file limits that depend on resolved URLs.
   /// Validation never opens files or fetches URLs on its own.
@@ -77,9 +78,10 @@ struct ValidateOptions {
 struct ValidationReport {
   std::vector<Diagnostic> diagnostics;
   /// The smallest profile whose components cover the scene; empty when a node
-  /// is outside every profile table.
+  /// is outside every profile table, or without ValidateOptions::fits.
   std::optional<Profile> profileFit;
-  /// The lowest X3D version whose node and field set covers the scene.
+  /// The lowest X3D version whose node and field set covers the scene; 3.0
+  /// without ValidateOptions::fits.
   core::X3DVersion versionFit{3, 0};
   bool valid() const { return diagnostics.empty(); }
 };

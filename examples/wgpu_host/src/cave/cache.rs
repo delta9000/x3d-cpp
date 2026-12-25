@@ -211,7 +211,9 @@ struct Placement {
     clip: Rect,
     shape: Shape,
     blend: bool,
-    pipelines: [RenderPipeline; 2],
+    // Of what the placement draws now: a mirrored one turns the other way.
+    kind: Kind,
+    pipeline: RenderPipeline,
     count: u32,
     parts: Arc<[Part]>,
 }
@@ -617,25 +619,20 @@ impl Cache {
         } else {
             self.plain.clone()
         };
-        let pipelines = [false, true].map(|flip| {
-            g.pipeline_for(
-                Kind::Surface {
-                    retained: true,
-                    shape,
-                    polygons: mesh.polygons(g),
-                    solid: triangles && mesh.solid,
-                    ccw: !triangles || mesh.ccw != flip,
-                    blend,
-                    env: it.env_range[1] > 0,
-                },
-                self.mode.samples(),
-                self.format,
-            )
-        });
+        let flipped = it.model.determinant() < 0.;
+        let kind = Kind::Surface {
+            retained: true,
+            shape,
+            polygons: mesh.polygons(g),
+            solid: triangles && mesh.solid,
+            ccw: !triangles || mesh.ccw != flipped,
+            blend,
+            env: it.env_range[1] > 0,
+        };
         let placement = Placement {
             slot,
             id: it.id,
-            flipped: it.model.determinant() < 0.,
+            flipped,
             uniform,
             item,
             material,
@@ -644,7 +641,8 @@ impl Cache {
             clip,
             shape,
             blend,
-            pipelines,
+            kind,
+            pipeline: g.pipeline_for(kind, self.mode.samples(), self.format),
             count: if triangles || mesh.indexed() {
                 mesh.count()
             } else {
@@ -785,12 +783,12 @@ impl Cache {
         }
     }
 
-    pub fn transform(&mut self, it: &Item) {
-        self.transform_at(it.id as usize, it);
+    pub fn transform(&mut self, g: &Gpu, it: &Item) {
+        self.transform_at(g, it.id as usize, it);
     }
     // `hint` is the item's scene index, its placement index unless items are
     // drawn by the full renderer. Those read their matrix when drawn.
-    pub(super) fn transform_at(&mut self, hint: usize, it: &Item) {
+    pub(super) fn transform_at(&mut self, g: &Gpu, hint: usize, it: &Item) {
         let index = match self.placements.get(hint) {
             Some(p) if p.id == it.id => hint,
             _ => match self.indices.get(&it.id) {
@@ -800,8 +798,16 @@ impl Cache {
         };
         let p = &mut self.placements[index];
         let flip = it.model.determinant() < 0.;
-        self.dirty |= !p.blend && flip != p.flipped && p.pipelines[0] != p.pipelines[1];
-        p.flipped = flip;
+        if flip != p.flipped {
+            p.flipped = flip;
+            if let Kind::Surface { ccw, .. } = &mut p.kind
+                && p.shape.surface()
+            {
+                *ccw = !*ccw;
+                p.pipeline = g.pipeline_for(p.kind, self.mode.samples(), self.format);
+                self.dirty |= !p.blend;
+            }
+        }
         self.updates.push(Update {
             matrices: matrices(it),
             slot: p.slot,
@@ -827,7 +833,7 @@ impl Cache {
                 self.blended.push(i);
                 continue;
             }
-            let pipeline = &p.pipelines[p.flipped as usize];
+            let pipeline = &p.pipeline;
             let r = p.clip;
             // Lines and points already use instance_index for their geometry.
             let key = (
@@ -1383,7 +1389,7 @@ impl Cache {
                 let frame = &self.frames[p.viewport];
                 if group != Some(run.group) {
                     frame.rect.set(p.clip, &mut pass, self.full.h);
-                    pass.set_pipeline(&p.pipelines[p.flipped as usize]);
+                    pass.set_pipeline(&p.pipeline);
                     pass.set_bind_group(0, &frame.camera.group, &[]);
                     pass.set_bind_group(1, &p.item, &[]);
                     pass.set_bind_group(2, &p.material, &[]);
@@ -1462,7 +1468,7 @@ impl Cache {
                 times.pipelines += 1;
                 times.bindings += 4;
                 times.calls += 1;
-                pass.set_pipeline(&p.pipelines[p.flipped as usize]);
+                pass.set_pipeline(&p.pipeline);
                 pass.set_bind_group(0, &frame.camera.group, &[]);
                 pass.set_bind_group(1, &p.item, &[]);
                 pass.set_bind_group(2, &p.material, &[]);
@@ -2881,6 +2887,26 @@ fn undrawn_frames() -> Result<()> {
         40,
         edit,
         |i| i == 39,
+        |_, _, rebuilt| assert!(!rebuilt),
+    )
+}
+
+// Shapes that turn inside out and back, opaque and see-through, drawn or not.
+#[test]
+#[ignore = "requires Vulkan"]
+fn mirrored_shapes() -> Result<()> {
+    let edit = |i: usize, s: &Session| {
+        for (name, frames) in [(c"Moving", [1, 2, 4]), (c"Solid", [2, 5, 6])] {
+            let x = if frames.contains(&i) { -1. } else { 1. };
+            set(s, name, c"scale", X3D_SFVEC3F, &[x, 1., 0.7])?;
+        }
+        Ok(())
+    };
+    compare_edits(
+        "mixed",
+        8,
+        edit,
+        |i| i != 3 && i != 5,
         |_, _, rebuilt| assert!(!rebuilt),
     )
 }

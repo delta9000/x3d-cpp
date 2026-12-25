@@ -121,9 +121,10 @@ fn moved(from: [f32; 3], to: [f32; 3]) -> f32 {
         .sum::<f32>()
         .sqrt()
 }
-// Runs the window until the eye is that far from where it was.
-fn goes(window: &mut Window, what: &str, by: f32) {
+// Does something, and runs the window until the eye is that far from where it was.
+fn goes(window: &mut Window, what: &str, by: f32, act: impl FnOnce(&mut Window)) {
     let (from, start) = (eye(window), Instant::now());
+    act(window);
     while moved(from, eye(window)) < by {
         assert!(start.elapsed().as_secs() < 10, "{what}: the eye stays");
         redraw(window);
@@ -165,27 +166,30 @@ fn the_user_moves_in_a_paused_world() {
             }),
         );
         for key in [Key::ArrowUp, Key::A] {
-            window.key_down(key);
-            goes(&mut window, &format!("{mode:?} {key:?}"), 0.2);
+            let what = format!("{mode:?} {key:?}");
+            goes(&mut window, &what, 0.2, |w| w.key_down(key));
             window.key_up(key);
             redraw(&mut window);
         }
         // A gamepad's stick.
-        send(&window, Command::Travel([-1., 0., 0.]));
-        goes(&mut window, &format!("{mode:?} stick"), 0.05);
+        goes(&mut window, &format!("{mode:?} stick"), 0.05, |w| {
+            send(w, Command::Travel([-1., 0., 0.]));
+        });
         // The wheel.
         thread::sleep(Duration::from_millis(300));
         redraw(&mut window);
-        send(&window, Command::Zoom(0.1));
-        goes(&mut window, &format!("{mode:?} wheel"), 0.05);
+        goes(&mut window, &format!("{mode:?} wheel"), 0.05, |w| {
+            send(w, Command::Zoom(0.1));
+        });
         send(&window, Command::ResetView);
         redraw(&mut window);
     }
 
     // To another viewpoint, on the way for a second.
     let from = eye(&window);
-    window.key_press(Key::PageDown);
-    goes(&mut window, "the way to a viewpoint", 1.);
+    goes(&mut window, "the way to a viewpoint", 1., |w| {
+        w.key_press(Key::PageDown)
+    });
     assert!(eye(&window)[0] > from[0]);
     thread::sleep(Duration::from_millis(1100));
     redraw(&mut window);
@@ -222,8 +226,7 @@ fn a_captured_mouse_turns_the_head_until_it_is_let_go() {
     let world = pos2(20., 300.);
     click(&mut window, world);
     assert!(turn(&mut window) > 0.1);
-    window.key_down(Key::W);
-    goes(&mut window, "W", 0.2);
+    goes(&mut window, "W", 0.2, |w| w.key_down(Key::W));
     window.key_press(Key::Escape);
     redraw(&mut window);
     let stopped = eye(&window);

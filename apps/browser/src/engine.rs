@@ -42,7 +42,7 @@ use x3d::{
 use x3d_wgpu::{
     cave::{Mode, Times},
     feed::{Headlight, Session},
-    gpu::{self, Gpu, Polygons},
+    gpu::{self, Gpu, Polygons, Shaders},
     options::{self, Drawing},
     world_view::WorldView,
 };
@@ -129,10 +129,54 @@ pub struct Setup {
     pub(crate) sites: Sites,
     /// The device is gone, and the engine waits for a [`Command::Renew`].
     pub lost: Arc<AtomicBool>,
+    pub(crate) shaders: Arc<Shaders>,
+    pub(crate) _warming: Arc<Warming>,
 }
+
+/// Makes the shaders most worlds need before there is a world. The thread ends
+/// with the last user of the device: a process must not end while a driver
+/// compiles.
+pub(crate) struct Warming {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+impl Warming {
+    fn start(device: &wgpu::Device, queue: &wgpu::Queue, shaders: &Arc<Shaders>) -> Self {
+        let stop = Arc::<AtomicBool>::default();
+        let (device, queue) = (device.clone(), queue.clone());
+        let (shaders, stopped) = (shaders.clone(), stop.clone());
+        let run = move || {
+            text::find_fonts();
+            // wgpu panics when the device goes away.
+            let _ = catch_unwind(AssertUnwindSafe(|| {
+                if let Ok(gpu) = Gpu::with_shaders(device, queue, shaders) {
+                    gpu.warm_up(Mode::Smooth.samples(), gpu::COLOR, &stopped);
+                }
+            }));
+        };
+        let thread = thread::Builder::new().name("shaders".into()).spawn(run);
+        Self {
+            stop,
+            thread: thread.ok(),
+        }
+    }
+}
+impl Drop for Warming {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 impl Setup {
     fn gpu(&self) -> Result<Gpu> {
-        let mut gpu = Gpu::from_device(self.device.clone(), self.queue.clone())?;
+        let mut gpu = Gpu::with_shaders(
+            self.device.clone(),
+            self.queue.clone(),
+            self.shaders.clone(),
+        )?;
         gpu.glyphs = text::texture(&self.device);
         Ok(gpu)
     }
@@ -150,12 +194,16 @@ impl Setup {
             noted.store(true, Ordering::Relaxed);
             tell();
         });
+        let shaders = Arc::default();
+        let warming = Warming::start(&device, &queue, &shaders);
         Self {
             device,
             queue,
             wake,
             sites: Sites::default(),
             lost,
+            shaders,
+            _warming: Arc::new(warming),
         }
     }
 }
@@ -389,6 +437,9 @@ impl Worker {
                             scale: 1.,
                         },
                         shown: Shown::default(),
+                        wanted: None,
+                        stirred: false,
+                        painted: None,
                         paused,
                         volume,
                         pictures: [None, None],
@@ -456,6 +507,13 @@ fn lock(report: &Mutex<Report>) -> MutexGuard<'_, Report> {
 /// How long the world stands still when no picture is asked for: a hidden
 /// window's world keeps its sound.
 const HIDDEN: Duration = Duration::from_millis(30);
+/// How often a world that stands still is looked at for a change, and drawn
+/// without one.
+const LOOK: Duration = Duration::from_millis(16);
+const REST: Duration = Duration::from_millis(250);
+/// A window that shows the world asks for the next picture sooner than this,
+/// which is also less than [`STEERED`].
+const SEEN: Duration = Duration::from_millis(250);
 /// The shortest time between two looks for images that have arrived.
 const IMAGES: Duration = Duration::from_millis(500);
 /// How long a Travel or a Look lasts.
@@ -520,6 +578,11 @@ struct State {
     number: u64,
     surface: Surface,
     shown: Shown,
+    // The window waits for a picture, with the nodes or without.
+    wanted: Option<bool>,
+    // Something happened that the next picture may show, or the report.
+    stirred: bool,
+    painted: Option<Instant>,
     paused: bool,
     volume: f32,
     // The window may still show the last one, so two take turns.
@@ -547,9 +610,9 @@ impl State {
     fn run(mut self, inbox: &Receiver<Command>) {
         let mut advanced = Instant::now();
         loop {
-            let (mut draw, mut inspect) = (false, false);
             self.outlet.report().busy = None;
-            let next = inbox.recv_timeout(HIDDEN.saturating_sub(advanced.elapsed()));
+            let pause = if self.wanted.is_some() { LOOK } else { HIDDEN };
+            let next = inbox.recv_timeout(pause.saturating_sub(advanced.elapsed()));
             self.outlet.report().busy = Some((Instant::now(), STEP));
             let mut next = match next {
                 Ok(command) => Some(command),
@@ -564,11 +627,13 @@ impl State {
                         tree,
                         shown,
                     } => {
-                        (draw, inspect) = (true, tree);
+                        self.wanted = Some(tree);
+                        self.stirred |= surface != self.surface || shown != self.shown;
                         self.surface = surface;
                         self.shown = shown;
                     }
                     command => {
+                        self.stirred = true;
                         if let Err(error) = self.apply(command) {
                             self.message(format!("{error:#}"));
                         }
@@ -577,9 +642,15 @@ impl State {
                 next = inbox.try_recv().ok();
             }
             // Input alone does not hold up a world nobody draws.
-            if draw || advanced.elapsed() >= HIDDEN {
+            if let Some(tree) = self.wanted {
                 advanced = Instant::now();
-                self.advance(draw, inspect);
+                self.advance(true, tree);
+            } else if advanced.elapsed() >= HIDDEN {
+                advanced = Instant::now();
+                match self.painted.is_some_and(|at| at.elapsed() < SEEN) {
+                    true => self.sound_on(),
+                    false => self.advance(false, false),
+                }
             }
         }
     }
@@ -933,21 +1004,46 @@ impl State {
 
     // One step of the world. A failure ends it, and the window says why.
     fn advance(&mut self, draw: bool, tree: bool) {
-        if let Err(error) = self.step(draw, tree) {
+        let told = self.step(draw, tree).unwrap_or_else(|error| {
             self.end(format!("the world stopped: {error:#}"));
-        }
-        if draw {
+            draw
+        });
+        if told {
+            self.wanted = None;
+            self.stirred = false;
             (self.wake)();
         }
     }
 
-    fn step(&mut self, draw: bool, inspect: bool) -> Result<()> {
+    // Between two pictures only the sound goes on. The renderer would miss what a
+    // tick changes, and read the whole world again for the next picture.
+    fn sound_on(&mut self) {
+        self.listen();
+        let (Some(running), Some(sound), false) = (&mut self.running, &mut self.sound, self.paused)
+        else {
+            return;
+        };
+        let session = running.view.session();
+        let result = session.update_movies().and_then(|()| {
+            let mut world = session.world.borrow_mut();
+            let (microphone, ear) = (&mut running.microphone, &running.assets.ear);
+            sound.render(&mut world, self.volume, microphone, ear)
+        });
+        if let Err(error) = result {
+            self.end(format!("the world stopped: {error:#}"));
+            (self.wake)();
+        }
+    }
+
+    /// True when there is a new picture, or none to be had. A world that stands
+    /// still keeps the window waiting for a while.
+    fn step(&mut self, draw: bool, inspect: bool) -> Result<bool> {
         if self.running.is_none() {
-            return Ok(());
+            return Ok(draw);
         }
         self.listen();
         let Some(running) = &mut self.running else {
-            return Ok(());
+            return Ok(draw);
         };
         let changed = running.watch.as_mut().is_some_and(Watch::changed);
         let changed = changed.then(|| running.url.clone());
@@ -1034,7 +1130,9 @@ impl State {
             report.site = running.assets.asking_site();
             report.pending =
                 (running.assets.pending() + running.view.session().decoding()).max(decoding.into());
-            report.target = world.target()?;
+            let target = world.target()?;
+            self.stirred |= target != report.target || !messages.is_empty() || !log.is_empty();
+            report.target = target;
             report.camera = Some(world.camera()?);
             if tree.is_some() {
                 report.tree = tree;
@@ -1054,7 +1152,7 @@ impl State {
             world.take_events()
         };
         running.counting.stepped(from.elapsed());
-        let mut drawn = Ok(());
+        let mut drawn = Ok(false);
         if draw {
             self.outlet.report().busy = Some((Instant::now(), DRAWING));
             // wgpu panics where it cannot return an error, as when the device
@@ -1063,6 +1161,7 @@ impl State {
                 .unwrap_or_else(|_| Err(anyhow!("the renderer failed")));
             self.outlet.report().busy = Some((Instant::now(), STEP));
         }
+        let told = *drawn.as_ref().unwrap_or(&true);
         if let Err(error) = drawn {
             // The device tells of its loss when it is polled.
             let _ = self.gpu.device.poll(wgpu::PollType::Poll);
@@ -1081,16 +1180,19 @@ impl State {
             }
         }
         self.follow(events)?;
-        match changed {
-            Some(url) if self.opening.is_none() => self.open(url, true),
-            _ => Ok(()),
+        if let Some(url) = changed
+            && self.opening.is_none()
+        {
+            self.open(url, true)?;
         }
+        Ok(told)
     }
 
-    fn draw(&mut self) -> Result<()> {
+    /// False without a new picture: the last one still shows the world.
+    fn draw(&mut self) -> Result<bool> {
         let (gpu, size) = (&self.gpu, self.surface.size);
         let Some(running) = &mut self.running else {
-            return Ok(());
+            return Ok(true);
         };
         let turn = self.drawn as usize % 2;
         let fits = |view: &wgpu::TextureView| {
@@ -1130,7 +1232,16 @@ impl State {
         });
         let from = Instant::now();
         let mut times = Times::default();
-        running.view.draw(gpu, color, &mut times)?;
+        running.view.update(gpu)?;
+        // The numbers count frames, and a viewpoint's mark can move by itself.
+        let measured = self.shown.statistics || self.shown.viewpoints;
+        let rested = self.painted.is_none_or(|at| at.elapsed() >= REST);
+        if running.view.still() && !(self.stirred || rested || measured || running.tour.is_some()) {
+            let mut world = running.view.session().world.borrow_mut();
+            running.assets.fonts.load(&mut world, &running.assets)?;
+            return Ok(false);
+        }
+        running.view.draw_updated(gpu, color, &mut times)?;
         if look {
             running.images_took = running.images_at.elapsed();
         }
@@ -1169,7 +1280,9 @@ impl State {
         });
         report.statistics = statistics;
         report.tour = tour;
-        Ok(())
+        drop(report);
+        self.painted = Some(Instant::now());
+        Ok(true)
     }
 
     fn follow(&mut self, events: Vec<Event>) -> Result<()> {
