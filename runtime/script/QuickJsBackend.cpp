@@ -10,6 +10,7 @@
 
 #include "DeterministicDate.hpp" // Date.now()/new Date() -> injected clock
 #include "BrowserServices.hpp"   // Browser services shared with Duktape
+#include "FieldWriteOrder.hpp" // outputs leave in the order the script wrote them
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
 #include "ProtoNameMaps.hpp"     // field type names for MF element defaults
 #include "DynamicField.hpp" // author-field store
@@ -209,13 +210,14 @@ constexpr std::array<Tuple, 10> kTuples{{{"SFVec2f", 2, {X, Y}},
 // analogue of Duktape's per-function \xff sai stamp, but simpler because the
 // context is 1:1 with the script).
 // The context opaque: the script's SaiContext plus the native tables the
-// backend reads (field-type prototypes, outputOnly slots). Kept in C++ rather
+// backend reads (field-type prototypes, output field slots). Kept in C++ rather
 // than on hidden globals so script code can neither reach nor replace them.
 // The values are owned and freed with the context (Impl::freeEntry).
 struct CtxState {
   SaiContext *sai = nullptr;
   JSValue protos = JS_UNDEFINED;  // field-type name -> prototype
-  JSValue slots = JS_UNDEFINED;   // outputOnly field name -> {v, assigned}
+  JSValue slots = JS_UNDEFINED;   // output field name -> {v, assigned}
+  FieldWriteOrder writes;         // the output fields this callback assigned
   JSValue nodeMethods = JS_UNDEFINED; // browser::kNodeMethodsName
   std::array<JSAtom, kComponentNames.size()> components{};
   JSValue objectProto = JS_UNDEFINED;
@@ -294,17 +296,19 @@ void setNum(JSContext *ctx, JSValue obj, const char *name, double v) {
   JS_SetPropertyStr(ctx, obj, name, JS_NewFloat64(ctx, v));  // consumes ref
 }
 
-// outputOnly accessor halves. func_data[0] is the field's {v, assigned} record.
-JSValue outputOnlyGet(JSContext *ctx, JSValueConst, int, JSValueConst *, int,
-                      JSValueConst *data) {
+// Output field accessor halves. func_data[0] is the field's {v, assigned}
+// record, and func_data[1] its place in the script's field list.
+JSValue outputFieldGet(JSContext *ctx, JSValueConst, int, JSValueConst *, int,
+                       JSValueConst *data) {
   return JS_GetPropertyStr(ctx, data[0], "v");
 }
 
-JSValue outputOnlySet(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv,
-                      int, JSValueConst *data) {
+JSValue outputFieldSet(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv,
+                       int, JSValueConst *data) {
   JS_SetPropertyStr(ctx, data[0], "v",
                     argc > 0 ? JS_DupValue(ctx, argv[0]) : JS_UNDEFINED);
   JS_SetPropertyStr(ctx, data[0], "assigned", JS_TRUE);
+  stateOf(ctx)->writes.wrote(static_cast<std::size_t>(JS_VALUE_GET_INT(data[1])));
   return JS_UNDEFINED;
 }
 
@@ -1122,6 +1126,7 @@ struct QuickJsBackend::Impl {
   // (initializeOnly/inputOutput). Lets the script read its authored defaults.
   void seedAuthorGlobals(Entry &e) {
     JSContext *ctx = e.ctx;
+    const FieldWriteOrder::Pause pause(e.state->writes);
     const auto fields = e.sai->context().authorFields().authorFieldList(*e.node);
     for (const FieldInfo &info : *fields) {
       if (!info.isReadable() || !info.get) continue;
@@ -1137,7 +1142,7 @@ struct QuickJsBackend::Impl {
     }
   }
 
-  // Read an outputOnly field's assigned flag (installOutputOnlyFields); clear
+  // Read an outputOnly field's assigned flag (installOutputFields); clear
   // it when `clear`.
   bool assignedFlag(Entry &e, JSAtom name, bool clear) {
     JSContext *ctx = e.ctx;
@@ -1165,7 +1170,9 @@ struct QuickJsBackend::Impl {
   }
 
   // JS global -> store + cascade event, per readable author field
-  // (outputOnly/inputOutput) the script wrote. Suppresses no-op re-emits.
+  // (outputOnly/inputOutput) the script wrote, in the order of the first
+  // assignment to each. A field changed only in place (`out.x = 1`) follows
+  // them, in declaration order. Suppresses no-op re-emits.
   // Does nothing when no script code ran since the last readback: a Script
   // without prepareEvents() or eventsProcessed() pays for neither.
   void readbackAuthorGlobals(Entry &e) {
@@ -1173,11 +1180,11 @@ struct QuickJsBackend::Impl {
     e.unread = false;
     JSContext *ctx = e.ctx;
     const auto fields = authorFields(e);
-    for (std::size_t i = 0; i < fields->size(); ++i) {
+    e.state->writes.take(*fields, [&](std::size_t i) {
       const FieldInfo &info = (*fields)[i];
       // initializeOnly is readable but has no output: skip it rather than
       // convert (possibly large) arrays and run script getters every callback.
-      if (info.access != AccessType::OutputOnly && info.access != AccessType::InputOutput) continue;
+      if (info.access != AccessType::OutputOnly && info.access != AccessType::InputOutput) return;
       // Reading the global and converting it can run script code (an
       // accessor, toJSON, getters, a Proxy trap). QuickJS reports a throw there
       // as a pending exception, not a crash, but the conversion would carry on
@@ -1190,7 +1197,7 @@ struct QuickJsBackend::Impl {
       JsValue g = getGlobal(ctx, e.names[i]);
       if (g.isException() || JS_HasException(ctx)) {
         failed();
-        continue;
+        return;
       }
       // outputOnly: an assignment since the last readback always emits, even
       // with the same value (§29.2.4 / ISO 19777-1). Without one, the field
@@ -1202,7 +1209,7 @@ struct QuickJsBackend::Impl {
                             assignedFlag(e, e.names[i], /*clear=*/false);
       if (g.isUndefined()) {  // not defined / never assigned
         if (assigned) assignedFlag(e, e.names[i], /*clear=*/true);
-        continue;
+        return;
       }
       // Otherwise suppress a no-op re-emit: for inputOutput the JS global is
       // an echo of the value the field already holds; for an unassigned
@@ -1214,10 +1221,10 @@ struct QuickJsBackend::Impl {
         std::any current = toValue(ctx, g.get(), info.type);
         if (JS_HasException(ctx)) {
           failed();
-          continue;
+          return;
         }
         if (assigned) assignedFlag(e, e.names[i], /*clear=*/true);
-        if (!current.has_value()) continue;
+        if (!current.has_value()) return;
         // Compare as field values, not JSON text: JSON writes every node as
         // {} and NaN/Infinity as null, which would drop real changes.
         if (!assigned) {
@@ -1225,12 +1232,12 @@ struct QuickJsBackend::Impl {
           if (last != e.lastOutput.end()
                   ? sameFieldValue(info.type, current, last->second)
                   : sameFieldValue(info.type, current, fieldTypeDefault(info.type)))
-            continue;
+            return;
         }
-        if (!charge(e, info.x3dName, current)) continue;
+        if (!charge(e, info.x3dName, current)) return;
         e.lastOutput[info.x3dName] = current;
         e.sai->setField(e.node, info.x3dName, current);
-        continue;
+        return;
       }
       // inputOutput: convert once, then drop an echo of the value the field
       // already holds (or, never emitted / declared without a value, of the
@@ -1239,16 +1246,16 @@ struct QuickJsBackend::Impl {
       std::any value = toValue(ctx, g.get(), info.type);
       if (JS_HasException(ctx)) {
         failed();
-        continue;
+        return;
       }
-      if (!value.has_value()) continue;
+      if (!value.has_value()) return;
       std::any prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
       if (!prev.has_value()) prev = fieldTypeDefault(info.type);
-      if (prev.has_value() && sameFieldValue(info.type, value, prev)) continue;
-      if (!charge(e, info.x3dName, value)) continue;
+      if (prev.has_value() && sameFieldValue(info.type, value, prev)) return;
+      if (!charge(e, info.x3dName, value)) return;
       e.sai->context().authorFields().setValue(*e.node, info.x3dName, value);
       e.sai->setField(e.node, info.x3dName, value);
-    }
+    });
   }
 };
 
@@ -1795,25 +1802,32 @@ private:
   bool *armed_;
 };
 
-// outputOnly author fields become global accessors that remember an
-// assignment (§29.2.4: an event is generated when the script assigns the
-// field). A plain global stays defined after its first assignment, so readback
-// could not otherwise tell a fresh assignment (always an event) from a value
-// left from an earlier call (an event only if changed in place).
-void installOutputOnlyFields(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai) {
+// Output author fields (outputOnly and inputOutput) become global accessors
+// that remember an assignment and its place among the callback's assignments.
+// §29.2.4: an event is generated when the script assigns an outputOnly field. A
+// plain global stays defined after its first assignment, so readback could not
+// otherwise tell a fresh assignment (always an event) from a value left from an
+// earlier call (an event only if changed in place).
+void installOutputFields(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai) {
   JsValue global(ctx, JS_GetGlobalObject(ctx));
   JSValue slots = JS_NewObject(ctx);
   const auto fields = sai.context().authorFields().authorFieldList(scriptNode);
-  for (const FieldInfo &info : *fields) {
-    if (info.access != AccessType::OutputOnly) continue;
+  stateOf(ctx)->writes.enroll(*fields);
+  for (std::size_t i = 0; i < fields->size(); ++i) {
+    const FieldInfo &info = (*fields)[i];
+    const bool outputOnly = info.access == AccessType::OutputOnly;
+    if (!outputOnly && info.access != AccessType::InputOutput) continue;
     JSValue slot = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, slot, "assigned", JS_FALSE);
-    // Until the script assigns it, the field reads as its type's default, so
-    // `out[0] = x` or `out.multiply(...)` work on a fresh outputOnly field.
-    if (std::any v = fieldTypeDefault(info.type); v.has_value())
-      JS_SetPropertyStr(ctx, slot, "v", pushValue(ctx, v, info.type));
-    JSValue getter = JS_NewCFunctionData(ctx, outputOnlyGet, 0, 0, 1, &slot);
-    JSValue setter = JS_NewCFunctionData(ctx, outputOnlySet, 1, 0, 1, &slot);
+    // Until the script assigns it, an outputOnly field reads as its type's
+    // default, so `out[0] = x` or `out.multiply(...)` work on a fresh one. An
+    // inputOutput field gets its value at initialize (seedAuthorGlobals).
+    if (outputOnly)
+      if (std::any v = fieldTypeDefault(info.type); v.has_value())
+        JS_SetPropertyStr(ctx, slot, "v", pushValue(ctx, v, info.type));
+    JSValue data[2] = {slot, JS_NewInt32(ctx, static_cast<std::int32_t>(i))};
+    JSValue getter = JS_NewCFunctionData(ctx, outputFieldGet, 0, 0, 2, data);
+    JSValue setter = JS_NewCFunctionData(ctx, outputFieldSet, 1, 0, 2, data);
     JSAtom name = JS_NewAtom(ctx, info.x3dName.c_str());
     JS_DefinePropertyGetSet(ctx, global.get(), name, getter, setter,
                             JS_PROP_ENUMERABLE | JS_PROP_CONFIGURABLE);
@@ -1848,7 +1862,7 @@ bool installInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai, CtxState 
     JS_DeleteProperty(ctx, browser.get(), name, 0);
     JS_FreeAtom(ctx, name);
   }
-  installOutputOnlyFields(ctx, scriptNode, sai);
+  installOutputFields(ctx, scriptNode, sai);
   return true;
 }
 
@@ -2013,6 +2027,7 @@ void QuickJsBackend::updateField(ScriptHandle handle, const std::string &name,
   if (!e || !value.has_value()) return;
   ArmDeadline armed(e->budget->armed, e->budget->deadline, callBudget());
   e->unread = true;  // the global may be the script's own accessor
+  const FieldWriteOrder::Pause pause(e->state->writes);
   impl_->setGlobal(e->ctx, name.c_str(), pushValue(e->ctx, value, type));
   // The script may have made this global a throwing setter.
   if (JS_HasException(e->ctx))

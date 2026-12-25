@@ -63,6 +63,7 @@ public:
     documentVersion_ = doc.version;
     if (!root) {
       doc.fileHeaderError = "An X3D XML file requires an X3D root element";
+      doc.rootMissing = true;
       return doc;
     }
 
@@ -100,6 +101,7 @@ public:
     } else {
       doc.fileHeaderError = "An X3D XML file requires an X3D root element";
       if (x3d->name == "Scene") readScene(*x3d, doc.scene);
+      else doc.rootMissing = true;
     }
     authoredNames_.checkScope(doc.scene.imports, doc.scene.exports, readerWarnings_);
     doc.scene.resolveRoutes();
@@ -605,8 +607,10 @@ private:
     authoredNames_.recordPrototype(decl->name, "ExternProtoDeclare", protoWarnings_);
     decl->appinfo = el.attrOr("appinfo", "");
     decl->documentation = el.attrOr("documentation", "");
-    if (const std::string *u = el.attr("url"))
+    if (const std::string *u = el.attr("url")) {
+      noteValueSyntax(decl->name, "url", X3DFieldType::MFString, *u);
       decl->url = parseMFString(*u);
+    }
     // Extern interface <field>s carry no defaults, but reading them through the
     // shared path is harmless (no value attr / node child => no default).
     readInterfaceFields(el, decl->name, scene, decl->interface);

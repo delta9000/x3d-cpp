@@ -142,8 +142,10 @@ def test_a_visibility_sensor_sees_ahead_and_not_behind_22_4_3() -> None:
     assert model.seen((0.0, 0.0, 0.0), behind, *box) is False
     # Turned 30 degrees, beyond 80% of half the 45 degree field of view: undecided.
     assert model.seen((0.0, 0.0, 0.0), (0.0, 1.0, 0.0, math.pi / 6), *box) is None
-    # A box with no volume has no effect on the view.
-    assert model.seen((0.0, 0.0, 0.0), ahead, (0.0, 0.0, -5.0), (1.0, 0.0, 1.0)) is False
+    # A rectangle and a point are seen like any other box.
+    for flat in ((1.0, 0.0, 1.0), (0.0, 0.0, 0.0)):
+        assert model.seen((0.0, 0.0, 0.0), ahead, (0.0, 0.0, -5.0), flat) is True
+        assert model.seen((0.0, 0.0, 0.0), behind, (0.0, 0.0, -5.0), flat) is False
 
 
 def test_a_line_pick_reports_each_crossing_in_sensor_coordinates_38_4_1() -> None:

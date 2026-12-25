@@ -698,12 +698,13 @@ void NavigationSystem::flyUpdate(X3DExecutionContext &ctx, X3DNode *vp, Navigati
   // Keys -> translate along view dir / strafe, scaled by speed*dt (§23.4.4).
   float speed = navigationSpeed(nav);
   if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr) {
-    // §25.3.11: refresh elevation-based velocity as the eye moves.
+    // §25.3.11: refresh elevation-based velocity as the eye moves. The formula
+    // gives no speed at the ellipsoid, so below 10 m it stays at 1 m/s.
     SFVec3d authored;
     double lat, lon, elevation;
     if (geo::fromWorld(*vp, P, authored, ctx.geoProjection()) &&
         geo::toGeodetic(geo::systemOf(*vp), authored, lat, lon, elevation, ctx.geoProjection()))
-      speed = static_cast<float>(std::max(0.0, elevation / 10.0)) *
+      speed = static_cast<float>(std::max(1.0, elevation / 10.0)) *
               geo::fieldOf<float>(*vp, "speedFactor", 1.0f) * speedScale_;
   }
   // Held keys plus the host's analog move, in [-1, 1] per axis; WALK has no

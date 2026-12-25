@@ -578,7 +578,7 @@ std::string collectFieldValue(VrmlTokenizer &tok, X3DFieldType type) {
     auto appendTok = [&](const VrmlToken &t) {
       if (!out.empty())
         out += ' ';
-      if (stringMF && t.kind == VrmlToken::Kind::String)
+      if (stringMF)
         out += requote(std::string(t.text));
       else
         out += t.text;

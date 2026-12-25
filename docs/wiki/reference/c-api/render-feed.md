@@ -38,7 +38,7 @@ use an infinite perspective projection in this case.
 | `x3d_session_item_deformed_mesh` | Acquires the placement's mesh after HAnim skin deformation; the base mesh for an unskinned placement. |
 | `x3d_session_item_skin` | GPU skinning input fixed by a skin placement's mesh and binding: each vertex's binding source (`X3D_SKIN_KEEP` keeps the mesh value), the corner normals to skin, bind positions and the CSR (joint, weight) influences. `X3D_ERR_ARGUMENT` for a placement without a skin. The header states the formula that reproduces `x3d_session_item_deformed_mesh`. |
 | `x3d_skin_view`, `x3d_skin_free` | Borrow the skin arrays, or release them. |
-| `x3d_session_item_skin_pose` | The current pose, evaluated at the call: the palette, its inverse transpose for normals, humanoid and joint displacer offsets per source (NULL without displacers) and the deformed source positions for bounds and shadow fits. |
+| `x3d_session_item_skin_pose` | The current pose, evaluated at the call: the palette (one matrix per joint, then an identity if weights that add to less than 1 leave part of a vertex at rest), its inverse transpose for normals, humanoid and joint displacer offsets per source (NULL without displacers) and the deformed source positions for bounds and shadow fits. |
 | `x3d_skin_pose_view`, `x3d_skin_pose_free` | Borrow the pose arrays, or release them. |
 | `x3d_mesh_view`, `x3d_mesh_free` | Borrow mesh arrays and topology, or release the mesh. |
 | `x3d_mesh_texcoord_set_at` | Borrows texture coordinate set *n* (2 floats per vertex). |

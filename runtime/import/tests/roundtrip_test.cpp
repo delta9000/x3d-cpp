@@ -251,7 +251,7 @@ TEST_CASE("roundtrip: a skinned humanoid with an animated joint") {
       "    translation='1 2 3' center='1 0 -1' scaleOrientation='0 1 0 0.5' scale='1 1.5 0.8'"
       "    info='&quot;actor A&quot; &quot;take 2&quot;' skeletalConfiguration='Capture' jointBindingScales='1.3 0.9 1.1  0.8 1.2 1' jointBindingRotations='0 0 1 0.1  0 0 1 0.2'>"
       "  <HAnimJoint DEF='hip' name='pelvis/main' containerField='skeleton' center='0 0 0'"
-      "      skinCoordIndex='1 2 3' skinCoordWeight='1 0.5 0.5'>"
+      "      skinCoordIndex='1 2 3' skinCoordWeight='1 0.5 0.25'>"
       "    <HAnimJoint DEF='knee' center='0 1 0' scaleOrientation='0 1 0 0.5' scale='1.7 1 0.8' skinCoordIndex='2 3 4 5'"
       "        skinCoordWeight='0.5 0.5 1 1'/>"
       "  </HAnimJoint>"
@@ -310,6 +310,10 @@ TEST_CASE("roundtrip: a skinned humanoid with an animated joint") {
   REQUIRE(knee);
   CHECK(hip->getName() == "pelvis/main");
   CHECK(knee->getName() == "knee");
+  // Point 3 is held by three quarters. The rest is no joint of its own.
+  // The importer repeats a point for each corner, and with it the weight.
+  const auto &held = hip->getSkinCoordWeight();
+  CHECK(std::set<float>(held.begin(), held.end()) == std::set<float>{0.25f, 0.5f, 1});
   // A LocalFog scope node beside the joints comes back as a skeleton Site.
   REQUIRE(humanoid->getSkeleton().size() == (fog == Fog::None ? 1u : 2u));
   CHECK_FALSE(humanoid->getSites().empty());

@@ -814,8 +814,9 @@ typedef struct x3d_skin_data {
   const uint32_t *influence_offsets; /* source_count + 1 offsets into the influences. */
   size_t influence_count;
   const uint32_t *influence_joints;  /* Palette index per influence. */
-  const float *influence_weights;    /* Normalized per source. */
-  size_t joint_count;
+  const float *influence_weights;    /* Add to 1 for each source. */
+  size_t joint_count;                /* Palette entries. The last is an identity that holds a source
+                                        at rest when its authored weights add to less than 1. */
   uint8_t has_displacers;            /* Nonzero: poses carry offsets. */
 } x3d_skin_data;
 X3D_C_API x3d_status x3d_session_item_skin(const x3d_session *session, uint32_t id,

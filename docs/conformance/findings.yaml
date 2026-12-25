@@ -5957,18 +5957,21 @@
     circle for an absolute difference of 2pi or more; Arc2D, whose clause is silent, is read the
     same way. The test allows 1e-5 rad of float noise. Test: mesh_builder_geom2d_test.cpp.
 - id: G2D-ARC-TEXTURE-BOX
-  nodes: [ArcClose2D]
+  nodes: [ArcClose2D, TriangleSet2D]
   component: Geometry2D
   clause: "14.3.2"
   severity: minor
   status: fixed
   kind: interpretation
   fields: [ArcClose2D.closureType]
-  summary: "ArcClose2D texture coordinates spanned the chords' bounding box, so they moved with the chord count; a sweep a whole number of steps long could take one chord too many in float and miss a cardinal angle."
+  summary: "ArcClose2D texture coordinates spanned the wedge's bounding box instead of the square round the circle, and moved with the chord count; a sweep a whole number of steps long could take one chord too many in float and miss a cardinal angle."
   note: >-
     Found by the ArcClose2D spec model (rule face-texcoord). 14.3.2 says only that the image is upright
-    seen from +Z; the model accepts the square round the whole circle or the shape's bounding box. The
-    runtime now spans the exact shape's box, as the bounds pass computes it.
+    seen from +Z, not what area it fills. The image is read as filling the square round the whole
+    circle, as on a Disk2D of the same radius, so a quarter pie shows a quarter of it. The runtime
+    first spanned the exact shape's box, which showed the whole image squeezed into the wedge.
+    TriangleSet2D, which has no circle, stretches the image over its vertices' box, each axis on its
+    own scale. Test: mesh_builder_geom2d_test.cpp.
 - id: IFS-EAR-CLIP-VERTEX-ON-DIAGONAL
   nodes: [IndexedFaceSet, Extrusion]
   component: Geometry3D

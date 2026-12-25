@@ -90,6 +90,11 @@ void LoadSensorSystem::setTextureDecodeProbe(TextureDecodeProbe probe) {
   textureDecodeProbe_ = std::move(probe);
 }
 
+void LoadSensorSystem::setInlineLoadProbe(
+    std::function<std::optional<ChildStatus>(const X3DNode *)> probe) {
+  inlineLoadProbe_ = std::move(probe);
+}
+
 void LoadSensorSystem::setSensorHook(std::function<void(X3DNode *, bool, double)> h) {
   sensorHook_ = std::move(h);
 }
@@ -319,6 +324,11 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
         setChildStatus(cs, c, ls, ChildStatus::Ready); // an empty url has nothing to load
         continue;
       }
+      if (inlineLoadProbe_)
+        if (const auto status = inlineLoadProbe_(c)) {
+          setChildStatus(cs, c, ls, *status);
+          continue;
+        }
       setChildStatus(cs, c, ls, ChildStatus::Loading);
       const extract::AssetKind kind = kindForNode(c);
       std::string base = baseUrl_;

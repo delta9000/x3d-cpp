@@ -69,7 +69,7 @@ entries, with the reasoning and measurements, is in the
   window on Linux, macOS and Windows. Nightly packages are on the
   [download page](https://delta9000.github.io/x3d-cpp/download/).
 - It has tabs, history, bookmarks, viewpoints, all navigation types, gamepad and touch input, sound,
-  movies, physics and the system's fonts, and comes with 17 example worlds.
+  movies, physics and the system's fonts, and comes with 18 example worlds.
 - It shows how a world is made: the scene tree with live fields that can be changed, the source, the
   warnings, wireframe, bounds and statistics.
 - It saves a copy of a world, as loaded or as it runs, with the files it uses.

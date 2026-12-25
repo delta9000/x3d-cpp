@@ -256,11 +256,6 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   kneeIbm.m[13] = -1;
   skin.inverseBind = {imp::Mat4{}, kneeIbm};
   SUBCASE("ordinary glTF skin") {}
-  SUBCASE("a marked frame with a blended vertex remains a joint") {
-    skin.skeleton = 0;
-    skin.hanim.emplace();
-    skin.hanim->jointNames.emplace(1, "real_knee");
-  }
   SUBCASE("a marked frame with a nonidentity bind remains a joint") {
     skin.skeleton = 0;
     skin.hanim.emplace();
@@ -276,7 +271,8 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   CHECK(rep.joints == 2);
   CHECK(has(xml, "<HAnimHumanoid"));
   CHECK(has(xml, "skinCoordIndex=\"0 1\""));
-  CHECK(has(xml, "skinCoordWeight=\"1 0.5\""));
+  // A source blend is normalized, so one weight of 0.5 holds the whole vertex.
+  CHECK(has(xml, skin.inverseBind[0].m[12] == 0 ? "skinCoordWeight=\"1 0.5\"" : "skinCoordWeight=\"1 1\""));
   const std::string bind = skin.inverseBind[0].m[12] == 0 ? "0 0 0 0 1 0" : "2 0 0 -2 1 0";
   CHECK(has(xml, "jointBindingPositions=\"" + bind + "\""));
   // The document runs: the humanoid builds a skin binding.
@@ -284,6 +280,29 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   const auto snap = session->fullSnapshot();
   REQUIRE(snap.added.size() == 1);
   CHECK(session->extractor().item(snap.added[0]).skin.has_value());
+}
+
+TEST_CASE("emit: a marked frame's share of a blended vertex becomes a weight sum below 1") {
+  imp::ImportScene s;
+  s.meshes.push_back(triangle(-1));
+  s.meshes[0].influences = {{{1, 1.0f}}, {{0, 0.5f}, {1, 0.5f}}, {{0, 1.0f}}};
+  s.nodes.resize(3);
+  s.nodes[0].childIndices = {1};
+  s.nodes[2].meshIndices = {0};
+  s.nodes[2].skin = 0;
+  s.roots = {0, 2};
+  imp::ImportSkin skin;
+  skin.joints = {0, 1};
+  skin.skeleton = 0;
+  skin.hanim.emplace();
+  skin.hanim->jointNames.emplace(1, "real_knee");
+  s.skins.push_back(skin);
+  imp::EmitReport rep;
+  const std::string xml = sdk::XmlWriter{}.writeDocument(imp::emitDocument(s, {}, &rep));
+  CHECK(rep.joints == 1);
+  CHECK(has(xml, "real_knee"));
+  CHECK(has(xml, "skinCoordIndex=\"0 1\""));
+  CHECK(has(xml, "skinCoordWeight=\"1 0.5\""));
 }
 
 TEST_CASE("emit: relocating skin and rigid joint meshes preserves their original fog") {

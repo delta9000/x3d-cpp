@@ -308,6 +308,7 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       auto doc = detail::parseFetchedDocument(body, enc, documentBaseDir(source), url,
                                               nested.proto, nested.inlineScene);
       if (context.pending) return pending(url);
+      if (isInline) detail::requireX3D(doc, url);
       if (defer && !doc.scene.pendingExternProtos.empty()) {
         if (!doc.scene.canResumeExternProtos()) return pending(url);
         doc.scene.pendingProtoResolver = std::move(nested.proto);

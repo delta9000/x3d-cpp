@@ -61,6 +61,7 @@ struct MeshInlineLoader {
         }
         auto doc = x3d::codec::parseFile(*path, "", x3d::codec::LoadLimitsScope::current(),
                                          x3d::codec::localFileProtoResolver, InlineResolver(*this));
+        x3d::codec::detail::requireX3D(doc, *path);
         return std::make_shared<Scene>(std::move(doc.scene));
       } catch (const ::x3d::ParseResourceLimitError &) {
         throw;

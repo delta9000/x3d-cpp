@@ -34,6 +34,12 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   attribute value names its opening quote, and an element left open at the end
   of input names its start tag. Resource-limit and cancellation errors keep
   their own type and message.
+- A reader sets `X3DDocument::rootMissing` when the source has no X3D root element,
+  root object or file header. The content found is still kept. Inline loaders use
+  the flag to [pass over a file that is not X3D](inline-expand.md#behavior).
+- `NULL` in a ClassicVRML or VRML97 node list is skipped with a `Syntax` warning,
+  since ISO/IEC 19776-2 allows only nodes there. As the value of an SFNode field it
+  is legal and gives no warning.
 - ClassicVRML content without a `#` header line is read from its first line;
   a header version with no leading integer (`#X3D Vbeta`) leaves the version
   undeclared, and an enum field with no value before `}` is skipped.
@@ -188,6 +194,16 @@ accepted; trailing garbage or another JSON value throws. The regression case
     | XML | An unescaped quote inside an attribute value, a repeated attribute, a head statement out of place |
 
     - `Vrml97Reader::warnings()` keeps its own string list of the same recoveries for strict mode.
+
+- String lists in XML attributes: ISO/IEC 19776-1 5.15 has every string of an MFString in double quotes and does not say how to read text without them. `parseMFString` (`codecs/FieldValueIO.cpp`) reads:
+
+    | Attribute text | Strings |
+    |---|---|
+    | `"a b" "c"`, with or without commas or one pair of brackets | `a b` and `c` |
+    | `Hello World` | One: all the text, without the white space at its ends. Backslashes, quotes further in and brackets are kept. A preserved `value` warning says so |
+    | Empty or only white space | None |
+
+    A field the X3D model limits to fixed values, such as `Layout.align`, reads each bare word as one value, since no value holds a space. A list in ClassicVRML or VRML97 keeps bare words apart.
 
 - Version fit (ADR-0077, `runtime/X3DVersionFit.cpp`) — the front door runs `collectVersionWarnings(doc)` after the read and before PROTO and Inline expansion, so only authored content counts.
 

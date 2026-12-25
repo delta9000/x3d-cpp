@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Make the data files of the example worlds: the scan, the splats, the maps, the film, the sky and the walk's land.
+"""Make the data files of the example worlds: the scan, the splats, the maps, the film, the sky, the walk's land
+and the orrery's pictures.
 
 Usage: python3 apps/browser/worlds/generate.py [NAME...]
-NAME is one of volumes, splats, globe, textures, materials, particles and walk; the default is all of them.
+NAME is one of volumes, splats, globe, textures, materials, particles, walk and orrery; the default is all of them.
 Needs numpy, Pillow, ffmpeg and npm. `globe` fetches the world-atlas package with npm.
 """
 import gzip
@@ -383,9 +384,162 @@ def walk():
     write('far.x3d', 'The hills', under, grass, [f for f in firs if max(map(abs, f)) >= half - 1])
 
 
+# ---------------------------------------------------------------- orrery: a floor, a ceiling, planets and a hall to mirror
+def orrery():
+    out = HERE / 'orrery'
+    out.mkdir(exist_ok=True)
+    rng = np.random.default_rng(1781)
+    serif = ImageFont.truetype('DejaVuSerif-Bold.ttf', 64)
+
+    def cloud(height, width, first=4, octaves=5):
+        """Smooth noise in 0..1 that joins up at the left and right edges."""
+        total = np.zeros((height, width), np.float32)
+        for octave in range(octaves):
+            cells = first * 2 ** octave
+            grid = rng.random((max(cells // 2, 2), cells), dtype=np.float32)
+            grid = np.concatenate([grid, grid[:, :2]], axis=1)
+            wide = Image.fromarray(grid, mode='F').resize((width * (cells + 2) // cells, height), Image.BICUBIC)
+            total += np.asarray(wide)[:, :width] / 2 ** octave
+        return (total - total.min()) / (total.max() - total.min())
+
+    def ramp(value, *stops):
+        """Colours along a 0..1 value: stops are (place, (r, g, b))."""
+        places = [place for place, _ in stops]
+        return np.stack([np.interp(value, places, [colour[k] for _, colour in stops]) for k in range(3)], axis=-1)
+
+    def save(picture, name, quality=86):
+        Image.fromarray(np.clip(picture, 0, 255).astype(np.uint8)).save(out / name, quality=quality)
+
+    # The planets, as painted globes: longitude across, latitude down.
+    height, width = 256, 512
+    latitude = np.linspace(-1, 1, height, dtype=np.float32)[:, None]
+    rough = cloud(height, width)
+    save(ramp(rough, (0, (92, 84, 78)), (0.5, (150, 140, 128)), (1, (196, 186, 170)))
+         - 60 * (cloud(height, width, 16, 3) > 0.72)[..., None], 'mercury.jpg')
+    save(ramp(cloud(height, width, 2) * 0.6 + 0.4 * (0.5 + 0.5 * np.sin(latitude * 9 + rough * 5)),
+              (0, (176, 120, 52)), (0.5, (226, 180, 96)), (1, (250, 232, 176))), 'venus.jpg')
+    land = cloud(height, width, 3)
+    mars = ramp(land, (0, (104, 48, 30)), (0.45, (178, 84, 44)), (1, (226, 150, 96)))
+    cap = np.clip((np.abs(latitude) - 0.86 + 0.08 * (rough - 0.5)) * 30, 0, 1)[..., None]
+    save(mars * (1 - cap) + 240 * cap, 'mars.jpg')
+    save(ramp(cloud(height, width, 6, 4), (0, (88, 86, 84)), (1, (214, 210, 202)))
+         - 50 * (cloud(height, width, 12, 3) > 0.7)[..., None], 'moon.jpg')
+    swirl = cloud(height, width, 6, 4) - 0.5
+    bands = 0.5 + 0.5 * np.sin(latitude * 13 + swirl * 2.4 + 0.6 * np.sin(latitude * 31))
+    jupiter = ramp(bands, (0, (150, 92, 56)), (0.5, (214, 170, 124)), (1, (244, 228, 200)))
+    lon = np.linspace(0, 1, width, dtype=np.float32)[None, :]
+    spot = np.exp(-(((lon - 0.3) / 0.05) ** 2 + ((latitude + 0.36) / 0.11) ** 2))[..., None]
+    save(jupiter * (1 - spot) + np.array([186, 70, 40]) * spot, 'jupiter.jpg')
+    save(ramp(0.5 + 0.5 * np.sin(latitude * 10 + swirl * 0.8), (0, (188, 156, 104)), (1, (240, 218, 168))), 'saturn.jpg')
+    # Saturn's rings, seen from above: the planet's place is the hole in the middle.
+    side = 128
+    y, x = np.mgrid[-1:1:side * 1j, -1:1:side * 1j]
+    place = np.clip((np.hypot(x, y) - 0.59) / 0.41, 0, 1)
+    density = np.clip(0.55 + 0.35 * np.sin(place * 40) + 0.2 * np.sin(place * 97), 0, 1)
+    density *= 1 - np.exp(-((place - 0.62) / 0.035) ** 2)  # the gap
+    density *= np.clip(place * 12, 0, 1) * np.clip((1 - place) * 12, 0, 1)
+    rings = np.zeros((side, side, 4), np.uint8)
+    rings[..., :3] = ramp(density, (0, (150, 124, 90)), (1, (236, 214, 170)))
+    rings[..., 3] = density * 235
+    Image.fromarray(rings, 'RGBA').save(out / 'rings.png')
+
+    # The floor: marble with a compass and rings of brass let into it.
+    side = 1536
+    y, x = np.mgrid[-1:1:side * 1j, -1:1:side * 1j].astype(np.float32)
+    radius, turn = np.hypot(x, y), np.arctan2(y, x)
+    veins = np.abs(np.sin((cloud(side, side, 3, 6) * 9 + x * 2 + y)))[..., None] ** 0.35
+    pale = np.array([214, 208, 196]) * (0.82 + 0.18 * veins)
+    dark = np.array([46, 58, 66]) * (0.7 + 0.3 * veins)
+    red = np.array([126, 56, 44]) * (0.75 + 0.25 * veins)
+    brass = np.array([196, 150, 70], np.float32)
+    floor = pale.copy()
+    wedge = (np.floor(turn / (math.pi / 12)) % 2 == 0)
+    floor = np.where(((radius > 0.62) & (radius < 0.84) & wedge)[..., None], dark, floor)
+    floor = np.where((radius > 0.9)[..., None], dark, floor)
+    # A star of sixteen points round the plinth: long ones to the four winds.
+    for points, reach, waist, colour in ((16, 0.36, 0.2, dark), (8, 0.46, 0.17, red), (4, 0.58, 0.14, dark)):
+        part = (turn + math.pi / points) % (2 * math.pi / points) - math.pi / points
+        edge = waist + (reach - waist) * (1 - np.abs(part) / (math.pi / points)) ** 1.6
+        floor = np.where((radius < edge)[..., None], colour, floor)
+    for at, wide in ((0.2, 0.006), (0.6, 0.007), (0.62, 0.004), (0.84, 0.004), (0.86, 0.007), (0.9, 0.006)):
+        floor = np.where((np.abs(radius - at) < wide)[..., None], brass, floor)
+    save(floor, 'floor.jpg', 84)
+
+    # The ceiling, seen from below: night blue, gilded stars and made-up constellations.
+    side = 1024
+    sky = Image.new('RGB', (side, side), (9, 16, 44))
+    draw = ImageDraw.Draw(sky)
+    gold, mid = (232, 190, 96), side / 2
+    for band in range(60):  # paler toward the rim
+        r = mid * (1 - band / 200)
+        draw.ellipse((mid - r, mid - r, mid + r, mid + r), fill=(9 + band // 8, 16 + band // 5, 44 + band // 2))
+
+    def star(px, py, size):
+        tips = [(px + (size if k % 2 == 0 else size * 0.4) * math.sin(k * math.pi / 4),
+                 py - (size if k % 2 == 0 else size * 0.4) * math.cos(k * math.pi / 4)) for k in range(8)]
+        draw.polygon(tips, fill=gold)
+
+    for _ in range(420):
+        r, a = mid * 0.93 * math.sqrt(rng.random()), rng.uniform(0, 2 * math.pi)
+        px, py, size = mid + r * math.cos(a), mid + r * math.sin(a), rng.uniform(0.8, 2.2)
+        draw.ellipse((px - size, py - size, px + size, py + size), fill=(214, 200, 160))
+    for _ in range(11):
+        r, a = mid * rng.uniform(0.2, 0.8), rng.uniform(0, 2 * math.pi)
+        figure = [(mid + r * math.cos(a), mid + r * math.sin(a))]
+        for _ in range(int(rng.integers(3, 7))):
+            step, way = rng.uniform(40, 90), rng.uniform(0, 2 * math.pi)
+            figure.append((figure[-1][0] + step * math.cos(way), figure[-1][1] + step * math.sin(way)))
+        draw.line(figure, fill=(150, 124, 70), width=2)
+        for px, py in figure:
+            star(px, py, rng.uniform(6, 11))
+    for r, wide in ((0.985, 14), (0.93, 3), (0.12, 4)):
+        draw.ellipse((mid - mid * r, mid - mid * r, mid + mid * r, mid + mid * r), outline=gold, width=wide)
+    star(mid, mid, 44)
+    sky.save(out / 'ceiling.jpg', quality=86)
+
+    # The ring of months round the planets: brass, with a mark for each of 360 degrees.
+    side = 1024
+    ring = Image.new('RGBA', (side, side), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(ring)
+    mid = side / 2
+    draw.ellipse((0, 0, side - 1, side - 1), fill=(214, 170, 86, 255))
+    ink = (48, 30, 12, 255)
+    for degree in range(360):
+        a, deep = math.radians(degree), 0.965 if degree % 5 else 0.945 if degree % 30 else 0.9
+        draw.line([(mid + mid * 0.995 * math.cos(a), mid + mid * 0.995 * math.sin(a)),
+                   (mid + mid * deep * math.cos(a), mid + mid * deep * math.sin(a))], fill=ink, width=2 if degree % 30 else 5)
+    for r in (0.995, 0.9):
+        draw.ellipse((mid - mid * r, mid - mid * r, mid + mid * r, mid + mid * r), outline=ink, width=3)
+    for month, name in enumerate('I II III IV V VI VII VIII IX X XI XII'.split()):
+        label = Image.new('RGBA', (220, 80), (0, 0, 0, 0))
+        ImageDraw.Draw(label).text((110, 40), name, font=serif.font_variant(size=40), fill=ink, anchor='mm')
+        a = math.radians(month * 30 + 15)
+        label = label.rotate(-math.degrees(a) - 90, expand=True, resample=Image.BICUBIC)
+        px, py = mid + mid * 0.918 * math.cos(a), mid + mid * 0.918 * math.sin(a)
+        ring.alpha_composite(label, (round(px - label.width / 2), round(py - label.height / 2)))
+    ring.convert('RGB').save(out / 'months.jpg', quality=88)
+
+    # What the metal mirrors: a dim hall, a night-blue dome and twelve candles. Six pictures, each 96 pixels square.
+    side = 96
+    a, b = np.meshgrid(np.linspace(-1, 1, side, dtype=np.float32), np.linspace(1, -1, side, dtype=np.float32))
+    one = np.ones_like(a)
+    faces = {'right': (one, b, -a), 'left': (-one, b, a), 'top': (a, one, -b), 'bottom': (a, -one, b),
+             'front': (a, b, -one), 'back': (-a, b, one)}
+    for name, (dx, dy, dz) in faces.items():
+        length = np.sqrt(dx * dx + dy * dy + dz * dz)
+        up, around = np.arcsin(dy / length), np.arctan2(dz, dx)
+        dome = ramp(up, (0.5, (40, 52, 96)), (1.57, (10, 16, 44)))
+        wall = ramp(up, (-0.25, (60, 44, 30)), (0.5, (122, 96, 72)))
+        ground = ramp(up, (-1.57, (150, 120, 84)), (-0.25, (64, 56, 48)))
+        picture = np.where((up > 0.5)[..., None], dome, np.where((up > -0.25)[..., None], wall, ground))
+        nearest = (around + math.pi / 12) % (math.pi / 6) - math.pi / 12
+        flame = np.exp(-((nearest / 0.07) ** 2 + ((up - 0.12) / 0.1) ** 2))[..., None]
+        save(picture + flame * np.array([900, 620, 260]), f'hall-{name}.jpg', 88)
+
+
 if __name__ == '__main__':
     makers = {'volumes': volumes, 'splats': splats, 'globe': globe, 'textures': textures, 'materials': materials,
-              'particles': particles, 'walk': walk}
+              'particles': particles, 'walk': walk, 'orrery': orrery}
     for name in sys.argv[1:] or makers:
         makers[name]()
         for path in sorted((HERE / name).iterdir()):

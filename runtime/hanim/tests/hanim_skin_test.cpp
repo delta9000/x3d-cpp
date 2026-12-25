@@ -75,6 +75,45 @@ TEST_CASE("weight normalization, unbounded influences and inverse transpose norm
   CHECK(near(n[0].x, .9f/std::sqrt(.9f*.9f+1)));
   CHECK(near(n[0].y, 1/std::sqrt(.9f*.9f+1)));
 }
+TEST_CASE("weights below 1 leave the rest of a vertex at its bind position") {
+  const auto &projection = x3d::runtime::geo::builtinProjection();
+  // Per vertex: one joint at 0.5, two that add to 0.75, two that add to 2,
+  // thirds that miss 1 by rounding alone, and one held by nothing.
+  auto c=std::make_shared<Coordinate>();
+  c->setPoint({{1,0,0},{1,0,0},{1,0,0},{1,0,0},{1,0,0}});
+  auto normal=std::make_shared<Normal>(); normal->setVector({{1,0,0},{1,0,0},{1,0,0},{1,0,0},{1,0,0}});
+  auto a=std::make_shared<HAnimJoint>(), d=std::make_shared<HAnimJoint>();
+  a->setSkinCoordIndex({0,1,2,3}); a->setSkinCoordWeight({0.5f,0.5f,1,0.3333333f});
+  d->setSkinCoordIndex({1,2,3}); d->setSkinCoordWeight({0.25f,1,0.6666666f});
+  a->setTranslation({0,4,0}); d->setTranslation({0,0,8});
+  auto h=humanoid(c,{a,d}); h->setSkinNormal(normal);
+  h->setSkeleton({a,d});
+  const auto b=compileBinding(*h, projection);
+  CHECK(b.diagnostics.empty());
+  CHECK(b.hasRest);
+  REQUIRE(b.paletteSize()==3);
+  // Every influenced vertex's weights add to 1, with the rest entry last.
+  CHECK(b.influenceOffset==std::vector<std::uint32_t>{0,2,5,7,9,9});
+  CHECK(b.influences[1].joint==2);
+  CHECK(b.influences[4].joint==2);
+  CHECK(near(b.influences[4].weight,.25f));
+  auto pose=evaluatePose(b, projection);
+  REQUIRE(pose.palette.size()==3);
+  CHECK(pose.palette[2].m==x3d::runtime::Mat4::identity().m);
+  std::vector<SFVec3f> p,n; deform(b,pose,p,&n);
+  const auto at=[&](size_t i, float x, float y, float z) {
+    CAPTURE(i);
+    CHECK(near(p[i].x,x)); CHECK(near(p[i].y,y)); CHECK(near(p[i].z,z));
+  };
+  at(0,1,2,0); at(1,1,2,2); at(2,1,2,4); at(3,1,4/3.f,16/3.f); at(4,1,0,0);
+  // A half-held normal turns half way.
+  a->setRotation({0,0,1,std::numbers::pi_v<float>/2});
+  pose=evaluatePose(b, projection); deform(b,pose,p,&n);
+  CHECK(near(n[0].x,std::sqrt(.5f))); CHECK(near(n[0].y,std::sqrt(.5f)));
+  // Without such a vertex the palette holds the joints alone.
+  a->setSkinCoordWeight({1,0.75f,1,0.3333333f});
+  CHECK_FALSE(compileBinding(*h, projection).hasRest);
+}
 TEST_CASE("the blend equals the scalar sums bit for bit, and a displacer at rest adds nothing") {
   std::vector<SFVec3f> bind, normals;
   for (int i=0;i<200;++i) {
@@ -427,11 +466,11 @@ TEST_CASE("GPU skinning input reproduces the CPU deformed mesh") {
   shape->setGeometry(faces);
   auto root = std::make_shared<HAnimJoint>();
   root->setSkinCoordIndex({0, 1, 2, 3});
-  root->setSkinCoordWeight({1, 0.5f, 1, 1});
+  root->setSkinCoordWeight({1, 0.5f, 1, 0.25f}); // point 3 is half held
   auto arm = std::make_shared<HAnimJoint>();
   arm->setCenter({1,0,0});
-  arm->setSkinCoordIndex({1});
-  arm->setSkinCoordWeight({0.5f});
+  arm->setSkinCoordIndex({1, 3});
+  arm->setSkinCoordWeight({0.5f, 0.25f});
   root->setChildren({arm});
   auto jointDisplacer = std::make_shared<HAnimDisplacer>();
   jointDisplacer->setCoordIndex({1, 2}); jointDisplacer->setDisplacements({{0,0,0.25f}, {0.1f,0,0}});

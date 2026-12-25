@@ -211,8 +211,8 @@ std::string requote(const std::string &s);
 ///
 ///   * SF scalar / struct: `sfComponentCount(type)` plain tokens, space-joined.
 ///   * SFString: one quoted string token (re-quoted for parseValue).
-///   * MFString: a `[ "a" "b" ]` run (or a single bare string), each element
-///     re-quoted and space-joined so quotes are preserved.
+///   * MFString: a `[ "a" "b" ]` run (or a single bare string), each element,
+///     quoted or not, re-quoted and space-joined so quotes are preserved.
 ///   * other MF*: a bracketed `[ … ]` run, or a single bare SF-element run
 ///     (VRML permits `field 0 0 0` as a one-element MF) — every inner token
 ///     space-joined.

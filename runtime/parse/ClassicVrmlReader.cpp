@@ -129,6 +129,7 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
     const StatementLines::Scope headerLine(statement_, 1);
     onHeaderLine(parts, doc);
   }
+  doc.rootMissing = parts.empty() || (parts.front() != "#X3D" && parts.front() != "#VRML");
   if (!vrml97Dialect_) {
     if (parts.empty() || parts.front() != "#X3D") {
       doc.fileHeaderError = "A ClassicVRML file must start with an X3D header";
@@ -605,10 +606,7 @@ void ClassicVrmlReader::parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene
   if (startsNodeList(tok)) {
     tok.next(); // '['
     while (!tok.atEnd() && !tok.peek().isPunct(']')) {
-      if (tok.peek().isWord("NULL")) {
-        tok.next();
-        continue;
-      }
+      if (skipNullListItem(tok)) continue;
       if (skipNonNodeListItem(tok, scene, currentProtoBody, nullptr))
         continue;
       const StatementLines::Scope scope(statement_, lineOf(tok.peek()));
@@ -824,10 +822,7 @@ void ClassicVrmlReader::applyNodeField(
   if (tok.peek().isPunct('[')) {
     tok.next(); // consume '['
     while (!tok.atEnd() && !tok.peek().isPunct(']')) {
-      if (tok.peek().isWord("NULL")) {
-        tok.next();
-        continue;
-      }
+      if (skipNullListItem(tok)) continue;
       // Tolerate embedded statements (ROUTE/PROTO/...), a stray `}`, or a raw
       // scalar where a node type name is expected — skip-and-recover instead
       // of throwing at expectWord("node type name").
@@ -1291,6 +1286,16 @@ void ClassicVrmlReader::captureAuthorField(
   scene.authorFields->addAuthorField(node, decl);
 }
 
+bool ClassicVrmlReader::skipNullListItem(VrmlTokenizer &tok) {
+  const VrmlToken &t = tok.peek();
+  if (!t.isWord("NULL")) return false;
+  const StatementLines::Scope scope(statement_, lineOf(t));
+  note(runtime::ReaderWarning::Kind::Syntax,
+       "NULL in a list of nodes skipped; a node list holds nodes only", true);
+  tok.next();
+  return true;
+}
+
 bool ClassicVrmlReader::skipNonNodeListItem(
     VrmlTokenizer &tok, runtime::Scene &scene, runtime::ProtoBody *body,
     const std::shared_ptr<X3DNode> &parent) {
@@ -1486,10 +1491,7 @@ void ClassicVrmlReader::captureNodeDefault(VrmlTokenizer &tok,
   if (tok.peek().isPunct('[')) {
     tok.next();
     while (!tok.atEnd() && !tok.peek().isPunct(']')) {
-      if (tok.peek().isWord("NULL")) {
-        tok.next();
-        continue;
-      }
+      if (skipNullListItem(tok)) continue;
       if (skipNonNodeListItem(tok, local, body))
         continue;
       auto n = parseDefaultNode();
@@ -1535,10 +1537,7 @@ void ClassicVrmlReader::captureInstanceNodeValue(VrmlTokenizer &tok,
   if (tok.peek().isPunct('[')) {
     tok.next();
     while (!tok.atEnd() && !tok.peek().isPunct(']')) {
-      if (tok.peek().isWord("NULL")) {
-        tok.next();
-        continue;
-      }
+      if (skipNullListItem(tok)) continue;
       if (skipNonNodeListItem(tok, scene))
         continue;
       pushNodeValue(fv.nodeValue, parseNode(tok, scene, body), readerWarnings_);

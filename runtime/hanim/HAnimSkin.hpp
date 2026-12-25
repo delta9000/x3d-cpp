@@ -9,8 +9,10 @@
 // CPU skinner and the single implementation of the mathematics:
 //
 //   D_j        = C_j · B_j⁻¹                 (palette, humanoid-local space)
-//   p_i        = Σ_j a_ij · D_j · p_i^bind    (a_ij = w_ij / Σ_j w_ij; unweighted
-//                                              vertices keep p_i^bind)
+//   p_i        = Σ_j a_ij · D_j · p_i^bind    (+ (1 - Σ_j w_ij) · p_i^bind when the
+//                                              weights add to less than 1;
+//                                              a_ij = w_ij / Σ_j w_ij when
+//                                              they add to more)
 //   n_i        = normalize(Σ_j a_ij · (D_j⁻ᵀ)₃ₓ₃ · n_i^bind)
 //   p_i       += Σ_d weight_d · (C_owner(d))₃ₓ₃ · displacement_d,i   (Joint
 //                                              displacers, after skinning)
@@ -40,9 +42,11 @@ namespace x3d::runtime::hanim {
 using x3d::core::SFVec3f;
 using x3d::nodes::X3DNode;
 
-/// One joint's influence on a source vertex; weights are normalized per vertex.
+/// One joint's influence on a source vertex. A vertex's weights add to 1: where
+/// the authored ones add to less, a last influence of the rest entry holds what
+/// is left at the bind position.
 struct Influence {
-  std::uint32_t joint = 0;  ///< index into SkinBinding::joints (palette index)
+  std::uint32_t joint = 0;  ///< palette index: into SkinBinding::joints, or the rest entry
   float weight = 0.0f;
 };
 
@@ -69,16 +73,20 @@ struct SkinBinding {
   std::vector<SFVec3f> bindNormals;       ///< per source normal (empty if none authored)
   std::vector<std::uint32_t> influenceOffset;  ///< CSR offsets, size bindPositions.size()+1
   std::vector<Influence> influences;      ///< CSR payload (variable width; never capped)
+  bool hasRest = false;                   ///< the palette ends with the rest entry
   std::vector<JointDisplacer> displacers;
   std::vector<std::string> diagnostics;   ///< malformed weights, bad indices, length mismatches
 
   bool empty() const { return bindPositions.empty(); }
+  /// Palette entries: one per joint, then the rest entry (an identity) if any
+  /// vertex needs it. Its index is joints.size().
+  std::size_t paletteSize() const { return joints.size() + (hasRest ? 1 : 0); }
 };
 
 /// The live pose: palette D_j = C_j · B_j⁻¹ and the rotation part of C_j for
 /// displacers, both humanoid-local; plus each displacer's current weight.
 struct SkinPose {
-  std::vector<Mat4> palette;
+  std::vector<Mat4> palette;              ///< SkinBinding::paletteSize() entries
   std::vector<Mat4> jointMatrix;          ///< C_j (for displacer directions)
   std::vector<float> displacerWeight;     ///< parallel to SkinBinding::displacers
 };

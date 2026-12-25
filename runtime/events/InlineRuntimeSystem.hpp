@@ -4,6 +4,7 @@
 #include "CoreTypes.hpp"
 #include "DynamicField.hpp"
 #include "InlineExpand.hpp" // InlineResolver and wireInlineImports
+#include "LoadSensorSystem.hpp" // ChildStatus
 #include "OrderedNodeMap.hpp"
 #include "X3DScene.hpp"
 #include "X3DSceneBridge.hpp"
@@ -58,6 +59,10 @@ public:
   void attach(X3DNode *node, X3DExecutionContext &ctx) override;
   void detach(X3DNode *node, X3DExecutionContext &ctx) override;
   void update(double now, X3DExecutionContext &ctx) override;
+
+  /// How the load of the current url stands for an Inline or InlineGeometry this
+  /// system runs; nullopt for any other node.
+  std::optional<ChildStatus> loadStatus(const X3DNode *node) const;
 
   /// ROUTEs bound by runtime Inline loads since the last call: those added and
   /// those rejected (indices into Scene::routes).

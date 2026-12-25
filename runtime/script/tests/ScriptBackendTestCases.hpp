@@ -1121,6 +1121,55 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     ctx.authorFields().erase(script);
   }
 
+  // §29.2.4 gives no order; the runtime sends a callback's own outputs in the
+  //      order of their first assignment, whatever the declaration order, then
+  //      the fields changed only in place.
+
+  SUBCASE("own outputs are sent in the order the script wrote them") {
+    X3DExecutionContext ctx;
+    Script script;
+    SaiContext sai(ctx, script, "x3d-cpp-gen", "dev");
+    const auto declare = [&](const char *name, X3DFieldType type, AccessType access, std::any value = {}) {
+      ctx.authorFields().addAuthorField(script, AuthorFieldDecl{name, type, access, std::move(value)});
+    };
+    declare("unused", X3DFieldType::SFInt32, AccessType::InitializeOnly, SFInt32(7));
+    declare("a", X3DFieldType::SFInt32, AccessType::OutputOnly);
+    declare("held", X3DFieldType::SFInt32, AccessType::InputOutput, SFInt32(0));
+    declare("place", X3DFieldType::SFVec3f, AccessType::OutputOnly);
+    declare("b", X3DFieldType::SFInt32, AccessType::OutputOnly);
+    declare("c", X3DFieldType::SFInt32, AccessType::OutputOnly);
+
+    std::string order;
+    ctx.addNodeFieldWriteListener(&script, [&](const auto &event) { order.append(event.field).append(" "); });
+    ScriptHandle h = backend.load(script,
+        "function initialize() { c = 1; a = 1; }"
+        "function step(v) {"
+        "  if (v == 1) { place.x = 1; c = 2; held = 5; a = 2; b = 2; c = 3; }"
+        "  if (v == 2) { b = 4; held = held + 1; }"
+        "  if (v == 3) { a = 5; held = held; }"
+        "}", sai);
+    REQUIRE(h != kInvalidScriptHandle);
+    const auto run = [&](const auto &call) {
+      order.clear();
+      call();
+      ctx.process();
+      return order;
+    };
+    const auto step = [&](int v) {
+      return run([&] { backend.invoke(h, "step", std::any(SFInt32(v)), X3DFieldType::SFInt32, v); });
+    };
+    CHECK(run([&] { backend.initialize(h); }) == "c a ");
+    CHECK(step(1) == "c held a b place ");
+    CHECK(std::any_cast<SFInt32>(ctx.authorFields().getValue(script, "c")) == 3);
+    CHECK(step(2) == "b held ");
+    // The runtime's own refresh of an inputOutput global is not a script write.
+    backend.updateField(h, "held", std::any(SFInt32(9)), X3DFieldType::SFInt32);
+    ctx.authorFields().setValue(script, "held", std::any(SFInt32(9)));
+    CHECK(step(3) == "a ");
+    backend.shutdown(h);
+    ctx.authorFields().erase(script);
+  }
+
   // deterministic Date. Date.now() and a zero-argument `new Date()` /
   //      `Date()` read the injected execution clock (SaiContext::currentTime(),
   //      seconds -> ms); Date with explicit arguments, Date.parse/UTC and

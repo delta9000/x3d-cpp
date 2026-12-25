@@ -604,6 +604,61 @@ TEST_CASE("asset policy: failed malformed and throwing candidates fall back with
   CHECK(inlineResolverFrom(AssetResolver{})({"any.x3d"}, "memory://tree") == nullptr);
 }
 
+TEST_CASE("Inline loaders pass over a file that is not X3D (9.3.2)") {
+  const std::string page = "<!DOCTYPE html>\n<html><head><title>404</title></head><body><h1>Not Found</h1></body></html>";
+  const std::string styled = "<html>\n<style>\nbody { margin 0 }\n</style>\n<p>Not Found</p></html>";
+  struct File { const char *name; std::string body; bool x3d; };
+  const std::vector<File> files = {
+      {"page.x3d", page, false},
+      {"error.x3d", "<error code='404'/>", false},
+      {"empty.x3d", "", false},
+      {"page.x3dv", page, false},
+      {"styled.x3dv", styled, false},
+      {"text.x3dv", "Not Found\n", false},
+      {"empty.x3dv", "", false},
+      {"page.wrl", page, false},
+      {"text.wrl", "Not Found\n", false},
+      {"error.json", R"({"error": 404})", false},
+      {"list.json", "[1, 2]", false},
+      // An X3D file without content is loaded, and so is one whose header alone
+      // is missing or incomplete.
+      {"bare.x3d", "<X3D profile='Core' version='4.0'><Scene/></X3D>", true},
+      {"noversion.x3d", "<X3D><Scene/></X3D>", true},
+      {"scene.x3d", "<Scene/>", true},
+      {"bare.x3dv", "#X3D V4.0 utf8\n", true},
+      {"headerless.x3dv", "Group { }\n", true},
+      {"headerless-proto.x3dv", "PROTO P [ ] { Group { } }\n", true},
+      {"bare.wrl", "#VRML V2.0 utf8\n", true},
+      {"headerless.wrl", "Group { }\n", true},
+      {"bare.json", R"({"X3D": {"@version": "4.0", "Scene": {}}})", true},
+      {"scene.json", R"({"Scene": {}})", true},
+  };
+  Fixtures fixture;
+  fixture.write("backup.x3d", scene("<Transform DEF='Backup'/>"));
+  AssetResolver assets = [&](const std::string &url, AssetKind) {
+    for (const File &file : files)
+      if (url == std::string("memory://tree/") + file.name)
+        return AssetResult::makeReady({file.body.begin(), file.body.end()});
+    const auto backup = scene("<Transform DEF='Backup'/>");
+    return AssetResult::makeReady({backup.begin(), backup.end()});
+  };
+  const auto fetched = inlineResolverFrom(assets);
+  const auto local = makeLocalFileInlineResolver(fixture.path());
+  for (const File &file : files) {
+    CAPTURE(file.name);
+    fixture.write(file.name, file.body);
+    for (const bool disk : {false, true}) {
+      CAPTURE(disk);
+      const auto &load = disk ? local : fetched;
+      const std::string base = disk ? fixture.path() : "memory://tree";
+      CHECK((load({file.name}, base) != nullptr) == file.x3d);
+      const auto found = load({file.name, "backup.x3d"}, base);
+      REQUIRE(found);
+      CHECK((found->resolve("Backup") != nullptr) != file.x3d);
+    }
+  }
+}
+
 TEST_CASE("asset policy: local Inline confinement rejects escape and preserves allowed local fixtures") {
   Fixtures files;
   files.write("allowed.x3d", scene("<Box/>"));

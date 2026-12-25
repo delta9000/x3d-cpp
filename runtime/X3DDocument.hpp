@@ -104,6 +104,10 @@ public:
   // The default is clear for documents built by the authoring API.
   std::string fileHeaderError;
 
+  // The source has no X3D root element, root object or file header at all, so
+  // it may not be an X3D file. The lenient readers still keep what they find.
+  bool rootMissing = false;
+
   // Document sections.
   Head head;
   Scene scene;

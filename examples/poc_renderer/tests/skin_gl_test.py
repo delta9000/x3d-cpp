@@ -44,3 +44,17 @@ with tempfile.TemporaryDirectory() as directory:
     render(fixtures / 'five_influences_expected.x3d', five_expected)
     diff = sum(x != y for x, y in zip(pixels(five), pixels(five_expected)))
     assert diff < len(a) * 0.005, f'fifth influence lost: {diff}'
+
+    # Four of the five joints are at rest. Letting go of them leaves weights of
+    # 0.2, and the rest of each vertex stays where those joints held it.
+    partial, partial_scene = tmp / 'partial.ppm', tmp / 'partial.x3d'
+    text = (fixtures / 'five_influences.x3d').read_text()
+    for joint in range(4):
+        name = f'name="joint{joint}" skinCoordIndex="0 1 2" skinCoordWeight="0.2 0.2 0.2"'
+        assert name in text
+        text = text.replace(name, f'name="joint{joint}"')
+    partial_scene.write_text(text)
+    log = render(partial_scene, partial)
+    assert 'GPU palette, 6 influences' in log, log
+    diff = sum(x != y for x, y in zip(pixels(partial), pixels(five_expected)))
+    assert diff < len(a) * 0.005, f'partly weighted vertices are off: {diff}'

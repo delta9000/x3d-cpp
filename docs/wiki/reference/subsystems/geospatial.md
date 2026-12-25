@@ -71,7 +71,8 @@ node converts through it:
   (TRS inside the `geoCenter` tangent frame).
 - Camera: GeoViewpoint position, orientation relative to the tangent frame,
   geographic centre of rotation (including LOOKAT), and navigation speed
-  `elevation / 10 × speedFactor`. Avatar size and a finite visibility limit are
+  `max(1, elevation / 10) × speedFactor` in m/s, so the viewer still moves at or
+  below the ellipsoid. Avatar size and a finite visibility limit are
   multiplied by `max(1, elevation / 10)` (never below the authored values); an
   unlimited visibility limit stays unlimited (ADR-0054).
 - Behaviour: GeoPositionInterpolator interpolates in its geoSystem;

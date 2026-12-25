@@ -4,7 +4,7 @@
     <Viewpoint position="1.5 0.5 7"/>
     <Transform translation="1.5 -1.5 0"><Shape><Appearance><Material diffuseColor="0.3 0.5 0.3"/></Appearance><Box size="6 0.2 3"/></Shape></Transform>
     <HAnimHumanoid DEF="Body" name="body" skeletalConfiguration="BASIC">
-      <HAnimJoint DEF="Root" containerField="skeleton" name="humanoid_root" skinCoordIndex="0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23" skinCoordWeight="1 1 1 1 0.8333 0.8333 0.8333 0.8333 0.6667 0.6667 0.6667 0.6667 0.5 0.5 0.5 0.5 0.3333 0.3333 0.3333 0.3333 0.1667 0.1667 0.1667 0.1667">
+      <HAnimJoint DEF="Root" containerField="skeleton" name="humanoid_root" skinCoordIndex="0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23" skinCoordWeight="1 1 1 1 0.8333 0.8333 0.8333 0.8333 0.6667 0.6667 0.6667 0.6667 0.5 0.5 0.5 0.5 0.3333 0.3333 0.3333 0.3333 0.0667 0.0667 0.0667 0.0667">
         <HAnimJoint DEF="Arm" name="l_shoulder" center="0.5 0 0" skinCoordIndex="4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27" skinCoordWeight="0.1667 0.1667 0.1667 0.1667 0.3333 0.3333 0.3333 0.3333 0.5 0.5 0.5 0.5 0.6667 0.6667 0.6667 0.6667 0.8333 0.8333 0.8333 0.8333 1 1 1 1">
           <HAnimDisplacer containerField="displacers" name="l_shoulder_bulge" weight="0.5"
             coordIndex="12 13 14 15" displacements="0 0.2 0 0 0.2 0 0 0.2 0 0 0.2 0"/>

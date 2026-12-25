@@ -73,6 +73,12 @@ Each watched, non-pre-seeded child runs
   resolver call.
 - `Ready` is memoized system-wide per URL (ADR-0045 precedent); `Failed`
   advances the candidate index; `Pending` is re-polled next tick.
+- An Inline or InlineGeometry child in a session with an Inline loader follows its
+  own load instead of the resolver: `Loading` while its content is pending or not
+  asked for yet, `Ready` when it is mounted, and `Failed` when no url gave usable
+  X3D, also when the bytes of a file arrived.
+  `attachStandardRuntime` runs the system after the Inline loader, so a load that
+  completes in one tick is seen in that tick.
 - A texture child (ImageTexture, ImageCubeMapTexture, ImageTexture3D) in a
   session that decodes textures (a `TextureResolver`, `TextureResolverWithBase`
   or the C `texture_decoder`) is `Ready` only when its image decodes: once its
@@ -144,6 +150,7 @@ public:
   void setScene(const Scene *);              // reads Scene::expandedInlines for pre-seed
   void setChildLoadPolicy(ChildLoadPolicy);  // headed-embedder hook
   void setTextureDecodeProbe(TextureDecodeProbe); // texture children load when they decode
+  void setInlineLoadProbe(std::function<std::optional<ChildStatus>(const X3DNode*)>); // Inline children follow their load
   void setSensorHook(std::function<void(X3DNode*, bool active, double now)>);
   void setChildStateHook(std::function<void(X3DNode* sensor, X3DNode* child, ChildStatus)>);
 };
@@ -171,6 +178,9 @@ attachLoadSensors(Scene&, X3DExecutionContext&,
 - `setTextureDecodeProbe` — `(texture node, url) → Ready/Pending/Failed`, or
   nullopt when the session does not decode. `RuntimeSession` installs
   `SceneExtractor::probeTextureDecode`, which shares the extraction decode memo.
+- `setInlineLoadProbe` — `(Inline node) → ChildStatus`, or nullopt when no Inline
+  loader runs the node. `attachStandardRuntime` installs
+  `InlineRuntimeSystem::loadStatus`.
 - `setChildLoadPolicy` — headed embedders override per-child watch/vacuous/kind
   rulings; combined with a `Pending`-returning resolver, this expresses
   spec-literal Anchor cases (b)/(c) (see the findings register for the default deviation).
