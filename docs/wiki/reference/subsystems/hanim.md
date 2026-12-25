@@ -2,7 +2,7 @@
 title: H-Anim
 summary: HAnim 2.0 skeleton validation, joint limits, motion and pose playback, and skin deformation.
 tags: [subsystem, hanim, skinning, motion, extraction]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/decisions/0055-hanim-skinning-descriptor.md
   - extract.md
@@ -135,8 +135,15 @@ deformation helpers used by mesh extraction.
   followed by any skeleton-reachable joint with skin weights that the list
   omits.
 - Influences. All valid vertex influences are kept in CSR form (never
-  capped at four) and normalized per vertex. Malformed list lengths, indices
-  and weight sums are recorded in `diagnostics`.
+  capped at four), and those of one vertex add to 1. Malformed list lengths,
+  indices and weight sums are recorded in `diagnostics`.
+- Weight sums. A joint moves a vertex by the factor of its weight (19774-1
+  §4.4), so what weights that add to less than 1 leave of a vertex stays at
+  its bind position: a lone weight of 0.5 moves it half way. That share is a
+  last influence of the rest entry, an identity matrix that `hasRest` adds
+  after the joints' palette entries, so a GPU skinner needs no extra case.
+  Weights that add to more than 1 are divided by their sum. A sum within 1e-5
+  of 1 counts as 1. The standard gives no formula for either case.
 - Bind pose. Authored `skinBindingCoords` / `skinBindingNormals` replace the
   skin source arrays; `Coordinate` and `CoordinateDouble` are both accepted.
   The skin's mesh is built from `skinBindingCoords`, so generated normals
@@ -150,7 +157,8 @@ deformation helpers used by mesh extraction.
 
 `evaluatePose()` walks the skeleton and composes the same local matrices as
 `TransformSystem`, excluding the humanoid's own transform, so everything stays
-humanoid-local. The palette is `C_j · B_j⁻¹`. Displacer weights are read at
+humanoid-local. The palette is `C_j · B_j⁻¹` per joint, then the rest entry if
+the binding has one. Displacer weights are read at
 evaluation time.
 
 ## Deformation

@@ -288,7 +288,7 @@ x3d_status x3d_skin_view(const x3d_skin *pointer, x3d_skin_data *out, size_t siz
     result.influence_count = skin.joints.size();
     result.influence_joints = skin.joints.empty() ? nullptr : skin.joints.data();
     result.influence_weights = floatsOf(skin.weights);
-    result.joint_count = binding.joints.size();
+    result.joint_count = binding.paletteSize();
     result.has_displacers = !binding.displacers.empty();
   });
 }

@@ -52,7 +52,7 @@ output does not depend on the process's `LC_NUMERIC` locale.
 | Texture images | The writer embeds the first PNG or JPEG that the host image reader can open in URL order. The CLI resolves files relative to the source document, confined to the input file's directory ([CLI](cli-suite.md)). PixelTexture and host-decoded 2D images can be embedded as PNG. When the resolver has selected pixels from a fallback list, those pixels take precedence. With no usable bytes, the first PNG or JPEG URL becomes an external image URI, with spaces and other characters a URI cannot hold percent-encoded. Identical embedded images share one buffer view |
 | DirectionalLight, PointLight, SpotLight (`extractor.lights()`) | `KHR_lights_punctual` lights, each on a node with the world location and a rotation aiming −Z along the world direction. `radius` → `range`; `beamWidth`/`cutOffAngle` → inner/outer cone, with inner pulled inside outer and outer at most π/2. A PointLight or SpotLight with a `radius` of 0 lights nothing and is left out, unless an interpolator drives the radius |
 | Viewpoint, OrthoViewpoint, GeoViewpoint | Cameras on nodes carrying the viewpoint's authored world pose, the bound one first in `cameras`. `description` (else DEF) → name, `nearDistance`/`farDistance` → `znear`/`zfar` where available. GeoViewpoint uses the geographic tangent frame defined by `geoSystem` and `geoOrigin`. Import restores it as a Cartesian Viewpoint |
-| An HAnimHumanoid's skin (an item with a `skin` binding) | A glTF skin. The mesh holds the binding's bind-pose coordinates and normals (`skinBindingCoords`/`skinBindingNormals` when authored), with `JOINTS_n`/`WEIGHTS_n` carrying every influence, four per set. Joint 0 is a node with the humanoid's frame and an identity inverse bind, for vertices no joint weights; the others are the palette joints as nodes, with the binding's B_j⁻¹ as inverse bind matrices. glTF's joint world × inverse bind is then the humanoid's world matrix times the runtime's palette D_j = C_j·B_j⁻¹, so the posed mesh equals `SceneExtractor::deformedMesh` |
+| An HAnimHumanoid's skin (an item with a `skin` binding) | A glTF skin. The mesh holds the binding's bind-pose coordinates and normals (`skinBindingCoords`/`skinBindingNormals` when authored), with `JOINTS_n`/`WEIGHTS_n` carrying every influence, four per set. Joint 0 is a node with the humanoid's frame and an identity inverse bind, for vertices no joint weights and what is left of a vertex whose weights add to less than 1; the others are the palette joints as nodes, with the binding's B_j⁻¹ as inverse bind matrices. glTF's joint world × inverse bind is then the humanoid's world matrix times the runtime's palette D_j = C_j·B_j⁻¹, so the posed mesh equals `SceneExtractor::deformedMesh` |
 
 `writeGlb(items, extras, ...)` takes lights, cameras, environment and
 animations explicitly. `gltfExtrasFrom(extractor)` collects these values, and
@@ -148,11 +148,13 @@ of a LocalFog scope on the same node.
 | `info` | array of strings | Ordered entries from `HAnimHumanoid.info` |
 | `skeletalConfiguration` | string | `HAnimHumanoid.skeletalConfiguration` |
 
-The frame at `skin.joints[0]` supports unweighted vertices. The joint-name
+The frame at `skin.joints[0]` holds unweighted vertices and what is left of a
+vertex whose weights add to less than 1. The joint-name
 map covers every remaining palette entry and can be empty. The importer
 folds the frame into the humanoid when all skins sharing its joints agree on
-that frame. A missing or malformed marker, a nonidentity frame bind, or a vertex
-weighted to both the frame and a joint uses ordinary glTF skin mapping.
+that frame, and a vertex's weight on the frame becomes a `skinCoordWeight` sum
+below 1. A missing or malformed marker or a nonidentity frame bind uses ordinary
+glTF skin mapping.
 When the optional `info` and `skeletalConfiguration` properties are absent,
 their X3D defaults apply. LOA 5 requires an X3D 4.1 document.
 

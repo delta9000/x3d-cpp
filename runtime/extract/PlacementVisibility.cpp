@@ -242,8 +242,8 @@ bool unionTransformed(Aabb &out, const Aabb &box, const Mat4 &matrix) {
 } // namespace
 
 // A skinned position is a convex combination (weights sum to 1) of its bind
-// position under each influencing joint's palette matrix, so the union of the
-// transformed per-joint boxes holds it. Humanoid displacers move the bind
+// position under each influencing palette matrix, so the union of the
+// transformed per-entry boxes holds it. Humanoid displacers move the bind
 // positions first and Joint displacers move the result (ADR-0055).
 std::optional<Aabb> PlacementVisibility::posedBounds(RenderItemId id, const RenderItem &it,
                                                      const geo::GeoProjection &projection) {
@@ -256,7 +256,7 @@ std::optional<Aabb> PlacementVisibility::posedBounds(RenderItemId id, const Rend
     cached.binding = it.skin->binding;
     cached.mesh = it.mesh;
     cached.usable = true;
-    cached.joints.resize(binding.joints.size());
+    cached.joints.resize(binding.paletteSize());
     const auto sources = binding.bindPositions.size();
     for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
       const bool skinned = i < mesh.sourceCoordIndex.size() && mesh.sourceCoordIndex[i] < sources;

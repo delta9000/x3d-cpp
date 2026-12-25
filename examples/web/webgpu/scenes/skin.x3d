@@ -1,7 +1,8 @@
 <X3D profile="Full" version="4.0">
   <Scene>
     <OrthoViewpoint fieldOfView="-2 -2 2 2"/>
-    <!-- The same triangle at rest (centre) and in two different poses, with no shadow light. -->
+    <!-- The same triangle at rest (centre) and in two different poses, with no shadow light.
+         The right one's joint holds its top point by half, which leaves it half way. -->
     <Shape DEF="Triangle">
       <Appearance><UnlitMaterial emissiveColor="1 0.5 0"/></Appearance>
       <IndexedFaceSet coordIndex="0 1 2 -1">
@@ -17,7 +18,7 @@
     </HAnimHumanoid>
     <HAnimHumanoid name="Right">
       <HAnimJoint DEF="RightJoint" containerField="skeleton" name="humanoid_root"
-                  translation="1.25 0 0" skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/>
+                  translation="1.25 0 0" skinCoordIndex="0 1 2" skinCoordWeight="1 1 0.5"/>
       <HAnimJoint USE="RightJoint" containerField="joints"/>
       <Coordinate USE="Vertices" containerField="skinCoord"/>
       <Shape USE="Triangle" containerField="skin"/>

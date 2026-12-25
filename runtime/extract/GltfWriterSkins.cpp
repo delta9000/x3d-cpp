@@ -63,7 +63,8 @@ const std::string &Writer::jointName(const HAnimJoint &joint) {
 
 // The glTF skin of one placement of a humanoid's skin (`frame`: the
 // shape's ancestors). Joint 0 is a node with the frame's world matrix and
-// an identity inverse bind, for vertices no joint weights; joint j+1 is
+// an identity inverse bind, for what no joint weights: whole vertices and
+// the binding's rest entry. Joint j+1 is
 // palette joint j with B_j^-1 from the binding.
 int Writer::skinFor(const hanim::SkinBinding &b, const PathKey &frame) {
   const auto key = std::make_pair(&b, frame);
@@ -208,7 +209,8 @@ bool Writer::addSkinned(const RenderItem &item) {
 }
 
 // JOINTS_n / WEIGHTS_n attributes ("NAME":accessor) for corners mapped to
-// skin coordinates by `sources`. Joint 0 holds unweighted vertices.
+// skin coordinates by `sources`. Joint 0 holds unweighted vertices and what is
+// left of partly weighted ones.
 std::vector<std::string> Writer::skinAttributes(const hanim::SkinBinding &b,
                                                 const std::vector<std::uint32_t> &sources) {
   std::size_t width = 1;
@@ -227,8 +229,9 @@ std::vector<std::string> Writer::skinAttributes(const hanim::SkinBinding &b,
         if (begin == end) {
           joints.push_back(0);
           weights.push_back(at == 0 ? 1.0f : 0.0f);
-        } else if (begin + at < end && b.influences[begin + at].joint < b.joints.size()) {
-          joints.push_back(static_cast<std::uint16_t>(b.influences[begin + at].joint + 1));
+        } else if (begin + at < end && b.influences[begin + at].joint < b.paletteSize()) {
+          const std::uint32_t joint = b.influences[begin + at].joint;
+          joints.push_back(static_cast<std::uint16_t>(joint < b.joints.size() ? joint + 1 : 0));
           weights.push_back(b.influences[begin + at].weight);
         } else {
           joints.push_back(0);

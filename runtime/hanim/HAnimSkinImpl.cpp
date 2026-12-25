@@ -58,6 +58,9 @@ SFVec3f unit(SFVec3f a, SFVec3f fallback) {
   return length > 0 && std::isfinite(length) ? vec3::scale(a,1/length) : fallback;
 }
 
+// Weights that miss 1 by no more than this add to 1: float sums round.
+constexpr float kWeightRounding = 1e-5f;
+
 // The blend adds three-component columns. The compiler's vector type keeps
 // them in one register where the target has them. Compilers do not find this
 // themselves in the loops below, and an array of four floats runs slower than
@@ -247,6 +250,11 @@ SkinBinding compileBinding(const X3DNode &humanoid,
       float sum=0; for (const auto &in : v) sum+=in.weight;
       if (!(sum>0) || !std::isfinite(sum)) {
         b.diagnostics.push_back("non-positive influence sum"); v.clear();
+      } else if (sum < 1 - kWeightRounding) {
+        // 19774-1 §4.4: a joint moves a vertex by the factor of its weight.
+        // What the weights leave of a vertex stays at the bind position.
+        v.push_back({std::uint32_t(b.joints.size()), 1 - sum});
+        b.hasRest = true;
       } else for (auto &in : v) in.weight/=sum;
     }
     b.influences.insert(b.influences.end(),v.begin(),v.end());
@@ -282,7 +290,7 @@ SkinPose evaluatePose(const SkinBinding &b,
   if (auto *h=dynamic_cast<const HAnimHumanoid *>(b.humanoid)) for (const auto &n : h->getSkeleton())
     walk(walk,n,Mat4::identity()); // Humanoid's own TRS is excluded.
   pose.jointMatrix.reserve(b.joints.size());
-  pose.palette.reserve(b.joints.size());
+  pose.palette.reserve(b.paletteSize());
   for (size_t j=0;j<b.joints.size();++j) {
     auto it=matrices.find(b.joints[j]);
     Mat4 m=it==matrices.end()
@@ -290,6 +298,7 @@ SkinPose evaluatePose(const SkinBinding &b,
     pose.jointMatrix.push_back(m);
     pose.palette.push_back(m*b.inverseBind[j]);
   }
+  if (b.hasRest) pose.palette.push_back(Mat4::identity());
   for (const auto &d : b.displacers) {
     auto *n=dynamic_cast<const HAnimDisplacer *>(d.node);
     pose.displacerWeight.push_back(n ? n->getWeight() : 0);

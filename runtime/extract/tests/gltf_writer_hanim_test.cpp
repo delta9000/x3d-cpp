@@ -27,6 +27,34 @@ const char *kHumanoid =
     "  <Coordinate USE='Skin'/></IndexedFaceSet></Shape>";
 } // namespace
 
+TEST_CASE("glb: what the weights leave of a vertex goes to the skin's frame joint") {
+  const Glb g = exportScene(
+      "<HAnimHumanoid name='h'><Coordinate DEF='C' containerField='skinCoord' point='0 0 0 1 0 0 0 1 0'/>"
+      "<HAnimJoint name='r' containerField='skeleton' skinCoordIndex='0 1 2' skinCoordWeight='1 0.25 0.5'/>"
+      "<Shape containerField='skin'><IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate USE='C'/>"
+      "</IndexedFaceSet></Shape></HAnimHumanoid>");
+  const auto json = x3d::json::parseComplete(g.json);
+  const auto &attributes = *json->member("meshes")->at(0).member("primitives")->at(0).member("attributes");
+  const auto offset = [&](const char *name) {
+    const auto accessor = static_cast<std::size_t>(attributes.member(name)->number);
+    const auto view = static_cast<std::size_t>(json->member("accessors")->at(accessor).member("bufferView")->number);
+    const auto *at = json->member("bufferViews")->at(view).member("byteOffset");
+    return at ? static_cast<std::size_t>(at->number) : 0;
+  };
+  const auto joints = offset("JOINTS_0"), weights = offset("WEIGHTS_0");
+  const float expected[3][2] = {{1, 0}, {0.25f, 0.75f}, {0.5f, 0.5f}};
+  for (std::size_t v = 0; v < 3; ++v) {
+    CAPTURE(v);
+    CHECK(int(g.bin.at(joints + 4 * v)) == 1);
+    CHECK(int(g.bin.at(joints + 4 * v + 1)) == 0);
+    for (std::size_t k = 0; k < 2; ++k) {
+      float w = -1;
+      std::memcpy(&w, &g.bin.at(weights + 16 * v + 4 * k), sizeof w);
+      CHECK(w == expected[v][k]);
+    }
+  }
+}
+
 TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   const Glb g = exportScene(std::string(kHumanoid) + "</HAnimHumanoid>");
   CHECK(g.report.skins == 1);
