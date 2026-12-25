@@ -188,6 +188,53 @@ TEST_CASE("quad sets: an IndexedQuadSet quad weighs once in a vertex's average")
   }
 }
 
+TEST_CASE("triangle sets: authored normals go to the triangles with normalPerVertex FALSE") {
+  struct Case {
+    const char *node;
+    const char *topologyField;
+    std::vector<int> topology;
+    std::vector<int> normal; // of each triangle drawn
+  };
+  const Case cases[] = {
+      {"TriangleSet", nullptr, {}, {0, 1}},
+      {"IndexedTriangleSet", "index", {0, 1, 2, 2, 1, 3}, {0, 1}},
+      {"TriangleFanSet", "fanCount", {4, 3}, {0, 1, 2}},
+      {"IndexedTriangleFanSet", "index", {0, 1, 2, 3, -1, 4, 5, 6}, {0, 1, 2}},
+      {"TriangleStripSet", "stripCount", {4, 3}, {0, 1, 2}},
+      {"IndexedTriangleStripSet", "index", {0, 1, 2, 3, -1, 4, 5, 6}, {0, 1, 2}},
+      // A triangle that names a missing coordinate is not drawn and keeps its normal.
+      {"IndexedTriangleStripSet", "index", {99, 1, 2, 3, -1, 4, 5, 6}, {1, 2}},
+      {"IndexedTriangleFanSet", "index", {0, 1, 2, 99, -1, 4, 5, 6}, {0, 2}},
+  };
+  std::vector<SFVec3f> normals;
+  std::vector<SFVec4f> tangents; // chosen as the normals are
+  for (int i = 0; i < 7; ++i) { // told apart by x
+    normals.push_back({float(i), 0, 1});
+    tangents.push_back({float(i), 1, 0, 1});
+  }
+  for (const Case &k : cases) {
+    CAPTURE(k.node);
+    CAPTURE(k.topology);
+    auto g = createX3DNode(k.node);
+    auto normal = createX3DNode("Normal");
+    setF(normal, "vector", std::any(normals));
+    setF(g, "coord", std::any(coord(zigzag(std::string(k.node) == "TriangleSet" ? 6 : 7))));
+    setF(g, "normal", std::any(normal));
+    auto tangent = createX3DNode("Tangent");
+    setF(tangent, "vector", std::any(tangents));
+    setF(g, "tangent", std::any(tangent));
+    setF(g, "normalPerVertex", std::any(SFBool{false}));
+    if (k.topologyField) setF(g, k.topologyField, std::any(k.topology));
+    const MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    REQUIRE((m.normals.size() == k.normal.size() * 3));
+    REQUIRE((m.tangents.size() == m.normals.size()));
+    for (std::size_t c = 0; c < m.normals.size(); ++c) {
+      CHECK((m.normals[c] == normals[k.normal[c / 3]]));
+      CHECK((m.tangents[c] == tangents[k.normal[c / 3]]));
+    }
+  }
+}
+
 TEST_CASE("quad sets: authored normals follow coordinates with normalPerVertex FALSE") {
   for (const std::string type : {"QuadSet", "IndexedQuadSet"}) {
     CAPTURE(type);

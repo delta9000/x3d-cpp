@@ -31,11 +31,17 @@
 #include <string_view>
 #include <vector>
 
+namespace x3d::nodes { class X3DNode; }
+
 namespace x3d::runtime::extract {
 
 // Default vertical proportions of the monospace stub in em units.
 inline constexpr float kMonospaceAscentEm = 0.8f;
 inline constexpr float kMonospaceDescentEm = -0.2f;
+
+// The file a Text or FontLibrary comes from: 0 is the main world, and each
+// loaded Inline has its own number for as long as it stays loaded.
+using FontScope = std::uint64_t;
 
 //
 // family    — resolved font family string: one of FontStyle.family[] after
@@ -48,11 +54,17 @@ inline constexpr float kMonospaceDescentEm = -0.2f;
 // language  — FontStyle.language (§15.4.1): an RFC 5646 language tag such as
 //             "en" or "zh-Hant"; empty when unspecified. A backend may use it
 //             to pick language-specific glyph variants.
+// node      — the Text node the glyph is for; null when there is none.
+// scope     — the file that holds the Text. A family of a FontLibrary is
+//             supported only when FontLibraryDesc::scopes holds this number.
+//             Set for the FontMetrics of a RuntimeSession or SceneExtractor.
 struct FontKey {
   std::string   family;     // e.g. "SERIF", "SANS", "TYPEWRITER", or a named family.
   std::string   style;      // "PLAIN" | "BOLD" | "ITALIC" | "BOLDITALIC"
   std::uint32_t codepoint;  // UTF-32
   std::string   language{}; // FontStyle.language; empty = unspecified
+  const x3d::nodes::X3DNode *node = nullptr;
+  FontScope     scope = 0;
 };
 
 // Host-defined atlas identity. Zero names the legacy implicit atlas.
@@ -126,6 +138,8 @@ using FontMetrics = std::function<GlyphResult(const FontKey&)>;
 struct TextShapingRequest {
   std::string_view text, family, style, language;
   bool horizontal, leftToRight, topToBottom;
+  const x3d::nodes::X3DNode *node = nullptr; ///< as FontKey::node
+  FontScope scope = 0;                       ///< as FontKey::scope
 };
 
 /// Glyph origin relative to the line start, in em units on the text's X/Y axes.
@@ -161,10 +175,12 @@ inline constexpr std::uint32_t kFontFamilyProbe = U'A';
 inline std::string resolveFontFamily(const std::vector<std::string> &families,
                                      const std::string &style, const FontMetrics &fm,
                                      std::uint32_t probe = kFontFamilyProbe,
-                                     const std::string &language = {}) {
+                                     const std::string &language = {},
+                                     const x3d::nodes::X3DNode *node = nullptr,
+                                     FontScope scope = 0) {
   if (!fm) return families.empty() ? std::string("SERIF") : families.front();
   for (const std::string &f : families)
-    if (fm(FontKey{f, style, probe, language}).status != GlyphStatus::Failed) return f;
+    if (fm(FontKey{f, style, probe, language, node, scope}).status != GlyphStatus::Failed) return f;
   return "SERIF";
 }
 

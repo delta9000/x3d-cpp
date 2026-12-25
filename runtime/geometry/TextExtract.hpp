@@ -74,14 +74,14 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
   std::vector<std::string> families;
   const FontStyleParams fs = readFontStyleParams(textNode, family, style, &families);
   family = resolveFontFamily(families, style, fm, kFontFamilyProbe,
-                             fs.language); // §15.4.1 fallback list
+                             fs.language, &textNode); // §15.4.1 fallback list
   const TextParams t = readTextParams(textNode);
 
-  const auto shaped = geombounds::shapeTextLines(t, fs, family, style, shaper);
+  const auto shaped = geombounds::shapeTextLines(t, fs, family, style, shaper, &textNode);
   const auto stub = makeMonospaceStub();
   const bool useStub = !fm || fm.target_type() == stub.target_type();
   const auto stubGlyph = stub(FontKey{});
-  FontKey key{family, style, 0, fs.language};
+  FontKey key{family, style, 0, fs.language, &textNode};
   std::unordered_map<std::uint32_t, GlyphResult> glyphs;
   const auto lookup = [&](std::uint32_t cp) -> const GlyphResult & {
     auto [it, fresh] = glyphs.try_emplace(cp);

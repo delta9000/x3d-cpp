@@ -1,6 +1,8 @@
 #include "c_api_feed_test_detail.hpp"
 
 #include <cmath>
+#include <map>
+#include <set>
 
 using c_api_feed_test_detail::Session;
 
@@ -226,6 +228,57 @@ TEST_CASE("C feed: the fonts a scene brings along") {
   // A tick ends the list.
   REQUIRE(x3d_session_tick(s.session, 1.0) == X3D_OK);
   CHECK(x3d_session_font_library_at(s.session, 0, &font, sizeof font) == X3D_ERR_NOT_FOUND);
+}
+
+TEST_CASE("C feed: glyph and line requests name the file whose fonts they may use") {
+  std::map<std::string, uint64_t> asked;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = [](void *, const char *, x3d_resource_kind,
+                                x3d_resource_reply *reply) -> x3d_resource_status {
+    static const std::string child = R"(<X3D profile='Full' version='4.1'><Scene>
+      <FontLibrary family='Inner' url='"b.ttf"'/>
+      <Shape><Text string='"I"'><FontStyle family='"Mine"'/></Text></Shape></Scene></X3D>)";
+    x3d_resource_reply_data(reply, reinterpret_cast<const uint8_t *>(child.data()), child.size());
+    return X3D_RESOURCE_READY;
+  };
+  options.glyph_user = &asked;
+  options.glyph_handler = [](void *user, const x3d_glyph_request *request, x3d_glyph_metrics *out) -> x3d_glyph_status {
+    (*static_cast<std::map<std::string, uint64_t> *>(user))[std::string("glyph ") +
+                                                            static_cast<char>(request->codepoint)] = request->scope;
+    out->advance_em = 0.5f;
+    return X3D_GLYPH_READY;
+  };
+  options.text_user = &asked;
+  options.text_handler = [](void *user, const x3d_text_request *request, x3d_text_line *) -> uint8_t {
+    (*static_cast<std::map<std::string, uint64_t> *>(user))["line " + std::string(request->text.data, request->text.size)] =
+        request->scope;
+    return 0;
+  };
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <FontLibrary family='Mine' url='"a.ttf"'/>
+    <Shape><Text string='"P"'><FontStyle family='"Mine"'/></Text></Shape>
+    <Inline url='"child.x3d"'/></Scene></X3D>)",
+            &options);
+  REQUIRE(asked.count("glyph P") == 1);
+  REQUIRE(asked.count("glyph I") == 1);
+  const uint64_t parent = asked["glyph P"], child = asked["glyph I"];
+  CHECK(parent != child);
+  CHECK(asked["line P"] == parent);
+  CHECK(asked["line I"] == child);
+
+  size_t count = 0;
+  REQUIRE(x3d_session_font_library_count(s.session, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  std::map<std::string, std::set<uint64_t>> scopes;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_font_library_data font{};
+    REQUIRE(x3d_session_font_library_at(s.session, i, &font, sizeof font) == X3D_OK);
+    scopes[std::string(font.family.data, font.family.size)] = {font.scopes, font.scopes + font.scope_count};
+  }
+  // The scene's own font is for its own Text; the Inline's is for both.
+  CHECK(scopes["Mine"] == std::set<uint64_t>{parent});
+  CHECK(scopes["Inner"] == std::set<uint64_t>{parent, child});
 }
 
 TEST_CASE("C feed: glyph metrics that are not finite or have the wrong sign draw nothing") {

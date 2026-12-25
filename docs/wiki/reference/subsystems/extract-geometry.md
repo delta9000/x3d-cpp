@@ -57,8 +57,11 @@ An out-of-range index disables this reservation. The builder still emits
 each valid triangle, including a valid half of a partially invalid indexed quad.
 
 Indexed fans and strips use the original index stream. A negative index
-starts a new run. A skipped triangle still advances the strip winding, and
-each nonempty run consumes one per-face normal when those are authored.
+starts a new run. A skipped triangle still advances the strip winding.
+With `normalPerVertex` FALSE an authored `Normal` or `Tangent` supplies one
+vector for each triangle, counted across all fans or strips with the skipped
+ones included (REN-FAN-STRIP-FACE-NORMALS). QuadSet and IndexedQuadSet apply
+authored normals to the vertices either way (CAD-QUAD-FACE-NORMALS).
 
 ## Concave faces
 

@@ -164,6 +164,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/BoundsSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/BoxTree.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/CollisionIndex.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/FontScopes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/GeometryBounds.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/NodeKind.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickMesh.cpp"

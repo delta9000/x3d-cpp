@@ -222,7 +222,8 @@ extract::TextParams readTextParams(const X3DNode &textNode) {
 extract::ShapedTextLines shapeTextLines(const extract::TextParams &text,
                                         const extract::FontStyleParams &style,
                                         const std::string &family, const std::string &face,
-                                        const extract::FontShaper &shaper) {
+                                        const extract::FontShaper &shaper,
+                                        const X3DNode *node) {
   extract::ShapedTextLines lines;
   if (!shaper) return lines;
   lines.reserve(text.strings.size());
@@ -230,7 +231,7 @@ extract::ShapedTextLines shapeTextLines(const extract::TextParams &text,
     const bool valid = x3d::codec::utf8::firstInvalid(line) == std::string::npos;
     const auto clean = valid ? std::string{} : x3d::codec::utf8::sanitize(line);
     auto shaped = shaper({valid ? line : clean, family, face, style.language,
-                          style.horizontal, style.leftToRight, style.topToBottom});
+                          style.horizontal, style.leftToRight, style.topToBottom, node});
     if (shaped && (!std::isfinite(shaped->advanceEm) || shaped->advanceEm < 0 ||
                    !std::isfinite(shaped->ascentEm) || shaped->ascentEm < 0 ||
                    !std::isfinite(shaped->descentEm) || shaped->descentEm > 0))
@@ -245,20 +246,21 @@ extract::ShapedTextLines shapeTextLines(const extract::TextParams &text,
 // usual probe once per layout; if unavailable, use the monospace defaults.
 extract::FontMetricsCallback makeLayoutMetricsAdapter(
     const extract::FontMetrics &fm, const std::string &family,
-    const std::string &style, const std::string &language) {
-  return [&fm, family, style, language, fallback = std::optional<extract::FontLineExtents>{}](
+    const std::string &style, const std::string &language, const X3DNode *node) {
+  return [&fm, family, style, language, node, fallback = std::optional<extract::FontLineExtents>{}](
              const std::string &s, float size) mutable -> std::tuple<float, float, float> {
     float advance = 0.0f;
     std::optional<extract::FontLineExtents> line;
     for (std::uint32_t cp : utf8ToCodepoints(s)) {
-      const extract::GlyphResult g = fm(extract::FontKey{family, style, cp, language});
+      const extract::GlyphResult g = fm(extract::FontKey{family, style, cp, language, node});
       if (!g.ready()) continue;
       advance += g.metrics.advanceEm * size;
       if (!line) line = extract::FontLineExtents{g.metrics.ascent, g.metrics.descent};
     }
     if (!line) {
       if (!fallback) {
-        const auto probe = fm(extract::FontKey{family, style, extract::kFontFamilyProbe, language});
+        const auto probe = fm(
+            extract::FontKey{family, style, extract::kFontFamilyProbe, language, node});
         fallback = probe.ready()
             ? extract::FontLineExtents{probe.metrics.ascent, probe.metrics.descent}
             : extract::FontLineExtents{extract::kMonospaceAscentEm,
@@ -558,11 +560,11 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
       const extract::FontStyleParams fsp =
           readFontStyleParams(*geom, family, style, &families);
       family = extract::resolveFontFamily(families, style, metrics, extract::kFontFamilyProbe,
-                                          fsp.language); // §15.4.1
+                                          fsp.language, geom); // §15.4.1
       const extract::TextParams tp = readTextParams(*geom);
-      const auto shaped = geombounds::shapeTextLines(tp, fsp, family, style, shaper);
+      const auto shaped = geombounds::shapeTextLines(tp, fsp, family, style, shaper, geom);
       auto layout = extract::layoutTextLines(fsp, tp,
-          makeLayoutMetricsAdapter(metrics, family, style, fsp.language), shaped);
+          makeLayoutMetricsAdapter(metrics, family, style, fsp.language, geom), shaped);
       if (!layout.lineBounds.empty()) {
         Aabb r;
         if (shaped.empty()) {
