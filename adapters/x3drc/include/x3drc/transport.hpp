@@ -1,7 +1,7 @@
 // X3DRC transports: WebSocket (RFC 6455, subprotocol x3drc.0, path /x3drc)
 // and stdio (one JSON-RPC message per line). Each runs its own IO thread and
 // talks to the Server only through Channels, so the host keeps ticking the
-// server on its owner thread. POSIX only.
+// server on its owner thread.
 #ifndef X3DRC_TRANSPORT_HPP
 #define X3DRC_TRANSPORT_HPP
 

@@ -469,7 +469,9 @@ void X3DExecutionContext::rootNodesChanged(Scene &scene) {
 // Compare the scene's root lists with those last read. False when only
 // rebuildRoots() can follow the change.
 bool X3DExecutionContext::readRoots(const Scene &scene, RootChange &change) const {
-  auto &[before, after, arrived, old, current, departed] = change;
+  // Named, not a structured binding, which Clang 14 cannot capture in a lambda.
+  MFNode &before = change.before, &after = change.after, &arrived = change.arrived;
+  NodeSet &old = change.old, &current = change.current, &departed = change.departed;
   if (scene_ != &scene || !sceneGraphBuilt_ || state_->synchronizingScene_) return false;
   for (const auto &root : sceneRoots_) {
     before.push_back(root.lock());
@@ -515,7 +517,8 @@ bool X3DExecutionContext::editRoots(const Scene &scene) {
 // Everything but scene membership, which is up to date.
 void X3DExecutionContext::finishRoots(const Scene &scene, RootChange &change, ChildEdit &edit,
                                       std::uint64_t revision) {
-  auto &[before, after, arrived, old, current, departed] = change;
+  MFNode &before = change.before, &arrived = change.arrived;
+  NodeSet &old = change.old, &current = change.current, &departed = change.departed;
   const NodeSet spatial(transforms_.sceneRoots().begin(), transforms_.sceneRoots().end());
   std::erase_if(before, [&](const auto &root) { return !spatial.contains(root.get()); });
 
