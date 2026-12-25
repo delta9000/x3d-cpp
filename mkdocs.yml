@@ -110,6 +110,8 @@ nav:
       - how-to/index.md
       - Use the desktop browser:
           - Install and start the desktop browser: how-to/use-the-desktop-browser.md
+          - Allow or refuse what a world asks: how-to/allow-what-a-world-asks.md
+          - Control a world from another program: how-to/control-a-world-from-another-program.md
           - Build the desktop browser: how-to/build-the-desktop-browser.md
       - Work with scene files:
           - View a scene while you edit it: how-to/view-a-scene-live.md

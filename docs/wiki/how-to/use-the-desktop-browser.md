@@ -6,6 +6,8 @@ updated: 2026-12-25
 related:
   - ../reference/desktop-browser.md
   - build-the-desktop-browser.md
+  - allow-what-a-world-asks.md
+  - control-a-world-from-another-program.md
   - report-a-bug.md
 ---
 
@@ -31,7 +33,13 @@ For an Intel Mac, a Linux computer with an arm64 processor or an older Linux,
 
 Take the file for your system from the
 [download page](https://delta9000.github.io/x3d-cpp/download/). It has the newest nightly build of each,
-with its date and checksum.
+with its date and its SHA-256 checksum. To check that the file arrived whole, compare that with what this prints:
+
+| System | Command in the folder with the file |
+|---|---|
+| Linux | `sha256sum x3d-browser*` |
+| macOS | `shasum -a 256 x3d-browser*` |
+| Windows, in PowerShell | `Get-FileHash x3d-browser*` |
 
 ## 3. Install and start it
 
@@ -58,6 +66,7 @@ To have it in the applications menu and open worlds from the file manager, unpac
 instead, with `~/.local/bin` on the `PATH`:
 
 ```sh
+mkdir -p ~/.local
 tar -xzf x3d-browser-0.1.0-linux-x86_64.tar.gz --strip-components=1 --no-overwrite-dir -C ~/.local
 update-mime-database ~/.local/share/mime
 update-desktop-database ~/.local/share/applications
@@ -67,7 +76,7 @@ update-desktop-database ~/.local/share/applications
 
 1. Open `x3d-browser-0.1.0-macos-arm64.dmg` and drag **X3D Browser** onto **Applications**.
 2. Open it from Applications. macOS says that it could not verify the app, since no certificate
-   signs it. Click **Done**, not Move to Trash.
+   signs it. Close the message with **Done** or **Cancel**, not with **Move to Trash**.
 3. Open **System Settings**, **Privacy & Security**, scroll down to the line about X3D Browser and click
    **Open Anyway**. Confirm with your password. macOS asks only once for each copy.
 
@@ -100,8 +109,17 @@ https://delta9000.github.io/x3d-cpp/viewer/worlds/garden.x3d
 ```
 
 Your own worlds open with **Open…**, by dropping a file on the window, with a double click in the file
-manager, or with their path in the field at the top. The [reference](../reference/desktop-browser.md) describes
-every control, what a world may reach, and the files the browser keeps.
+manager, or with their path in the field at the top.
+
+## 5. Go on from here
+
+| To | See |
+|---|---|
+| Answer the question above a world, or find out why parts of it are missing | [Allow or refuse what a world asks](allow-what-a-world-asks.md) |
+| Save a picture, or a copy with its files | **Save a picture** and **Save a copy…** in the menu ☰. The [reference](../reference/desktop-browser.md#saving-a-copy) says what a copy has |
+| Look into a world that you write | **Scene** and **Source** in the menu ☰, and **Show** in the **View** menu. A file you save again [loads again by itself](../reference/desktop-browser.md#window) |
+| Change a world from Python or through an AI agent | [Control a world from another program](control-a-world-from-another-program.md) |
+| Look up a control, a limit or a file the browser keeps | [Desktop browser reference](../reference/desktop-browser.md) |
 
 ## When it does not start
 
@@ -114,7 +132,7 @@ every control, what a world may reach, and the files the browser keeps.
 | Windows: `x3d_c.dll` was not found | Unpack the whole `.zip`, or use the installer |
 
 If none of this helps, [report it](https://github.com/delta9000/x3d-cpp/issues). In the menu ☰, **About** has
-the version and the graphics driver, with a button to copy them.
+the version and the graphics driver, with one button to copy them for the report and one that opens the issues page.
 
 ## Update or remove it
 
