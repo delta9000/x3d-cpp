@@ -2,7 +2,7 @@
 title: Why X3DRC
 summary: Why x3d-cpp controls running scenes through the X3DRC wire protocol rather than an in-process SAI layer, and how its tick model, security model and limits work.
 tags: [explanation, x3drc, control, sai, design]
-updated: 2026-12-04
+updated: 2026-12-24
 related:
   - ../reference/x3drc.md
   - tick-model.md
@@ -100,6 +100,7 @@ simulations, so the defaults are closed.
 | Authentication | Every TCP session needs a token; stdio sessions get the role fixed at launch |
 | Roles | Assigned by the server from the token; observer and operator see only the exposed surface |
 | Denylist | `url` fields, Script and shader fields and DIS network endpoints need admin, since a write there loads code or opens connections |
+| Structure | Off by default; an editor's new nodes hold no code, urls or connections |
 | Values | Strict codec: integer ranges, no non-finite numbers, enum tokens, policy ranges, specification ranges |
 
 Exposing a field exposes the behaviour the scene author attached to it. A write to an exposed
@@ -115,12 +116,26 @@ never dropped; if one cannot be queued, the connection closes with code 4008 rat
 silently losing an outcome. A connection that never says hello is closed after 5 seconds or
 64 KiB. The numbers are in [Limits](../reference/x3drc.md#limits).
 
-## What 0.1 leaves out
+## Editing the structure
 
-inputOnly writes, node-valued writes, structural edits, PROTO interfaces, ROUTE edits, world
-loads, reconnect with outcome recovery, clock control, export and log streaming are not in
-0.1. Each needs a runtime primitive or a decision first (for example, a reconnecting client
-needs the server to keep outcomes for a session that has gone), not only more protocol.
+A second program can also add, move and remove nodes and ROUTEs. Three choices shape this part.
+
+| Choice | Why |
+|---|---|
+| New nodes come as X3D text | Scene authors, tools and language models already write X3D. The server reads it with the loader's own parser, but refuses what a loader would repair, since a program can correct its text and a silent repair would hide the mistake |
+| A request is all or nothing, and runs in one tick | A box with its sensor, clock and ROUTEs works from its first frame, and another client never sees half of it. When the scene changed while the request waited, nothing happens and the client is told what changed |
+| Places are named by parent and sibling, not by index | Another client's insert moves the indices. A sibling stays the same node |
+
+An edit can do more harm than a write, so it is off until the policy turns it on. What a scene's
+author wrote is not protected from an editor, who may delete it. The rules guard the host: an editor
+cannot bring in code, a url to fetch or a connection, whichever way the request is put together.
+
+## What 0.2 leaves out
+
+Edits inside PROTO bodies and Inline content, world loads, reconnect with outcome recovery, clock
+control and log streaming are not in 0.2. Each needs a runtime primitive or a decision first (for
+example, a reconnecting client needs the server to keep outcomes for a session that has gone), not
+only more protocol.
 
 ## The same wire for Java Scripts
 

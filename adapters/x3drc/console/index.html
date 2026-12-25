@@ -25,6 +25,11 @@ h2 { font-size: 13px; margin: 4px 0 8px; }
 #nodes li:hover, #nodes li.on { background: var(--panel); }
 #nodes .type { color: var(--muted); }
 #nodes button { width: 18px; padding: 0; border: 0; background: none; color: var(--muted); }
+#edits { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+#edits[hidden], #insert[hidden] { display: none; }
+button:disabled { color: var(--muted); cursor: default; border-color: var(--line); }
+#insert { flex-basis: 100%; }
+#insert textarea { width: 100%; height: 120px; font: 12px/1.4 ui-monospace, monospace; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); }
 #routes { margin-top: 12px; }
 table { border-collapse: collapse; width: 100%; }
 td, th { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
@@ -45,7 +50,17 @@ td.value input { width: 100%; font: inherit; padding: 2px 4px; border: 1px solid
   <button id="refresh">Refresh</button>
   <span id="status">disconnected</span>
 </header>
-<section><h2>Nodes</h2><ul id="nodes"></ul></section>
+<section><h2>Nodes</h2>
+<div id="edits" hidden>
+  <button id="add" aria-expanded="false" aria-controls="insert">Insert…</button>
+  <button id="remove" disabled>Remove</button>
+  <button id="restore" disabled>Put back</button>
+  <form id="insert" hidden>
+    <textarea id="text" aria-label="X3D text" spellcheck="false"></textarea>
+    <button id="place">Insert</button> <span id="where" class="muted"></span>
+  </form>
+</div>
+<ul id="nodes"></ul></section>
 <section><h2 id="title">Fields</h2><table id="fields"><thead><tr><th>Field</th><th>Value</th><th></th></tr></thead><tbody></tbody></table>
 <table id="routes" hidden><thead><tr><th>ROUTE from</th><th>to</th></tr></thead><tbody></tbody></table></section>
 <section><h2>Log</h2><div id="log"></div></section>
@@ -54,11 +69,13 @@ td.value input { width: 100%; font: inherit; padding: 2px 4px; border: 1px solid
 "use strict";
 const $ = (id) => document.getElementById(id);
 let ws = null, nextId = 1, pending = new Map(), current = null, watch = null, cells = new Map();
-const submissions = new Map();
+const submissions = new Map(), waiting = new Map(); // structure edits by submission
 // Editors get the scene as a tree: the rows below each node read so far, "" for
 // the roots, and which nodes are open. events.structure says what to read again.
 let tree = null;
+let undo = null; // the node removed last, and where it stood
 
+$("text").value = "<Transform translation='0 0 0'>\n  <Shape>\n    <Appearance><Material diffuseColor='0.8 0.1 0.1'/></Appearance>\n    <Box size='1 1 1'/>\n  </Shape>\n</Transform>";
 $("url").value = (location.protocol === "http:" ? "ws://" + location.host : "ws://127.0.0.1:8765") + "/x3drc";
 
 function log(text, cls) {
@@ -80,8 +97,9 @@ function call(method, params = {}) {
 function errorText(e) { return (e.data && e.data.kind ? e.data.kind + ": " : "") + e.message; }
 
 function dropPending() {
-  for (const p of pending.values()) p.reject({ message: "the connection closed" });
+  for (const p of [...pending.values(), ...waiting.values()]) p.reject({ message: "the connection closed" });
   pending.clear();
+  waiting.clear();
 }
 
 function connect() {
@@ -100,6 +118,10 @@ function connect() {
       $("status").textContent = `${h.role} · ${h.x3d.profile} ${h.x3d.version} · tick ${h.clock.tick}`;
       log(`connected as ${h.role}; granted ${h.granted.join(", ")}`, "ok");
       tree = null;
+      undo = null;
+      watch = null; // it ended with the connection before
+      deselect();
+      $("edits").hidden = !h.granted.includes("update.structure");
       if (h.protocol !== "0.1" && (h.role === "editor" || h.role === "admin") && h.granted.includes("events.subscribe")) {
         tree = { below: new Map(), open: new Set(), names: new Map(), work: Promise.resolve() };
         await call("events.subscribe", { structure: true });
@@ -111,6 +133,7 @@ function connect() {
     if (ws !== sock) return; // a newer connection replaced this one
     ws = null;
     dropPending();
+    $("edits").hidden = true;
     $("status").textContent = `disconnected (${e.code}${e.reason ? ": " + e.reason : ""})`;
     if (!opened) log("cannot connect: no server at this URL, or the policy's hosts or origins refuse this page", "err");
   };
@@ -132,6 +155,12 @@ function connect() {
     } else if (m.method === "update.status") {
       const s = m.params;
       const what = submissions.get(s.submission) || "";
+      const made = waiting.get(s.submission);
+      if (made && s.state !== "submitted") {
+        waiting.delete(s.submission);
+        if (s.state === "processed") made.resolve(s.edits); else made.reject(s.error);
+        return;
+      }
       if (s.state === "processed") log(`${s.submission} ${what} processed at tick ${s.tick}: ${s.ops.join(", ")}`, "ok");
       else if (s.state === "failed" || s.state === "cancelled") log(`${s.submission} ${what} ${s.state}: ${errorText(s.error)}`, "err");
       if (s.state !== "submitted" && current) readAll();
@@ -204,7 +233,7 @@ function follow(change) {
 
 function drawTree(t) {
   const items = [];
-  const draw = (rows, depth) => {
+  const draw = (rows, depth, into) => {
     for (const row of rows) {
       const li = document.createElement("li");
       li.style.paddingLeft = 4 + 14 * depth + "px";
@@ -227,13 +256,22 @@ function drawTree(t) {
       type.textContent = (row.proto || row.type) + (row.inline ? " (loaded)" : "") +
         (row.field && row.field !== "children" ? " · " + row.field : "");
       li.append(toggle, name, type);
-      if (current && current.h === row.h) li.className = "on";
-      li.onclick = () => { show({ h: row.h, type: row.proto || row.type, path: row.def }); drawTree(t); };
+      const next = rows.find((other) => other.field === row.field && other.index === row.index + 1);
+      const place = { into, field: row.field, index: row.index, before: next && next.h };
+      if (current && current.h === row.h && (!current.place || (current.place.into === into && current.place.field === row.field))) {
+        li.className = "on";
+        current.place = place;
+      }
+      li.onclick = () => {
+        if (li.className === "on") deselect();
+        else show({ h: row.h, type: row.proto || row.type, path: row.def, place });
+        drawTree(t);
+      };
       items.push(li);
-      if (open) draw(below, depth + 1);
+      if (open) draw(below, depth + 1, row.h);
     }
   };
-  draw(t.below.get("") || [], 0);
+  draw(t.below.get("") || [], 0, "");
   $("nodes").replaceChildren(...items);
 }
 
@@ -280,9 +318,25 @@ async function refresh() {
   } catch (e) { log("query: " + errorText(e), "err"); }
 }
 
+function unwatch() {
+  if (watch) call("events.unsubscribe", { subscription: watch }).catch(() => {});
+  watch = null;
+}
+
+function deselect() {
+  unwatch();
+  current = null;
+  cells = new Map();
+  $("title").textContent = "Fields";
+  $("fields").tBodies[0].replaceChildren();
+  $("routes").hidden = true;
+  showEdits();
+}
+
 async function show(n) {
-  if (watch) { call("events.unsubscribe", { subscription: watch }).catch(() => {}); watch = null; }
+  unwatch();
   current = n;
+  showEdits();
   showRoutes(n);
   cells = new Map();
   $("title").textContent = `${n.type} ${n.path || "$" + n.h}`;
@@ -314,6 +368,55 @@ async function show(n) {
   }
 }
 
+function showEdits() {
+  $("remove").disabled = !current || !current.place;
+  $("restore").disabled = !undo;
+  $("where").textContent = current ? `into ${current.path || current.type}` : "among the root nodes";
+}
+
+/** Make one edit of the scene and wait for its outcome. */
+async function change(edit, what) {
+  try {
+    const { submission } = await call("update.structure", { edits: [edit] });
+    const [done] = await new Promise((resolve, reject) => waiting.set(submission, { resolve, reject }));
+    log(`${submission} ${what}`, "ok");
+    return done;
+  } catch (e) {
+    log(`${what}: ${errorText(e)}`, "err");
+    const problems = (e.data && e.data.problems) || [];
+    for (const p of problems.length > 1 ? problems : []) log(`  ${p.line ? `line ${p.line}: ` : ""}${p.message}`, "err");
+  }
+}
+
+async function insertText() {
+  const edit = { edit: "insert", text: $("text").value };
+  if (current) edit.into = "$" + current.h;
+  const done = await change(edit, "insert");
+  if (done && current && tree) tree.open.add(current.h);
+}
+
+async function removeNode() {
+  const n = current, { into, field, index, before } = n.place;
+  const from = { index };
+  if (into) Object.assign(from, { into: "$" + into, field });
+  unwatch();
+  const done = await change({ edit: "remove", node: "$" + n.h, from }, `remove ${n.path || n.type}`);
+  if (!done) { if (current === n) show(n); return; }
+  undo = { h: n.h, into, field, before, name: n.path || n.type };
+  if (current === n) deselect();
+  showEdits();
+}
+
+async function restoreNode() {
+  const { h, into, field, before, name } = undo;
+  const edit = { edit: "insert", node: "$" + h };
+  if (into) Object.assign(edit, { into: "$" + into, field });
+  // The sibling it stood before may have gone by now; then it goes to the end.
+  if (before && ((tree && tree.below.get(into)) || []).some((row) => row.h === before)) edit.before = "$" + before;
+  if (await change(edit, `put back ${name}`)) undo = null;
+  showEdits();
+}
+
 async function readAll() {
   if (!current || !cells.size) return;
   const keys = [...cells.keys()];
@@ -340,7 +443,8 @@ function edit(n, f, cell) {
     let value;
     try { value = JSON.parse(text); } catch { log(`${f.name}: not JSON`, "err"); return readAll(); }
     try {
-      const r = await call("update.submit", { ops: [{ op: "set", at: `$${n.h}#${f.name}`, value }] });
+      const op = f.access === "inputOnly" ? "send" : "set";
+      const r = await call("update.submit", { ops: [{ op, at: `$${n.h}#${f.name}`, value }] });
       submissions.set(r.submission, f.name);
     } catch (e) { log(`${f.name}: ${errorText(e)}`, "err"); readAll(); }
   };
@@ -348,6 +452,13 @@ function edit(n, f, cell) {
   input.onblur = () => { if (input.isConnected) done(false); };
 }
 
+$("add").onclick = () => {
+  $("insert").hidden = !$("insert").hidden;
+  $("add").setAttribute("aria-expanded", String(!$("insert").hidden));
+};
+$("insert").onsubmit = (e) => { e.preventDefault(); insertText(); };
+$("remove").onclick = removeNode;
+$("restore").onclick = restoreNode;
 $("connect").onclick = connect;
 $("refresh").onclick = refresh;
 $("filter").onkeydown = (e) => { if (e.key === "Enter") refresh(); };

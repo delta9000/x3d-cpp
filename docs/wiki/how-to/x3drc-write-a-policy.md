@@ -1,8 +1,8 @@
 ---
 title: Write an X3DRC policy
-summary: Give clients tokens and roles, expose the nodes and fields they may see and write, bound values, and allow browser origins.
+summary: Give clients tokens and roles, expose the nodes and fields they may see and write, bound values, let editors change the structure, and allow browser origins.
 tags: [how-to, x3drc, policy, security]
-updated: 2026-12-05
+updated: 2026-12-24
 related:
   - ../reference/x3drc.md
   - x3drc-serve-a-scene.md
@@ -78,7 +78,26 @@ rule of the `expose` list:
 A write outside a range fails at admission with `invalid_value` and changes nothing. When a
 `type` rule and an `at` rule both bound the same field, a write must satisfy both.
 
-## 4. Allow browsers and host names
+## 4. Let editors change the structure
+
+By default nobody can add or remove nodes. `structure` names the lowest role that can:
+
+```json
+{
+  "tokens": {"author-0b5e": "editor"},
+  "structure": "editor",
+  "urls": ["data:", "https://assets.example.com/scene/"]
+}
+```
+
+An editor can then insert, move and remove nodes and ROUTEs, and delete anything in the scene. Text
+with a Script, a shader, an Inline, a network node or a url is refused, so an editor cannot bring in
+code or make the host fetch something. `urls` opens this for images, movies and sounds that start
+with one of the entries; leave it out when the scene needs none. Name a folder that holds only what
+an editor may show, since the host fetches with its own access. The exact rules are in
+[Roles and policy](../reference/x3drc.md#roles-and-policy).
+
+## 5. Allow browsers and host names
 
 A WebSocket upgrade with an `Origin` header is refused unless the origin is listed. The
 console page that `x3drc-serve --console` serves is always allowed for its own origin.
@@ -94,7 +113,7 @@ console page that `x3drc-serve --console` serves is always allowed for its own o
 `127.0.0.1`, `::1` and the bound address are accepted, which keeps DNS-rebinding pages out.
 Set it when a proxy or another name sits in front.
 
-## 5. Set the stdio role
+## 6. Set the stdio role
 
 A stdio session has no token. `"stdio": "observer"` sets its role; `--stdio-role` on the
 command line overrides it. The default is `operator`.

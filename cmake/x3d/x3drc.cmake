@@ -31,8 +31,10 @@ if(X3D_CPP_BUILD_X3DRC)
 
     add_library(x3drc STATIC
         "${_x3drc}/src/policy.cpp"
+        "${_x3drc}/src/rights.cpp"
         "${_x3drc}/src/server.cpp"
         "${_x3drc}/src/stdio.cpp"
+        "${_x3drc}/src/structure.cpp"
         "${_x3drc}/src/websocket.cpp")
     target_include_directories(x3drc
         PUBLIC "${_x3drc}/include"
@@ -100,6 +102,7 @@ if(X3D_CPP_BUILD_X3DRC)
     if(X3D_CPP_BUILD_TESTS)
         add_executable(x3drc_server_test
             "${_x3drc}/tests/codec_test.cpp"
+            "${_x3drc}/tests/edit_test.cpp"
             "${_x3drc}/tests/server_test.cpp"
             "${_x3drc}/tests/structure_test.cpp")
         target_include_directories(x3drc_server_test PRIVATE "${_x3drc}/src")

@@ -11,6 +11,7 @@
 #include <any>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -826,6 +827,133 @@ TEST_CASE("a Script starts inside a batch and sees the finished scene") {
   edits[1].into = root;
   session->editScene(edits);
   CHECK(nodes == static_cast<int>(before) + 2);
+}
+
+TEST_CASE("the caller of a batch hears of each place and can refuse it") {
+  auto session = world();
+  session->tick(0);
+  const auto root = session->scene().resolve("Root"), mover = session->scene().resolve("Mover");
+  const auto existing = session->scene().resolve("Existing");
+  session->insertNode(root.get(), "children", 0, mover);
+  const auto outer = session->createNodes("<Group/>")[0];
+  session->insertNode(nullptr, {}, 0, outer);
+  session->insertNode(outer.get(), "children", 0, root); // Root stands twice, and Mover in it as well as at the top
+  const auto made = session->createNodes("<Group/>")[0];
+  std::vector<SceneEdit> edits(2);
+  edits[0].node = made;
+  edits[0].into = mover;
+  edits[1].kind = SceneEdit::Kind::Remove;
+  edits[1].node = existing;
+  std::vector<std::string> heard;
+  const auto listen = [&](const SceneEditStep &step) {
+    heard.push_back(std::to_string(step.edit) + (step.placed ? " in " : " out ") + std::to_string(step.copies) + "x at " +
+                    std::to_string(step.depth) + " " + step.slot.field + (step.slot.parent == (step.edit ? root : mover) ? "" : "?"));
+  };
+  const std::vector<std::string> all{"0 in 3x at 3 children", "1 out 2x at 2 children"};
+  session->checkEdits(edits, listen);
+  CHECK(heard == all);
+  CHECK(session->childNodes(mover.get(), "children").empty());
+  CHECK_FALSE(session->context().sceneNodes().contains(made.get()));
+
+  // What it throws reaches the caller of the batch, and the scene is as before.
+  const auto revision = session->context().sceneTopologyRevision();
+  CHECK_THROWS_AS(session->editScene(edits, [](const SceneEditStep &step) { if (!step.placed) throw std::length_error("enough"); }),
+                  std::length_error);
+  CHECK(session->childNodes(mover.get(), "children").empty());
+  CHECK(session->childNodes(root.get(), "children").size() == 2);
+  CHECK(session->context().sceneTopologyRevision() == revision);
+
+  heard.clear();
+  session->editScene(edits, listen);
+  CHECK(heard == all);
+  CHECK(session->childNodes(mover.get(), "children") == MFNode{made});
+}
+
+TEST_CASE("many inserts into one list keep their order and name the one that is refused") {
+  auto session = world();
+  session->tick(0);
+  const auto root = session->scene().resolve("Root"), existing = session->scene().resolve("Existing");
+  std::string text;
+  for (int i = 0; i < 100; ++i) text += "<Group/>";
+  auto made = session->createNodes(text);
+  std::vector<SceneEdit> edits(made.size());
+  for (std::size_t i = 0; i < made.size(); ++i) {
+    edits[i].node = made[i];
+    edits[i].before = existing;
+  }
+  std::vector<std::size_t> heard;
+  const auto slots = session->editScene(edits, [&](const SceneEditStep &step) {
+    heard.push_back(step.edit);
+    CHECK(step.copies == 1);
+  });
+  auto want = made;
+  want.push_back(existing);
+  CHECK(session->childNodes(root.get(), "children") == want);
+  for (std::size_t i = 0; i < made.size(); ++i) {
+    CHECK(slots[i].index == i);
+    CHECK(slots[i].parent == root);
+    CHECK(heard[i] == i);
+  }
+
+  for (const std::size_t bad : {0, 1, 37, 99}) {
+    auto more = session->createNodes(text);
+    more[bad] = session->createNodes("<Box/>")[0];
+    std::vector<SceneEdit> wrong(more.size());
+    for (std::size_t i = 0; i < more.size(); ++i) {
+      wrong[i].node = more[i];
+      wrong[i].into = root;
+      wrong[i].field = "children";
+    }
+    try {
+      session->editScene(wrong);
+      FAIL("taken");
+    } catch (const SceneEditError &error) {
+      CHECK(error.edit == bad);
+      CHECK(error.kind == SceneEditError::Kind::Refused);
+    }
+    CHECK(session->childNodes(root.get(), "children") == want);
+  }
+}
+
+TEST_CASE("a place in a PROTO body is the interface field that stands for it") {
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+    <ProtoDeclare name="Hut"><ProtoInterface><field name="look" type="SFNode" accessType="inputOutput"/></ProtoInterface>
+      <ProtoBody><Group><Shape><IS><connect nodeField="appearance" protoField="look"/></IS></Shape>
+        <Shape><IS><connect nodeField="appearance" protoField="look"/></IS></Shape></Group></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF="Home" name="Hut"/></Scene></X3D>)"));
+  session->tick(0);
+  const auto home = session->scene().resolve("Home");
+  const auto paint = session->createNodes("<Appearance/>")[0];
+  session->insertNode(home.get(), "look", 0, paint);
+  const auto places = session->placements(paint);
+  REQUIRE(places.size() == 1);
+  CHECK(places[0].parent == home);
+  CHECK(places[0].field == "look");
+  SceneEdit remove;
+  remove.kind = SceneEdit::Kind::Remove;
+  remove.node = paint;
+  session->editScene({{remove}});
+  CHECK(session->placements(paint).empty());
+}
+
+TEST_CASE("text can be read without becoming part of the session") {
+  int asked = 0;
+  SessionOptions options;
+  options.protoResolver = [&](const auto &...) {
+    ++asked;
+    return nullptr;
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene/></X3D>)"), std::move(options));
+  const std::string text = R"(<ExternProtoDeclare name="E" url='"e.x3d#E"'/><ProtoInstance name="E"/><Group/>)";
+  auto document = session->readNodes(text, {}, 5, nullptr, false);
+  CHECK(asked == 0);
+  CHECK(document.scene.externProtoDeclarations.size() == 1);
+  (void)session->readNodes(text, {});
+  CHECK(asked > 0);
+  const auto made = session->createNodes(session->readNodes("<Group DEF='G'/>", {}));
+  REQUIRE(made.size() == 1);
+  session->insertNode(nullptr, {}, 0, made[0]);
+  CHECK(session->scene().rootNodes == made);
 }
 
 TEST_SUITE_END();

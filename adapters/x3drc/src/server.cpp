@@ -4,12 +4,16 @@
 
 #include "address.hpp"
 #include "codec.hpp"
+#include "fail.hpp"
 #include "json.hpp"
+#include "rights.hpp"
+#include "structure.hpp"
 
 #include "DynamicField.hpp"
 #include "FieldValue.hpp"
 #include "NodePath.hpp"
 #include "RuntimeSession.hpp"
+#include "SceneNames.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DSceneBridge.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -23,6 +27,7 @@
 #include <set>
 #include <stdexcept>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -50,62 +55,10 @@ constexpr std::size_t kClientNameBytes = 128;
 /// events.structure names at most this many parents, and scene.describe lists
 /// at most this many placements.
 constexpr std::size_t kNamedParents = 1000, kPlacements = 64;
-
-namespace code {
-constexpr int ParseError = -32700, InvalidRequest = -32600, MethodNotFound = -32601,
-              InvalidParams = -32602, Internal = -32603, NotInitialized = -32002,
-              AuthFailed = -32010, VersionMismatch = -32011, Denied = -32012, NotFound = -32013,
-              StaleHandle = -32014, InvalidValue = -32015, TypeMismatch = -32016, Access = -32017,
-              IndexOutOfRange = -32018, Cancelled = -32021, ResourceLimit = -32022,
-              Faulted = -32024;
-}
-
-/// A request failure: a JSON-RPC error object. `kind` is empty for the
-/// JSON-RPC envelope codes.
-struct Fail {
-  int code = code::Internal;
-  std::string kind;
-  std::string message;
-  std::vector<std::pair<std::string, std::string>> data; ///< raw JSON members
-  int closeCode = 0; ///< close the connection after the response
-
-  Fail &with(std::string key, std::string rawJson) {
-    for (auto &[k, v] : data)
-      if (k == key) {
-        v = std::move(rawJson);
-        return *this;
-      }
-    data.emplace_back(std::move(key), std::move(rawJson));
-    return *this;
-  }
-  bool has(std::string_view key) const {
-    return std::any_of(data.begin(), data.end(), [&](const auto &d) { return d.first == key; });
-  }
-  std::string json() const {
-    Obj e;
-    e.num("code", code).str("message", message);
-    if (!kind.empty() || !data.empty()) {
-      Obj d;
-      if (!kind.empty()) d.str("kind", kind);
-      for (const auto &[k, v] : data) d.raw(k, v);
-      e.raw("data", d.done());
-    }
-    return e.done();
-  }
-};
-
-Fail rpc(int c, std::string message) { return Fail{c, {}, std::move(message), {}, 0}; }
-Fail err(int c, const char *kind, std::string message) {
-  return Fail{c, kind, std::move(message), {}, 0};
-}
-Fail invalidParams(std::string m) { return rpc(code::InvalidParams, std::move(m)); }
-Fail denied(std::string m) { return err(code::Denied, "denied", std::move(m)); }
-Fail notFound(std::string m) { return err(code::NotFound, "not_found", std::move(m)); }
-Fail invalidValue(std::string m) { return err(code::InvalidValue, "invalid_value", std::move(m)); }
-Fail accessError(std::string m) { return err(code::Access, "access", std::move(m)); }
-Fail resourceLimit(const char *limit, std::string m) {
-  return err(code::ResourceLimit, "resource_limit", std::move(m)).with("limit", quote(limit));
-}
+/// The status of an update.structure lists at most this many DEF names.
+constexpr std::size_t kNewNames = 1024;
+/// How many nodes a session has removed can still be put back.
+constexpr std::size_t kRemovedNodes = 32;
 
 const char *accessName(AccessType a) {
   switch (a) {
@@ -120,38 +73,6 @@ const char *accessName(AccessType a) {
 bool isMF(x3d::core::X3DFieldType t) { return FieldValue(t).isMF(); }
 
 std::uint64_t key(NodeId id) { return (std::uint64_t(id.slot) << 32) | id.generation; }
-
-/// Fields that make the host fetch, listen or open a socket: url fields (`url`
-/// and the Background `*Url` family), `load` on nodes that fetch a url, every
-/// field of MicrophoneSource, stream and device names, and DIS endpoints.
-bool reachesOutside(const X3DNode &node, const std::string &field) {
-  static const std::set<std::string> dis{"EspduTransform", "ReceiverPdu", "SignalPdu",
-                                         "TransmitterPdu", "DISEntityManager"};
-  static const std::set<std::string> endpoints{"address", "port", "multicastRelayHost",
-                                               "multicastRelayPort", "networkMode"};
-  const std::string type = node.nodeTypeName();
-  const auto isUrl = [](std::string_view name) {
-    return name == "url" || (name.size() > 3 && name.ends_with("Url"));
-  };
-  if (isUrl(field) || type == "MicrophoneSource" || field == "streamIdentifier" ||
-      (dis.count(type) && endpoints.count(field)))
-    return true;
-  if (field != "load") return false;
-  const auto &fields = node.fields();
-  return std::any_of(fields.begin(), fields.end(),
-                     [&](const FieldInfo &f) { return isUrl(f.x3dName); });
-}
-
-/// Nodes that hold code. All their fields are denied below admin.
-bool holdsCode(const X3DNode &node) {
-  static const std::set<std::string> code{"Script",         "ShaderProgram",  "ShaderPart",
-                                          "PackagedShader", "ComposedShader", "ProgramShader"};
-  return code.count(node.nodeTypeName()) > 0;
-}
-
-bool deniedBelowAdmin(const X3DNode &node, const std::string &field) {
-  return holdsCode(node) || reachesOutside(node, field);
-}
 
 /// Whether `name` is an XML encoding attribute that the generated field tables
 /// carry but that is not an X3D field (ISO/IEC 19776-1 §5.1).
@@ -391,18 +312,28 @@ struct Subscription {
 
 /// One op of a submission after admission.
 struct OpPlan {
-  enum Kind { Set, SetIndex, Append, RemoveIndex, Clear } kind = Set;
+  enum Kind { Set, SetIndex, Append, RemoveIndex, Clear, Send } kind = Set;
   std::size_t index = 0;
   FieldValue value; ///< Set: the value; SetIndex/Append: one-element MF
   std::size_t target = 0;
 };
 
+/// A `send`: one event for an inputOnly field.
+struct SendPlan {
+  X3DNode *node = nullptr;
+  NodeId id; ///< none for a node of this request
+  std::string field;
+  FieldValue value;
+  std::size_t op = 0;
+};
+
 /// One canonical (node, field) target and its composed candidate.
 struct TargetPlan {
   X3DNode *node = nullptr;
-  NodeId id;
+  NodeId id; ///< none for a node of this request
   std::string field;
   FieldInfo info;
+  bool urls = false; ///< a url field whose new urls the policy allows
   bool whole = false; ///< a set or clear decided the candidate at admission
   FieldValue candidate;
   std::vector<std::size_t> deferred; ///< indexed ops checked at preflight
@@ -417,6 +348,8 @@ struct Submission {
   std::size_t bytes = 0;
   std::vector<OpPlan> ops;
   std::vector<TargetPlan> targets;
+  std::vector<SendPlan> sends;
+  std::unique_ptr<EditPlan> edits; ///< update.structure
   std::vector<const char *> outcomes; ///< per op: "applied" or "superseded"
 };
 
@@ -434,6 +367,13 @@ struct Session {
   std::unordered_map<std::uint64_t, std::string> handleOf;
   std::uint64_t nextHandle = 1;
   std::size_t sweepAt = 1024; ///< the table size at which dead handles are dropped
+  /// Nodes this session removed, oldest first, for an insert to put back.
+  struct Removed {
+    std::string handle;
+    std::shared_ptr<X3DNode> node;
+    std::vector<std::pair<std::string, std::shared_ptr<X3DNode>>> names; ///< DEF names it held, below it too
+  };
+  std::deque<Removed> removed;
   std::map<std::string, std::unique_ptr<Subscription>> subs;
   std::uint64_t nextSub = 1;
   std::size_t selected = 0;
@@ -493,12 +433,6 @@ struct NodeRule {
   mutable bool wasBound = false;
 };
 
-/// Fields whose value can travel on to a field that reaches outside.
-struct RouteWalk {
-  using Field = std::pair<const X3DNode *, std::string>;
-  std::set<Field> harmless; ///< followed to the end in an earlier walk
-};
-
 } // namespace
 
 struct Server::Impl {
@@ -523,6 +457,7 @@ struct Server::Impl {
   std::vector<NodeRule> rules;
   ListenerId detachListener = 0;
   bool faulted = false;
+  ClientContent content{rt, options.limits};
   std::string faultReason; // the submission, tick and exception of the fault
   bool ticked = false;
   Clock::time_point lastTick;
@@ -684,50 +619,15 @@ struct Server::Impl {
     return false;
   }
 
-  /// Where a write to `field` can carry a value that reaches outside, along the
-  /// scene's ROUTEs: the first such field, as Type.field. A node passes what it
-  /// receives to its own outputs (a sequencer's keyValue leaves as
-  /// value_changed). The walk ends at nodes that hold code: what those do with an
-  /// input is their author's choice.
-  std::optional<std::string> leadsOutside(const X3DNode *node, const std::string &field,
-                                          RouteWalk &walk) {
-    std::set<RouteWalk::Field> seen;
-    std::vector<RouteWalk::Field> open;
-    const auto follow = [&](const X3DNode *n, const std::string &out) -> std::optional<std::string> {
-      for (const auto &to : ctx().graph().sinks({const_cast<X3DNode *>(n), out})) {
-        if (reachesOutside(*to.node, to.field)) return to.node->nodeTypeName() + "." + to.field;
-        RouteWalk::Field next{to.node, to.field};
-        if (!holdsCode(*to.node) && !walk.harmless.count(next) && seen.insert(next).second)
-          open.push_back(std::move(next));
-      }
-      return std::nullopt;
-    };
-    open.push_back({node, field});
-    while (!open.empty()) {
-      const auto [n, in] = std::move(open.back());
-      open.pop_back();
-      if (auto hit = follow(n, in)) return hit;
-      if (in == "metadata" || in == "description") continue;
-      const auto *info = runtime::findField(*n, in);
-      const bool inputOnly = info && info->access == AccessType::InputOnly;
-      for (const auto &f : n->fields())
-        if (f.access == AccessType::OutputOnly ||
-            (inputOnly && f.access == AccessType::InputOutput)) // BooleanToggle.toggle
-          if (auto hit = follow(n, f.x3dName)) return hit;
-    }
-    walk.harmless.merge(seen);
-    return std::nullopt;
-  }
-
   /// Why this session may not write `field`, or nothing. A field the policy
   /// exposes brings its authored behaviour with it.
   std::optional<Fail> writeDenied(Role role, const X3DNode *node, const std::string &field,
-                                  RouteWalk &walk) {
+                                  RouteWalk &walk, bool urls = false) {
     if (role == Role::Admin) return std::nullopt;
     const auto name = [&] { return node->nodeTypeName() + "." + field; };
-    if (deniedBelowAdmin(*node, field)) return denied(name() + " needs the admin role");
+    if (deniedBelowAdmin(*node, field) && !urls) return denied(name() + " needs the admin role");
     if (role == Role::Editor && !exposedByPolicy(node, field))
-      if (auto hit = leadsOutside(node, field, walk))
+      if (auto hit = leadsOutside(ctx(), node, field, walk))
         return denied(name() + " needs the admin role: a ROUTE leads from it to " + *hit);
     return std::nullopt;
   }
@@ -783,9 +683,14 @@ struct Server::Impl {
     NodeId id;
   };
 
-  NodeTarget resolveNode(Session &s, const Address &a, std::string_view text) {
+  /// `edits`: the request, whose own `$name` and `$name::DEF` count too.
+  NodeTarget resolveNode(Session &s, const Address &a, std::string_view text, const EditPlan *edits = nullptr) {
     X3DNode *node = nullptr;
     NodeId id;
+    if (edits && !a.handle.empty())
+      if (const auto made = edits->find(a.handle, a.inner)) return {made.get(), {}};
+    if (edits && !a.handle.empty() && (!a.inner.empty() || !serverHandle(a.handle)))
+      throw notFound("no insert before this one in the request has as: \"" + a.handle + "\"");
     if (!a.handle.empty()) {
       auto it = s.handles.find(a.handle);
       if (it == s.handles.end() && !gaveHandle(s, a.handle))
@@ -838,10 +743,10 @@ struct Server::Impl {
     throw notFound(node->nodeTypeName() + " has no field " + name + "; scene.describe lists its fields");
   }
 
-  Address parse(const JsonValue *at, bool needField, const char *what = "at") {
+  Address parse(const JsonValue *at, bool needField, const char *what = "at", bool requestNames = false) {
     if (!at || !at->isString()) throw invalidParams(std::string(what) + " must be an address string");
     std::string why;
-    auto a = parseAddress(at->str(), why);
+    auto a = parseAddress(at->str(), why, requestNames);
     if (!a) throw invalidParams("address '" + std::string(at->str()) + "': " + why);
     if (needField && !a->hasField) throw invalidParams("address '" + std::string(at->str()) + "' names no field; write node#field, such as Lamp#intensity");
     return *a;
@@ -1218,6 +1123,7 @@ struct Server::Impl {
       else if (m == "scene.routes") result = routes(s, *params);
       else if (m == "scene.export") result = exportText(s, *params);
       else if (m == "update.submit") result = submit(s, *params, text.size(), id, isRequest);
+      else if (m == "update.structure") result = structure(s, *params, text.size(), id, isRequest);
       else if (m == "events.subscribe") result = subscribe(s, *params);
       else if (m == "events.unsubscribe") result = unsubscribe(s, *params);
       else throw rpc(code::MethodNotFound, "unknown method " + m);
@@ -1282,6 +1188,7 @@ struct Server::Impl {
     }
     std::set<std::string> allowed{"scene.read", "events.subscribe"};
     if (*role >= Role::Operator) allowed.insert("update.submit");
+    if (options.policy.structure && *role >= *options.policy.structure) allowed.insert("update.structure");
     const JsonValue *want = member(p, "want");
     if (want && !want->isArray()) throw invalidParams("want must be an array of strings");
     std::set<std::string> granted;
@@ -1326,6 +1233,9 @@ struct Server::Impl {
                            .num("maxSelectedFields", l.maxSelectedFields)
                            .num("maxOps", l.maxOps)
                            .num("queryPageMax", l.queryPageMax)
+                           .num("maxEdits", l.maxEdits)
+                           .num("maxEditTextBytes", l.maxEditTextBytes)
+                           .num("maxEditNodes", l.maxEditNodes)
                            .done())
         .done();
   }
@@ -1566,9 +1476,11 @@ struct Server::Impl {
     const bool readable = f.access != AccessType::InputOnly && f.isReadable();
     const bool isStatic = runtime::findField(*node, f.x3dName) != nullptr;
     const bool writable = s.role >= Role::Operator && s.granted.count("update.submit") &&
-                          f.access == AccessType::InputOutput && !f.isNode() && isStatic &&
-                          (f.isEnum() ? static_cast<bool>(f.setEnumString) : f.isWritable()) &&
-                          !writeDenied(s.role, node, f.x3dName, walk);
+                          !f.isNode() && isStatic &&
+                          (f.access == AccessType::InputOnly ||
+                           (f.access == AccessType::InputOutput &&
+                            (f.isEnum() ? static_cast<bool>(f.setEnumString) : f.isWritable()))) &&
+                          !writeDenied(s.role, node, f.x3dName, walk, takesUrls(options.policy.urls, *node, f.x3dName));
     Obj o;
     o.str("name", f.x3dName)
         .str("type", wireTypeName(f.type))
@@ -1677,27 +1589,36 @@ struct Server::Impl {
     if (!isRequest) throw invalidParams("update.submit must be a request");
     need(s, "update.submit");
     if (s.role < Role::Operator) throw denied("update.submit needs the operator role");
-    if (faulted) throw err(code::Faulted, "faulted", "the world faulted; it needs a reload");
     for (const auto &[k, v] : p.object())
       if (k != "ops") throw invalidParams("unknown member '" + std::string(k) + "' in update.submit");
     const JsonValue *ops = member(p, "ops");
     if (!ops || !ops->isArray() || ops->array().empty())
       throw invalidParams("ops must be a non-empty array");
-    if (ops->array().size() > options.limits.maxOps)
-      throw resourceLimit("maxOps", "more than " + std::to_string(options.limits.maxOps) + " ops");
+    checkQueue(s, bytes);
+    Submission sub;
+    sub.session = s.id;
+    sub.role = s.role;
+    sub.bytes = bytes;
+    admitOps(s, sub, *ops);
+    accept(s, std::move(sub), rpcId);
+    return {};
+  }
+
+  void checkQueue(const Session &s, std::size_t bytes) {
+    if (faulted) throw err(code::Faulted, "faulted", "the world faulted; it needs a reload");
     if (s.queued + 1 > options.limits.maxQueuedSubmits)
       throw resourceLimit("maxQueuedSubmits", "too many queued submissions in this session");
     if (s.queuedBytes + bytes > options.limits.maxQueuedSubmitBytes)
       throw resourceLimit("maxQueuedSubmitBytes", "too many queued submission bytes in this session");
+  }
 
-    Submission sub;
-    sub.session = s.id;
-    sub.role = s.role;
+  void admitOps(Session &s, Submission &sub, const JsonValue &ops) {
+    if (ops.array().size() > options.limits.maxOps)
+      throw resourceLimit("maxOps", "more than " + std::to_string(options.limits.maxOps) + " ops");
     RouteWalk walk;
-    sub.bytes = bytes;
-    for (std::size_t i = 0; i < ops->array().size(); ++i) {
+    for (std::size_t i = 0; i < ops.array().size(); ++i) {
       try {
-        admitOp(s, sub, ops->array()[i], i, walk);
+        admitOp(s, sub, ops.array()[i], i, walk);
       } catch (Fail &f) {
         if (!f.has("op")) f.with("op", number(i));
         throw;
@@ -1709,15 +1630,21 @@ struct Server::Impl {
       if (auto why = specRangeError(*t.node, t.info, t.candidate); !why.empty())
         throw invalidValue(why).with("pointer", quote("")).with("op", number(t.ops.back()));
     }
+  }
+
+  void accept(Session &s, Submission sub, const std::string &rpcId) {
     sub.id = "u-" + std::to_string(nextSubmission++);
     ++s.queued;
-    s.queuedBytes += bytes;
-    if (options.audit)
-      audit("accepted submission=" + sub.id + " " + who(s) + " ops=" + std::to_string(sub.ops.size()));
+    s.queuedBytes += sub.bytes;
+    if (options.audit) {
+      std::string line = "accepted submission=" + sub.id + " " + who(s) + " ops=" + std::to_string(sub.ops.size());
+      if (sub.edits)
+        line += " edits=" + std::to_string(sub.edits->edits.size()) + " nodes=" + std::to_string(sub.edits->made.size());
+      audit(line);
+    }
     const std::string result = Obj().str("submission", sub.id).str("state", "accepted").done();
     send(s, response(rpcId, result));
     if (!s.ended) queue.push_back(std::move(sub));
-    return {};
   }
 
   void admitOp(Session &s, Submission &sub, const JsonValue &op, std::size_t i, RouteWalk &walk) {
@@ -1732,9 +1659,11 @@ struct Server::Impl {
     else if (kindName == "append") plan.kind = OpPlan::Append;
     else if (kindName == "removeIndex") plan.kind = OpPlan::RemoveIndex;
     else if (kindName == "clear") plan.kind = OpPlan::Clear;
+    else if (kindName == "send") plan.kind = OpPlan::Send;
     else throw invalidParams("unknown op '" + kindName + "'");
     const bool wantsIndex = plan.kind == OpPlan::SetIndex || plan.kind == OpPlan::RemoveIndex;
-    const bool wantsValue = plan.kind == OpPlan::Set || plan.kind == OpPlan::SetIndex ||
+    const bool sends = plan.kind == OpPlan::Send;
+    const bool wantsValue = sends || plan.kind == OpPlan::Set || plan.kind == OpPlan::SetIndex ||
                             plan.kind == OpPlan::Append;
     const JsonValue *value = op.member("value");
     if (wantsValue && !value) throw invalidParams(kindName + " needs value");
@@ -1745,29 +1674,43 @@ struct Server::Impl {
     plan.index = index.value_or(0);
 
     const JsonValue *at = op.member("at");
-    const Address a = parse(at, true);
-    const auto node = resolveNode(s, a, at->str());
+    const Address a = parse(at, true, "at", sub.edits != nullptr);
+    const auto node = resolveNode(s, a, at->str(), sub.edits.get());
     const auto field = resolveField(s, node.node, a.field);
     const FieldInfo &info = field.info;
-    if (auto why = writeDenied(s.role, node.node, field.name, walk)) throw *why;
-    if (info.access != AccessType::InputOutput)
+    const bool urls = takesUrls(options.policy.urls, *node.node, field.name);
+    if (auto why = writeDenied(s.role, node.node, field.name, walk, urls)) throw *why;
+    if (sends && info.access != AccessType::InputOnly)
+      throw accessError(field.name + " is " + accessName(info.access) + "; send is for inputOnly fields" +
+                        (info.access == AccessType::InputOutput ? ", set writes this one" : ""));
+    if (!sends && info.access != AccessType::InputOutput)
       throw accessError(field.name + " is " + accessName(info.access) +
-                        "; X3DRC writes inputOutput fields only");
-    if (info.isNode()) throw accessError(field.name + " is node-valued; X3DRC does not write nodes");
+                        (info.access == AccessType::InputOnly ? "; send reaches it" : "; X3DRC writes inputOutput fields only"));
+    if (info.isNode()) throw accessError(field.name + " is node-valued; update.structure edits nodes");
     if (field.author) throw accessError(field.name + " is a Script author field; X3DRC does not write those");
-    if (!(info.isEnum() ? static_cast<bool>(info.setEnumString) : info.isWritable()))
+    if (!sends && !(info.isEnum() ? static_cast<bool>(info.setEnumString) : info.isWritable()))
       throw accessError(field.name + " has no setter");
-    if (plan.kind != OpPlan::Set && !isMF(info.type))
+    if (plan.kind != OpPlan::Set && !sends && !isMF(info.type))
       throw err(code::TypeMismatch, "type_mismatch", fieldTypeError(info, kindName.c_str()));
 
     if (wantsValue) {
-      Decoded d = plan.kind == OpPlan::Set ? decodeValue(info.type, *value) : decodeElement(info.type, *value);
+      Decoded d = plan.kind == OpPlan::Set || sends ? decodeValue(info.type, *value) : decodeElement(info.type, *value);
       if (!d.value)
         throw invalidValue(field.name + " (" + wireTypeName(info.type) + "): " + d.error.message).with("pointer", quote(d.error.pointer));
       // Element pointers are relative to the op's value, which is one element.
       checkTokens(info, *d.value, "");
       checkPolicyRange(node.node, field.name, *d.value, "");
+      if (const auto *given = d.value->get<x3d::core::MFString>();
+          urls && s.role < Role::Admin && given &&
+          !urlsAllowed(options.policy.urls, *node.node, field.name, *given, urlBase(node.node)))
+        throw denied(node.node->nodeTypeName() + "." + field.name + " takes only urls that the policy allows, or needs the admin role");
       plan.value = std::move(*d.value);
+    }
+    if (sends) {
+      sub.sends.push_back({node.node, node.id, field.name, std::move(plan.value), i});
+      sub.outcomes.push_back("applied");
+      sub.ops.push_back(std::move(plan));
+      return;
     }
 
     // Canonical target: one per (node, field) whatever spelling reached it.
@@ -1780,6 +1723,7 @@ struct Server::Impl {
       t.id = node.id;
       t.field = field.name;
       t.info = info;
+      t.urls = urls;
       t.candidate = FieldValue(info.type);
       sub.targets.push_back(std::move(t));
     }
@@ -1818,6 +1762,7 @@ struct Server::Impl {
         t.deferred.push_back(i);
       }
       break;
+    case OpPlan::Send: break;
     case OpPlan::Append:
     case OpPlan::RemoveIndex:
       t.lastSetIndex.clear();
@@ -1833,15 +1778,22 @@ struct Server::Impl {
     sub.ops.push_back(std::move(plan));
   }
 
+  /// What the relative urls of a node resolve against.
+  const std::string &urlBase(const X3DNode *node) const {
+    const auto &bases = rt.scene().nodeBaseUrls;
+    const auto own = bases.find(rt.context().sceneNodeRef(node));
+    return own == bases.end() ? rt.baseUrl() : own->second.str();
+  }
+
   /// Execution preflight: generations, ROUTEs added since admission, deferred index bounds against the live
   /// value and range checks on the final candidates. Nothing is written.
   std::optional<Fail> preflight(Submission &sub) {
     RouteWalk walk;
     for (auto &t : sub.targets) {
-      if (ctx().nodeById(t.id) != t.node)
+      if (!stillThere(sub, t.node, t.id))
         return err(code::StaleHandle, "stale_handle", t.field + "'s node was deleted")
             .with("op", number(t.ops.front()));
-      if (auto why = writeDenied(sub.role, t.node, t.field, walk))
+      if (auto why = writeDenied(sub.role, t.node, t.field, walk, t.urls))
         return why->with("op", number(t.ops.front()));
       if (!t.deferred.empty()) {
         auto live = runtime::readFieldValue(*t.node, t.info);
@@ -1871,9 +1823,300 @@ struct Server::Impl {
         if (auto why = specRangeError(*t.node, t.info, t.candidate); !why.empty())
           return invalidValue(why).with("pointer", quote("")).with("op", number(t.ops.back()));
       }
+      try {
+        content.write(t.node, t.candidate);
+      } catch (Fail &f) {
+        return f.with("op", number(t.ops.back()));
+      }
+    }
+    for (const auto &send : sub.sends) {
+      if (!stillThere(sub, send.node, send.id))
+        return err(code::StaleHandle, "stale_handle", send.field + "'s node was deleted").with("op", number(send.op));
+      if (auto why = writeDenied(sub.role, send.node, send.field, walk)) return why->with("op", number(send.op));
     }
     return std::nullopt;
   }
+
+  bool stillThere(const Submission &sub, const X3DNode *node, NodeId id) {
+    return id ? ctx().nodeById(id) == node : sub.edits && sub.edits->made.count(node);
+  }
+
+  // --- update.structure ------------------------------------------------------------
+
+  static const Session::Removed *removedBy(const Session &s, const X3DNode *node) {
+    const auto it = std::ranges::find(s.removed, node, [](const auto &entry) { return entry.node.get(); });
+    return it == s.removed.end() ? nullptr : &*it;
+  }
+
+  /// A node that an edit names, noted in the plan so that it is looked at again
+  /// at the tick. `removed`: one that this session removed will do too.
+  NodeRef editedNode(Session &s, EditPlan &plan, const JsonValue *at, const char *what, bool removed = false) {
+    const Address a = parse(at, false, what, true);
+    if (a.hasField) throw invalidParams(std::string(what) + " must name a node, not a field");
+    return editedNode(s, plan, a, at->str(), removed);
+  }
+
+  NodeRef editedNode(Session &s, EditPlan &plan, const Address &a, std::string_view text, bool removed) {
+    if (removed && a.inner.empty())
+      for (const auto &entry : s.removed)
+        if (entry.handle == a.handle) {
+          plan.expected.push_back({entry.node, plan.edits.size(), true});
+          return entry.node;
+        }
+    const auto target = resolveNode(s, a, text, &plan);
+    if (!target.id) return plan.find(a.handle, a.inner);
+    auto node = ctx().sceneNodeRef(target.node);
+    if (!node) throw notFound("no node of the scene at " + std::string(text));
+    checkEditable(rt, node);
+    plan.expected.push_back({node, plan.edits.size(), removed});
+    return node;
+  }
+
+  /// `node#field` of a ROUTE edit.
+  std::pair<NodeRef, std::string> routeEnd(Session &s, EditPlan &plan, const JsonValue &edit, const char *what) {
+    const JsonValue *at = member(edit, what);
+    const Address a = parse(at, true, what, true);
+    return {editedNode(s, plan, a, at->str(), false), a.field};
+  }
+
+  void admitEdit(Session &s, EditPlan &plan, const JsonValue &edit, std::size_t &textBytes) {
+    using Kind = runtime::SceneEdit::Kind;
+    if (!edit.isObject()) throw invalidParams("an edit is an object");
+    const std::string kind = stringMember(edit, "edit", true);
+    static const std::map<std::string, std::set<std::string_view>> members{
+        {"insert", {"edit", "text", "node", "into", "field", "before", "as"}},
+        {"move", {"edit", "node", "from", "into", "field", "before"}},
+        {"remove", {"edit", "node", "from", "all"}},
+        {"addRoute", {"edit", "from", "to"}},
+        {"removeRoute", {"edit", "from", "to"}}};
+    const auto known = members.find(kind);
+    if (known == members.end())
+      throw invalidParams("unknown edit '" + kind + "'; there are insert, move, remove, addRoute and removeRoute");
+    for (const auto &[k, v] : edit.object())
+      if (!known->second.count(k)) throw invalidParams("unknown member '" + std::string(k) + "' in " + kind);
+
+    EditPlan::Edit out{};
+    runtime::SceneEdit step;
+    if (kind == "addRoute" || kind == "removeRoute") {
+      step.kind = kind == "addRoute" ? Kind::AddRoute : Kind::RemoveRoute;
+      std::tie(step.node, step.field) = routeEnd(s, plan, edit, "from");
+      std::tie(step.to, step.toField) = routeEnd(s, plan, edit, "to");
+    } else {
+      const JsonValue *text = member(edit, "text");
+      const std::string as = stringMember(edit, "as", false);
+      if (kind == "insert") {
+        step.kind = Kind::Insert;
+        if (!text == !member(edit, "node")) throw invalidParams("insert needs text or node, and not both");
+        if (member(edit, "as")) {
+          if (!text) throw invalidParams("as names the node that text makes");
+          if (!isHandle(as) || serverHandle(as))
+            throw invalidParams("as must be 1 to 64 letters, digits, _ or -, and not look like a handle (n-4)");
+          if (plan.named.count(as)) throw invalidParams("two inserts have as: \"" + as + "\"");
+        }
+      } else {
+        step.kind = kind == "move" ? Kind::Move : boolMember(edit, "all").value_or(false) ? Kind::RemoveAll : Kind::Remove;
+      }
+      if (!text) step.node = editedNode(s, plan, member(edit, "node"), "node", kind == "insert");
+      if (const JsonValue *from = member(edit, "from")) {
+        if (step.kind == Kind::RemoveAll) throw invalidParams("remove takes from or all, not both");
+        if (!from->isObject()) throw invalidParams("from must be an object {into, field, index}");
+        for (const auto &[k, v] : from->object())
+          if (k != "into" && k != "field" && k != "index")
+            throw invalidParams("unknown member '" + std::string(k) + "' in from");
+        runtime::SceneEdit::From place;
+        if (member(*from, "into")) place.parent = editedNode(s, plan, member(*from, "into"), "from.into");
+        place.field = stringMember(*from, "field", false);
+        place.index = indexMember(*from, "index");
+        step.from = std::move(place);
+      }
+      if (kind != "remove") {
+        if (member(edit, "into")) step.into = editedNode(s, plan, member(edit, "into"), "into");
+        if (member(edit, "before")) step.before = editedNode(s, plan, member(edit, "before"), "before");
+        step.field = stringMember(edit, "field", false);
+      }
+      if (text) {
+        if (!text->isString()) throw invalidParams("text must be a string");
+        textBytes += text->str().size();
+        if (textBytes > options.limits.maxEditTextBytes)
+          throw resourceLimit("maxEditTextBytes", "more than " + std::to_string(options.limits.maxEditTextBytes) + " bytes of text");
+        out.made = createNodes(rt, std::string(text->str()), options.limits.maxEditNodes - plan.made.size(), s.role,
+                               options.policy);
+        if (!as.empty() && out.made.roots.size() != 1)
+          throw invalidParams("as names one node; the text has " + std::to_string(out.made.roots.size()) + " root nodes");
+        content.add(out.made);
+        for (const auto &node : out.made.all) plan.made.insert(node.get());
+        if (!as.empty()) plan.named.emplace(as, plan.edits.size());
+        out.text = true;
+      }
+    }
+    out.kind = step.kind;
+    out.first = plan.steps.size();
+    out.count = out.text ? out.made.roots.size() : 1;
+    for (std::size_t i = 0; i < out.count; ++i) {
+      if (out.text) step.node = out.made.roots[i];
+      plan.steps.push_back(step);
+      plan.editOf.push_back(plan.edits.size());
+    }
+    plan.edits.push_back(std::move(out));
+  }
+
+  std::string structure(Session &s, const JsonValue &p, std::size_t bytes, const std::string &rpcId, bool isRequest) {
+    if (!isRequest) throw invalidParams("update.structure must be a request");
+    if (!options.policy.structure)
+      throw denied("this server does not take update.structure; its policy has no \"structure\" member");
+    need(s, "update.structure");
+    for (const auto &[k, v] : p.object())
+      if (k != "edits" && k != "ops") throw invalidParams("unknown member '" + std::string(k) + "' in update.structure");
+    const JsonValue *edits = member(p, "edits"), *ops = member(p, "ops");
+    if (!edits || !edits->isArray() || edits->array().empty()) throw invalidParams("edits must be a non-empty array");
+    if (ops && !ops->isArray()) throw invalidParams("ops must be an array");
+    if (edits->array().size() > options.limits.maxEdits)
+      throw resourceLimit("maxEdits", "more than " + std::to_string(options.limits.maxEdits) + " edits");
+    checkQueue(s, bytes);
+    Submission sub;
+    sub.session = s.id;
+    sub.role = s.role;
+    sub.bytes = bytes;
+    sub.edits = std::make_unique<EditPlan>();
+    auto &plan = *sub.edits;
+    std::size_t textBytes = 0;
+    for (std::size_t i = 0; i < edits->array().size(); ++i) {
+      try {
+        admitEdit(s, plan, edits->array()[i], textBytes);
+      } catch (Fail &f) {
+        throw f.with("list", quote("edits")).with("op", number(i));
+      }
+    }
+    checkRouteEdits(rt, plan, s.role);
+    // What still waits may change the scene first, so then only the tick can tell.
+    if (queue.empty()) runEdits(rt, plan, s.role, options.limits, content, false, nullptr);
+    if (ops && !ops->array().empty()) {
+      try {
+        admitOps(s, sub, *ops);
+      } catch (Fail &f) {
+        throw f.with("list", quote("ops"));
+      }
+    }
+    accept(s, std::move(sub), rpcId);
+    return {};
+  }
+
+  /// DEF names that belong to the policy: no node a client makes may take one.
+  bool policyName(const std::string &name) const {
+    return std::ranges::any_of(rules, [&](const NodeRule &r) {
+      return !r.rule->at.empty() && (r.path.contexts.empty() ? r.path.name : r.path.contexts.front()) == name;
+    });
+  }
+
+  /// Make the edits of `plan` as one change of the scene, just before its tick.
+  /// Throws Fail when they no longer fit it; nothing has changed then. Returns
+  /// the status's `edits`.
+  std::string applyEdits(Session &s, const EditPlan &plan) {
+    using Kind = runtime::SceneEdit::Kind;
+    const auto inScene = [&](const NodeRef &node) { return ctx().sceneNodes().contains(node.get()); };
+    for (const auto &[node, edit, placed] : plan.expected) {
+      try {
+        if (inScene(node)) checkEditable(rt, node);
+        else if (!placed || !removedBy(s, node.get()))
+          throw placementChanged("node_left", "the " + std::string(node->nodeTypeName()) + " has left the scene");
+      } catch (Fail &f) {
+        throw f.with("list", quote("edits")).with("op", number(edit));
+      }
+    }
+    checkRouteEdits(rt, plan, s.role);
+    std::map<const X3DNode *, std::string> handles; // of nodes that may be about to leave
+    for (const auto &step : plan.steps)
+      if ((step.kind == Kind::Remove || step.kind == Kind::RemoveAll) && inScene(step.node))
+        handles.emplace(step.node.get(), handleFor(s, ctx().idOf(step.node.get())));
+    std::vector<runtime::NodeSlot> slots;
+    content.place(runEdits(rt, plan, s.role, options.limits, content, true, &slots));
+
+    Arr out;
+    std::size_t named = 0;
+    for (const auto &edit : plan.edits) {
+      const auto &step = plan.steps[edit.first];
+      Obj o;
+      switch (edit.kind) {
+      case Kind::AddRoute: content.addRoute(step.node, step.to); break;
+      case Kind::RemoveRoute: break;
+      case Kind::Remove:
+      case Kind::RemoveAll:
+        if (const auto known = handles.find(step.node.get()); known != handles.end() && !inScene(step.node) && !removedBy(s, step.node.get())) {
+          keepRemoved(s, known->second, step.node);
+          o.raw("removed", Obj().str("h", known->second).str("type", step.node->nodeTypeName()).done());
+        }
+        break;
+      case Kind::Insert:
+      case Kind::Move:
+        if (edit.text) {
+          Arr nodes;
+          for (const auto &root : edit.made.roots)
+            if (inScene(root)) nodes.raw(Obj().str("h", handleFor(s, ctx().idOf(root.get()))).str("type", root->nodeTypeName()).done());
+          o.raw("nodes", nodes.done());
+        } else if (edit.kind == Kind::Insert) {
+          putBack(s, step.node);
+        }
+        if (const auto &slot = slots[edit.first]; slot.parent) {
+          if (inScene(slot.parent)) o.str("into", handleFor(s, ctx().idOf(slot.parent.get())));
+          o.str("field", slot.field);
+        }
+        if (edit.text) nameNodes(s, edit.made, o, named);
+        break;
+      }
+      out.raw(o.done());
+    }
+    return out.done();
+  }
+
+  /// Give the scene the DEF names of new text that are free, so that every
+  /// client finds the nodes by them.
+  void nameNodes(Session &s, const NewNodes &made, Obj &o, std::size_t &named) {
+    Obj names;
+    Arr local;
+    bool more = false;
+    for (const auto &[def, node] : made.names) {
+      if (!ctx().sceneNodes().contains(node.get())) continue;
+      const bool free = !rt.scene().defs.contains(def) && !policyName(def) &&
+                        runtime::scene_names::updateNamed(rt.scene(), def, node) == runtime::scene_names::Status::Ok;
+      if (++named > kNewNames) {
+        more = true;
+        continue;
+      }
+      names.str(def, handleFor(s, ctx().idOf(node.get())));
+      if (!free) local.str(def);
+    }
+    if (!made.names.empty()) o.raw("names", names.done());
+    if (!local.empty()) o.raw("local", local.done());
+    if (more) o.flag("more", true);
+  }
+
+  /// `node` has left the scene: free its DEF names and those below it, and keep
+  /// it for a while.
+  void keepRemoved(Session &s, const std::string &handle, const NodeRef &node) {
+    Session::Removed entry{handle, node, {}};
+    const auto below = subtreeOf(rt, *node);
+    for (const auto &[name, held] : rt.scene().defs)
+      if (held && below.contains(held.get()) && !ctx().sceneNodes().contains(held.get())) entry.names.emplace_back(name, held);
+    std::erase_if(entry.names, [&](const auto &name) {
+      return runtime::scene_names::removeNamed(rt.scene(), name.first) != runtime::scene_names::Status::Ok;
+    });
+    s.removed.push_back(std::move(entry));
+    if (s.removed.size() > kRemovedNodes) s.removed.pop_front();
+  }
+
+  /// `node` is in the scene again: its handle and names come back with it.
+  void putBack(Session &s, const NodeRef &node) {
+    const auto it = std::ranges::find(s.removed, node, &Session::Removed::node);
+    if (it == s.removed.end() || !ctx().sceneNodes().contains(node.get())) return;
+    const NodeId id = ctx().idOf(node.get());
+    s.handles[it->handle] = id;
+    s.handleOf[key(id)] = it->handle;
+    for (const auto &[name, held] : it->names)
+      if (!rt.scene().defs.contains(name) && ctx().sceneNodes().contains(held.get()))
+        (void)runtime::scene_names::updateNamed(rt.scene(), name, held);
+    s.removed.erase(it);
+  }
+
 
   // --- events.* ------------------------------------------------------------------
 
@@ -2289,23 +2532,40 @@ struct Server::Impl {
         audit("submitted submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(at));
     }
     std::optional<Fail> early;
+    std::string edited; // the outcome of the edits, once they are made
     std::vector<runtime::X3DExecutionContext::RetainedInput> ingress;
     if (sub) {
       early = preflight(*sub);
+      if (early && sub->edits) early->with("list", quote("ops"));
       if (!early)
         for (const auto &t : sub->targets)
           ingress.push_back({runtime::FieldAddress{t.node, t.field}, t.candidate.toAny()});
     }
     std::vector<runtime::X3DExecutionContext::IngressOutcome> outcomes;
-    bool threw = false;
+    bool threw = false, threwBefore = false;
     std::string why;
     std::exception_ptr error;
     try {
+      if (sub && sub->edits && !early && owner) {
+        try {
+          edited = applyEdits(*owner, *sub->edits);
+        } catch (Fail &f) {
+          early = std::move(f);
+          ingress.clear();
+        }
+      }
+      if (sub && !early)
+        for (const auto &event : sub->sends)
+          if (ctx().postEvent(event.node, event.field, event.value) != runtime::FieldWriteResult::Ok)
+            sub->outcomes[event.op] = "filtered";
       rt.tick(now, timings, ingress, &outcomes);
     } catch (const OperationCancelled &) {
       // A host cancellation at runtime entry is recoverable. Do not retry
       // it as invalid ingress or fault the world.
-      if (sub && owner) send(*owner, cancelledStatus(*sub, "host cancelled the tick"));
+      if (sub && owner) {
+        if (edited.empty()) send(*owner, cancelledStatus(*sub, "host cancelled the tick"));
+        else sendFailed(*owner, *sub, err(code::Cancelled, "cancelled", "host cancelled the tick after the edits"), true);
+      }
       throw;
     } catch (const std::exception &e) {
       threw = true;
@@ -2316,10 +2576,12 @@ struct Server::Impl {
       why = "unknown exception";
       error = std::current_exception();
     }
-    if (threw && ctx().tickGeneration() == before && sub && !early && !outOfMemory(error)) {
+    const bool editFailed = sub && sub->edits && !early && edited.empty();
+    if (threw && ctx().tickGeneration() == before && sub && !early && !editFailed && !outOfMemory(error)) {
       // The batch failed its check before the tick advanced: nothing was
       // written. Run the tick without it so the slot is still used.
       early = err(code::InvalidValue, "invalid_value", why);
+      threwBefore = true;
       threw = false;
       try {
         rt.tick(now, timings, {}, nullptr);
@@ -2338,18 +2600,7 @@ struct Server::Impl {
     const double time = ctx().now();
     if (threw) {
       if (sub && owner) {
-        send(*owner, notification("update.status",
-                                  Obj()
-                                      .str("submission", sub->id)
-                                      .str("state", "failed")
-                                      .str("world", world)
-                                      .num("tick", tickNo)
-                                      .num("time", time)
-                                      .str("effects", "partialOrUnknown")
-                                      .raw("error", err(code::Faulted, "faulted", why).json())
-                                      .done()));
-        audit("failed submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(tickNo) +
-              " effects=partialOrUnknown reason=" + quote(why));
+        sendFailed(*owner, *sub, err(code::Faulted, "faulted", why), true);
       }
       audit("faulted tick=" + std::to_string(tickNo) + " reason=" + quote(why));
       faultReason = (sub ? "submission " + sub->id + " " : std::string()) + "at tick " +
@@ -2365,17 +2616,7 @@ struct Server::Impl {
     sendFrames();
     if (sub && owner && !owner->ended) {
       if (early) {
-        send(*owner, notification("update.status", Obj()
-                                                       .str("submission", sub->id)
-                                                       .str("state", "failed")
-                                                       .str("world", world)
-                                                       .num("tick", tickNo)
-                                                       .num("time", time)
-                                                       .str("effects", "none")
-                                                       .raw("error", early->json())
-                                                       .done()));
-        audit("failed submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(tickNo) +
-              " effects=none kind=" + early->kind);
+        sendFailed(*owner, *sub, *early, !edited.empty() || (threwBefore && !sub->sends.empty()));
       } else {
         std::vector<const char *> perOp = sub->outcomes;
         for (std::size_t ti = 0; ti < sub->targets.size() && ti < outcomes.size(); ++ti)
@@ -2384,23 +2625,35 @@ struct Server::Impl {
               if (std::string_view(perOp[k]) == "applied") perOp[k] = "filtered";
         Arr ops;
         for (const char *o : perOp) ops.str(o);
-        send(*owner, notification("update.status", Obj()
-                                                       .str("submission", sub->id)
-                                                       .str("state", "processed")
-                                                       .str("world", world)
-                                                       .num("tick", tickNo)
-                                                       .num("time", time)
-                                                       .raw("ops", ops.done())
-                                                       .done()));
+        Obj status;
+        status.str("submission", sub->id).str("state", "processed").str("world", world).num("tick", tickNo).num("time", time);
+        if (sub->edits) status.raw("edits", edited);
+        send(*owner, notification("update.status", status.raw("ops", ops.done()).done()));
         if (options.audit) {
           std::string summary;
           for (const char *o : perOp) summary += summary.empty() ? o : std::string(",") + o;
           audit("processed submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(tickNo) +
-                " ops=" + summary);
+                (sub->edits ? " edits=" + std::to_string(sub->edits->edits.size()) : "") + " ops=" + summary);
         }
       }
     }
     removeEnded();
+  }
+
+  void sendFailed(Session &s, const Submission &sub, const Fail &why, bool effects) {
+    const auto tick = ctx().tickGeneration();
+    const char *what = effects ? "partialOrUnknown" : "none";
+    send(s, notification("update.status", Obj()
+                                              .str("submission", sub.id)
+                                              .str("state", "failed")
+                                              .str("world", world)
+                                              .num("tick", tick)
+                                              .num("time", ctx().now())
+                                              .str("effects", what)
+                                              .raw("error", why.json())
+                                              .done()));
+    audit("failed submission=" + sub.id + " " + who(s) + " tick=" + std::to_string(tick) + " effects=" + what +
+          " kind=" + why.kind + (effects ? " reason=" + quote(why.message) : ""));
   }
 
   static bool outOfMemory(const std::exception_ptr &error) {

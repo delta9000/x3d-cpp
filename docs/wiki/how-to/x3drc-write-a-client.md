@@ -2,7 +2,7 @@
 title: Write your own X3DRC client
 summary: Talk to an X3DRC server from any language, first with raw JSON lines over stdio, then with a short JavaScript client over WebSocket.
 tags: [how-to, x3drc, client, json-rpc, javascript]
-updated: 2026-12-23
+updated: 2026-12-24
 related:
   - ../reference/x3drc.md
   - ../tutorials/x3drc-first-session.md
@@ -109,7 +109,7 @@ closed 1000 session.close
 ```
 
 In a web page the same code works once the policy lists the page's origin
-([Allow browsers and host names](x3drc-write-a-policy.md#4-allow-browsers-and-host-names)).
+([Allow browsers and host names](x3drc-write-a-policy.md#5-allow-browsers-and-host-names)).
 
 ## 3. Get these right
 

@@ -35,6 +35,12 @@ CAPABILITIES = {"tools": {"listChanged": False}}
 
 READ_ONLY = {"readOnlyHint": True, "openWorldHint": False}
 
+OP = {"type": "object", "required": ["op", "at"], "properties": {
+    "op": {"enum": ["set", "setIndex", "append", "removeIndex", "clear", "send"]},
+    "at": {"type": "string"},
+    "index": {"type": "integer", "minimum": 0},
+    "value": {}}}
+
 TOOLS: list[dict] = [
     {
         "name": "x3d_query",
@@ -112,18 +118,50 @@ TOOLS: list[dict] = [
         "annotations": {"readOnlyHint": False, "openWorldHint": False},
         "description": "Apply ops in one tick and wait for the outcome. Ops: set "
                        "{at, value}, setIndex {at, index, value}, append {at, value}, "
-                       "removeIndex {at, index}, clear {at}; at is node#field. Values use X3D "
+                       "removeIndex {at, index}, clear {at}, and send {at, value} for one event to an "
+                       "inputOnly field such as set_bind; at is node#field. Values use X3D "
                        "JSON forms: numbers, strings for enums, and flat arrays for vectors, "
                        "colors and lists of them ([0,0,0, 1,0,0] is two MFVec3f points). "
                        "If one op is invalid, none is applied.",
         "inputSchema": {"type": "object", "required": ["ops"], "additionalProperties": False, "properties": {
-            "ops": {"type": "array", "items": {"type": "object", "required": ["op", "at"],
-                                               "properties": {
-                                                   "op": {"enum": ["set", "setIndex", "append",
-                                                                   "removeIndex", "clear"]},
-                                                   "at": {"type": "string"},
-                                                   "index": {"type": "integer", "minimum": 0},
-                                                   "value": {}}}}}},
+            "ops": {"type": "array", "items": OP}}},
+    },
+    {
+        "name": "x3d_edit",
+        "title": "Add, move and remove nodes",
+        "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
+        "description": "Change the structure of the scene: insert, move and remove nodes, and add "
+                       "and remove ROUTEs. The whole call happens in one tick, or nothing does. "
+                       "Example, a red box above the floor that tells when it is touched:\n"
+                       '{"edits": [{"edit": "insert", "as": "box", "text": "<Transform DEF=\'RedBox\' '
+                       "translation='0 1 0'><Shape><Appearance><Material diffuseColor='1 0 0'/></Appearance>"
+                       "<Box size='1 1 1'/></Shape><TouchSensor DEF='Touch'/></Transform>\"}], "
+                       '"ops": [{"op": "set", "at": "$box#scale", "value": [2, 2, 2]}]}\n'
+                       "insert takes X3D text (XML, ClassicVRML or JSON), or node to show a node in a second "
+                       "place. into is the parent (absent: the root nodes), field its node field (absent: the "
+                       "usual one), before a sibling to stand in front of (absent: the end). as names the new "
+                       "node for the rest of the call: $box, or $box::Touch for a DEF inside its text. move "
+                       "keeps the node's handle and ROUTEs. remove takes from {into, field} when the node "
+                       "stands in several places, or all. addRoute and removeRoute join from and to, each "
+                       "node#field. ops are those of x3d_write. The answer has the handles of new nodes. "
+                       "Text cannot hold a Script, shader or Inline, or a url the policy does not allow, "
+                       "unless the role is admin. insert with the handle of a node that you removed puts "
+                       "it back.",
+        "inputSchema": {"type": "object", "required": ["edits"], "additionalProperties": False, "properties": {
+            "edits": {"type": "array", "items": {"type": "object", "required": ["edit"],
+                                                 "additionalProperties": False,
+                                                 "properties": {
+                "edit": {"enum": ["insert", "move", "remove", "addRoute", "removeRoute"]},
+                "text": {"type": "string", "description": "insert: X3D nodes and statements"},
+                "node": {"type": "string", "description": "node address; for insert, instead of text"},
+                "into": {"type": "string", "description": "node address of the new parent"},
+                "field": {"type": "string"},
+                "before": {"type": "string", "description": "node address of the next sibling"},
+                "as": {"type": "string", "description": "insert: a name for the new node in this call"},
+                "from": {"description": "move and remove: {into, field, index}; ROUTEs: node#field"},
+                "to": {"type": "string", "description": "ROUTEs: node#field"},
+                "all": {"type": "boolean", "description": "remove: from every place"}}}},
+            "ops": {"type": "array", "items": OP}}},
     },
     {
         "name": "x3d_watch",
@@ -218,6 +256,8 @@ class Adapter:
             return c.export(**args)
         if name == "x3d_write":
             return c.submit(args["ops"]).wait(timeout=30)
+        if name == "x3d_edit":
+            return c.edit(args["edits"], args.get("ops", ())).wait(timeout=30)
         if name == "x3d_watch":
             seconds = float(args.get("seconds", 1))
             sub = c.subscribe(args["fields"], policy=args.get("policy", "latest"), initial=True)
@@ -250,6 +290,8 @@ class Adapter:
             text += "."
         if role in ("editor", "admin"):
             text += " x3d_tree shows how the nodes hang together."
+            if "update.structure" in (self.client.session or {}).get("granted", ()):
+                text += " x3d_edit adds, moves and removes nodes."
         if role == "observer":
             text += " You cannot write."
         return text
@@ -354,7 +396,7 @@ def serve(adapter: Adapter, stdin=None, stdout=None) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="x3drc-mcp", description="An MCP server on stdin and stdout whose tools read, "
-                                 "write and watch a running X3D scene over X3DRC.")
+                                 "write, edit and watch a running X3D scene over X3DRC.")
     target = ap.add_mutually_exclusive_group(required=True)
     target.add_argument("--connect", metavar="URL", help="ws:// URL of a running X3DRC server")
     target.add_argument("--serve", metavar="SCENE", help="start x3drc-serve on SCENE over stdio")
