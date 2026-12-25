@@ -337,6 +337,8 @@ public final class ScriptHost {
       try {
         return request(method, params);
       } catch (SaiError e) {
+        boolean reads = method.equals("sai.getField") || method.equals("sai.watch");
+        if (reads && "access".equals(e.kind)) throw new InvalidReadableFieldException(e.getMessage());
         throw e.toSai();
       }
     }
@@ -462,6 +464,8 @@ public final class ScriptHost {
       }
 
       @Override public void set(Fields.Base f, Object wire) {
+        if (!f.isWritable())
+          throw new InvalidWritableFieldException(getNodeName() + "." + f.name + " is outputOnly: only the node itself writes it");
         Map<String, Object> p = new LinkedHashMap<>();
         p.put("at", at);
         p.put("field", f.name);
@@ -494,7 +498,7 @@ public final class ScriptHost {
 
       @Override public Object ref(X3DNode node) { return Instance.this.ref(node); }
 
-      @Override public String toString() { return "X3DNode(" + at + ")"; }
+      @Override public String toString() { return (type == null ? "X3DNode" : type) + "(" + at + ")"; }
     }
 
     final class RouteImpl implements X3DRoute {
@@ -514,6 +518,7 @@ public final class ScriptHost {
       public String getSourceField() { return fromField; }
       public X3DNode getDestinationNode() { return to; }
       public String getDestinationField() { return toField; }
+      @Override public String toString() { return from + "." + fromField + " TO " + to + "." + toField; }
     }
 
     /** The Browser, and the live scene as its execution context. */
@@ -714,7 +719,7 @@ public final class ScriptHost {
         Map<String, Object> r;
         try {
           r = (Map<String, Object>) sai("sai.getNode", new LinkedHashMap<>(Map.of("at", name)));
-        } catch (InvalidFieldException e) { // the wire's not_found: here, no such node
+        } catch (InvalidFieldException | InvalidWritableFieldException e) { // not_found, or a name inside an Inline
           throw new InvalidNodeException(e.getMessage());
         }
         return nodeRef((String) r.get("node"), (String) r.get("type"));

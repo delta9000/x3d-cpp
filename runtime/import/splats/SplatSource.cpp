@@ -511,7 +511,7 @@ ImportScene SplatSource::loadMemory(Bytes bytes, const std::string &name) {
   } catch (const ::x3d::ParseResourceLimitError &) {
     throw;
   } catch (const std::runtime_error &e) {
-    throw std::runtime_error(name + ": " + e.what());
+    throw std::runtime_error((name.empty() ? "" : name + ": ") + e.what());
   }
   scene.meshes[0].name = pathText(utf8Path(name).stem());
   scene.nodes.push_back(std::move(node));

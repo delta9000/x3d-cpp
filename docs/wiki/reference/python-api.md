@@ -2,7 +2,7 @@
 title: Python API
 summary: Every class, method and record of the x3d_c Python package, which runs X3D scenes in a Python process.
 tags: [reference, python, c-api, sdk]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../how-to/use-x3d-cpp-from-python.md
   - subsystems/python-c-api.md
@@ -78,8 +78,8 @@ Writes, events and input are queued, and the next tick delivers them.
 
 ### Nodes and edits
 
-A parent of `None` means the root nodes. A field of `None` means the child's
-`containerField`. Edits apply at once, and the render feed follows at the next tick.
+A parent of `None` means the root nodes. `insert()` without a field uses the child's
+`containerField`; `children()` and `remove()` need the field of a parent. Edits apply at once, and the render feed follows at the next tick.
 
 | Member | Result |
 |---|---|
@@ -191,7 +191,7 @@ child of that name or raises `KeyError`.
 | Any MF type | A tuple of the values above |
 | SFNode, MFNode | None. Use `children()`, `insert()` and `remove()`. |
 
-Writes take any sequence of the same shape. A value of the wrong type, length or range
+Writes take any sequence of the same shape. A value of the wrong type or length, or one its C type cannot hold,
 raises `TypeError`, `ValueError` or `OverflowError` with the field's name and type.
 
 ## Options
@@ -230,6 +230,7 @@ An exception from a resolver comes out of the call that ran it.
 |---|---|
 | `X3DError` | A failed native call. `status` is a `Status` and `message` the library's text. |
 | `Status` | The [C status codes](c-api/calling-rules.md#status-codes) without `X3D_` and `ERR_`, such as `Status.NOT_FOUND`. |
+| `TypeError`, `ValueError`, `OverflowError` | An argument Python can check before the call: its type, its length, or a number out of range. |
 | `RuntimeError` | A closed session, or a node of one, was used, or a resolver called its own session. |
 
 ## 3D Tiles

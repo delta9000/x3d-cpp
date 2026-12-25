@@ -396,6 +396,10 @@ TEST_CASE("the Java Browser, execution context and scene services reach the runn
     CHECK(r["fromStream"] == "Group");
     CHECK(r["fromStreamCapabilities"] == "true");
     CHECK(r["importDocument"] == "Shape");
+    CHECK(r["unreadable"] == "!InvalidReadableFieldException");
+    CHECK(r["notWritable"] == "!InvalidWritableFieldException");
+    CHECK(r["sendable"] == "true");
+    CHECK(r["insideInline"] == "!InvalidNodeException");
     CHECK(r["fromUrlSync"] == "!NotSupportedException");
     CHECK(r["createNode"] == "Group");
     CHECK(r["createScene"] == "Interchange|1|Group");

@@ -185,7 +185,7 @@ private:
       // §29.4.1: directOutput FALSE + write to another node -> UNDEFINED.
       // Throwing is the safest conformant response.
       throw std::logic_error(
-          "SaiContext::setField: Script directOutput=FALSE forbids writing "
+          "setField: Script directOutput=FALSE forbids writing "
           "field '" + fieldName + "' on another node");
     }
     if (self) {
@@ -294,7 +294,7 @@ public:
     requireDirectOutput("addRoute");
     const auto [from, to] = routeEndpoints(fromNode, fromField, toNode, toField);
     if (!sameWireType(from.type, to.type))
-      throw std::invalid_argument("SaiContext::addRoute: type mismatch '" +
+      throw std::invalid_argument("addRoute: type mismatch '" +
                                   fromField + "' -> '" + toField + "'");
     for (const auto &source : from.targets)
       for (const auto &sink : to.targets)
@@ -312,7 +312,7 @@ public:
     requireDirectOutput("deleteRoute");
     if (!fromNode || !toNode)
       throw std::invalid_argument(
-          "SaiContext::deleteRoute: INVALID_NODE (null or disposed node)");
+          "deleteRoute: INVALID_NODE (null or disposed node)");
     const auto from = routeEndpoint(*fromNode, fromField, true);
     const auto to = routeEndpoint(*toNode, toField, false);
     if (!from || !to) return;
@@ -356,7 +356,7 @@ public:
     requireActive();
     if (!sceneFactory_)
       throw std::logic_error(
-          "SaiContext::createX3DFromString: the host supplied no scene factory");
+          "createX3DFromString: the host supplied no scene factory");
     if (sceneCallsTick_ != ctx_.tickGeneration()) {
       sceneCallsTick_ = ctx_.tickGeneration();
       sceneCalls_ = sceneSourceBytes_ = 0;
@@ -364,7 +364,7 @@ public:
     if (sceneCalls_ >= limits_.sceneCalls ||
         text.size() > limits_.sceneSourceBytes - sceneSourceBytes_ ||
         createdNodes_.size() >= limits_.createdRoots)
-      throw std::length_error("SaiContext::createX3DFromString: native resource limit");
+      throw std::length_error("createX3DFromString: native resource limit");
     // Charge attempts before calling the host, including failures/empty results.
     ++sceneCalls_;
     sceneSourceBytes_ += text.size();
@@ -637,7 +637,7 @@ private:
   void requireDirectOutput(const char *op) const {
     requireActive();
     if (!script_.getDirectOutput()) {
-      throw std::logic_error(std::string("SaiContext::") + op +
+      throw std::logic_error(std::string(op) +
           ": Script directOutput=FALSE forbids dynamic route changes");
     }
   }
@@ -654,24 +654,24 @@ private:
       X3DNode *toNode, const std::string &toField) const {
     if (!fromNode || !toNode)
       throw std::invalid_argument(
-          "SaiContext::addRoute: INVALID_NODE (null or disposed node)");
+          "addRoute: INVALID_NODE (null or disposed node)");
     if (ctx_.isStaticDescendant(fromNode) || ctx_.isStaticDescendant(toNode))
-      throw std::invalid_argument("SaiContext::addRoute: StaticGroup descendants cannot send or receive events");
+      throw std::invalid_argument("addRoute: StaticGroup descendants cannot send or receive events");
     auto from = routeEndpoint(*fromNode, fromField, true);
     if (!from)
-      throw std::invalid_argument("SaiContext::addRoute: INVALID_FIELD '" +
+      throw std::invalid_argument("addRoute: INVALID_FIELD '" +
                                   fromField + "' on " + fromNode->nodeTypeName());
     auto to = routeEndpoint(*toNode, toField, false);
     if (!to)
-      throw std::invalid_argument("SaiContext::addRoute: INVALID_FIELD '" +
+      throw std::invalid_argument("addRoute: INVALID_FIELD '" +
                                   toField + "' on " + toNode->nodeTypeName());
     if (from->access != AccessType::OutputOnly &&
         from->access != AccessType::InputOutput)
-      throw std::invalid_argument("SaiContext::addRoute: source field '" +
+      throw std::invalid_argument("addRoute: source field '" +
                                   fromField + "' is not an output");
     if (to->access != AccessType::InputOnly &&
         to->access != AccessType::InputOutput)
-      throw std::invalid_argument("SaiContext::addRoute: sink field '" +
+      throw std::invalid_argument("addRoute: sink field '" +
                                   toField + "' is not an input");
     return {std::move(*from), std::move(*to)};
   }

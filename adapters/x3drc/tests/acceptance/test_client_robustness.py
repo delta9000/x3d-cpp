@@ -53,6 +53,22 @@ class FakeTransport:
         self.drop()
 
 
+class ArgumentTests(unittest.TestCase):
+    def test_one_address_in_place_of_a_list_is_refused_before_it_is_sent(self):
+        client = Client(FakeTransport(), hello=False)
+        self.addCleanup(client.close)
+        for call in (client.read, client.subscribe):
+            with self.assertRaisesRegex(TypeError, r"such as \['Lamp#intensity'\]"):
+                call("Lamp#intensity")
+
+    def test_every_public_member_has_a_docstring(self):
+        import inspect
+        import x3drc
+        bare = [f"{name}.{member}" for name in x3drc.__all__ if inspect.isclass(cls := getattr(x3drc, name))
+                for member in vars(cls) if not member.startswith("_") and not inspect.getdoc(getattr(cls, member))]
+        self.assertEqual(bare, [])
+
+
 def empty_scene(msg):
     if msg["method"] == "scene.query":
         return {"jsonrpc": "2.0", "id": msg["id"], "result": {"nodes": [], "next": None}}

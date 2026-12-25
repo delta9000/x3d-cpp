@@ -72,7 +72,9 @@ final class Fields {
       return access != X3DFieldTypes.INITIALIZE_ONLY || backing.local();
     }
 
+    /** A Script sends from its own output fields, and into any field of another node but an outputOnly one. */
     @Override public boolean isWritable() {
+      if (!backing.local()) return access != X3DFieldTypes.OUTPUT_ONLY;
       return access == X3DFieldTypes.OUTPUT_ONLY || access == X3DFieldTypes.INPUT_OUTPUT;
     }
 

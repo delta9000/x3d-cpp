@@ -52,6 +52,7 @@ public interface X3DExecutionContext {
    * @param writableField its inputOnly or inputOutput field
    * @return the ROUTE, for removeRoute
    * @throws InvalidRouteException if the fields have different types
+   * @throws InvalidFieldException if a node lacks the field, or the field cannot send or receive
    */
   X3DRoute addRoute(X3DNode fromNode, String readableField, X3DNode toNode, String writableField);
 
@@ -128,7 +129,8 @@ public interface X3DExecutionContext {
    *
    * @param name the DEF name
    * @return the node; the same object each time
-   * @throws InvalidNodeException if no node has that name
+   * @throws InvalidNodeException if no node has that name; for a node inside an Inline, use
+   *     getImportedNode
    */
   X3DNode getNamedNode(String name);
 

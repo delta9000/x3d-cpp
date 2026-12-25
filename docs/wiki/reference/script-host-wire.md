@@ -2,7 +2,7 @@
 title: Script host wire
 summary: Messages, limits and failure handling between the runtime and a Script program that runs in another process or Worker, and the Java binding.
 tags: [reference, script, x3drc, java, wasm]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - x3drc.md
   - script-api.md
@@ -59,7 +59,7 @@ numbered from 33. The `x3drc_java_docs` build target writes the Javadoc of the p
 | Nodes | `getNodeName`, `getField`, `getFieldDefinitions` (author fields included), `getMetadata`/`setMetadata` (the `metadata` field), `realize`/`isRealized`, `dispose` (drops the handle; the node stays); `X3DScriptNode` for the Script itself, the same object wherever the scene names it |
 | Browser | `getName`, `getVersion`, `getCurrentSpeed`, `getCurrentFrameRate`, descriptions, `print`, `println`, `getSupportedProfiles`, `getProfile`, `getSupportedComponents`, `getComponentInfo`, `createScene`, `createX3DFromString`, `createX3DFromStream`, `importDocument` (the DOM node serialized as XML), `createX3DFromURL(url, node, event)`, `loadURL` (parameters become `key=value` strings), `replaceWorld` (the scene's root nodes), `first`/`last`/`next`/`previousViewpoint` with and without a layer, `getRenderingProperties`, `getBrowserProperties` |
 | Execution context and scene | `getSpecificationVersion`, `getEncoding` (from the world url's extension), `getProfile`, `getComponents`, `getWorldURL`, `getRoutes`, `addRoute`, `removeRoute`, `getNamedNodes`, `getNamedNode`, `updateNamedNode`, `removeNamedNode`, `getImportedNode`, `updateImportedNode`, `removeImportedNode`, `getRootNodes`, `addRootNode`, `removeRootNode`, `createNode`, metadata (`addMetaData`, `getMetaData`, `removeMetaData`), exports (`getExportedNode(s)`, `updateExportedNode`, `removeExportedNode`), PROTO and EXTERNPROTO declarations (names, field definitions, urls, load state, `updateProtoDeclaration`, `removeProtoDeclaration` and their EXTERNPROTO forms), `createProto`, `createInstance`, `loadNow` |
-| Exceptions | All unchecked, under `X3DException`: `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
+| Exceptions | All unchecked, under `X3DException`: `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidReadableFieldException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
 
 Changes to the scene's tables (named nodes, imports, exports, metadata, root nodes) and writes to
 other nodes need `directOutput TRUE`, as `addRootNode` does for ECMAScript.
@@ -154,7 +154,7 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 | -32014 | `stale_handle` | A node handle or reference that no longer names a live node |
 | -32015 | `invalid_value` | The value does not decode as the field's type (non-finite numbers included) |
 | -32016 | `type_mismatch` | A ROUTE between fields of different types |
-| -32017 | `access` | A write to one of the Script's own fields other than its outputs |
+| -32017 | `access` | A read of a field that has no value, or a write to one of the Script's own fields other than its outputs |
 | -32022 | `resource_limit` | More than `maxNestedPerCall` nested requests in one call, or `maxWatchesPerScript` listeners |
 | -32025 | `not_in_callback` | A `sai.*` request whose `call` is not waiting, or names another script |
 | -32030 | `script_error` | The program threw; the runtime logs it and the cascade goes on |

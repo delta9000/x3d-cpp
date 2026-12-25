@@ -2,7 +2,7 @@
 title: X3DRC Python client and MCP adapter
 summary: API reference for the x3drc Python package — Client, Submission, Subscription, Writer, the transports and errors — and the x3drc.mcp tools.
 tags: [reference, x3drc, python, mcp, client]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - x3drc.md
   - ../how-to/x3drc-python-client.md
@@ -35,7 +35,7 @@ on exit.
 |---|---|---|
 | `hello(*, token, name, version, want)` | `session.hello` | The hello result |
 | `ping()` | `session.ping` | `{world, tick, time, ticking, lastTickAgeMs}` |
-| `query(**params)` | `scene.query` | One page: `{nodes, next}` |
+| `query(**params)` | `scene.query` | One page: `{nodes, next}`. Select with `name`, `type`, `exported` or `exposed`; `limit` sets the page size and `cursor` takes `next` |
 | `query_all(**params)` | `scene.query`, every page | A list of nodes |
 | `describe(at)` | `scene.describe` | `{h, path, type, fields}`, and for editors where the node stands and its box |
 | `tree(at=None, depth=2)` | `scene.tree`, every page | The rows below `at` or below the root nodes, as a list |

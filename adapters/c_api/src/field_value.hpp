@@ -43,6 +43,12 @@ struct Error {
   const char *message;
 };
 
+// A failure whose message is not a literal.
+struct OwnedError {
+  x3d_status status;
+  std::string message;
+};
+
 inline void require(bool condition, x3d_status status, const char *message) {
   if (!condition) throw Error{status, message};
 }
