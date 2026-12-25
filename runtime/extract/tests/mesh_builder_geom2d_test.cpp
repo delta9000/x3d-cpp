@@ -277,19 +277,39 @@ TEST_CASE("geom2d: angles 2pi or more apart draw the whole circle") {
   }
 }
 
-TEST_CASE("geom2d: ArcClose2D textures span the exact shape's box") {
-  // A chord from -pi/4 round to 5pi/8 reaches x = radius at angle 0; the
-  // texture spans to there whether or not a chord vertex lands on it.
-  auto c = createX3DNode("ArcClose2D");
-  setF(c, "radius", std::any(2.0f));
-  setF(c, "startAngle", std::any(-0.78539816f));
-  setF(c, "endAngle", std::any(-4.3196899f));
-  setF(c, "closureType", std::any(ClosureTypeChoices::CHORD));
-  MeshData m = buildLocalMesh(c.get(), geo::builtinProjection());
-  REQUIRE(!m.positions.empty());
-  const float xmin = 2.0f * std::cos(5.0f * 3.14159265f / 8.0f);
-  for (std::size_t i = 0; i < m.positions.size(); ++i)
-    CHECK(std::fabs(m.texcoords[i].x - (m.positions[i].x - xmin) / (2.0f - xmin)) < 1e-5f);
+TEST_CASE("geom2d: ArcClose2D textures span the square round the whole circle") {
+  // A wedge shows the part of the image that a Disk2D of its radius shows there:
+  // the centre is (0.5, 0.5), whatever the angles, closure and chord count.
+  const float r = 2.0f;
+  for (const auto &[a0, a1] : {std::pair{0.0f, 1.5707963f}, std::pair{3.1415927f, 4.0f},
+                               std::pair{-0.78539816f, -4.3196899f}, std::pair{0.5f, 0.5f}})
+    for (const auto closure : {ClosureTypeChoices::PIE, ClosureTypeChoices::CHORD}) {
+      CAPTURE(a0);
+      CAPTURE(a1);
+      auto c = createX3DNode("ArcClose2D");
+      setF(c, "radius", std::any(r));
+      setF(c, "startAngle", std::any(a0));
+      setF(c, "endAngle", std::any(a1));
+      setF(c, "closureType", std::any(closure));
+      const MeshData m = buildLocalMesh(c.get(), geo::builtinProjection());
+      REQUIRE(!m.positions.empty());
+      REQUIRE(m.texcoords.size() == m.positions.size());
+      for (std::size_t i = 0; i < m.positions.size(); ++i) {
+        CHECK(std::fabs(m.texcoords[i].x - (m.positions[i].x / (2 * r) + 0.5f)) < 1e-5f);
+        CHECK(std::fabs(m.texcoords[i].y - (m.positions[i].y / (2 * r) + 0.5f)) < 1e-5f);
+      }
+    }
+}
+
+TEST_CASE("geom2d: TriangleSet2D textures stretch each axis over the vertices' box") {
+  // Vertices in a 4 x 1 box away from the origin: the image fills the box.
+  auto t = createX3DNode("TriangleSet2D");
+  setF(t, "vertices", std::any(v2({{1, 2}, {5, 2}, {3, 3}})));
+  const MeshData m = buildLocalMesh(t.get(), geo::builtinProjection());
+  REQUIRE(m.texcoords.size() == 3);
+  const std::vector<SFVec2f> want = {{0, 0}, {1, 0}, {0.5f, 1}};
+  for (std::size_t i = 0; i < 3; ++i)
+    CHECK((feq(m.texcoords[i].x, want[i].x) && feq(m.texcoords[i].y, want[i].y)));
 }
 
 TEST_CASE("geom2d: an ArcClose2D face points +Z whatever its closureType") {
