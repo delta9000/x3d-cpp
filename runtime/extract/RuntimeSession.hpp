@@ -418,7 +418,7 @@ public:
   struct PointerTarget {
     bool hit = false;    ///< the pointer is over geometry
     bool sensor = false; ///< a pointing sensor would take the press
-    bool anchor = false; ///< an Anchor would activate (never together with sensor)
+    bool anchor = false; ///< an Anchor would activate; with `sensor` when the sensor is directly in it
     SFVec3f point{};     ///< world-space hit point
     std::string description; ///< the sensor's or the Anchor's description
   };
@@ -550,6 +550,7 @@ private:
   Budget budget_; // SessionOptions::budget
   SceneTextFactory::References createdText_; // what createNodes text may load
   codec::ParseLimits parseLimits_; // SessionOptions::parseLimits without its budget
+  bool inlinesRetried_ = false; // the first tick has asked again for unloaded Inlines
   X3DExecutionContext ctx_;
   BridgeResult bridge_;
   std::shared_ptr<NavigationSystem> nav_;

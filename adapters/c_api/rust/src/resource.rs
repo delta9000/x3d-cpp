@@ -25,16 +25,16 @@ pub enum ResourceKind {
 impl From<x3d_resource_kind> for ResourceKind {
     fn from(kind: x3d_resource_kind) -> Self {
         match kind {
-            X3D_RESOURCE_INLINE => Self::Inline,
-            X3D_RESOURCE_EXTERNPROTO => Self::ExternProto,
-            X3D_RESOURCE_TEXTURE => Self::Texture,
-            X3D_RESOURCE_MOVIE => Self::Movie,
-            X3D_RESOURCE_AUDIO => Self::Audio,
-            X3D_RESOURCE_SHADER => Self::Shader,
-            X3D_RESOURCE_FONT => Self::Font,
-            X3D_RESOURCE_EXTERNAL_GEOMETRY => Self::ExternalGeometry,
-            X3D_RESOURCE_SCRIPT => Self::Script,
-            X3D_RESOURCE_METADATA => Self::Metadata,
+            X3D_RESOURCE_KIND_INLINE => Self::Inline,
+            X3D_RESOURCE_KIND_EXTERNPROTO => Self::ExternProto,
+            X3D_RESOURCE_KIND_TEXTURE => Self::Texture,
+            X3D_RESOURCE_KIND_MOVIE => Self::Movie,
+            X3D_RESOURCE_KIND_AUDIO => Self::Audio,
+            X3D_RESOURCE_KIND_SHADER => Self::Shader,
+            X3D_RESOURCE_KIND_FONT => Self::Font,
+            X3D_RESOURCE_KIND_EXTERNAL_GEOMETRY => Self::ExternalGeometry,
+            X3D_RESOURCE_KIND_SCRIPT => Self::Script,
+            X3D_RESOURCE_KIND_METADATA => Self::Metadata,
             _ => Self::Other(kind),
         }
     }
@@ -119,7 +119,7 @@ pub(crate) unsafe extern "C" fn resolve(
     // SAFETY: `user` made this pointer, and the caller owns a clone of the Arc.
     let resolver = unsafe { &*user.cast::<Mutex<Box<dyn Resolver>>>() };
     let Ok(url) = unsafe { CStr::from_ptr(url) }.to_str() else {
-        return X3D_RESOURCE_FAILED;
+        return X3D_RESOURCE_STATUS_FAILED;
     };
     let mut refresh = 0;
     // It only fails without a reply or a place for the number.
@@ -135,19 +135,19 @@ pub(crate) unsafe extern "C" fn resolve(
     match answer {
         Answer::Ready { bytes, final_url } => unsafe {
             if x3d_resource_reply_data(reply, bytes.as_ptr(), bytes.len()) != 0 {
-                return X3D_RESOURCE_FAILED;
+                return X3D_RESOURCE_STATUS_FAILED;
             }
             if let Some(url) = final_url {
                 let Ok(url) = CString::new(url) else {
-                    return X3D_RESOURCE_FAILED;
+                    return X3D_RESOURCE_STATUS_FAILED;
                 };
                 if x3d_resource_reply_url(reply, url.as_ptr()) != 0 {
-                    return X3D_RESOURCE_FAILED;
+                    return X3D_RESOURCE_STATUS_FAILED;
                 }
             }
-            X3D_RESOURCE_READY
+            X3D_RESOURCE_STATUS_READY
         },
-        Answer::Pending => X3D_RESOURCE_PENDING,
-        Answer::Failed => X3D_RESOURCE_FAILED,
+        Answer::Pending => X3D_RESOURCE_STATUS_PENDING,
+        Answer::Failed => X3D_RESOURCE_STATUS_FAILED,
     }
 }

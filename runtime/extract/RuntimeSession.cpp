@@ -19,6 +19,7 @@
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 
 namespace x3d::runtime {
 namespace {
@@ -150,6 +151,15 @@ void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
         bridge_.rejected.push_back(std::move(error));
   }
   auto &pending = doc_.scene.pendingInlineWarnings;
+  // The first tick asks again for what the load could not get, with the
+  // session's resolver. The same answer is the same problem, reported once.
+  if (!std::exchange(inlinesRetried_, true))
+    std::erase_if(pending, [&](const InlineWarning &again) {
+      return std::any_of(doc_.inlineWarnings.begin(), doc_.inlineWarnings.end(), [&](const auto &w) {
+        return w.kind == again.kind && w.line == again.line && w.inlineDEF == again.inlineDEF &&
+               w.detail == again.detail && w.resource.sourceUrl == again.resource.sourceUrl;
+      });
+    });
   doc_.inlineWarnings.insert(doc_.inlineWarnings.end(), pending.begin(),
                              pending.end());
   pending.clear();
@@ -240,9 +250,12 @@ RuntimeSession::PointerTarget RuntimeSession::pointerTarget() const {
   if (ctx_.pointerReservedForNavigation()) return result;
   const auto targets = interactionTargets(pick);
   result.sensor = !targets.sensors.empty();
-  result.anchor = targets.anchor && !result.sensor;
-  const X3DNode *described = result.sensor ? targets.sensors.front() : targets.anchor;
-  if (described) result.description = geombounds::getField<std::string>(*described, "description", {});
+  result.anchor = targets.anchor &&
+                  (!result.sensor || PointingSensorSystem::tiedAnchor(ctx_, pick) == targets.anchor);
+  if (result.sensor)
+    result.description = geombounds::getField<std::string>(*targets.sensors.front(), "description", {});
+  if (result.anchor && result.description.empty())
+    result.description = geombounds::getField<std::string>(*targets.anchor, "description", {});
   return result;
 }
 

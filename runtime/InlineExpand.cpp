@@ -349,6 +349,7 @@ bool canCloneInlineScene(const Scene &source) {
       !source.resolvedInlineRoutes.empty() || !source.expandedInlineScenes.empty() ||
       !source.protoRedirects.empty() || !source.expandedSources.empty() ||
       !source.opaqueChildren.empty() || !source.deferredInlineResolvers.empty() ||
+      !source.refusedInlines.empty() ||
       !source.unitFieldSources.empty() || !source.protoInitialValueProfiles.empty() ||
       *source.hasNormalizedUnitValues)
     return false;
@@ -526,6 +527,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       return;
     } catch (const InlineCycleError &error) {
       scene.pendingInlines.erase(inl.get());
+      scene.refusedInlines.insert_or_assign(inl, urls);
       report({InlineWarning::Kind::Cycle, inl->getDEF(), error.what(),
                           typed(extract::ResourceDiagnostic::Reason::Cycle, error.url())});
       return;
@@ -540,7 +542,10 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     }
     scene.pendingInlines.erase(inl.get());
     if (!child) {
-      if (cycle) report(std::move(*cycle));
+      if (cycle) {
+        report(std::move(*cycle));
+        scene.refusedInlines.insert_or_assign(inl, urls);
+      }
       if (cycle || rejected) return;
       report({InlineWarning::Kind::UnresolvedUrl, inl->getDEF(),
                           unresolvedDetail(urls),
@@ -566,6 +571,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     scene.nodeBaseUrls.insert(child->nodeBaseUrls.begin(), child->nodeBaseUrls.end());
     scene.deferredInlineResolvers.insert(child->deferredInlineResolvers.begin(),
                                         child->deferredInlineResolvers.end());
+    scene.refusedInlines.merge(child->refusedInlines);
     scene.pendingInlines.insert(child->pendingInlines.begin(), child->pendingInlines.end());
     scene.pendingInlineFallbacks.insert(child->pendingInlineFallbacks.begin(),
                                         child->pendingInlineFallbacks.end());
@@ -614,6 +620,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     };
     std::shared_ptr<Scene> child;
     std::shared_ptr<X3DNode> geometry;
+    bool cycle = false;
     for (const std::string &raw : urls) {
       const std::size_t hash = raw.find('#');
       const std::string candidate = raw.substr(0, hash);
@@ -630,6 +637,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       } catch (const InlineCycleError &error) {
         warn(InlineWarning::Kind::Cycle, extract::ResourceDiagnostic::Reason::Cycle,
              error.url(), error.what());
+        cycle = true;
         continue;
       } catch (const ParseResourceLimitError &error) {
         if (parse_meter::active()) throw; // see Inline above
@@ -653,6 +661,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     if (!child) {
       warn(InlineWarning::Kind::UnresolvedUrl, extract::ResourceDiagnostic::Reason::Unresolved,
            "", unresolvedDetail(urls));
+      if (cycle) scene.refusedInlines.insert_or_assign(ig, urls);
       return;
     }
     warnings.insert(warnings.end(), child->pendingInlineWarnings.begin(),
@@ -700,6 +709,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     for (const auto &[weak, nestedResolver] : child->deferredInlineResolvers)
       if (auto n = weak.lock(); n && subtree.count(n.get()))
         scene.deferredInlineResolvers.emplace(weak, nestedResolver);
+    scene.refusedInlines.merge(child->refusedInlines);
     scene.nodeBaseUrls.insert(child->nodeBaseUrls.begin(), child->nodeBaseUrls.end());
     scene.expandedInlines[geometry.get()] = ig;
     scene.expandedInlineScenes[ig] = child;

@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -47,7 +47,7 @@ is in [Run Scripts in your host](../../how-to/run-scripts-in-your-host.md).
 | `runtime/script/NativeMemory.hpp`, `.cpp` | Counts the field values, nodes and names Scripts make the host hold, against one limit for the scene |
 | `runtime/script/NodeHandleTable.hpp` | Per-script table that maps SFNode handle ids to nodes |
 | `runtime/script/ProtoDeclarations.hpp`, `.cpp` | `proto_declarations`: list, edit and load PROTO and EXTERNPROTO declarations and make instances of them |
-| `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends evaluate at load: the ISO/IEC 19777-1 field-type constructors and prototypes, plus `SFQuaternion`/`MFQuaternion` for X3D 4.1 (x, y, z, w, with the vector methods; 19777-1 defines no quaternion object yet), the matrix objects and the scalar and `SFNode` constructors ([Script API](../script-api.md#field-type-objects)) |
+| `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends run at load ([start-up](#start-up)): the ISO/IEC 19777-1 field-type constructors and prototypes, plus `SFQuaternion`/`MFQuaternion` for X3D 4.1 (x, y, z, w, with the vector methods; 19777-1 defines no quaternion object yet), the matrix objects and the scalar and `SFNode` constructors ([Script API](../script-api.md#field-type-objects)) |
 | `runtime/script/DeterministicDate.hpp` | QuickJS shim that routes `Date()` to the context clock; Duktape does the same through its `DUK_USE_DATE_GET_NOW` hook |
 | `runtime/script/QuickJsBackend.hpp`, `.cpp` | QuickJS engine (the default), one runtime per script; the header hides QuickJS behind a pImpl |
 | `runtime/script/EcmaScriptBackend.hpp`, `.cpp` | Duktape 2.7.0 engine (ES5, opt-in), one heap per script; the header hides Duktape behind a pImpl |
@@ -221,10 +221,10 @@ virtual std::string syntaxError(std::string_view source);
 runs nothing. The Duktape backend uses `duk_pcompile_lstring` and QuickJS
 `JS_EVAL_FLAG_COMPILE_ONLY`. `scriptSyntaxErrors(scene, engine)` (in
 `ScriptSystem.hpp`) checks every Script program in a scene, `sourceCode` or
-inline url entry, and returns one `Script 'DEF': message` per failure (with
-` url[i]` for a url entry); `x3d validate` reports them as `syntax` errors
+inline url entry, and returns one `Script 'DEF': message (line N)` per failure (with
+` url[i]` for a url entry), and the line, that of the Script in the file, as a number; `x3d validate` reports them as `syntax` errors
 ([CLI suite](cli-suite.md#validation)) and `x3d_doc_validate` as
-`X3D_DIAGNOSTIC_SCRIPT` ([C API](../c-api/index.md)).
+`X3D_DIAGNOSTIC_CATEGORY_SCRIPT` ([C API](../c-api/index.md)).
 
 Values cross the seam as `std::any` holding the runtime's own field types plus
 an `X3DFieldType` tag; no language objects cross it. SFString and MFString
@@ -253,9 +253,24 @@ functions for unit tests.
 | Node-valued author defaults | XML, JSON and ClassicVRML readers keep SFNode and MFNode defaults with DEF/USE identity; all writers emit them |
 | `Script.sourceCode` | Readers store CDATA and JSON source members here; `scriptSource()` prefers it over the url. An inline `ecmascript:`/`javascript:` url body stays in the url (no reader copies it here), so a later `set_url` replaces the program |
 | External url fetch | Url entries an engine fetches go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes go to the engines that accept them, `Pending` retries on a later tick (the last event of each field sent to the Script meanwhile runs once the program has started), `Failed` or a program that fails to load tries the next entry ([Engine selection](#engine-selection)). Requests use `AssetKind::Script`. The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()`. When every entry fails, the Script's log gets one `Script.url: no entry could be loaded: ...` line, which marks an entry every engine skips `(no engine in this host runs it)`; a url change starts over |
-| `autoRefresh` | A loaded script with `autoRefresh > 0` reloads and reinitializes on that interval (§29.2.3) until `autoRefreshTimeLimit` has passed since the load that opened the window (0 = no limit) |
+| `autoRefresh` | A loaded script with `autoRefresh > 0` reloads and reinitializes on that interval (§29.2.3) until `autoRefreshTimeLimit` has passed since the load that opened the window (0 = no limit). A Script loaded before the first tick opens its window at that tick |
+| `load` at run time | TRUE starts an unloaded Script at the first URL, even after a failed or cancelled fetch. For a running program it reopens the refresh window. FALSE stops pending retries and refreshes. A loaded program keeps running. |
 | Scene factory | `SaiContext::SceneFactory` accepts a factory taking `(text, Budget)` or `(text, Budget, ModelCapabilities)`; one made with `SceneTextFactory::withNames` also takes the `References` of the text. `codec::makeStringSceneFactory()` uses the containing document's capabilities when installed in a Script. `createX3DFromString` passes the deadline of the outermost script call in progress (`ScriptEngine::callBudget()` from its start, also for top-level code and `createX3DFromURL` parsing), so native parsing stops with the call budget |
 | Node handles | Scripts hold table ids, never pointers. An id resolves to the node's owning `shared_ptr`; a dropped or unknown id resolves to null ([ADR-0048](../../explanation/decisions/0048-script-node-handles.md)) |
+
+### Start-up
+
+Each Script has a heap of its own, so each one pays for the constructors and `Browser` members it starts with.
+
+| Part | When it is made |
+|---|---|
+| Bytecode of the preludes (`FieldTypesPrelude.hpp`, `kBrowserPrelude`, the QuickJS Date shim) | Compiled at the first load of a Script in the process, in a runtime without the Script limits. Each Script then loads the bytes into its own heap. The external host gets the source text ([script host wire](../script-host-wire.md)) |
+| `Browser`, exceptions, `print` and the other globals | At load |
+| A field type (`SFVec3f`, `MFColor`, ...): constructor, prototype and functions | At its first use, by the script or by a value the runtime passes to it. Until then its global is an accessor. This runs inside the call that needs it, under that call's budget and the heap cap; if it fails, the next use tries again |
+
+The prelude captures `Array` and `Proxy` at load. A Script can replace either global or freeze `Object.prototype` before its first field constructor runs. This also applies when a handler receives the first value of a type from the runtime.
+
+A small Script that uses one or two field types holds about 0.3 MB on QuickJS (64-bit Linux).
 
 ### Limits
 

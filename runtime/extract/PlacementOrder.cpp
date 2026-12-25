@@ -23,15 +23,20 @@ void PlacementOrder::index() {
 std::uint32_t PlacementOrder::childIndex(const X3DNode *parent, const X3DNode *child,
                                          const Children &children) {
   const auto [entry, first] = siblings_.try_emplace(parent);
-  auto &order = entry->second;
-  if (first) {
-    std::vector<const X3DNode *> list;
-    children(parent, list);
-    order.reserve(list.size());
-    for (const X3DNode *node : list) order.emplace(node, static_cast<std::uint32_t>(order.size()));
+  auto &[list, scans, places] = entry->second;
+  if (first) children(parent, list);
+  constexpr std::size_t kScans = 64;
+  if (scans < kScans) {
+    ++scans;
+    const auto found = std::ranges::find(list, child);
+    return found == list.end() ? kAbsent : static_cast<std::uint32_t>(found - list.begin());
   }
-  const auto found = order.find(child);
-  return found == order.end() ? kAbsent : found->second;
+  if (places.empty()) {
+    places.reserve(list.size());
+    for (std::size_t i = 0; i < list.size(); ++i) places.emplace(list[i], static_cast<std::uint32_t>(i));
+  }
+  const auto found = places.find(child);
+  return found == places.end() ? kAbsent : found->second;
 }
 
 void PlacementOrder::update(const RenderDelta &delta, std::uint64_t topology, const Path &path,

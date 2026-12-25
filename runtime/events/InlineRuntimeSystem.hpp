@@ -137,7 +137,12 @@ private:
   std::string baseUrl_;
   std::vector<X3DNode *> inlines_;
   std::unordered_set<X3DNode *> seen_;
-  std::unordered_map<X3DNode *, MFString> attempted_;
+  struct Attempt {
+    MFString url;
+    std::uint64_t urlWrites = 0; // urlWrites() then
+    bool operator==(const Attempt &) const = default;
+  };
+  std::unordered_map<X3DNode *, Attempt> attempted_;
   std::unordered_map<X3DNode *, std::uint64_t> urlWrites_; // url events received
   std::uint64_t lastPoll_ = ~std::uint64_t{0}; // tick of the last pending poll
   OrderedNodeMap<X3DNode, Loaded> loaded_;

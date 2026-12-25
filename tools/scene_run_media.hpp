@@ -3,6 +3,8 @@
 
 #include "AssetResolver.hpp"
 #include "AudioStreams.hpp"
+#include "InlineResolver.hpp"
+#include "SoundSystem.hpp"
 #include "TextureResolver.hpp"
 #include "x3d/session.hpp"
 
@@ -20,6 +22,7 @@ namespace x3d::scene_run {
 ///
 /// A movie file holds `movie SECONDS WIDTH HEIGHT CHANNELS SOUND`. It has no
 /// pictures; the host reports what the line says, as it would for a real one.
+/// SOUND is the constant level of its sound track, and 0 is a movie without one.
 class ScenarioMedia : public std::enable_shared_from_this<ScenarioMedia> {
 public:
   explicit ScenarioMedia(x3d::runtime::extract::AssetResolver files) : files_(std::move(files)) {}
@@ -27,8 +30,11 @@ public:
   /// The files, with each url asked for recorded.
   x3d::runtime::extract::AssetResolver assets();
   x3d::runtime::extract::TextureResolver textures();
+  /// `resolver`, with the urls of each Inline or InlineGeometry load recorded.
+  x3d::runtime::InlineResolver inlines(x3d::runtime::InlineResolver resolver);
   /// Open the movies that are new or due again; their reports arrive in the next tick.
-  void openMovies(x3d::sdk::RuntimeSession &session);
+  /// `sound`, when not null, plays their sound tracks.
+  void openMovies(x3d::sdk::RuntimeSession &session, x3d::runtime::SoundSystem *sound);
   /// The urls fetched since the last call, as a JSON list.
   std::string takeFetched();
 

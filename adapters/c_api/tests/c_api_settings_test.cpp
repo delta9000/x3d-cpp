@@ -97,7 +97,7 @@ TEST_CASE("A session applies its document's load limits to what it loads later")
   load.resource_handler = [](void *user, const char *, x3d_resource_kind,
                              x3d_resource_reply *reply) -> x3d_resource_status {
     const auto &h = *static_cast<Host *>(user);
-    if (!h.ready) return X3D_RESOURCE_PENDING;
+    if (!h.ready) return X3D_RESOURCE_STATUS_PENDING;
     return x3d_test_reply(reply, h.bytes.data(), h.bytes.size());
   };
   bool fits = false;
@@ -451,7 +451,7 @@ TEST_CASE("x3d_world_document keeps the extensions of its session") {
   if (handler)
     options.resource_handler = [](void *, const char *, x3d_resource_kind,
                                   x3d_resource_reply *) -> x3d_resource_status {
-      return X3D_RESOURCE_FAILED;
+      return X3D_RESOURCE_STATUS_FAILED;
     };
   x3d_session *session = nullptr;
   REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);

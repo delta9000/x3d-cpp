@@ -144,12 +144,20 @@ cmake --build --preset san --target x3d_sanitizer_tests
 ctest --preset san -L behavior --output-on-failure -j "$(getconf _NPROCESSORS_ONLN)"
 """
 
+[tasks.build-tsan]
+description = "Build and run the tests in which threads share the library, under ThreadSanitizer, using the tsan preset. Needs libcurl's development files."
+run = """
+cmake --preset tsan
+cmake --build --preset tsan --target x3d_thread_tests
+ctest --preset tsan -j "$(getconf _NPROCESSORS_ONLN)"
+"""
+
 # The libFuzzer drivers replace CTest; scripts/fuzz.sh builds and runs them.
 [tasks.build-fuzz]
 description = "Build the libFuzzer harnesses (parse, script, decode, x3drc) with Clang."
 run = """
 cmake --preset fuzz
-cmake --build --preset fuzz --target x3d_parse_fuzz x3d_shader_fuzz x3d_script_fuzz x3d_lifecycle_fuzz x3d_decode_fuzz x3d_x3drc_fuzz
+cmake --build --preset fuzz --target x3d_parse_fuzz x3d_shader_fuzz x3d_script_fuzz x3d_lifecycle_fuzz x3d_live_edit_fuzz x3d_decode_fuzz x3d_x3drc_fuzz
 """
 
 [tasks.fuzz]
@@ -157,7 +165,7 @@ description = "Run every libFuzzer harness for SECONDS each (default 60): mise r
 run = "scripts/fuzz.sh"
 
 [tasks.soak]
-description = "Run every suite scene for a long session and fail on growing memory, SECONDS per scene and mode (default 2): mise run soak -- 10"
+description = "Run every suite scene and a kiosk for a long session and fail on growing memory, SECONDS per scene and mode (default 2): mise run soak -- 10"
 run = "scripts/soak.sh"
 
 [tasks.poc]
@@ -255,7 +263,7 @@ run = """
 set -euo pipefail
 oracle() { uv run python scripts/spec_oracle.py run --renderer examples/web/webgpu/x3d_webgpu_render --jobs 4 --seeds "${X3D_WEBGPU_SEEDS:-8}" --models "$1"; }
 X3D_WEBGPU_PORT=8791 oracle IsoContour > build-web/isocontour.log 2>&1 & iso=$!
-oracle LitFace,ShadowedFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,EnvironmentLitSquares,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,VolumeOpacity,VolumeSegments,VolumeNormals,CartoonBands,EdgeAndSilhouette,BlendedVolumes,ProjectedIntensity,WeightTables,BoundaryOpacity,ComposedStyles,IsoContours,ShadedVoxel,BackgroundPanorama,GaussianSplats,MultiTextureBlending,MaterialTextureMapping,VolumeTexture,NamedVolumeTexture,ProjectedLight,ShaderProgramSources || rest=$?
+oracle LitFace,ShadowedFace,ClipPlanes,ScopedFog,AuthoredFogDepth,CreasePixels,PhysicallyLitFace,EnvironmentLitSquares,SpherePixels,CylinderPixels,ConePixels,TexturedFace,LayeredTransparency,MultiTextureStages,GeneratedTextureCoordinates,CubeMapOrientation,PngTextureFormats,ProjectedTexture,LayoutRectangles,LayoutViewports,LayerViewports,VolumeOpacity,VolumeSegments,VolumeNormals,CartoonBands,EdgeAndSilhouette,BlendedVolumes,ProjectedIntensity,WeightTables,BoundaryOpacity,ComposedStyles,IsoContours,ShadedVoxel,BackgroundPanorama,GaussianSplats,SplatHarmonics,MultiTextureBlending,MaterialTextureMapping,VolumeTexture,NamedVolumeTexture,ProjectedCoordinates,ProjectedLight,ShaderProgramSources || rest=$?
 wait "$iso" || iso_status=$?
 cat build-web/isocontour.log
 exit $(( ${rest:-0} || ${iso_status:-0} ))
@@ -432,11 +440,19 @@ uv run python scripts/scene_relations.py check --runner build-phys/x3d_scene_run
 """
 
 [tasks.build-install]
-description = "Build the install preset (C library + tools, static runtime) and check the installed prefix with a C99 host (ADR-0127)."
+description = "Build the install preset (C library + tools, static runtime) and check the installed prefix with a C99 host (ADR-0127) and with those of the dlopen, Python, Rust, Swift and Node hosts in tests/install_hosts/ whose tools are here. X3D_INSTALL_HOSTS names hosts that must run, and leaves out the others."
 run = """
 cmake --preset install
 cmake --build --preset install
 bash scripts/verify_install_embed.sh build-install build-install/smoke
+"""
+
+[tasks.shader-translations]
+description = "Compile what x3d_shader_translate writes for the worlds with GLSL in naga and in glslang (SPIR-V), with the install build's C library. Needs Cargo, glslang-tools and spirv-tools."
+run = """
+cmake --preset install
+cmake --build --preset install --target x3d_c
+python3 scripts/check_shader_translations.py build-install
 """
 
 [tasks.doc-ctest-gate]

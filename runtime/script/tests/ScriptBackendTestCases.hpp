@@ -283,6 +283,64 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK(fix.sai.log() == "truetrue");
   }
 
+  SUBCASE("a field type a Script never named works like one it did") {
+    Fixture fix;
+    ScriptHandle h = loadSource(backend, fix,
+        "function SFVec2f(x) { this.mine = x; }"            // its own declaration
+        "var SFColor = 7; SFVec4f = 'assigned';"            // its own values
+        "Object.defineProperty = Object.create = function () { throw new Error('replaced'); };"
+        "function p(v) { Browser.print(v + ';'); }"
+        "function show(v, t) {"
+        "  p(new SFVec2f(3).mine); p(SFColor); p(SFVec4f);"
+        "  p(v.r + v.g + v.b); p(typeof v.getHSV);"         // a value of the hidden SFColor type
+        "  p(typeof SFVec3d); p('MFVec3f' in this);"
+        "  p(new SFVec3d(1, 2, 3).add(new SFVec3d(1, 1, 1))); p(SFVec3d === SFVec3d);"
+        "  var m = new MFVec3f(new SFVec3f(1, 2, 3)); m.length = 2;"
+        "  p(m instanceof Array); p(m[1]);"
+        "  p(new SFMatrix3f().multVecMatrix(new SFVec2d(4, 5)));"
+        "  p(new SFVec3f(1, 2, 3)[2]); }");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "show", std::any(SFColor{1, 1, 1}), X3DFieldType::SFColor, 0.0);
+    CHECK(fix.sai.log() == "3;7;assigned;3;function;function;true;2 3 4;true;true;0 0 0;4 5;3;");
+  }
+
+  SUBCASE("field arrays use their original built-ins even on first use by a handler") {
+    Fixture fix;
+    ScriptHandle h = loadSource(backend, fix,
+        "var Proxy = 3, Array = 4;"
+        "function show(v) {"
+        "  v[1].x = 5;"
+        "  Browser.print(v[0].add(v[1]) + ';' + new MFFloat(6, 7).join(',') + ';' + (Proxy + Array));"
+        "}");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "show", std::any(MFVec3f{{1, 2, 3}}), X3DFieldType::MFVec3f, 0.0);
+    CHECK(fix.sai.log() == "6 2 3;6,7;7");
+  }
+
+  SUBCASE("freezing Object.prototype before first use preserves field methods") {
+    Fixture fix;
+    ScriptHandle h = loadSource(backend, fix,
+        "Object.freeze(Object.prototype);"
+        "function initialize() { Browser.print(new SFVec3f(1, 2, 3).multiply(2).toString()); }");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    CHECK(fix.sai.log() == "2 4 6");
+  }
+
+  SUBCASE("a frozen global object still offers the field types") {
+    Fixture fix;
+    ScriptHandle h = loadSource(backend, fix,
+        "Object.freeze(this);"
+        "function show(v, t) { Browser.print(new SFVec3f(1, 2, 3).add(v) + ' ' + (SFVec3f === SFVec3f)); }");
+    if (h != kInvalidScriptHandle) { // an engine may refuse to freeze its global object
+      backend.initialize(h);
+      backend.invoke(h, "show", std::any(SFVec3f{1, 1, 1}), X3DFieldType::SFVec3f, 0.0);
+      CHECK(fix.sai.log() == "2 3 4 true");
+    }
+  }
+
   SUBCASE("a field with a fixed set of values is a string to the Script") {
     Fixture fix;
     fix.script.setDirectOutputUnchecked(true);

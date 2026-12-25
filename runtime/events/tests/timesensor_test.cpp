@@ -575,6 +575,94 @@ TEST_CASE("timesensor: a longer cycleInterval after many cycles keeps its resolu
   CHECK_FALSE(active(r.ts));
 }
 
+TEST_CASE("timesensor: a cycleInterval change while paused keeps the cycles run before the pause") {
+  // The pause lands in cycle 1, whose start no tick has announced yet.
+  for (double interval : {0.1, 1.0, 2.0, 16.0}) {
+    CAPTURE(interval);
+    Rig r;
+    r.ts->setCycleInterval(1.0);
+    r.ts->setLoop(true);
+    r.ctx.tick(0.0);
+    r.ctx.tick(0.5);
+    r.ts->setPauseTime(1.25);
+    r.ctx.tick(1.25);
+    CHECK(paused(r.ts));
+    r.ts->setCycleInterval(interval);
+    r.ctx.tick(1.5);
+    CHECK(r.ts->getCycleCount() == 0);
+    CHECK(r.ts->getCycleTime() == 0.0);
+    r.ts->setResumeTime(2.0);
+    r.ctx.tick(2.0);
+    // A shorter interval completes cycle 1 as well. Otherwise the
+    // unannounced boundary must keep its timestamp from before the pause.
+    CHECK(r.ts->getCycleCount() == (interval < 0.25 ? 2 : 1));
+    CHECK(r.ts->getFraction_changed() == (interval < 0.25 ? 0.0f : 0.25f));
+    CHECK(deq(r.ts->getCycleCompleteTime(), interval < 0.25 ? 2.0 : 1.0));
+    CHECK(deq(r.ts->getCycleTime(), r.ts->getCycleCompleteTime()));
+  }
+}
+
+TEST_CASE("timesensor: a new interval during pause cannot backdate a completed cycle") {
+  Rig r;
+  r.ts->setCycleInterval(1.0);
+  r.ts->setLoop(true);
+  r.ctx.tick(0.0);
+  r.ctx.tick(0.5);
+  r.ts->setPauseTime(1.25);
+  r.ctx.tick(1.25);
+  REQUIRE(paused(r.ts));
+  r.ts->setCycleInterval(16.0);
+  r.ctx.tick(1.5);
+  r.ts->setCycleInterval(8.0);
+  r.ctx.tick(1.75);
+  r.ts->setResumeTime(2.0);
+  r.ctx.tick(2.0);
+  CHECK(r.ts->getCycleCount() == 1);
+  CHECK(deq(r.ts->getFraction_changed(), 0.25));
+  // Cycle 1 ended before the pause and the interval change.
+  CHECK(deq(r.ts->getCycleCompleteTime(), 1.0));
+  CHECK(deq(r.ts->getCycleTime(), 1.0));
+  // Six seconds left at resume. A tick past stopTime still uses the
+  // scheduled boundary and counts it only once.
+  r.ts->setStopTime(8.0);
+  r.ctx.tick(8.25);
+  CHECK_FALSE(active(r.ts));
+  CHECK(r.ts->getCycleCount() == 2);
+  CHECK(deq(r.ts->getCycleCompleteTime(), 8.0));
+  CHECK(deq(r.ts->getTime(), 8.0));
+  CHECK(deq(r.ts->getElapsedTime(), 7.25));
+}
+
+TEST_CASE("timesensor: turning off loop while paused finishes the actual current cycle") {
+  Rig r;
+  r.ts->setCycleInterval(1.0);
+  r.ts->setLoop(true);
+  r.ctx.tick(0.0);
+  r.ctx.tick(0.5);
+  r.ts->setPauseTime(2.25);
+  r.ctx.tick(2.25);
+  REQUIRE(paused(r.ts));
+  r.ts->setCycleInterval(4.0);
+  r.ctx.tick(2.5);
+  r.ts->setLoop(false);
+  r.ctx.tick(2.75);
+  r.ts->setResumeTime(3.0);
+  r.ctx.tick(3.0);
+  CHECK(active(r.ts));
+  CHECK(deq(r.ts->getTime(), 3.0));
+  CHECK(deq(r.ts->getElapsedTime(), 2.25));
+  CHECK(deq(r.ts->getFraction_changed(), 0.25));
+  CHECK(r.ts->getCycleCount() == 2);
+  CHECK(deq(r.ts->getCycleCompleteTime(), 2.0));
+  CHECK(deq(r.ts->getCycleTime(), 2.0));
+  // At resume, 3/4 of the new four-second interval remains.
+  r.ctx.tick(6.0);
+  CHECK_FALSE(active(r.ts));
+  CHECK(r.ts->getCycleCount() == 3);
+  CHECK(deq(r.ts->getCycleCompleteTime(), 6.0));
+  CHECK(deq(r.ts->getElapsedTime(), 5.25));
+}
+
 TEST_CASE("timesensor: a denormal cycleInterval still sends a finite fraction") {
   Rig r;
   r.ts->setCycleInterval(1e-310);

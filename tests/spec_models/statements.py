@@ -1,6 +1,6 @@
 """Executable readings of external prototypes, units and Anchor fragments."""
 
-from .framework import Model, Prediction, Rule, Send, act, exact
+from .framework import ANY, NEVER, Model, Prediction, Rule, Send, act, encode, exact
 
 
 def x3d(body, head=""):
@@ -186,4 +186,68 @@ class AnchorFragment(Model):
         return prediction
 
 
-MODELS = [ExternalPrototype, InlineLengthUnit, AnchorFragment]
+class AnchorLink(Model):
+    """Clicks on an Anchor whose url leads out of the world, as the browser receives them."""
+
+    node = "Anchor"
+    root = "Group"
+    further = True
+    parts = {"Link": "Anchor"}
+    FIELDS = {"parameter": "MFString", "load": "SFBool", "autoRefresh": "SFTime",
+              "autoRefreshTimeLimit": "SFTime"}
+    outputs = {"Link.activated": "MFString", "Link.activated.parameter": "MFString"}
+    requests = tuple(outputs)
+    covers = ("Link.url", "Link.parameter", "Link.load", "Link.autoRefresh", "Link.autoRefreshTimeLimit")
+    rules = {
+        "click": Rule("9.4.1", "Activating the Anchor's geometry asks the browser for its url."),
+        "parameter": Rule("9.4.1", "The strings of parameter go with the request for the browser to "
+                          "interpret."),
+        "no-effect": Rule("9.4.1", "autoRefresh and load have no effect: a click works with load "
+                          "FALSE, and nothing is asked for without one."),
+    }
+    solo = True
+    ticks = 24
+    PARAMETERS = ((), ("target=_blank",), ("target=name_of_frame", "caption=A B"))
+
+    def configure(self, rng):
+        self.start = {"parameter": rng.choice(self.PARAMETERS), "load": rng.random() < 0.5,
+                      "autoRefresh": rng.choice((0.0, 0.25)), "autoRefreshTimeLimit": rng.choice((1.0, 3600.0))}
+        self.entries = tuple(rng.sample(("other.x3d", "page.html", "https://example.org/a.x3d#V"),
+                                        rng.randint(1, 3)))
+        for k in range(1, self.clock.ticks, 3):
+            if rng.random() < 0.6:
+                self.sends.extend((act(k, "pointer 0 0 10 0 0 -1"), act(k, "button 1"), act(k + 1, "button 0")))
+            elif rng.random() < 0.7:
+                field = rng.choice(("parameter", "load"))
+                self.sends.append(Send(k, f"Link.{field}", self.FIELDS[field],
+                                       list(rng.choice(self.PARAMETERS)) if field == "parameter"
+                                       else rng.random() < 0.5))
+
+    def xml(self, name):
+        attrs = "".join(f" {f}='{encode(self.FIELDS[f], v)}'" for f, v in self.start.items())
+        return (f'<Group DEF="{name}"><Viewpoint/><Anchor DEF="{name}_Link" '
+                f"url='{encode('MFString', self.entries)}'{attrs}><Shape><Box/></Shape></Anchor></Group>")
+
+    def predict(self, sends):
+        prediction = Prediction()
+        parameter, pressed, aimed = list(self.start["parameter"]), False, False
+        for k in range(self.clock.ticks):
+            clicked = False
+            for s in (s for s in sends if s.tick == k):
+                if s.field == "Link.parameter":
+                    parameter = list(s.value)
+                aimed = aimed or s.field == "pointer"
+                if s.value == "button 1":
+                    pressed = aimed
+                elif s.value == "button 0":
+                    clicked, pressed = pressed, False
+            if clicked:
+                prediction.emit(k, "Link.activated", exact(list(self.entries)), "click")
+                if parameter:
+                    prediction.emit(k, "Link.activated.parameter", exact(parameter), "parameter")
+            else:
+                prediction.emit(k, "Link.activated", ANY, "no-effect", NEVER)
+        return prediction
+
+
+MODELS = [ExternalPrototype, InlineLengthUnit, AnchorFragment, AnchorLink]

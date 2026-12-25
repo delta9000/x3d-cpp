@@ -94,6 +94,9 @@ if(X3D_CPP_BUILD_TESTS)
     if(TARGET x3d_scene_soak)
         list(APPEND _x3d_behavior_targets x3d_scene_soak)
     endif()
+    if(TARGET x3d_kiosk_soak)
+        list(APPEND _x3d_behavior_targets x3d_kiosk_soak)
+    endif()
     if(TARGET x3d_quickjs_swap)
         list(APPEND _x3d_behavior_targets x3d_quickjs_swap)
     endif()
@@ -102,7 +105,8 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
 
     if(TARGET x3d_c_api_test)
-        list(APPEND _x3d_behavior_targets x3d_c_api_test x3d_c_api_doctest x3d_c_exit_leak)
+        list(APPEND _x3d_behavior_targets x3d_c_api_test x3d_c_api_doctest x3d_c_exit_leak
+            x3d_c_api_threads)
     endif()
     if(TARGET x3drc_server_test)
         list(APPEND _x3d_behavior_targets x3drc_server_test x3drc_serve)
@@ -235,6 +239,9 @@ if(X3D_CPP_BUILD_TESTS)
             list(APPEND _x3d_behavior_tests x3d_scene_soak_smoke x3d_scene_soak_finds_leak)
         endif()
     endif()
+    if(TARGET x3d_kiosk_soak AND NOT X3D_CPP_SAN)
+        list(APPEND _x3d_behavior_tests x3d_kiosk_soak_smoke)
+    endif()
     if(TARGET x3d_quickjs_swap)
         list(APPEND _x3d_behavior_tests x3d_quickjs_swap)
     endif()
@@ -247,7 +254,7 @@ if(X3D_CPP_BUILD_TESTS)
 
     if(TARGET x3d_c_api_test)
         list(APPEND _x3d_behavior_tests x3d_c_api_test x3d_c_api_doctest x3d_c_exit_leak
-            ${X3D_C_API_THEME_TESTS})
+            ${X3D_C_API_THEME_TESTS} ${X3D_C_API_THREAD_TESTS})
         if(TEST x3d_c_api_exports)
             list(APPEND _x3d_behavior_tests x3d_c_api_exports)
         endif()
@@ -297,4 +304,22 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
     set_tests_properties(
         ${_x3d_compile_contract_tests} PROPERTIES LABELS compile-contract)
+
+    # Tests in which threads share the library: what the tsan preset builds
+    # (x3d_thread_tests) and runs (the `threads` label).
+    add_custom_target(x3d_thread_tests)
+    foreach(_t IN ITEMS x3d_c_api_threads x3d_c_api_doctest x3drc_server_test x3d_text_tests
+            x3d_texture_tests x3d_movie_tests x3d_dis_udp_test x3d_assetresolver_backend_a_test)
+        if(TARGET ${_t})
+            add_dependencies(x3d_thread_tests ${_t})
+        endif()
+    endforeach()
+    foreach(_t IN ITEMS ${X3D_C_API_THREAD_TESTS} x3d_c_api_doctest_c_api_session
+            x3d_c_api_doctest_c_api_every_call x3d_c_api_doctest_c_api_work_limits
+            x3d_c_api_doctest_c_api_movie x3drc_server_test x3d_text_tests x3d_texture_tests
+            x3d_movie_tests x3d_dis_udp x3d_assetresolver_backend_a_test)
+        if(TEST ${_t})
+            set_property(TEST ${_t} APPEND PROPERTY LABELS threads)
+        endif()
+    endforeach()
 endif()

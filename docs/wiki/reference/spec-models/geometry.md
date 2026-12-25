@@ -2,7 +2,7 @@
 title: Geometry models
 summary: What the geometry spec models compare in the meshes a host receives, how they cover curves and curved surfaces, and the inputs they leave open.
 tags: [reference, testing, conformance, spec-models, geometry]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - index.md
   - rules.md
@@ -83,6 +83,9 @@ trajectory by the profile's radius at each Y height. The model reads the profile
 and height. Both models predict front-facing normals and check `solid`.
 The clauses and findings record the readings for normals and local frames.
 
+`NurbsSetTessellation` counts the triangle corners of patches while events put
+them into a NurbsSet, take them out and change its `tessellationScale` (§27.4.8).
+
 ## Values beside the mesh
 
 These models compare what the feed reports with an item in place of its
@@ -94,6 +97,7 @@ triangles.
 | `LineProperties`, `PointProperties`, `FillProperties`, `AcousticProperties` | Each field and its default |
 | `TextureProperties` | Each sampler field and its default on seven texture nodes, and the repeat flags without it |
 | `MovieTexture`, `MultiTextureCoordinate` | The texture source, and the coordinate set of each channel |
+| `AppearanceEdits` | The property nodes and shaders of an Appearance put in, changed and taken away by event |
 | `ComposedShader` | The part chosen, its source, and the uniform each author field becomes |
 | `GeoLocationPlacement`, `GeoTransformPlacement` | Where the placement's matrix puts points of the content |
 | `CADProductStructure` | Where nested CADPart transformations put a CADFace's shape, and that hidden nodes draw nothing |

@@ -40,7 +40,7 @@ not change `x3d_last_error()`.
 | Callback arguments | Until the callback returns, `x3d_browser_request.world` included. A listener's arguments also survive the API calls it makes. |
 | Callback user data | The host's. Keep a listener's until it is removed, a session's or tileset's until destruction, and a load's until the load returns, or until the document or its session is gone with `defer_extern_protos`. |
 | Cancel | The caller's. Free it after every load and session that names it has finished. |
-| `x3d_last_error()` text | Per thread, up to 1,023 bytes, until the next status-returning call on that thread completes. |
+| `x3d_last_error()` text and `x3d_last_error_line()` | Per thread, up to 1,023 bytes, until the next status-returning call on that thread completes. |
 
 Disconnect [X3DRC](sessions.md#x3drc) or destroy listening sessions before
 exit or unloading the library so their I/O threads stop. Other live handles
@@ -79,7 +79,8 @@ A value that a callback writes during a tick is delivered at the next tick.
 ## Status codes
 
 Every fallible call returns an `x3d_status`. Success clears
-`x3d_last_error()`, and a failure sets it. A failed call clears its result
+`x3d_last_error()`, and a failure sets it. After `X3D_ERR_PARSE`, `x3d_last_error_line()` gives the
+[line](documents.md#lines-of-problems) where the text did not parse. A failed call clears its result
 pointer or struct and leaves everything else as it was, unless it
 fails the session. C++ exceptions do not leave the library.
 

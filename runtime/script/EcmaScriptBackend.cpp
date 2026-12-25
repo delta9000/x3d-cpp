@@ -20,6 +20,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -1530,6 +1531,55 @@ EcmaScriptBackend::~EcmaScriptBackend() {
   }
 }
 
+// The scripts every heap starts with, compiled once per process: loading the
+// result costs far less than compiling them for every Script.
+namespace {
+struct Prelude {
+  std::string bytecode;
+
+  // Compiles in a heap of its own: no script's memory cap or budget applies.
+  // Throws std::bad_alloc on failure; the sources are constants that compile.
+  Prelude(const char *name, const char *source) {
+    ScriptEngine::MemoryTotal total;
+    total.limit = 0;
+    HeapState heap;
+    heap.limit = 0;
+    heap.total = &total;
+    const std::unique_ptr<duk_context, decltype(&duk_destroy_heap)> ctx(
+        duk_create_heap(heapAlloc, heapRealloc, heapFree, &heap, nullptr), &duk_destroy_heap);
+    if (!ctx) throw std::bad_alloc();
+    duk_push_string(ctx.get(), source);
+    duk_push_string(ctx.get(), name);
+    const auto compile = [](duk_context *c, void *) -> duk_ret_t {
+      duk_compile(c, DUK_COMPILE_EVAL);
+      duk_dump_function(c);
+      return 1;
+    };
+    if (duk_safe_call(ctx.get(), compile, nullptr, 2, 1) != DUK_EXEC_SUCCESS) throw std::bad_alloc();
+    duk_size_t size = 0;
+    const void *bytes = duk_get_buffer(ctx.get(), -1, &size);
+    bytecode.assign(static_cast<const char *>(bytes), size);
+  }
+
+  // Run it and leave its value on the stack.
+  void run(duk_context *ctx) const {
+    std::memcpy(duk_push_fixed_buffer(ctx, bytecode.size()), bytecode.data(), bytecode.size());
+    duk_load_function(ctx);
+    duk_call(ctx, 0);
+  }
+};
+
+struct Preludes {
+  Prelude fieldTypes{"<field-types>", kFieldTypesPrelude};
+  Prelude browser{"<browser>", browser::kBrowserPrelude};
+};
+
+const Preludes &preludes() {
+  static const Preludes compiled;
+  return compiled;
+}
+} // namespace
+
 // load(): create duk_context, install Browser, eval source, return handle.
 
 std::string EcmaScriptBackend::syntaxError(std::string_view source) {
@@ -1549,6 +1599,7 @@ std::string EcmaScriptBackend::syntaxError(std::string_view source) {
 ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
                                      const std::string &source,
                                      SaiContext &sai) {
+  const Preludes &prelude = preludes(); // may throw: before there is a heap to free
   auto heap = std::make_unique<HeapState>();
   heap->limit = memoryLimit();
   heap->total = &memoryTotal();
@@ -1572,13 +1623,15 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
       duk_pop(c);
       installBrowser(c, &entry);
       // Field-type constructors and prototypes (19777-1 clause 7).
-      duk_eval_string(c, kFieldTypesPrelude);
+      prelude.fieldTypes.run(c);
       duk_push_global_stash(c);
       duk_insert(c, -2);
       duk_put_prop_string(c, -2, kStashProtosKey);
       duk_pop(c);
       // Browser members built on the shared service table (clause 6).
-      duk_eval_string_noresult(c, browser::kBrowserPrelude);
+      prelude.browser.run(c);
+      duk_pop(c);
+      duk_gc(c, 0); // frees the cycles that loading left, a tenth of the heap
       duk_push_global_stash(c);
       duk_get_global_string(c, "Browser");
       duk_get_prop_string(c, -1, browser::kNodeMethodsName);

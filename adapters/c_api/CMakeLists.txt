@@ -8,11 +8,10 @@ if(NOT WIN32)
     target_compile_definitions(x3d_c_objects PRIVATE X3D_C_SDK_VERSION="${PROJECT_VERSION}")
     set_target_properties(x3d_c_objects PROPERTIES
         POSITION_INDEPENDENT_CODE ON VISIBILITY_INLINES_HIDDEN ON)
-    # Apple's libc++ compares the type_info of a hidden type by address,
-    # so a std::any or field view boxed in the node libraries would not match
-    # the adapter's own typeid of the same type. There the exported-symbols
-    # list below limits the exports instead.
-    if(NOT APPLE)
+    # libc++ compares type_info by address, so a std::any or field view boxed in
+    # the shared node libraries would not match the adapter's own typeid of the
+    # same type if that were hidden. There the lists below limit the exports.
+    if(NOT APPLE AND NOT X3D_CPP_SHARED_NODES)
         set_target_properties(x3d_c_objects PROPERTIES CXX_VISIBILITY_PRESET hidden)
     endif()
     target_include_directories(x3d_c_objects PRIVATE
@@ -152,12 +151,20 @@ if(APPLE)
     file(WRITE "${_exports}" "${_symbols}\n")
     target_link_options(x3d_c PRIVATE "LINKER:-exported_symbols_list,${_exports}")
 elseif(UNIX)
+    if(X3D_CPP_SHARED_NODES)
+        file(READ "${_map}" _script)
+        string(REPLACE "  local: *;" "    _ZTI*;\n    _ZTS*;\n  local: *;" _script "${_script}")
+        set(_map "${CMAKE_CURRENT_BINARY_DIR}/x3d_c_shared_runtime.map")
+        file(WRITE "${_map}" "${_script}")
+    endif()
     target_link_options(x3d_c PRIVATE "LINKER:--version-script,${_map}")
     set_target_properties(x3d_c PROPERTIES LINK_DEPENDS "${_map}")
 endif()
 
 # The install provides the shared library with the runtime linked in, its
-# header and the x3d_cpp::c_api target for find_package(x3d_cpp) (ADR-0127).
+# header, and one way in for each kind of build (ADR-0127): the x3d_cpp::c_api
+# target for find_package(x3d_cpp), x3d_c.pc for pkg-config, and a Clang module
+# map for Swift.
 # The static archive stays a build-tree target, and a build with shared runtime
 # libraries installs nothing (install.cmake stops it).
 if(NOT X3D_CPP_SHARED_NODES)
@@ -166,6 +173,28 @@ if(NOT X3D_CPP_SHARED_NODES)
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
     install(FILES include/x3d/x3d_c.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d")
+    install(FILES include/CX3D/module.modulemap include/CX3D/CX3D.h
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/CX3D")
+
+    # x3d_c.pc finds the prefix from its own place, so that the prefix can move.
+    # Absolute install directories, as distributions pass them, stay as they are.
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
+        set(_pc_prefix "${CMAKE_INSTALL_PREFIX}")
+        set(_pc_libdir "${CMAKE_INSTALL_LIBDIR}")
+    else()
+        file(RELATIVE_PATH _pc_prefix "/prefix/${CMAKE_INSTALL_LIBDIR}/pkgconfig" "/prefix")
+        string(REGEX REPLACE "/$" "" _pc_prefix "\${pcfiledir}/${_pc_prefix}")
+        set(_pc_libdir "\${prefix}/${CMAKE_INSTALL_LIBDIR}")
+    endif()
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+        set(_pc_includedir "${CMAKE_INSTALL_INCLUDEDIR}")
+    else()
+        set(_pc_includedir "\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}")
+    endif()
+    configure_file(x3d_c.pc.in "${CMAKE_CURRENT_BINARY_DIR}/x3d_c.pc" @ONLY)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/x3d_c.pc"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+
     include(CMakePackageConfigHelpers)
     install(EXPORT x3d_cppTargets
         FILE x3d_cppTargets.cmake

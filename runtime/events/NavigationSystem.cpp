@@ -166,7 +166,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   if (viewAllRequested_) {
     viewAllRequested_ = false;
     lookat_.active = false;
-    if (frameScene(ctx, vp)) {
+    if (frameScene(ctx, vp, nav)) {
       lastLandingRevision_ = ctx.viewpointMarks().landings();
       ctx.viewpointMarks().markFramed(ctx.activeLayer(), ctx.tickGeneration());
       havePlaceRevision_ = false;
@@ -616,7 +616,7 @@ void NavigationSystem::setPointOfRotation(X3DExecutionContext &ctx, X3DNode *vp,
 // direction until the box's bounding sphere fits the smaller view side. An
 // OrthoViewpoint keeps its distance outside the box and widens fieldOfView.
 // No collision is checked. Returns false when the scene has no bounds.
-bool NavigationSystem::frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
+bool NavigationSystem::frameScene(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav) {
   const Aabb box = ctx.visibleSceneBounds();
   if (box.empty) return false;
   const auto parentInv = navigationParentFrame(ctx, vp).tryInverse();
@@ -651,6 +651,7 @@ bool NavigationSystem::frameScene(X3DExecutionContext &ctx, X3DNode *vp) {
   SFVec3f offset = vec3::scale(fwd, distance);
   if (frame) offset = rotateByQuat(quatFromRotation(orientation), {frame->x, frame->y, -distance});
   commitEye(ctx, vp, vec3::sub(C, offset), orientation);
+  scaleGeoNavigation(vp, nav, ctx); // the near plane follows the new elevation
   const auto camera = ctx.cameraOf(ctx.activeLayer());
   const Aabb viewBox = box.transformed(camera.viewMatrix);
   if (!viewBox.empty) {

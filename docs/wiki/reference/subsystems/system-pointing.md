@@ -23,7 +23,7 @@ This subsystem drives the four X3D pointing-device sensors — `TouchSensor`, `P
 
 It owns three concerns:
 
-1. Pick resolution. Each pointer update asks `PickSystem` for the closest hit on an active `Switch`/`LOD` path, then finds every enabled sensor tied at the lowest group on that path (§20.2.1, §20.2.3). An Anchor counts as a sensor there: the sensors in the groups above it are ignored.
+1. Pick resolution. Each pointer update asks `PickSystem` for the closest hit on an active `Switch`/`LOD` path, then finds every enabled sensor tied at the lowest group on that path (§20.2.1, §20.2.3). An Anchor counts as a sensor there: the sensors in the groups above it are ignored, and those directly in it are tied with it.
 2. Grab lifecycle. A button-down edge activates all tied lowest sensors, each with its own drag state; together they own pointer motion until button-up (§20.2.1). Other sensors receive no events during the grab.
 3. Per-sensor behavior dispatch. Within the grab the system dispatches to the appropriate pure drag-math function (`planeDrag`, `sphereDrag`, `cylinderDrag`) or emits `TouchSensor` hit outputs. On deactivation it applies `autoOffset` for drag sensors (§20.2.2).
 
@@ -158,9 +158,9 @@ if (!targets.sensors.empty() || targets.anchor) {
 A miss gives an empty vector and a null pointer. Each member is empty when its
 corresponding SDK system is absent or the pick has no candidate for it.
 The result contains both when a sensor lies in the Anchor or in a group below it;
-the sensors above an Anchor are left out. The sensors claim the press before the
-Anchor can (§20.2.1), and a held Anchor press has priority over SDK
-navigation.
+the sensors above an Anchor are left out. A sensor directly in the Anchor is tied
+with it, so a press activates both; a sensor in a group below takes the press
+alone (§20.2.1). A held Anchor press has priority over SDK navigation.
 
 The query reads current enablement without changing hover, pointer or grab
 state. It describes a fresh press. An existing grab keeps its own targets, and
@@ -383,8 +383,10 @@ A sensor is considered enabled via `X3DSensorNode::getEnabled()`. A disabled sen
 - `attachInteraction` registers it after `PointingSensorSystem` and before
   navigation.
 - A click (press and release over the same Anchor's geometry, the innermost
-  Anchor on the pick path) activates it, unless a pointing-device sensor in the
-  Anchor or in a group below it grabbed the pointer that tick; while the press is held the Anchor owns the
+  Anchor on the pick path) activates it, unless a pointing-device sensor in a
+  group below it grabbed the pointer that tick. A sensor directly in the Anchor
+  does not prevent it: the Anchor is the parent group of both, so they are tied
+  and both activate (§20.2.1). While the press is held the Anchor owns the
   pointer, so navigation does not also drag or LOOKAT.
 - The url list is tried in order: `"#Name"` binds the viewpoint DEF'd `Name`
   (`set_bind` TRUE); any other url is passed with the `parameter` list to the

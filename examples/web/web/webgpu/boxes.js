@@ -47,7 +47,7 @@ export const boxMethods = {
       vertices.fill(1, i * STRIDE + 6, i * STRIDE + 10);
       vertices[i * STRIDE + 10] = -1;
     });
-    const mesh = this._uploadMesh({ vertices, indices: new Uint32Array(EDGES), count: EDGES.length, topology: C.X3D_LINES,
+    const mesh = this._uploadMesh({ vertices, indices: new Uint32Array(EDGES), count: EDGES.length, topology: C.X3D_TOPOLOGY_LINES,
       ccw: true, solid: false, glyph: false, hasNormals: false, coords3: 0, stride: STRIDE, hasColors: 0, hasFogDepths: false, hasTexcoords: false,
       attributes: null, attributeStride: 0, positions: new Float32Array(CORNERS.flat().map(c => c / 2)) });
     Object.assign(mesh, { lo: [-0.5, -0.5, -0.5], hi: [0.5, 0.5, 0.5], centroid: [0, 0, 0] });

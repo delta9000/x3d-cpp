@@ -178,17 +178,17 @@ export class X3DWebGPUView {
         return { width: t.width, height: t.height, mag: t.mag_filter, rgba: M.HEAPU8.slice(t.rgba + n * k, t.rgba + n * (k + 1)) };
       const face = k < t.stage_count ? stage(k) : null;
       if (!face) return null;
-      return face.rgba || face.source === C.X3D_TEXTURE_URL ? this._textureImage(face) : null;
+      return face.rgba || face.source === C.X3D_TEXTURE_SOURCE_URL ? this._textureImage(face) : null;
     });
   }
 
   // The image and sampling of an x3d_texture_data. `stage(k)` reads its stage k.
   _readTexture(t, stage) {
     const { M } = this.browser, n = t.width * t.height * 4;
-    const faces = t.source === C.X3D_TEXTURE_CUBE && (t.rgba || t.stage_count) ? this._cubeFaces(t, stage) : null;
+    const faces = t.source === C.X3D_TEXTURE_SOURCE_CUBE && (t.rgba || t.stage_count) ? this._cubeFaces(t, stage) : null;
     const wrap = [t.repeat_s, t.repeat_t, t.repeat_r].map((r, a) => t.boundary_mode[a] || (r ? 1 : 3));
     let volume = null;
-    if (t.source === C.X3D_TEXTURE_3D) {
+    if (t.source === C.X3D_TEXTURE_SOURCE_3D) {
       if (t.rgba && n && t.depth >= 1) volume = { width: t.width, height: t.height, depth: t.depth, rgba: M.HEAPU8.slice(t.rgba, t.rgba + n * t.depth) };
       else {
         const slices = Array.from({ length: t.stage_count }, (_, k) => {
@@ -212,7 +212,7 @@ export class X3DWebGPUView {
   // a movie and a rendered image change every frame without new mipmaps.
   _defaultFilters(t) {
     const q = this.textureQuality;
-    if ((q !== 'Low' && q !== 'High') || (t.source !== C.X3D_TEXTURE_URL && t.source !== C.X3D_TEXTURE_PIXELS)) return {};
+    if ((q !== 'Low' && q !== 'High') || (t.source !== C.X3D_TEXTURE_SOURCE_URL && t.source !== C.X3D_TEXTURE_SOURCE_PIXELS)) return {};
     if (q === 'Low') return { mag: t.mag_filter === C.X3D_MAG_DEFAULT ? C.X3D_MAG_NEAREST_PIXEL : t.mag_filter,
       min: t.min_filter === C.X3D_MIN_DEFAULT ? C.X3D_MIN_NEAREST_PIXEL : t.min_filter };
     if (t.min_filter !== C.X3D_MIN_DEFAULT) return {};
@@ -254,15 +254,15 @@ export class X3DWebGPUView {
     // With no stages the texture uniforms are all zero and all slots sample white.
     if (!list.length && this.untextured) return this.untextured;
     const unlit = model === C.X3D_MATERIAL_UNLIT;
-    const isBase = t => t.slot === C.X3D_TEXTURE_BASE_COLOR || t.slot === C.X3D_TEXTURE_DIFFUSE || (unlit && t.slot === C.X3D_TEXTURE_EMISSIVE);
+    const isBase = t => t.slot === C.X3D_TEXTURE_SLOT_BASE_COLOR || t.slot === C.X3D_TEXTURE_SLOT_DIFFUSE || (unlit && t.slot === C.X3D_TEXTURE_SLOT_EMISSIVE);
     const slots = new Array(SLOTS).fill(null);
     const stages = list.filter(isBase).slice(0, 4);
     stages.forEach((t, k) => { slots[k] = t; });
     const phys = model === C.X3D_MATERIAL_PHYSICAL;
-    const other = { [C.X3D_TEXTURE_NORMAL]: 4, [C.X3D_TEXTURE_EMISSIVE]: 5,
-      [phys ? C.X3D_TEXTURE_METALLIC_ROUGHNESS : C.X3D_TEXTURE_SPECULAR]: 6,
-      [C.X3D_TEXTURE_OCCLUSION]: 7, [C.X3D_TEXTURE_AMBIENT]: 8, [C.X3D_TEXTURE_SHININESS]: 9 };
-    for (const t of list) { const k = other[t.slot]; if (k !== undefined && !slots[k] && !(unlit && t.slot === C.X3D_TEXTURE_EMISSIVE)) slots[k] = t; }
+    const other = { [C.X3D_TEXTURE_SLOT_NORMAL]: 4, [C.X3D_TEXTURE_SLOT_EMISSIVE]: 5,
+      [phys ? C.X3D_TEXTURE_SLOT_METALLIC_ROUGHNESS : C.X3D_TEXTURE_SLOT_SPECULAR]: 6,
+      [C.X3D_TEXTURE_SLOT_OCCLUSION]: 7, [C.X3D_TEXTURE_SLOT_AMBIENT]: 8, [C.X3D_TEXTURE_SLOT_SHININESS]: 9 };
+    for (const t of list) { const k = other[t.slot]; if (k !== undefined && !slots[k] && !(unlit && t.slot === C.X3D_TEXTURE_SLOT_EMISSIVE)) slots[k] = t; }
     const entry = { texRecord: null, texGroup: null, texViews: new Array(SLOTS).fill(this.white), texSlots: slots, stageCount: stages.length, boxDefault, alpha: false };
     // MaterialDesc::alphaTexture(): a colour stage with an alpha channel and a pixel alpha below 255. The
     // channel is enough for a MultiTexture stage and for CLAMP_TO_BOUNDARY with a translucent border.
@@ -288,7 +288,7 @@ export class X3DWebGPUView {
         u[o + 16] = { DIFFUSE: 1, SPECULAR: 2, FACTOR: 3 }[t.sourceArg] || 0;
         u[o + 17] = { COMPLEMENT: 1, ALPHAREPLICATE: 2 }[t.func] || 0;
         u[o + 84] = phys && (k < 4 || k === 5) ? 1 : 0;   // colour textures decode from sRGB (buildTextures)
-        u[o + 18] = t.genMode; u[o + 19] = t.source === C.X3D_TEXTURE_CUBE || t.source === C.X3D_TEXTURE_GENERATED_CUBE ? 1 : t.volume ? 2 : 0;
+        u[o + 18] = t.genMode; u[o + 19] = t.source === C.X3D_TEXTURE_SOURCE_CUBE || t.source === C.X3D_TEXTURE_SOURCE_GENERATED_CUBE ? 1 : t.volume ? 2 : 0;
         f.set(t.factor, o + 20);
         const g = (i, fb) => i < t.genParams.length ? t.genParams[i] : fb;
         if (t.genMode === 8 || t.genMode === 9) { f.set([g(0, 1), g(1, 1), g(2, 1), g(3, 0), g(4, 0), g(5, 0)], o + 24); }
@@ -331,8 +331,8 @@ export class X3DWebGPUView {
         return;
       }
       if (t.rgba && t.width && t.height) entry.texViews[k] = this._shared2D(t, mip);
-      else if ((t.source === C.X3D_TEXTURE_URL || t.source === C.X3D_TEXTURE_CUBE) && t.urls.length) {
-        const cube = t.source === C.X3D_TEXTURE_CUBE;
+      else if ((t.source === C.X3D_TEXTURE_SOURCE_URL || t.source === C.X3D_TEXTURE_SOURCE_CUBE) && t.urls.length) {
+        const cube = t.source === C.X3D_TEXTURE_SOURCE_CUBE;
         this._whenDecoded(this._decodeURL(t.urls, t.base, cube ? { cube, generation: t.refresh } : undefined), img => {
           if (!img || this.destroyed || entry.released) return;
           entry.texViews[k] = cube ? this._sharedImageCube(img) : this._shared2D(img, mip);
@@ -426,21 +426,21 @@ export class X3DWebGPUView {
     }
     for (const id of touched) {
       const info = br.itemInfo(id);
-      if (info.role !== C.X3D_ITEM_VISUAL) continue;
-      if (info.kind === C.X3D_ITEM_SPLATS || info.kind === C.X3D_ITEM_VOLUME) {
+      if (info.role !== C.X3D_ITEM_ROLE_VISUAL) continue;
+      if (info.kind === C.X3D_ITEM_KIND_SPLATS || info.kind === C.X3D_ITEM_KIND_VOLUME) {
         const old = this.items.get(id);
         if (old) this._releaseItem(old);
-        this.items.set(id, info.kind === C.X3D_ITEM_SPLATS ? this._readSplats(id, info) : this._readVolume(id, info));
+        this.items.set(id, info.kind === C.X3D_ITEM_KIND_SPLATS ? this._readSplats(id, info) : this._readVolume(id, info));
         continue;
       }
-      const particles = info.kind === C.X3D_ITEM_PARTICLES;
-      if (!particles && info.kind !== C.X3D_ITEM_MESH) continue;
+      const particles = info.kind === C.X3D_ITEM_KIND_PARTICLES;
+      if (!particles && info.kind !== C.X3D_ITEM_KIND_MESH) continue;
       const old = this.items.get(id);
       if (old) this._releaseItem(old);
       const lights = this._itemLights(id);
       const mesh = !old || changedMeshes.has(id) ? this._mesh(id) : old.mesh;
       if (this.fitShadows && !particles) mesh.positions ??= br.itemMesh(id, true).positions;
-      const surface = this._readMaterial(id, particles || mesh.topology === C.X3D_TRIANGLES && !mesh.solid);
+      const surface = this._readMaterial(id, particles || mesh.topology === C.X3D_TOPOLOGY_TRIANGLES && !mesh.solid);
       const m = surface.material;
       const pointSprite = !!m.point_sprite;
       const program = this._readProgram(id, m);

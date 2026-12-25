@@ -162,6 +162,7 @@ std::vector<X3DNode *> X3DExecutionContext::initializeSceneGraph(
   bindSceneAuthorFields(scene);
   scene_ = &scene;
   cascade_.removed_.clear();
+  state_->retired_.clear();
   InitialTree tree;
   tree.reusable = forSession;
   auto ordered = indexSceneTree(scene, tree);
@@ -427,6 +428,7 @@ void X3DExecutionContext::captureSceneNodes(Scene &scene, InitialTree *initialTr
     }
   }
   sceneGraphBuilt_ = true;
+  state_->rootsDistinct_ = false;
   sceneRoots_.clear();
   sceneRoots_.reserve(scene.rootNodes.size() + scene.protoPeerNodes.size());
   for (const auto &root : scene.rootNodes) sceneRoots_.push_back(root);

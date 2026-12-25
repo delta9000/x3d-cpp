@@ -16,6 +16,7 @@ from array import array
 import ctypes as C
 from dataclasses import dataclass, field, fields
 import itertools
+import json
 import os
 import threading
 import warnings
@@ -32,7 +33,8 @@ __all__ = [
     "Library", "Document", "Session", "Node", "Metadata", "Listener", "Cancel",
     "Tileset", "TileSelection", "TileContent", "TileLimits", "TileView", "OriginFrame",
     "RenderChanges", "Mesh", "Material", "Texture", "ItemInfo", "Bounds", "Light", "Camera",
-    "Layer", "Environment", "SceneEdit", "View", "ViewEye", "PickHit", "PointerTarget", "Navigation",
+    "Layer", "Environment", "SceneEdit", "View", "ViewEye", "PickHit", "PickStep",
+    "PointerTarget", "Navigation",
     "Viewpoint", "Field", "FieldType", "Image", "Diagnostic", "Meta", "BuildInfo",
     "X3DError", "Status", "ResourceKind", "ResourceStatus", "PENDING", "X3D_C_API_VERSION", "abi",
 ]
@@ -59,9 +61,11 @@ _EDIT_KINDS = {"insert": abi.X3D_SCENE_EDIT_INSERT, "move": abi.X3D_SCENE_EDIT_M
 
 class X3DError(RuntimeError):
     """A native call failed. `status` is its Status, `message` the library's own text.
-    `edit` is the index of the refused edit of Session.edit(), otherwise None."""
+    `line` is where the text did not parse, from 1, otherwise None. `edit` is the index of the
+    refused edit of Session.edit(), otherwise None."""
 
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, line: int | None = None):
+        self.line = line
         self.edit: int | None = None
         super().__init__(status, message)
         try:
@@ -72,6 +76,17 @@ class X3DError(RuntimeError):
 
     def __str__(self):
         return f"{getattr(self.status, 'name', self.status)}: {self.message}"
+
+
+def _check_status(lib, status):
+    if status:
+        message = lib.x3d_last_error().decode("utf-8", "replace")
+        # Source lines were added in 7.29. Earlier libraries still report
+        # the original status and message for all of their calls.
+        line = None
+        if status == Status.PARSE and hasattr(lib, "x3d_last_error_line"):
+            line = lib.x3d_last_error_line() or None
+        raise X3DError(status, message, line)
 
 
 @dataclass(frozen=True)
@@ -99,8 +114,9 @@ class Mesh:
 
     The streams are flat array('f') values: 3 floats per vertex in `positions` and `normals`,
     2 in `texcoords` (set 0), 4 in `colors` (RGBA) and `tangents`, 1 in `fog_depths`. An absent
-    stream is None. `indices` is an array('I'). `topology` is X3D_TRIANGLES, X3D_LINES or
-    X3D_POINTS; `ccw` and `solid` give the winding and back-face culling."""
+    stream is None. `indices` is an array('I'). `topology` is
+    X3D_TOPOLOGY_TRIANGLES, X3D_TOPOLOGY_LINES or X3D_TOPOLOGY_POINTS; `ccw` and `solid` give the
+    winding and back-face culling."""
     positions: array
     normals: array | None
     indices: array
@@ -151,7 +167,8 @@ Viewpoint = record("Viewpoint", abi.x3d_viewpoint_data, "An entry of the viewpoi
 PointerTarget = record("PointerTarget", abi.x3d_pointer_target, "What is under the pointer.",
                        ("hit", "sensor", "anchor"))
 Diagnostic = record("Diagnostic", abi.x3d_diagnostic,
-                    "`category` and `severity` are X3D_DIAGNOSTIC_* values.")
+                    "`category` is X3D_DIAGNOSTIC_CATEGORY_*, `severity` X3D_DIAGNOSTIC_SEVERITY_*. "
+                    "`line` is in the document's own file, from 1, or 0 when unknown.")
 Meta = record("Meta", abi.x3d_meta_data, "One <meta> statement.")
 BuildInfo = record("BuildInfo", abi.x3d_build_info,
                    "The loaded library. `features` holds X3D_FEATURE_* bits.")
@@ -205,13 +222,31 @@ class SceneEdit:
 
 
 @dataclass(frozen=True)
+class PickStep:
+    """One node on the way from a scene root to a hit. `field` and `index` are its place in the
+    step before it; an empty `field` means the scene's root nodes. After a step that
+    `enters_inline`, the next one is a root of the scene the Inline loaded. `node` is None
+    inside a StaticGroup."""
+    node: Node | None
+    def_name: str
+    field: str
+    index: int
+    enters_inline: bool
+    proto_name: str
+
+
+@dataclass(frozen=True)
 class PickHit:
-    """A pick result in world coordinates. `item_id` is None for a
-    placement that no snapshot or delta has listed yet."""
+    """A pick result in world coordinates. `item_id` is None for a placement that no snapshot
+    or delta has listed yet. `shape` is the last node of `path`; it is None inside a
+    StaticGroup, and `geometry` also for particles."""
     item_id: int | None
     distance: float
     point: tuple[float, float, float]
     normal: tuple[float, float, float]
+    shape: Node | None = None
+    geometry: Node | None = None
+    path: tuple[PickStep, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -330,8 +365,7 @@ class Library:
         return BuildInfo._of(info)
 
     def _ok(self, status):
-        if status:
-            raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"))
+        _check_status(self._lib, status)
 
     def create_cancel(self) -> Cancel:
         """A flag for the `cancel` option, which any thread may set to stop the work."""
@@ -510,8 +544,7 @@ class _Handle:
         for error in errors:
             if error is not None:
                 raise error
-        if status:
-            raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"))
+        _check_status(self._lib, status)
 
     @property
     def _handle(self):
@@ -1017,6 +1050,22 @@ class Session(_Handle):
         """What Scripts printed, and the errors they raised, since the last call."""
         return self._buffer(self._lib.x3d_session_script_log).decode("utf-8", "replace")
 
+    def x3drc_listen(self, policy: str | os.PathLike | Mapping[str, Any]) -> int:
+        """Let X3DRC clients control the session at ws://127.0.0.1:<port>/x3drc, and return the
+        port. `policy` is the path of a policy file, or the policy itself as a mapping. Each tick
+        answers the clients. Listening again closes the listener before."""
+        if isinstance(policy, Mapping):
+            listen, argument = self._lib.x3d_session_x3drc_listen_text, _name(json.dumps(dict(policy)))
+        else:
+            listen, argument = self._lib.x3d_session_x3drc_listen, _name(os.fspath(policy))
+        port = C.c_uint16()
+        self._check(listen(self._handle, argument, C.byref(port)))
+        return port.value
+
+    def x3drc_disconnect(self):
+        """Close the X3DRC listener and its clients, if any. close() does so too."""
+        self._check(self._lib.x3d_session_x3drc_disconnect(self._handle))
+
     def rejected_routes(self) -> tuple[Diagnostic, ...]:
         """The authored ROUTEs the session could not bind."""
         found = C.c_void_p()
@@ -1045,7 +1094,14 @@ class Session(_Handle):
         if not count.value:
             return None
         item = None if hit.item_id == 0xffffffff else hit.item_id
-        return PickHit(item, hit.distance, tuple(hit.point), tuple(hit.normal))
+        path = tuple(PickStep(self._found(step.node), _text(getattr(step, "def")),
+                              _text(step.field), step.index, bool(step.enters_inline),
+                              _text(step.proto_name)) for step in hit.path[:hit.path_count])
+        return PickHit(item, hit.distance, tuple(hit.point), tuple(hit.normal),
+                       self._found(hit.shape), self._found(hit.geometry), path)
+
+    def _found(self, node):
+        return Node(self, C.c_void_p(node)) if node else None
 
     def _changes(self, extract, view):
         delta = C.c_void_p()

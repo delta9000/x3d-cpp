@@ -7,7 +7,6 @@
 #include "X3DEventGraph.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <functional>
 #include <new>
 #include <stdexcept>
@@ -97,15 +96,6 @@ Fail badText(std::vector<runtime::SceneTextProblem> problems) {
   return fail;
 }
 
-/// The line where a reader stopped, the last one its message names, or 0.
-std::uint32_t lineIn(const std::string &message) {
-  const auto at = message.rfind("line ");
-  if (at == std::string::npos) return 0;
-  std::uint32_t line = 0;
-  std::from_chars(message.data() + at + 5, message.data() + message.size(), line);
-  return line;
-}
-
 /// What an editor's text may hold, after PROTO expansion.
 void checkContent(const X3DNode &node, const Policy &policy, const std::string &base) {
   const auto where = [&] {
@@ -166,6 +156,11 @@ void ClientContent::recount() {
   std::erase_if(wires_, [](const Wire &wire) { return wire.from.expired() || wire.to.expired(); });
   routes_ += wires_.size();
   if (atFirst_) placements_ = std::min(placements_, inScene() - *atFirst_);
+  sweepAt_ = std::max(kMinSweep, 2 * (made_.size() + wires_.size()));
+}
+
+void ClientContent::sweep() {
+  if (made_.size() + wires_.size() >= sweepAt_) recount();
 }
 
 std::int64_t ClientContent::inScene() const {
@@ -185,6 +180,7 @@ void ClientContent::add(const NewNodes &made) {
     if (routes_ + made.routes > limits_.maxClientRoutes) return "maxClientRoutes";
     return nullptr;
   };
+  sweep();
   if (over()) recount();
   if (const auto *limit = over()) throw resourceLimit(limit, "clients have added all that this server takes; remove something first");
   for (const auto &node : made.all) {
@@ -203,6 +199,7 @@ void ClientContent::checkRoutes(std::size_t more) {
 }
 
 void ClientContent::addRoute(const NodeRef &from, const NodeRef &to) {
+  sweep();
   wires_.push_back({from, to});
   ++routes_;
 }
@@ -244,8 +241,10 @@ NewNodes createNodes(RuntimeSession &rt, const std::string &text, std::size_t no
     throw;
   } catch (const runtime::SceneTextFactory::NoNodes &) {
     throw badText({{0, "it makes no nodes; an insert with node instead of text puts a node of the scene in one more place", false}});
+  } catch (const ParseError &e) {
+    throw badText({{e.line(), e.what(), false}});
   } catch (const std::exception &e) {
-    throw badText({{lineIn(e.what()), e.what(), false}});
+    throw badText({{0, e.what(), false}});
   }
   if (!admin && !document.scene.externProtoDeclarations.empty()) throw denied("EXTERNPROTO needs the admin role");
   for (const auto &warning : document.protoWarnings)

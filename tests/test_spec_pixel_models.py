@@ -21,6 +21,7 @@ from tests._spec_pixel_comparison import (  # noqa: F401
     test_one_step_of_rounding_is_not_a_difference_and_two_are,
 )
 from tests._spec_pixel_compositing import (  # noqa: F401
+    test_a_layout_under_a_viewport_is_measured_against_it_36_4_2,
     test_authored_fog_depth_interpolates_past_short_and_excess_lists,
     test_background_rings_faces_and_turned_ancestors_24_2_1,
     test_cartoon_bands_take_the_midpoint_colour_41_4_3,
@@ -31,6 +32,7 @@ from tests._spec_pixel_compositing import (  # noqa: F401
     test_layout_units_and_placement_follow_clause_36,
     test_mask_at_cutoff_occludes_and_opaque_ignores_alpha,
     test_scoped_fog_uses_nearest_enabled_volume,
+    test_splat_harmonics_along_the_axes,
     test_visible_blend_layers_compose_by_depth,
     test_volume_disabled_style_contributes_no_colour,
     test_volume_fog_shadow_and_disabled_styles_41_4,
@@ -95,6 +97,7 @@ from tests._spec_pixel_textures import (  # noqa: F401
 )
 from tests._spec_test_detail import PIXEL_MODELS as MODELS
 from tests.spec_models import pixels as px
+from x3d_cpp_gen.conformance.errata import FIELD_ADDITIONS
 
 REPO = Path(__file__).resolve().parent.parent
 UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
@@ -102,8 +105,12 @@ UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
 
 @pytest.fixture(scope="module")
 def node_fields() -> dict[str, set[str]]:
-    return {node.get("name"): {f.get("name") for f in node.findall("InterfaceDefinition/field")}
-            for node in ET.parse(UOM).findall(".//ConcreteNodes/ConcreteNode")}
+    fields = {node.get("name"): {f.get("name") for f in node.findall("InterfaceDefinition/field")}
+              for node in ET.parse(UOM).findall(".//ConcreteNodes/ConcreteNode")}
+    for added in FIELD_ADDITIONS:
+        for node in added["nodes"]:
+            fields[node].add(added["field"])
+    return fields
 
 
 # ------------------------------------------------------------ declarations

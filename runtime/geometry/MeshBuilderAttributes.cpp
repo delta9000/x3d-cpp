@@ -458,6 +458,24 @@ std::vector<SFVec3f> texturePoints3D(const X3DNode &tc) {
   return {};
 }
 
+// What texturePoints2D divides each point by; empty unless it reads a
+// TextureCoordinate4D. A component of 0 names no point and is read as 1.
+std::vector<float> texturePointWeights(const X3DNode &tc) {
+  using namespace ::x3d::runtime::geombounds;
+  const std::string type = tc.nodeTypeName();
+  if (type == "MultiTextureCoordinate") {
+    for (const auto &child : getField<MFNode>(tc, "texCoord", {}))
+      if (child && !isMultiTexCoord(child.get()) && !texturePoints2D(*child).empty())
+        return texturePointWeights(*child);
+    return {};
+  }
+  std::vector<float> out;
+  if (type == "TextureCoordinate4D")
+    for (const auto &p : getField<std::vector<SFVec4f>>(tc, "point", {}))
+      out.push_back(p.w != 0.0f ? p.w : 1.0f);
+  return out;
+}
+
 std::vector<std::vector<SFVec2f>> texturePointSets2D(const X3DNode &tc) {
   using namespace ::x3d::runtime::geombounds;
   if (tc.nodeTypeName() != "MultiTextureCoordinate")
@@ -510,6 +528,7 @@ AttrResolvers buildAttrs(const X3DNode &geom) {
     }
     a.hasTexCoord = !a.texcoords.empty();
     a.texcoords3 = texturePoints3D(*tc);
+    a.texcoordWeights = texturePointWeights(*tc);
     if (a.texcoordSets.size() > 1) {
       const auto children = getField<MFNode>(*tc, "texCoord", {});
       for (const auto &child : std::span(children).first(a.texcoordSets.size()))
@@ -519,6 +538,12 @@ AttrResolvers buildAttrs(const X3DNode &geom) {
       if (std::all_of(a.texcoordSets3.begin(), a.texcoordSets3.end(),
                       [](const auto &set) { return set.empty(); }))
         a.texcoordSets3.clear();
+      for (const auto &child : std::span(children).first(a.texcoordSets.size()))
+        a.texcoordSetWeights.push_back(
+            child && !isMultiTexCoord(child.get()) ? texturePointWeights(*child)
+                                                  : std::vector<float>{});
+    } else {
+      a.texcoordSetWeights = {a.texcoordWeights};
     }
   }
 
@@ -529,6 +554,23 @@ AttrResolvers buildAttrs(const X3DNode &geom) {
   a.normalPerVertex = getField<SFBool>(geom, "normalPerVertex", true);
   a.colorPerVertex = getField<SFBool>(geom, "colorPerVertex", true);
   return a;
+}
+
+// A weight that is the same at the corners of every face does not change the
+// interpolated coordinate, which is the usual case.
+void dropEqualTexcoordWeights(MeshData &m) {
+  const auto prune = [&](std::vector<float> &weights) {
+    bool varies = false;
+    if (weights.size() == m.positions.size())
+      for (std::size_t i = 0; i + 2 < m.indices.size() && !varies; i += 3)
+        varies = weights[m.indices[i]] != weights[m.indices[i + 1]] ||
+                 weights[m.indices[i]] != weights[m.indices[i + 2]];
+    if (!varies) weights.clear();
+  };
+  prune(m.texcoordWeights);
+  std::ranges::for_each(m.texcoordSetWeights, prune);
+  if (std::ranges::all_of(m.texcoordSetWeights, [](const auto &set) { return set.empty(); }))
+    m.texcoordSetWeights.clear();
 }
 
 // Both lattice emitters expand each triangle into three parallel corners.

@@ -36,7 +36,7 @@ export class X3DEditDocument {
   free() { if (this.doc) this.b.fn.x3d_doc_free(this.doc); this.doc = 0; }
 
   _check(status) {
-    if (status !== C.X3D_OK) throw new X3DError(status, this.b.str(this.M._x3d_last_error()));
+    if (status !== C.X3D_OK) throw new X3DError(status, this.b.str(this.M._x3d_last_error()), this.M._x3d_last_error_line());
   }
   _call(name, ...args) { this._check(this.b.fn[name](this.doc, ...args)); }
   _read(struct, name, ...args) {
@@ -142,8 +142,8 @@ export class X3DEditDocument {
   }
   removeRoute(index) { this._call('x3d_doc_remove_route', index); }
 
-  /** What `x3d validate` reports for the document: [{severity, category, message}],
-   *  severity 'error' or 'warning'. */
+  /** What `x3d validate` reports for the document: [{severity, category, message, line}],
+   *  severity 'error' or 'warning', line in the text from 1, or 0 when unknown. */
   validate() {
     const b = this.b;
     return b.scoped(a => {
@@ -156,8 +156,8 @@ export class X3DEditDocument {
         for (let i = 0; i < n; i++) {
           const [status, o] = b.fill('x3d_diagnostic', b.fn.x3d_diagnostics_at, list, i);
           this._check(status);
-          items.push({ severity: o.severity === C.X3D_DIAGNOSTIC_ERROR ? 'error' : 'warning',
-            category: CATEGORIES[o.category] || 'other', message: b.str(o.message) });
+          items.push({ severity: o.severity === C.X3D_DIAGNOSTIC_SEVERITY_ERROR ? 'error' : 'warning',
+            category: CATEGORIES[o.category] || 'other', message: b.str(o.message), line: o.line });
         }
         return items;
       } finally { b.fn.x3d_diagnostics_free(list); }
@@ -166,8 +166,8 @@ export class X3DEditDocument {
 }
 
 const CATEGORIES = Object.fromEntries(Object.entries(C)
-  .filter(([k]) => /^X3D_DIAGNOSTIC_/.test(k) && !/^X3D_DIAGNOSTIC_(WARNING|ERROR)$/.test(k))
-  .map(([k, v]) => [v, k.slice(15).toLowerCase().replace(/_/g, '-')]));
+  .filter(([k]) => k.startsWith('X3D_DIAGNOSTIC_CATEGORY_'))
+  .map(([k, v]) => [v, k.slice('X3D_DIAGNOSTIC_CATEGORY_'.length).toLowerCase().replace(/_/g, '-')]));
 
 // The struct layouts this file reads must exist in the binding.
 for (const s of ['x3d_doc_node_info', 'x3d_route_info', 'x3d_buffer', 'x3d_field_desc'])

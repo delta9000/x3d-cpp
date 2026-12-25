@@ -30,6 +30,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <memory>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -37,6 +39,7 @@
 #include <thread>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -48,6 +51,12 @@
 #include <windows.h>
 #elif defined(__APPLE__) || defined(__linux__)
 #include <pthread.h>
+#endif
+
+#if defined(__APPLE__)
+#include <malloc/malloc.h>
+#elif defined(__linux__) || defined(__EMSCRIPTEN__) || defined(_WIN32)
+#include <malloc.h>
 #endif
 
 namespace x3d::runtime {
@@ -227,6 +236,10 @@ struct CtxState {
   struct Layout {
     JSValue proto = JS_UNDEFINED;
     std::array<JSValue, 4> anchors{JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED};
+    void free(JSContext *ctx) {
+      JS_FreeValue(ctx, std::exchange(proto, JS_UNDEFINED));
+      for (auto &anchor : anchors) JS_FreeValue(ctx, std::exchange(anchor, JS_UNDEFINED));
+    }
   };
   std::array<Layout, kTuples.size()> layouts;
 };
@@ -313,16 +326,43 @@ JSValue outputFieldSet(JSContext *ctx, JSValueConst, int argc, JSValueConst *arg
 }
 
 // Give `o` the prototype of field type `type` (methods and index accessors)
-// and return it. A no-op when the prelude is not installed.
+// and return it. A no-op when the prelude is not installed. The type's first
+// use builds the prototype in script, which can fail (JS_EXCEPTION).
 JSValue adopt(JSContext *c, JSValue o, const char *type) {
   if (!JS_IsObject(o)) return o;
   const CtxState *state = stateOf(c);
   if (state && JS_IsObject(state->protos)) {
     JSValue proto = JS_GetPropertyStr(c, state->protos, type);
+    if (JS_IsException(proto)) {
+      JS_FreeValue(c, o);
+      return proto;
+    }
     if (JS_IsObject(proto)) JS_SetPrototype(c, o, proto);
     JS_FreeValue(c, proto);
   }
   return o;
+}
+
+// Fill in the layout of tuple type `id` at its first use. False with an
+// exception pending on failure; the next use tries again.
+bool makeLayout(JSContext *c, std::size_t id) {
+  CtxState &state = *stateOf(c);
+  const Tuple &tuple = kTuples[id];
+  JsValue proto(c, JS_GetPropertyStr(c, state.protos, tuple.type));
+  if (proto.isException()) return false;
+  CtxState::Layout made;
+  made.proto = JS_DupValue(c, proto.get());
+  bool ok = true;
+  for (std::size_t i = 0; ok && i < tuple.size; ++i) {
+    made.anchors[i] = JS_NewObjectProto(c, made.proto);
+    ok = !JS_IsException(made.anchors[i]);
+    for (std::size_t part = 0; ok && part < i; ++part)
+      ok = JS_DefinePropertyValue(c, made.anchors[i], state.components[tuple.parts[part]],
+                                  JS_NewInt32(c, 0), JS_PROP_C_W_E) >= 0;
+  }
+  if (ok) std::swap(state.layouts[id], made);
+  made.free(c);
+  return ok;
 }
 
 // A tuple value: an object with the type's prototype and one number per
@@ -331,6 +371,8 @@ template <TupleId Id>
 JSValue pushTuple(JSContext *c, const std::array<double, kTuples[Id].size> &values) {
   constexpr const Tuple &tuple = kTuples[Id];
   const CtxState &state = *stateOf(c);
+  if (JS_IsUndefined(state.layouts[Id].proto) && JS_IsObject(state.protos) && !makeLayout(c, Id))
+    return JS_EXCEPTION;
   const JSValue proto = state.layouts[Id].proto;
   const auto name = [&](std::size_t i) { return state.components[tuple.parts[i]]; };
   // Component writes can invoke setters on Object.prototype before adoption.
@@ -937,29 +979,50 @@ struct QuickJsBackend::Impl {
 
   // Every script runtime allocates through these, with the engine's
   // MemoryTotal as opaque, so the sum over all scripts has a cap
-  // (ScriptEngine::setTotalMemoryLimit). Each block carries a header holding
-  // its size; QuickJS itself still enforces the per-script cap
-  // (JS_SetMemoryLimit) with the sizes these report.
+  // (ScriptEngine::setTotalMemoryLimit). QuickJS itself still enforces the
+  // per-script cap (JS_SetMemoryLimit) with the sizes these report. A script
+  // starts with thousands of small blocks, so where the C library knows a
+  // block's size it is asked; elsewhere each block carries a header holding it.
+#if defined(__APPLE__) || defined(__linux__) || defined(__EMSCRIPTEN__) || defined(_WIN32)
+  static constexpr std::size_t kHeader = 0;
+  static std::size_t sizeOf(const void *ptr) {
+#if defined(__APPLE__)
+    return malloc_size(ptr);
+#elif defined(_WIN32)
+    return _msize(const_cast<void *>(ptr));
+#else
+    return malloc_usable_size(const_cast<void *>(ptr));
+#endif
+  }
+  static void setSize(void *, std::size_t) {}
+#else
   static constexpr std::size_t kHeader = alignof(std::max_align_t);
   static std::size_t sizeOf(const void *ptr) {
     std::size_t n = 0;
     std::memcpy(&n, static_cast<const unsigned char *>(ptr) - kHeader, sizeof n);
     return n;
   }
+  static void setSize(void *ptr, std::size_t size) {
+    std::memcpy(static_cast<unsigned char *>(ptr) - kHeader, &size, sizeof size);
+  }
+#endif
+  // The script's part of a new block of kHeader + `size` bytes, counted.
+  static void *counted(ScriptEngine::MemoryTotal &total, void *base, std::size_t size) {
+    if (!base) return nullptr;
+    void *ptr = static_cast<unsigned char *>(base) + kHeader;
+    setSize(ptr, size);
+    total.used += sizeOf(ptr);
+    return ptr;
+  }
   static void *totalMalloc(void *opaque, std::size_t size) {
     auto &total = *static_cast<ScriptEngine::MemoryTotal *>(opaque);
-    if (!total.fits(size)) return nullptr;
-    auto *base = static_cast<unsigned char *>(std::malloc(kHeader + size));
-    if (!base) return nullptr;
-    std::memcpy(base, &size, sizeof size);
-    total.used += size;
-    return base + kHeader;
+    return total.fits(size) ? counted(total, std::malloc(kHeader + size), size) : nullptr;
   }
   static void *totalCalloc(void *opaque, std::size_t count, std::size_t size) {
     if (size && count > std::numeric_limits<std::size_t>::max() / size) return nullptr;
-    void *p = totalMalloc(opaque, count * size);
-    if (p) std::memset(p, 0, count * size);
-    return p;
+    size *= count;
+    auto &total = *static_cast<ScriptEngine::MemoryTotal *>(opaque);
+    return total.fits(size) ? counted(total, std::calloc(1, kHeader + size), size) : nullptr;
   }
   static void totalFree(void *opaque, void *ptr) {
     if (!ptr) return;
@@ -975,12 +1038,10 @@ struct QuickJsBackend::Impl {
     auto &total = *static_cast<ScriptEngine::MemoryTotal *>(opaque);
     const std::size_t old = sizeOf(ptr);
     if (size > old && !total.fits(size - old)) return nullptr;
-    auto *grown = static_cast<unsigned char *>(
-        std::realloc(static_cast<unsigned char *>(ptr) - kHeader, kHeader + size));
+    void *grown = std::realloc(static_cast<unsigned char *>(ptr) - kHeader, kHeader + size);
     if (!grown) return nullptr;
-    std::memcpy(grown, &size, sizeof size);
-    total.used = total.used - old + size;
-    return grown + kHeader;
+    total.used -= old;
+    return counted(total, grown, size);
   }
   static std::size_t usableSize(const void *ptr) { return ptr ? sizeOf(ptr) : 0; }
 
@@ -1019,11 +1080,7 @@ struct QuickJsBackend::Impl {
       JS_FreeValue(e.ctx, std::exchange(e.state->slots, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->nodeMethods, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->objectProto, JS_UNDEFINED));
-      for (auto &layout : e.state->layouts) {
-        JS_FreeValue(e.ctx, std::exchange(layout.proto, JS_UNDEFINED));
-        for (auto &anchor : layout.anchors)
-          JS_FreeValue(e.ctx, std::exchange(anchor, JS_UNDEFINED));
-      }
+      for (auto &layout : e.state->layouts) layout.free(e.ctx);
       for (auto &name : e.state->components)
         JS_FreeAtom(e.ctx, std::exchange(name, JS_ATOM_NULL));
       for (JSAtom name : e.names) JS_FreeAtom(e.ctx, name);
@@ -1113,6 +1170,10 @@ struct QuickJsBackend::Impl {
       std::array<JSValue, N> values;
       ~Args() { for (JSValue value : values) JS_FreeValue(ctx, value); }
     } args{ctx, makeArgs(ctx)};
+    if (JS_HasException(ctx)) { // no memory for the event's value
+      logException(ctx, name);
+      return;
+    }
     JsValue ret(ctx, JS_Call(ctx, fn.get(), JS_UNDEFINED, static_cast<int>(N), args.values.data()));
     if (ret.isException()) logException(ctx, name);
   }
@@ -1697,6 +1758,51 @@ void defineBrowserGetter(JSContext *ctx, JSValue browser, const char *name,
   JS_FreeAtom(ctx, atom);
 }
 
+// The scripts every context starts with, compiled once per process. Compiling
+// them costs some twenty times what loading the result does, and the source
+// text each function would keep more than doubles its size. Scripts share the
+// bytes, never an engine object: each runtime builds its own functions.
+struct Prelude {
+  std::vector<std::uint8_t> bytecode;
+
+  // Compiles in a runtime of its own: no script's memory cap or budget applies.
+  // Throws std::bad_alloc on failure; the sources are constants that compile.
+  Prelude(const char *scriptName, const char *source) {
+    const std::unique_ptr<JSRuntime, decltype(&JS_FreeRuntime)> rt(JS_NewRuntime(), &JS_FreeRuntime);
+    if (!rt) throw std::bad_alloc();
+    fitStackLimit(rt.get());
+    const std::unique_ptr<JSContext, decltype(&JS_FreeContext)> ctx(JS_NewContext(rt.get()), &JS_FreeContext);
+    if (!ctx) throw std::bad_alloc();
+    const JsValue compiled(ctx.get(), JS_Eval(ctx.get(), source, std::strlen(source), scriptName,
+                                              JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY));
+    if (compiled.isException()) throw std::bad_alloc();
+    std::size_t size = 0;
+    std::uint8_t *bytes = JS_WriteObject(ctx.get(), &size, compiled.get(),
+                                         JS_WRITE_OBJ_BYTECODE | JS_WRITE_OBJ_STRIP_SOURCE);
+    if (!bytes) throw std::bad_alloc();
+    const auto release = [&ctx](std::uint8_t *p) { js_free(ctx.get(), p); };
+    const std::unique_ptr<std::uint8_t, decltype(release)> owned(bytes, release);
+    bytecode.assign(bytes, bytes + size);
+  }
+
+  // Run it in `ctx` and return its value (owned), or JS_EXCEPTION.
+  JSValue run(JSContext *ctx) const {
+    const JSValue program = JS_ReadObject(ctx, bytecode.data(), bytecode.size(), JS_READ_OBJ_BYTECODE);
+    return JS_IsException(program) ? program : JS_EvalFunction(ctx, program); // consumes program
+  }
+};
+
+struct Preludes {
+  Prelude date{"<date-shim>", detail::kDeterministicDateShim};
+  Prelude fieldTypes{"<field-types>", kFieldTypesPrelude};
+  Prelude browser{"<browser>", browser::kBrowserPrelude};
+};
+
+const Preludes &preludes() {
+  static const Preludes compiled;
+  return compiled;
+}
+
 // Deterministic Date: QuickJS-ng exposes no runtime clock hook, so route Date
 // through the injected execution clock with a native callback + JS shim
 // (DeterministicDate.hpp).
@@ -1711,9 +1817,7 @@ void installDeterministicDate(JSContext *ctx) {
   JsValue global(ctx, JS_GetGlobalObject(ctx));
   JS_SetPropertyStr(ctx, global.get(), detail::kClockMsGlobal,
                     JS_NewCFunction(ctx, date_clock_ms, detail::kClockMsGlobal, 0));
-  JsValue result(ctx, JS_Eval(ctx, detail::kDeterministicDateShim,
-                              std::strlen(detail::kDeterministicDateShim),
-                              "<date-shim>", JS_EVAL_TYPE_GLOBAL));
+  JsValue result(ctx, preludes().date.run(ctx));
   if (result.isException()) logException(ctx, "date shim");
   JSAtom atom = JS_NewAtom(ctx, detail::kClockMsGlobal);
   JS_DeleteProperty(ctx, global.get(), atom, 0);
@@ -1747,29 +1851,19 @@ void installBrowser(JSContext *ctx) {
 // Field-type constructors and prototypes (19777-1 clause 7). Returns false if
 // the prelude itself failed (out of memory under a tight cap).
 bool installFieldTypes(JSContext *ctx) {
-  JSValue protos = JS_Eval(ctx, kFieldTypesPrelude, std::strlen(kFieldTypesPrelude),
-                           "<field-types>", JS_EVAL_TYPE_GLOBAL);
+  JSValue protos = preludes().fieldTypes.run(ctx);
   if (JS_IsException(protos)) {
     logException(ctx, "field types");
     return false;
   }
   auto &state = *stateOf(ctx);
   state.protos = protos;  // owned; freed with the context
-  state.objectProto = JS_GetPrototype(ctx, protos);
+  {
+    JsValue plain(ctx, JS_NewObject(ctx));
+    state.objectProto = JS_GetPrototype(ctx, plain.get());
+  }
   for (std::size_t i = 0; i < kComponentNames.size(); ++i)
     state.components[i] = JS_NewAtom(ctx, kComponentNames[i]);
-  for (std::size_t t = 0; t < kTuples.size() && !JS_HasException(ctx); ++t) {
-    const Tuple &tuple = kTuples[t];
-    auto &layout = state.layouts[t];
-    layout.proto = JS_GetPropertyStr(ctx, protos, tuple.type);
-    if (!JS_IsObject(layout.proto)) continue;
-    for (std::size_t i = 0; i < tuple.size && !JS_HasException(ctx); ++i) {
-      layout.anchors[i] = JS_NewObjectProto(ctx, layout.proto);
-      for (std::size_t part = 0; part < i && !JS_HasException(ctx); ++part)
-        JS_DefinePropertyValue(ctx, layout.anchors[i], state.components[tuple.parts[part]],
-                               JS_NewInt32(ctx, 0), JS_PROP_C_W_E);
-    }
-  }
   if (JS_HasException(ctx)) {
     logException(ctx, "field types");
     return false;
@@ -1824,7 +1918,8 @@ void installOutputFields(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai) {
     // inputOutput field gets its value at initialize (seedAuthorGlobals).
     if (outputOnly)
       if (std::any v = fieldTypeDefault(info.type); v.has_value())
-        JS_SetPropertyStr(ctx, slot, "v", pushValue(ctx, v, info.type));
+        if (JSValue value = pushValue(ctx, v, info.type); !JS_IsException(value))
+          JS_SetPropertyStr(ctx, slot, "v", value);
     JSValue data[2] = {slot, JS_NewInt32(ctx, static_cast<std::int32_t>(i))};
     JSValue getter = JS_NewCFunctionData(ctx, outputFieldGet, 0, 0, 2, data);
     JSValue setter = JS_NewCFunctionData(ctx, outputFieldSet, 1, 0, 2, data);
@@ -1848,9 +1943,7 @@ bool installInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai, CtxState 
   if (!installFieldTypes(ctx)) return false;
   // Browser members built on the shared service table (clause 6).
   {
-    JsValue prelude(ctx, JS_Eval(ctx, browser::kBrowserPrelude,
-                                 std::strlen(browser::kBrowserPrelude), "<browser>",
-                                 JS_EVAL_TYPE_GLOBAL));
+    JsValue prelude(ctx, preludes().browser.run(ctx));
     if (prelude.isException()) {
       logException(ctx, "browser services");
       return false;
@@ -1863,6 +1956,10 @@ bool installInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai, CtxState 
     JS_FreeAtom(ctx, name);
   }
   installOutputFields(ctx, scriptNode, sai);
+  if (JS_HasException(ctx)) {
+    logException(ctx, "output fields");
+    return false;
+  }
   return true;
 }
 
@@ -1916,6 +2013,7 @@ std::string QuickJsBackend::syntaxError(std::string_view source) {
 
 ScriptHandle QuickJsBackend::load(X3DNode &scriptNode,
                                   const std::string &source, SaiContext &sai) {
+  preludes(); // may throw: before there is a runtime to free
   auto budget = std::make_unique<Impl::Budget>();
   auto nodes = std::make_unique<NodeClass>();
   JSRuntime *rt = Impl::newRuntime(*budget, *nodes, memoryLimit(), memoryTotal());

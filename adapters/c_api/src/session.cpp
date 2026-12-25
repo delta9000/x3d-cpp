@@ -33,8 +33,10 @@ struct x3d_session::Remote {
 namespace x3d::c_api {
 
 thread_local char lastError[1024]{};
+thread_local uint32_t lastErrorLine = 0;
 
-x3d_status fail(x3d_status status, const char *message) noexcept {
+x3d_status fail(x3d_status status, const char *message, uint32_t line) noexcept {
+  lastErrorLine = line;
   std::snprintf(lastError, sizeof lastError, "%s", message);
   return status;
 }
@@ -84,7 +86,8 @@ runtime::ViewVolume viewVolumeOf(const x3d_view &view) {
 std::optional<std::size_t> drawView(const x3d_session &session, uint32_t view) {
   if (view == X3D_VIEW_NONE) return std::nullopt;
   require(session.runtime->context().viewEye(view), X3D_ERR_ARGUMENT,
-          "no registered view with this index has an eye (x3d_session_set_views)");
+          "no registered view with this index has an eye (x3d_session_set_views); "
+          "X3D_VIEW_NONE is the scene's own viewer");
   return view;
 }
 
@@ -128,8 +131,8 @@ runtime::extract::TextureResolverWithBase textureDecoderFor(x3d_texture_decoder 
     const bool outer = std::exchange(state->inHook, true);
     const x3d_resource_status status = decoder(user, url.c_str(), base.c_str(), &out);
     state->inHook = outer;
-    if (status == X3D_RESOURCE_PENDING) return TexturePixelResult::makePending();
-    if (status != X3D_RESOURCE_READY) return TexturePixelResult::makeFailed();
+    if (status == X3D_RESOURCE_STATUS_PENDING) return TexturePixelResult::makePending();
+    if (status != X3D_RESOURCE_STATUS_READY) return TexturePixelResult::makeFailed();
     const uint64_t layers = out.layers ? out.layers : 1, depth = out.depth ? out.depth : 1;
     if (!out.rgba || !out.width || !out.height || (layers != 1 && layers != 6) ||
         (layers == 6 && depth != 1) || out.components > 4)
@@ -284,6 +287,7 @@ x3d_status x3d_get_build_info(x3d_build_info *out, size_t size) {
 }
 
 const char *x3d_last_error(void) { return lastError; }
+uint32_t x3d_last_error_line(void) { return lastErrorLine; }
 
 x3d_status x3d_cancel_create(x3d_cancel **out) {
   return boundary([&] {
@@ -336,8 +340,8 @@ x3d_status x3d_session_create(x3d_doc **doc, const x3d_session_options *options_
               return handler(user, view, request.candidate);
             });
             switch (status) {
-            case X3D_RESOURCE_READY: return sdk::AssetStatus::Ready;
-            case X3D_RESOURCE_PENDING: return sdk::AssetStatus::Pending;
+            case X3D_RESOURCE_STATUS_READY: return sdk::AssetStatus::Ready;
+            case X3D_RESOURCE_STATUS_PENDING: return sdk::AssetStatus::Pending;
             default: return sdk::AssetStatus::Failed;
             }
           };

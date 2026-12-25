@@ -13,6 +13,7 @@
 
 #include "FieldRead.hpp"
 #include "FontMetrics.hpp"
+#include "FontScopes.hpp"
 #include "RecursionLimits.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/FontLibrary.hpp"
@@ -46,28 +47,36 @@ struct FontLibraryDesc {
 };
 
 // Every FontLibrary reachable from the scene roots (any SFNode/MFNode field,
-// RenderedTexture scenes included), in depth-first discovery order. A family
-// two libraries both provide is served by the first.
+// RenderedTexture scenes included), in depth-first discovery order, with those
+// of each file an InlineGeometry took its geometry from: the rest of that file
+// is not placed, but the geometry's Text uses its fonts. A family two libraries
+// both provide is served by the first.
 inline std::vector<const x3d::nodes::X3DNode *> collectFontLibraries(const Scene &scene) {
   std::vector<const x3d::nodes::X3DNode *> out;
   std::unordered_set<const x3d::nodes::X3DNode *> seen;
   std::size_t visits = 0;
   const bool authorNodes = scene.authorFields && scene.authorFields->hasNodeFields();
-  auto visit = [&](auto &&self, const x3d::nodes::X3DNode *n, std::size_t depth) -> void {
+  auto visit = [&](auto &&self, const Scene &file, const x3d::nodes::X3DNode *n, std::size_t depth) -> void {
     if (!n || depth >= x3d::kMaxNestingDepth || !seen.insert(n).second ||
         ++visits > x3d::kMaxGraphWalkVisits)
       return;
     if (dynamic_cast<const x3d::nodes::FontLibrary *>(n)) out.push_back(n);
-    forEachSceneChild(scene.expandedInlineScenes, *n, [&](const x3d::core::FieldInfo &,
+    forEachSceneChild(file.expandedInlineScenes, *n, [&](const x3d::core::FieldInfo &,
                              const std::shared_ptr<x3d::nodes::X3DNode> &c) {
-      self(self, c.get(), depth + 1);
+      self(self, file, c.get(), depth + 1);
     });
     if (authorNodes)
       forEachShaderFieldNode(*scene.authorFields, *n, [&](const std::shared_ptr<x3d::nodes::X3DNode> &c) {
-        self(self, c.get(), depth + 1);
+        self(self, file, c.get(), depth + 1);
       });
+    // That file can have taken the geometry from another one in turn.
+    const Scene *source = geometrySource(file, n);
+    for (std::size_t files = depth; source && files < x3d::kMaxNestingDepth; ++files) {
+      for (const auto &root : source->rootNodes) self(self, *source, root.get(), files + 1);
+      source = geometrySource(*source, n);
+    }
   };
-  for (const auto &root : scene.rootNodes) visit(visit, root.get(), 0);
+  for (const auto &root : scene.rootNodes) visit(visit, scene, root.get(), 0);
   return out;
 }
 

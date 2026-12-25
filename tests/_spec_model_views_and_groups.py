@@ -2,12 +2,20 @@
 from __future__ import annotations
 
 import math
+import random
 
 import pytest
 
 from tests._spec_test_detail import instance
 from tests.spec_models import framework as fw
-from tests.spec_models import grouping_tree, networking, viewing
+from tests.spec_models import (
+    geospatial,
+    geospatial_placement,
+    geospatial_viewpoint,
+    grouping_tree,
+    networking,
+    viewing,
+)
 
 
 def test_transform_matrix_10_4_4() -> None:
@@ -77,3 +85,56 @@ def test_disabled_load_sensor_is_silent_7_3_7() -> None:
     p = m.predict([fw.Send(6, "S.enabled", "SFBool", True)])
     assert {o.rule for o in p.events[5] if o.presence == fw.NEVER} == {"disabled"}
     assert p.stored[6 + networking.WINDOW - 1]["S.isLoaded"][0].values == (True,)
+
+
+def test_a_bind_without_jump_keeps_the_view_23_3_1() -> None:
+    m = viewing.ViewpointJump(random.Random(0), fw.Clock(8, 0.0, 12))
+    straight = (0.0, 1.0, 0.0, 0.0)
+    m.view, m.poses = "V", {"A": ((1.0, 0.0, 0.0), straight), "B": ((0.0, 5.0, 0.0), straight)}
+    sends = [fw.Send(2, "V.set_bind", "SFBool", True), fw.Send(5, "V.position", "SFVec3f", (0.0, 5.0, 2.0)),
+             fw.Send(9, "V.set_bind", "SFBool", False)]
+
+    def seen(jump_a: bool, jump_b: bool) -> list[tuple]:
+        m.jumps = {"A": jump_a, "B": jump_b}
+        looks = {at: {"position": at, "direction": (0, 0, -1), "up": (0, 1, 0)}
+                 for at in ((1, 0, 0), (0, 5, 0), (0, 5, 2), (1, 0, 2))}
+        frames = m.predict(sends).frames
+        return [next(at for at, look in looks.items() if frames[k][0].check(look)) for k in (0, 2, 5, 9)]
+
+    assert seen(True, True) == [(1, 0, 0), (0, 5, 0), (0, 5, 2), (1, 0, 0)]
+    # The view stays where it was, moves on with the viewpoint and stays again.
+    assert seen(False, False) == [(1, 0, 0), (1, 0, 0), (1, 0, 2), (1, 0, 2)]
+
+
+def test_a_viewpoint_group_is_usable_inside_its_box_23_4_7() -> None:
+    m = viewing.ViewpointList(random.Random(0), fw.Clock(8, 0.0, 20))
+    m.place = (10.0, 0.0, 0.0), (0.0, 1.0, 0.0, 0.0)
+    m.start = {"R": {"center": (0.0, 0.0, 0.0), "size": (4.0, 4.0, 4.0), "displayed": True},
+               "S": {"center": (0.0, 0.0, 0.0), "size": (0.0, 0.0, 0.0), "displayed": False}}
+    p = m.predict([fw.act(1, "viewer 11.5 0 0 0 0 1 0"), fw.act(2, "viewer 12.5 0 0 0 0 1 0")])
+
+    def states(tick: int) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for check in p.frames[tick]:
+            out.setdefault(check.item, []).append(check.expected)
+        return out
+
+    away = ["usable False", "listed False"]
+    assert states(0) == {"P": away, "Q": away}
+    assert states(1) == {"P": ["usable True", "listed True"], "Q": ["usable True", "listed False"]}
+    assert states(2) == {"P": away, "Q": away}
+
+
+def test_geo_travel_speed_follows_the_elevation_25_3_11() -> None:
+    m = geospatial_viewpoint.GeoViewpointCamera(random.Random(0), fw.Clock(8, 0.0, 20))
+    # On the equator at longitude 0: up is +X and north, where the viewer looks, is +Z.
+    ground, earth = 6378137.0, geospatial.GeoSystem("GC", ("GC",))
+    m.place, m.factor = geospatial_placement.Place(0.0, 0.0, earth, (earth, (ground, 0.0, 0.0))), 0.5
+    m.start |= {"position": (ground + 800.0, 0.0, 0.0), "orientation": (0.0, 1.0, 0.0, 0.0)}
+    p = m.predict([fw.Send(1, "G.set_bind", "SFBool", True), fw.act(3, "nav-move 1 0 0")])
+    ahead = {"direction": (0.0, 0.0, 1.0), "up": (1.0, 0.0, 0.0)}
+    pose = [c for c in p.frames[2] if c.rule == "pose"]
+    assert len(pose) == 2 and all(c.check({"position": (800.0, 0.0, 0.0), **ahead}) for c in pose)
+    # 800 / 10 * 0.5 metres a second for an eighth of a second.
+    speed = next(c for c in p.frames[3] if c.rule == "speed")
+    assert speed.check({"position": (800.0, 0.0, 5.0)}) and not speed.check({"position": (800.0, 0.0, 10.0)})

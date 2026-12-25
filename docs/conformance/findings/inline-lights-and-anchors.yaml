@@ -10,9 +10,9 @@
   nodes: [Anchor, TouchSensor]
   clause: "20.2.1"
   severity: minor
-  status: open
-  summary: "A sensor that is a direct child of an Anchor takes the press alone. The Anchor is its own parent group, so the clause can be read to tie the two, and tied sensors all activate."
-  note: "The text does not say whether an Anchor ranks with its children or above them."
+  status: fixed
+  summary: "A sensor that is a direct child of an Anchor took the press alone. The Anchor is its own parent group and the sensor's, which ties the two, and tied sensors all activate."
+  note: "PointingSensorSystem::tiedAnchor. A sensor in a group below the Anchor still takes the press alone. Scene PointingDeviceSensor/anchor-is-tied-with-the-sensor-in-it; pointing_without_navigation_test."
 
 - id: INLINE-GLOBAL
   nodes: [Inline]

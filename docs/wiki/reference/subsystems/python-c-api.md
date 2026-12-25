@@ -30,7 +30,8 @@ does not search a custom install prefix, so pass the full path (for example
 | A struct has another size or layout than the recorded ABI | `ImportError` when the package is imported |
 
 A library of an older C ABI minor lacks the newer functions. Reaching one raises
-`AttributeError`.
+`AttributeError`. Calls supported by older libraries still raise `X3DError` on failure.
+Before minor 29, the library supplies no parse error line, so `X3DError.line` is `None`.
 
 ## Lifetime and threads
 
@@ -78,7 +79,7 @@ These parts of the C API have no method of their own:
 | Drawing | Glyph atlases, packed and external geometry, GPU skinning, particles, volumes, splats, shaders, generated textures, shadows and projectors, environment lights, outlines, bounding boxes, visible items, movies |
 | Navigation | Mouse, key and analog navigation (`x3d_session_nav_*`, `x3d_session_set_nav_*`), viewpoint groups, `x3d_fit_camera`, view offsets |
 | Host settings and state | Browser options, rendering properties, descriptions, font libraries, physics and H-Anim state, DIS |
-| Input and control | Touches, text input (`x3d_session_string_key`), room frames, the X3DRC listener |
+| Input and control | Touches, text input (`x3d_session_string_key`), room frames |
 | Paths and problems | NodePath objects; the Inline, Anchor, resource and room diagnostics |
 
 ## Generated declarations

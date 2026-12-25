@@ -2,7 +2,7 @@
 title: "ADR-0070: Deferred Inline loader ancestry"
 summary: An Inline that loads later still knows which files led to it, so files that include each other stop.
 tags: [adr, inline, assets, runtime]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../reference/subsystems/parse-readers.md
   - ../../reference/subsystems/inline-expand.md
@@ -27,6 +27,10 @@ Each deferred Inline of a fetched document keeps its own loader
 (`Scene::deferredInlineResolvers`). The loader holds the loading rules and the urls
 that led to that node. It takes precedence over the session's resolver.
 
+An Inline refused as a cycle is recorded with its urls in `Scene::refusedInlines`. A
+running session does not ask for it again until its url or `load` changes. This covers
+the local file loaders, whose Inlines keep no loader of their own.
+
 The chain belongs to one path through the files. Two Inlines of one file, or a file
 loaded again, are independent.
 
@@ -34,8 +38,8 @@ loaded again, are independent.
 
 - Cycles through deferred Inlines stop, within one file or across several.
 - A loaded scene keeps its loader and what the loader refers to.
-- A host's own resolver has to detect cycles itself. The runtime cannot know which
-  file it chose.
+- A host's own resolver has to detect cycles itself and throw `InlineCycleError`. The
+  runtime cannot know which file it chose.
 
 ## Alternatives rejected
 

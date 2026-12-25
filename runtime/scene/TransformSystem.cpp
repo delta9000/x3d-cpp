@@ -5,6 +5,7 @@
 #include "GeoNodes.hpp"
 #include "GeometryFields.hpp"
 #include "NodeKind.hpp"
+#include "NodeListDiff.hpp"
 #include "PlacementTraversal.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneEdge.hpp"
@@ -256,7 +257,7 @@ void TransformSystem::buildInitialIndex(const Scene &scene, const std::vector<Sc
                                         DirtyTracker *rebuilt) {
   inlineScenes_ = scene.expandedInlineScenes;
   world_.clear(); children_.clear(); walked_.clear();
-  nearestTransform_.clear(); directChildren_.clear(); refCount_.clear();
+  nearestTransform_.clear(); directChildren_.clear(); refCount_.clear(); listedChildren_.clear();
   roots_.clear(); lifetime_.clear();
   initialEdges_.clear();
   mountedEdges_.clear();
@@ -416,8 +417,10 @@ void TransformSystem::registerEdge(const SFNode &owner, const X3DNode *parentTra
 template<class F>
 void TransformSystem::forEachSpatialChild(const X3DNode &node, F &&visit) const {
   const bool humanoid = hasNodeKind(&node, kKindHAnimHumanoid);
+  const FieldInfo *last = nullptr;
+  SceneEdge edge{};
   forEachSceneChild(inlineScenes_, node, [&](const FieldInfo &field, const auto &child) {
-    const SceneEdge edge = sceneEdge(node, field);
+    if (std::exchange(last, &field) != &field) edge = sceneEdge(node, field);
     const bool named = edge == SceneEdge::Named;
     if (edge != SceneEdge::Reported && !(named && humanoid)) visit(child, named);
   });
@@ -552,6 +555,7 @@ void TransformSystem::eraseSubtree(const X3DNode *c, const X3DNode *parentServin
   }
   world_.erase(c); children_.erase(c); lifetime_.erase(c);
   nearestTransform_.erase(c); walked_.erase(c); refCount_.erase(c); namedOnly_.erase(c);
+  listedChildren_.erase(c);
 }
 
 // Re-walk only the direct children of grouping node `g` whose set changed: new
@@ -563,20 +567,31 @@ bool TransformSystem::reindexChildren(const X3DNode *g, DirtyTracker &dirty) {
   if (!walked_.count(g)) return false; // g is not part of the indexed graph
   auto live = lifetime_.at(g).lock();
   if (!live) return false; // removed earlier in the same batch of field writes
-  std::unordered_set<const X3DNode *> now;
-  auto oldIt = directChildren_.find(g);
-  std::vector<const X3DNode *> removed;
+  auto &listed = listedChildren_[g];
+  if (listed.empty())
+    if (const auto old = directChildren_.find(g); old != directChildren_.end())
+      for (const X3DNode *c : old->second) listed.push_back({c, lifetime_.at(c)});
+  // A new child can stand at the address of a destroyed one.
+  std::vector<const X3DNode *> before, removed;
+  before.reserve(listed.size());
+  for (const auto &[c, lifetime] : listed) {
+    if (lifetime.expired()) removed.push_back(c);
+    before.push_back(lifetime.expired() ? nullptr : c);
+  }
+  std::vector<const X3DNode *> now;
+  now.reserve(listed.size() + 1);
+  forEachSpatialChild(*g, [&](const SFNode &c, bool) { now.push_back(c.get()); });
+  const auto diff = diffNodeLists(before, now);
+  removed.insert(removed.end(), diff.left.begin(), diff.left.end());
+  if (removed.empty() && diff.joined.empty()) return false;
+
   std::vector<std::pair<SFNode, bool>> added;
+  listed.clear();
   forEachSpatialChild(*g, [&](const SFNode &c, bool names) {
-    if (now.insert(c.get()).second &&
-        (oldIt == directChildren_.end() || !oldIt->second.contains(c.get()) ||
-         lifetime_.at(c.get()).expired()))
+    if (added.size() < diff.joined.size() && diff.joined[added.size()] == listed.size())
       added.emplace_back(c, names);
+    listed.push_back({c.get(), c});
   });
-  if (oldIt != directChildren_.end())
-    for (const X3DNode *c : oldIt->second)
-      if (!now.count(c) || lifetime_.at(c).expired()) removed.push_back(c);
-  if (removed.empty() && added.empty()) return false;
 
   const X3DNode *serving = servingTransformOf(g);
   for (const X3DNode *c : removed) dropEdge(g, c);
@@ -586,7 +601,6 @@ bool TransformSystem::reindexChildren(const X3DNode *g, DirtyTracker &dirty) {
     dirty.markDirty(c.get(), DirtyWorldTransform);
   }
   walkNamed(nullptr);
-  directChildren_[g] = std::move(now);
   return true;
 }
 

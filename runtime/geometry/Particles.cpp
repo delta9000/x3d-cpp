@@ -93,6 +93,8 @@ MeshData particleMesh(const ParticleFrame &f, const ParticleView &view,
       for (const SFVec3f &p : geometry->positions) m.positions.push_back(vec3::add(p, f.positions[i]));
       m.normals.insert(m.normals.end(), geometry->normals.begin(), geometry->normals.end());
       m.texcoords.insert(m.texcoords.end(), geometry->texcoords.begin(), geometry->texcoords.end());
+      m.texcoordWeights.insert(m.texcoordWeights.end(), geometry->texcoordWeights.begin(),
+                               geometry->texcoordWeights.end());
       if (geometry->hasColors)
         m.colors.insert(m.colors.end(), geometry->colors.begin(), geometry->colors.end());
       else if (colored)
@@ -104,6 +106,7 @@ MeshData particleMesh(const ParticleFrame &f, const ParticleView &view,
     m.hasNormals = geometry->hasNormals;
     if (m.normals.size() != m.positions.size()) m.normals.clear();
     if (m.texcoords.size() != m.positions.size()) m.texcoords.clear();
+    if (m.texcoordWeights.size() != m.positions.size()) m.texcoordWeights.clear();
     return m;
   }
   m.hasColors = colored && !m.positions.empty();

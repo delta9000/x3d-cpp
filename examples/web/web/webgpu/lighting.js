@@ -190,7 +190,7 @@ export const lightingMethods = {
     const inverseScale = scale > 0 ? f32(1 / scale) : 1;
     const casters = [];
     for (const { id, mesh, model, castShadow, volume, sourceBrowser } of layer.items) {
-      if (!castShadow || mesh.topology !== C.X3D_TRIANGLES || (!volume && !mesh.ib)) continue;
+      if (!castShadow || mesh.topology !== C.X3D_TOPOLOGY_TRIANGLES || (!volume && !mesh.ib)) continue;
       // Cache the CPU arrays only for meshes used by projector rays. A skin
       // pose or geometry change replaces the mesh, including this cache.
       if (!mesh.indices) {
@@ -238,7 +238,7 @@ export const lightingMethods = {
       }
       if (!shadowEnabled(l) || faces.length === MAX_SHADOW_FACES) return;
       const scoped = draws.filter(d => d.it.mesh.ib && d.it.mesh.count && d.it.lights.includes(i));
-      const casters = scoped.filter(d => !d.blend && d.it.castShadow && d.it.mesh.topology === C.X3D_TRIANGLES);
+      const casters = scoped.filter(d => !d.blend && d.it.castShadow && d.it.mesh.topology === C.X3D_TOPOLOGY_TRIANGLES);
       if (!casters.length) return;
       const p = layer.camera.hostProjection;
       const views = shadowFrusta(l, scoped, p && mul32(p, view));

@@ -191,6 +191,14 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
       keepsPlacedNode() ||
       visibility_.anyLimit() || currentVisibilityInputs().anyLimit())
     return false;
+  // The fonts that arrive or leave decide the layout of Text anywhere.
+  // Retired nodes are compared, not read.
+  const auto namesFont = [&](const auto &nodes) {
+    return std::ranges::any_of(fontLibraryNodes_, [&](const X3DNode *font) {
+      return std::ranges::find(nodes, font) != std::ranges::end(nodes);
+    });
+  };
+  if (namesFont(edit.retired) || namesFont(edit.kept)) return false;
 
   // Census the entire arriving graph, including inactive choices, under
   // one budget. Each node may have several USEs within one document.
@@ -263,6 +271,7 @@ bool SceneExtractor::Impl::refreshStructureScoped(RenderDelta &delta) {
   };
   for (const auto *peer : edit.peers)
     if (!drawsNothing(drawsNothing, ctx_.sceneNodeRef(peer), 0)) return false;
+  if (incoming.fontLibraries) return false;
 
   census_.revision = edit.after;
   moveCensusPaths(census_.lightPaths, std::move(arrivedLights), above, paths);
@@ -586,13 +595,13 @@ void SceneExtractor::Impl::Census::include(const X3DNode *n) {
         type == "TransmitterPdu";
   }
   structuralScope = structuralScope ||
-      (kind & (kKindLayerSet | kKindGeoLOD | kKindText)) || generatedCubes ||
+      (kind & (kKindLayerSet | kKindGeoLOD)) || generatedCubes ||
       type == "Fog";
 }
 
 bool SceneExtractor::Impl::Census::canEditStructure() const {
   return !structuralScope && !scopedSelectionBlocked && !localFogs && !renderedTextures &&
-         !fontLibraries && nurbsSets.empty();
+         nurbsSets.empty();
 }
 
 bool SceneExtractor::Impl::Census::Subtrees::insert(const X3DNode *node) {
@@ -650,6 +659,14 @@ void SceneExtractor::Impl::refreshCensus(bool force) {
     if (hasNodeKind(n, kKindEnvironmentLight)) environments.push_back(n);
     if (hasNodeKind(n, kKindTextureProjector)) projectors.push_back(n);
   });
+  if (!scene_.expandedInlines.empty()) {
+    // A FontLibrary beside the substituted geometry belongs to the source
+    // file. Removing the last InlineGeometry can empty expandedInlines without
+    // naming the library among the retired scene nodes. Remember that scope
+    // until a full walk has collected the remaining libraries.
+    if (!census_.fontLibraries) census_.fontLibraries = !collectFontLibraries(scene_).empty();
+    if (census_.fontLibraries) census_.structuralScope = true;
+  }
   if (!lights.empty() || !fogs.empty() || !environments.empty() || !projectors.empty()) {
     // Follow reverse containment from each of them through every parent,
     // including from an Inline's loaded scene to the Inline.

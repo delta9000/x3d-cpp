@@ -1,0 +1,4 @@
+36 vertices at 3.00 1.00 1.00
+1440 vertices at 1.00 3.50 1.00
+3 vertices at 1.00 2.00 3.00
+broken world refused

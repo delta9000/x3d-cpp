@@ -9,6 +9,7 @@ use crate::{
     location,
     microphone::{Microphone, Use},
     overlay::{Counting, Marks, Statistics},
+    panel::Message,
     remote::Remote,
     save::{Original, Written},
     sites::Sites,
@@ -241,6 +242,8 @@ pub struct Report {
     pub error: Option<String>,
     /// Why there is no world at the address opened last.
     pub failed: Option<String>,
+    /// The line of its file where the reader stopped, from 1.
+    pub failed_line: Option<usize>,
     /// Which of the worlds there have been is running.
     pub number: u64,
     /// The address of the running world, and its title or the description a
@@ -277,7 +280,7 @@ pub struct Report {
     /// is not about it.
     pub fresh: bool,
     /// Taken by the window.
-    pub messages: Vec<String>,
+    pub messages: Vec<Message>,
     /// What the world's Scripts printed. Taken by the window too.
     pub printed: Vec<String>,
     pub links: Vec<Link>,
@@ -667,7 +670,7 @@ impl State {
     fn message(&self, text: String) {
         let mut report = self.outlet.report();
         if report.messages.len() < 1000 {
-            report.messages.push(text);
+            report.messages.push(Message::problem(&text));
         }
     }
 
@@ -815,6 +818,7 @@ impl State {
         report.error = None;
         report.rejected = None;
         report.failed = None;
+        report.failed_line = None;
         let (generation, surface, drawn) = (self.generation, self.surface, self.offer());
         let commands = self.commands.clone();
         thread::spawn(move || {
@@ -853,7 +857,10 @@ impl State {
                     let mut world = running.view.session().world.borrow_mut();
                     match Remote::start(&mut world, Some(remote.token)) {
                         Ok(remote) => self.outlet.report().remote = Some(remote),
-                        Err(error) => messages.push(format!("no remote control: {error:#}")),
+                        Err(error) => {
+                            let text = format!("no remote control: {error:#}");
+                            messages.push(Message::problem(&text));
+                        }
                     }
                 }
             }
@@ -884,6 +891,7 @@ impl State {
             }
             Err(error) => {
                 let rejected = error.downcast_ref::<Rejected>();
+                let line = rejected.and_then(|r| r.line());
                 let rejected = rejected.and_then(|r| r.source.clone());
                 let error = Some(format!("{error:#}"));
                 if again {
@@ -891,10 +899,12 @@ impl State {
                     if rejected.is_some() {
                         report.source = rejected;
                     }
-                    report.messages.extend(error.clone());
+                    let message = error.as_deref().map(Message::problem);
+                    report.messages.extend(message.map(|m| m.at(line)));
                     report.error = error;
                 } else {
                     report.failed = error;
+                    report.failed_line = line;
                     report.rejected = rejected;
                 }
                 drop(report);
@@ -1094,15 +1104,17 @@ impl State {
             }
             let (microphone, problem) = running.microphone.follow(&running.assets.ear);
             messages.extend(problem);
+            let messages = messages.iter().map(|text| Message::problem(text));
+            let mut messages: Vec<_> = messages.collect();
             if !messages.is_empty()
                 && let Some(source) = self.outlet.report().source.clone()
             {
                 // Each looks through the whole text.
                 for message in messages.iter_mut().take(32) {
-                    source::locate(&source, message);
+                    message.line = source::locate(&source, &mut message.text);
                 }
             }
-            messages.append(&mut failures);
+            messages.extend(failures.iter().map(|text| Message::problem(text)));
             let log = world.take_script_log()?;
             for p in world.take_load_problems()? {
                 // The fetch that failed has told why.
@@ -1111,7 +1123,8 @@ impl State {
                     let place = [p.node_type.as_str(), p.node_def.as_str()].join(" ");
                     let parts = [place.trim(), &p.url, &p.detail];
                     let parts: Vec<_> = parts.into_iter().filter(|p| !p.is_empty()).collect();
-                    messages.push(parts.join(": "));
+                    let line = p.line.map(|line| line as usize);
+                    messages.push(Message::problem(&parts.join(": ")).at(line));
                 }
             }
             let tree = match inspect {

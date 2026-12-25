@@ -2,7 +2,7 @@
 title: Rust crate
 summary: What the x3d crate covers, how it links the C library, and its rules for resources, events and threads.
 tags: [reference, subsystem, rust, c-api]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../c-api/index.md
   - python-c-api.md
@@ -36,12 +36,23 @@ The build script needs libclang, for bindgen, and these variables:
 
 | Variable | Meaning |
 |---|---|
-| `X3D_C_LIB_DIR` | Directory of the built `x3d_c` library. Required |
+| `X3D_C_PREFIX` | Prefix of an [installed library](../../how-to/build-and-install.md#install-the-c-library-and-the-tools): takes the library from its `lib` or `lib64` and the header from its `include` |
+| `X3D_C_LIB_DIR` | Directory of the `x3d_c` library, before the prefix. Required without one |
 | `X3D_C_LIB_NAME` | Library name to link. Default `x3d_c` |
+| `X3D_C_INCLUDE_DIR` | Directory that holds `x3d/x3d_c.h`. Default the prefix's `include`, else the source tree's own header |
+
+The install does not hold the crate itself: take it from the source tree of the same
+version, by path or as a git dependency.
 
 The crate's own tests find the library through a run path. Cargo does not pass a run path on
-to a dependent program, so the program's build script adds one. It reads the directory from
-`DEP_X3D_C_LIB_DIR`.
+to a dependent program, so on Linux and macOS the program's own `build.rs` adds one:
+
+```rust
+fn main() {
+    let lib = std::env::var("DEP_X3D_C_LIB_DIR").unwrap();
+    println!("cargo:rustc-link-arg=-Wl,-rpath,{lib}");
+}
+```
 
 `Document::parse` and the import functions fail with `Status::Unsupported` when the library's
 ABI major differs from the header's or its minor is older.

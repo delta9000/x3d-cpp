@@ -257,7 +257,9 @@ impl Lights {
                 .iter()
                 .copied()
                 .filter(|d| {
-                    !d.blend && d.it.info.cast_shadow != 0 && d.mesh.topology == X3D_TRIANGLES
+                    !d.blend
+                        && d.it.info.cast_shadow != 0
+                        && d.mesh.topology == X3D_TOPOLOGY_TRIANGLES
                 })
                 .collect::<Vec<_>>();
             if casters.is_empty() {

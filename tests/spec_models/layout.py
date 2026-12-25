@@ -9,6 +9,8 @@ form, so the pixels each rectangle covers follow from the Layout fields.
 The clause names no colour for a pixel no layer draws, so the first layer is a
 grey backdrop that fills the image and every pixel has a predicted colour.
 
+LayoutViewports gives the same layers and groups a Viewport of their own.
+
 Positions are in pixels from the bottom left corner of the image.
 """
 
@@ -195,11 +197,26 @@ class Stack:
     size: tuple = (1.0, 1.0)        # Rectangle2D size, in content units (pixels in a ScreenGroup)
     translation: tuple | None = None    # Transform translation in content units, if any
     screen: bool = False            # the Rectangle2D sits in a ScreenGroup
+    viewports: dict[int, tuple] = field(default_factory=dict)   # clipBoundary by index in layouts
+
+    def regions(self, broken: str | None) -> dict[int, Frame]:
+        """The part of the image each viewport leaves, by index in layouts."""
+        out, around = {}, IMAGE
+        for i, (left, right, bottom, top) in sorted(self.viewports.items()):
+            if broken == "viewport-nested":
+                around = IMAGE
+            w, h = (right - left) * around.w, (top - bottom) * around.h
+            around = out[i] = Frame(around.x0 + left * around.w, around.y0 + bottom * around.h, w, h, w, h,
+                                    outermost=True)
+        return out
 
     def frames(self, broken: str | None) -> list[Frame]:
-        out, parent = [], IMAGE
+        out, parent, first = [], IMAGE, 0
+        regions = {} if broken == "viewport-layout" else self.regions(broken)
         for i, layout in enumerate(self.layouts):
-            parent = place(layout, parent, self.layouts[:i], broken)
+            if i in regions:
+                parent, first = regions[i], i
+            parent = place(layout, parent, self.layouts[first:i], broken)
             out.append(parent)
         return out
 
@@ -208,6 +225,8 @@ class Stack:
         if broken != "layer-clip" and not frames[0].contains(x, y):
             return False
         if broken == "group-unclipped" and not all(f.contains(x, y) for f in frames[1:]):
+            return False
+        if broken != "viewport-clip" and not all(r.contains(x, y) for r in self.regions(broken).values()):
             return False
         inner = frames[-1]
         cx, cy = inner.x0 + inner.w / 2, inner.y0 + inner.h / 2
@@ -229,9 +248,15 @@ class Stack:
         if self.translation is not None:
             t = " ".join(xm.fmt32(v) for v in self.translation)
             shape = f'<Transform translation="{t} 0">{shape}</Transform>'
-        for layout in reversed(self.layouts[1:]):
-            shape = f"<LayoutGroup>{layout.element()}{shape}</LayoutGroup>"
-        return (f'<LayoutLayer containerField="layers">{self.layouts[0].element()}{shape}'
+
+        def viewport(i: int) -> str:
+            if i not in self.viewports:
+                return ""
+            return f'<Viewport containerField="viewport" clipBoundary="{" ".join(map(str, self.viewports[i]))}"/>'
+
+        for i, layout in reversed(list(enumerate(self.layouts))[1:]):
+            shape = f"<LayoutGroup>{viewport(i)}{layout.element()}{shape}</LayoutGroup>"
+        return (f'<LayoutLayer containerField="layers">{viewport(0)}{self.layouts[0].element()}{shape}'
                 "</LayoutLayer>")
 
 
@@ -374,7 +399,7 @@ class LayoutRectangles(PixelModel):
         """Random pixels, and pixels just either side of every rectangle's edges."""
         chosen = {(rng.randrange(SIZE), rng.randrange(SIZE)) for _ in range(48)}
         for stack in self.stacks:
-            for f in stack.frames(None):
+            for f in (*stack.frames(None), *stack.regions(None).values()):
                 for _ in range(2):
                     along_x = f.x0 + rng.random() * f.w
                     along_y = f.y0 + rng.random() * f.h
@@ -441,4 +466,48 @@ class LayoutRectangles(PixelModel):
         return out
 
 
-MODELS = [LayoutRectangles]
+class LayoutViewports(LayoutRectangles):
+    """Layout layers and groups with a viewport."""
+
+    covers = {"LayoutLayer": ("viewport",), "LayoutGroup": ("viewport",)}
+    rules = {
+        "viewport-clip": Rule("36.4.2", "The content of a LayoutGroup, and of a LayoutLayer as of any layer, "
+                              "appears only inside the clipBoundary of its viewport."),
+        "viewport-nested": Rule("35.4.3", "The clipBoundary of a LayoutGroup's viewport is a part of what the "
+                                "layer's viewport leaves."),
+        "viewport-layout": Rule("36.4.1", "A layout under a viewport is an outermost one, and its parent rectangle "
+                                "is what the viewport leaves.", "reading"),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        super().configure(rng)
+
+        def boundary() -> tuple:
+            # Even widths in both directions, so that every nested edge falls between two pixels.
+            out: list[float] = []
+            for _ in range(2):
+                width = rng.randrange(8, 17, 2)
+                low = rng.randint(0, 16 - width)
+                out += [low / 16, (low + width) / 16]
+            return tuple(out)
+
+        for stack in self.stacks:
+            if rng.random() < 0.6:
+                stack.viewports[0] = boundary()
+            if len(stack.layouts) > 1 and rng.random() < 0.75:
+                nested = [rng.randint(0, 3), rng.randint(5, 8), rng.randint(0, 3), rng.randint(5, 8)]
+                stack.viewports[rng.randrange(1, len(stack.layouts))] = tuple(v / 8 for v in nested)
+        self.samples = self.choose_samples(rng)
+
+    def simpler(self) -> list["LayoutRectangles"]:
+        out = [other for other in super().simpler()
+               if all(max(stack.viewports, default=0) < len(stack.layouts) for stack in other.stacks)]
+        for i, stack in enumerate(self.stacks):
+            for at in stack.viewports:
+                other = copy.deepcopy(self)
+                del other.stacks[i].viewports[at]
+                out.append(other)
+        return out
+
+
+MODELS = [LayoutRectangles, LayoutViewports]

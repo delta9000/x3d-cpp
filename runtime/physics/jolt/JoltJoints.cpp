@@ -1,9 +1,6 @@
 #include "JoltBackendDetail.hpp"
 
-#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
-
 #include <algorithm>
-#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <iterator>
@@ -31,7 +28,9 @@ static Vec3 perpendicularTo(Vec3 axis) {
 
 namespace {
 
-using Axis = SixDOFConstraintSettings::EAxis;
+// A joint's degrees of freedom, along and about the axes of its frame.
+enum Axis { TranslationX, TranslationY, TranslationZ, RotationX, RotationY, RotationZ };
+constexpr int NumTranslation = RotationX;
 
 constexpr float kFreeAngle = 3.14159f; // |limit| at or past pi leaves an angle free
 constexpr float kMaxLever = 1.0e5f;       // m, from a joint's body to its anchor
@@ -61,11 +60,11 @@ bool isZero(const SFVec3f &v) { return Vec3(v.x, v.y, v.z).LengthSq() < 1e-12f; 
 // Hinge and Slider: X is the axis. Universal: X is axis1 x axis2 (locked),
 // Y is axis1. DoubleAxisHinge: X is axis2 (the wheel), Y is axis1 (the
 // steering, with the stop).
-struct SixDofFrame {
+struct JointFrame {
   Vec3 x, y;
 };
 
-SixDofFrame sixDofFrame(const ConstraintDesc &desc) {
+JointFrame jointFrame(const ConstraintDesc &desc) {
   switch (desc.kind) {
   case ConstraintDesc::Kind::Ball:
     return {Vec3::sAxisX(), Vec3::sAxisY()};
@@ -86,32 +85,32 @@ SixDofFrame sixDofFrame(const ConstraintDesc &desc) {
 }
 
 // A Universal or DoubleAxisHinge joint with both axes keeps them
-// perpendicular through a HookeConstraint row instead of a six-DOF lock.
+// perpendicular instead of locking a rotation of its frame.
 bool hookeAxes(const ConstraintDesc &d) {
   return (d.kind == ConstraintDesc::Kind::Universal ||
           d.kind == ConstraintDesc::Kind::DoubleAxisHinge) &&
          !isZero(d.axis) && !isZero(d.axis2);
 }
 
-// The degrees of freedom the joint's six-DOF constraint removes. A Hinge,
-// Universal or DoubleAxisHinge axis given as zero locks its rotation too; with
-// both axes the rotation about their cross product is the HookeConstraint's.
+// The degrees of freedom the joint removes from its frame. A Hinge, Universal
+// or DoubleAxisHinge axis given as zero locks its rotation too; with both axes
+// the rotation about their cross product is held by hookeAxes' row instead.
 bool locks(const ConstraintDesc &d, Axis a) {
   using K = ConstraintDesc::Kind;
   switch (d.kind) {
   case K::Ball:
-    return a < Axis::NumTranslation;
+    return a < NumTranslation;
   case K::Hinge:
-    return a != Axis::RotationX || isZero(d.axis);
+    return a != RotationX || isZero(d.axis);
   case K::Slider:
-    return a != Axis::TranslationX;
+    return a != TranslationX;
   case K::Universal:
-    return a < Axis::NumTranslation || (a == Axis::RotationX && !hookeAxes(d)) ||
-           (a == Axis::RotationY && isZero(d.axis)) || (a == Axis::RotationZ && isZero(d.axis2));
+    return a < NumTranslation || (a == RotationX && !hookeAxes(d)) ||
+           (a == RotationY && isZero(d.axis)) || (a == RotationZ && isZero(d.axis2));
   case K::DoubleAxisHinge:
-    return (a < Axis::NumTranslation && !(a == Axis::TranslationY && d.suspensionForce > 0.0f)) ||
-           (a == Axis::RotationZ && !hookeAxes(d)) || (a == Axis::RotationX && isZero(d.axis2)) ||
-           (a == Axis::RotationY && isZero(d.axis));
+    return (a < NumTranslation && !(a == TranslationY && d.suspensionForce > 0.0f)) ||
+           (a == RotationZ && !hookeAxes(d)) || (a == RotationX && isZero(d.axis2)) ||
+           (a == RotationY && isZero(d.axis));
   }
   return false;
 }
@@ -120,81 +119,20 @@ bool hasSuspension(const ConstraintDesc &d) {
   return d.kind == ConstraintDesc::Kind::DoubleAxisHinge && d.suspensionForce > 0.0f;
 }
 
-// §37 DoubleAxisHinge suspension: a spring along axis1 (constraint Y) at rest at 0.
-SpringSettings suspensionSpring(const ConstraintDesc &d) {
-  SpringSettings spring;
-  spring.mMode = ESpringMode::StiffnessAndDamping;
-  spring.mStiffness = d.suspensionForce;
-  spring.mDamping = std::clamp(d.suspensionErrorCorrection, 0.0f, 1.0f) * 2.0f *
-                    std::sqrt(d.suspensionForce);
-  return spring;
-}
-
-// The joint's rows, soft when its constantForceMix is above 0.
-SpringSettings jointSpring(const ConstraintDesc &d, float h) {
-  return odeSpring(d.errorCorrection, std::max(d.constantForceMix, 0.0f), h);
-}
-
-// Limits for every axis: a locked axis is [0, 0] (hard, or soft through its
-// spring), a free one unbounded. A soft locked rotation is left free and held
-// by a position motor instead, as Jolt's rotation limits take no spring. The
-// joint's own degree of freedom has no Jolt limit: its stop is applyStop's.
-void jointLimits(const ConstraintDesc &d, bool soft, Vec3 &tMin, Vec3 &tMax, Vec3 &rMin,
-                 Vec3 &rMax) {
-  float lo[Axis::Num], hi[Axis::Num];
-  for (int i = 0; i < Axis::Num; ++i) {
-    const auto a = static_cast<Axis>(i);
-    const bool rotation = a >= Axis::RotationX;
-    const bool locked = locks(d, a) && !(rotation && soft);
-    const float free = rotation ? JPH_PI : FLT_MAX;
-    lo[i] = locked || (a == Axis::TranslationY && hasSuspension(d)) ? 0.0f : -free;
-    hi[i] = locked || (a == Axis::TranslationY && hasSuspension(d)) ? 0.0f : free;
-  }
-  tMin = Vec3(lo[0], lo[1], lo[2]);
-  tMax = Vec3(hi[0], hi[1], hi[2]);
-  rMin = Vec3(lo[3], lo[4], lo[5]);
-  rMax = Vec3(hi[3], hi[4], hi[5]);
-}
-
-// The springs of the locked translations (and the suspension), and the
-// motors: a position motor holds each soft locked rotation; the
-// DoubleAxisHinge velocity motors drive axis1 and axis2 when their torque is
-// positive (the HookeConstraint's, when the joint has one).
-void applyJointDrive(SixDOFConstraint &c, const ConstraintDesc &d, const SpringSettings &soft) {
-  for (int i = 0; i < Axis::NumTranslation; ++i) {
-    const auto a = static_cast<Axis>(i);
-    if (a == Axis::TranslationY && hasSuspension(d)) c.SetLimitsSpringSettings(a, suspensionSpring(d));
-    else c.SetLimitsSpringSettings(a, locks(d, a) ? soft : SpringSettings());
-  }
-  const bool dah = d.kind == ConstraintDesc::Kind::DoubleAxisHinge && !hookeAxes(d);
-  for (int i = Axis::RotationX; i < Axis::Num; ++i) {
-    const auto a = static_cast<Axis>(i);
-    MotorSettings &motor = c.GetMotorSettings(a);
-    EMotorState state = EMotorState::Off;
-    if (locks(d, a)) {
-      motor.SetTorqueLimit(FLT_MAX);
-      motor.mSpringSettings = soft;
-      if (soft.HasStiffness()) state = EMotorState::Position;
-    } else if (dah && (a == Axis::RotationX || a == Axis::RotationY)) {
-      const float torque = std::max(0.0f, a == Axis::RotationX ? d.motor2MaxTorque : d.motor1MaxTorque);
-      motor.SetTorqueLimit(torque);
-      if (torque > 0.0f) state = EMotorState::Velocity;
-    }
-    c.SetMotorState(a, state);
-  }
-  // desc velocities are bodyA's rate relative to bodyB; Jolt's target is
-  // bodyB's rate relative to bodyA.
-  if (dah) c.SetTargetAngularVelocityCS(Vec3(-d.motor2Velocity, -d.motor1Velocity, 0.0f));
-}
-
-// The HookeConstraint's softness and motors: axis1 and axis2 as each body
-// carries it now (a DoubleAxisHinge's; a Universal joint has none).
-void applyHookeDrive(jolt::HookeConstraint &c, const ConstraintDesc &d, const SpringSettings &soft) {
-  c.SetSpring(soft);
+// The joint's locked translations, softness, suspension and motors: what a run-time change to its
+// fields or to the step length updates in place.
+void applyJointDrive(jolt::JointConstraint &c, const ConstraintDesc &d) {
+  for (int i = 0; i < NumTranslation; ++i) c.LockTranslation(i, locks(d, static_cast<Axis>(i)));
+  c.SetSoftness(d.constantForceMix, d.errorCorrection);
+  // §37 DoubleAxisHinge suspension: a spring along axis1 at rest at 0.
+  const float stiffness = hasSuspension(d) ? d.suspensionForce : 0.0f;
+  c.SetSuspension(stiffness, std::clamp(d.suspensionErrorCorrection, 0.0f, 1.0f) * 2.0f *
+                                 std::sqrt(stiffness));
+  // desc velocities are bodyA's rate relative to bodyB; the motor's is the
+  // reverse. A motor about an axis given as zero has nothing to turn.
   const bool dah = d.kind == ConstraintDesc::Kind::DoubleAxisHinge;
-  // desc velocities are bodyA's rate relative to bodyB; the motor's is the reverse.
-  c.SetMotor(0, -d.motor1Velocity, dah ? d.motor1MaxTorque : 0.0f);
-  c.SetMotor(1, -d.motor2Velocity, dah ? d.motor2MaxTorque : 0.0f);
+  c.SetMotor(0, -d.motor1Velocity, dah && !isZero(d.axis) ? d.motor1MaxTorque : 0.0f);
+  c.SetMotor(1, -d.motor2Velocity, dah && !isZero(d.axis2) ? d.motor2MaxTorque : 0.0f);
 }
 
 // Hinge limits in the §37 domain: minAngle <= 0 <= maxAngle, at most pi each
@@ -264,36 +202,40 @@ JointStop jointStop(const ConstraintDesc &d) {
 // the joint locks, as ODE solves a joint's rows together, so stopping a
 // body hinged off its centre of mass turns it about the anchor rather than
 // spinning it in place.
-void applyStop(BodyInterface &bi, SixDOFConstraint &c, const jolt::HookeConstraint *hooke,
-               const ConstraintDesc &desc, const JointStop &stop, float dt) {
+void applyStop(BodyInterface &bi, jolt::JointConstraint &c, const JointStop &stop, float dt) {
   if (stop.row == JointStop::Row::None || dt <= 0.0f) return;
   Body *b1 = c.GetBody1();
   Body *b2 = c.GetBody2();
   const bool dyn1 = b1->IsDynamic(), dyn2 = b2->IsDynamic();
   if ((!dyn1 || !b1->IsActive()) && (!dyn2 || !b2->IsActive())) return;
   const Mat44 frame1 = c.GetConstraintToBody1Matrix();
+  const Mat44 frame2 = c.GetConstraintToBody2Matrix();
   const RVec3 a1 = b1->GetCenterOfMassTransform() * frame1.GetTranslation();
-  const RVec3 a2 = b2->GetCenterOfMassTransform() * c.GetConstraintToBody2Matrix().GetTranslation();
+  const RVec3 a2 = b2->GetCenterOfMassTransform() * frame2.GetTranslation();
   const Vec3 r1 = Vec3(a1 - b1->GetCenterOfMassPosition());
   const Vec3 r2 = Vec3(a2 - b2->GetCenterOfMassPosition());
-  Vec3 axes[3];
-  for (int i = 0; i < 3; ++i) axes[i] = (b1->GetRotation() * frame1.GetColumn3(i)).Normalized();
   const bool linear = stop.row == JointStop::Row::SlideX;
-  const Vec3 n = axes[stop.row == JointStop::Row::SwingY ? 1 : 0];
+  const bool steering = stop.row == JointStop::Row::SwingY;
+  const bool reversed = steering && c.Axis1OnBody2();
+  const Vec3 n = reversed ? (b2->GetRotation() * frame2.GetColumn3(1)).Normalized()
+                          : (b1->GetRotation() * frame1.GetColumn3(steering ? 1 : 0)).Normalized();
 
   float position = 0.0f, rate = 0.0f;
   if (linear) {
     position = Vec3(a2 - a1).Dot(n);
     rate = (b2->GetPointVelocity(a2) - b1->GetPointVelocity(a1)).Dot(n);
   } else {
-    Quat q = c.GetRotationInConstraintSpace();
+    Quat q = c.RelativeRotation();
     if (q.GetW() < 0.0f) q = -q;
     if (stop.row == JointStop::Row::TwistX) {
       position = 2.0f * std::atan2(q.GetX(), q.GetW());
     } else {
       Quat swing, twist;
-      q.GetSwingTwist(swing, twist);
+      // Remove wheel spin in the frame carrying axis1, then express the
+      // steering angle in the same body2-relative-to-body1 sign as the rate.
+      (reversed ? q.Conjugated() : q).GetSwingTwist(swing, twist);
       position = 2.0f * std::atan2(swing.GetY(), swing.GetW());
+      if (reversed) position = -position;
     }
     rate = (b2->GetAngularVelocity() - b1->GetAngularVelocity()).Dot(n);
   }
@@ -318,23 +260,13 @@ void applyStop(BodyInterface &bi, SixDOFConstraint &c, const jolt::HookeConstrai
   // The rows: those the joint locks keep their relative velocity, the stop
   // row changes by dRate. A row's Jacobian acts +1 on body2, -1 on body1;
   // translations are measured at the anchors, as the constraint measures them.
-  struct Row {
-    Vec3 lin1, ang1, lin2, ang2;
-  };
-  constexpr int kMaxRows = 8; // six locked axes, the Hooke row and the stop
+  using Row = jolt::JointConstraint::Row;
+  Row held[jolt::JointConstraint::kMaxRows];
+  const int locked = c.Rows(0.0f, held); // no step: the suspension is no lock
+  constexpr int kMaxRows = jolt::JointConstraint::kMaxRows + 1;
   Row rows[kMaxRows];
-  int count = 0;
-  for (int i = 0; i < 6; ++i) {
-    const auto a = static_cast<Axis>(i);
-    if (!locks(desc, a)) continue;
-    const Vec3 t = axes[i % 3];
-    rows[count++] = i < 3 ? Row{-t, -r1.Cross(t), t, r2.Cross(t)}
-                          : Row{Vec3::sZero(), -t, Vec3::sZero(), t};
-  }
-  if (hooke != nullptr) {
-    const Vec3 t = hooke->RowAxis();
-    if (t != Vec3::sZero()) rows[count++] = Row{Vec3::sZero(), -t, Vec3::sZero(), t};
-  }
+  std::copy_n(held, locked, rows);
+  int count = locked;
   const int s = count++;
   rows[s] = linear ? Row{-n, -r1.Cross(n), n, r2.Cross(n)}
                    : Row{Vec3::sZero(), -n, Vec3::sZero(), n};
@@ -383,80 +315,56 @@ void applyStop(BodyInterface &bi, SixDOFConstraint &c, const jolt::HookeConstrai
   }
 }
 
-// Every §37 joint is one Jolt six-DOF constraint at the anchor, in the
-// joint's frame: Jolt's own soft springs and position motors give its locked
-// rows ODE's constraint force mixing.
-Ref<Constraint> createConstraint(Body &bodyA, Body &b2, const ConstraintDesc &desc, float h) {
-  SixDOFConstraintSettings ss;
-  ss.mSpace = EConstraintSpace::WorldSpace;
+// Every §37 joint is one JointConstraint at the anchor, in the joint's frame.
+Ref<jolt::JointConstraint> createConstraint(Body &bodyA, Body &b2, const ConstraintDesc &desc) {
+  using Rotation = jolt::JointConstraintSettings::Rotation;
+  jolt::JointConstraintSettings s;
   const auto withinLever = [](Vec3 anchor, const Body &body) {
     const Vec3 com(body.GetCenterOfMassPosition());
     const float lever = (anchor - com).Length();
     return lever > kMaxLever ? com + (anchor - com) * (kMaxLever / lever) : anchor;
   };
   const Vec3 anchor = withinLever(Vec3(desc.anchor.x, desc.anchor.y, desc.anchor.z), bodyA);
-  ss.mPosition1 = RVec3(anchor);
+  s.anchor1 = RVec3(anchor);
   // The world (or a fixed body) does not turn, so its lever has no effect.
-  ss.mPosition2 = RVec3(b2.IsStatic() ? anchor : withinLever(anchor, b2));
-  const SixDofFrame f = sixDofFrame(desc);
-  ss.mAxisX1 = ss.mAxisX2 = f.x;
-  ss.mAxisY1 = ss.mAxisY2 = f.y;
-  ss.mSwingType = ESwingType::Pyramid;
-  const SpringSettings soft = jointSpring(desc, h);
-  Vec3 tMin, tMax, rMin, rMax;
-  jointLimits(desc, soft.HasStiffness(), tMin, tMax, rMin, rMax);
+  s.anchor2 = RVec3(b2.IsStatic() ? anchor : withinLever(anchor, b2));
+  const JointFrame f = jointFrame(desc);
+  s.axisX = f.x;
+  s.axisY = f.y;
+  // The frame's rotations: none, two or all three are locked.
+  int lockedRotations = 0;
   for (int i = 0; i < 3; ++i) {
-    ss.SetLimitedAxis(static_cast<Axis>(i), tMin[i], tMax[i]);
-    ss.SetLimitedAxis(static_cast<Axis>(Axis::RotationX + i), rMin[i], rMax[i]);
+    if (locks(desc, static_cast<Axis>(RotationX + i))) ++lockedRotations;
+    else s.freeAxis = i;
   }
-  Ref<Constraint> c = ss.Create(bodyA, b2);
-  if (c != nullptr) applyJointDrive(static_cast<SixDOFConstraint &>(*c), desc, soft);
+  s.rotation = hookeAxes(desc)       ? Rotation::Hooke
+               : lockedRotations == 3 ? Rotation::Locked
+               : lockedRotations == 2 ? Rotation::Hinge
+                                      : Rotation::Free;
+  // Universal axis1 = Y, axis2 = Z (axis2 made perpendicular to axis1);
+  // DoubleAxisHinge axis1 = Y, axis2 = X. Axis1 rides the joint's body1,
+  // which is bodyB (the world) when the joint is reversed.
+  s.axis1 = f.y;
+  s.axis2 = desc.kind == ConstraintDesc::Kind::Universal ? f.x.Cross(f.y) : f.x;
+  s.axis1OnBody2 = desc.reversed;
+  Ref<jolt::JointConstraint> c = static_cast<jolt::JointConstraint *>(s.Create(bodyA, b2));
+  applyJointDrive(*c, desc);
   return c;
 }
 
-// The axis row of a Universal or DoubleAxisHinge joint with both axes, from
-// the six-DOF frame's axes: Universal axis1 = Y, axis2 = Z (axis2 made
-// perpendicular to axis1); DoubleAxisHinge axis1 = Y, axis2 = X. Axis1 rides
-// the joint's body1, which is bodyB (the world) when the joint is reversed.
-Ref<jolt::HookeConstraint> createHooke(Body &bodyA, Body &b2, const ConstraintDesc &desc, float h) {
-  if (!hookeAxes(desc)) return nullptr;
-  const SixDofFrame f = sixDofFrame(desc);
-  jolt::HookeConstraintSettings hs;
-  hs.axis1 = f.y;
-  hs.axis2 = desc.kind == ConstraintDesc::Kind::Universal ? f.x.Cross(f.y) : f.x;
-  hs.axis1OnBody2 = desc.reversed;
-  Ref<jolt::HookeConstraint> c = static_cast<jolt::HookeConstraint *>(hs.Create(bodyA, b2));
-  applyHookeDrive(*c, desc, jointSpring(desc, h));
-  return c;
-}
-
-// Add a joint's constraints to the world, enabled while both its bodies are.
-void addJoint(JoltWorld &w, Constraint &c, jolt::HookeConstraint *hooke) {
-  const BodyInterface &bi = w.physics->GetBodyInterface();
-  for (Constraint *part : {&c, static_cast<Constraint *>(hooke)}) {
-    if (part == nullptr) continue;
-    part->SetEnabled(bothAdded(bi, static_cast<TwoBodyConstraint &>(*part)));
-    w.physics->AddConstraint(part);
-  }
+// Add a joint to the world, enabled while both its bodies are.
+void addJoint(JoltWorld &w, jolt::JointConstraint &c) {
+  c.SetEnabled(bothAdded(w.physics->GetBodyInterface(), c));
+  w.physics->AddConstraint(&c);
 }
 
 } // namespace
-
-void jolt::refreshJointSprings(JoltWorld &w, float h) {
-  for (std::size_t i = 0; i < w.constraints.size(); ++i) {
-    if (w.constraints[i] == nullptr) continue;
-    const SpringSettings soft = jointSpring(w.constraintDescs[i], h);
-    applyJointDrive(static_cast<SixDOFConstraint &>(*w.constraints[i]), w.constraintDescs[i], soft);
-    if (w.hookes[i] != nullptr) applyHookeDrive(*w.hookes[i], w.constraintDescs[i], soft);
-  }
-}
 
 void jolt::applyJointStops(JoltWorld &w, float h) {
   BodyInterface &bi = w.physics->GetBodyInterface();
   for (std::size_t i = 0; i < w.constraints.size(); ++i)
     if (w.constraints[i] != nullptr && w.constraints[i]->GetEnabled())
-      applyStop(bi, static_cast<SixDOFConstraint &>(*w.constraints[i]), w.hookes[i].GetPtr(),
-                w.constraintDescs[i], w.stops[i], h);
+      applyStop(bi, *w.constraints[i], w.stops[i], h);
 }
 
 void jolt::refreshJointedPairs(JoltWorld &w) {
@@ -487,24 +395,20 @@ ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
   if (bodyA == nullptr) return kInvalidConstraintHandle;
   Body *bodyB = bodyPtrForHandle(w, desc.bodyB);
   Body &b2 = bodyB ? *bodyB : Body::sFixedToWorld;
-  Ref<Constraint> c = createConstraint(*bodyA, b2, desc, w.springStep);
-  if (c == nullptr) return kInvalidConstraintHandle;
-  Ref<jolt::HookeConstraint> hooke = createHooke(*bodyA, b2, desc, w.springStep);
-  addJoint(w, *c, hooke.GetPtr());
+  Ref<jolt::JointConstraint> c = createConstraint(*bodyA, b2, desc);
+  addJoint(w, *c);
   if (!w.freeConstraints.empty()) {
     const std::size_t i = w.freeConstraints.back();
     w.freeConstraints.pop_back();
     w.constraints[i] = c;
     w.constraintDescs[i] = desc;
     w.stops[i] = jointStop(desc);
-    w.hookes[i] = hooke;
     w.jointsChanged = true;
     return static_cast<ConstraintHandle>(i + 1);
   }
   w.constraints.push_back(c);  // keep the Ref alive for the world's lifetime
   w.constraintDescs.push_back(desc);
   w.stops.push_back(jointStop(desc));
-  w.hookes.push_back(hooke);
   w.jointsChanged = true;
   return static_cast<ConstraintHandle>(w.constraints.size());  // 1-based handle
 }
@@ -521,20 +425,12 @@ bool JoltBackend::updateConstraint(WorldHandle world, ConstraintHandle handle,
   if (old.kind != desc.kind || old.bodyA != desc.bodyA || old.bodyB != desc.bodyB ||
       old.anchor != desc.anchor || old.axis != desc.axis || old.axis2 != desc.axis2)
     return false; // geometry changed: replaceConstraint
-  Constraint *c = w.constraints[i].GetPtr();
+  jolt::JointConstraint *c = w.constraints[i].GetPtr();
   if (c == nullptr) return false; // its body was removed
-  // Every constraint this backend creates is six-DOF (Jolt builds without RTTI).
-  auto &sd = static_cast<SixDOFConstraint &>(*c);
-  const SpringSettings soft = jointSpring(desc, w.springStep);
-  Vec3 tMin, tMax, rMin, rMax;
-  jointLimits(desc, soft.HasStiffness(), tMin, tMax, rMin, rMax);
-  sd.SetTranslationLimits(tMin, tMax);
-  sd.SetRotationLimits(rMin, rMax);
-  applyJointDrive(sd, desc, soft);
-  if (w.hookes[i] != nullptr) applyHookeDrive(*w.hookes[i], desc, soft);
+  applyJointDrive(*c, desc);
   // Wake the bodies so a changed motor, stop or softness acts on a resting joint.
   BodyInterface &bi = w.physics->GetBodyInterface();
-  for (Body *b : {sd.GetBody1(), sd.GetBody2()})
+  for (Body *b : {c->GetBody1(), c->GetBody2()})
     if (b != nullptr && !b->IsStatic() && b != &Body::sFixedToWorld && bi.IsAdded(b->GetID()))
       bi.ActivateBody(b->GetID());
   w.constraintDescs[i] = desc;
@@ -548,17 +444,14 @@ void JoltBackend::removeConstraint(WorldHandle world, ConstraintHandle handle) {
   JoltWorld &w = it->second;
   if (handle == kInvalidConstraintHandle || handle > w.constraints.size()) return;
   const std::size_t i = static_cast<std::size_t>(handle) - 1;
-  if (Constraint *c = w.constraints[i].GetPtr()) {
+  if (jolt::JointConstraint *c = w.constraints[i].GetPtr()) {
     BodyInterface &bi = w.physics->GetBodyInterface();
-    for (Body *b : {static_cast<TwoBodyConstraint *>(c)->GetBody1(),
-                    static_cast<TwoBodyConstraint *>(c)->GetBody2()})
+    for (Body *b : {c->GetBody1(), c->GetBody2()})
       if (b != &Body::sFixedToWorld && !b->IsStatic() && bi.IsAdded(b->GetID()))
         bi.ActivateBody(b->GetID());
     w.physics->RemoveConstraint(c);
   }
-  if (w.hookes[i] != nullptr) w.physics->RemoveConstraint(w.hookes[i].GetPtr());
   w.constraints[i] = nullptr;
-  w.hookes[i] = nullptr;
   w.freeConstraints.push_back(i);
   w.jointsChanged = true;
 }
@@ -574,18 +467,14 @@ bool JoltBackend::replaceConstraint(WorldHandle world, ConstraintHandle handle,
   if (bodyA == nullptr) return false;
   Body *bodyB = bodyPtrForHandle(w, desc.bodyB);
   Body &b2 = bodyB ? *bodyB : Body::sFixedToWorld;
-  Ref<Constraint> c = createConstraint(*bodyA, b2, desc, w.springStep);
-  if (c == nullptr) return false;
+  Ref<jolt::JointConstraint> c = createConstraint(*bodyA, b2, desc);
   const std::size_t i = static_cast<std::size_t>(handle) - 1;
   if (w.constraints[i] != nullptr) w.physics->RemoveConstraint(w.constraints[i].GetPtr());
-  if (w.hookes[i] != nullptr) w.physics->RemoveConstraint(w.hookes[i].GetPtr());
-  Ref<jolt::HookeConstraint> hooke = createHooke(*bodyA, b2, desc, w.springStep);
-  addJoint(w, *c, hooke.GetPtr());
+  addJoint(w, *c);
   BodyInterface &bi = w.physics->GetBodyInterface();
   w.constraints[i] = c;
   w.constraintDescs[i] = desc;
   w.stops[i] = jointStop(desc);
-  w.hookes[i] = hooke;
   w.jointsChanged = true;
   if (!bodyA->IsStatic() && bi.IsAdded(bodyA->GetID())) bi.ActivateBody(bodyA->GetID());
   if (bodyB != nullptr && !bodyB->IsStatic() && bi.IsAdded(bodyB->GetID()))

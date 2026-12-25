@@ -45,7 +45,7 @@ pub fn wrap(t: &x3d_texture_data) -> [u32; 3] {
 }
 // Both magnification and minification reduce to at(0, 0, uv, false).
 fn classic_texture(t: &x3d_texture_data, combine: [u32; 4]) -> bool {
-    matches!(t.source, X3D_TEXTURE_URL | X3D_TEXTURE_PIXELS)
+    matches!(t.source, X3D_TEXTURE_SOURCE_URL | X3D_TEXTURE_SOURCE_PIXELS)
         && t.target == 0
         && t.texcoord_set == 0
         && t.has_tex_coord_gen == 0
@@ -85,7 +85,7 @@ impl Material {
             );
             let m = handle.0;
             let front = sized(|p, n| x3d_material_view(m, p, n))?;
-            let back = if (particles || (!mesh.solid && mesh.topology == X3D_TRIANGLES))
+            let back = if (particles || (!mesh.solid && mesh.topology == X3D_TOPOLOGY_TRIANGLES))
                 && front.has_back_material != 0
                 && front.back_material_constraint_met != 0
             {
@@ -110,8 +110,10 @@ impl Material {
             for i in 0..front.texture_count {
                 let mut t = sized(|p, n| x3d_material_texture_at(m, i, p, n))?;
                 s.textures.get().filter(&mut t);
-                let base = matches!(t.slot, X3D_TEXTURE_DIFFUSE | X3D_TEXTURE_BASE_COLOR)
-                    || (unlit && t.slot == X3D_TEXTURE_EMISSIVE);
+                let base = matches!(
+                    t.slot,
+                    X3D_TEXTURE_SLOT_DIFFUSE | X3D_TEXTURE_SLOT_BASE_COLOR
+                ) || (unlit && t.slot == X3D_TEXTURE_SLOT_EMISSIVE);
                 let k = if base {
                     if mat.stages >= 4 {
                         continue;
@@ -120,21 +122,24 @@ impl Material {
                     mat.stages as usize - 1
                 } else {
                     match t.slot {
-                        X3D_TEXTURE_NORMAL => 4,
-                        X3D_TEXTURE_EMISSIVE => 5,
-                        X3D_TEXTURE_METALLIC_ROUGHNESS if physical => 6,
-                        X3D_TEXTURE_SPECULAR if !physical => 6,
-                        X3D_TEXTURE_OCCLUSION => 7,
-                        X3D_TEXTURE_AMBIENT => 8,
-                        X3D_TEXTURE_SHININESS => 9,
+                        X3D_TEXTURE_SLOT_NORMAL => 4,
+                        X3D_TEXTURE_SLOT_EMISSIVE => 5,
+                        X3D_TEXTURE_SLOT_METALLIC_ROUGHNESS if physical => 6,
+                        X3D_TEXTURE_SLOT_SPECULAR if !physical => 6,
+                        X3D_TEXTURE_SLOT_OCCLUSION => 7,
+                        X3D_TEXTURE_SLOT_AMBIENT => 8,
+                        X3D_TEXTURE_SLOT_SHININESS => 9,
                         _ => continue,
                     }
                 };
                 if mat.slots[k].is_some() {
                     continue;
                 }
-                let cube = matches!(t.source, X3D_TEXTURE_CUBE | X3D_TEXTURE_GENERATED_CUBE);
-                let volume = t.source == X3D_TEXTURE_3D;
+                let cube = matches!(
+                    t.source,
+                    X3D_TEXTURE_SOURCE_CUBE | X3D_TEXTURE_SOURCE_GENERATED_CUBE
+                );
+                let volume = t.source == X3D_TEXTURE_SOURCE_3D;
                 let mip = t.generate_mipmaps != 0
                     && matches!(t.min_filter, 3 | 4 | 6 | 7)
                     && !volume
@@ -404,7 +409,7 @@ impl Material {
 #[test]
 fn classic_texture_requires_default_sampling() {
     let t = x3d_texture_data {
-        source: X3D_TEXTURE_URL,
+        source: X3D_TEXTURE_SOURCE_URL,
         mag_filter: X3D_MAG_DEFAULT,
         min_filter: X3D_MIN_DEFAULT,
         ..Default::default()
@@ -417,7 +422,7 @@ fn classic_texture_requires_default_sampling() {
     }
     for other in [
         x3d_texture_data {
-            source: X3D_TEXTURE_CUBE,
+            source: X3D_TEXTURE_SOURCE_CUBE,
             ..t
         },
         x3d_texture_data { target: 1, ..t },

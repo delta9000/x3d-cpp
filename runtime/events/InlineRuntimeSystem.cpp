@@ -74,7 +74,11 @@ void InlineRuntimeSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
     // value is the one already loaded, so count every write.
     ctx.addNodeFieldWriteListener(
         node, ctx.guardCallback(*this, [this, node](const FieldAddress &a) {
-          if (a.field == "url") ++urlWrites_[node];
+          if (a.field != "url") return;
+          ++urlWrites_[node];
+          // Start the preference list over even if the same urls were
+          // written while a lower-priority candidate was pending.
+          scene_.pendingInlineFallbacks.erase(node);
         }));
   }
   if (auto *lod = dynamic_cast<x3d::nodes::GeoLOD *>(node);
@@ -133,6 +137,7 @@ void InlineRuntimeSystem::expandSite(const SFNode &node, const auto &expanded) {
   scene_.pendingInlineFallbacks.merge(site.pendingInlineFallbacks);
   scene_.nodeBaseUrls.merge(site.nodeBaseUrls);
   scene_.deferredInlineResolvers.merge(site.deferredInlineResolvers);
+  scene_.refusedInlines.merge(site.refusedInlines);
   scene_.expandedInlineScenes.merge(site.expandedInlineScenes);
   for (auto &[group, original] : site.expandedInlines)
     scene_.expandedInlines[group] = std::move(original);
@@ -186,11 +191,16 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
       scene_.pendingInlineFallbacks.erase(n);
       continue;
     }
-    const auto url = inline_detail::readUrl(*n);
-    if (auto it = attempted_.find(n); it != attempted_.end() && it->second == url &&
+    // A cycle refused during document loading counts as the first attempt.
+    // Preserve the write counter of any later refusal made by this system.
+    if (!scene_.refusedInlines.empty())
+      if (auto refused = scene_.refusedInlines.extract(ctx.sceneNodeRef(n)))
+        attempted_.try_emplace(n, Attempt{std::move(refused.mapped()), 0});
+    const Attempt attempt{inline_detail::readUrl(*n), urlWrites(n)};
+    if (auto it = attempted_.find(n); it != attempted_.end() && it->second == attempt &&
         !(poll && scene_.pendingInlines.count(n)))
       continue;
-    attempted_[n] = url;
+    attempted_[n] = attempt;
     due.insert(n);
   }
   if (due.empty()) return;
@@ -298,7 +308,7 @@ std::optional<ChildStatus> InlineRuntimeSystem::loadStatus(const X3DNode *node) 
     return ChildStatus::Ready;
   // A url not asked for yet is loaded by this tick's update.
   const auto tried = attempted_.find(key);
-  if (tried == attempted_.end() || tried->second != url || scene_.pendingInlines.contains(node))
+  if (tried == attempted_.end() || tried->second != Attempt{url, urlWrites(node)} || scene_.pendingInlines.contains(node))
     return ChildStatus::Loading;
   return ChildStatus::Failed;
 }
@@ -412,6 +422,7 @@ void InlineRuntimeSystem::addToScene(Tile &tile) {
   scene_.nodeBaseUrls.insert(child.nodeBaseUrls.begin(), child.nodeBaseUrls.end());
   scene_.deferredInlineResolvers.insert(child.deferredInlineResolvers.begin(),
                                         child.deferredInlineResolvers.end());
+  scene_.refusedInlines.insert(child.refusedInlines.begin(), child.refusedInlines.end());
   scene_.pendingInlines.insert(child.pendingInlines.begin(), child.pendingInlines.end());
   scene_.pendingInlineFallbacks.insert(child.pendingInlineFallbacks.begin(),
                                        child.pendingInlineFallbacks.end());
@@ -489,6 +500,7 @@ void InlineRuntimeSystem::finishReleases(X3DExecutionContext &ctx) {
   released_.clear();
   std::erase_if(scene_.nodeBaseUrls, [](const auto &entry) { return entry.first.expired(); });
   std::erase_if(scene_.deferredInlineResolvers, [](const auto &entry) { return entry.first.expired(); });
+  std::erase_if(scene_.refusedInlines, [](const auto &entry) { return entry.first.expired(); });
   if (departed_.empty()) return;
   for (auto &tile : std::exchange(departed_, {})) {
     takeFromScene(tile, ctx);
@@ -620,6 +632,7 @@ void InlineRuntimeSystem::releaseRemoved(X3DExecutionContext &ctx) {
   std::erase_if(scene_.nodeBaseUrls, expired);
   std::erase_if(scene_.protoInitialValueProfiles, expired);
   std::erase_if(scene_.deferredInlineResolvers, expired);
+  std::erase_if(scene_.refusedInlines, expired);
   std::erase_if(scene_.unitFieldSources, expired);
 }
 
@@ -802,6 +815,7 @@ void InlineRuntimeSystem::unload(X3DNode *inlineNode, X3DExecutionContext &ctx) 
   prune(scene_.nodeBaseUrls);
   prune(scene_.protoInitialValueProfiles);
   prune(scene_.deferredInlineResolvers);
+  prune(scene_.refusedInlines);
   prune(scene_.unitFieldSources);
   for (auto p = scene_.expandedSources.begin(); p != scene_.expandedSources.end();)
     if (nodes.count(p->first)) p = scene_.expandedSources.erase(p); else ++p;

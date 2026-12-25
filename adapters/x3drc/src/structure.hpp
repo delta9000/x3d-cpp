@@ -47,6 +47,7 @@ public:
   void place(std::int64_t change) { placements_ += change; }
 
 private:
+  static constexpr std::size_t kMinSweep = 256;
   struct Made {
     std::weak_ptr<nodes::X3DNode> node;
     std::size_t bytes, routes;
@@ -55,12 +56,15 @@ private:
     std::weak_ptr<nodes::X3DNode> from, to;
   };
   void recount();
+  /// Recounts once the tables have doubled: a weak_ptr keeps its node's allocation.
+  void sweep();
   std::int64_t inScene() const;
 
   runtime::RuntimeSession &rt_;
   const Limits &limits_;
   std::unordered_map<const nodes::X3DNode *, Made> made_;
   std::vector<Wire> wires_;
+  std::size_t sweepAt_ = kMinSweep;
   std::size_t bytes_ = 0, routes_ = 0;
   std::int64_t placements_ = 0;
   std::optional<std::int64_t> atFirst_; ///< the placements before the first edit

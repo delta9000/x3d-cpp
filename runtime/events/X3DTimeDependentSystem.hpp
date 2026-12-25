@@ -71,6 +71,10 @@ protected:
     double cycleInterval = 1.0;
     double lastCycleTick = 0.0;
     double pausedAt = 0.0;
+    // A pause can cross a loop boundary before its outputs are sent. Keep
+    // the actual boundary even if the phase origin moves during the pause.
+    std::int64_t pausedCycle = 0;
+    double pausedCycleStart = 0.0;
     double stopInputAt = 0.0;
     bool restartAllowed = false;
     bool stopInputInPast = false;

@@ -8,7 +8,7 @@ struct x3d_mesh {
   const float *normals = nullptr, *colors = nullptr, *tangents = nullptr;
   const float *texcoords = nullptr; // set 0, or the glyph atlas coordinates
   struct TexcoordSet {
-    const float *uv, *str;
+    const float *uv, *str, *weights;
   };
   std::vector<TexcoordSet> texcoordSets;
   const float *primaryStr = nullptr;
@@ -105,11 +105,13 @@ std::unique_ptr<x3d_mesh> viewMesh(runtime::extract::MeshRef source) {
     const auto *str = m.texcoordSets3.empty()
         ? mesh->primaryStr
         : perVertex(m.texcoordSets3[std::min(i, m.texcoordSets3.size() - 1)]);
-    mesh->texcoordSets.push_back({floatsOf(m.texcoordSets[i]), str});
+    mesh->texcoordSets.push_back({floatsOf(m.texcoordSets[i]), str,
+                                  i < m.texcoordSetWeights.size() ? perVertex(m.texcoordSetWeights[i])
+                                                                  : nullptr});
   }
   const float *primary = perVertex(m.texcoords);
   if (m.texcoordSets.empty() && !m.isGlyphMesh && primary)
-    mesh->texcoordSets.push_back({primary, mesh->primaryStr});
+    mesh->texcoordSets.push_back({primary, mesh->primaryStr, perVertex(m.texcoordWeights)});
   mesh->texcoords = m.isGlyphMesh ? primary
                     : mesh->texcoordSets.empty() ? nullptr : mesh->texcoordSets.front().uv;
   for (const auto &attribute : m.vertexAttributes) {
@@ -142,9 +144,9 @@ runtime::extract::MeshRef itemMesh(const runtime::extract::RenderItem &item) {
 
 x3d_topology topology(sdk::Topology value) {
   switch (value) {
-  case sdk::Topology::Triangles: return X3D_TRIANGLES;
-  case sdk::Topology::Lines: return X3D_LINES;
-  case sdk::Topology::Points: return X3D_POINTS;
+  case sdk::Topology::Triangles: return X3D_TOPOLOGY_TRIANGLES;
+  case sdk::Topology::Lines: return X3D_TOPOLOGY_LINES;
+  case sdk::Topology::Points: return X3D_TOPOLOGY_POINTS;
   }
   throw Error{X3D_ERR_INTERNAL, "unknown mesh topology"};
 }
@@ -380,6 +382,17 @@ x3d_status x3d_mesh_texcoord_set3_at(const x3d_mesh *pointer, size_t set, const 
   });
 }
 
+x3d_status x3d_mesh_texcoord_weights_at(const x3d_mesh *pointer, size_t set, const float **out) {
+  return boundary([&]() -> x3d_status {
+    auto &result = output(out);
+    const auto &mesh = required(pointer);
+    const auto *weights = set < mesh.texcoordSets.size() ? mesh.texcoordSets[set].weights : nullptr;
+    if (!weights) return fail(X3D_ERR_NOT_FOUND, "every weight of this set is 1");
+    result = weights;
+    return X3D_OK;
+  });
+}
+
 void x3d_mesh_free(x3d_mesh *mesh) { delete mesh; }
 
 static_assert(X3D_MAX_CLIP_PLANES * 4 == sizeof(x3d_item_info::clip_planes) / sizeof(float));
@@ -389,12 +402,12 @@ x3d_status x3d_session_item_info(const x3d_session *pointer, uint32_t id, x3d_it
   return fill(out, size, [&](auto &result) {
     const auto &session = checkedSession(pointer);
     const auto &item = checkedItem(session, id);
-    result.kind = item.particles ? X3D_ITEM_PARTICLES
-                  : item.volume  ? X3D_ITEM_VOLUME
-                  : item.mesh && item.mesh->splats ? X3D_ITEM_SPLATS
-                                                   : X3D_ITEM_MESH;
-    result.role = item.role == sdk::RenderItem::Role::CollisionProxy ? X3D_ITEM_COLLISION_PROXY
-                                                                    : X3D_ITEM_VISUAL;
+    result.kind = item.particles ? X3D_ITEM_KIND_PARTICLES
+                  : item.volume  ? X3D_ITEM_KIND_VOLUME
+                  : item.mesh && item.mesh->splats ? X3D_ITEM_KIND_SPLATS
+                                                   : X3D_ITEM_KIND_MESH;
+    result.role = item.role == sdk::RenderItem::Role::CollisionProxy ? X3D_ITEM_ROLE_COLLISION_PROXY
+                                                                    : X3D_ITEM_ROLE_VISUAL;
     result.layer = item.layer;
     copyViewport(result.viewport, item.viewport);
     result.cast_shadow = item.castShadow;

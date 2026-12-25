@@ -1,0 +1,49 @@
+- id: SCRIPT-REFRESH-WINDOW-START
+  component: Scripting
+  nodes: [Script]
+  clause: "9.3.2"
+  severity: minor
+  status: fixed
+  fields: [Script.autoRefresh, Script.autoRefreshTimeLimit]
+  summary: "The refresh window of a Script loaded before the first tick opened at time 0, so with a host clock far from 0 autoRefreshTimeLimit had already passed and the Script never refreshed."
+  note: "The window now opens at the first tick. Tests: script_system_test (auto refresh); spec model ScriptReload."
+
+- id: SCRIPT-LOAD-EVENT
+  component: Scripting
+  nodes: [Script]
+  clause: "9.3.2"
+  severity: minor
+  status: fixed
+  fields: [Script.load]
+  summary: "An event to Script.load did nothing: TRUE did not read a program that load FALSE had deferred, and FALSE did not stop its refreshes."
+  note: "A fresh load retries the first URL even after a failed or cancelled attempt. Tests: script_system_test (load TRUE); spec model ScriptReload."
+
+- id: DIS-MAPPING-LOAD-REFRESH
+  component: DIS
+  nodes: [DISEntityTypeMapping]
+  clause: "28.3.2"
+  severity: minor
+  status: fixed
+  fields: [DISEntityTypeMapping.load, DISEntityTypeMapping.autoRefresh, DISEntityTypeMapping.autoRefreshTimeLimit]
+  summary: "load, autoRefresh and autoRefreshTimeLimit of a DISEntityTypeMapping were not read: the model of a new entity was loaded at once and never again."
+  note: "The Inline that holds an entity's model now takes the three fields of its mapping. Tests: dis_test; spec model MappedModelRefresh."
+
+- id: NURBS-SET-ADD-GEOMETRY
+  component: NURBS
+  nodes: [NurbsSet]
+  clause: "27.4.8"
+  severity: major
+  status: fixed
+  fields: [NurbsSet.addGeometry, NurbsSet.removeGeometry]
+  summary: "addGeometry and removeGeometry of a NurbsSet did nothing."
+  note: "They edit geometry as addChildren and removeChildren edit a child list. Tests: mesh_builder_nurbs_test nurbs_set_tessellation_scale_and_shared_count; spec model NurbsSetTessellation."
+
+- id: GEO-VIEW-ALL-NEAR-PLANE
+  component: Geospatial
+  nodes: [GeoViewpoint]
+  clause: "23.4.6"
+  severity: minor
+  status: fixed
+  fields: [GeoViewpoint.viewAll]
+  summary: "viewAll on a GeoViewpoint could leave the near plane behind the front of the box: the avatar size grows with the eye's elevation, and the near plane was compared before the eye had moved."
+  note: "Tests: navigation_session_test; spec model GeoViewpointFraming."

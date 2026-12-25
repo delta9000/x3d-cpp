@@ -67,6 +67,12 @@ bool X3DExecutionContext::removedNode(const X3DNode *node) {
     cascade_.removed_.erase(node);
     return false;
   }
+  if (auto retired = state_->retired_.find(node);
+      retired != state_->retired_.end() && retired->second.expired()) {
+    state_->retired_.erase(retired);
+    cascade_.removed_.erase(node);
+    return false;
+  }
   return true;
 }
 
@@ -86,6 +92,12 @@ void X3DExecutionContext::purgeParkedRoutes() {
     }
     for (const X3DNode *n : deadLoose) cascade_.loose_.erase(n);
     state_->loosePurgeAt_ = std::max<std::size_t>(kParkedPurgeMin, 2 * cascade_.loose_.size());
+  }
+  if (state_->retired_.size() >= std::max(kParkedPurgeMin, state_->retiredPurgeAt_)) {
+    std::erase_if(state_->retired_, [&](const auto &entry) {
+      return entry.second.expired() && (cascade_.removed_.erase(entry.first), true);
+    });
+    state_->retiredPurgeAt_ = 2 * state_->retired_.size();
   }
   if (state_->parkedRoutes_.size() >= kParkedPurgeMin &&
       state_->parkedRoutes_.size() < state_->parkedPurgeAt_) return;

@@ -50,7 +50,7 @@ browser WebAssembly build omits Jolt. See [Physics](../subsystems/physics.md).
 | `x3d_session_hanim_mass` | §26.3.4 combined mass, centre of mass and inertia tensor (symmetric 3×3, about the centre, world axes) of an HAnimHumanoid's `segments`, each placed by its first-path world transform as of the last tick (`humanoidMassProperties`). `X3D_ERR_TYPE` for another node. |
 | `x3d_session_hanim_ik` | §26.3.3 stiffness-weighted CCD (`solveJointChainIK` with the scene's frame above the first joint): rotations that move an effector in the tip joint's frame toward a world target, root first, 4 floats each. The host writes them to the joints' `rotation`. `iterations` <= 0 uses 16 (at most 256); a negative `tolerance` uses 1e-4. A chain of more than 4096 joints is `X3D_ERR_LIMIT`; an empty chain or a non-finite point is `X3D_ERR_ARGUMENT`. |
 
-`X3D_DIAGNOSTIC_HANIM` from `x3d_doc_validate` reports names and hierarchy
+`X3D_DIAGNOSTIC_CATEGORY_HANIM` from `x3d_doc_validate` reports names and hierarchy
 against the same tables. See [H-Anim](../subsystems/hanim.md).
 
 ## Audio
@@ -81,7 +81,7 @@ beyond the destination's channel capacity are silent. See
 [Sound](../subsystems/sound.md) for listener selection and mixing.
 
 The adapter resolves audio URLs against the session's document directory. It
-fetches WAV bytes through `resource_handler` with `X3D_RESOURCE_AUDIO`, or from
+fetches WAV bytes through `resource_handler` with `X3D_RESOURCE_KIND_AUDIO`, or from
 the local file system when no handler is set. A library built with
 `X3D_CPP_BUILD_MPG123` also decodes MP3. A MovieTexture sounds once the host has
 given it a [movie](render-feed.md#movies).
@@ -122,7 +122,7 @@ CMake cache variable `X3D_C_API_SCRIPT_ENGINE`:
 `x3d_session_options.scripts` nonzero the session runs every Script node,
 including those in Inlines loaded later, and `Browser.createX3DFromString`
 parses with the SDK's string scene factory. External Script urls go to the
-`resource_handler` as `X3D_RESOURCE_SCRIPT`, or are read from the document's
+`resource_handler` as `X3D_RESOURCE_KIND_SCRIPT`, or are read from the document's
 directory without a handler. Without an engine, `scripts` makes
 `x3d_session_create` return `X3D_ERR_UNSUPPORTED`. Engines are in
 [Script execution](../subsystems/system-script.md).

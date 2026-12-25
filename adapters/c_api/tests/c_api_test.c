@@ -70,10 +70,10 @@ int x3d_c_test_document(void)
         x3d_diagnostic entry;
         OK(x3d_diagnostics_at(diagnostics, index, &entry, sizeof entry));
         CHECK_C(entry.message != NULL && entry.message[0] != '\0');
-        CHECK_C(entry.category >= X3D_DIAGNOSTIC_RANGE && entry.category <= X3D_DIAGNOSTIC_ROUTE);
+        CHECK_C(entry.category >= X3D_DIAGNOSTIC_CATEGORY_RANGE && entry.category <= X3D_DIAGNOSTIC_CATEGORY_ROUTE);
         categories |= 1u << (entry.category - 1);
-        if (entry.category == X3D_DIAGNOSTIC_ROUTE) {
-            CHECK_C(entry.severity == X3D_DIAGNOSTIC_ERROR);
+        if (entry.category == X3D_DIAGNOSTIC_CATEGORY_ROUTE) {
+            CHECK_C(entry.severity == X3D_DIAGNOSTIC_SEVERITY_ERROR);
             if (strstr(entry.message, "ROUTE Missing.fraction_changed TO Timer.enabled"))
                 ++missing_def;
             else if (strstr(entry.message, "type mismatch"))
@@ -83,8 +83,8 @@ int x3d_c_test_document(void)
         } else {
             CHECK_C(strstr(entry.message, messages[entry.category - 1]) != NULL);
         }
-        CHECK_C(entry.severity == (entry.category >= X3D_DIAGNOSTIC_VERSION
-                                   ? X3D_DIAGNOSTIC_ERROR : X3D_DIAGNOSTIC_WARNING));
+        CHECK_C(entry.severity == (entry.category >= X3D_DIAGNOSTIC_CATEGORY_VERSION
+                                   ? X3D_DIAGNOSTIC_SEVERITY_ERROR : X3D_DIAGNOSTIC_SEVERITY_WARNING));
     }
     CHECK_C(categories == 0x3fu && missing_def == 1 && mismatched_route == 1);
     {
@@ -368,7 +368,7 @@ int x3d_c_test_runtime(void)
     CHECK_C(x3d_session_item_mesh(session, UINT32_MAX, &mesh) == X3D_ERR_NOT_FOUND);
     OK(x3d_session_item_mesh(session, item, &mesh));
     OK(x3d_mesh_view(mesh, &vertices, sizeof vertices));
-    CHECK_C(vertices.topology == X3D_TRIANGLES && vertices.ccw && vertices.solid &&
+    CHECK_C(vertices.topology == X3D_TOPOLOGY_TRIANGLES && vertices.ccw && vertices.solid &&
             vertices.vertex_count == 36 && vertices.index_count == 36 && vertices.positions && vertices.normals &&
             vertices.indices[0] < vertices.vertex_count);
     OK(x3d_session_item_transform(session, item, world));
@@ -588,7 +588,7 @@ int x3d_c_test_render_feed(void)
     CHECK_C(m.metallic == 0.25f && m.roughness == 0.75f && m.has_back_material);
     CHECK_C(m.texture_count == 1);
     OK(x3d_material_texture_at(material, 0, &t, sizeof t));
-    CHECK_C(t.slot == X3D_TEXTURE_BASE_COLOR && t.source == X3D_TEXTURE_PIXELS);
+    CHECK_C(t.slot == X3D_TEXTURE_SLOT_BASE_COLOR && t.source == X3D_TEXTURE_SOURCE_PIXELS);
     CHECK_C(t.width == 2 && t.height == 1 && t.depth == 1 && t.rgba);
     CHECK_C(t.rgba[0] == 255 && t.rgba[1] == 0 && t.rgba[3] == 255 && t.rgba[5] == 255);
     CHECK_C(t.texcoord_set == 0 && t.stage_count == 0 && t.target == 0);
@@ -606,7 +606,7 @@ int x3d_c_test_render_feed(void)
     CHECK_C(m.model == X3D_MATERIAL_PHONG && m.diffuse[1] == 0.2f && m.transparency == 0.5f);
     CHECK_C(!m.has_back_material && m.texture_count == 1);
     OK(x3d_material_texture_at(material, 0, &t, sizeof t));
-    CHECK_C(t.source == X3D_TEXTURE_URL && t.url_count == 2 && t.rgba == NULL);
+    CHECK_C(t.source == X3D_TEXTURE_SOURCE_URL && t.url_count == 2 && t.rgba == NULL);
     CHECK_C(t.urls[1].size == 9 && memcmp(t.urls[1].data, "brick.jpg", 9) == 0);
     CHECK_C(t.base_url != NULL && t.repeat_s && t.repeat_t);
     x3d_material_free(material);
@@ -686,11 +686,11 @@ static x3d_resource_status tile_asset(void *user, const char *url, x3d_resource_
     const char *path;
     size_t size;
     x3d_tile_selection *nested = NULL;
-    if (kind != X3D_RESOURCE_INLINE || !host ||
+    if (kind != X3D_RESOURCE_KIND_INLINE || !host ||
         x3d_tileset_tick(host->set, NULL, 0, 0, &nested) != X3D_ERR_BUSY ||
-        x3d_tileset_destroy(host->set) != X3D_ERR_BUSY) return X3D_RESOURCE_FAILED;
+        x3d_tileset_destroy(host->set) != X3D_ERR_BUSY) return X3D_RESOURCE_STATUS_FAILED;
     if (host->pending && (!strcmp(url, "city/b") || !strcmp(url, "s/1.0.1")))
-        return X3D_RESOURCE_PENDING;
+        return X3D_RESOURCE_STATUS_PENDING;
     if (!strcmp(url, "s/0.0.0"))
         path = X3D_C_TEST_FIXTURES "/coarse.json";
     else if (!strcmp(url, "s/1.0.1"))
@@ -700,9 +700,9 @@ static x3d_resource_status tile_asset(void *user, const char *url, x3d_resource_
     else if (!strcmp(url, "city/a") || !strcmp(url, "city/b") || !strcmp(url, "city/coarse"))
         path = X3D_C_TEST_FIXTURES "/trees.pnts";
     else
-        return X3D_RESOURCE_FAILED;
+        return X3D_RESOURCE_STATUS_FAILED;
     size = read_fixture(path, host->bytes, sizeof host->bytes);
-    return size ? x3d_test_reply(reply, host->bytes, size) : X3D_RESOURCE_FAILED;
+    return size ? x3d_test_reply(reply, host->bytes, size) : X3D_RESOURCE_STATUS_FAILED;
 }
 
 static x3d_resource_status tile_model(void *user, const char *url, x3d_resource_kind kind,
@@ -710,11 +710,11 @@ static x3d_resource_status tile_model(void *user, const char *url, x3d_resource_
 {
     struct tile_host *host = user;
     size_t size;
-    if (!host || kind != X3D_RESOURCE_INLINE ||
-        (strcmp(url, "m/0.0.0") && strcmp(url, "m/1.0.1"))) return X3D_RESOURCE_FAILED;
+    if (!host || kind != X3D_RESOURCE_KIND_INLINE ||
+        (strcmp(url, "m/0.0.0") && strcmp(url, "m/1.0.1"))) return X3D_RESOURCE_STATUS_FAILED;
     ++host->models;
     size = read_fixture(X3D_C_TEST_FIXTURES "/triangle.x3d", host->bytes, sizeof host->bytes);
-    return size ? x3d_test_reply(reply, host->bytes, size) : X3D_RESOURCE_FAILED;
+    return size ? x3d_test_reply(reply, host->bytes, size) : X3D_RESOURCE_STATUS_FAILED;
 }
 
 static int settle_tiles(x3d_tileset *set, const x3d_tile_view *views, size_t count,

@@ -311,8 +311,8 @@ private:
     std::size_t line = 1, lineStart = 0;
     for (std::size_t i = 0; i < end; ++i)
       if (s_[i] == '\n') { ++line; lineStart = i + 1; }
-    throw std::runtime_error("JSON: " + msg + " at line " + std::to_string(line) +
-                             ", column " + std::to_string(end - lineStart + 1));
+    throw ParseError("JSON: " + msg + " at line " + std::to_string(line) + ", column " +
+                         std::to_string(end - lineStart + 1), line);
   }
 
   void skipBom() {

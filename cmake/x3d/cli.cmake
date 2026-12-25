@@ -151,6 +151,17 @@ if(X3D_CPP_BUILD_TESTS AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET x3d_qui
     endif()
 endif()
 
+# One long kiosk session through the C library alone: autoRefresh, Inline swaps,
+# X3DRC clients, physics and sound together. scripts/soak.sh runs it for 300,000 ticks.
+if(X3D_CPP_BUILD_TESTS AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET x3d_quickjs
+        AND TARGET x3d_c AND TARGET x3drc)
+    add_executable(x3d_kiosk_soak "${CMAKE_CURRENT_SOURCE_DIR}/tools/kiosk_soak.cpp")
+    target_link_libraries(x3d_kiosk_soak PRIVATE x3d_cpp::c_api)
+    if(NOT X3D_CPP_SAN)
+        add_test(NAME x3d_kiosk_soak_smoke COMMAND x3d_kiosk_soak --ticks 6000)
+    endif()
+endif()
+
 if(X3D_CPP_BUILD_TESTS)
     set(_x3d_import_fixtures "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures")
     add_test(NAME x3d_scene_run_inline_glb COMMAND x3d_scene_run

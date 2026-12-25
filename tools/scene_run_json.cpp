@@ -558,11 +558,16 @@ std::string meshJson(runtime::RuntimeSession &session,
     out += "]";
     if (item.particles) {
       if (const auto *frame = ex.particleFrame(id)) {
-        out += ", \"particles\": {\"ages\": " + flat(frame->ages, one);
+        out += ", \"particles\": {\"type\": " + jstr(particleTypeName(frame->type));
+        out += ", \"ages\": " + flat(frame->ages, one);
         out += ", \"lifetimes\": " + flat(frame->lifetimes, one);
         out += ", \"positions\": " + flat(frame->positions, v3);
         out += ", \"velocities\": " + flat(frame->velocities, v3);
-        out += ", \"colors\": " + flat(frame->colors, rgba) + "}";
+        out += ", \"colors\": " + flat(frame->colors, rgba);
+        out += ", \"texCoords\": [";
+        for (std::size_t i = 0; i < frame->texCoords.size(); ++i)
+          out += (i ? ", " : "") + flat(frame->texCoords[i], v2);
+        out += "]}";
       }
     }
     out += ", \"textures\": [";
@@ -742,6 +747,14 @@ std::string feedJson(runtime::RuntimeSession &session,
   for (const auto &box : ex.boundingBoxDisplays())
     entries.emplace_back(tracer.nameOf(box.node), boxJson(box, tracer));
   section("boundingBoxes", entries);
+
+  // The viewpoint list (§23.2.5) as far as ViewpointGroups shape it.
+  entries.clear();
+  for (const auto &v : session.context().viewpoints())
+    if (!v.groups.empty())
+      entries.emplace_back(tracer.nameOf(v.node), std::string("{\"usable\": ") + yes(v.usable) +
+                                                      ", \"listed\": " + yes(v.listed) + "}");
+  section("viewpoints", entries);
 
   entries.clear();
   for (const auto &cube : ex.generatedCubeMaps()) {

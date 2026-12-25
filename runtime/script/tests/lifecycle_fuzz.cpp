@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "AssetDocumentResolvers.hpp"
+#include "FuzzChoices.hpp"
 #include "QuickJsBackend.hpp"
 #include "X3DParse.hpp"
 #include "x3d/sdk.hpp"
@@ -31,17 +32,8 @@ namespace {
 
 namespace rt = x3d::runtime;
 namespace sdk = x3d::sdk;
+using x3d::test::Choices;
 using Node = std::shared_ptr<sdk::X3DNode>;
-
-// The input as a stream of small choices; zeros once it has run out.
-class Choices {
-public:
-  Choices(const std::uint8_t *data, std::size_t size) : at_(data), end_(data + size) {}
-  unsigned below(unsigned n) { return at_ == end_ ? 0 : *at_++ % n; }
-
-private:
-  const std::uint8_t *at_, *end_;
-};
 
 // `pick()` returns a node from `pool`, `S` is the scene and `k` a small number.
 const char *const kStatements[] = {

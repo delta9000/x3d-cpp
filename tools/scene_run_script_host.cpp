@@ -3,7 +3,6 @@
 #include "QuickJsBackend.hpp"
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
-#include "io/file/FileResolver.hpp"
 #ifdef X3D_SCENE_RUN_HAVE_SCRIPT_HOST
 #include "x3drc/script_host.hpp"
 
@@ -36,7 +35,6 @@ void configureScripts(runtime::SessionOptions &options) {
       std::make_shared<x3d::runtime::QuickJsBackend>());
   options.scripts.browserName = "x3d-scene-run";
   options.scripts.browserVersion = "4.0";
-  options.scripts.resolver = x3d::runtime::io::file::makeFileResolver(options.baseUrl);
   options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();
 }
 

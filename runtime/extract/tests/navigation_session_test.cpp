@@ -278,6 +278,26 @@ TEST_CASE("Session navigation: viewAll fits the clip planes and suspends sensing
   }
 }
 
+TEST_CASE("Session navigation: viewAll keeps the near plane of a GeoViewpoint in front of the box") {
+  // The avatar, and with it the near plane, grows with the eye's elevation
+  // (ADR-0054). Framing lifts the eye from 20 m to about 2,000 m.
+  sdk::SessionOptions options;
+  options.interaction.navigation = true;
+  auto s = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo type='"EXAMINE"'/>
+  <GeoViewpoint position='0 0 20' viewAll='true'><GeoOrigin containerField='geoOrigin' geoCoords='0 0 0'/></GeoViewpoint>
+  <Transform translation='2000 0 0'><Shape><Box/></Shape></Transform>
+</Scene></X3D>)"), options);
+  for (const double now : {0.0, 1.0, 2.0}) {
+    s->tick(now);
+    const auto camera = s->extractor().camera();
+    const float depth = -camera.viewMatrix.transformPoint({2000, 0, 0}).z;
+    CHECK(camera.nearPlane < depth - 1);
+    CHECK(camera.farPlane > depth + 1);
+  }
+}
+
 TEST_CASE("Session navigation: binding a viewAll Viewpoint keeps the framed pose") {
   using x3d::core::SFBool;
   using x3d::core::SFRotation;

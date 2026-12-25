@@ -129,7 +129,7 @@ bool sampleInterpolator(const X3DNode &n, bool densify,
     const auto kv = getField<std::vector<SFRotation>>(n, "keyValue", {});
     const bool squad = type == "SquadOrientationInterpolator";
     return sampleKeys(key, kv, squad || densify, [&](float f) {
-      return squad ? squadOrientation(key, kv, f, normalize)
+      return squad ? squadOrientation(key, kv, f)
                    : interpolateValue(key, kv, f, slerpRotation);
     }, out);
   }

@@ -1,5 +1,5 @@
 use crate::{
-    error::{Error, Result, Status, check, out, sized},
+    error::{Error, Result, Status, check, known, out, sized},
     resource::{self, Resolver, Shared},
     session::{Session, SessionOptions},
     sys::*,
@@ -134,9 +134,11 @@ pub enum Severity {
 #[derive(Clone, Debug)]
 pub struct Diagnostic {
     pub severity: Severity,
-    /// One of `sys::X3D_DIAGNOSTIC_*`.
+    /// One of `sys::X3D_DIAGNOSTIC_CATEGORY_*`.
     pub category: u32,
     pub message: String,
+    /// Its line in the document's own file, from 1. The message names it too.
+    pub line: Option<u32>,
 }
 
 pub(crate) fn diagnostics(list: *mut x3d_diagnostics) -> Result<Vec<Diagnostic>> {
@@ -155,13 +157,14 @@ pub(crate) fn diagnostics(list: *mut x3d_diagnostics) -> Result<Vec<Diagnostic>>
         .map(|i| {
             let d = sized::<x3d_diagnostic>(|p, n| unsafe { x3d_diagnostics_at(list.0, i, p, n) })?;
             Ok(Diagnostic {
-                severity: if d.severity == X3D_DIAGNOSTIC_ERROR {
+                severity: if d.severity == X3D_DIAGNOSTIC_SEVERITY_ERROR {
                     Severity::Error
                 } else {
                     Severity::Warning
                 },
                 category: d.category,
                 message: unsafe { text(d.message) },
+                line: known(d.line),
             })
         })
         .collect()

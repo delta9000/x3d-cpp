@@ -44,11 +44,11 @@ CPP_PATTERNS = (
     r"^examples/",
     r"^third_party/",
     r"^tools/",
-    r"^tests/cmake/",
+    r"^tests/(?:cmake|install_hosts|shader_translation)/",
     r"^tests/.*\.(?:c|cc|cpp|cxx|h|hh|hpp)$",
     r"^tests/scenes/",
-    r"^scripts/scene_suite\.py$",
-    r"^scripts/(?:authoring-footprint|validate-examples|verify_install_embed)\.sh$",
+    r"^scripts/(?:check_shader_translations|scene_suite)\.py$",
+    r"^scripts/(?:authoring-footprint|validate-examples|verify_install_(?:embed|hosts))\.sh$",
 )
 
 # Python that only the gcc job's CTest run uses, against the built runtime.

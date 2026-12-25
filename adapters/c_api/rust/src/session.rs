@@ -1,6 +1,6 @@
 use crate::{
     document::{Cancel, Document, c_string, ptr_out, take_buffer, text, view_text},
-    error::{Result, check, out, sized},
+    error::{Result, check, known, out, sized},
     resource::{self, Shared},
     sys::*,
     tiles::TileSelection,
@@ -192,12 +192,12 @@ impl NavMode {
     ];
     fn raw(self) -> x3d_nav_mode {
         match self {
-            Self::None => X3D_NAV_NONE,
-            Self::Examine => X3D_NAV_EXAMINE,
-            Self::Fly => X3D_NAV_FLY,
-            Self::Walk => X3D_NAV_WALK,
-            Self::LookAt => X3D_NAV_LOOKAT,
-            Self::Explore => X3D_NAV_EXPLORE,
+            Self::None => X3D_NAV_MODE_NONE,
+            Self::Examine => X3D_NAV_MODE_EXAMINE,
+            Self::Fly => X3D_NAV_MODE_FLY,
+            Self::Walk => X3D_NAV_MODE_WALK,
+            Self::LookAt => X3D_NAV_MODE_LOOKAT,
+            Self::Explore => X3D_NAV_MODE_EXPLORE,
         }
     }
 }
@@ -246,6 +246,8 @@ pub struct LoadProblem {
     pub node_type: String,
     pub node_def: String,
     pub detail: String,
+    /// The Inline's line in the world's own file, from 1.
+    pub line: Option<u32>,
 }
 
 // The callbacks' state. The library runs them on whichever thread is inside a
@@ -294,7 +296,7 @@ unsafe extern "C" fn on_anchor(
             }),
         );
     }
-    X3D_RESOURCE_READY
+    X3D_RESOURCE_STATUS_READY
 }
 
 unsafe extern "C" fn on_audio_input(
@@ -520,6 +522,7 @@ impl Session {
                     node_type: view_text(d.node_type),
                     node_def: view_text(d.node_def),
                     detail: view_text(d.detail),
+                    line: known(d.line),
                 })
             })
             .collect()
@@ -700,7 +703,7 @@ impl Session {
     /// Overrides the world's navigation mode. `None` gives it back. Offer only
     /// the modes in [`Navigation::offered`].
     pub fn set_navigation(&mut self, mode: Option<NavMode>) -> Result<()> {
-        let mode = mode.map_or(X3D_NAV_SCENE, NavMode::raw);
+        let mode = mode.map_or(X3D_NAV_MODE_SCENE, NavMode::raw);
         check(unsafe { x3d_session_set_nav_mode(self.raw, mode) })
     }
     /// Frames the whole world on the next tick.

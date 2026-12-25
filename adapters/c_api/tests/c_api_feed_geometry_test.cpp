@@ -16,7 +16,7 @@ TEST_CASE("C feed: live particles and their mesh") {
       <Color containerField='color' color='1 0 0  0 0 1'/>
     </ParticleSystem>
   </Scene></X3D>)");
-  const uint32_t id = s.first(X3D_ITEM_PARTICLES);
+  const uint32_t id = s.first(X3D_ITEM_KIND_PARTICLES);
   REQUIRE(id != Session::kNone);
   for (int i = 1; i <= 30; ++i) REQUIRE(x3d_session_tick(s.session, i * 0.1) == X3D_OK);
 
@@ -42,7 +42,7 @@ TEST_CASE("C feed: live particles and their mesh") {
   REQUIRE(x3d_session_item_particle_mesh(s.session, id, nullptr, nullptr, &mesh) == X3D_OK);
   x3d_mesh_data m{};
   REQUIRE(x3d_mesh_view(mesh, &m, sizeof m) == X3D_OK);
-  CHECK(m.topology == X3D_TRIANGLES);
+  CHECK(m.topology == X3D_TOPOLOGY_TRIANGLES);
   CHECK(m.vertex_count == count * 6);
   x3d_mesh_free(mesh);
 
@@ -50,7 +50,7 @@ TEST_CASE("C feed: live particles and their mesh") {
   Session plain("<X3D><Scene><Shape><Box/></Shape></Scene></X3D>");
   CHECK(x3d_session_item_particles(plain.session, plain.items[0], &particles) ==
         X3D_ERR_ARGUMENT);
-  CHECK(plain.info(plain.items[0]).kind == X3D_ITEM_MESH);
+  CHECK(plain.info(plain.items[0]).kind == X3D_ITEM_KIND_MESH);
 }
 
 TEST_CASE("C feed: Gaussian splat attributes") {
@@ -59,7 +59,7 @@ TEST_CASE("C feed: Gaussian splat attributes") {
                     scales='1 2 3  1 1 1' opacities='0.5 1'
                     sphericalHarmonicsDegree0Coef0='0.25 0.5 0.75  1 1 1'/>
   </Scene></X3D>)");
-  const uint32_t id = s.first(X3D_ITEM_SPLATS);
+  const uint32_t id = s.first(X3D_ITEM_KIND_SPLATS);
   REQUIRE(id != Session::kNone);
   x3d_splats *splats = nullptr;
   REQUIRE(x3d_session_item_splats(s.session, id, &splats) == X3D_OK);
@@ -191,7 +191,7 @@ TEST_CASE("C feed: collision proxies are opt-in") {
   </Scene></X3D>)";
   Session plain(xml);
   REQUIRE(plain.items.size() == 1);
-  CHECK(plain.info(plain.items[0]).role == X3D_ITEM_VISUAL);
+  CHECK(plain.info(plain.items[0]).role == X3D_ITEM_ROLE_VISUAL);
 
   x3d_session_options options{};
   options.struct_size = sizeof options;
@@ -200,7 +200,7 @@ TEST_CASE("C feed: collision proxies are opt-in") {
   REQUIRE(proxies.items.size() == 2);
   int proxyCount = 0;
   for (uint32_t id : proxies.items)
-    if (proxies.info(id).role == X3D_ITEM_COLLISION_PROXY) ++proxyCount;
+    if (proxies.info(id).role == X3D_ITEM_ROLE_COLLISION_PROXY) ++proxyCount;
   CHECK(proxyCount == 1);
 
   // A caller built before emit_collision_proxies existed passes a shorter struct.
@@ -360,16 +360,16 @@ TEST_CASE("C feed: vertex attributes and FogCoordinate depths on the mesh") {
 
 TEST_CASE("C feed: every particle geometry type and its mesh") {
   const struct { const char *name; x3d_particle_type type; x3d_topology topology; size_t corners; } cases[] = {
-      {"LINE", X3D_PARTICLE_LINE, X3D_LINES, 2},        {"POINT", X3D_PARTICLE_POINT, X3D_POINTS, 1},
-      {"QUAD", X3D_PARTICLE_QUAD, X3D_TRIANGLES, 6},    {"SPRITE", X3D_PARTICLE_SPRITE, X3D_TRIANGLES, 6},
-      {"TRIANGLE", X3D_PARTICLE_TRIANGLE, X3D_TRIANGLES, 6}, {"GEOMETRY", X3D_PARTICLE_GEOMETRY, X3D_TRIANGLES, 36}};
+      {"LINE", X3D_PARTICLE_LINE, X3D_TOPOLOGY_LINES, 2},        {"POINT", X3D_PARTICLE_POINT, X3D_TOPOLOGY_POINTS, 1},
+      {"QUAD", X3D_PARTICLE_QUAD, X3D_TOPOLOGY_TRIANGLES, 6},    {"SPRITE", X3D_PARTICLE_SPRITE, X3D_TOPOLOGY_TRIANGLES, 6},
+      {"TRIANGLE", X3D_PARTICLE_TRIANGLE, X3D_TOPOLOGY_TRIANGLES, 6}, {"GEOMETRY", X3D_PARTICLE_GEOMETRY, X3D_TOPOLOGY_TRIANGLES, 36}};
   for (const auto &c : cases) {
     CAPTURE(c.name);
     Session s(std::string("<X3D profile='Full' version='4.0'><Scene><ParticleSystem maxParticles='4' "
                           "particleLifetime='10' lifetimeVariation='0' particleSize='2 1' geometryType='") +
               c.name + "'><PointEmitter containerField='emitter' speed='1' direction='0 1 0' mass='1'/>"
                        "<Box containerField='geometry'/></ParticleSystem></Scene></X3D>");
-    const uint32_t id = s.first(X3D_ITEM_PARTICLES);
+    const uint32_t id = s.first(X3D_ITEM_KIND_PARTICLES);
     REQUIRE(id != Session::kNone);
     for (int i = 1; i <= 30; ++i) REQUIRE(x3d_session_tick(s.session, i * 0.1) == X3D_OK);
     x3d_particles *particles = nullptr;

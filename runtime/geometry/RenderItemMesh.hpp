@@ -7,6 +7,7 @@
 #include "Splats.hpp"
 #include "Topology.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -44,6 +45,13 @@ struct MeshData {
   // Authored 3D channels in MultiTextureCoordinate order. Empty entries
   // preserve the positions of 2D and generated channels.
   std::vector<std::vector<SFVec3f>> texcoordSets3;
+  // §33.4.5 the fourth component of a TextureCoordinate4D, for faces on which
+  // it varies. The coordinates above are already divided by it, which is exact
+  // only at the vertices: interpolate coordinate * weight and weight, then
+  // divide. The first list belongs to `texcoords` and `texcoords3`, the others
+  // to each of `texcoordSets`. An empty list means that every weight is 1.
+  std::vector<float> texcoordWeights;
+  std::vector<std::vector<float>> texcoordSetWeights;
   std::vector<SFColorRGBA> colors;
   // §24.4.3 FogCoordinate: the authored fog depth of each emitted position, in
   // [0,1] (0 = unfogged, 1 = the fog colour), replacing the depth derived from
@@ -101,17 +109,28 @@ struct MeshData {
   bool droppedForSize = false;
 };
 
+/// Barycentric weights `w` of a triangle for the coordinates that `weights`
+/// (MeshData::texcoordWeights or one list of texcoordSetWeights) belongs to.
+inline SFVec3f texcoordBarycentric(const std::vector<float> &weights, const SFVec3f &w,
+                                   std::uint32_t a, std::uint32_t b, std::uint32_t c) {
+  if (weights.size() <= std::max({a, b, c})) return w;
+  const SFVec3f q{w.x * weights[a], w.y * weights[b], w.z * weights[c]};
+  const float sum = q.x + q.y + q.z;
+  return sum != 0.0f ? SFVec3f{q.x / sum, q.y / sum, q.z / sum} : w;
+}
+
 /// `mesh` with empty positions, normals and tangents, for a caller that
 /// writes all three. Naming every member makes a new one a compile error here.
 inline MeshData withoutSkinnedStreams(const MeshData &mesh) {
   const auto &[positions, indices, normals, tangents, texcoords, texcoordSets, texcoords3,
-               texcoordSets3, colors, fogDepths, vertexAttributes, latticeIndex, sourceCoordIndex,
-               sourceNormalIndex, topology, ccw, solid, hasNormals, hasTangents, hasColors,
-               colorsHaveAlpha, isGlyphMesh, atlas, atlasRevision, splats, droppedForSize] = mesh;
+               texcoordSets3, texcoordWeights, texcoordSetWeights, colors, fogDepths,
+               vertexAttributes, latticeIndex, sourceCoordIndex, sourceNormalIndex, topology, ccw,
+               solid, hasNormals, hasTangents, hasColors, colorsHaveAlpha, isGlyphMesh, atlas,
+               atlasRevision, splats, droppedForSize] = mesh;
   (void)positions, (void)normals, (void)tangents;
-  return {{}, indices, {}, {}, texcoords, texcoordSets, texcoords3, texcoordSets3, colors,
-          fogDepths, vertexAttributes, latticeIndex, sourceCoordIndex, sourceNormalIndex, topology,
-          ccw, solid, hasNormals, hasTangents, hasColors, colorsHaveAlpha, isGlyphMesh, atlas,
+  return {{}, indices, {}, {}, texcoords, texcoordSets, texcoords3, texcoordSets3,
+          texcoordWeights, texcoordSetWeights, colors, fogDepths, vertexAttributes, latticeIndex,
+          sourceCoordIndex, sourceNormalIndex, topology, ccw, solid, hasNormals, hasTangents, hasColors, colorsHaveAlpha, isGlyphMesh, atlas,
           atlasRevision, splats, droppedForSize};
 }
 

@@ -195,6 +195,13 @@ private:
   // distinct edges reaching it, including roots. A single reference is implicit.
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> directChildren_;
   std::unordered_map<const X3DNode *, std::size_t> refCount_;
+  // The children in field order, for a node whose child list was edited once:
+  // its next edit compares lists instead of looking up every child.
+  struct ListedChild {
+    const X3DNode *node;
+    std::weak_ptr<X3DNode> lifetime;
+  };
+  std::unordered_map<const X3DNode *, std::vector<ListedChild>> listedChildren_;
   // Edges a walk met that only name their node, walked last; and the nodes no
   // other edge has reached.
   struct NamedEdge {

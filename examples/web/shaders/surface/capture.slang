@@ -48,27 +48,33 @@ uint vertexFloat(uint i, uint k) {
   if (wideVertex) { return i * WIDE_STRIDE + k; }
   return i * STRIDE + select(k < STRIDE, k, TC3 + (k - TC3) % 3u);
 }
+// Float k of vertex i, a texture coordinate times its weight.
+float vertexValue(uint i, uint k) {
+  let value = verts[vertexFloat(i, k)];
+  if (!wideVertex || (I.coords3 & WEIGHTED_COORDS) == 0u || k < 11u || k >= TC_WEIGHTS) { return value; }
+  return value * verts[vertexFloat(i, TC_WEIGHTS + select(k < TC3, (k - 11u) / 2u, (k - TC3) / 3u))];
+}
 #ifdef SNAPPED_COVERAGE
 // The vertex at t on the edge from vertex i to vertex j.
 VOut edgeVertex(uint i, uint j, float t) {
   float d[WIDE_STRIDE];
   for (uint k = 0u; k < WIDE_STRIDE; k++) {
-    let a = verts[vertexFloat(i, k)];
-    d[k] = a + (verts[vertexFloat(j, k)] - a) * t;
+    let a = vertexValue(i, k);
+    d[k] = a + (vertexValue(j, k) - a) * t;
   }
   return unpackVertex(d);
 }
 #endif
 VOut captureVertex(uint i) {
   float d[WIDE_STRIDE];
-  for (uint k = 0u; k < WIDE_STRIDE; k++) { d[k] = verts[vertexFloat(i, k)]; }
+  for (uint k = 0u; k < WIDE_STRIDE; k++) { d[k] = vertexValue(i, k); }
   return unpackVertex(d);
 }
 VOut unpackVertex(float d[WIDE_STRIDE]) {
   float3 tc3[4];
   for (uint k = 0u; k < 4u; k++) { let at = TC3 + 3u * k; tc3[k] = float3(d[at], d[at + 1u], d[at + 2u]); }
   return triangleVertex(float3(d[0], d[1], d[2]), float3(d[3], d[4], d[5]), float4(d[6], d[7], d[8], d[9]), d[10],
-    float4(d[11], d[12], d[13], d[14]), float4(d[15], d[16], d[17], d[18]), tc3);
+    float4(d[11], d[12], d[13], d[14]), float4(d[15], d[16], d[17], d[18]), tc3, float4(d[31], d[32], d[33], d[34]));
 }
 #ifdef CORNER_SQUARES
 // A square of cornerSide pixels around each vertex of a mesh of triangles.
@@ -159,6 +165,7 @@ Fragment capture(Triangle t, bool front) {
   v.tc3b = (A.tc3b * r.x + B.tc3b * r.y + C.tc3b * r.z) * w;
   v.tc3c = (A.tc3c * r.x + B.tc3c * r.y + C.tc3c * r.z) * w;
   v.tc3d = (A.tc3d * r.x + B.tc3d * r.y + C.tc3d * r.z) * w;
+  v.weights = (A.weights * r.x + B.weights * r.y + C.weights * r.z) * w;
   // Framebuffer::kOffsets4 relative to the centre, in bottom-up coordinates.
   static const float2 offsets[4] = { float2(-0.125, 0.375), float2(0.375, 0.125), float2(-0.375, -0.125), float2(0.125, -0.375) };
   let s = edges(a.xy, b.xy, c.xy, p + select(msaa, offsets[t.sampleIndex], float2(0.0))) * inv;

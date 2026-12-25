@@ -110,6 +110,18 @@ def test_record_matches_the_header_minor_and_functions() -> None:
     assert record["functions"] == layout.functions(text)
 
 
+def test_enumerations_do_not_share_a_prefix() -> None:
+    assert layout.shared_prefixes(layout.HEADER.read_text(encoding="utf-8")) == []
+    kind = "enum { X3D_ITEM_MESH = 1, X3D_ITEM_VOLUME = 2 };\n"
+    role = "enum { X3D_ITEM_ROLE_VISUAL = 1, X3D_ITEM_ROLE_COLLISION_PROXY = 2 };\n"
+    assert layout.shared_prefixes(kind + role) == [
+        "X3D_ITEM_ROLE_VISUAL has the prefix X3D_ITEM_ of X3D_ITEM_MESH",
+        "X3D_ITEM_ROLE_COLLISION_PROXY has the prefix X3D_ITEM_ of X3D_ITEM_MESH"]
+    assert layout.shared_prefixes(kind.replace("ITEM_", "ITEM_KIND_") + role) == []
+    bare = "enum { X3D_LINES = 1, X3D_POINTS = 2 };\n"
+    assert len(layout.shared_prefixes(bare + role)) == 2
+
+
 def test_python_declarations_are_generated_from_the_header() -> None:
     spec = importlib.util.spec_from_file_location(
         "x3d_c_python_generate", ROOT / "adapters/c_api/python/generate.py")

@@ -5,7 +5,10 @@ tests/test_c_api_exports.py checks the version script against the header; this
 checks the linked binary, so a build that ignores the version script (or a
 symbol that leaks from a static dependency) is caught too.
 
-Usage: check_c_exports.py --nm NM LIBRARY HEADER
+Usage: check_c_exports.py --nm NM [--type-info] LIBRARY HEADER
+
+--type-info allows C++ type information too, which a libx3d_c on the shared
+runtime libraries exports (adapters/c_api/CMakeLists.txt).
 """
 
 from __future__ import annotations
@@ -40,11 +43,14 @@ def exported(nm: str, library: Path) -> set[str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--nm", default="nm")
+    parser.add_argument("--type-info", action="store_true")
     parser.add_argument("library", type=Path)
     parser.add_argument("header", type=Path)
     args = parser.parse_args()
     want = declared(args.header)
     have = exported(args.nm, args.library)
+    if args.type_info:
+        have = {name for name in have if not name.startswith(("_ZTI", "_ZTS"))}
     if not want:
         print("no X3D_C_API declarations found", file=sys.stderr)
         return 1

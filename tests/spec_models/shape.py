@@ -50,7 +50,8 @@ class AppearanceChild(MeshModel):
     defaults: dict[str, object] = {}
     shapes: tuple[str, ...] = tuple(GEOMETRY)
 
-    def draw(self, rng: random.Random) -> dict:
+    @staticmethod
+    def draw(rng: random.Random) -> dict:
         raise NotImplementedError
 
     def configure(self, rng: random.Random) -> None:
@@ -89,7 +90,8 @@ class LineProperties(AppearanceChild):
                         "linewidthScaleFactor 0."),
     }
 
-    def draw(self, rng):
+    @staticmethod
+    def draw(rng):
         return {"applied": rng.random() < 0.5, "linetype": rng.randint(1, 5),
                 "linewidthScaleFactor": grid(rng, 0, 32, 4)}
 
@@ -112,13 +114,17 @@ class PointProperties(AppearanceChild):
                        "holds a texture, and not without one."),
     }
 
-    def draw(self, rng):
+    @staticmethod
+    def draw(rng):
         low = grid(rng, 4, 16, 4)
-        self.texture_node = rng.choice(("", PIXEL))
         return {"attenuation": tuple(grid(rng, 0, 8, 4) for _ in range(3)),
                 "pointSizeScaleFactor": grid(rng, 4, 32, 4),
                 "pointSizeMinValue": min(low, 1.0) if rng.random() < 0.5 else 0.5,
                 "pointSizeMaxValue": low}
+
+    def configure(self, rng: random.Random) -> None:
+        super().configure(rng)
+        self.texture_node = rng.choice(("", PIXEL))
 
     def appearance_xml(self) -> str:
         return super().appearance_xml().replace("</Appearance>", self.texture_node + "</Appearance>")
@@ -144,7 +150,8 @@ class FillProperties(AppearanceChild):
                         "1 1 1 or hatchStyle 1."),
     }
 
-    def draw(self, rng):
+    @staticmethod
+    def draw(rng):
         return {"filled": rng.random() < 0.5, "hatched": rng.random() < 0.5,
                 "hatchColor": rgb(rng), "hatchStyle": rng.randint(1, 6)}
 
@@ -165,7 +172,8 @@ class AcousticProperties(AppearanceChild):
                         "empty description."),
     }
 
-    def draw(self, rng):
+    @staticmethod
+    def draw(rng):
         return {"enabled": rng.random() < 0.5, "absorption": unit(rng), "diffuse": unit(rng),
                 "refraction": unit(rng), "specular": unit(rng),
                 "description": rng.choice(("brick wall", "felt & cork"))}

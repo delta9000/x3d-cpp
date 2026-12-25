@@ -55,8 +55,9 @@ diagnostics through the public `Validate.hpp` interface.
 
 ## Diagnostics
 
-Each `Diagnostic` has a category, a severity, a message and, for `proto` and
-`inline`, the typed `ResourceDiagnostic` when the reader recorded one. The order
+Each `Diagnostic` has a category, a severity, a message, the `line` the message
+names (0 without one) and, for `proto` and `inline`, the typed
+`ResourceDiagnostic` when the reader recorded one. The order
 is stable: reader diagnostics, then the document checks, routes, HAnim, profile
 and DEF names.
 
@@ -80,7 +81,9 @@ PositionInterpolator.keyValue requires exactly one value per key, got 2 keys and
 `ReaderWarning`, `ProtoWarning`, `InlineWarning` and `RangeDiagnostic` also hold
 the line as a number in `line`, and a node returns it from `sourceLine()`; 0 means
 unknown. A copy made by PROTO expansion keeps the line of the node in the
-declaration.
+declaration. A read that stops at a syntax error throws `sdk::ParseError`, a
+`std::runtime_error` whose `line()` is where it stopped; `LoadResult::line` has
+the same number.
 
 ### Categories
 

@@ -112,7 +112,7 @@ class Guard:
 
     def native(self, kind, fn):
         """A `kind` callback over `fn`, which takes the C arguments and returns the C result."""
-        # What each result type uses for "no": X3D_RESOURCE_FAILED and its kin, a refused
+        # What each result type uses for "no": X3D_RESOURCE_STATUS_FAILED and its kin, a refused
         # shader, a host that does not start.
         failed = {C.c_uint32: 3, C.c_uint8: 0, C.c_int32: 1}.get(kind._restype_)
         return kind(lambda *args: self.run(fn, failed, *args))

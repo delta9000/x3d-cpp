@@ -13,6 +13,7 @@
 #include "HAnimMotionLayout.hpp"
 #include "InlineExpand.hpp"
 #include "NodeKind.hpp"
+#include "NodeListDiff.hpp"
 #include "SoundFieldConstraints.hpp"
 #include "TransformSensorTarget.hpp"
 #include "X3DScene.hpp"
@@ -599,12 +600,12 @@ void X3DExecutionContext::installFieldWriteObserver() {
     if (isStaticGroupField(a.node, a.field)) return false;
     if (!acceptsFieldValue(*this, scene_, *a.node, a.field, value, nodeValue)) return false;
     if (!nodeValue) return true;
-    if (a.field != "removeChildren" && wouldCrossStaticGroup(value)) return false;
-    // The field must be a containment field of the node itself.
     const FieldInfo *f = findField(*a.node, a.field);
+    const std::any added = f ? addedNodes(*a.node, *f, value) : value;
+    if (a.field != "removeChildren" && wouldCrossStaticGroup(cascade_.frozen_.empty() ? added : value)) return false;
+    // The field must be a containment field of the node itself.
     if (!f || !f->isNode() || reportsOnly(*f)) return true;
-    return acceptsHAnimInput(*this, scene_, *a.node, *f, value) &&
-           !wouldContain(*a.node, value, f->get ? f->get(*a.node) : std::any{});
+    return acceptsHAnimInput(*this, scene_, *a.node, *f, value) && !wouldContain(*a.node, added);
   };
 }
 
@@ -622,12 +623,15 @@ void X3DExecutionContext::markContentRefreshed(const X3DNode *n) {
   if (n) dirty_.markDirty(n, DirtyField);
 }
 
+static bool isChildList(std::string_view field) {
+  return field == "children" || field == "addChildren" || field == "removeChildren";
+}
+
 void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value,
                                          const FieldWriteEffects *effects) {
   // The nodes the write replaced: when all are still children of the node,
   // the write only added nodes (see classifyDirty).
   ChildEdit edit;
-  MFNode previous;
   const auto before = sceneTopologyRevision_;
   edit.parent = a.node;
   bool known = false;
@@ -646,8 +650,6 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
         if (const auto *current = std::any_cast<MFNode>(&value)) edit.echo = *current == *list;
       for (const auto &n : *list)
         if (n) edit.replaced.push_back(n.get());
-      if (!edit.echo && (a.field == "children" || a.field == "addChildren" || a.field == "removeChildren"))
-        previous = *list;
     }
     // ISO/IEC 19775-1 §4.4.3: retain removed nodes until their callbacks return.
     if (ticking_ || cascade_.processDepth_ != 0)
@@ -661,42 +663,36 @@ void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retaine
       placementEdit_.after = sceneTopologyRevision_;
     else if (edit.scoped)
       if (typeid(*a.node) == typeid(nodes::Group) || typeid(*a.node) == typeid(nodes::Transform))
-        recordChildEdit(a.node, previous, core::nodeCast<const nodes::X3DGroupingNode>(*a.node).getChildren(),
-                        before, std::move(edit));
+        recordChildEdit(a.node, isChildList(a.field) ? edit.replaced : std::vector<const X3DNode *>{},
+                        core::nodeCast<const nodes::X3DGroupingNode>(*a.node).getChildren(), before, std::move(edit));
   }
   if (!state_->fieldListeners_.empty() || state_->protoInterfaces_.hasSources()) notifyFieldListeners(a, value);
 }
 
 // Record a child list that lost members, gained them, or both. A reordered
 // list is not recorded: its placements must be replaced.
-void X3DExecutionContext::recordChildEdit(const X3DNode *parent, const MFNode &before, const MFNode &now,
+void X3DExecutionContext::recordChildEdit(const X3DNode *parent, const std::vector<const X3DNode *> &before,
+                                          const MFNode &now,
                                           std::uint64_t revision, ChildEdit &&edit) {
   auto &last = placementEdit_;
   // Edits of one list between two ticks, or within one, act as a single edit.
   const bool joins = last.after == revision && last.added && last.parents.front() == parent &&
                      last.generation == tickGeneration_ && last.ticking == ticking_;
   // Only the first USE of a node in one list is drawn.
-  NodeSet old, current;
-  std::vector<const X3DNode *> had, has;
-  for (const auto &child : before)
-    if (child && old.insert(child.get()).second) had.push_back(child.get());
-  for (const auto &child : now)
-    if (child && current.insert(child.get()).second) has.push_back(child.get());
+  const auto diff = diffNodeLists(before, now);
+  if (!diff.ordered) return;
   NodeSet added;
-  for (const auto *child : has)
-    if (!old.contains(child) || (joins && last.added->contains(child))) added.insert(child);
-  std::erase_if(had, [&](const auto *child) { return !current.contains(child); });
-  std::erase_if(has, [&](const auto *child) { return !old.contains(child); });
-  if (had != has) return;
-  // A member can leave and come back while the removals drain.
-  const auto returned = [&](const auto &dropped) {
-    return std::any_of(dropped.begin(), dropped.end(),
-                       [&](const auto *node) { return current.contains(node); });
-  };
-  if (returned(edit.dropped) || (joins && returned(last.dropped))) return;
-  if (!joins) last = {revision, 0, {parent}, {}, {}, tickGeneration_};
+  for (const std::size_t at : diff.joined) added.insert(now[at].get());
+  // A member can leave and come back while the removals drain, or in a later
+  // edit. What an earlier one dropped was not in `before`.
+  NodeLookup current(now);
+  if (std::ranges::any_of(edit.dropped, [&](const auto *node) { return current.contains(node); }) ||
+      (joins && !added.empty() && std::ranges::any_of(last.dropped, [&](const auto *node) { return added.contains(node); })))
+    return;
+  if (!joins) last = {revision, 0, {parent}, NodeSet{}, {}, tickGeneration_};
   last.after = sceneTopologyRevision_;
-  last.added = std::move(added);
+  for (const auto *node : diff.left) last.added->erase(node);
+  last.added->merge(added);
   last.ticking = ticking_;
   const auto append = [](auto &to, const auto &from) { to.insert(to.end(), from.begin(), from.end()); };
   append(last.dropped, edit.dropped);
@@ -710,7 +706,7 @@ void X3DExecutionContext::recordPeerEdit(const Scene &scene, const std::vector<c
                                          std::uint64_t revision, ChildEdit &&edit) {
   auto &last = placementEdit_;
   if (last.after != revision || !last.added || last.generation != tickGeneration_ || last.ticking != ticking_)
-    recordChildEdit(nullptr, scene.rootNodes, scene.rootNodes, revision, {});
+    recordChildEdit(nullptr, rawNodes(scene.rootNodes), scene.rootNodes, revision, {});
   last.after = sceneTopologyRevision_;
   const auto append = [](auto &to, const auto &from) { to.insert(to.end(), from.begin(), from.end()); };
   append(last.peers, peers);
@@ -728,6 +724,10 @@ FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, const 
       (field == "width" || field == "height" || field == "depth" ||
        field == "colorDepth" || field == "hasSound"))
     return {DirtyNone, false, false, false, bool(kind & kKindTransform), bool(kind & kPickSources)};
+  // The §15.4.2 outputs report a layout that was already made: the mesh stays,
+  // but the box and the pick mesh follow the fonts.
+  if ((kind & kKindText) && (field == "origin" || field == "lineBounds" || field == "textBounds"))
+    return {DirtyBounds, false, false, false, bool(kind & kKindTransform), bool(kind & kPickSources)};
   static constexpr std::string_view kTRS[] = {
       "translation", "rotation", "scale", "center", "scaleOrientation"};
   static constexpr std::string_view kChildren[] = {"children", "addChildren", "removeChildren"};

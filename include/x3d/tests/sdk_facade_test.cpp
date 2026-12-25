@@ -42,6 +42,12 @@ int main() {
   check(limited.status == sdk::LoadResult::Status::LimitExceeded, "maxNodes limit reported");
   check(std::is_base_of_v<sdk::ParseResourceLimitError, sdk::OperationCancelled>,
         "cancellation is a resource-limit error");
+  try {
+    (void)sdk::parseDocument("<X3D>\n<Scene></X3D>", sdk::Encoding::XML);
+    check(false, "a mismatched tag stops the read");
+  } catch (const sdk::ParseError &e) {
+    check(e.line() == 2, "a syntax error has its line");
+  }
   check(!sdk::Budget{}.active(), "an empty Budget never stops");
   check(doc.version == "4.0", "version parsed");
   check(doc.profile == sdk::Profile::Interchange, "profile parsed");

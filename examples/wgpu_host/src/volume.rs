@@ -182,7 +182,7 @@ impl Volume {
                 tables: vec![],
                 frame: [0.; 80],
             };
-            if d.kind == X3D_VOLUME_DATA && styles.first().is_some_and(|s| s.enabled == 0) {
+            if d.kind == X3D_VOLUME_KIND_DATA && styles.first().is_some_and(|s| s.enabled == 0) {
                 return Ok(v);
             }
             let mut images = Vec::new();

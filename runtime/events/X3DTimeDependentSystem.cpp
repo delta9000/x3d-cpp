@@ -174,14 +174,16 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
       // Cycles since the current one began. Rebase on that cycle and not on the
       // start of the run: past cycles times the new interval can be so far back
       // that a double no longer resolves a frame.
-      const double phase = cycleAt(st.lastCycleTick, st.cycleBase, st.cycleInterval).phase;
-      if (gCycle < phase * st.cycleInterval) {
+      const auto sample = cycleAt(st.lastCycleTick, st.cycleBase, st.cycleInterval);
+      // Count from the sample: a pause can fall in a cycle not announced yet.
+      const std::int64_t current = st.baseCycle + sample.index;
+      if (gCycle < sample.phase * st.cycleInterval) {
         // §8.4.1: a new interval shorter than the elapsed cycle completes it.
         st.cycleBase = st.lastCycleTick;
-        st.baseCycle = st.lastCycleAnnounced + 1;
+        st.baseCycle = current + 1;
       } else {
-        st.cycleBase = st.lastCycleTick - phase * gCycle;
-        st.baseCycle = st.lastCycleAnnounced;
+        st.cycleBase = st.lastCycleTick - sample.phase * gCycle;
+        st.baseCycle = current;
       }
     }
     st.cycleInterval = gCycle;
@@ -293,6 +295,7 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
   }
 
   // pause / resume edges (only meaningful while active)
+  const bool wasPaused = st.paused;
   handlePauseResume(node, st, now, ctx);
 
   if (st.paused) {
@@ -300,14 +303,12 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
   }
 
   // non-looping completion: run to the end of the current cycle
-  // 8.2.4.3: an active node with loop `FALSE` becomes inactive at the end of the
-  // current cycle, not immediately. The current cycle is the one whose start
-  // was last announced (st.lastCycleAnnounced): a fresh single-shot is cycle
-  // 0; a node that looped then had set_loop `FALSE` finishes whichever cycle it
-  // is in. A degenerate cycleInterval <= 0 still completes after one tick.
+  // §8.2.4.3: turning loop off finishes the current cycle. On resume
+  // that cycle may have started before the pause without a cycleTime yet.
   if (!readLoop(node)) {
+    const auto current = wasPaused ? st.pausedCycle : st.lastCycleAnnounced;
     const double endOfCurrentCycle =
-        cycle > 0.0 ? (st.lastCycleAnnounced + 1 - st.baseCycle) * gCycle : 0.0;
+        cycle > 0.0 ? (current + 1 - st.baseCycle) * gCycle : 0.0;
     const double boundaryNow = st.cycleBase + endOfCurrentCycle;
     if (now >= boundaryNow) {
       // Emit the final fraction (1.0) + cycle-boundary elapsed, then
@@ -318,7 +319,7 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
       const double elapsed = boundaryNow - st.timeBase;
       ctx.postElapsedTime(node, elapsed);
       emitCycleOutputs(node, 1.0, boundaryNow, elapsed, ctx);
-      emitCycleComplete(node, boundaryNow, st.lastCycleAnnounced + 1, ctx);
+      emitCycleComplete(node, boundaryNow, current + 1, ctx);
       st.completed = true;
       st.completedStartTime = st.activeStartTime;
       deactivate(node, st, ctx);
@@ -331,12 +332,15 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
   const auto sample = cycleAt(now, st.cycleBase, gCycle);
   const std::int64_t cycleIndex = st.baseCycle + sample.index;
   if (cycleIndex != st.lastCycleAnnounced) {
+    // A changed interval or a pause shifts sample.start. A deferred pulse
+    // still carries the original time, unless a shorter interval completed
+    // another cycle and we are announcing that later boundary instead.
+    const double start = wasPaused && cycleIndex == st.pausedCycle ? st.pausedCycleStart : sample.start;
     // The cycles before this one are complete (X3D 4.1 cycleComplete).
     if (cycleIndex > st.lastCycleAnnounced)
-      emitCycleComplete(node, sample.start, cycleIndex, ctx);
+      emitCycleComplete(node, start, cycleIndex, ctx);
     st.lastCycleAnnounced = cycleIndex;
-    // cycleTime is the current cycle's start, not the tick's `now`.
-    emitCycleTime(node, sample.start, ctx);
+    emitCycleTime(node, start, ctx);
   }
 
   // continuous outputs, once per tick
@@ -410,7 +414,10 @@ void X3DTimeDependentSystem::handlePauseResume(x3d::nodes::X3DTimeDependentNode 
       st.pausedAt = now;
       st.lastCycleTick = now;
       const auto sample = cycleAt(now, st.cycleBase, st.cycleInterval);
-      samplePause(node, sample.fraction(readLoop(node) || st.lastCycleAnnounced > 0), now - st.timeBase);
+      const bool loop = readLoop(node);
+      st.pausedCycle = loop ? st.baseCycle + sample.index : st.lastCycleAnnounced;
+      st.pausedCycleStart = sample.start;
+      samplePause(node, sample.fraction(loop || st.lastCycleAnnounced > 0), now - st.timeBase);
       emit<SFBool>(ctx, node, "isPaused", true);
       // §8.2.4.4: pauseTime_changed at the pause edge, "with the timestamp
       // indicating when pausing occurred" — the simulation time now, not the

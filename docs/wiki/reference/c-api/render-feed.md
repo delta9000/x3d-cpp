@@ -30,7 +30,7 @@ use an infinite perspective projection in this case.
 | `x3d_session_snapshot` | Starts a fresh baseline for a [registered view](views.md#multiple-views) or the tracked viewer (`X3D_VIEW_NONE`) and returns all live placement IDs in `added`. |
 | `x3d_session_delta` | Returns changes from the latest tick, for a view as above. The first call returns a baseline. Repeating the call with no changes returns an empty delta. A different view than the last replaces the live set. |
 | `x3d_delta_view`, `x3d_delta_free` | Borrow the arrays and flags, or release the delta. |
-| `x3d_session_write_glb` | Binary glTF 2.0 of the last extraction's live placements with their lights, cameras, background, fog and TimeSensor-driven animations (`writeGlb`). `x3d_glb_options` (NULL keeps the defaults) carries an `image_handler` asked for each texture url resolved against its base with `X3D_RESOURCE_TEXTURE` (PNG and JPEG are embedded, anything else stays a url reference), `cancel` and `timeout_seconds` (`X3D_ERR_CANCELLED`), `max_bytes` (`X3D_ERR_LIMIT`) and `generator`. Session calls from the `image_handler` return `X3D_ERR_BUSY`. Before the first extraction the file is valid and has no meshes. |
+| `x3d_session_write_glb` | Binary glTF 2.0 of the last extraction's live placements with their lights, cameras, background, fog and TimeSensor-driven animations (`writeGlb`). `x3d_glb_options` (NULL keeps the defaults) carries an `image_handler` asked for each texture url resolved against its base with `X3D_RESOURCE_KIND_TEXTURE` (PNG and JPEG are embedded, anything else stays a url reference), `cancel` and `timeout_seconds` (`X3D_ERR_CANCELLED`), `max_bytes` (`X3D_ERR_LIMIT`) and `generator`. Session calls from the `image_handler` return `X3D_ERR_BUSY`. Before the first extraction the file is valid and has no meshes. |
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
 | `x3d_session_item_order` | Writes the live placement IDs in [scene order](../subsystems/extract-deltas.md#placement-identity) into a caller buffer and reports the total. Draw in this order: it decides coplanar surfaces and blended surfaces at one distance. Read it again after a delta with added IDs. Minor 7. |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
@@ -43,6 +43,7 @@ use an infinite perspective projection in this case.
 | `x3d_mesh_view`, `x3d_mesh_free` | Borrow mesh arrays and topology, or release the mesh. |
 | `x3d_mesh_texcoord_set_at` | Borrows texture coordinate set *n* (2 floats per vertex). |
 | `x3d_mesh_texcoord_set3_at` | Borrows set *n*'s authored TextureCoordinate3D/4D (s, t, r), 3 floats per vertex (a 4D coordinate divided by q); `X3D_ERR_NOT_FOUND` without one. Set 0 is the primary stream, also when `texcoord_set_count` is 0. |
+| `x3d_mesh_texcoord_weights_at` | Borrows the q that set *n*'s 2D and 3D coordinates are divided by, 1 float per vertex, for a TextureCoordinate4D whose q varies within a face (minor 30). Interpolate coordinate × q and q with perspective, then divide. `X3D_ERR_NOT_FOUND` for every other set, which needs no such step. |
 | `x3d_session_item_material` | Copies the placement's material, its textures and its back material. |
 | `x3d_material_view`, `x3d_material_texture_at`, `x3d_material_texture_stage_at`, `x3d_material_back`, `x3d_material_acoustic`, `x3d_material_free` | Borrow material parameters, a texture, a texture's stage, the back material, or the AcousticProperties, or release the copy. |
 | `x3d_session_item_shader` | Copies the placement's §31 shader program, or `X3D_ERR_NOT_FOUND` when it draws with its material. |
@@ -119,12 +120,12 @@ A delta's change flags:
 
 | Texture source | What the descriptor carries |
 |---|---|
-| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`, a directory that often has no slash at its end; add one before joining it as a URL. `rgba`, `width`, `height`, `depth` and `components` are set once the session's [texture decoder](#texture-decoding) decoded an image url; a MovieTexture's pictures come from its [movie](#movies), which `movie` names (minor 11). |
-| `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
-| `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
-| `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5 and ImageCubeMapTexture as `urls`. For a material, sample along the world axes with the generator's direction, else `x3d_mesh_texcoord_set3_at`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../../explanation/decisions/0108-world-fixed-cube-maps.md)). For an EnvironmentLight, transform world directions by the inverse of `environment_to_world`. |
-| `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image (`x3d_session_generated_cube_maps`, `x3d_session_rendered_texture_at`); a generated cube is sampled as `X3D_TEXTURE_CUBE`. Placements inside a RenderedTexture's scene report that key as `x3d_item_info.render_target`. |
-| `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages (plus the composed volume in `rgba` once every slice is decoded, the only form a volume texture offers), or ImageTexture3D `urls`. |
+| `X3D_TEXTURE_SOURCE_URL`, `X3D_TEXTURE_SOURCE_MOVIE` | `urls` resolved against `base_url`, a directory that often has no slash at its end; add one before joining it as a URL. `rgba`, `width`, `height`, `depth` and `components` are set once the session's [texture decoder](#texture-decoding) decoded an image url; a MovieTexture's pictures come from its [movie](#movies), which `movie` names (minor 11). |
+| `X3D_TEXTURE_SOURCE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
+| `X3D_TEXTURE_SOURCE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
+| `X3D_TEXTURE_SOURCE_CUBE` | ComposedCubeMapTexture faces as stages 0–5 and ImageCubeMapTexture as `urls`. For a material, sample along the world axes with the generator's direction, else `x3d_mesh_texcoord_set3_at`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../../explanation/decisions/0108-world-fixed-cube-maps.md)). For an EnvironmentLight, transform world directions by the inverse of `environment_to_world`. |
+| `X3D_TEXTURE_SOURCE_GENERATED_CUBE`, `X3D_TEXTURE_SOURCE_RENDERED` | The face or image size and a `target` key. The host draws the image (`x3d_session_generated_cube_maps`, `x3d_session_rendered_texture_at`); a generated cube is sampled as `X3D_TEXTURE_SOURCE_CUBE`. Placements inside a RenderedTexture's scene report that key as `x3d_item_info.render_target`. |
+| `X3D_TEXTURE_SOURCE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages (plus the composed volume in `rgba` once every slice is decoded, the only form a volume texture offers), or ImageTexture3D `urls`. |
 
 Use `x3d_mesh_texcoord_set3_at` to read the authored 3D coordinates for the
 selected stream. If that stream has no authored 3D coordinates,
@@ -173,7 +174,7 @@ A placement with a supported, valid entry in `Appearance.shaders` (§31.2.2.3)
 has a shader program; draw it with that program instead of the material.
 `x3d_shader_data` gives the `language` ("GLSL") and the stage and field
 counts. Each `x3d_shader_stage_data` has the part type
-(`X3D_SHADER_VERTEX`, `_FRAGMENT`, `_GEOMETRY`, `_TESS_CONTROL`,
+(`X3D_SHADER_STAGE_VERTEX`, `_FRAGMENT`, `_GEOMETRY`, `_TESS_CONTROL`,
 `_TESS_EVALUATION`), its resolved `source` and `entry_point`. Each
 `x3d_shader_field_data` has the author field's `name`, authored `type`,
 `access` and `value` in its GLSL uniform form (Annex I Table I.3):
@@ -191,14 +192,14 @@ counts. Each `x3d_shader_stage_data` has the part type
 
 A node field's X3DTextureNodes, other nodes skipped, are read with
 `x3d_shader_field_texture_at` and bind to `sampler2D`, `sampler3D`
-(`X3D_TEXTURE_3D`) or `samplerCube` (`X3D_TEXTURE_CUBE`,
-`X3D_TEXTURE_GENERATED_CUBE`) (Annex I Table I.2). The program's per-vertex
+(`X3D_TEXTURE_SOURCE_3D`) or `samplerCube` (`X3D_TEXTURE_SOURCE_CUBE`,
+`X3D_TEXTURE_SOURCE_GENERATED_CUBE`) (Annex I Table I.2). The program's per-vertex
 inputs are the mesh's vertex attribute streams, bound by name. Read the program
 again when a uniform update or a linked program change lists the placement in
 `updated_material`.
 
 Part urls other than `data:` load through `resource_handler` as
-`X3D_RESOURCE_SHADER`, resolved against the world's base, else from the
+`X3D_RESOURCE_KIND_SHADER`, resolved against the world's base, else from the
 document's directory on the local file system. Set `shader_stage_compiler` to
 compile a borrowed GLSL stage when its source arrives, including after a URL
 edit. A URL edit keeps the current program active. A TRUE `activate` event
@@ -207,8 +208,8 @@ result also drives GLSL LoadSensor activity independently of program linking.
 
 `shader_validator` checks the assembled program at initial selection and on
 explicit activation. It can read the borrowed program with the `x3d_shader_*`
-calls. It returns `X3D_SHADER_VALID`, `X3D_SHADER_INVALID` with an optional
-error, or, from minor 9, `X3D_SHADER_PENDING` when the compiler has no verdict yet: the next
+calls. It returns `X3D_SHADER_CHECK_VALID`, `X3D_SHADER_CHECK_INVALID` with an optional
+error, or, from minor 9, `X3D_SHADER_CHECK_PENDING` when the compiler has no verdict yet: the next
 tick asks again, and until then the scene hears nothing and the placement draws
 what it drew before. After installing or replacing a compiler, call
 `x3d_session_revalidate_shaders`. An initial failure reports `isValid` FALSE and allows selection of a later
@@ -222,7 +223,8 @@ thread inside the session call. Session calls from either callback return `X3D_E
 OpenGL hosts compile the stage sources as they are. For WebGPU, wgpu and Vulkan,
 `x3d_shader_translate` rewrites the program as GLSL 4.50 in the Vulkan form
 ([what it covers](../subsystems/shaders.md#translation-for-webgpu-wgpu-and-vulkan)).
-naga, glslang or Slang compile the result.
+naga, glslang or Slang compile the result. Compile each stage on its own: the stages match by
+location and binding, and OpenGL-style linking by name (`glslangValidator -l`) refuses them.
 
 1. In `shader_validator`, translate the `x3d_shader` and compile the text.
    `x3d_shader_stage_translate` does the same for `shader_stage_compiler`.
@@ -252,9 +254,9 @@ set: the number `x3d_resource_reply_refresh` gives, for a decoder that caches (m
 
 | Answer | Effect |
 |---|---|
-| `X3D_RESOURCE_READY` | `pixels` holds RGBA8 rows from the bottom (`width * height * 4 * layers * depth` bytes, copied before the asking call returns), `layers` 6 for a cube-map image, `depth` slices for a volume and `components` 1 to 4 (0 unknown). The image reaches `x3d_texture_data`, the X3D 4.1 `width`, `height`, `depth` and `colorDepth` outputs, and LoadSensor |
-| `X3D_RESOURCE_PENDING` | Asked again on a later tick or extraction. A LoadSensor watching the texture stays active |
-| `X3D_RESOURCE_FAILED` | Not an image: the next url is tried, and a LoadSensor counts the url as failed |
+| `X3D_RESOURCE_STATUS_READY` | `pixels` holds RGBA8 rows from the bottom (`width * height * 4 * layers * depth` bytes, copied before the asking call returns), `layers` 6 for a cube-map image, `depth` slices for a volume and `components` 1 to 4 (0 unknown). The image reaches `x3d_texture_data`, the X3D 4.1 `width`, `height`, `depth` and `colorDepth` outputs, and LoadSensor |
+| `X3D_RESOURCE_STATUS_PENDING` | Asked again on a later tick or extraction. A LoadSensor watching the texture stays active |
+| `X3D_RESOURCE_STATUS_FAILED` | Not an image: the next url is tried, and a LoadSensor counts the url as failed |
 
 An answer without pixels, with a zero size, with a layer count other than 1 or
 6, or whose size overflows counts as FAILED. Decodes are memoized per url and
@@ -382,14 +384,14 @@ could not resolve, such as a host's own binary geometry declaration.
 
 | `external_geometry` handler | Decoding |
 |---|---|
-| NULL | Binary STL for `ExternalGeometry`, from `.stl` url entries in authored order, through `resource_handler` as `X3D_RESOURCE_EXTERNAL_GEOMETRY` or from local files. Needs the ext layer. |
+| NULL | Binary STL for `ExternalGeometry`, from `.stl` url entries in authored order, through `resource_handler` as `X3D_RESOURCE_KIND_EXTERNAL_GEOMETRY` or from local files. Needs the ext layer. |
 | Set | `x3d_external_geometry_handler(user, request, &mesh)` receives the node, its type name (the PROTO name for an unresolved instance), `base_url` (the directory of the document that holds it, an Inline's own directory inside an Inline), and the MFString `url` and SFString `contentType` field or fieldValue, verbatim. Session calls from it return `X3D_ERR_BUSY`. |
 
 | Handler answer | Effect |
 |---|---|
-| `X3D_RESOURCE_READY` | The adapter copies the `x3d_packed_mesh` slabs immediately after the callback returns. A layout whose views overrun their slabs, disagree on `vertex_count`, use an unsupported component count or type, or index past `vertex_count` is a malformed failure and draws nothing. |
-| `X3D_RESOURCE_PENDING` | Nothing is drawn. The delta after each later tick asks again, and the answer that turns READY adds the placements. |
-| `X3D_RESOURCE_FAILED` | Nothing is drawn until a field edit of the node asks again. |
+| `X3D_RESOURCE_STATUS_READY` | The adapter copies the `x3d_packed_mesh` slabs immediately after the callback returns. A layout whose views overrun their slabs, disagree on `vertex_count`, use an unsupported component count or type, or index past `vertex_count` is a malformed failure and draws nothing. |
+| `X3D_RESOURCE_STATUS_PENDING` | Nothing is drawn. The delta after each later tick asks again, and the answer that turns READY adds the placements. |
+| `X3D_RESOURCE_STATUS_FAILED` | Nothing is drawn until a field edit of the node asks again. |
 
 `x3d_packed_mesh` follows glTF accessor layout: eight attribute slots
 (`X3D_PACKED_POSITION` to `X3D_PACKED_WEIGHTS`), each a little-endian slab with
@@ -416,7 +418,7 @@ Build with `X3D_CPP_BUILD_EXT=ON` and check `X3D_FEATURE_EXTENSIONS`.
 | Boundary | Host action |
 |---|---|
 | Main document | Read and adapt the XML before `x3d_doc_load_memory`. Set `base_dir`, `extensions = 1`, `resource_handler` and `resource_user`. File loading uses local I/O and bypasses this byte transform. |
-| Fetched documents | Install the handler on both load and session options. On READY for `X3D_RESOURCE_INLINE` or `X3D_RESOURCE_EXTERNPROTO`, adapt X3D XML before passing the bytes to `x3d_resource_reply_data`. Preserve PENDING and FAILED. Other content, including binary buffers, passes through unchanged. Cache the adapted bytes for repeated requests. |
+| Fetched documents | Install the handler on both load and session options. On READY for `X3D_RESOURCE_KIND_INLINE` or `X3D_RESOURCE_KIND_EXTERNPROTO`, adapt X3D XML before passing the bytes to `x3d_resource_reply_data`. Preserve PENDING and FAILED. Other content, including binary buffers, passes through unchanged. Cache the adapted bytes for repeated requests. |
 | Geometry | Set `x3d_session_options.external_geometry` and `external_geometry_user`. Check the request type, content type and key. Look up the descriptor and resolve its original buffer names against `request->base_url` with the host's confined byte reader. This can be the directory of a fetched PROTO or an Inline. Return READY, PENDING or FAILED as above. |
 
 Store the original attributes, including buffer types, strides, counts

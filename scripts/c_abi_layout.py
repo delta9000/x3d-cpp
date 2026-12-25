@@ -49,6 +49,10 @@ FROZEN = {"x3d_string", "x3d_buffer", "x3d_value", "x3d_image", "x3d_item_ids", 
 CALLBACK = {"x3d_anchor_activation", "x3d_browser_request", "x3d_glyph_request", "x3d_text_request",
             "x3d_external_geometry_request"}
 
+# First constants of the enumerations with more than one prefix: X3D_OK, X3D_PENDING and X3D_ERR_*
+# of x3d_status, X3D_SF* and X3D_MF* of x3d_field_type.
+UNPREFIXED = {"X3D_OK", "X3D_SFBOOL"}
+
 
 def abi_major(text: str) -> int:
     match = re.search(r"#define X3D_C_API_VERSION (\d+)u", text)
@@ -99,6 +103,22 @@ def growth(text: str) -> dict[str, str]:
     if faults:
         raise SystemExit("\n".join(f"c_abi_layout: {fault}" for fault in faults))
     return rules
+
+
+def shared_prefixes(text: str) -> list[str]:
+    """Constants whose name starts with the common prefix of another enumeration."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    enums = [re.findall(r"\b(X3D_\w+)\s*=", body)
+             for body in re.findall(r"\benum\b[^{};]*\{([^}]*)\}", text)]
+    faults = []
+    for names in enums:
+        if names[0] in UNPREFIXED:
+            continue
+        prefix = os.path.commonprefix(names)
+        prefix = prefix[:prefix.rindex("_") + 1]
+        faults += [f"{other} has the prefix {prefix} of {names[0]}" for others in enums
+                   if others is not names for other in others if other.startswith(prefix)]
+    return faults
 
 
 def structs(text: str) -> dict[str, list[str]]:

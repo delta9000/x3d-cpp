@@ -40,6 +40,7 @@ struct MeshInlineLoader {
     // Files being loaded up the stack: a document that names itself, directly
     // or through others, is skipped (ISO/IEC 19775-1 §9.4.2).
     static thread_local std::vector<std::string> active;
+    std::string cycle;
     for (const std::string &raw : urls) {
       const std::string url = raw.substr(0, raw.find('#'));
       if (url.empty() || url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ||
@@ -47,7 +48,11 @@ struct MeshInlineLoader {
         continue;
       const auto path = x3d::codec::confineLocalFile(
           url, baseUrl, x3d::codec::detail::activeConfineRoot());
-      if (!path || std::find(active.begin(), active.end(), *path) != active.end()) continue;
+      if (!path) continue;
+      if (std::find(active.begin(), active.end(), *path) != active.end()) {
+        cycle = url;
+        continue;
+      }
       active.push_back(*path);
       struct Pop {
         ~Pop() { active.pop_back(); }
@@ -69,6 +74,7 @@ struct MeshInlineLoader {
         // lenient: try the next candidate
       }
     }
+    if (!cycle.empty()) throw InlineCycleError("Inline cycle rejected: " + cycle, cycle);
     return nullptr;
   }
 };
@@ -105,20 +111,22 @@ struct AssetGltfPolicy {
 
 // Every Inline, nested ones included, comes back here: the parser's loaders
 // get this as their Inline override. That resets their own cycle list, so the
-// url stack is kept here.
+// urls that led to a document are kept here. An Inline that loads later keeps
+// the loader of its document, and with it these urls (ADR-0070).
 struct AssetGltfLoader {
   std::shared_ptr<const AssetGltfPolicy> policy;
+  std::vector<std::string> active;
 
-  x3d::codec::AssetDocumentResolvers parser() const {
+  x3d::codec::AssetDocumentResolvers parser(std::vector<std::string> open) const {
     return x3d::codec::asset_document_detail::makeResolvers(
-        {policy->assets, policy->hint, {}, InlineResolver(*this), policy->decorateProto,
+        {policy->assets, policy->hint, {}, InlineResolver(AssetGltfLoader{policy, std::move(open)}),
+         policy->decorateProto,
          policy->inlineExternProtos});
   }
 
   std::shared_ptr<Scene> operator()(const std::vector<std::string> &urls,
                                     const std::string &baseUrl) const {
     namespace detail = x3d::codec::asset_document_detail;
-    static thread_local std::vector<std::string> active;
     if (active.size() >= kMaxNestingDepth) return nullptr;
     std::string cycleUrl;
     for (const std::string &raw : urls) {
@@ -129,13 +137,14 @@ struct AssetGltfLoader {
         cycleUrl = url;
         continue;
       }
-      active.push_back(url);
-      struct Pop {
-        ~Pop() { active.pop_back(); }
-      } pop;
+      const auto parse = [&] {
+        auto open = active;
+        open.push_back(url);
+        return parser(std::move(open)).inlineScene({raw}, baseUrl);
+      };
       const ModelUrl kind = modelUrl(url);
       if (kind == ModelUrl::None) {
-        if (auto scene = parser().inlineScene({raw}, baseUrl)) return scene;
+        if (auto scene = parse()) return scene;
         continue;
       }
       try {
@@ -153,7 +162,7 @@ struct AssetGltfLoader {
           if (!result.finalUrl.empty()) source = std::move(result.finalUrl);
           // An X3D document served under a model name is parsed as one.
           if (!(kind == ModelUrl::Gltf ? isGltfBytes(bytes) : isSplatBytes(bytes))) {
-            if (auto scene = parser().inlineScene({raw}, baseUrl)) return scene;
+            if (auto scene = parse()) return scene;
             continue;
           }
         }
@@ -206,8 +215,8 @@ inline x3d::codec::AssetDocumentResolvers assetResolversWithGltf(
   if (!assets) assets = extract::makeNullAssetResolver();
   inline_import_detail::AssetGltfLoader loader{
       std::make_shared<const inline_import_detail::AssetGltfPolicy>(inline_import_detail::AssetGltfPolicy{
-          std::move(assets), hint, std::move(decorateProto), inlineExternProtos})};
-  auto parser = loader.parser();
+          std::move(assets), hint, std::move(decorateProto), inlineExternProtos}), {}};
+  auto parser = loader.parser({});
   return {std::move(parser.proto), InlineResolver(std::move(loader))};
 }
 

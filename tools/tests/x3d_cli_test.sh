@@ -140,6 +140,10 @@ check "-f vrml97 overrides the .x3dv extension" "$(head -n 1 "$flag_wrl")" "#VRM
 check "-f vrml97 selects stdout output" \
     "$("$CLI" convert "$FIXTURE_XML" -f vrml97 2>/dev/null | head -n 1)" "#VRML V2.0 utf8"
 
+out_x3dj="$TD/simple.x3dj"
+try_convert "xml-to-x3dj" "$FIXTURE_XML" "$out_x3dj"
+check ".x3dj holds X3D JSON" "$(head -c 1 "$out_x3dj")" "{"
+
 out_json="$TD/simple.json"
 try_convert "xml-to-json" "$FIXTURE_XML" "$out_json"
 
@@ -1397,6 +1401,8 @@ else
     check "validate flags a Script that does not compile" "$?" "3"
     check "validate names the broken Script" \
         "$(grep -c "error: Script 'Broken': SyntaxError" "$TD/script_bad.out")" "1"
+    check "validate --json gives the line of the Script" \
+        "$("$CLI" validate "$TD/script_bad.x3d" --json | grep -c '(line 2)", "line": 2}')" "1"
     check "validate passes the Script that compiles" "$(grep -c "Talker" "$TD/script_bad.out")" "0"
     check "sim prints the Script load error" \
         "$(grep -c '^script Broken (load): eval error: SyntaxError' "$TD/script_bad.err")" "1"

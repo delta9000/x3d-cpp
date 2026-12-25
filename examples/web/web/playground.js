@@ -211,8 +211,6 @@ browser.addEventListener('anchor', follow);
 browser.addEventListener('loadurl', follow);
 
 // ---- the report and the exercises ----
-// The line a message names, or 0. Shader messages count lines of the shader.
-const lineOf = d => (d.category === 'shader' ? 0 : +(/\bline (\d+)/i.exec(d.message)?.[1] || 0));
 let findings = [];   // what parsing, validating and loading the source said
 let late = [];       // files that did not load and shaders that were not used, as the world runs
 function addLate(category, message) {
@@ -229,17 +227,16 @@ function showReport(found = findings) {
   const items = [...findings, ...late];
   marks = new Map();
   for (const d of items) {
-    const line = lineOf(d);
-    if (line && marks.get(line) !== 'error') marks.set(line, d.severity);
+    if (d.line && marks.get(d.line) !== 'error') marks.set(d.line, d.severity);
   }
   paint();
   report.replaceChildren(...items.map(d => {
     const li = document.createElement('li');
     li.className = d.severity;
-    const text = `${d.severity} [${d.category}] ${d.message}`, line = lineOf(d);
-    if (line) {
+    const text = `${d.severity} [${d.category}] ${d.message}`;
+    if (d.line) {
       const b = document.createElement('button');
-      b.textContent = text; b.title = `Go to line ${line}`; b.onclick = () => goToLine(line);
+      b.textContent = text; b.title = `Go to line ${d.line}`; b.onclick = () => goToLine(d.line);
       li.append(b);
     } else li.textContent = text;
     return li;
@@ -334,7 +331,7 @@ async function load(text) {
     doc = await X3DEditDocument.load(browser, text, base);
     items = doc.validate(); facts = documentFacts(doc);
   } catch (e) {
-    showReport([{ severity: 'error', category: 'parse', message: e.message }]);
+    showReport([{ severity: 'error', category: 'parse', message: e.message, line: e.line }]);
     say(browser.session ? '' : 'The scene does not parse; see the report below.');
     return;
   } finally { doc?.free(); }
@@ -345,7 +342,7 @@ async function load(text) {
     say('');
     showReport(items);
   } catch (e) {
-    showReport([...items, { severity: 'error', category: 'load', message: e.message }]);
+    showReport([...items, { severity: 'error', category: 'load', message: e.message, line: e.line }]);
     say('The world did not load; see the report below.');
   }
   checker.begin(text, facts);

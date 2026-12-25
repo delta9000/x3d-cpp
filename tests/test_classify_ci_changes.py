@@ -54,6 +54,8 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["cmake/x3d/libraries.cmake"], {"cpp", "wasm"}),
         (["adapters/c_api/src/x3d_c.cpp"], {"cpp", "webgpu", "wgpu", "browser", "wasm"}),
         (["adapters/c_api/CMakeLists.txt"], {"cpp", "wasm"}),
+        (["tests/install_hosts/swift/main.swift", "scripts/verify_install_hosts.sh"], {"cpp"}),
+        (["tests/shader_translation/programs.x3d", "scripts/check_shader_translations.py"], {"cpp"}),
         (["adapters/c_api/python/x3d_c/abi.py", "adapters/c_api/abi/x3d_c_layout.json"], {"cpp"}),
         (["adapters/c_api/rust/src/session.rs"], {"cpp", "wgpu", "browser"}),
         (["apps/browser/src/app.rs"], {"browser"}),

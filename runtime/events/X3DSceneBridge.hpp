@@ -270,8 +270,9 @@ std::vector<X3DNode *> resolvePointingSensors(const X3DExecutionContext &ctx,
                                               const PickResult &pick);
 
 /// Candidate targets on a pick path for the installed SDK interaction systems.
-/// Nodes are borrowed from the scene. On a fresh press the sensors win if both
-/// entries are populated; the Anchor also requires release over the same Anchor.
+/// Nodes are borrowed from the scene. If both entries are populated, a fresh
+/// press goes to the sensors, and to the Anchor too when they are directly in it
+/// (PointingSensorSystem::tiedAnchor). The Anchor also requires release over it.
 struct InteractionTargets {
   std::vector<X3DNode *> sensors;
   X3DNode *anchor = nullptr;

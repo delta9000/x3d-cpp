@@ -143,8 +143,8 @@ x3d_status x3d_session_item_volume(const x3d_session *pointer, uint32_t id, x3d_
     auto volume = std::make_unique<x3d_volume>();
     using K = runtime::extract::VolumeDesc::Kind;
     auto &d = volume->data;
-    d.kind = v.kind == K::IsoSurface ? X3D_VOLUME_ISO_SURFACE
-             : v.kind == K::Segmented ? X3D_VOLUME_SEGMENTED : X3D_VOLUME_DATA;
+    d.kind = v.kind == K::IsoSurface ? X3D_VOLUME_KIND_ISO_SURFACE
+             : v.kind == K::Segmented ? X3D_VOLUME_KIND_SEGMENTED : X3D_VOLUME_KIND_DATA;
     copy3(d.dimensions, v.dimensions);
     d.voxels = v.voxels;
     d.gradients = v.gradients;

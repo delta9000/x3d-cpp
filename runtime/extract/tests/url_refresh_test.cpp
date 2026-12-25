@@ -399,6 +399,93 @@ TEST_CASE("Inline autoRefresh unloads the content and loads the url again") {
   CHECK(*loads == 3);
 }
 
+TEST_CASE("an Inline url write restarts the preference list while ordinary ticks poll the pending entry") {
+  std::vector<std::string> requests;
+  bool ready = false;
+  SessionOptions opts;
+  opts.inlineResolver = [&](const MFString &urls, const std::string &) -> std::shared_ptr<Scene> {
+    requests.push_back(urls.at(0));
+    if (urls.at(0) == "later.x3d") throw InlinePendingError(urls.at(0));
+    if (!ready) return nullptr;
+    auto doc = x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>",
+                                         x3d::codec::Encoding::XML);
+    return std::make_shared<Scene>(std::move(doc.scene));
+  };
+  auto s = session(R"(<Inline DEF='I' url='"first.x3d" "later.x3d"'/>)", std::move(opts));
+  s->tick(0);
+  s->fullSnapshot();
+  REQUIRE((requests == MFString{"first.x3d", "later.x3d"}));
+  requests.clear();
+  ready = true;
+  s->tick(1);
+  CHECK(requests == MFString{"later.x3d"});
+  requests.clear();
+  s->context().postEvent(s->scene().resolve("I").get(), "url", std::any(MFString{"first.x3d", "later.x3d"}));
+  s->tick(2);
+  s->delta();
+  CHECK(requests == MFString{"first.x3d"});
+  CHECK(s->extractor().itemCount() == 1);
+}
+
+TEST_CASE("a refused Inline cycle retries once per explicit url write") {
+  int asked = 0;
+  SessionOptions opts;
+  opts.inlineResolver = [&](const MFString &, const std::string &) -> std::shared_ptr<Scene> {
+    ++asked;
+    throw InlineCycleError("cycle", "part.x3d");
+  };
+  auto doc = x3d::codec::parseDocument(
+      R"(<X3D profile='Full' version='4.1'><Scene><Inline DEF='I' url='"part.x3d"'/></Scene></X3D>)",
+      x3d::codec::Encoding::XML, "", {}, opts.inlineResolver);
+  REQUIRE(asked == 1);
+  auto s = RuntimeSession::create(std::move(doc), std::move(opts));
+  const auto node = s->scene().resolve("I");
+  REQUIRE(node);
+  for (int tick = 0; tick < 9; ++tick) {
+    if (tick == 3 || tick == 6)
+      s->context().postEvent(node.get(), "url", std::any(MFString{"part.x3d"}));
+    s->tick(tick);
+    CAPTURE(tick);
+    CHECK(asked == 1 + tick / 3);
+  }
+}
+
+TEST_CASE("An Inline that failed to load loads when its url is written again") {
+  int asked = 0;
+  bool down = true;
+  SessionOptions opts;
+  opts.inlineResolver = [&](const std::vector<std::string> &, const std::string &) -> std::shared_ptr<Scene> {
+    ++asked;
+    if (down) return nullptr;
+    auto doc = x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>", x3d::codec::Encoding::XML);
+    return std::make_shared<Scene>(std::move(doc.scene));
+  };
+  auto s = session("<Inline DEF='I' url='\"part.x3d\"' autoRefresh='1'/>", std::move(opts));
+  const auto write = [&] {
+    s->context().postEvent(s->scene().resolve("I").get(), "url", std::any(MFString{"part.x3d"}));
+  };
+  s->tick(0.0);
+  s->fullSnapshot();
+  CHECK(s->extractor().itemCount() == 0);
+  // No refresh follows a load that failed.
+  const int first = asked;
+  for (double now = 0.5; now < 4; now += 0.5) s->tick(now);
+  CHECK(asked == first);
+
+  write(); // still down: asked once more, and only once
+  s->tick(4.0);
+  s->tick(4.5);
+  CHECK(asked == first + 1);
+
+  down = false;
+  write();
+  s->tick(4.75);
+  s->delta();
+  CHECK(asked == first + 2);
+  CHECK(s->extractor().itemCount() == 1);
+}
+
 TEST_CASE("ShaderPart autoRefresh stages only the scheduled source without relinking") {
   auto source = std::make_shared<std::string>("void main(){}");
   std::vector<std::string> requests;

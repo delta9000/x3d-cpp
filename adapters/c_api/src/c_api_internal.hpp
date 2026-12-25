@@ -105,6 +105,7 @@ struct x3d_diagnostics {
     x3d_diagnostic_category category;
     x3d_diagnostic_severity severity;
     std::string message;
+    uint32_t line = 0;
   };
   std::vector<Entry> entries;
 };
@@ -217,8 +218,8 @@ struct x3d_session {
 namespace x3d::c_api {
 // An owned texture descriptor with stable views for x3d_texture_data.
 struct TextureCopy {
-  x3d_texture_slot slot = X3D_TEXTURE_BASE_COLOR;
-  x3d_texture_source source = X3D_TEXTURE_URL;
+  x3d_texture_slot slot = X3D_TEXTURE_SLOT_BASE_COLOR;
+  x3d_texture_source source = X3D_TEXTURE_SOURCE_URL;
   std::vector<std::string> urls;
   std::vector<x3d_string> urlViews;
   std::string baseUrl;
@@ -265,7 +266,8 @@ struct x3d_shader_translation {
 namespace x3d::c_api {
 
 extern thread_local char lastError[1024];
-x3d_status fail(x3d_status status, const char *message) noexcept;
+extern thread_local uint32_t lastErrorLine; // 0 unless the input did not parse
+x3d_status fail(x3d_status status, const char *message, uint32_t line = 0) noexcept;
 
 // The gates this thread took inside the boundary() calls now on its stack.
 std::vector<CallGate *> &enteredGates() noexcept;
@@ -308,11 +310,12 @@ x3d_status boundary(F &&fn, x3d_status runtimeError = X3D_ERR_INTERNAL) noexcept
       fn();
     }
     lastError[0] = '\0';
+    lastErrorLine = 0;
     return X3D_OK;
   } catch (const Error &e) {
     return fail(e.status, e.message);
   } catch (const OwnedError &e) {
-    return fail(e.status, e.message.c_str());
+    return fail(e.status, e.message.c_str(), e.line);
   } catch (const x3d::OperationCancelled &e) {
     return fail(X3D_ERR_CANCELLED, e.what());
   } catch (const x3d::ParseResourceLimitError &e) {
@@ -321,6 +324,8 @@ x3d_status boundary(F &&fn, x3d_status runtimeError = X3D_ERR_INTERNAL) noexcept
     return fail(X3D_ERR_MEMORY, e.what());
   } catch (const std::length_error &e) {
     return fail(X3D_ERR_LIMIT, e.what());
+  } catch (const x3d::ParseError &e) {
+    return fail(runtimeError, e.what(), e.line());
   } catch (const std::runtime_error &e) {
     return fail(runtimeError, e.what());
   } catch (const std::exception &e) {
@@ -418,7 +423,7 @@ template <class F> x3d_status sessionBoundary(x3d_session *session, F &&fn) noex
       session->failureStatus = status;
       session->failureMessage = lastError;
     }
-    throw OwnedError{status, lastError};
+    throw OwnedError{status, lastError, lastErrorLine};
   });
 }
 

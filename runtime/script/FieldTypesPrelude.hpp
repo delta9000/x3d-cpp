@@ -15,6 +15,12 @@
 // Evaluating the source yields an object mapping type name -> prototype; a
 // backend keeps it out of the script's reach and uses it when pushing values.
 //
+// A type is built when the script or the backend first uses it, because most
+// scripts touch two or three of the forty: until then its global is an accessor
+// and its prototype is not in the returned object. Reading a prototype can so
+// run the prelude's code, and fail as any script call can (out of memory, out
+// of time); the type is then built at the next use.
+//
 // An SFMatrix value is a flat row-major array whose prototype has the matrix
 // functions. VrmlMatrix, X3DMatrix3 and X3DMatrix4 have the same functions with
 // elements at `m[r][c]`, and can be assigned to an SFMatrix field.
@@ -41,9 +47,41 @@ template <typename Element> Element mfElementDefault(x3d::core::X3DFieldType typ
 }
 
 inline constexpr const char *kFieldTypesPrelude = R"JS(
-(function (global) {
+(function (global, Array, Proxy) {
   'use strict';
-  var protos = {};
+  // Taken now, so a script that replaces them does not change a later build.
+  var defineProperty = Object.defineProperty, create = Object.create;
+  var describe = Object.getOwnPropertyDescriptor, isExtensible = Object.isExtensible;
+  var setPrototypeOf = Object.setPrototypeOf, slice = Array.prototype.slice;
+  var builders = create(null), built = create(null);
+
+  // The constructor of type `name`.
+  function type(name) {
+    return built[name] || (built[name] = builders[name]());
+  }
+  // Offer the type as the global `name`: a plain property once it is read or
+  // assigned.
+  function offer(name, build) {
+    builders[name] = build;
+    function settle(v) {
+      // Not in a global object the script froze.
+      var own = describe(global, name);
+      if (own && own.configurable)
+        defineProperty(global, name, { value: v, enumerable: true, writable: true, configurable: true });
+      return v;
+    }
+    defineProperty(global, name, { get: function () { return settle(type(name)); }, set: settle,
+                                   enumerable: true, configurable: true });
+  }
+  // A missing entry reaches the trap, which fills it in.
+  var protos = create(new Proxy({}, {
+    get: function (target, name) {
+      if (typeof name !== 'string' || !builders[name]) return undefined;
+      var proto = type(name).prototype;
+      defineProperty(protos, name, { value: proto });
+      return proto;
+    }
+  }));
 
   function num(v, d) { v = Number(v); return v === v ? v : d; }
   function fmt(obj, keys) {
@@ -51,29 +89,31 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
     for (var i = 0; i < keys.length; ++i) out.push(String(obj[keys[i]]));
     return out.join(' ');
   }
-  function indexed(proto, keys) {
-    for (var i = 0; i < keys.length; ++i) (function (i, key) {
-      Object.defineProperty(proto, String(i), {
-        get: function () { return this[key]; },
-        set: function (v) { this[key] = v; },
-        enumerable: false, configurable: false
-      });
-    })(i, keys[i]);
+  // The accessor of `this[key]`, one for all the types that have the key.
+  var accessors = create(null);
+  function accessor(key) {
+    return accessors[key] || (accessors[key] = {
+      get: function () { return this[key]; },
+      set: function (v) { this[key] = v; },
+      enumerable: false, configurable: false
+    });
   }
-  function define(name, ctor, keys, methods) {
+  function define(ctor, keys, methods) {
     var proto = ctor.prototype;
-    indexed(proto, keys);
-    methods.toString = function () { return fmt(this, keys); };
+    for (var i = 0; i < keys.length; ++i) defineProperty(proto, '' + i, accessor(keys[i]));
+    // The script may already have frozen Object.prototype.toString.
+    defineProperty(proto, 'toString', {
+      value: function () { return fmt(this, keys); }, writable: true, configurable: true
+    });
     for (var m in methods)
-      Object.defineProperty(proto, m,
+      defineProperty(proto, m,
           { value: methods[m], enumerable: false, writable: true,
             configurable: true });
-    protos[name] = proto;
-    global[name] = ctor;
+    return ctor;
   }
 
   // ---- SFVec2/3/4 (f and d share one implementation per arity) ----
-  function vecType(name, keys) {
+  function vecType(keys) {
     var n = keys.length;
     function Vec() {
       for (var i = 0; i < n; ++i) this[keys[i]] = num(arguments[i], 0);
@@ -111,15 +151,15 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
                      this.z * o.x - this.x * o.z,
                      this.x * o.y - this.y * o.x]);
       };
-    define(name, Vec, keys, methods);
+    return define(Vec, keys, methods);
   }
-  vecType('SFVec2f', ['x', 'y']);
-  vecType('SFVec2d', ['x', 'y']);
-  vecType('SFVec3f', ['x', 'y', 'z']);
-  vecType('SFVec3d', ['x', 'y', 'z']);
-  vecType('SFVec4f', ['x', 'y', 'z', 'w']);
-  vecType('SFVec4d', ['x', 'y', 'z', 'w']);
-  vecType('SFQuaternion', ['x', 'y', 'z', 'w']);
+  offer('SFVec2f', function () { return vecType(['x', 'y']); });
+  offer('SFVec2d', function () { return vecType(['x', 'y']); });
+  offer('SFVec3f', function () { return vecType(['x', 'y', 'z']); });
+  offer('SFVec3d', function () { return vecType(['x', 'y', 'z']); });
+  offer('SFVec4f', function () { return vecType(['x', 'y', 'z', 'w']); });
+  offer('SFVec4d', function () { return vecType(['x', 'y', 'z', 'w']); });
+  offer('SFQuaternion', function () { return vecType(['x', 'y', 'z', 'w']); });
 
   // ---- SFColor / SFColorRGBA ----
   function hsvToRgb(h, s, v) {
@@ -152,12 +192,14 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   function SFColor(r, g, b) {
     this.r = num(r, 0); this.g = num(g, 0); this.b = num(b, 0);
   }
-  define('SFColor', SFColor, ['r', 'g', 'b'], colorMethods());
+  offer('SFColor', function () { return define(SFColor, ['r', 'g', 'b'], colorMethods()); });
   function SFColorRGBA(r, g, b, a) {
     this.r = num(r, 0); this.g = num(g, 0); this.b = num(b, 0);
     this.a = num(a, 0);
   }
-  define('SFColorRGBA', SFColorRGBA, ['r', 'g', 'b', 'a'], colorMethods());
+  offer('SFColorRGBA', function () {
+    return define(SFColorRGBA, ['r', 'g', 'b', 'a'], colorMethods());
+  });
 
   // ---- SFRotation ----
   function isVec(v) { return v !== null && typeof v === 'object' && 'x' in v; }
@@ -203,7 +245,7 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
     }
     this.x = x; this.y = y; this.z = z; this.angle = angle;
   }
-  define('SFRotation', SFRotation, ['x', 'y', 'z', 'angle'], {
+  offer('SFRotation', function () { return define(SFRotation, ['x', 'y', 'z', 'angle'], {
     getAxis: function () { return new global.SFVec3f(this.x, this.y, this.z); },
     setAxis: function (v) { this.x = v.x; this.y = v.y; this.z = v.z; },
     inverse: function () {
@@ -230,7 +272,7 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
       return fromQuat([ka * a[0] + kb * b[0], ka * a[1] + kb * b[1],
                        ka * a[2] + kb * b[2], ka * a[3] + kb * b[3]]);
     }
-  });
+  }); });
 
   // ---- SFImage ----
   function SFImage(x, y, comp, array) {
@@ -238,12 +280,13 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
     this.array = array instanceof Array ? array : [];
   }
   // 19777-1 names the size width and height; x and y are the ISO/IEC 14772 names.
-  Object.defineProperty(SFImage.prototype, 'width', {
-    get: function () { return this.x; }, set: function (v) { this.x = v; }, configurable: true });
-  Object.defineProperty(SFImage.prototype, 'height', {
-    get: function () { return this.y; }, set: function (v) { this.y = v; }, configurable: true });
-  protos.SFImage = SFImage.prototype;
-  global.SFImage = SFImage;
+  offer('SFImage', function () {
+    defineProperty(SFImage.prototype, 'width', {
+      get: function () { return this.x; }, set: function (v) { this.x = v; }, configurable: true });
+    defineProperty(SFImage.prototype, 'height', {
+      get: function () { return this.y; }, set: function (v) { this.y = v; }, configurable: true });
+    return SFImage;
+  });
 
 )JS"  // MSVC limits one literal to 16 KB
                                                  R"JS(
@@ -253,12 +296,13 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   // `m[r][c]` is an element, and `m[i]` read as a number is element i, so they
   // can be assigned to an SFMatrix field.
   function hidden(o, key, value) {
-    Object.defineProperty(o, key, { value: value, enumerable: false });
+    defineProperty(o, key, { value: value, enumerable: false });
   }
   function given(v, d) { return v === null || v === undefined ? d : v; }
   function matrixType(name, n, flat) {
-    var axes = ['x', 'y', 'z'].slice(0, n - 1);
-    var Vec = global['SFVec' + (n - 1) + (/d$/.test(name) ? 'd' : 'f')];
+    var axes = n === 4 ? ['x', 'y', 'z'] : ['x', 'y'];
+    var Vec = type('SFVec' + (n - 1) + (name[name.length - 1] === 'd' ? 'd' : 'f'));
+    type('SFRotation');
     // The elements: the identity, a copy of another matrix, or one number each.
     function elements(args) {
       var from = args.length === 1 && args[0] !== null && typeof args[0] === 'object' ? args[0] : args;
@@ -270,12 +314,12 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
     function rowsOf(m) {
       if (m.rows) return m.rows;
       var rows = [];
-      for (var r = 0; r < n; ++r) rows.push(Array.prototype.slice.call(m, r * n, r * n + n));
+      for (var r = 0; r < n; ++r) rows.push(slice.call(m, r * n, r * n + n));
       return rows;
     }
     function Matrix() {
       var all = elements(arguments), rows = [];
-      if (flat) return Object.setPrototypeOf(all, Matrix.prototype);
+      if (flat) return setPrototypeOf(all, Matrix.prototype);
       for (var r = 0; r < n; ++r) {
         var row = all.slice(r * n, r * n + n);
         hidden(row, 'valueOf', (function (i) {
@@ -434,22 +478,19 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
         return rowsOf(this).map(function (row) { return row.join(' '); }).join(' ');
       }
     };
-    if (flat) {
-      Matrix.prototype = Object.create(Array.prototype);
-      protos[name] = Matrix.prototype;
-    }
+    if (flat) Matrix.prototype = create(Array.prototype);
     for (var m in methods)
-      Object.defineProperty(Matrix.prototype, m,
+      defineProperty(Matrix.prototype, m,
           { value: methods[m], enumerable: false, writable: true, configurable: true });
-    global[name] = Matrix;
     for (var i = 0; !flat && i < n * n; ++i) (function (i) {
-      var r = Math.floor(i / n), c = i % n;
-      Object.defineProperty(Matrix.prototype, String(i), {
+      var c = i % n, r = (i - c) / n;
+      defineProperty(Matrix.prototype, '' + i, {
         get: function () { return i < n ? this.rows[i] : this.rows[r][c]; },
         set: function (v) { this.rows[r][c] = v; },
         enumerable: false, configurable: false
       });
     })(i);
+    return Matrix;
   }
   function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
   function cross(a, b) {
@@ -483,13 +524,16 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
     q[3] = (m[j][k] - m[k][j]) / s;
     return q;
   }
-  matrixType('VrmlMatrix', 4);
-  matrixType('X3DMatrix4', 4);
-  matrixType('X3DMatrix3', 3);
-  matrixType('SFMatrix3f', 3, true);
-  matrixType('SFMatrix3d', 3, true);
-  matrixType('SFMatrix4f', 4, true);
-  matrixType('SFMatrix4d', 4, true);
+  function offerMatrix(name, n, flat) {
+    offer(name, function () { return matrixType(name, n, flat); });
+  }
+  offerMatrix('VrmlMatrix', 4);
+  offerMatrix('X3DMatrix4', 4);
+  offerMatrix('X3DMatrix3', 3);
+  offerMatrix('SFMatrix3f', 3, true);
+  offerMatrix('SFMatrix3d', 3, true);
+  offerMatrix('SFMatrix4f', 4, true);
+  offerMatrix('SFMatrix4d', 4, true);
 
   // ---- Scalar constructors ----
   // Scalar fields are JavaScript primitives. Older content still wraps them,
@@ -516,18 +560,24 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   // Defaults of the element types (ISO/IEC 19775-1 5.3); 0 where none is given.
   function made(Type, a, b, c, d) { return function () { return new Type(a, b, c, d); }; }
   function identity(Matrix) { return function () { return new Matrix(); }; }
-  var unassigned = {
-    MFBool: false, MFNode: null, MFString: '', MFTime: -1,
-    MFMatrix3d: identity(global.SFMatrix3d), MFMatrix3f: identity(global.SFMatrix3f),
-    MFMatrix4d: identity(global.SFMatrix4d), MFMatrix4f: identity(global.SFMatrix4f),
-    MFVec4d: made(global.SFVec4d, 0, 0, 0, 1), MFVec4f: made(global.SFVec4f, 0, 0, 0, 1)
-  };
+  function unassigned(name, element) {
+    switch (name) {
+      case 'MFBool': return false;
+      case 'MFNode': return null;
+      case 'MFString': return '';
+      case 'MFTime': return -1;
+      case 'MFMatrix3d': case 'MFMatrix3f': case 'MFMatrix4d': case 'MFMatrix4f':
+        return identity(type(element));
+      case 'MFVec4d': case 'MFVec4f': return made(type(element), 0, 0, 0, 1);
+    }
+    return builders[element] ? made(type(element)) : 0;
+  }
   // An array looks up an element it does not have in its prototype, so only
   // those reach the traps. A structured default is stored in the array, so
   // `v[4].x = 1` changes the element. At or past `length`, such an element
   // joins the array at its first write, so reading does not grow the array.
   function mfPrototype(value) {
-    var base = Object.create(Array.prototype);
+    var base = create(Array.prototype);
     var make = typeof value === 'function' ? value : null;
     function past(key, array) {
       return new Proxy(make(), {
@@ -545,27 +595,26 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
         if ((key >>> 0) >= array.length) return make ? past(key, array) : undefined;
         if (!make) return value;
         var element = make();
-        if (Object.isExtensible(array))
-          Object.defineProperty(array, key,
+        if (isExtensible(array))
+          defineProperty(array, key,
               { value: element, enumerable: true, writable: true, configurable: true });
         return element;
       }
     });
   }
-  for (var i = 0; i < mf.length; ++i) (function (type) {
-    var single = global['S' + type.substring(1)];
-    var proto = mfPrototype(
-        type in unassigned ? unassigned[type]
-        : protos['S' + type.substring(1)] ? made(single) : 0);
-    global[type] = function () {
-      return Object.setPrototypeOf(Array.prototype.slice.call(arguments), proto);
-    };
-    global[type].prototype = proto;
-    protos[type] = proto;
-  })(mf[i]);
+  function offerMF(name) {
+    var element = 'S' + name.substring(1);
+    offer(name, function () {
+      var proto = mfPrototype(unassigned(name, element));
+      function MF() { return setPrototypeOf(slice.call(arguments), proto); }
+      MF.prototype = proto;
+      return MF;
+    });
+  }
+  for (var i = 0; i < mf.length; ++i) offerMF(mf[i]);
 
   return protos;
-})(this)
+})(this, Array, Proxy)
 )JS";
 
 } // namespace x3d::runtime

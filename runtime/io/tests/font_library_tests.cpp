@@ -225,19 +225,32 @@ namespace {
 // The files the Inlines of the tests below load, by url.
 using Files = std::map<std::string, std::string>;
 
-std::unique_ptr<RuntimeSession> inlined(const std::string &body, const Files &files, FontMetrics fm) {
-  InlineResolver load = [files](const std::vector<std::string> &urls,
-                                 const std::string &) -> std::shared_ptr<Scene> {
-    if (urls.empty()) return nullptr;
-    const auto found = files.find(urls.front());
-    if (found == files.end()) return nullptr;
-    auto doc = x3d::codec::parseDocument("<X3D profile='Full' version='4.1'><Scene>" +
-                                         found->second + "</Scene></X3D>");
-    return std::make_shared<Scene>(std::move(doc.scene));
-  };
+std::shared_ptr<Scene> load(const Files &files, const std::vector<std::string> &urls) {
+  const auto found = urls.empty() ? files.end() : files.find(urls.front());
+  if (found == files.end()) return nullptr;
+  auto doc = x3d::codec::parseDocument("<X3D profile='Full' version='4.1'><Scene>" +
+                                       found->second + "</Scene></X3D>");
+  return std::make_shared<Scene>(std::move(doc.scene));
+}
+
+// `whole`: a file arrives with its own Inlines loaded, as the SDK's loaders give it.
+std::unique_ptr<RuntimeSession> inlined(const std::string &body, const Files &files, FontMetrics fm,
+                                        bool whole = false) {
+  InlineResolver resolver;
+  if (whole)
+    resolver = [files](const auto &urls, const std::string &) {
+      auto scene = load(files, urls);
+      std::vector<InlineWarning> warnings;
+      if (scene)
+        expandInlines(*scene, [&](const auto &nested, const std::string &) { return load(files, nested); },
+                      "", warnings);
+      return scene;
+    };
+  else
+    resolver = [files](const auto &urls, const std::string &) { return load(files, urls); };
   SessionOptions options;
   options.meshOptions.fontMetrics = std::move(fm);
-  options.inlineResolver = std::move(load);
+  options.inlineResolver = std::move(resolver);
   return RuntimeSession::create(
       x3d::codec::parseDocument("<X3D profile='Full' version='4.1'><Scene>" + body +
                                 "</Scene></X3D>"),
@@ -330,6 +343,41 @@ TEST_CASE("FontLibrary: the Text of an InlineGeometry is in the file it came fro
   layOut(*s, fonts);
   CHECK(widthOf(*s, "Loaded") > 0.0f);
   CHECK(widthOf(*s, "Loaded") < 0.6f * kMono);
+}
+
+TEST_CASE("FontLibrary: the Text of an InlineGeometry uses the fonts of its own file") {
+  Fetcher fetch;
+  StbttFontLibrary fonts({{"SERIF", fontDir() + "/LiberationSans-Regular.ttf"}}, fetch.resolver());
+  // The font is beside the Text, in an Inline beside it, or in a file further in.
+  const std::pair<const std::string, std::string> sibling{"sibling.x3d", text("Sibling", "Body")};
+  const Files direct{{"text.x3d", kMonoBody + text("Loaded", "Body")}, sibling};
+  const Files beside{{"text.x3d", text("Loaded", "Body") + "<Inline url='\"fonts.x3d\"'/>"},
+                     {"fonts.x3d", kMonoBody}, sibling};
+  const Files nested{{"text.x3d", "<Shape><InlineGeometry url='\"inner.x3d\"'/></Shape>"},
+                     {"inner.x3d", kMonoBody + text("Loaded", "Body")}, sibling};
+  struct Case {
+    Files files;
+    std::size_t scopes;
+  };
+  for (const Case &c : {Case{direct, 2}, Case{beside, 3}, Case{nested, 3}}) {
+    CAPTURE(c.scopes);
+    auto s = inlined("<Shape DEF='S'><InlineGeometry url='\"text.x3d\"'/></Shape>" + text("Outer", "Body") +
+                         "<Inline url='\"sibling.x3d\"'/>",
+                     c.files, fonts.metrics(), true);
+    layOut(*s, fonts);
+    const auto libraries = s->extractor().fontLibraries();
+    REQUIRE(libraries.size() == 1);
+    CHECK(libraries[0].scopes.size() == c.scopes);
+    CHECK(widthOf(*s, "Loaded") == doctest::Approx(kMono).epsilon(0.01));
+    CHECK(widthOf(*s, "Outer") == doctest::Approx(kMono).epsilon(0.01));
+    CHECK(widthOf(*s, "Sibling") < 0.6f * kMono);
+
+    // The font goes with the geometry.
+    REQUIRE(s->removeNode(nullptr, "", 0));
+    s->tick(0.5);
+    s->fullSnapshot();
+    CHECK(s->extractor().fontLibraries().empty());
+  }
 }
 
 TEST_CASE("FontLibrary: a PROTO instance is in the file that places it") {

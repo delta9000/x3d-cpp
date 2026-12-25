@@ -15,7 +15,7 @@ import math
 import random
 
 from . import x3dmath as xm
-from .framework import ANY, MAY, NEVER, Model, Prediction, Rule, Send, encode, exact, one_of
+from .framework import ANY, MAY, NEVER, OPEN, Model, Prediction, Rule, Send, encode, exact, one_of
 
 # Author fields of the Script: name -> (type, access).
 SCRIPT_FIELDS = {
@@ -76,7 +76,7 @@ class ScriptEvents(Model):
                "S.batch": "SFInt32", "S.pulse": "SFInt32",
                "K.integerKey": "SFInt32", "K.triggerValue": "SFInt32"}
     stored = {"K.integerKey": "SFInt32"}
-    covers = ("S.directOutput", "S.url")
+    covers = ("S.directOutput", "S.mustEvaluate", "S.field", "S.sourceCode")
     rules = RULES
     ticks = 32
 
@@ -728,4 +728,106 @@ class ScriptScenes(Model):
         return p
 
 
-MODELS = [ScriptEvents, ScriptNodeElements, ScriptValues, ScriptSceneServices, ScriptScenes]
+class ScriptReload(Model):
+    """A Script read from a file that is read again every autoRefresh seconds."""
+
+    node = "Script"
+    root = "Group"
+    further = True
+    solo = True
+    parts = {"S": "Script"}
+    script_fields = {"S": {"add": ("SFInt32", "inputOnly"), "kept": ("SFInt32", "inputOutput"),
+                           "ready": ("SFInt32", "outputOnly"), "sum": ("SFInt32", "outputOnly"),
+                           "seen": ("SFInt32", "outputOnly")}}
+    outputs = {"S.ready": "SFInt32", "S.sum": "SFInt32", "S.seen": "SFInt32"}
+    stored = {"S.kept": "SFInt32"}
+    covers = ("S.url", "S.load", "S.autoRefresh", "S.autoRefreshTimeLimit", "S.field")
+    rules = {
+        "load": Rule("29.2.3", "initialize() runs once the program is read."),
+        "deferred": Rule("9.3.2", "With load FALSE the program is not read, and nothing answers "
+                         "an event."),
+        "reload": Rule("29.3.1", "autoRefresh seconds after a load the program is read again and "
+                       "initialize() runs."),
+        "fresh": Rule("29.3.1", "A reload gives every field the value the file defines, and the "
+                      "new program starts with none of the old one's state."),
+        "running": Rule("29.2.1", "Between loads the program keeps its state, and the fields theirs."),
+        "limit": Rule("9.3.2", "autoRefreshTimeLimit seconds after the first load the reloads "
+                      "end.", "reading"),
+        "off": Rule("9.3.2", "With autoRefresh 0 the program is not read again.", "reading"),
+        "reload-tick": Rule("29.3.1", "Whether an event in the tick of a load reaches the old "
+                            "program or the new is not stated.", "open"),
+    }
+    ticks = 32
+    clocks = [(4, 0.0), (8, 100.0), (8, 4096.0)]
+    PROGRAM = ("ecmascript:\nvar total = 0;\n"
+               "function initialize() {{ ready = {start}; }}\n"
+               "function add(value) {{ total += value; sum = total; seen = kept; kept = kept + value; }}\n")
+
+    def configure(self, rng: random.Random) -> None:
+        self.start, self.kept = rng.randint(1, 9), rng.randint(-9, 9)
+        self.every = rng.choice((0, 3, 5, 7))
+        self.limit = rng.choice((None, None, 6.5, 11.5))
+        self.first = rng.choice((0, 0, rng.randint(2, 8)))      # the tick of the load
+        if self.first:
+            self.sends.append(Send(self.first, "S.load", "SFBool", True))
+        for k in range(1, self.clock.ticks):
+            if k != self.first and rng.random() < 0.6:
+                self.sends.append(Send(k, "S.add", "SFInt32", rng.randint(1, 9)))
+
+    def files(self, name: str) -> dict[str, str]:
+        return {f"{name}-program.js": self.PROGRAM.format(start=self.start)}
+
+    def xml(self, name: str) -> str:
+        fields = "".join(f'<field name="{f}" type="{t}" accessType="{a}"'
+                         + (f' value="{self.kept}"' if f == "kept" else "") + "/>"
+                         for f, (t, a) in self.script_fields["S"].items())
+        limit = "" if self.limit is None else \
+            f' autoRefreshTimeLimit="{self.limit / self.clock.fps!r}"'
+        return (f'<Group DEF="{name}"><Script DEF="{name}_S" url=\'"{name}-program.js"\' '
+                f'load="{encode("SFBool", not self.first)}" '
+                f'autoRefresh="{self.every / self.clock.fps!r}"{limit}>{fields}</Script></Group>')
+
+    def predict(self, sends) -> Prediction:
+        p = Prediction()
+        added = {s.tick: s.value for s in sends if s.field == "S.add"}
+        first = min((s.tick for s in sends if s.field == "S.load"), default=None) if self.first else 0
+        total, kept, reloads = 0, self.kept, 0
+        if first == 0:
+            p.initial["S.ready"] = (exact(self.start), "load")
+        for k in range(self.clock.ticks):
+            loaded = first is not None and k >= first
+            age = k - first if loaded else 0
+            due = bool(self.every and age and age % self.every == 0)
+            stopped = self.limit is not None and age > self.limit
+            if first and k == first:
+                p.emit(k, "S.ready", exact(self.start), "load")
+            elif due and not stopped:
+                p.emit(k, "S.ready", exact(self.start), "reload")
+                total, kept, reloads = 0, self.kept, reloads + 1
+                p.store(k, "S.kept", exact(kept), "fresh")
+                if k in added:
+                    for f in ("S.sum", "S.seen"):
+                        p.emit(k, f, ANY, "reload-tick", OPEN)
+                    # An event the new program takes leaves its state unknown.
+                    p.stored.pop(k)
+                    total = None
+                continue
+            elif due or not self.every:
+                p.emit(k, "S.ready", ANY, "limit" if due else "off", NEVER)
+            if k not in added:
+                continue
+            if not loaded:
+                p.emit(k, "S.sum", ANY, "deferred", NEVER)
+            elif total is None:
+                for f in ("S.sum", "S.seen"):
+                    p.emit(k, f, ANY, "reload-tick", OPEN)
+            else:
+                rule = "fresh" if reloads and not total else "running"
+                p.emit(k, "S.seen", exact(kept), rule)
+                total, kept = total + added[k], kept + added[k]
+                p.emit(k, "S.sum", exact(total), rule)
+                p.store(k, "S.kept", exact(kept), rule)
+        return p
+
+
+MODELS = [ScriptEvents, ScriptReload, ScriptNodeElements, ScriptValues, ScriptSceneServices, ScriptScenes]

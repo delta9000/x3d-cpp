@@ -34,14 +34,14 @@ const sdk::ViewpointDesc &viewpointAt(const x3d_session &session, size_t index) 
 
 x3d_nav_mode navModeOf(runtime::NavigationMode mode) {
   switch (mode) {
-  case runtime::NavigationMode::None: return X3D_NAV_NONE;
-  case runtime::NavigationMode::Examine: return X3D_NAV_EXAMINE;
-  case runtime::NavigationMode::Fly: return X3D_NAV_FLY;
-  case runtime::NavigationMode::Walk: return X3D_NAV_WALK;
-  case runtime::NavigationMode::Lookat: return X3D_NAV_LOOKAT;
-  case runtime::NavigationMode::Explore: return X3D_NAV_EXPLORE;
+  case runtime::NavigationMode::None: return X3D_NAV_MODE_NONE;
+  case runtime::NavigationMode::Examine: return X3D_NAV_MODE_EXAMINE;
+  case runtime::NavigationMode::Fly: return X3D_NAV_MODE_FLY;
+  case runtime::NavigationMode::Walk: return X3D_NAV_MODE_WALK;
+  case runtime::NavigationMode::Lookat: return X3D_NAV_MODE_LOOKAT;
+  case runtime::NavigationMode::Explore: return X3D_NAV_MODE_EXPLORE;
   }
-  return X3D_NAV_NONE;
+  return X3D_NAV_MODE_NONE;
 }
 
 // Exactly one well-formed UTF-8 encoded scalar value, NUL-terminated.
@@ -274,13 +274,13 @@ x3d_status x3d_session_set_nav_mode(x3d_session *pointer, x3d_nav_mode mode) {
     auto &nav = navigationOf(checkedSession(pointer));
     using M = runtime::NavigationMode;
     switch (mode) {
-    case X3D_NAV_SCENE: nav.setForcedMode(std::nullopt); break;
-    case X3D_NAV_NONE: nav.setForcedMode(M::None); break;
-    case X3D_NAV_EXAMINE: nav.setForcedMode(M::Examine); break;
-    case X3D_NAV_FLY: nav.setForcedMode(M::Fly); break;
-    case X3D_NAV_WALK: nav.setForcedMode(M::Walk); break;
-    case X3D_NAV_LOOKAT: nav.setForcedMode(M::Lookat); break;
-    case X3D_NAV_EXPLORE: nav.setForcedMode(M::Explore); break;
+    case X3D_NAV_MODE_SCENE: nav.setForcedMode(std::nullopt); break;
+    case X3D_NAV_MODE_NONE: nav.setForcedMode(M::None); break;
+    case X3D_NAV_MODE_EXAMINE: nav.setForcedMode(M::Examine); break;
+    case X3D_NAV_MODE_FLY: nav.setForcedMode(M::Fly); break;
+    case X3D_NAV_MODE_WALK: nav.setForcedMode(M::Walk); break;
+    case X3D_NAV_MODE_LOOKAT: nav.setForcedMode(M::Lookat); break;
+    case X3D_NAV_MODE_EXPLORE: nav.setForcedMode(M::Explore); break;
     default: throw Error{X3D_ERR_ARGUMENT, "unknown navigation mode"};
     }
   });
@@ -291,7 +291,7 @@ x3d_status x3d_session_navigation(const x3d_session *pointer, x3d_navigation_dat
     const auto &session = checkedSession(pointer);
     const auto state = session.runtime->navigationState();
     const auto &nav = session.runtime->navigation();
-    result.mode = nav ? navModeOf(nav->activeMode()) : x3d_nav_mode{X3D_NAV_NONE};
+    result.mode = nav ? navModeOf(nav->activeMode()) : x3d_nav_mode{X3D_NAV_MODE_NONE};
     result.speed = state.speed;
     std::copy_n(state.avatarSize, 3, result.avatar_size);
     result.visibility_limit = state.visibilityLimit;

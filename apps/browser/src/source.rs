@@ -27,24 +27,22 @@ pub fn text(bytes: &[u8]) -> Option<Arc<str>> {
     Some(text.into())
 }
 
-/// Adds the line that names a file to a message that begins with its address.
-pub fn locate(source: &str, message: &mut String) {
-    let Some((address, _)) = message.split_once(": ") else {
-        return;
-    };
+/// Finds the line that names a file, for a message that begins with its
+/// address, and adds it to the message.
+pub fn locate(source: &str, message: &mut String) -> Option<usize> {
+    let (address, _) = message.split_once(": ")?;
     let name = address.split(['?', '#']).next().unwrap_or(address);
     let name = name.rsplit('/').next().unwrap_or(name).replace("%20", " ");
     if name.is_empty() {
-        return;
+        return None;
     }
     let edge = |c: Option<char>| c.is_none_or(|c| !(c.is_alphanumeric() || "-_.".contains(c)));
     let at = source.match_indices(&name).map(|(at, _)| at).find(|&at| {
         edge(source[..at].chars().next_back()) && edge(source[at + name.len()..].chars().next())
-    });
-    if let Some(at) = at {
-        let line = source[..at].matches('\n').count() + 1;
-        message.push_str(&format!(" (line {line})"));
-    }
+    })?;
+    let line = source[..at].matches('\n').count() + 1;
+    message.push_str(&format!(" (line {line})"));
+    Some(line)
 }
 
 /// A text and where its lines are.
@@ -78,17 +76,17 @@ mod tests {
         let source = "<Scene>\n<Inline url='\"notgone.x3d\"'/>\n<Inline url='\"a/gone.x3d#V\"'/>\n";
         let located = |message: &str| {
             let mut message = message.to_owned();
-            locate(source, &mut message);
-            message
+            let line = locate(source, &mut message);
+            (message, line)
         };
         let missing = "file:///w/a/gone.x3d: there is no such file";
-        assert_eq!(located(missing), format!("{missing} (line 3)"));
+        assert_eq!(located(missing), (format!("{missing} (line 3)"), Some(3)));
         for unknown in [
             "https://a.b/: refused",
             "file:///w/other.png: x",
             "no sound",
         ] {
-            assert_eq!(located(unknown), unknown);
+            assert_eq!(located(unknown), (unknown.to_owned(), None));
         }
     }
 

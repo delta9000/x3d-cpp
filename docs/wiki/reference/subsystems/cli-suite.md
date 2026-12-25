@@ -111,7 +111,7 @@ Gzipped input is read, but not written.
 | X3D XML | `.x3d` | `-f xml` |
 | X3D ClassicVRML | `.x3dv` | `-f vrml` |
 | VRML97 | `.wrl` | `-f vrml97` |
-| X3D JSON | `.json` | `-f json` |
+| X3D JSON | `.x3dj`, `.json` | `-f json` |
 
 `--precision N` rounds floating-point fields to N significant digits (1 to 17).
 
@@ -140,7 +140,9 @@ remain visible.
 
 The report also prints `profile fit` (JSON `profileFit`), the smallest profile
 that covers the scene, and `version fit` (JSON `versionFit`), the lowest X3D
-version whose nodes and fields cover it (`requiredVersion`).
+version whose nodes and fields cover it (`requiredVersion`). A `--json`
+diagnostic has `category`, `severity`, `message` and, when the line is known,
+`line`.
 
 Use `x3d validate --assets input.x3d` to report missing local files (the
 `asset` category above) and to check local AudioClip WAV format

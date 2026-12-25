@@ -13,9 +13,9 @@ OUTPUT = HERE / "x3d_c/_layout.py"
 ENUMS = (
     ("Status", "x3d_status", "X3D_(?:ERR_)?", "How a native call ended: the X3D_ERR_* values."),
     ("FieldType", "x3d_field_type", "X3D_", "The type of an X3D field."),
-    ("ResourceKind", "x3d_resource_kind", "X3D_RESOURCE_", "What a resolver is asked for."),
+    ("ResourceKind", "x3d_resource_kind", "X3D_RESOURCE_KIND_", "What a resolver is asked for."),
     ("PickSource", "x3d_pick_source", "X3D_PICK_", "Where a pick ray comes from."),
-    ("ResourceStatus", "x3d_resource_status", "X3D_RESOURCE_", "The answer of a C resource callback."),
+    ("ResourceStatus", "x3d_resource_status", "X3D_RESOURCE_STATUS_", "The answer of a C resource callback."),
 )
 SCALARS = {"char": "C.c_char", "int": "C.c_int", "float": "C.c_float", "double": "C.c_double",
            "size_t": "C.c_size_t", "int8_t": "C.c_int8", "uint8_t": "C.c_uint8",

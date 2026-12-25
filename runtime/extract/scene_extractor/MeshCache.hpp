@@ -64,6 +64,8 @@ public:
     const geo::GeoProjection &projection;
     /// Each NURBS surface held by a NurbsSet, and that set.
     const std::unordered_map<const X3DNode *, const X3DNode *> &nurbsSets;
+    /// The file that holds a Text: equal Texts of two files can have two fonts.
+    FontScope fontScope = 0;
   };
 
   /// The mesh inputs of an exact Box, Sphere, Cone or Cylinder, as float bits
@@ -138,9 +140,9 @@ private:
   Entry build(const X3DNode *geom, const X3DNode *owner, const BuildInputs &inputs,
               bool deferNormals);
 
-  // Geometry by content hash, compared field by field on a hash hit. Every
-  // node here has a raw_ entry built from the fields it has now.
-  using Contents = std::multimap<std::size_t, const X3DNode *>;
+  // Index the file scope too, so a label repeated across many Inlines
+  // searches only meshes built with the same fonts. Check fields on a hit.
+  using Contents = std::multimap<std::pair<std::size_t, FontScope>, const X3DNode *>;
   std::optional<std::size_t> contentHash(const X3DNode &geom, const BuildInputs &inputs);
 
   struct Slot {

@@ -59,7 +59,7 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
                         : warning.resource.isAuthoredRouteOrderError() ? Category::Route
                         : warning.resource.isAuthoredProtoFieldNameError() ? Category::Proto
                         : Category::Syntax;
-    add(out, category, Severity::Error, warning.detail, &warning.resource);
+    add(out, category, Severity::Error, warning.detail, &warning.resource, warning.line);
     return true;
   };
   const bool requireDeclaredProto = parseX3DVersion(doc.version) == core::X3DVersion{4, 0};
@@ -72,18 +72,18 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
              (resource.reason == Reason::Malformed && resource.field == "name");
     return false;
   };
-  for (const auto &w : doc.rangeWarnings) add(out, Category::Range, Severity::Warning, w.message());
+  for (const auto &w : doc.rangeWarnings) add(out, Category::Range, Severity::Warning, w.message(), nullptr, w.line);
   for (const auto &w : doc.protoWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
     if (authoredError(w)) continue;
     const auto severity = isProtoError(w.resource) ? Severity::Error : Severity::Warning;
-    add(out, Category::Proto, severity, w.instanceName + ": " + w.detail, &w.resource);
+    add(out, Category::Proto, severity, w.instanceName + ": " + w.detail, &w.resource, w.line);
   }
   for (const auto &w : doc.inlineWarnings) {
     if (w.resource.reason == Reason::CapabilityMismatch) continue;
     if (authoredError(w)) continue;
     if (isProtoError(w.resource)) {
-      add(out, Category::Proto, Severity::Error, w.resource.nodeDEF + ": " + w.detail, &w.resource);
+      add(out, Category::Proto, Severity::Error, w.resource.nodeDEF + ": " + w.detail, &w.resource, w.line);
       continue;
     }
     std::string message = w.detail;
@@ -91,7 +91,7 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
     if (w.kind != InlineWarning::Kind::SourceWarning)
       message = (w.resource.nodeType.empty() ? "Inline" : w.resource.nodeType) +
                 (w.inlineDEF.empty() ? "" : " '" + w.inlineDEF + "'") + ": " + message;
-    add(out, Category::Inline, Severity::Warning, std::move(message), &w.resource);
+    add(out, Category::Inline, Severity::Warning, std::move(message), &w.resource, w.line);
   }
   // Content newer than the declared version is an error, like a profile
   // exceedance: the document is not valid X3D at the version it declares.
@@ -105,7 +105,8 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
                               : w.kind == Kind::UnknownField ? Category::UnknownField
                               : w.kind == Kind::Syntax       ? Category::Syntax
                                                              : Category::ProfileToken;
-    add(out, category, w.kind == Kind::Version ? Severity::Error : Severity::Warning, w.detail);
+    add(out, category, w.kind == Kind::Version ? Severity::Error : Severity::Warning, w.detail,
+        nullptr, w.line);
   }
 }
 
@@ -130,7 +131,7 @@ void routes(const X3DDocument &doc, Diagnostics &out) {
   // Binding writes the route endpoints, so it runs on a copy.
   Scene copy = scene;
   for (auto &problem : routeDiagnostics(copy))
-    add(out, Category::Route, Severity::Error, std::move(problem.message));
+    add(out, Category::Route, Severity::Error, std::move(problem.message), nullptr, problem.line);
 }
 
 // --- HAnim ---------------------------------------------------------------------
@@ -211,9 +212,9 @@ void defNames(const X3DDocument &doc, Diagnostics &out) {
   std::sort(bad.begin(), bad.end());
   for (const auto &name : bad) {
     const auto node = doc.scene.resolve(name);
-    add(out, Category::DefName, Severity::Warning,
+    addAt(out, node ? node->sourceLine() : 0, Category::DefName, Severity::Warning,
         "DEF '" + name + "' is not an XML Name (start with a letter or '_'; then letters, "
-        "digits, '_', '.', '-')" + lineSuffix(node ? node->sourceLine() : 0));
+        "digits, '_', '.', '-')");
   }
 }
 

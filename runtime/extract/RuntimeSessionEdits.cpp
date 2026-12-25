@@ -4,6 +4,7 @@
 
 #include "RuntimeSession.hpp"
 #include "AuthoredScene.hpp"
+#include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
 #include "JsonWriter.hpp"
 #include "LiveDocument.hpp"
@@ -66,11 +67,12 @@ std::string usualField(const X3DExecutionContext &ctx, const X3DNode &parent, co
 }
 
 MFNode currentNodes(const X3DNode &parent, const FieldInfo &info) {
-  if (!info.get) return {};
-  const std::any value = info.get(parent);
-  if (const auto *one = std::any_cast<SFNode>(&value)) return *one ? MFNode{*one} : MFNode{};
-  if (const auto *list = std::any_cast<MFNode>(&value)) return *list;
-  return {};
+  if (info.type == X3DFieldType::MFNode) {
+    const FieldRef<MFNode> list(parent, info);
+    return list ? *list : MFNode{};
+  }
+  const FieldRef<SFNode> one(parent, info);
+  return one && *one ? MFNode{*one} : MFNode{};
 }
 
 void checkWritten(FieldWriteResult result, const X3DNode &parent, const FieldInfo &info) {
@@ -567,9 +569,13 @@ private:
                std::vector<NodeSlot> &slots) const {
     for (const auto &info : effectiveFields(*parent, ctx_.authorFields())) {
       if (!info.isNode() || info.access == AccessType::OutputOnly || isStaticChildren(*parent, info.x3dName)) continue;
-      const auto nodes = currentNodes(*parent, info);
-      for (std::size_t i = 0; i < nodes.size(); ++i)
-        if (nodes[i] == node) slots.push_back({parent, info.x3dName, i});
+      if (info.type == X3DFieldType::SFNode) {
+        if (const FieldRef<SFNode> one(*parent, info); one && *one == node) slots.push_back({parent, info.x3dName, 0});
+        continue;
+      }
+      const FieldRef<MFNode> nodes(*parent, info);
+      for (std::size_t i = 0; nodes && i < nodes->size(); ++i)
+        if ((*nodes)[i] == node) slots.push_back({parent, info.x3dName, i});
     }
   }
 

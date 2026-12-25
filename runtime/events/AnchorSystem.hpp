@@ -14,6 +14,7 @@
 #include "AssetResolver.hpp"
 #include "NodeKind.hpp"
 #include "PickSystem.hpp"
+#include "PointingSensorSystem.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 
@@ -109,9 +110,13 @@ public:
     if (anchors_ == 0) return;
 
     if (pressEdge) {
-      pressed_ = ctx.pointerConsumedBySensor() || ctx.pointerReservedForNavigation()
-                     ? nullptr
-                     : resolveAnchor(ctx.pickPointer());
+      pressed_ = nullptr;
+      if (!ctx.pointerReservedForNavigation()) {
+        const PickResult pick = ctx.pickPointer();
+        // §20.2.1: a sensor below the Anchor takes the press; one directly in it shares it.
+        pressed_ = ctx.pointerConsumedBySensor() ? PointingSensorSystem::tiedAnchor(ctx, pick)
+                                                 : resolveAnchor(pick);
+      }
     }
     if (pressed_ && down) ctx.setPointerConsumedBySensor(true); // hold the pointer
     if (releaseEdge && pressed_) {

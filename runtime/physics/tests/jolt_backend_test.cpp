@@ -713,6 +713,99 @@ TEST_CASE("joint constantForceMix lets a locked translation give by ODE's spring
   CHECK(softY == doctest::Approx(-1.0f - odeSag(0.1f, 0.8f, kG)).epsilon(0.002));
 }
 
+TEST_CASE("four long hinges carrying a transverse load do not gain energy at default settings") {
+  // Four horizontal 4 m links pivot about vertical axes. Gravity loads the
+  // locked directions. With a moving lever across the anchor gap this chain
+  // gained over 18 kJ in six seconds, even at the default constantForceMix.
+  JoltBackend backend;
+  const auto world = backend.createWorld({0, -kG, 0});
+  SolverSettings settings;
+  settings.velocityIterations = 10;
+  settings.errorCorrection = 0.8f;
+  backend.setSolverSettings(world, settings);
+
+  constexpr float radius = 0.2f, link = 4.0f;
+  BodyHandle bodies[4];
+  for (int i = 0; i < 4; ++i) {
+    bodies[i] = backend.addBody(world, ShapeDesc::sphere(radius), MassProperties{1.0f},
+                                false, {(i + 1) * link, 0, 0}, kNoRot, kZero, kZero);
+    REQUIRE(bodies[i] != kInvalidBodyHandle);
+    ConstraintDesc d;
+    d.kind = ConstraintDesc::Kind::Hinge;
+    d.bodyA = i == 0 ? bodies[0] : bodies[i - 1];
+    d.bodyB = i == 0 ? kInvalidBodyHandle : bodies[i];
+    d.reversed = i == 0;
+    d.anchor = {i * link, 0, 0};
+    d.axis = {0, 1, 0};
+    d.minLimit = -3.14159265f;
+    d.maxLimit = 3.14159265f;
+    d.constantForceMix = 0.0001f;
+    REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+  }
+
+  const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
+  for (int step = 0; step < 360; ++step) {
+    backend.step(world, kStep);
+    float energy = 0.0f;
+    for (const auto body : bodies) {
+      SFVec3f v, w;
+      backend.getBodyVelocity(world, body, v, w);
+      // Each 1 kg solid sphere starts at rest at height 0, I = 2/5 m r².
+      energy += 0.5f * squared(v) + 0.2f * radius * radius * squared(w)
+                + kG * bodyPos(backend, world, body).y;
+    }
+    CAPTURE(step);
+    // Allow 1% of the 392 J released by a fully vertical chain.
+    REQUIRE(energy < 0.01f * kG * link * (1 + 2 + 3 + 4));
+  }
+}
+
+TEST_CASE("a joint switches from rigid to soft at the step stiffness limit") {
+  // A 1 kg load and ERP 0.8 put the crossing at CFM = 0.8 h.
+  const float limit = 0.8f * static_cast<float>(kStep);
+  Hanging below(0.99f * limit), above(1.01f * limit);
+  CHECK(std::fabs(below.settle() + 1.0f) < 1e-4f);
+  CHECK(std::fabs(above.settle() + 1.0f + odeSag(1.01f * limit, 0.8f, kG)) < 1e-4f);
+}
+
+TEST_CASE("a spinning wheel keeps its suspension along the world's axis1") {
+  // Omitting body1 has the same effect as giving the wheel a fixed chassis.
+  for (const bool worldAnchor : {false, true}) {
+    CAPTURE(worldAnchor);
+    JoltBackend backend;
+    const auto world = backend.createWorld({0, -kG, 0});
+    const auto wheel = backend.addBody(world, ShapeDesc::sphere(0.3f), MassProperties{2.0f},
+                                       false, kZero, kNoRot, kZero, {5, 0, 0});
+    ConstraintDesc d;
+    d.kind = ConstraintDesc::Kind::DoubleAxisHinge;
+    d.axis = {0, 1, 0};
+    d.axis2 = {1, 0, 0};
+    d.minLimit = -3.14159265f;
+    d.maxLimit = 3.14159265f;
+    d.suspensionForce = 400.0f;
+    d.suspensionErrorCorrection = 1.0f;
+    if (worldAnchor) {
+      d.bodyA = wheel;
+      d.reversed = true;
+    } else {
+      d.bodyA = backend.addBody(world, ShapeDesc::sphere(0.1f), MassProperties{1.0f},
+                                true, {0, 1.5f, 0}, kNoRot, kZero, kZero);
+      d.bodyB = wheel;
+    }
+    REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    for (int i = 0; i < 120; ++i) backend.step(world, kStep);
+    for (int i = 0; i < 90; ++i) {
+      backend.step(world, kStep);
+      const auto p = bodyPos(backend, world, wheel);
+      REQUIRE(std::fabs(p.y + 2.0f * kG / d.suspensionForce) < 1e-3f);
+      REQUIRE(std::fabs(p.z) < 1e-3f);
+    }
+    SFVec3f linear, angular;
+    backend.getBodyVelocity(world, wheel, linear, angular);
+    CHECK(angular.x == doctest::Approx(5.0f).epsilon(0.01));
+  }
+}
+
 TEST_CASE("joint constantForceMix lets a locked rotation give by ODE's spring") {
   const float hard = twistedHingeAngle(0.0f), soft = twistedHingeAngle(1.0f);
   std::fprintf(stderr, "soft hinge lock: hard %.5f soft %.5f rad\n", hard, soft);
@@ -915,6 +1008,38 @@ TEST_CASE("Universal and DoubleAxisHinge joints keep axis1 perpendicular to axis
                    reversed ? " (reversed)" : "", hard, soft);
       CHECK(hard < 2e-3f);
       CHECK(soft < 2e-3f);
+    }
+  }
+}
+
+TEST_CASE("a spinning wheel on the world stops steering at both axis1 limits") {
+  for (const float yawRate : {-2.0f, 2.0f}) {
+    CAPTURE(yawRate);
+    JoltBackend backend;
+    const auto world = backend.createWorld(kZero);
+    const auto wheel = backend.addBody(world, ShapeDesc::sphere(0.3f), MassProperties{2.0f},
+                                       false, kZero, kNoRot, kZero, {5, yawRate, 0});
+    ConstraintDesc d;
+    d.kind = ConstraintDesc::Kind::DoubleAxisHinge;
+    d.bodyA = wheel;
+    d.reversed = true; // axis1 rides the world, axis2 the spinning wheel
+    d.axis = {0, 1, 0};
+    d.axis2 = {1, 0, 0};
+    d.minLimit = -0.2f;
+    d.maxLimit = 0.3f;
+    REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    // The axle direction measures steering independently of wheel spin.
+    const float limit = yawRate < 0 ? d.minLimit : d.maxLimit;
+    for (int i = 0; i < 120; ++i) {
+      backend.step(world, kStep);
+      SFVec3f p;
+      SFRotation q;
+      backend.getBodyTransform(world, wheel, p, q);
+      const SFVec3f axle = turned(q, d.axis2);
+      const float yaw = std::atan2(-axle.z, axle.x);
+      REQUIRE(yaw >= d.minLimit - 0.001f);
+      REQUIRE(yaw <= d.maxLimit + 0.001f);
+      if (i >= 20) REQUIRE(std::fabs(yaw - limit) < 0.001f);
     }
   }
 }

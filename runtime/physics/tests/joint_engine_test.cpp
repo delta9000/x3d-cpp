@@ -7,6 +7,7 @@
 
 #include "X3DExecutionContext.hpp"
 
+#include "x3d/nodes/BallJoint.hpp"
 #include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/CollidableShape.hpp"
 #include "x3d/nodes/DoubleAxisHingeJoint.hpp"
@@ -23,6 +24,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <vector>
 
 using namespace x3d::core;
 using namespace x3d::nodes;
@@ -310,4 +312,135 @@ TEST_CASE("SingleAxisHingeJoint stopBounce rebounds off the stop") {
   const float dead = rebound(0.0f), bouncy = rebound(0.9f);
   CHECK(dead > -0.5f);   // a hard stop absorbs the swing
   CHECK(bouncy < -1.0f); // a bouncy stop sends it back
+}
+
+namespace {
+
+float length(SFVec3f v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+std::shared_ptr<X3DRigidJointNode> pendulumJoint(int kind, SFVec3f anchor) {
+  if (kind == 0) {
+    auto j = std::make_shared<BallJoint>();
+    j->setAnchorPoint(anchor);
+    return j;
+  }
+  if (kind == 1) {
+    auto j = std::make_shared<SingleAxisHingeJoint>();
+    j->setAxis({0, 0, 1});
+    j->setAnchorPoint(anchor);
+    return j;
+  }
+  if (kind == 2) {
+    auto j = std::make_shared<UniversalJoint>();
+    j->setAxis1({0, 0, 1});
+    j->setAxis2({0, 1, 0});
+    j->setAnchorPoint(anchor);
+    return j;
+  }
+  auto j = std::make_shared<DoubleAxisHingeJoint>();
+  j->setAxis1({0, 0, 1});
+  j->setAxis2({0, 1, 0});
+  j->setAnchorPoint(anchor);
+  return j;
+}
+
+// The most speed a chain of `bodies` reaches in `frames`, and in `worstSag`
+// how far a link's length strays from `lever`.
+float peakSpeed(Sim &sim, const std::vector<std::shared_ptr<RigidBody>> &bodies, SFVec3f anchor,
+                float lever, int frames, float &worstSag) {
+  float peak = 0.0f;
+  worstSag = 0.0f;
+  for (int i = 0; i < frames; ++i) {
+    sim.run(1);
+    SFVec3f from = anchor;
+    for (const auto &b : bodies) {
+      const SFVec3f p = b->getPosition();
+      peak = std::max(peak, length(b->getLinearVelocity()));
+      worstSag = std::max(worstSag, std::fabs(length({p.x - from.x, p.y - from.y, p.z - from.z}) - lever));
+      from = p;
+    }
+  }
+  return peak;
+}
+
+} // namespace
+
+// The joints' locked rows, solved one after another as springs, fed energy to
+// a body on a lever long against its size: 100,000 m/s within a second.
+TEST_CASE("a pendulum keeps its energy whatever constantForceMix is") {
+  for (int kind = 0; kind < 4; ++kind) {
+    // -1: the collection's default.
+    for (const float mix : {-1.0f, 0.0f, 1e-9f, 1e-2f, 0.05f, 0.2f}) {
+      for (const float lever : {1.0f, 4.0f}) {
+        for (const bool world : {false, true}) {
+          CAPTURE(kind);
+          CAPTURE(mix);
+          CAPTURE(lever);
+          CAPTURE(world);
+          const SFVec3f anchor{0, 3, 0};
+          auto ball = sphereBody({lever * 0.8f, 3.0f - lever * 0.6f, 0});
+          auto post = fixedBody({0, 6, 0});
+          auto j = pendulumJoint(kind, anchor);
+          if (!world) j->setBody1(post);
+          j->setBody2(ball);
+          Sim sim(MFNode{post, ball}, MFNode{j}, {0, -9.8f, 0});
+          if (mix >= 0.0f) sim.world->setConstantForceMix(mix);
+          float sag = 0.0f;
+          const float peak = peakSpeed(sim, {ball}, anchor, lever, 360, sag);
+          const float expected = std::sqrt(2.0f * 9.8f * lever * 0.4f); // the drop to the bottom
+          CHECK(peak < expected * 1.03f);
+          CHECK(peak > expected * 0.95f);
+          // The most load, 2 to 3 times the weight, makes a soft joint give by h CFM F / ERP.
+          CHECK(sag < 0.01f + 30.0f * std::max(mix, 0.0f) / (60.0f * 0.8f));
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("a chain of joints swings at the default settings without gaining energy") {
+  for (int kind = 0; kind < 4; ++kind) {
+    CAPTURE(kind);
+    std::vector<std::shared_ptr<RigidBody>> bodies;
+    MFNode bodyNodes, joints;
+    for (int i = 0; i < 4; ++i) {
+      bodies.push_back(sphereBody({1.0f * (i + 1), 0, 0}));
+      auto j = pendulumJoint(kind, {1.0f * i, 0, 0});
+      if (i > 0) j->setBody1(bodies[i - 1]);
+      j->setBody2(bodies[i]);
+      bodyNodes.push_back(bodies.back());
+      joints.push_back(j);
+    }
+    Sim sim(bodyNodes, joints, {0, -9.8f, 0});
+    float sag = 0.0f;
+    float worst = 0.0f;
+    for (int i = 0; i < 360; ++i) {
+      peakSpeed(sim, bodies, {0, 0, 0}, 1.0f, 1, sag);
+      float energy = 0.0f; // the chain starts at rest at height 0
+      for (const auto &b : bodies) {
+        const float v = length(b->getLinearVelocity());
+        energy += 0.5f * v * v + 9.8f * b->getPosition().y;
+      }
+      worst = std::max(worst, energy);
+      REQUIRE(sag < 0.05f);
+    }
+    // 98 J is what falling to a straight chain below the anchor releases.
+    CHECK(worst < 3.0f);
+  }
+}
+
+TEST_CASE("a slider far from its anchor stays on its axis at the default settings") {
+  auto ball = sphereBody({0, 0, 0}, 0.1f);
+  auto j = std::make_shared<SliderJoint>();
+  j->setAxis({0.8f, -0.6f, 0});
+  j->setMinSeparation(1.0f); // above maxSeparation: no stops
+  j->setMaxSeparation(-1.0f);
+  j->setBody2(ball);
+  Sim sim(MFNode{ball}, MFNode{j}, {0, -9.8f, 0});
+  sim.run(360);
+  const SFVec3f p = ball->getPosition();
+  const float along = 0.8f * p.x - 0.6f * p.y;
+  CHECK(along == doctest::Approx(0.5f * 9.8f * 0.6f * 36.0f).epsilon(0.02)); // 106 m
+  CHECK(std::fabs(0.6f * p.x + 0.8f * p.y) < 0.02f);
+  CHECK(std::fabs(p.z) < 0.01f);
 }

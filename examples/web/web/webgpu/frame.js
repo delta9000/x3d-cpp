@@ -214,7 +214,7 @@ export const frameMethods = {
     };
     putMaterial(32, m);
     if (it.backMaterial) putMaterial(48, it.backMaterial);
-    const triangles = it.mesh.topology === C.X3D_TRIANGLES;
+    const triangles = it.mesh.topology === C.X3D_TOPOLOGY_TRIANGLES;
     // §11.2.2.5: authored normals light lines and points; without them they take the unlit colour.
     u[64] = unlit || (!triangles && !it.mesh.hasNormals) ? 1 : phys ? 2 : 0;
     u[65] = it.mesh.hasColors;
@@ -401,7 +401,7 @@ export const frameMethods = {
       volumes.sort((a, b) => eyeDepth(view, a.model, [0, 0, 0]) - eyeDepth(view, b.model, [0, 0, 0]));
       for (const it of volumes) {
         const v = it.volume;
-        if (v.kind === C.X3D_VOLUME_DATA && v.styles[0] && !v.styles[0].enabled) continue;
+        if (v.kind === C.X3D_VOLUME_KIND_DATA && v.styles[0] && !v.styles[0].enabled) continue;
         const resources = this._volumeResources(it);
         if (!resources) continue;
         const rect = this._volumeRect(it, viewProj, region);
@@ -478,14 +478,14 @@ export const frameMethods = {
       const captures = it => preciseCoordinates(it) || it.envCount > 0 || step.lighting.faces.length > 0 ||
         !!(step.lighting.occluders?.mask & it.projectorMask);
       // Only the vertex-buffer pipeline draws instances: capture draws use the instance index for the sample.
-      const instanced = (it, captureCoordinates) => it.mesh.topology === C.X3D_TRIANGLES && !captureCoordinates && !!this.itemArrayGroup;
+      const instanced = (it, captureCoordinates) => it.mesh.topology === C.X3D_TOPOLOGY_TRIANGLES && !captureCoordinates && !!this.itemArrayGroup;
       const groups = new Map();
       let lastGroup = null, opaqueCount = 0;
       for (const draw of draws) {
         const { it, region: r } = draw;
         if (!r) continue;
         // A coplanar splat must tie the opaque face at either sample count.
-        const splatDepth = !!step.splats && !draw.blend && it.mesh.topology === C.X3D_TRIANGLES;
+        const splatDepth = !!step.splats && !draw.blend && it.mesh.topology === C.X3D_TOPOLOGY_TRIANGLES;
         const same = lastGroup?.region === r && lastGroup.splatDepth === splatDepth;
         const key = same ? '' : `${r.x},${r.y},${r.width},${r.height},${splatDepth}`;
         let g = same ? lastGroup : groups.get(key);
@@ -564,17 +564,17 @@ export const frameMethods = {
           lastFrame = lastPipeline = lastTexture = lastMesh = undefined; itemsBound = false;
           continue;
         }
-        const wide = g.topology === C.X3D_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
+        const wide = g.topology === C.X3D_TOPOLOGY_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
         const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0, g.stride === WIDE_STRIDE);
         if (pipeline !== lastPipeline) { pass.setPipeline(pipeline); lastPipeline = pipeline; }
         if (!count) { pass.setBindGroup(1, this.itemGroup, this.itemOffsets, i, 1); itemsBound = false; }
         else if (!itemsBound) { pass.setBindGroup(1, this.itemArrayGroup); itemsBound = true; }
         if (texGroup !== lastTexture) { pass.setBindGroup(2, texGroup); lastTexture = texGroup; }
-        if (g.topology !== C.X3D_TRIANGLES) {
+        if (g.topology !== C.X3D_TOPOLOGY_TRIANGLES) {
           if (!g.primGroup) continue;                 // cpu_raster draws only indexed lines and points
           pass.setBindGroup(3, prim || g.primGroup);
           // Each line instance walks one segment. Each point instance draws one square.
-          if (g.topology === C.X3D_LINES) pass.draw((Math.max(r.width, r.height) + 2) * (wide ? 6 : 1), Math.floor(g.count / 2));
+          if (g.topology === C.X3D_TOPOLOGY_LINES) pass.draw((Math.max(r.width, r.height) + 2) * (wide ? 6 : 1), Math.floor(g.count / 2));
           else pass.draw(4, g.count);
           continue;
         }

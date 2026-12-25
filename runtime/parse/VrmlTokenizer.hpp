@@ -26,6 +26,8 @@
 #ifndef X3D_PARSE_VRML_TOKENIZER_HPP
 #define X3D_PARSE_VRML_TOKENIZER_HPP
 
+#include "RecursionLimits.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -232,8 +234,8 @@ private:
       end += escape ? 2 : 1;
     }
     if (end >= src_.size())
-      throw std::runtime_error("ClassicVRML: unterminated string opened at line " +
-                               std::to_string(line_) + ", column " + std::to_string(column()));
+      throw ParseError("ClassicVRML: unterminated string opened at line " + std::to_string(line_) +
+                           ", column " + std::to_string(column()), static_cast<std::size_t>(line_));
     skipCountingLines(end + 1); // and the closing quote
     if (!escaped)
       return src_.substr(begin, end - begin);

@@ -3,6 +3,7 @@
 #include "SceneTextFactory.hpp"
 #include "X3DSceneBridge.hpp"
 
+#include <cstdint>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -17,6 +18,12 @@ inline std::string routeLabel(const Route &r) {
 inline std::string routeMessage(const Route &r, const std::string &reason) {
     return routeLabel(r) + ": " + reason +
            (r.sourceLine ? " (line " + std::to_string(r.sourceLine) + ")" : "");
+}
+
+// The line of a rejected ROUTE statement in the file, 0 when unknown.
+inline std::uint32_t routeErrorLine(const Scene &scene, const RouteError &e) {
+    return e.scope == RouteError::Scope::Scene && e.index < scene.routes.size()
+               ? scene.routes[e.index].sourceLine : 0;
 }
 
 // A buildRoutes rejection. A PROTO body or Inline ROUTE has no authored
@@ -59,9 +66,7 @@ inline std::vector<SceneTextProblem> routeDiagnostics(Scene &scene) {
             errors.push_back({r.sourceLine, routeMessage(r, unknownNode("toNode", r.toNode)), true});
     }
     for (const auto &e : result.rejected)
-        errors.push_back({e.scope == RouteError::Scope::Scene && e.index < scene.routes.size()
-                              ? scene.routes[e.index].sourceLine : 0,
-                          routeErrorMessage(scene, e), true});
+        errors.push_back({routeErrorLine(scene, e), routeErrorMessage(scene, e), true});
     return errors;
 }
 

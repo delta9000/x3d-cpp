@@ -1,0 +1,49 @@
+- id: CONF-RBP-LONG-LEVER
+  component: RigidBodyPhysics
+  nodes: [BallJoint, SingleAxisHingeJoint, UniversalJoint, DoubleAxisHingeJoint, SliderJoint]
+  clause: "37.4.11"
+  severity: major
+  status: fixed
+  summary: "A small body on a long lever gained energy without bound under any constantForceMix above 0, the default included: a 1 kg ball of radius 0.2 on a 4 m BallJoint reached 100,000 m/s within a second instead of 4.9 m/s."
+  note: >-
+    Jolt's six-DOF constraint solves soft rows one after another, which does not converge on a lever
+    long against the body's radius of gyration. JoltBackend solves a joint's rows together in
+    JointConstraint, and a joint too stiff for the step stays rigid, as a contact does. Tests:
+    joint_engine_test (pendulums and chains); scene pendulums-at-default-settings; spec models
+    BallPendulum, SingleAxisHingePendulum, UniversalPendulum and DoubleAxisHingePendulum.
+- id: CONF-RBP-LONG-LINK-CHAIN
+  component: RigidBodyPhysics
+  nodes: [SingleAxisHingeJoint, SliderJoint, UniversalJoint, DoubleAxisHingeJoint]
+  clause: "37.4.11"
+  severity: minor
+  status: open
+  summary: "A chain of three or more hinges, sliders or universal joints whose links are about ten or more times longer than their bodies can gain speed, most of all with a constantForceMix that softens the joints (about 0.02 to 0.2 for 1 kg bodies)."
+  note: >-
+    Joints that share a body are solved in turn, iterations times a step, and these chains need more
+    turns to converge. Chains of BallJoints and chains of planar hinges with links five times their
+    bodies' radius are stable at the default settings (joint_engine_test). Measuring each anchor's
+    own velocity prevents energy gain on four horizontal 4 m hinges under a transverse load at
+    default settings (jolt_backend_test). Link lengths can still drift under this load.
+- id: CONF-RBP-DAH-WORLD-SUSPENSION
+  component: RigidBodyPhysics
+  nodes: [DoubleAxisHingeJoint]
+  fields: [DoubleAxisHingeJoint.axis1, DoubleAxisHingeJoint.suspensionForce]
+  clause: "37.4.8"
+  severity: major
+  status: fixed
+  summary: "When only body2 was present, spinning it turned the suspension away from the world's axis1."
+  note: >-
+    JointConstraint measures the suspension and its transverse locks in the frame carrying axis1.
+    The spinning wheel test in jolt_backend_test checks the same spring deflection under gravity
+    with an omitted body1 and an explicit fixed chassis.
+- id: CONF-RBP-DAH-WORLD-STOP
+  component: RigidBodyPhysics
+  nodes: [DoubleAxisHingeJoint]
+  fields: [DoubleAxisHingeJoint.minAngle1, DoubleAxisHingeJoint.maxAngle1]
+  clause: "37.4.8"
+  severity: major
+  status: fixed
+  summary: "A spinning wheel could steer past its limits when the world was body1."
+  note: >-
+    The stop removes axis2 spin in the frame carrying axis1 and applies the impulse about
+    that axis. The spinning wheel test in jolt_backend_test checks both asymmetric stops.

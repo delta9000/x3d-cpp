@@ -4,6 +4,7 @@
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
+#include "x3d/nodes/NurbsSet.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include <algorithm>
@@ -102,7 +103,7 @@ std::shared_ptr<X3DNode> flatPatch(float x0, int uTess, int vTess) {
 TEST_CASE("nurbs_set_tessellation_scale_and_shared_count") {
   auto a = flatPatch(0.0f, 4, 4);
   auto b = flatPatch(2.0f, 2, 6);
-  auto set = createX3DNode("NurbsSet");
+  auto set = std::make_shared<NurbsSet>();
   setF(set, "geometry", std::any(MFNode{a, b}));
   CHECK(nurbsSetSegments(*set) == 6);
   setF(set, "tessellationScale", std::any(SFFloat{1.5f}));
@@ -138,4 +139,22 @@ TEST_CASE("nurbs_set_tessellation_scale_and_shared_count") {
   for (auto id : snap.added) sizes.push_back(ex.item(id).mesh->positions.size());
   std::sort(sizes.begin(), sizes.end());
   CHECK(sizes == std::vector<std::size_t>{96, 486, 486});
+
+  // addGeometry and removeGeometry edit the list, and the surfaces follow.
+  const auto drawn = [&](const std::shared_ptr<X3DNode> &geom) {
+    for (auto id : snap.added)
+      if (ex.item(id).geometry.node == geom.get()) return ex.item(id).mesh->positions.size();
+    return std::size_t{0};
+  };
+  ctx.postEvent(set.get(), "addGeometry", std::any(MFNode{c, a}));
+  ctx.tick(1);
+  ex.delta();
+  CHECK(set->getGeometry() == MFNode{a, b, c});
+  CHECK(drawn(c) == 486);
+  ctx.postEvent(set.get(), "removeGeometry", std::any(MFNode{b}));
+  ctx.tick(2);
+  ex.delta();
+  CHECK(set->getGeometry() == MFNode{a, c});
+  CHECK(drawn(a) == 216); // 4 * 1.5 = 6 steps
+  CHECK(drawn(b) == 2 * 6 * 6);
 }

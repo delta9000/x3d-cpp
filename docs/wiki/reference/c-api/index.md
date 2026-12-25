@@ -26,6 +26,7 @@ presets enable it.
 | Artefact | Where | Contents |
 |---|---|---|
 | `x3d_cpp::c_api` | Installed (`find_package(x3d_cpp)`) and build tree | Shared library that exports only the C entry points. Installed, it has the runtime linked in and needs no other x3d library ([ADR-0127](../../explanation/decisions/0127-install-ships-the-c-abi.md)). In a build tree with `X3D_CPP_SHARED_NODES=ON` it loads the runtime libraries beside it |
+| `x3d_c.pc`, module `CX3D` | Installed | The same shared library for [pkg-config](../../how-to/use-x3d-cpp-from-c.md#build-without-cmake) and [Swift](../../how-to/use-x3d-cpp-from-c.md#import-it-in-swift) |
 | `x3d_cpp::c_api_static` | Build tree only (`add_subdirectory`) | Static archive; the consumer links it with a C++ linker |
 
 `cmake --install` needs `X3D_CPP_SHARED_NODES=OFF`, as in the `install`
@@ -175,7 +176,8 @@ fields with [the session edit calls](sessions.md#editing-a-running-scene).
 the linked library's ABI major, and the shared library's `SOVERSION`
 (`libx3d_c.so.7`) and ELF symbol version (`X3D_C_7`) are the same number. The
 shared library exports exactly the functions the header declares, listed in
-`adapters/c_api/x3d_c.map`. Functions that only read a session take
+`adapters/c_api/x3d_c.map`. A build with shared runtime libraries, which cannot be
+installed, also exports C++ type information. Functions that only read a session take
 `const x3d_session *`.
 
 `X3D_C_API_MINOR` counts the additive changes within a major and restarts at 0
@@ -197,6 +199,20 @@ compares the header with that record.
 |---|---|
 | New function, enumerator or struct, or members appended to a struct that can [grow](#struct-growth) | A higher `X3D_C_API_MINOR`, then `--update` |
 | Any other change to a recorded struct, or a removed struct or function | A new major, then `--update` |
+| A renamed constant with the same value | Neither: hosts change their source, and built ones keep working |
+
+## Constants
+
+The constants of an enumeration share a prefix that no other enumeration's
+constants have, such as `X3D_ITEM_KIND_MESH` and `X3D_ITEM_ROLE_VISUAL`.
+`x3d_status` (`X3D_OK`, `X3D_PENDING`, `X3D_ERR_*`) and `x3d_field_type`
+(`X3D_SF*`, `X3D_MF*`) have more than one. `tests/test_c_api_layout.py` checks
+the rule.
+
+Most enumeration typedefs, such as `x3d_item_kind`, are fixed-width integers.
+C and C++ compilers therefore accept a constant of another enumeration in a
+comparison, assignment or argument without a warning. The prefix makes such a
+mistake visible in the source.
 
 ## Struct growth
 
@@ -238,14 +254,14 @@ What each minor added. A struct that came with a call is not listed.
 | 6 | `x3d_session_projected_light_revisions` | [Render feed](render-feed.md#render-feed) |
 | 7 | `x3d_session_item_order` | [Render feed](render-feed.md#render-feed) |
 | 8 | `x3d_session_options.max_scene_vertices` | [Sessions](sessions.md#session-options) |
-| 9 | `x3d_shader_translate`, `x3d_shader_stage_translate`, the `x3d_shader_translation_*` calls, `x3d_session_shader_uniforms`, `x3d_session_revalidate_shaders`; `X3D_SHADER_PENDING` | [Render feed](render-feed.md#translated-programs) |
+| 9 | `x3d_shader_translate`, `x3d_shader_stage_translate`, the `x3d_shader_translation_*` calls, `x3d_session_shader_uniforms`, `x3d_session_revalidate_shaders`; `X3D_SHADER_CHECK_PENDING` | [Render feed](render-feed.md#translated-programs) |
 | 10 | `x3d_session_description`, `x3d_session_set_description`, `x3d_session_browser_option`, `x3d_session_set_browser_option`, `x3d_session_set_rendering_properties`, `x3d_session_change_viewpoint`, `x3d_session_nav_look`, `x3d_resource_reply_refresh`; `script_tick_budget_ms`, `browser_options` and `rendering_properties` of `x3d_session_options`; `refresh` of `x3d_texture_data` and `x3d_texture_pixels` | [Services](services.md#the-browser-object) |
 | 11 | `x3d_session_movie_count`, `x3d_session_movie_at`, `x3d_session_set_movie`, `x3d_movie_open`, `x3d_movie_view`, `x3d_movie_frame_at`, `x3d_movie_free`; `x3d_texture_data.movie`; `X3D_FEATURE_MOVIES` | [Render feed](render-feed.md#movies) |
 | 12 | `x3d_session_font_library_count`, `x3d_session_font_library_at`; `x3d_session_options.text_handler` | [Render feed](render-feed.md#shaped-lines) |
 | 13 | `x3d_session_nav_view_object`, `x3d_session_set_nav_speed`, `x3d_session_set_nav_collision` | [Sessions](sessions.md#interaction) |
 | 14 | `x3d_tileset_frame_of`, `x3d_session_show_tiles` | [3D Tiles](tiles.md#tiles-in-a-running-scene) |
 | 15 | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at`, `x3d_outline_free` | [Sessions](sessions.md#outline) |
-| 16 | `x3d_doc_write_with`; `X3D_ENCODING_VRML97`, `X3D_DIAGNOSTIC_OMITTED` | [Documents](documents.md#urls-of-a-written-document) |
+| 16 | `x3d_doc_write_with`; `X3D_ENCODING_VRML97`, `X3D_DIAGNOSTIC_CATEGORY_OMITTED` | [Documents](documents.md#urls-of-a-written-document) |
 | 17 | `x3d_session_dis_reopen`; `dis_handler` and `audio_input_handler` of `x3d_session_options`; `X3D_FEATURE_DIS` | [Services](services.md#dis) |
 | 18 | `x3d_session_nav_level`; `def` and `pose` of `x3d_viewpoint_data` | [Sessions](sessions.md#interaction) |
 | 19 | `x3d_session_options.start_time` | [Sessions](sessions.md#session-options) |
@@ -258,6 +274,8 @@ What each minor added. A struct that came with a call is not listed.
 | 26 | `x3d_session_x3drc_listen_text` | [Sessions](sessions.md#x3drc) |
 | 27 | `x3d_voxels_decode`, `x3d_voxels_view`, `x3d_voxels_free` | [Render feed](render-feed.md#volume-files) |
 | 28 | `scope` in `x3d_glyph_request` and `x3d_text_request`, `scopes` and `scope_count` in `x3d_font_library_data` | [Render feed](render-feed.md#fonts-of-the-scene) |
+| 29 | `x3d_last_error_line`; `line` in `x3d_diagnostic` and `x3d_resource_diagnostic` | [Documents](documents.md#lines-of-problems) |
+| 30 | `x3d_mesh_texcoord_weights_at` | [Render feed](render-feed.md) |
 
 ## Related
 

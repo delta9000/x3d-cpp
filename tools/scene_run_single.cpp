@@ -248,8 +248,11 @@ private:
 };
 
 /** One rendered stereo block as a feed item: the samples of each side. */
-std::string samplesJson(const std::string &name, const std::vector<float> &block) {
-  std::string out = jstr(name) + ": {";
+std::string samplesJson(const std::string &name, const std::vector<float> &block,
+                        const std::string &device, const std::vector<std::string> &stream = {}) {
+  std::string out = jstr(name) + ": {\"device\": " + jstr(device) + ", \"stream\": [";
+  for (std::size_t i = 0; i < stream.size(); ++i) out += (i ? ", " : "") + jstr(stream[i]);
+  out += "], ";
   for (std::size_t side = 0; side < 2; ++side) {
     out += side ? ", \"right\": [" : "\"left\": [";
     for (std::size_t i = side; i < block.size(); i += 2)
@@ -279,6 +282,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
 
   std::shared_ptr<NamedSoundSystem> sound;
   std::vector<x3d::runtime::BrowserRequest> requests; // loadURL and replaceWorld calls of a tick
+  std::vector<x3d::runtime::AnchorActivation> links;  // a tick's Anchor clicks on another document
   std::shared_ptr<ScenarioDis> dis;
   std::shared_ptr<ScenarioMedia> media;
   std::unique_ptr<sdk::RuntimeSession> session;
@@ -288,6 +292,9 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     sdk::SessionOptions options;
     options.interaction.pointingSensors = true;
     options.interaction.anchors = true;
+    options.anchorActivationHandler = [&links](const x3d::runtime::AnchorActivation &link) {
+      links.push_back(link);
+    };
     options.interaction.navigation = sc.navigation;
     // Deferred Inline loads and LoadSensor read local files beside the scene.
     {
@@ -300,6 +307,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       media = std::make_shared<ScenarioMedia>(options.assetResolver);
       options.assetResolver = media->assets();
       options.textureResolver = media->textures();
+      options.inlineResolver = media->inlines(std::move(options.inlineResolver));
     }
 #ifdef X3D_HAVE_PHYSICS
     options.physics.backend = std::make_shared<x3d::runtime::JoltBackend>();
@@ -532,7 +540,8 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     sound->setAudioOutputSink([&](const x3d::runtime::AudioStreamOutput &block) {
       const auto name = tracer.nameOf(block.node);
       if (wantSamples && !name.empty())
-        samples += (samples.empty() ? "" : ", ") + samplesJson(name, *block.samples);
+        samples += (samples.empty() ? "" : ", ") + samplesJson(name, *block.samples, *block.mediaDeviceID,
+                                                              *block.streamIdentifier);
     });
   std::set<extract::RenderItemId> live;
   try {
@@ -591,6 +600,14 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
         events.emplace_back(script + ".replaceWorld",
                             x3d::codec::formatValue(X3DFieldType::MFString, roots));
       }
+      for (const auto &link : std::exchange(links, {})) {
+        const std::string anchor = tracer.nameOf(link.anchor);
+        events.emplace_back(anchor + ".activated",
+                            x3d::codec::formatValue(X3DFieldType::MFString, link.url));
+        if (!link.parameter.empty())
+          events.emplace_back(anchor + ".activated.parameter",
+                              x3d::codec::formatValue(X3DFieldType::MFString, link.parameter));
+      }
       std::string audioFeed;
       samples.clear();
       if (sound) {
@@ -598,7 +615,8 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
           sound->renderStereo(64, 8000, audioBlock, i);
           if (const auto *node = sound->destinationNode(i); wantSamples && node)
             if (const auto name = tracer.nameOf(node); !name.empty())
-              samples += (samples.empty() ? "" : ", ") + samplesJson(name, audioBlock);
+              samples += (samples.empty() ? "" : ", ") + samplesJson(name, audioBlock,
+                                                                    sound->mediaDeviceID(i));
           if (i != 0 || !wantFeed) continue;
           double left = 0, right = 0;
           const auto frames = audioBlock.size() / 2;
@@ -656,7 +674,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
              std::to_string(delta.updatedSkinPose.size()) + "]";
       if (dis) out += ", \"pdus\": " + dis->takeSent();
       if (media) {
-        media->openMovies(*session);
+        media->openMovies(*session, sound.get());
         out += ", \"fetched\": " + media->takeFetched();
       }
       out += "}";

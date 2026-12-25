@@ -243,8 +243,17 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
                              GLuint glyphAtlasTex, int frameNo,
                              bool wireframe, VolumeItems &volumeItems,
                              std::vector<const ex::RenderItem *> &splatItems) {
-  const auto &[pass, camera, region, w, h, exclude, fixedRegion] = viewParams;
-  auto &[assetResolver, texCache, movieState, cubeMaps, whiteTex] = textures;
+  const auto &pass = viewParams.pass;
+  const auto &camera = viewParams.camera;
+  const auto &region = viewParams.region;
+  const int w = viewParams.w, h = viewParams.h;
+  const void *const exclude = viewParams.exclude;
+  const bool fixedRegion = viewParams.fixedRegion;
+  auto &assetResolver = textures.assetResolver;
+  auto &texCache = textures.texCache;
+  auto &movieState = textures.movieState;
+  auto &cubeMaps = textures.cubeMaps;
+  const GLuint whiteTex = textures.whiteTex;
   const Mat4 &view = camera.viewMatrix;
 
   // §34 cube maps of the current draw (multitexture.glsl uCube0-3): each
@@ -424,6 +433,7 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
                        eyeToWorld.data());
     glUniform1iv(glGetUniformLocation(program, "uVolumeSets"), kMaxUvSets,
                  mesh.volumeSets.data());
+    glUniform1i(glGetUniformLocation(program, "uWeightedUv"), mesh.weightedUv);
     // §34: this draw's cube maps start empty; slots fill the bank first,
     // then uploadStages (multitexture.glsl uSlotCube, uStageIsCube).
     drawCubes.clear();

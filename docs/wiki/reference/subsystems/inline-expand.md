@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -58,7 +58,7 @@ to the InlineGeometry, so writers emit the InlineGeometry.
 | `solid` | Written to the geometry's `solid`. |
 | Child state | ROUTEs, deferred PROTO routes and nested Inline state (expanded, pending, retained loaders) come along only for nodes inside the selected geometry's subtree. |
 | `smooth` | For a geometry without a Normal node: `creaseAngle` π (TRUE) or 0 (FALSE) and `normalPerVertex` to match, where the geometry has those fields. A changed `smooth` (inputOutput) reloads the geometry. |
-| Rest of the document | Not placed: its Transforms, other Shapes, bindable nodes and sensors are dropped. ROUTEs whose two ends lie in the selected geometry's subtree are kept. |
+| Rest of the document | Not placed: its Transforms, other Shapes, bindable nodes and sensors are dropped. Its [FontLibrary](system-font-metrics.md#fontlibrary-x3d-41) nodes still serve a selected Text. ROUTEs whose two ends lie in the selected geometry's subtree are kept. |
 | Run time | `InlineRuntimeSystem` treats an InlineGeometry like an Inline: `load` FALSE puts the InlineGeometry back in the slot, a changed url or an [autoRefresh](system-asset-io.md#autorefresh) loads again. |
 
 Failures are `InlineWarning`s whose `resource.nodeType` is `InlineGeometry`:
@@ -200,9 +200,14 @@ loader's Inline callback must handle its cycle exception themselves.
   `Scene::deferredInlineResolvers`. Their captured loading policy and source
   ancestry take precedence over the fallback for those nodes; replacing the
   fallback does not replace retained callbacks. Nodes without retained state
-  use the supplied fallback. `InlineRuntimeSystem` attempts a deferred URL
-  once per value; `load=FALSE` unloads an expanded subtree, and an event to
-  `url`, the value already loaded included, replaces it (§9.4.2).
+  use the supplied fallback. A cycle refused during document loading is recorded
+  in `Scene::refusedInlines` so ordinary ticks do not keep requesting it.
+  Other failures during document loading are tried once more on the first tick
+  and the same failure is reported once. An explicit write of `url` starts
+  from the first candidate, even when the list is unchanged and a later
+  candidate is pending. Ordinary ticks keep polling the pending candidate.
+  Setting `load=FALSE` unloads an expanded subtree. Writing `url` replaces
+  any content already loaded (§9.4.2).
 
 ### Pending content
 
@@ -242,7 +247,7 @@ a removed Shape or a Script value.
   source ancestry and cycle rules; see
   [ADR-0070](../../explanation/decisions/0070-deferred-inline-loader-ancestry.md).
 
-- `localFileInlineResolver` (in `X3DParse.hpp`) — the default resolver. Resolves file-like URLs relative to `baseUrl`, calls `parseFile` on the target, and guards cycles via a `thread_local std::vector<std::string> activeFiles` stack. `http`/`https`/`urn:` schemes are skipped (embedder-override territory), matching `localFileProtoResolver`'s policy.
+- `localFileInlineResolver` (in `X3DParse.hpp`) — the default resolver. Resolves file-like URLs relative to `baseUrl`, calls `parseFile` on the target, and guards cycles via a `thread_local std::vector<std::string> activeFiles` stack, throwing `InlineCycleError` when no other candidate loads. `http`/`https`/`urn:` schemes are skipped (embedder-override territory), matching `localFileProtoResolver`'s policy.
 
 - `Scene::expandedInlines` maps each substituted geometry node to its authored InlineGeometry for serialization.
 

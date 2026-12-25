@@ -386,8 +386,11 @@ void bakeTextureCoordinates(MeshData &mesh,
   auto sets = std::move(mesh.texcoordSets);
   if (sets.empty()) sets.push_back(mesh.texcoords);
   auto sets3 = std::move(mesh.texcoordSets3);
+  auto weights = std::move(mesh.texcoordSetWeights);
+  if (weights.empty() && !mesh.texcoordWeights.empty()) weights.push_back(mesh.texcoordWeights);
   mesh.texcoordSets.clear();
   mesh.texcoordSets3.clear();
+  mesh.texcoordSetWeights.clear();
   for (const auto &[source, transform] : plan) {
     auto &uvs = mesh.texcoordSets.emplace_back(sets[source]);
     if (!isIdentityTextureTransform(transform))
@@ -397,8 +400,13 @@ void bakeTextureCoordinates(MeshData &mesh,
       }
     if (!sets3.empty())
       mesh.texcoordSets3.push_back(sets3[std::min(source, sets3.size() - 1)]);
+    if (!weights.empty())
+      mesh.texcoordSetWeights.push_back(weights[std::min(source, weights.size() - 1)]);
   }
-  if (!mesh.isGlyphMesh) mesh.texcoords = mesh.texcoordSets.front();
+  if (!mesh.isGlyphMesh) {
+    mesh.texcoords = mesh.texcoordSets.front();
+    if (!mesh.texcoordSetWeights.empty()) mesh.texcoordWeights = mesh.texcoordSetWeights.front();
+  }
 }
 
 // pixelTexture3DDesc — decode a PixelTexture3D.image MFInt32 (§33.4.3) into a

@@ -9,9 +9,11 @@
 #include "doctest/doctest.h"
 #include "x3d/nodes/EspduTransform.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <thread>
+#include <vector>
 
 using namespace x3d::runtime;
 namespace udp = x3d::runtime::io::dis;
@@ -410,4 +412,26 @@ TEST_CASE("DIS UDP: a Signal PDU's length and sample count are unsigned") {
   REQUIRE(out.has_value());
   CHECK(std::get<dis::SignalPdu>(out->body) == signal);
   CHECK_FALSE(udp::decodePdu(bytes.data(), bytes.size() - 1).has_value());
+}
+
+TEST_CASE("DIS UDP: threads open channels of their own on one shared network") {
+  // native-host-contract.md, "Sharing callbacks between sessions".
+  const auto network = udp::makeUdpDisNetwork();
+  std::atomic<int> opened{0};
+  std::vector<std::thread> threads;
+  for (int k = 0; k < 4; ++k)
+    threads.emplace_back([&, k] {
+      for (int round = 0; round < 20; ++round) {
+        dis::Endpoint endpoint;
+        endpoint.address = "127.0.0.1";
+        endpoint.port = 42000 + k;
+        const auto channel = network->open(endpoint);
+        if (!channel) continue;
+        ++opened;
+        channel->send(pdu(dis::EntityStatePdu{}));
+        (void)channel->receive();
+      }
+    });
+  for (auto &thread : threads) thread.join();
+  CHECK(opened == 80);
 }

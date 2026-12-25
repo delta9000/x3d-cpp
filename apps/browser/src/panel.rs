@@ -34,6 +34,8 @@ impl Kind {
 pub struct Message {
     pub text: String,
     pub kind: Kind,
+    /// The line of the world's file it is about, from 1.
+    pub line: Option<usize>,
     /// How often it came: a problem at any time, a printed line in a row.
     pub count: usize,
 }
@@ -51,25 +53,17 @@ impl Message {
         let warning = text.starts_with("warning: ");
         Self::new(text, if warning { Kind::Warning } else { Kind::Error })
     }
-    /// The line of the world's file it is about, from 1.
-    pub fn line(&self) -> Option<usize> {
-        line_in(&self.text).filter(|_| self.kind != Kind::Printed)
+    pub fn at(self, line: Option<usize>) -> Self {
+        Self { line, ..self }
     }
     fn new(text: &str, kind: Kind) -> Self {
         Self {
             text: start(text, Self::LONGEST).to_owned(),
             kind,
+            line: None,
             count: 1,
         }
     }
-}
-
-/// The last line number a text names.
-pub fn line_in(text: &str) -> Option<usize> {
-    let (_, rest) = text.rsplit_once("line ")?;
-    let digits = rest.find(|c: char| !c.is_ascii_digit());
-    let digits = &rest[..digits.unwrap_or(rest.len())];
-    digits.parse().ok().filter(|&n| n > 0)
 }
 
 /// Adds a message to the ones there are, or counts it again.
@@ -194,7 +188,7 @@ impl App {
                         text = text.color(colour);
                     }
                     let label = egui::Label::new(text).wrap();
-                    match message.line().filter(|_| source) {
+                    match message.line.filter(|_| source) {
                         Some(line) => {
                             let label = ui.add(label.sense(egui::Sense::click()));
                             let label = label.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -287,19 +281,6 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_problem_names_its_line() {
-        let line = |text| Message::problem(text).line();
-        assert_eq!(
-            line("warning: XML: no field x at line 12, column 3"),
-            Some(12)
-        );
-        assert_eq!(line("file:///a/gone.x3d: not found (line 7)"), Some(7));
-        assert_eq!(line("file:///a/gone.x3d: not found"), None);
-        assert_eq!(line("a line of text"), None);
-        assert_eq!(Message::printed("line 3").line(), None);
-    }
 
     #[test]
     fn problems_are_told_once_and_apart_from_what_is_printed() {

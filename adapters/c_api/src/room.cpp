@@ -72,7 +72,7 @@ x3d_status x3d_session_room_diagnostics(const x3d_session *pointer, x3d_diagnost
     auto list = std::make_unique<x3d_diagnostics>();
 #if defined(X3D_HAVE_EXT)
     for (const auto &warning : room.warnings())
-      list->entries.push_back({X3D_DIAGNOSTIC_ROOM, X3D_DIAGNOSTIC_WARNING, warning.message});
+      list->entries.push_back({X3D_DIAGNOSTIC_CATEGORY_ROOM, X3D_DIAGNOSTIC_SEVERITY_WARNING, warning.message});
 #endif
     result = list.release();
   });

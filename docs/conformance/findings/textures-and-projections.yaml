@@ -51,10 +51,16 @@
   component: Texturing3D
   clause: "33.4.5"
   severity: minor
-  status: open
+  status: fixed
   fields: [TextureCoordinate4D.point]
-  summary: "Extraction divides each homogeneous coordinate by its fourth component at the vertex. Where that component differs between the vertices of a face, the interpolated coordinate is not the projective one."
-  note: "MeshData::texcoords3 holds three components. Coordinates with one fourth component per face are exact."
+  summary: "Extraction divided each homogeneous coordinate by its fourth component at the vertex. Where that component differs between the vertices of a face, the interpolated coordinate was not the projective one."
+  note: >-
+    MeshData::texcoordWeights and x3d_mesh_texcoord_weights_at hand on the fourth component where it
+    varies within a face, and the renderers, TouchSensor and LinePickSensor divide after they
+    interpolate. A component of 0 names no point and is read as 1. A glTF export still holds the
+    coordinates divided at the vertices, as glTF has no fourth component. Tests: pixel model
+    ProjectedCoordinates on every renderer; texture_extract_test.cpp, pointing_sensor_test.cpp,
+    c_api_feed_textures_test.cpp.
 
 - id: WEBGPU-GENERATED-COORDINATE-TANGENTS
   nodes: [Material, PhysicalMaterial, TextureCoordinateGenerator]

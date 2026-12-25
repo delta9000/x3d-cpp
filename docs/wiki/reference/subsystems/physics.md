@@ -36,7 +36,7 @@ The implementation is split at the engine boundary.
 | `runtime/physics/jolt/JoltBodies.cpp` | Bodies, shapes, mass properties and motion |
 | `runtime/physics/jolt/JoltJoints.cpp` | Joint constraints, motors, springs and stops |
 | `runtime/physics/jolt/JoltContacts.cpp` | Contact response, collection and reporting |
-| `runtime/physics/jolt/HookeConstraint.cpp` | Universal and DoubleAxisHinge axis row and motors (Jolt constraint) |
+| `runtime/physics/jolt/JointConstraint.cpp` | A joint: its locked rows, suspension and motors (Jolt constraint) |
 | `runtime/physics/jolt/jolt-soft-contacts.patch` | Soft contacts for the fetched Jolt source |
 | `runtime/physics/jolt/jolt-finite-bodies.patch` | Bodies of the fetched Jolt source that stay finite when the solver overflows |
 | `runtime/physics/jolt/jolt-contact-friction.patch` | Friction direction, second coefficient and slip for the same source; applied last, on top of the soft contacts |
@@ -307,12 +307,13 @@ without rebuilding a constraint.
 Each contact point is its own constraint, so a body resting on n points gives
 1/n as far as on one.
 
-A contact whose spring is stiffer than m / h², m the reduced mass of its two
-bodies, is solved rigid. The step cannot follow so fast a spring: in one step
-it would turn the penetration found on impact into a rebound. Such a spring
+A contact or joint whose spring is stiffer than m / h², m the reduced mass of
+its two bodies, is solved rigid. The step cannot follow so fast a spring: in
+one step it would turn the penetration found on impact into a rebound, or a
+joint's error into speed. Such a spring
 would sink the bodies under their own weight by less than g h² (2.7 mm at
 60 Hz). With the defaults (constantForceMix 0.0001, errorCorrection 0.8, 60 Hz
-steps) contacts are rigid for a reduced mass below 133 kg.
+steps) contacts and joints are rigid for a reduced mass below 133 kg.
 
 A soft contact's spring acts on the penetration beyond the slop
 (`contactSurfaceThickness`, or Jolt's 0.02 m while that is 0). Within the slop
@@ -385,23 +386,36 @@ with its constraint. Limit, stop, motor, suspension and softness changes go to
 constraint through `replaceConstraint`, and angles are then measured from the
 bodies' current pose.
 
-On Jolt every joint is a six-DOF constraint that fixes the axes the joint
-locks and frees the rest. With the collection's `constantForceMix` above 0, a
-locked translation is a spring limit and a locked rotation a position motor,
-both with the spring of [Constraint force mixing](#constraint-force-mixing).
+On Jolt every joint is one `JointConstraint`: a row for each translation and
+rotation the joint locks, and one for a DoubleAxisHinge suspension. Rows are
+hard, or soft as in [Constraint force mixing](#constraint-force-mixing). The
+rows of one joint are solved together as one linear system, as ODE solves
+them. On a lever long against the body's radius of gyration (a small ball far
+from its anchor) the rows oppose each other so strongly that solving them one
+after another does not converge in the solver's iterations, and the remainder
+throws the body.
+
+When a hinge or ball joint holds both anchors together, JoltBackend compares
+each anchor's velocity at its own position. Measuring at a point across the
+gap between them would add a torque whenever an earlier step left them
+slightly apart. On four horizontal 4 m hinges carrying a load across their
+axes, that torque could add thousands of joules in seconds.
+
+Joints that share a body are still solved in turn, `iterations` times a step.
+Chains of three or more hinges, sliders or universal joints whose links are
+many times longer than their bodies can therefore gain speed, most of all with
+a `constantForceMix` just large enough to soften them.
 
 A UniversalJoint or DoubleAxisHingeJoint with both axes non-zero is a Hooke's
-joint: its six-DOF constraint locks only translations (and holds the
-DoubleAxisHinge stop), and a second constraint, `HookeConstraint`, keeps
-axis1, carried by body1, perpendicular to axis2, carried by body2, with one
-angular row about their cross product. That row is hard, or soft with the
-same spring. Six-DOF rotation locks cannot express this: Jolt splits the
-relative rotation into a swing and a twist, and a locked twist about axis1 x
-axis2, or a position motor on it, lets the axes drift apart once both turn.
-The DoubleAxisHinge motors are rows of `HookeConstraint` too, each about its
-axis as its body carries it now, so motor1 steers about axis1 while body2
-spins about axis2. A zero axis keeps the six-DOF lock about it. When body1 is
-the world (only body2 resolves), axis1 rides the world.
+joint: one angular row about the cross product of axis1, carried by body1, and
+axis2, carried by body2, keeps them perpendicular. The DoubleAxisHinge motors
+turn about each axis as its body carries it now, so motor1 steers about axis1
+while body2 spins about axis2. A zero axis locks the rotation about it. When
+body1 is the world (only body2 resolves), axis1 rides the world. A
+DoubleAxisHinge suspension then moves along that fixed axis, just as it
+would with a fixed chassis as body1. The steering stop measures the swing
+about axis1 in the same frame. Spinning the wheel about axis2 leaves both
+the suspension direction and the steering limits unchanged.
 
 The SingleAxisHinge, Slider and DoubleAxisHinge axis1 stops are ODE's
 joint-limit rows. The backend applies each as an impulse before every step,

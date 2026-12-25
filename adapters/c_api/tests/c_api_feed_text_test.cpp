@@ -240,7 +240,7 @@ TEST_CASE("C feed: glyph and line requests name the file whose fonts they may us
       <FontLibrary family='Inner' url='"b.ttf"'/>
       <Shape><Text string='"I"'><FontStyle family='"Mine"'/></Text></Shape></Scene></X3D>)";
     x3d_resource_reply_data(reply, reinterpret_cast<const uint8_t *>(child.data()), child.size());
-    return X3D_RESOURCE_READY;
+    return X3D_RESOURCE_STATUS_READY;
   };
   options.glyph_user = &asked;
   options.glyph_handler = [](void *user, const x3d_glyph_request *request, x3d_glyph_metrics *out) -> x3d_glyph_status {

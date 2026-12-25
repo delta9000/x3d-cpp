@@ -93,14 +93,45 @@ if(X3D_CPP_BUILD_TESTS)
         set_target_properties(x3d_c_exit_leak PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
         add_test(NAME x3d_c_exit_leak COMMAND x3d_c_exit_leak)
         set_tests_properties(x3d_c_exit_leak PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+        # The threading rules. ThreadSanitizer (the tsan preset) checks them over
+        # every suite scene and must notice the race mode; elsewhere a few
+        # scenes check for crashes and deadlocks.
+        add_executable(x3d_c_api_threads "${_c_api_tests}/c_api_threads.cpp")
+        target_link_libraries(x3d_c_api_threads PRIVATE x3d_cpp::c_api Threads::Threads)
+        target_compile_features(x3d_c_api_threads PRIVATE cxx_std_20)
+        set(_x3d_thread_scenes "${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes")
+        if(NOT X3D_CPP_TSAN)
+            string(APPEND _x3d_thread_scenes "/Scripting")
+        endif()
+        set(X3D_C_API_THREAD_TESTS)
+        foreach(_mode IN ITEMS sessions results roam busy tiles)
+            set(_paths "${_x3d_thread_scenes}")
+            if(_mode STREQUAL "tiles")
+                set(_paths "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/fixtures")
+            endif()
+            add_test(NAME x3d_c_api_threads_${_mode} COMMAND x3d_c_api_threads ${_mode} 3 "${_paths}")
+            set_tests_properties(x3d_c_api_threads_${_mode} PROPERTIES PROCESSORS 3 TIMEOUT 900)
+            list(APPEND X3D_C_API_THREAD_TESTS x3d_c_api_threads_${_mode})
+        endforeach()
+        if(X3D_CPP_TSAN)
+            add_test(NAME x3d_c_api_threads_race COMMAND x3d_c_api_threads race 2)
+            set_tests_properties(x3d_c_api_threads_race PROPERTIES
+                PASS_REGULAR_EXPRESSION "ThreadSanitizer: data race")
+            list(APPEND X3D_C_API_THREAD_TESTS x3d_c_api_threads_race)
+        endif()
         # The linked library exports exactly the header's functions (ELF only).
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_NM)
             find_package(Python3 COMPONENTS Interpreter QUIET)
             if(Python3_Interpreter_FOUND)
+                set(_x3d_type_info)
+                if(X3D_CPP_SHARED_NODES)
+                    set(_x3d_type_info --type-info)
+                endif()
                 add_test(NAME x3d_c_api_exports
                     COMMAND "${Python3_EXECUTABLE}"
                             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_c_exports.py"
-                            --nm "${CMAKE_NM}" "$<TARGET_FILE:x3d_c>"
+                            --nm "${CMAKE_NM}" ${_x3d_type_info}
+                            "$<TARGET_FILE:x3d_c>"
                             "${CMAKE_CURRENT_SOURCE_DIR}/adapters/c_api/include/x3d/x3d_c.h")
             endif()
         endif()

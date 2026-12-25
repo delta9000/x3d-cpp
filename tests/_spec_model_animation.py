@@ -385,3 +385,12 @@ def test_an_hanim_site_scales_along_its_scale_orientation() -> None:
               "scale": (2, 1, 1), "scaleOrientation": (0, 0, 1, quarter)}
     # From the centre (2, 3, 0). The stretch is along y: (2, 6, 0). Turned: (-6, 2, 0).
     assert hanim.placed((3, 3, 0), fields) == pytest.approx((5, 2, 0))
+
+
+def test_a_reversed_time_sensor_counts_its_fraction_down_8_4_1() -> None:
+    model = time_models.TimeSensor(random.Random(0), fw.Clock(8, 0.0, 12))
+    model.start, model.stop, model.interval = 0.125, 0.0, 1.0
+    model.loop, model.enabled, model.reverse = False, True, True
+    p = model.predict([fw.Send(5, "set_reverse", "SFBool", False)])
+    sent = {k: value(o.want) for k, outs in p.events.items() for o in outs if o.field == "fraction_changed"}
+    assert [sent[k] for k in (1, 3, 5, 9)] == pytest.approx([1.0, 0.75, 0.5, 1.0])

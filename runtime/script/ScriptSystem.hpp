@@ -245,8 +245,7 @@ public:
    * @details Per §29.2.3, initialize() runs before the script's first event, so
    *          we load+initialize at enroll time when the x3d::nodes::Script's load field is
    *          TRUE (the default) and a usable url is present. load=FALSE defers
-   *          loading until the author flips load (delivered as a set_load event;
-   *          re-attach / a future set_load handler triggers the load then).
+   *          loading until the author sends a set_load event with TRUE.
    */
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     x3d::nodes::Script *script = dynamic_cast<x3d::nodes::Script *>(node);
@@ -269,9 +268,13 @@ public:
       // and the new one initialized at that event's timestamp.
       urlListener_ = true;
       ctx.addFieldWriteListener(ctx.guardCallback(*this, [this, &ctx](const FieldAddress &a) {
-        if (a.field != "url" && a.field != "set_url") return;
+        const bool load = a.field == "load" || a.field == "set_load";
+        if (!load && a.field != "url" && a.field != "set_url") return;
         auto *target = dynamic_cast<x3d::nodes::Script *>(a.node);
-        if (target && entryFor(target)) setUrl(target, target->getUrl(), ctx);
+        Entry *entry = target ? entryFor(target) : nullptr;
+        if (!entry) return;
+        if (load) loadChanged(*entry, ctx);
+        else setUrl(target, target->getUrl(), ctx);
       }));
     }
     if (script->getLoad()) {
@@ -555,6 +558,13 @@ private:
     /// url change, and `autoRefreshTimeLimit` is measured from there.
     UrlRefreshTimer refresh;
     std::uint64_t refreshTick = 0; ///< the refresh its url is fetched for (RefreshScope)
+
+    // Only an ordinary Pending retry resumes at the current URL.
+    void startFetch(std::uint64_t tick = 0) {
+      urlCandidate = 0;
+      pendingFetch = false;
+      refreshTick = tick;
+    }
   };
 
   /// Run one script function, then send its directOutput writes as input
@@ -621,11 +631,9 @@ private:
       if (e.detached) break;
       // A url change re-runs the preference list from the top; the
       // autoRefresh window restarts from the new load.
-      e.urlCandidate = 0;
-      e.pendingFetch = false;
+      e.startFetch();
       e.urlFailureLogged = false;
       e.refresh.close();
-      e.refreshTick = 0;
       if (e.script->getLoad()) loadAndInitialize(e, ctx);
     }
     e.reloading = false;
@@ -738,6 +746,25 @@ private:
     return false;
   }
 
+  /// §9.3.2 a write to load: TRUE reads a program that was deferred, and the
+  /// refresh window opens afresh; FALSE stops the refreshes. A program that is
+  /// already running keeps running.
+  void loadChanged(Entry &e, X3DExecutionContext &ctx) {
+    e.refresh.close();
+    if (!e.script->getLoad()) {
+      e.pendingFetch = false;
+      return;
+    }
+    if (e.handle != kInvalidScriptHandle) {
+      if (ctx.tickGeneration() != 0) e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());
+      return;
+    }
+    if (e.running || e.reloading) return;
+    IterationGuard guard(*this); // initialize() may remove the Script
+    e.startFetch();
+    loadAndInitialize(e, ctx);
+  }
+
   /// Say once, on the Script's log, that no url entry could be loaded.
   void logUrlFailure(Entry &e, const MFString &url) {
     if (e.detached || e.urlPending || e.urlFailureLogged) return;
@@ -780,7 +807,9 @@ private:
     if (!loaded) return; // pending fetch / no content -> inert
     runScript(e, [&] { e.engine->initialize(e.handle); });
     if (e.detached || e.handle == kInvalidScriptHandle) return;
-    e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());
+    // The host's clock is known from the first tick on: runAutoRefresh opens
+    // the window of a Script loaded before it.
+    if (ctx.tickGeneration() != 0) e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());
   }
 
   /**
@@ -818,6 +847,8 @@ private:
       Entry &e = *scripts_[i];
       if (outOfTime()) break;
       if (e.detached) continue;
+      if (e.handle != kInvalidScriptHandle && !e.refresh.open)
+        e.refresh.loaded(now, e.script->getAutoRefresh());
       if (!e.refresh.due(now, e.script->getAutoRefresh(),
                          e.script->getAutoRefreshTimeLimit()))
         continue;
@@ -839,9 +870,7 @@ private:
     // The retiring program can remove itself or select a replacement URL.
     if (e.detached || e.urlPending || e.reloadGen != reloadGen || e.reloads != reloads) return;
     ctx.authorFields().resetValues(*e.script); // §29.3.1, before the new program starts
-    e.urlCandidate = 0; // re-run the url preference list from the top
-    e.refreshTick = ctx.tickGeneration();
-    e.pendingFetch = false;
+    e.startFetch(ctx.tickGeneration());
     loadAndInitialize(e, ctx);
   }
 
@@ -1109,10 +1138,15 @@ private:
   std::uint64_t lastUpdateGen_ = ~std::uint64_t{0};
 };
 
-/// One message per Script program in `scene` that `engine` does not compile: "Script 'DEF':
-/// <error>", with " url[i]" for an inline url entry. `x3d validate` and `x3d_doc_validate`
+struct ScriptSyntaxError {
+  std::string message;
+  std::uint32_t line = 0; ///< of the Script in the parsed file, 0 when unknown; the message names it
+};
+
+/// One error per Script program in `scene` that `engine` does not compile: "Script 'DEF':
+/// <error> (line N)", with " url[i]" for an inline url entry. `x3d validate` and `x3d_doc_validate`
 /// report them. Programs the engine does not accept are skipped; nothing runs.
-std::vector<std::string> scriptSyntaxErrors(const Scene &scene, ScriptEngine &engine);
+std::vector<ScriptSyntaxError> scriptSyntaxErrors(const Scene &scene, ScriptEngine &engine);
 
 } // namespace x3d::runtime
 

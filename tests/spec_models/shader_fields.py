@@ -65,7 +65,8 @@ def image(rng: random.Random):
 
 class ComposedShader(MeshModel):
     node = "ComposedShader"
-    covers = ("language", "parts")
+    covers = ("field", "language", "parts")
+    also_covers = {"ShaderPart": ("sourceCode", "type", "url")}
     rules = {
         "selected": Rule("31.2.2.3", "The first listed shader whose language the browser supports "
                          "runs, and a shader in another language is passed over."),

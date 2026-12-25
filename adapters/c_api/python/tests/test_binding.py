@@ -153,6 +153,24 @@ class BindingTests(unittest.TestCase):
                     hit = scene.pick(eyes[i], tuple(b-e for b, e in zip(box, eyes[i])), view=i)
                     self.assertEqual(hit.item_id, item)
 
+    def test_a_pick_names_its_nodes(self):
+        xml = """<X3D><Scene><Group/><Transform DEF="T"><StaticGroup DEF="S"/>
+          <Shape DEF="Ball"><Sphere DEF="G"/></Shape></Transform>
+          <StaticGroup><Transform translation="9 0 0"><Shape><Box/></Shape></Transform></StaticGroup>
+          </Scene></X3D>"""
+        with LIB.load_string(xml) as scene:
+            scene.tick(0)
+            hit = scene.pick((0, 0, 10), (0, 0, -1))
+            self.assertEqual((hit.shape, hit.geometry), (scene.node("Ball"), scene.node("G")))
+            self.assertEqual([(step.node, step.def_name, step.field, step.index)
+                              for step in hit.path],
+                             [(scene.node("T"), "T", "", 1), (hit.shape, "Ball", "children", 1)])
+            self.assertEqual(scene.find_path(hit.shape.path), hit.shape)
+            merged = scene.pick((9, 0, 10), (0, 0, -1))
+            self.assertIsNone(merged.shape)
+            self.assertIsNone(merged.geometry)
+            self.assertIsNone(merged.path[-1].node)
+
     def test_item_order(self):
         shapes = "<Shape><Box/></Shape>" * 3
         with LIB.load_string(f"<X3D><Scene>{shapes}</Scene></X3D>") as scene:
@@ -172,6 +190,33 @@ class BindingTests(unittest.TestCase):
         with patch("x3d_c._native.C.CDLL", return_value=WrongLibrary()):
             with self.assertRaisesRegex(ImportError, f"expected {X3D_C_API_VERSION}"):
                 Library("incompatible")
+
+    def test_errors_from_a_library_before_minor_29(self):
+        # A 7.28 library has no x3d_last_error_line. That must not hide
+        # errors from operations which the library already supports.
+        class OlderLibrary:
+            def x3d_last_error(self):
+                return b"old library"
+
+            def x3d_get_build_info(self, *args):
+                return abi.X3D_ERR_ARGUMENT
+
+            def x3d_doc_load_memory(self, *args):
+                return abi.X3D_ERR_PARSE
+
+            def x3d_doc_free(self, *args):
+                pass
+
+        with patch("x3d_c.open_library", return_value=OlderLibrary()):
+            library = Library()
+        with self.assertRaisesRegex(X3DError, "old library") as info:
+            _ = library.build_info
+        self.assertEqual(info.exception.status, Status.ARGUMENT)
+        self.assertIsNone(info.exception.line)
+        with self.assertRaisesRegex(X3DError, "old library") as parse:
+            library.read_string("<X3D")
+        self.assertEqual(parse.exception.status, Status.PARSE)
+        self.assertIsNone(parse.exception.line)
 
     def test_snapshot_and_100_deltas_match_c_for_three_scenes(self):
         scenes = [(DEMOS / "anim_position.x3d", []), (DEMOS / "anim_color.x3d", []),
@@ -277,6 +322,12 @@ class BindingTests(unittest.TestCase):
         with self.assertRaises(X3DError) as malformed:
             LIB.load_string("nonsense")
         self.assertEqual(malformed.exception.status, 2)
+        self.assertIsNone(missing.exception.line)
+        with self.assertRaises(X3DError) as broken:
+            LIB.load_string("<X3D><Scene>\n<Shape></Scene></X3D>")
+        self.assertEqual(broken.exception.line, 2)
+        with LIB.read_string("<X3D version='4.1' profile='Full'><Scene>\n\n<Spher/></Scene></X3D>") as document:
+            self.assertEqual([one.line for one in document.validate()], [3])
         with LIB.load_file(FIXTURES / "parent.x3d") as scene:
             self.assertEqual(scene.get_field("Imported", "translation"), (0, 0, 0))
             with self.assertRaises(X3DError) as unknown:
@@ -667,7 +718,7 @@ class FeatureTests(unittest.TestCase):
             self.assertEqual(environment.faces[1:], (None,) * 5)
             self.assertEqual(scene.environment(layer=0), environment)
             info = scene.item_info(item)
-            self.assertEqual((info.kind, info.layer, info.clip_planes), (abi.X3D_ITEM_MESH, 0, ()))
+            self.assertEqual((info.kind, info.layer, info.clip_planes), (abi.X3D_ITEM_KIND_MESH, 0, ()))
             self.assertEqual((info.bounds.min, info.bounds.max), ((-1, -1, -1), (1, 1, 1)))
             self.assertEqual(scene.bounds().max, (1, 1, 1))
             self.assertEqual([v.description for v in scene.viewpoints()], ["front", "far"])
@@ -714,7 +765,7 @@ class FeatureTests(unittest.TestCase):
             decode.keep = pixels
             out[0].rgba = pixels
             out[0].width = out[0].height = 1
-            return abi.X3D_RESOURCE_READY
+            return abi.X3D_RESOURCE_STATUS_READY
 
         xml = """<X3D><Scene><Shape><Appearance><ImageTexture url='"a.png"'/></Appearance>
           <Box/></Shape></Scene></X3D>"""

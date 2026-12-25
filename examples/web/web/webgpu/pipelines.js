@@ -1,6 +1,6 @@
 import { SHADERS } from './shaders.js';
 import { C } from '../x3d_c.js';
-import { ITEM_BYTES, SLOTS, STRIDE, WIDE_STRIDE, TC3 } from './layout.js';
+import { ITEM_BYTES, SLOTS, STRIDE, WIDE_STRIDE, TC3, TC_WEIGHTS } from './layout.js';
 
 const FRAME_STORAGE_BUFFERS = 5;       // in the frame bind group's fragment entries below
 // Blended surfaces, those of authors' programs too.
@@ -149,13 +149,13 @@ export const pipelineMethods = {
       ((samples === 4) << 6) | (captureCoordinates << 7) | (environmentLighting << 8) | (instanced << 9) | (wideVertex << 10);
     let p = variants.get(key);
     if (p) return p;
-    const tris = topology === C.X3D_TRIANGLES;
+    const tris = topology === C.X3D_TOPOLOGY_TRIANGLES;
     const blendState = blend ? SURFACE_BLEND : undefined;
     if (!tris) {
       p = this.device.createRenderPipeline({ layout: this.shared.primPipelineLayout, multisample: { count: samples },
-        vertex: { module: this.module, entryPoint: topology === C.X3D_LINES ? 'vsLine' : 'vsPoint', constants: { wideLine, environmentLighting } },
+        vertex: { module: this.module, entryPoint: topology === C.X3D_TOPOLOGY_LINES ? 'vsLine' : 'vsPoint', constants: { wideLine, environmentLighting } },
         fragment: { module: this.module, entryPoint: 'fsStamp', constants: { environmentLighting }, targets: [{ format, blend: blendState }] },
-        primitive: { topology: topology === C.X3D_POINTS ? 'triangle-strip' : wideLine ? 'triangle-list' : 'point-list' },
+        primitive: { topology: topology === C.X3D_TOPOLOGY_POINTS ? 'triangle-strip' : wideLine ? 'triangle-list' : 'point-list' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'greater' } });
       variants.set(key, p);
       return p;
@@ -168,8 +168,9 @@ export const pipelineMethods = {
       { shaderLocation: 2, offset: 24, format: 'float32x4' }, { shaderLocation: 3, offset: 40, format: 'float32' },
       { shaderLocation: 4, offset: 44, format: 'float32x4' }, { shaderLocation: 5, offset: 60, format: 'float32x4' },
       // Every set reads the same coordinates in a mesh with one.
-      ...[0, 1, 2, 3].map(k => ({ shaderLocation: 6 + k, offset: 4 * (TC3 + (wideVertex ? 3 * k : 0)), format: 'float32x3' }))] };
-    const slots = { arrayStride: 4, stepMode: 'instance', attributes: [{ shaderLocation: 10, offset: 0, format: 'uint32' }] };
+      ...[0, 1, 2, 3].map(k => ({ shaderLocation: 6 + k, offset: 4 * (TC3 + (wideVertex ? 3 * k : 0)), format: 'float32x3' })),
+      { shaderLocation: 10, offset: wideVertex ? 4 * TC_WEIGHTS : 0, format: 'float32x4' }] };
+    const slots = { arrayStride: 4, stepMode: 'instance', attributes: [{ shaderLocation: 11, offset: 0, format: 'uint32' }] };
     p = this.device.createRenderPipeline({
       layout: instanced ? this.shared.instancedLayout : captureCoordinates ? this.shared.primPipelineLayout : this.layout, multisample: { count: samples },
       vertex: captureCoordinates ? { module: this.module, entryPoint: 'vsCapture', constants: { environmentLighting, wideVertex } } :
@@ -178,7 +179,7 @@ export const pipelineMethods = {
       fragment: { module, entryPoint: shadowPass ? 'fsShadow' : captureCoordinates ? 'fsCapture' : 'fs',
         constants: instanced ? { byteTarget } : { environmentLighting, shadowPass, msaa: samples === 4, byteTarget, wideVertex },
         targets: shadowPass ? [] : [{ format, blend: blendState }] },
-      primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_LINES ? 'line-list' : 'point-list',
+      primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_TOPOLOGY_LINES ? 'line-list' : 'point-list',
         cullMode: tris && solid ? 'back' : 'none', frontFace: ccw ? 'ccw' : 'cw' },
       depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: shadowPass ? 'less' : 'greater', depthBiasSlopeScale: shadowPass ? 1 : 0 },
     });

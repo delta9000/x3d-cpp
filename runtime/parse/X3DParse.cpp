@@ -723,6 +723,7 @@ static std::shared_ptr<runtime::Scene>
 loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl,
                 const std::string &confineRoot) {
   static thread_local std::vector<std::string> activeFiles;
+  std::string cycle;
   for (const std::string &u : urls) {
     std::string url = u;
     if (auto h = url.find('#'); h != std::string::npos)
@@ -736,8 +737,10 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
       continue; // absolute / escaping / not a regular file -> skip this candidate
     const std::string path = std::move(*confined);
     if (std::find(activeFiles.begin(), activeFiles.end(), path) !=
-        activeFiles.end())
-      continue; // cycle: this file is already being resolved up the stack
+        activeFiles.end()) {
+      cycle = url; // this file is already being resolved up the stack
+      continue;
+    }
     ActiveFileGuard guard(activeFiles, path);
     // Inlines of one pass that name this file share one parse (ADR-0115).
     auto *batch = runtime::InlineLoadBatch::active();
@@ -797,6 +800,8 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
     if (result)
       return result;
   }
+  if (!cycle.empty())
+    throw runtime::InlineCycleError("Inline cycle rejected: " + cycle, cycle);
   return nullptr;
 }
 
@@ -917,6 +922,8 @@ template <class Parse> LoadResult load(Parse &&parse) {
     result = {LoadResult::Status::LimitExceeded, e.what(), {}};
   } catch (const std::bad_alloc &) {
     throw;
+  } catch (const ParseError &e) {
+    result = {LoadResult::Status::ParseError, e.what(), {}, e.line()};
   } catch (const std::exception &e) {
     result = {LoadResult::Status::ParseError, e.what(), {}};
   }

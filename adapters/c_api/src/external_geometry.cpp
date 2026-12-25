@@ -49,8 +49,8 @@ VertexBufferView viewOf(const x3d_packed_attribute &a, uint32_t count) {
 
 runtime::extract::Topology topologyOf(x3d_topology t) {
   switch (t) {
-  case X3D_LINES: return runtime::extract::Topology::Lines;
-  case X3D_POINTS: return runtime::extract::Topology::Points;
+  case X3D_TOPOLOGY_LINES: return runtime::extract::Topology::Lines;
+  case X3D_TOPOLOGY_POINTS: return runtime::extract::Topology::Points;
   default: return runtime::extract::Topology::Triangles;
   }
 }
@@ -69,7 +69,7 @@ ExternalGeometryResult malformed(const ExternalGeometryRequest &request) {
 ExternalGeometryResult packedFrom(const ExternalGeometryRequest &request,
                                   const x3d_packed_mesh &m, size_t maxVertices) {
   // An unnamed topology or a count past the mesh limit is malformed.
-  if (m.topology > X3D_POINTS) return malformed(request);
+  if (m.topology > X3D_TOPOLOGY_POINTS) return malformed(request);
   if (m.vertex_count > maxVertices || m.index_count > std::numeric_limits<uint32_t>::max() / 4)
     return malformed(request);
   PackedMesh mesh;
@@ -128,8 +128,8 @@ ExternalGeometryResult askHost(x3d_session &state, x3d_external_geometry_handler
   const auto status = handler(user, &view, &mesh);
   state.inHook = outer;
   switch (status) {
-  case X3D_RESOURCE_READY: return packedFrom(request, mesh, maxVertices);
-  case X3D_RESOURCE_PENDING: return ExternalGeometryResult::pending();
+  case X3D_RESOURCE_STATUS_READY: return packedFrom(request, mesh, maxVertices);
+  case X3D_RESOURCE_STATUS_PENDING: return ExternalGeometryResult::pending();
   default: {
     ResourceDiagnostic diagnostic;
     diagnostic.sourceUrl = request.baseUrl;

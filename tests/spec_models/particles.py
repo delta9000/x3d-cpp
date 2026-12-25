@@ -13,7 +13,7 @@ import colorsys
 import random
 
 from . import x3dmath as xm
-from .framework import ANY, MAY, MUST, OPEN, FrameCheck, Model, Prediction, Rule, Send, encode, exact
+from .framework import ANY, MAY, MUST, OPEN, FrameCheck, Model, Prediction, Rule, Send, act, encode, exact
 
 TOL = 2e-5
 EMITTERS = {
@@ -75,7 +75,7 @@ class Particles(Model):
     stored = outputs
     covers = (
         *outputs, "Point.enabled", "Point.createParticles", "Point.maxParticles",
-        "Point.particleLifetime", "Point.lifetimeVariation",
+        "Point.particleLifetime", "Point.lifetimeVariation", "Point.emitter", "Force.physics",
         "PointEmitter.on", "PointEmitter.position", "PointEmitter.direction",
         "PointEmitter.speed", "PointEmitter.variation",
         "ConeEmitter.position", "ConeEmitter.direction", "ConeEmitter.angle", "ConeEmitter.speed",
@@ -472,4 +472,132 @@ class PolylineParticles(Model):
         return p
 
 
-MODELS = [Particles, PolylineParticles]
+class ParticleDrawing(Model):
+    """What a particle is drawn with: texture coordinates by age, geometry, appearance and shadow."""
+
+    node, root = "ParticleSystem", "Group"
+    further = True
+    parts = {"Card": "ParticleSystem", "Solid": "ParticleSystem", "Cell": "ParticleSystem",
+             "CellEmitter": "VolumeEmitter"}
+    outputs = {"Solid.castShadow": "SFBool"}
+    stored = outputs
+    covers = ("Card.geometryType", "Card.texCoord", "Card.texCoordKey", "Solid.geometry", "Solid.appearance",
+              "Solid.castShadow", "CellEmitter.set_coordIndex")
+    ticks = 18
+    clocks = [(8, 0.0), (16, 0.0), (8, 3.0)]
+    feed_ticks = (1, 4, 6, 9, 13)
+    mesh_ticks = (1, 3, 4, 6, 8, 10, 13)
+    LIFE = 16       # of a card, in frames
+    PER_KEY = {"LINE": 2, "QUAD": 4, "TRIANGLE": 4}
+    CELLS = {"near": (0, 1, 2, 3), "far": (4, 5, 6, 7)}
+    rules = {
+        "coordinates": Rule("40.4.5", "A particle that reaches a time in texCoordKey takes the next set of texture "
+                            "coordinates and keeps it until the time after: two for a LINE and four for a QUAD or a "
+                            "TRIANGLE."),
+        "no-coordinates": Rule("40.4.5", "Texture coordinate ramps are ignored for POINT, SPRITE and GEOMETRY."),
+        "geometry": Rule("40.4.5", "With geometryType GEOMETRY each particle is the node in geometry."),
+        "appearance": Rule("40.4.5", "Particles are drawn with the appearance."),
+        "shadow": Rule("12.3.5", "castShadow says whether the particles obstruct a light."),
+        "events": Rule("4.4.8", "An event sets the field and is sent on."),
+        "set-index": Rule("40.4.9", "The indices of a set_coordIndex event take the place of the authored ones: "
+                          "particles start inside the volume they name."),
+    }
+
+    def configure(self, rng: random.Random) -> None:
+        self.kind = rng.choice(("LINE", "QUAD", "TRIANGLE", "QUAD", "TRIANGLE", "POINT", "SPRITE", "GEOMETRY"))
+        # Between two frames, so that no particle is on a key when it is looked at.
+        self.keys = [0.0] + sorted(k + 0.5 for k in rng.sample(range(1, self.LIFE), rng.randint(1, 3)))
+        corners = self.PER_KEY.get(self.kind, 4)
+        self.coordinates = [[(rng.randint(0, 8) / 8, rng.randint(0, 8) / 8) for _ in range(corners)] for _ in self.keys]
+        self.size = rng.choice((0.5, 1.0))
+        self.color = tuple(rng.randint(0, 4) / 4 for _ in range(3))
+        self.casts = rng.random() < 0.5
+        self.cell = rng.choice(tuple(self.CELLS))
+        self.told = rng.random() < 0.6
+        if self.told:
+            self.sends.append(Send(0, "CellEmitter.set_coordIndex", "MFInt32", self.tetrahedron(self.cell)))
+        self.sends += [act(rng.randint(2, 12), "send {name}_Solid.geometry {name}_Spare"),
+                       act(rng.randint(2, 12), "send {name}_Solid.appearance {name}_Green"),
+                       Send(rng.randint(2, 12), "Solid.castShadow", "SFBool", rng.random() < 0.5)]
+
+    @classmethod
+    def tetrahedron(cls, cell: str) -> list[int]:
+        a, b, c, d = cls.CELLS[cell]
+        return [a, c, b, -1, a, b, d, -1, b, c, d, -1, c, a, d, -1]
+
+    def xml(self, name: str) -> str:
+        life = self.LIFE / self.clock.fps
+        keys = " ".join(repr(k / self.clock.fps) for k in self.keys)
+        points = encode("MFVec2f", [q for corners in self.coordinates for q in corners])
+        corner = ((0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1))
+        cells = encode("MFVec3f", [*corner, *((x + 5, y, z) for x, y, z in corner)])
+        first = self.tetrahedron("far" if self.cell == "near" else "near") if self.told else self.tetrahedron(self.cell)
+        common = f'particleLifetime="{life!r}" lifetimeVariation="0"'
+        return (
+            f'<Group DEF="{name}"><ParticleSystem DEF="{name}_Card" geometryType="{self.kind}" {common} '
+            f'maxParticles="3" texCoordKey="{keys}"><ExplosionEmitter speed="1" variation="0"/>'
+            f'<TextureCoordinate containerField="texCoord" point="{points}"/>'
+            '<Box containerField="geometry"/></ParticleSystem>'
+            f'<ParticleSystem DEF="{name}_Solid" geometryType="GEOMETRY" {common} maxParticles="3" '
+            f'castShadow="{str(self.casts).lower()}"><ExplosionEmitter speed="0"/><Appearance>'
+            f'<Material diffuseColor="{encode("SFColor", self.color)}"/></Appearance>'
+            f'<Box containerField="geometry" size="{self.size} 1 1"/></ParticleSystem>'
+            f'<ParticleSystem DEF="{name}_Cell" geometryType="POINT" {common} maxParticles="40">'
+            f'<VolumeEmitter DEF="{name}_CellEmitter" speed="0" coordIndex="{encode("MFInt32", first)}">'
+            f'<Coordinate point="{cells}"/></VolumeEmitter></ParticleSystem>'
+            f'<Script><field name="spare" type="MFNode" accessType="initializeOnly">'
+            f'<Box DEF="{name}_Spare" size="3 2 1"/><Appearance DEF="{name}_Green"><Material diffuseColor="0 1 0"/>'
+            '</Appearance></field></Script></Group>')
+
+    def sequenced(self, item: dict) -> bool | None:
+        particles = particle_info(item)
+        ages, got = particles.get("ages", ()), particles.get("texCoords", ())
+        if not ages:
+            return None
+        def wanted(age):
+            return self.coordinates[sum(key <= age * self.clock.fps for key in self.keys) - 1]
+        return len(got) == len(ages) and all(
+            near(uv[:2 * len(want)], [v for q in want for v in q]) for uv, want in zip(got, map(wanted, ages)))
+
+    def inside(self, item: dict) -> bool | None:
+        at = particle_info(item).get("positions", ())
+        shift = 5.0 if self.cell == "far" else 0.0
+        points = [(at[i] - shift, at[i + 1], at[i + 2]) for i in range(0, len(at), 3)]
+        return all(min(q) >= -TOL and sum(q) <= 1 + TOL for q in points) if points else None
+
+    def predict(self, sends: list[Send]) -> Prediction:
+        p = Prediction()
+        size, color, casts = (self.size, 1.0, 1.0), self.color, self.casts
+        cell_told = any(s.field == "CellEmitter.set_coordIndex" for s in sends)
+        for tick in range(self.clock.ticks):
+            for s in (s for s in sends if s.tick == tick):
+                if s.field == "Solid.castShadow":
+                    casts = s.value
+                    p.emit(tick, s.field, exact(casts), "events")
+                elif s.value == "send {name}_Solid.geometry {name}_Spare":
+                    size = (3.0, 2.0, 1.0)
+                elif s.field == "send":
+                    color = (0.0, 1.0, 0.0)
+            p.store(tick, "Solid.castShadow", exact(casts), "events")
+            checks = p.frames.setdefault(tick, [])
+            if tick in self.feed_ticks:
+                half = [v / 2 for v in size]
+                checks += [
+                    FrameCheck("Solid", "geometry", f"a box of {size}",
+                               lambda item, half=half: near(item.get("boundsMax", ()), half)),
+                    FrameCheck("Solid", "appearance", f"diffuse {color}",
+                               lambda item, color=color: near(item["material"]["diffuse"], color)),
+                    FrameCheck("Solid", "shadow", f"castShadow {casts}",
+                               lambda item, casts=casts: item.get("castShadow") is casts)]
+            if tick in self.mesh_ticks:
+                if self.kind in self.PER_KEY:
+                    checks.append(FrameCheck("Card", "coordinates", "the set of its age", self.sequenced, "mesh"))
+                else:
+                    checks.append(FrameCheck("Card", "no-coordinates", "no texture coordinates", lambda item:
+                                             not any(particle_info(item).get("texCoords", ())), "mesh"))
+                if cell_told or not self.told:
+                    checks.append(FrameCheck("Cell", "set-index", "births inside the volume", self.inside, "mesh"))
+        return p
+
+
+MODELS = [Particles, PolylineParticles, ParticleDrawing]

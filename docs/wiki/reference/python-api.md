@@ -127,6 +127,15 @@ A parent of `None` means the root nodes. `insert()` without a field uses the chi
 | `pick(origin, direction, view=None)` | The nearest `PickHit` on a world ray, or `None`. With a view, its eye chooses the LOD levels and turns the Billboards. |
 | `pick_pixel(view, x, y)` | The nearest `PickHit` through a pixel of a registered view, counted from the lower left, or `None`. |
 
+### Remote control
+
+Both raise `X3DError` with `Status.UNSUPPORTED` when the library has no X3DRC server.
+
+| Member | Result |
+|---|---|
+| `x3drc_listen(policy)` | Lets [X3DRC clients](x3drc-python.md) control the session at `ws://127.0.0.1:<port>/x3drc` and returns the port. `policy` is the path of a [policy file](../how-to/x3drc-write-a-policy.md), or the policy as a dict. Each tick answers the clients, so keep ticking. |
+| `x3drc_disconnect()` | Closes the listener and its clients. |
+
 ### Input and navigation
 
 The pointer calls need an [`interaction`](c-api/sessions.md#interaction) session option,
@@ -228,7 +237,7 @@ An exception from a resolver comes out of the call that ran it.
 
 | Name | Content |
 |---|---|
-| `X3DError` | A failed native call. `status` is a `Status` and `message` the library's text. |
+| `X3DError` | A failed native call. `status` is a `Status`, `message` the library's text and `line` where a text did not parse, otherwise `None`. |
 | `Status` | The [C status codes](c-api/calling-rules.md#status-codes) without `X3D_` and `ERR_`, such as `Status.NOT_FOUND`. |
 | `TypeError`, `ValueError`, `OverflowError` | An argument Python can check before the call: its type, its length, or a number out of range. |
 | `RuntimeError` | A closed session, or a node of one, was used, or a resolver called its own session. |
@@ -262,10 +271,10 @@ the C struct linked beside them, whose header comments define each member.
 | Record | Members |
 |---|---|
 | `RenderChanges` | ID tuples `added`, `removed`, `updated_transform`, `updated_geometry`, `updated_skin_pose`, `updated_material`; flags `camera_changed`, `background_changed`, `fog_changed`, `lights_changed`; `truncated` when the walk stopped at a budget; `replacement` (`X3D_REPLACEMENT_`), why a delta replaced every placement, else 0. Apply `removed` before `added`, since IDs are reused. |
-| `Mesh` | Flat `array('f')` streams `positions`, `normals`, `texcoords` (set 0), `colors` (RGBA), `tangents` (4 floats) and `fog_depths` (1 float), `None` when absent; `indices` as `array('I')`; `vertex_count`; `topology` (`X3D_TRIANGLES`, `X3D_LINES` or `X3D_POINTS`); `ccw`, `solid`; `glyph_mesh` for Text quads; `color_alpha`; `texcoord_set_count`, `vertex_attribute_count` |
+| `Mesh` | Flat `array('f')` streams `positions`, `normals`, `texcoords` (set 0), `colors` (RGBA), `tangents` (4 floats) and `fog_depths` (1 float), `None` when absent; `indices` as `array('I')`; `vertex_count`; `topology` (`X3D_TOPOLOGY_TRIANGLES`, `X3D_TOPOLOGY_LINES` or `X3D_TOPOLOGY_POINTS`); `ccw`, `solid`; `glyph_mesh` for Text quads; `color_alpha`; `texcoord_set_count`, `vertex_attribute_count` |
 | `Material` (C) | `model` (`X3D_MATERIAL_`). Phong: `diffuse`, `specular`, `ambient_intensity`, `shininess`. Physical: `base_color`, `metallic`, `roughness`. All: `emissive`, `occlusion_strength`, `normal_scale`, `transparency`, `alpha_mode` (`X3D_ALPHA_`), `alpha_cutoff`, `double_sided`, `has_back_material`, `back_material_constraint_met`, `texture_count`. Lines: `line_applied`, `line_type`, `linewidth_scale`. Points: `point_attenuation`, `point_size_scale`, `point_size_min`, `point_size_max`, `point_sprite`. Fill: `filled`, `hatched`, `hatch_color`, `hatch_style`. Volumes: `volume_box_default` |
-| `Texture` (C) | `slot` (`X3D_TEXTURE_BASE_COLOR` and on), `source` (`X3D_TEXTURE_URL` and on), `urls`, `base_url`, `rgba` (bytes from the bottom row, or `None`), `width`, `height`, `depth`, `components`, `stages` (MultiTexture stages, cube faces or 3D slices), `target`, `refresh_generation`, `refresh` (differs from 0 when the host should load the urls again, past its cache), `movie` (the `key` of a MovieTexture in `x3d_session_movie_at`, else 0). Coordinates: `texcoord_set`, `has_tex_coord_gen`, `tex_coord_gen_mode` (`X3D_TEXGEN_`), `tex_coord_gen_parameter`, `generated_transform`, `texture3d_matrix`. Sampling: `repeat_s`, `repeat_t`, `repeat_r`, `boundary_mode` (`X3D_BOUNDARY_`), `border_color`, `border_width`, `mag_filter` (`X3D_MAG_`), `min_filter` (`X3D_MIN_`), `generate_mipmaps`, `anisotropic_degree`, `texture_priority`, `texture_compression` (`X3D_TEXTURE_COMPRESSION_`). MultiTexture: `multi_mode`, `multi_source`, `multi_function`, `multi_color`, `multi_alpha` |
-| `ItemInfo` (C) | `kind` (`X3D_ITEM_MESH` and on), `role` (`X3D_ITEM_VISUAL` or `X3D_ITEM_COLLISION_PROXY`), `layer`, `viewport`, `clip`, `clip_planes`, `cast_shadow`, `beyond_visibility_limit`, `local_fog`, `render_target`, `bounds` in the item's own coordinates; `mesh_source` and `mesh_version`, equal for placements that share a mesh |
+| `Texture` (C) | `slot` (`X3D_TEXTURE_SLOT_BASE_COLOR` and on), `source` (`X3D_TEXTURE_SOURCE_URL` and on), `urls`, `base_url`, `rgba` (bytes from the bottom row, or `None`), `width`, `height`, `depth`, `components`, `stages` (MultiTexture stages, cube faces or 3D slices), `target`, `refresh_generation`, `refresh` (differs from 0 when the host should load the urls again, past its cache), `movie` (the `key` of a MovieTexture in `x3d_session_movie_at`, else 0). Coordinates: `texcoord_set`, `has_tex_coord_gen`, `tex_coord_gen_mode` (`X3D_TEXGEN_`), `tex_coord_gen_parameter`, `generated_transform`, `texture3d_matrix`. Sampling: `repeat_s`, `repeat_t`, `repeat_r`, `boundary_mode` (`X3D_BOUNDARY_`), `border_color`, `border_width`, `mag_filter` (`X3D_MAG_`), `min_filter` (`X3D_MIN_`), `generate_mipmaps`, `anisotropic_degree`, `texture_priority`, `texture_compression` (`X3D_TEXTURE_COMPRESSION_`). MultiTexture: `multi_mode`, `multi_source`, `multi_function`, `multi_color`, `multi_alpha` |
+| `ItemInfo` (C) | `kind` (`X3D_ITEM_KIND_MESH` and on), `role` (`X3D_ITEM_ROLE_VISUAL` or `X3D_ITEM_ROLE_COLLISION_PROXY`), `layer`, `viewport`, `clip`, `clip_planes`, `cast_shadow`, `beyond_visibility_limit`, `local_fog`, `render_target`, `bounds` in the item's own coordinates; `mesh_source` and `mesh_version`, equal for placements that share a mesh |
 | `Bounds` (C) | `min`, `max`, `empty` |
 | `Light` (C) | `type` (`X3D_LIGHT_`), `color`, `intensity`, `ambient_intensity`, `direction`, `location`, `attenuation`, `radius`, `beam_width`, `cut_off_angle`, `is_global`, `shadows`, `shadow_intensity`, `world_to_falloff` |
 | `Camera` (C) | `view` (world to eye), `field_of_view` across the smaller side, `near_plane`, `far_plane`, `far_limited`, `ortho`, `ortho_extent` |
@@ -282,9 +291,10 @@ The structs are in the [render feed](c-api/render-feed.md#render-feed) part of
 | `View` | `world_to_clip`, `eye` (a `ViewEye`; without one a perspective matrix gives its own centre), `pixels` (width and height), `zero_to_one` for a clip depth of 0 to w |
 | `ViewEye` | `position`, `up` |
 | `SceneEdit` | `kind` (`"insert"`, `"move"`, `"remove"`, `"remove_all"`, `"add_route"` or `"remove_route"`), `node`, `field`, the parent `into`, the sibling `before`; `leave`, the place a node with several goes from, as parent, field and index; for a ROUTE `to` and `to_field` |
-| `PickHit` | `item_id` (`None` for a placement that no snapshot or delta has listed), `distance`, `point`, `normal` |
+| `PickHit` | `item_id` (`None` for a placement that no snapshot or delta has listed), `distance`, `point`, `normal`, the `Node`s `shape` and `geometry`, `path` (a `PickStep` for each node from a scene root to the shape). `shape.path` is the shape's path text. The nodes are `None` inside a StaticGroup, and `geometry` for particles |
+| `PickStep` | `node`, `def_name`, its place in the step before as `field` and `index` (`field` is empty for a root node), `enters_inline`, `proto_name` ([meaning](c-api/sessions.md#selecting-placements)) |
 | `PointerTarget` (C) | `hit`, `point`, `sensor`, `anchor`, `description` |
-| `Navigation` (C) | `mode` (`X3D_NAV_`), `offered_modes`, `speed`, `avatar_size`, `visibility_limit`, `near_distance`, `far_distance`, `bound_viewpoint` (an index into `viewpoints()`, or -1) |
+| `Navigation` (C) | `mode` (`X3D_NAV_MODE_`), `offered_modes`, `speed`, `avatar_size`, `visibility_limit`, `near_distance`, `far_distance`, `bound_viewpoint` (an index into `viewpoints()`, or -1) |
 | `Viewpoint` (C) | `node`, `description`, `type`, `bound`, `def_name`, `pose` (to the world, column-major, without the user's moves) |
 
 ### Documents and nodes
@@ -293,7 +303,7 @@ The structs are in the [render feed](c-api/render-feed.md#render-feed) part of
 |---|---|
 | `Field` | `name`, `type` (a `FieldType`, or `None` for one the C API cannot carry), `access` (`X3D_ACCESS_`) |
 | `Image` | `width`, `height`, `components`, `pixels` |
-| `Diagnostic` (C) | `category`, `severity` (both `X3D_DIAGNOSTIC_`), `message` |
+| `Diagnostic` (C) | `category` (`X3D_DIAGNOSTIC_CATEGORY_`), `severity` (`X3D_DIAGNOSTIC_SEVERITY_`), `message`, `line` ([0 when unknown](c-api/documents.md#lines-of-problems)) |
 | `Meta` (C) | `name`, `content`, `dir`, `http_equiv`, `lang`, `scheme` |
 | `BuildInfo` (C) | `abi_major`, `abi_minor`, `sdk_version`, `script_engine`, `physics_backend` (`None` without one), `features` (`X3D_FEATURE_` bits) |
 

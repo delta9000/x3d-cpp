@@ -171,6 +171,19 @@ std::vector<X3DNode *> PointingSensorSystem::resolve(const X3DExecutionContext &
   return found;
 }
 
+// Clause 20.2.1 makes an Anchor its own parent group, which is also the parent
+// group of the sensors directly in it.
+X3DNode *PointingSensorSystem::tiedAnchor(const X3DExecutionContext &ctx, const PickResult &pick) {
+  if (!pick.hit) return nullptr;
+  for (std::size_t i = pick.path.size(); i-- > 1;) {
+    const X3DNode *parent = pick.path[i - 1];
+    const bool sensors = !enabledSensorChildrenOf(ctx.inlineScenes(), parent).empty();
+    if (hasNodeKind(parent, kKindAnchor)) return sensors ? const_cast<X3DNode *>(parent) : nullptr;
+    if (sensors) return nullptr;
+  }
+  return nullptr;
+}
+
 // Pointing sensors are resolved live from the pick path each tick, so attach()
 // does no per-node enrollment — but it does take a one-time inventory: a scene
 // with zero pointing-device sensors can never resolve a pick to one, so the

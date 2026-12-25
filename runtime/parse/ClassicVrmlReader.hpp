@@ -309,7 +309,7 @@ private:
                                 runtime::ProtoFieldValue &fv, X3DFieldType ty,
                                 runtime::ProtoBody *body);
   // Small token utilities + error formatting.
-  static std::runtime_error error(const VrmlToken &t, const std::string &msg);
+  static ParseError error(const VrmlToken &t, const std::string &msg);
 
   // Consume a word, number, or string token; reject punctuation and EOF.
   static std::string expectWord(VrmlTokenizer &tok, std::string_view what);

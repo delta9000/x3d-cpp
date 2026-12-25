@@ -24,15 +24,15 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   using Ref = runtime::extract::TextureRef;
   x3d::c_api::TextureCopy t;
   switch (ref.slot) {
-  case Ref::Slot::BaseColor: t.slot = X3D_TEXTURE_BASE_COLOR; break;
-  case Ref::Slot::Normal: t.slot = X3D_TEXTURE_NORMAL; break;
-  case Ref::Slot::Emissive: t.slot = X3D_TEXTURE_EMISSIVE; break;
-  case Ref::Slot::Occlusion: t.slot = X3D_TEXTURE_OCCLUSION; break;
-  case Ref::Slot::MetallicRoughness: t.slot = X3D_TEXTURE_METALLIC_ROUGHNESS; break;
-  case Ref::Slot::Specular: t.slot = X3D_TEXTURE_SPECULAR; break;
-  case Ref::Slot::Diffuse: t.slot = X3D_TEXTURE_DIFFUSE; break;
-  case Ref::Slot::Shininess: t.slot = X3D_TEXTURE_SHININESS; break;
-  case Ref::Slot::Ambient: t.slot = X3D_TEXTURE_AMBIENT; break;
+  case Ref::Slot::BaseColor: t.slot = X3D_TEXTURE_SLOT_BASE_COLOR; break;
+  case Ref::Slot::Normal: t.slot = X3D_TEXTURE_SLOT_NORMAL; break;
+  case Ref::Slot::Emissive: t.slot = X3D_TEXTURE_SLOT_EMISSIVE; break;
+  case Ref::Slot::Occlusion: t.slot = X3D_TEXTURE_SLOT_OCCLUSION; break;
+  case Ref::Slot::MetallicRoughness: t.slot = X3D_TEXTURE_SLOT_METALLIC_ROUGHNESS; break;
+  case Ref::Slot::Specular: t.slot = X3D_TEXTURE_SLOT_SPECULAR; break;
+  case Ref::Slot::Diffuse: t.slot = X3D_TEXTURE_SLOT_DIFFUSE; break;
+  case Ref::Slot::Shininess: t.slot = X3D_TEXTURE_SLOT_SHININESS; break;
+  case Ref::Slot::Ambient: t.slot = X3D_TEXTURE_SLOT_AMBIENT; break;
   }
   t.urls.assign(ref.url.begin(), ref.url.end());
   t.baseUrl = ref.baseUrl;
@@ -65,9 +65,9 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   };
   switch (ref.source) {
   case Ref::Source::Url:
-  case Ref::Source::Buffer: t.source = X3D_TEXTURE_URL; break;
+  case Ref::Source::Buffer: t.source = X3D_TEXTURE_SOURCE_URL; break;
   case Ref::Source::Inline: {
-    t.source = X3D_TEXTURE_PIXELS;
+    t.source = X3D_TEXTURE_SOURCE_PIXELS;
     const auto &image = ref.inlinePixels;
     const int c = image.numComponents;
     if (image.width > 0 && image.height > 0 && c >= 1 && c <= 4 &&
@@ -89,22 +89,22 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     break;
   }
   case Ref::Source::Movie:
-    t.source = X3D_TEXTURE_MOVIE;
+    t.source = X3D_TEXTURE_SOURCE_MOVIE;
     t.movie = reinterpret_cast<std::uintptr_t>(ref.sourceNode.lock().get());
     break;
-  case Ref::Source::Multi: t.source = X3D_TEXTURE_MULTI; copyStages(ref.multiStages); break;
+  case Ref::Source::Multi: t.source = X3D_TEXTURE_SOURCE_MULTI; copyStages(ref.multiStages); break;
   case Ref::Source::Cube:
     if (ref.generatedCube.node) {
-      t.source = X3D_TEXTURE_GENERATED_CUBE;
+      t.source = X3D_TEXTURE_SOURCE_GENERATED_CUBE;
       t.width = t.height = static_cast<uint32_t>(std::max(0, ref.generatedCube.size));
       t.target = reinterpret_cast<std::uintptr_t>(ref.generatedCube.node);
     } else {
-      t.source = X3D_TEXTURE_CUBE;
+      t.source = X3D_TEXTURE_SOURCE_CUBE;
       copyStages(ref.cubeFaces);
     }
     break;
   case Ref::Source::Tex3D: {
-    t.source = X3D_TEXTURE_3D;
+    t.source = X3D_TEXTURE_SOURCE_3D;
     if (!ref.tex3dSlices.empty()) copyStages(ref.tex3dSlices);
     // A ComposedTexture3D also carries its composed volume once every slice is
     // decoded: x3d_volume_texture_at has no stage accessor.
@@ -118,7 +118,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
     break;
   }
   case Ref::Source::Rendered:
-    t.source = X3D_TEXTURE_RENDERED;
+    t.source = X3D_TEXTURE_SOURCE_RENDERED;
     t.width = static_cast<uint32_t>(std::max(0, ref.rendered.width));
     t.height = static_cast<uint32_t>(std::max(0, ref.rendered.height));
     t.target = reinterpret_cast<std::uintptr_t>(ref.rendered.node);
