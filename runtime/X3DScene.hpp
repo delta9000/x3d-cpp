@@ -113,10 +113,11 @@ public:
   std::vector<PendingProtoPeer> pendingProtoPeers;
   // The scene topology syncProtoPeers() last checked the placements against.
   std::uint64_t protoPeersCheckedAt = 0;
-  // The keys instances made at run time (created, or filled in when their
-  // EXTERNPROTO file arrived) have in expandedSources and protoRedirects, with
-  // the node each one stands for.
-  std::vector<std::pair<X3DNode *, std::weak_ptr<X3DNode>>> runtimeInstances;
+  // The keys that instances which can go have in expandedSources and
+  // protoRedirects, with the node each one stands for: those made at run time
+  // (created, or filled in when their EXTERNPROTO file arrived) and those of the
+  // document or of an Inline that were removed from the scene.
+  std::unordered_map<X3DNode *, std::weak_ptr<X3DNode>> runtimeInstances;
   std::size_t runtimeInstancesScanAt = 0; // their number that starts the next scan for unowned ones
 
   // Fetched-source diagnostics waiting for the parent expansion/session to

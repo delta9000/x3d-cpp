@@ -57,6 +57,8 @@ struct X3DExecutionContext::State {
   bool rootsUnread_ = false; // the root list was indexed before its nodes had joined
   ParentIndex parents_;
   NodeRefs parkedRoutes_;  // removed nodes whose ROUTEs stay until they die
+  // What takeDetachedInstances() returns next.
+  std::unordered_map<X3DNode *, std::weak_ptr<X3DNode>> detachedInstances_;
   std::size_t parkedPurgeAt_ = 0; // parkedRoutes_ size that triggers the next scan
   std::size_t loosePurgeAt_ = 0;  // cascade_.loose_ size that triggers the next scan
   std::unordered_set<const X3DNode *> pendingDetach_;
