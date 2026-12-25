@@ -3,8 +3,17 @@ mod common;
 
 use common::*;
 use egui_kittest::kittest::Queryable;
-use std::{fs, path::Path, time::Instant};
-use x3d_browser::{location, store::Store};
+use std::{
+    collections::HashMap,
+    fs,
+    path::Path,
+    time::{Duration, Instant},
+};
+use x3d_browser::{
+    engine::{Answer, Command},
+    location,
+    store::Store,
+};
 
 const GREEN: [u8; 3] = [0, 255, 0];
 
@@ -14,13 +23,6 @@ const WORLD: &str = r#"<X3D version="4.0" profile="Immersive">
 const PICTURE: &str = r#"<X3D version="4.0" profile="Immersive"><Scene>
 <Shape><Appearance><ImageTexture url='"images/a.png"'/></Appearance><Box/></Shape></Scene></X3D>"#;
 
-fn asked(window: &mut Window, name: &str) {
-    let from = Instant::now();
-    while window.query_by_label(name).is_none() {
-        assert!(from.elapsed().as_secs() < 20, "{name} is not asked");
-        redraw(window);
-    }
-}
 fn green(window: &mut Window) {
     let from = Instant::now();
     while find(window, GREEN).0 < 5000 {
@@ -101,6 +103,127 @@ fn files_of_another_folder_wait_for_the_user() {
 }
 
 #[test]
+fn files_of_another_site_wait_for_the_user() {
+    let folder = Folder::new("other-site");
+    let other = serve(HashMap::from([(
+        "/green.png",
+        &include_bytes!("worlds/green.png")[..],
+    )]));
+    let world = format!(
+        "<X3D version='4.1' profile='Full'><head><meta name='title' content='Two sites'/></head>
+        <Scene><Viewpoint position='0 0 4'/><Shape><Appearance>
+        <ImageTexture url='\"{other}green.png\"'/></Appearance><Box/></Shape></Scene></X3D>"
+    );
+    let site = serve(HashMap::from([("/world.x3d", world.leak().as_bytes())]));
+    let start = |store| {
+        let mut window = start(Some(site.join("world.x3d").unwrap()), store);
+        wait(&mut window, "the world", |r| title(r) == "Two sites");
+        window
+    };
+    let refused = |window: &Window| {
+        let mut messages = window.state().tab().messages.iter();
+        messages.any(|m| m.text.contains("this world may not load from 127.0.0.1:"))
+    };
+
+    let mut window = start(folder.store());
+    asked(&mut window, "Allow");
+    window.get_by_label(&other.as_str()["http://".len()..other.as_str().len() - 1]);
+    save_picture(&mut window, "site.png");
+    assert_eq!(find(&mut window, GREEN).0, 0);
+    press(&mut window, "No");
+    redraw(&mut window);
+    redraw(&mut window);
+    assert!(refused(&window) && window.query_by_label("Allow").is_none());
+    press(&mut window, "Reload");
+    asked(&mut window, "Always");
+    press(&mut window, "Always");
+    green(&mut window);
+    drop(window);
+
+    // Another run knows the answer. The settings come before it.
+    let mut window = start(folder.store());
+    green(&mut window);
+    press(&mut window, "Menu");
+    press(&mut window, "Settings…");
+    save_picture(&mut window, "sites.png");
+    press(&mut window, "Only from the sites below");
+    press(&mut window, "Close");
+    press(&mut window, "Reload");
+    let from = Instant::now();
+    while !refused(&window) {
+        assert!(from.elapsed().as_secs() < 20, "it still loads");
+        redraw(&mut window);
+    }
+    assert!(window.query_by_label("Allow").is_none());
+    press(&mut window, "Menu");
+    press(&mut window, "Settings…");
+    press(&mut window, "Allow all");
+    press(&mut window, "Close");
+    press(&mut window, "Reload");
+    green(&mut window);
+}
+
+#[test]
+fn an_answer_is_only_for_the_world_that_asked() {
+    let folder = Folder::new("answers");
+    fs::create_dir_all(folder.0.join("world")).unwrap();
+    fs::write(folder.0.join("world/world.x3d"), WORLD).unwrap();
+    let mut window = read(&folder.0, Store::default());
+    asked(&mut window, "Allow");
+    let (number, parts) = {
+        let report = window.state().tab().engine.report();
+        (report.number, report.asking.clone().unwrap())
+    };
+    press(&mut window, "Reload");
+    wait(&mut window, "the world again", |r| r.number > number);
+    asked(&mut window, "Allow");
+    // What the user said to the first one, on its way while the second came.
+    let answer = |number| Command::Answer(number, Answer::Files(parts.clone(), true));
+    window.state().tab().engine.send(answer(number));
+    redraw(&mut window);
+    redraw(&mut window);
+    let asking = window.state().tab().engine.report().asking.clone();
+    assert_eq!(asking.as_ref(), Some(&parts));
+    window.state().tab().engine.send(answer(number + 1));
+    wait(&mut window, "the answer", |r| r.asking.is_none());
+}
+
+#[test]
+fn a_question_stays_while_the_user_reads_it() {
+    const WORLD: &str = r#"<X3D version="4.1" profile="Full">
+<head><meta name="title" content="Asks twice"/></head><Scene>
+<TimeSensor DEF="Clock" loop="true" cycleInterval="0.1"/>
+<Script DEF="Asks"><field name="again" type="SFTime" accessType="inputOnly"/><![CDATA[ecmascript:
+  function initialize() { open('https://user:word@good.example/'); }
+  function again() { open('https://bad.example/'); }
+  function open(url) { Browser.loadURL(new MFString(url), new MFString()); }
+]]></Script>
+<ROUTE fromNode="Clock" fromField="cycleTime" toNode="Asks" toField="again"/></Scene></X3D>"#;
+    let folder = Folder::new("questions");
+    let file = folder.0.join("world.x3d");
+    fs::write(&file, WORLD).unwrap();
+    let mut window = start(Some(location::file(&file).unwrap()), Store::default());
+    let from = Instant::now();
+    while window.query_by_label("Always").is_none() {
+        assert!(from.elapsed().as_secs() < 20, "nothing is asked");
+        window.step();
+    }
+    // A click that was on its way does not count.
+    assert!(!enabled(&window, "Always") && !enabled(&window, "Open in the web browser"));
+    assert!(enabled(&window, "No"));
+    let told = |window: &Window| {
+        let mut messages = window.state().tab().messages.iter();
+        messages.any(|m| m.text == "warning: not opened: https://bad.example/")
+    };
+    while !told(&window) {
+        assert!(from.elapsed().as_secs() < 20, "it asks once");
+        redraw(&mut window);
+    }
+    asked(&mut window, "Always");
+    window.get_by_label("https://good.example/");
+}
+
+#[test]
 fn an_email_is_started_only_when_the_user_agrees() {
     let mut window = open("writes.x3d");
     wait(&mut window, "the world", |r| title(r) == "Writes");
@@ -121,7 +244,7 @@ fn a_script_that_may_open_tabs_is_not_asked_about() {
     window.step();
     press(&mut window, "Close Next room");
     // Not at the pace of a flood.
-    std::thread::sleep(std::time::Duration::from_secs(2));
+    std::thread::sleep(Duration::from_secs(2));
     press(&mut window, "Reload");
     wait(&mut window, "the next world", |r| title(r) == "Next room");
 }

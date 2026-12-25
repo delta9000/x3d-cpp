@@ -103,7 +103,8 @@ macOS has Cmd in place of Ctrl, but for Ctrl+Tab. There Cmd+[ and Cmd+] go back 
 Ctrl+Cmd+F is full screen beside F11.
 
 A world without a Viewpoint starts at the default one, 10 m from the origin, and one without a Background
-is black (ISO/IEC 19775-1 §7.2.2). A glTF model or splat capture opened by itself shows whole.
+is black (ISO/IEC 19775-1 §7.2.2). A glTF model or splat capture opened by itself shows whole;
+an X3D copy of it has no Viewpoint and starts at the default one.
 
 In the world the primary button drags and clicks, the other buttons pan, and
 the wheel zooms. A double click goes to the object under the pointer, and shows the
@@ -188,14 +189,23 @@ values that follow the world four times a second.
 
 ## Saving a copy
 
-The copy is the world as its file has it, with the values changed in the [scene panel](#scene-panel).
-Messages lists a change to a node that the file itself does not have, such as one in an
-Inline, a PROTO's body or a glTF model: it is not in the copy. What else has happened in the world,
-such as what its Scripts changed, is not in it either. A tileset cannot be saved.
+A copy is made of one of two things. A tileset cannot be saved. Of a world that a Script has put in the
+place of the file's with `Browser.replaceWorld` there is only a copy as it is now.
+
+| Copy of | What it has |
+|---|---|
+| The world's file | The world as its author wrote it, with the values changed in the [scene panel](#scene-panel). What else has happened in the world, such as what its Scripts changed or another program [added](#remote-control), is not in it |
+| The world as it is now | Every node, value and ROUTE as it stands when Save is pressed, whoever changed it, and what the panel hides stays hidden. An animated value is saved as it is at that moment. Comments and layout are lost. When the copy opens, clocks and Scripts start again, so a Script that builds nodes at the start builds them a second time |
+
+Messages lists a panel change that is not in the copy: one in an Inline or a PROTO's body and,
+in a copy of the file, one to a node that the file does not have, such as a glTF model's. A copy of
+the file also leaves a change out, and Messages lists it, where the running world has added nodes beside the
+changed one, or beside one above it, or removed some: its place in the file is not known then. A node with a
+DEF name is always found.
 
 | Choice | Effect |
 |---|---|
-| Format | X3D as XML, ClassicVRML or JSON, or VRML97. The extension of the name in the file dialog decides, so `.x3dz`, `.x3dvz`, `.wrz` or a final `.gz` saves a compressed file. A glTF model or splat capture keeps its format |
+| Format | X3D as XML, ClassicVRML or JSON, or VRML97. The extension of the name in the file dialog decides, so `.x3dz`, `.x3dvz`, `.wrz` or a final `.gz` saves a compressed file. The file of a glTF model or splat capture keeps its format, and the world made of it is saved as X3D |
 | With the files it uses | Every Inline, EXTERNPROTO, image, sound, movie, font, shader and Script goes with it, also the ones the world has not loaded yet |
 
 The dialog looks for these files when it opens. It takes what the world has loaded, and
@@ -207,11 +217,12 @@ does not change. Of a url list with several entries, the copy has the first that
 |---|---|
 | A file that cannot be read, or is outside the world's folder and was not allowed | The dialog says so, and Messages lists it when the copy is saved |
 | A file whose address only a Script's code makes | It cannot be found. Load it in the world first, and it goes with the copy |
+| A file that only a node added since the world opened names, and that is not loaded yet | The url still leads to it |
 | The world or page that an Anchor opens | The url still leads to it |
 
 | Part of the copy | What it is |
 |---|---|
-| The world's file | The same bytes, unless the format or a url changes. Then it is written anew, without its comments and layout |
+| A copy of the world's file | The same bytes, unless the format or a url changes. Then it is written anew, without its comments and layout |
 | A file below the world's own folder | Goes to the same place below the copy's folder |
 | A file from elsewhere | Goes to a folder with the name of its server, or to `files` for one on this machine, and the urls that lead to it change |
 | A url that leads to no saved file | Becomes a whole address in a world from the web, and stays as it is in a world from a file. The code of a Script and the urls inside a glTF model stay as they are |
@@ -233,8 +244,8 @@ python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
 
 | Rule | Behaviour |
 |---|---|
-| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene writes `inputOutput` and `inputOnly` fields, and adds, moves and removes objects. It cannot bring in or change Scripts, shaders, Inlines, microphones, network endpoints and urls, except pictures and sounds inside the text itself (`data:` urls) |
-| The file | Stays as it is. Changes last until the world is opened again |
+| Role | Every token is an [`editor`](x3drc.md#roles-and-policy): it sees the whole scene, writes `inputOutput` and `inputOnly` fields, and adds, moves and removes objects. It cannot bring in or change Scripts, shaders, Inlines, microphones, network endpoints and urls, except pictures and sounds inside the text itself (`data:` urls) |
+| The file | Stays as it is. Changes last until the world is opened again. A [copy](#saving-a-copy) of the world as it is now keeps them |
 | Address | On the loopback interface only, at a free port |
 | Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
 | Sign | "Remote" in the status line |
@@ -274,7 +285,7 @@ do not add up to the 1 GiB a world may keep.
 
 | File | Content |
 |---|---|
-| `$XDG_CONFIG_HOME/x3d-browser/settings.json` | Sound on or off, the volume, and whether the last tabs open at start (off by default) |
+| `$XDG_CONFIG_HOME/x3d-browser/settings.json` | Sound on or off, the volume, whether the last tabs open at start (off by default), and the [other sites](#other-sites) worlds load from |
 | `$XDG_CONFIG_HOME/x3d-browser/permissions.json` | What worlds [may do without asking](#permissions), up to 200 answers |
 | `$XDG_DATA_HOME/x3d-browser/bookmarks.json` | Up to 500 bookmarks |
 | `$XDG_STATE_HOME/x3d-browser/recent.json` | The last 20 worlds |
@@ -295,9 +306,12 @@ together hold at most 1 GiB.
 
 | World from | Files | Web |
 |---|---|---|
-| A file | Its own directory and below. Other folders once the [user agrees](#permissions) | Every `http` and `https` address |
-| A public server | None | Public addresses only |
-| A server on this machine or the local network | None | Every `http` and `https` address |
+| A file | Its own directory and below. Other folders once the [user agrees](#permissions) | Public [sites the user agrees to](#other-sites) |
+| A public server | None | Its own site, and public sites the user agrees to |
+| A server on this machine or the local network | None | Its own site, and any other site the user agrees to |
+
+A server counts as local when all the addresses its name had during the world's own download are on this
+machine or the local network. A name with a public address among them is a public server.
 
 A world from a file cannot name a file on another computer (`file://host/`), which Windows would sign
 in to.
@@ -312,15 +326,42 @@ for at most 20,000 addresses.
 ### Permissions
 
 A row above the world says what it wants and has the buttons to allow it, to allow it always,
-and to refuse.
+and to refuse. The buttons that allow it work once the question has stood for half a second, so that a
+question cannot slip under a click. An answer goes only to the world that asked. The address of a page
+is shown without a user name, which could pass for its site.
 
 | A world wants | It is asked about | After "No" |
 |---|---|---|
 | To read a file outside its own folder, in a world from a file | For each folder, which includes the folders below. The world waits, and does not learn whether the file exists | The files count as missing until the world is loaded again |
-| To open a web page or a new tab from a Script | Each time | Its Scripts open nothing until the world is loaded again. Messages lists what they tried |
+| To load a file from another web site: an Inline, a picture, a Script | For each [site](#other-sites). The world runs, and the file is pending | The site's files count as missing until the world is loaded again |
+| To open a web page or a new tab from a Script | Each time | Its Scripts open nothing until the world is loaded again. Messages lists what they tried, and what they asked for while the question stood |
 | To hear the microphone | When a MicrophoneSource first sounds. The world is silent there until the answer | The microphone stays closed until the world is loaded again |
 | To exchange [DIS](subsystems/dis.md) messages | For each address and port. Its DIS nodes have no network until the answer | It gets no other address until it is loaded again |
 | To start an email, from a Script or an Anchor | Each time. Only the recipient, `cc`, the subject and the text reach the email program | The same for a Script. The next click on the Anchor asks again |
+
+#### Other sites
+
+A site is a server's name, with its port where that is not the usual one: `a.b`, `www.a.b` and `a.b:8080` are
+three. An address that leads on to another site needs the user's agreement for that one too. The world's own address
+does not: the site it ends at is the world's own.
+
+The settings say what holds for every world:
+
+| Files from other web sites | A site in the list | Another site |
+|---|---|---|
+| Ask (the default) | Loads | The world's "Always" answers hold, and the user is asked about the rest |
+| Only from the sites below | Loads | Does not load, whatever was answered before |
+| Allow all | Loads | Loads |
+
+The list has sites with spaces, commas or lines between them. `*.example.com` stands for every name below
+`example.com`, not for itself. None of this lets a world from a file or a public server reach this
+machine or the local network.
+
+A glTF model opened by itself and a [copy](#saving-a-copy) do not ask. The model does not open where it needs a file from
+a site that is not listed. The copy leaves out files from sites the running world was not
+allowed to load from, and Messages lists them.
+
+#### Microphone and answers that are kept
 
 While a world hears the microphone, "Microphone on" stands below it, and a click there switches
 it off until the world is loaded again. The browser opens the system's default microphone,
@@ -328,7 +369,7 @@ whatever `mediaDeviceID` says, as long as an active MicrophoneSource leads to an
 closes it a second after that. A StreamAudioSource is silent.
 
 "Always" holds for the web site a world is from, or for the one file. The settings list these
-answers and take them back. A world that opens pages within 2 seconds of each other is asked
+answers and take them back. One for a folder covers those below it. A world that opens pages within 2 seconds of each other is asked
 about again even then. An answer about a folder also holds when the world's file changes and
 loads again. A glTF file opened by itself gets no files from other folders.
 
