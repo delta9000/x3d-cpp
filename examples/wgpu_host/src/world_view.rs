@@ -2,13 +2,13 @@
 use crate::{
     cave::{Cache, Eye, Mode, Target, Times, Visibility, replace, update},
     feed::{Headlight, Scene, Session},
-    gpu::{COLOR, DEPTH, Gpu, level, texture},
+    gpu::{COLOR, DEPTH, Gpu, Polygons, level, texture},
     material::Captures,
 };
 use anyhow::{Context, Result, ensure};
 use glam::Mat4;
 use std::{path::Path, rc::Rc, time::Instant};
-use wgpu::{PollType, PolygonMode, SubmissionIndex, TextureView};
+use wgpu::{PollType, SubmissionIndex, TextureView};
 
 /// Keeps a world's meshes, images and pipelines on one device between frames.
 ///
@@ -25,7 +25,7 @@ pub struct WorldView {
     images: Captures,
     stale: bool,
     headlight: Headlight,
-    polygons: PolygonMode,
+    polygons: Polygons,
 }
 
 impl WorldView {
@@ -40,7 +40,7 @@ impl WorldView {
             images: Captures::new(),
             stale: false,
             headlight: Headlight::Scene,
-            polygons: PolygonMode::Fill,
+            polygons: Polygons::Filled,
         }
     }
 
@@ -62,9 +62,8 @@ impl WorldView {
         }
     }
 
-    /// Draws surfaces filled, as lines or as points from the next draw on. Those
-    /// not filled need a device with their part of [`Gpu::OUTLINES`].
-    pub fn set_polygons(&mut self, polygons: PolygonMode) {
+    /// Draws surfaces filled, as lines or as points from the next draw on.
+    pub fn set_polygons(&mut self, polygons: Polygons) {
         if polygons != self.polygons {
             self.polygons = polygons;
             // It holds pipelines.
@@ -254,15 +253,23 @@ mod tests {
     #[test]
     #[ignore = "requires Vulkan"]
     fn window_views() -> Result<()> {
-        views(&["window", "overlay", "backdrop", "live", "programs"])
+        views(
+            &["window", "overlay", "backdrop", "live", "programs"],
+            Polygons::Filled,
+        )
     }
     // Thin, wide, patterned, coloured and see-through lines.
     #[test]
     #[ignore = "requires Vulkan"]
     fn line_views() -> Result<()> {
-        views(&["lines"])
+        views(&["lines"], Polygons::Filled)
     }
-    fn views(names: &[&str]) -> Result<()> {
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn corner_views() -> Result<()> {
+        views(&["overlay", "live", "programs"], Polygons::Points(3))
+    }
+    fn views(names: &[&str], polygons: Polygons) -> Result<()> {
         let g = Gpu::new()?;
         for &name in names {
             let path = format!("tests/{name}.x3d");
@@ -274,7 +281,9 @@ mod tests {
             let reference = open()?;
             let mut views = Vec::new();
             for mode in [Mode::Live, Mode::Smooth] {
-                views.push((mode, WorldView::new(open()?, mode)));
+                let mut view = WorldView::new(open()?, mode);
+                view.set_polygons(polygons);
+                views.push((mode, view));
             }
             for (t, [w, h]) in [(0., [640, 320]), (0.1, [640, 320]), (0.4, [300, 500])] {
                 let tick = |s: &Session| -> Result<()> {
@@ -297,7 +306,7 @@ mod tests {
                     let images = &mut Captures::new();
                     let expected = scene.pixels(&g, w, h, mode.samples(), None, images, None)?;
                     differs(&format!("{name} t={t}"), *mode, &actual, &expected, w);
-                    if name == "window" && *mode == Mode::Live {
+                    if name == "window" && *mode == Mode::Live && polygons == Polygons::Filled {
                         for channel in [0, 1] {
                             let [across, down] = extent(&actual, w as usize, channel);
                             let round = across.abs_diff(down) * 20 <= down;
