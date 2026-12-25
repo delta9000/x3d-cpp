@@ -19,7 +19,7 @@
         <Text string='"A A"'><FontStyle size="2"/></Text>
       </Shape>
     </Transform>
-    <Transform translation="1.5 -2 0">
+    <Transform translation="2 1 0">
       <Inline url='"own-font-inline.x3d"'/>
     </Transform>
   </Scene>
