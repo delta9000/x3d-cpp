@@ -1967,9 +1967,9 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
         grow(MFVec2f, '0 0'); grow(MFVec2d, '0 0'); grow(MFVec3f, '0 0 0'); grow(MFVec3d, '0 0 0');
         grow(MFVec4f, '0 0 0 1'); grow(MFVec4d, '0 0 0 1'); grow(MFQuaternion, '0 0 0 0');
         grow(MFRotation, '0 0 1 0'); grow(MFColor, '0 0 0'); grow(MFColorRGBA, '0 0 0 0');
-        grow(MFMatrix3f, '1,0,0,0,1,0,0,0,1'); grow(MFMatrix3d, '1,0,0,0,1,0,0,0,1');
-        grow(MFMatrix4f, '1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1');
-        grow(MFMatrix4d, '1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1');
+        grow(MFMatrix3f, '1 0 0 0 1 0 0 0 1'); grow(MFMatrix3d, '1 0 0 0 1 0 0 0 1');
+        grow(MFMatrix4f, '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1');
+        grow(MFMatrix4d, '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1');
         check('bool', grow(MFBool, 'false')[0] === false);
         check('string', grow(MFString, '')[0] === '');
         check('node', grow(MFNode, 'null')[0] === null);
@@ -2109,6 +2109,131 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     CHECK(matrix.matrix[3][0] == 13);
     CHECK(std::any_cast<MFString>(value("names")) == MFString{"a1", ""});
     CHECK(std::any_cast<SFFloat>(value("size")) == 4.5f);
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+
+  // SFMatrix values, made by a script or received, are flat arrays with the
+  // matrix functions.
+  SUBCASE("SFMatrix constructors and functions") {
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorFields(
+        fix.script,
+        {AuthorFieldDecl{"failed", X3DFieldType::SFString, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"placed", X3DFieldType::SFMatrix4f, AccessType::OutputOnly, {}},
+         AuthorFieldDecl{"list", X3DFieldType::MFMatrix3d, AccessType::OutputOnly, {}}});
+    ScriptHandle h = backend.load(fix.script, R"JS(
+      function go(val, ts) {
+        var bad = [];
+        function near(name, got, want) {
+          for (var i = 0; i < want.length; ++i)
+            if (!(Math.abs(got[i] - want[i]) < 1e-6)) { bad.push(name + '=' + got); return; }
+        }
+        function check(name, ok) { if (!ok) bad.push(name); }
+        var identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+        near('identity f', new SFMatrix4f(), identity);
+        near('identity d', new SFMatrix4d(), identity);
+        near('identity 3', new SFMatrix3f(), [1,0,0, 0,1,0, 0,0,1]);
+        near('elements', new SFMatrix3d(1,2,3, 4,5,6, 7,8,9), [1,2,3, 4,5,6, 7,8,9]);
+        check('array', Array.isArray(new SFMatrix4f()) && new SFMatrix4f().length === 16);
+
+        // `val` moves by 1 2 3.
+        check('received type', val instanceof SFMatrix4f && !(val instanceof SFMatrix4d));
+        check('text', String(val) === '1 0 0 0 0 1 0 0 0 0 1 0 1 2 3 1');
+        var copy = new SFMatrix4f(val);
+        copy[12] = 9;
+        near('copy', [copy[12], val[12]], [9, 1]);
+        var p = val.multVecMatrix(new SFVec3f(1, 1, 1));
+        near('point', [p.x, p.y, p.z], [2, 3, 4]);
+        near('inverse', val.multRight(val.inverse()), identity);
+        near('transpose', [val.transpose()[3], val.transpose()[12]], [1, 0]);
+
+        // The two kinds of matrix work together.
+        var grow = new X3DMatrix4();
+        grow.setTransform(null, null, new SFVec3f(2, 2, 2));
+        near('right', [val.multRight(grow)[12], val.multLeft(grow)[12]], [2, 1]);
+        near('mixed', [grow.multLeft(val)[3][0]], [2]);
+        near('from flat', [new X3DMatrix4(val)[3][2]], [3]);
+        near('from rows', [new SFMatrix4f(grow)[10]], [2]);
+
+        var m = new SFMatrix4d(), t = new SFVec3d(), r = new SFRotation(), s = new SFVec3d();
+        m.setTransform(new SFVec3d(1, 2, 3), new SFRotation(0, 1, 0, 0.5), new SFVec3d(2, 3, 4));
+        m.getTransform(t, r, s);
+        near('decomposed', [t.x, t.y, t.z, r.y, r.angle, s.x, s.y, s.z], [1, 2, 3, 1, 0.5, 2, 3, 4]);
+        check('double point', m.multVecMatrix(t) instanceof SFVec3d);
+
+        // Elements of an MF value too, those never assigned included.
+        var many = new MFMatrix3d(new SFMatrix3d(2));
+        many.length = 2;
+        near('unassigned', many[1].inverse(), [1,0,0, 0,1,0, 0,0,1]);
+        many[1][5] = 7;
+        list = many;
+        placed = val.multRight(grow);
+        failed = bad.join('; ');
+      }
+    )JS", fix.sai);
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    SFMatrix4f moved{};
+    for (int i = 0; i < 4; ++i) moved.matrix[i][i] = 1;
+    for (int i = 0; i < 3; ++i) moved.matrix[3][i] = static_cast<float>(i + 1);
+    backend.invoke(h, "go", std::any(moved), X3DFieldType::SFMatrix4f, 1.0);
+    fix.ctx.process();
+    const auto value = [&](const char *name) { return store.getValue(fix.script, name); };
+    REQUIRE_MESSAGE(value("failed").has_value(), fix.sai.log());
+    CHECK(std::any_cast<SFString>(value("failed")) == "");
+    REQUIRE(value("placed").has_value());
+    const auto placed = std::any_cast<SFMatrix4f>(value("placed"));
+    CHECK(placed.matrix[0][0] == 2);
+    CHECK(placed.matrix[3][2] == 6);
+    REQUIRE(value("list").has_value());
+    const auto list = std::any_cast<MFMatrix3d>(value("list"));
+    REQUIRE(list.size() == 2);
+    CHECK(list[0].matrix[0][0] == 2);
+    CHECK(list[0].matrix[1][1] == 0);
+    CHECK(list[1].matrix[1][1] == 1);
+    CHECK(list[1].matrix[1][2] == 7);
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+
+  // The constants of ISO/IEC 14772-1 C.6.2 and functions older scripts expect. A script, or a
+  // field, can take their names.
+  SUBCASE("print, println, trace, TRUE, FALSE and NULL") {
+    {
+      Fixture fix;
+      ScriptHandle h = backend.load(fix.script, R"JS(
+        function initialize() {
+          Browser.print('a', 1); Browser.print(null); Browser.println('b'); Browser.println();
+          print('c', TRUE, FALSE, NULL); println(undefined); trace(new SFVec3f(1, 2, 3));
+        }
+      )JS", fix.sai);
+      REQUIRE(h != kInvalidScriptHandle);
+      backend.initialize(h);
+      CHECK(fix.sai.log() == "a 1nullb\n\nc true false null\nundefined\n1 2 3\n");
+      backend.shutdown(h);
+    }
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorFields(fix.script,
+                          {AuthorFieldDecl{"trace", X3DFieldType::SFString, AccessType::OutputOnly, {}},
+                           AuthorFieldDecl{"println", X3DFieldType::SFString, AccessType::InputOutput,
+                                           std::any(SFString("kept"))}});
+    ScriptHandle h = backend.load(fix.script, R"JS(
+      var TRUE = 'mine';
+      function print(text) { Browser.print('<' + text + '>'); }
+      function initialize() { print(TRUE); print(println); print(typeof trace); print(FALSE); }
+      function go() { trace = 'sent'; }
+    )JS", fix.sai);
+    REQUIRE_MESSAGE(h != kInvalidScriptHandle, fix.sai.log());
+    backend.initialize(h);
+    CHECK(fix.sai.log() == "<mine><kept><string><false>");
+    CHECK_FALSE(store.getValue(fix.script, "trace").has_value());
+    backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    fix.ctx.process();
+    REQUIRE(store.getValue(fix.script, "trace").has_value());
+    CHECK(std::any_cast<SFString>(store.getValue(fix.script, "trace")) == "sent");
     backend.shutdown(h);
     store.erase(fix.script);
   }
