@@ -33,6 +33,7 @@ struct Stage {
   std::shared_ptr<X3DNode> navNode = createX3DNode("NavigationInfo");
   NavigationInfo &nav = dynamic_cast<NavigationInfo &>(*navNode);
   std::shared_ptr<NavigationSystem> system = std::make_shared<NavigationSystem>();
+  Scene scene; // the context reads it on later ticks
   X3DExecutionContext ctx;
   explicit Stage(const std::string &mode, const char *viewpoint = "Viewpoint")
       : view(createX3DNode(viewpoint)) {
@@ -40,7 +41,6 @@ struct Stage {
     setF(view, "position", std::any(SFVec3f{0, 0, 10}));
     auto shape = createX3DNode("Shape");
     setF(shape, "geometry", std::any(box));
-    Scene scene;
     for (const auto &node : {shape, view, navNode}) scene.addRootNode(node);
     ctx.buildSceneGraph(scene);
     ctx.addSystem(system);
