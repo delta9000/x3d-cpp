@@ -575,6 +575,28 @@ TEST_CASE("timesensor: a longer cycleInterval after many cycles keeps its resolu
   CHECK_FALSE(active(r.ts));
 }
 
+TEST_CASE("timesensor: a cycleInterval change while paused keeps the cycles run before the pause") {
+  // The pause lands in cycle 1, whose start no tick has announced yet.
+  for (double interval : {0.1, 2.0}) {
+    CAPTURE(interval);
+    Rig r;
+    r.ts->setCycleInterval(1.0);
+    r.ts->setLoop(true);
+    r.ctx.tick(0.0);
+    r.ctx.tick(0.5);
+    r.ts->setPauseTime(1.25);
+    r.ctx.tick(1.25);
+    CHECK(paused(r.ts));
+    r.ts->setCycleInterval(interval);
+    r.ctx.tick(1.5);
+    r.ts->setResumeTime(2.0);
+    r.ctx.tick(2.0);
+    // A shorter interval completes cycle 1 as well.
+    CHECK(r.ts->getCycleCount() == (interval < 0.25 ? 2 : 1));
+    CHECK(r.ts->getFraction_changed() == (interval < 0.25 ? 0.0f : 0.25f));
+  }
+}
+
 TEST_CASE("timesensor: a denormal cycleInterval still sends a finite fraction") {
   Rig r;
   r.ts->setCycleInterval(1e-310);

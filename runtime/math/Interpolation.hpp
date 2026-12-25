@@ -80,7 +80,11 @@ inline KeySpan locateKeySpan(const MFFloat &key, float fraction) {
 
 // Scalar / vector lerps
 
-inline float lerpf(float a, float b, float t) { return std::lerp(a, b, t); }
+// The difference of two finite floats fits in a double, so opposite extremes do
+// not overflow. Unlike std::lerp this has no branches and vectorizes.
+inline float lerpf(float a, float b, float t) {
+  return static_cast<float>(a + (static_cast<double>(b) - a) * t);
+}
 
 inline SFVec2f lerpVec2(const SFVec2f &a, const SFVec2f &b, float t) {
   return SFVec2f{lerpf(a.x, b.x, t), lerpf(a.y, b.y, t)};

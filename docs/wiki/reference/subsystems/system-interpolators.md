@@ -123,7 +123,7 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 - ColorInterpolator interpolates in HSV, not RGB, lerping hue along the shorter arc (Foley & van Dam conversion). A grey, white or black key (saturation 0) has no hue and takes the hue of the other key, so a blend from yellow to white stays yellow. `lerpColorHsv` in `Interpolation.hpp`; particle `colorRamp` uses the same function.
 
-- Scalar, position and coordinate interpolators use `std::lerp` per component. Blending finite values of opposite signs stays finite even when their difference exceeds the float range.
+- Scalar, position and coordinate interpolators use `lerpf` per component, which takes the difference in double precision. Blending finite values of opposite signs stays finite even when their difference exceeds the float range.
 
 - OrientationInterpolator uses quaternion SLERP along the shorter arc and a normalized linear blend for nearly parallel quaternions. `rotationFromQuat` uses twice the angle from `atan2` of the vector length and scalar part to resolve small rotations.
 

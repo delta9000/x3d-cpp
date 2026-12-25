@@ -174,14 +174,16 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
       // Cycles since the current one began. Rebase on that cycle and not on the
       // start of the run: past cycles times the new interval can be so far back
       // that a double no longer resolves a frame.
-      const double phase = cycleAt(st.lastCycleTick, st.cycleBase, st.cycleInterval).phase;
-      if (gCycle < phase * st.cycleInterval) {
+      const auto sample = cycleAt(st.lastCycleTick, st.cycleBase, st.cycleInterval);
+      // Count from the sample: a pause can fall in a cycle not announced yet.
+      const std::int64_t current = st.baseCycle + sample.index;
+      if (gCycle < sample.phase * st.cycleInterval) {
         // §8.4.1: a new interval shorter than the elapsed cycle completes it.
         st.cycleBase = st.lastCycleTick;
-        st.baseCycle = st.lastCycleAnnounced + 1;
+        st.baseCycle = current + 1;
       } else {
-        st.cycleBase = st.lastCycleTick - phase * gCycle;
-        st.baseCycle = st.lastCycleAnnounced;
+        st.cycleBase = st.lastCycleTick - sample.phase * gCycle;
+        st.baseCycle = current;
       }
     }
     st.cycleInterval = gCycle;
