@@ -142,7 +142,7 @@ impl App {
         let text = egui::RichText::new("Microphone on").color(ui.visuals().warn_fg_color);
         let hint = "The world hears you. Click to switch it off";
         if ui.button(text).on_hover_text(hint).clicked() {
-            self.answer_microphone(false);
+            self.mute();
         }
     }
 
