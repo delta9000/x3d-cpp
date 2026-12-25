@@ -137,8 +137,9 @@ c.read(["Lamp#intensity", "Spinner#rotation"])
 {'world': 'w-1', 'tick': 700, 'time': 11.65, 'fields': [{'value': 0.8}, {'value': [0, 1, 0, 5.7336173]}]}
 ```
 
-Your tick and time differ (times are shortened here): they count from when the server started. Now subscribe to the
-rotation and take the next change:
+Your tick and time differ: they count from when the server started. The world id is a longer random
+one on your screen; it and the times are shortened here. Now subscribe to the rotation and take the
+next change:
 
 ```python
 sub = c.subscribe(["Spinner#rotation"])
