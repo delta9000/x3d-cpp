@@ -65,7 +65,7 @@ contract alive for no user.
 |---|---|
 | Install rules | `cmake/x3d/install.cmake` (guard, licences), `adapters/c_api/CMakeLists.txt` (library, header, module map, CMake package, `x3d_c.pc`), `cmake/x3d/cli.cmake` (tool, web viewer), `cmake/x3d/x3drc.cmake` (`x3drc-serve`, console, Java host), `cmake/x3d/ext.cmake` (fallback PROTOs) |
 | Install build | The `install` preset: Release, `X3D_CPP_SHARED_NODES=OFF`, `X3D_CPP_BUILD_C_API=ON`, `X3D_CPP_BUILD_X3DRC=ON`, `X3D_CPP_BUILD_EXT=ON`, tests off |
-| Install check | `scripts/verify_install_embed.sh` (`mise run build-install`, CI `variants` job): exact include tree and library directory, exported symbols and `NEEDED` entries on Linux, a C99 host built and run in place and from a moved prefix with CMake, pkg-config and the module map, a Swift host where `swiftc` is found, reported features against the build options, X3DRC, Java Scripts and `x3d view` from the moved prefix |
+| Install check | `scripts/verify_install_embed.sh` (`mise run build-install`, CI `variants` job): exact include tree and library directory, exported symbols and `NEEDED` entries on Linux, a C99 host built and run in place and from a moved prefix with CMake, pkg-config and the module map, reported features against the build options, X3DRC, Java Scripts and `x3d view` from the moved prefix, and [hosts in other languages](../../reference/gates.md#installed-library-hosts) |
 | C++ host example | `examples/embed_minimal/`, added with `add_subdirectory`; its programs also run in-tree as ctests |
 
 ## Consequences

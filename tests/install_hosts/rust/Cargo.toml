@@ -1,0 +1,12 @@
+# scripts/verify_install_hosts.sh copies this crate and adapters/c_api/rust side
+# by side outside the repository, as a downstream workspace has them.
+[package]
+name = "x3d-install-host"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+x3d = { path = "../x3d" }
+
+[workspace]

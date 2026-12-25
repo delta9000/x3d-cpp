@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- One program for each form x3d_shader_translate rewrites, compiled by
+       scripts/check_shader_translations.py. The pictures do not matter. -->
+  <Scene>
+    <Viewpoint position="0 0 12"/>
+    <PointLight location="0 5 5"/>
+    <DirectionalLight direction="0 -1 -1"/>
+
+    <!-- GLSL 1.x with a 2D texture, a varying array and OpenGL's built-ins. -->
+    <Shape>
+      <Appearance>
+        <ComposedShader DEF="Glsl120" language="GLSL">
+          <field name="image" type="SFNode" accessType="inputOutput"><PixelTexture DEF="Grey" image="1 1 1 0x80"/></field>
+          <field name="weights" type="MFFloat" accessType="inputOutput" value="0.5 0.25 0.25"/>
+          <ShaderPart type="VERTEX"><![CDATA[#version 120
+varying vec2 uv[2];
+varying vec3 normal;
+void main() {
+  uv[0] = gl_MultiTexCoord0.st;
+  uv[1] = uv[0] * 2.0;
+  normal = gl_NormalMatrix * gl_Normal;
+  gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
+}]]></ShaderPart>
+          <ShaderPart type="FRAGMENT"><![CDATA[#version 120
+uniform sampler2D image;
+uniform float weights[3];
+varying vec2 uv[2];
+varying vec3 normal;
+void main() {
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 2; ++i) sum += weights[i] * texture2D(image, uv[i]);
+  gl_FragColor = vec4(sum.rgb * max(normalize(normal).z, 0.0), 1.0);
+}]]></ShaderPart>
+        </ComposedShader>
+      </Appearance>
+      <Sphere/>
+    </Shape>
+
+    <!-- GLSL ES 1.00: precision, a cube map, lights by X_ITE's names, derivatives. -->
+    <Transform translation="3 0 0"><Shape>
+      <Appearance>
+        <Material diffuseColor="0.2 0.6 1"/>
+        <ComposedShader DEF="Es100Cube" language="GLSL">
+          <field name="around" type="SFNode" accessType="inputOutput"><ComposedCubeMapTexture>
+            <PixelTexture USE="Grey" containerField="frontTexture"/><PixelTexture USE="Grey" containerField="backTexture"/>
+            <PixelTexture USE="Grey" containerField="leftTexture"/><PixelTexture USE="Grey" containerField="rightTexture"/>
+            <PixelTexture USE="Grey" containerField="topTexture"/><PixelTexture USE="Grey" containerField="bottomTexture"/>
+          </ComposedCubeMapTexture></field>
+          <ShaderPart type="VERTEX"><![CDATA[precision mediump float;
+attribute vec4 x3d_Vertex;
+attribute vec3 x3d_Normal;
+uniform mat4 x3d_ModelViewMatrix, x3d_ProjectionMatrix;
+uniform mat3 x3d_NormalMatrix;
+varying vec3 at, normal;
+void main() {
+  at = (x3d_ModelViewMatrix * x3d_Vertex).xyz;
+  normal = x3d_NormalMatrix * x3d_Normal;
+  gl_Position = x3d_ProjectionMatrix * vec4(at, 1.0);
+}]]></ShaderPart>
+          <ShaderPart type="FRAGMENT"><![CDATA[#extension GL_OES_standard_derivatives : enable
+precision mediump float;
+uniform samplerCube around;
+uniform x3d_LightSourceParameters x3d_LightSource[x3d_MaxLights];
+uniform int x3d_NumLights;
+uniform x3d_MaterialParameters x3d_Material;
+varying vec3 at, normal;
+void main() {
+  vec3 facet = normalize(cross(dFdx(at), dFdy(at)));
+  vec3 sum = textureCube(around, reflect(normalize(at), normalize(normal))).rgb;
+  for (int i = 0; i < x3d_MaxLights; ++i) {
+    if (i == x3d_NumLights) break;
+    sum += x3d_LightSource[i].color * max(dot(facet, normalize(normal)), 0.0);
+  }
+  gl_FragColor = vec4(sum * x3d_Material.diffuseColor, 1.0);
+}]]></ShaderPart>
+        </ComposedShader>
+      </Appearance>
+      <Box/>
+    </Shape></Transform>
+
+    <!-- GLSL ES 3.00: a 3D texture, an integer varying, a matrix varying, depth. -->
+    <Transform translation="-3 0 0"><Shape>
+      <Appearance>
+        <ComposedShader DEF="Es300Volume" language="GLSL">
+          <field name="volume" type="SFNode" accessType="inputOutput">
+            <PixelTexture3D image="1 2 2 1 0 255 255 0"/></field>
+          <field name="turn" type="SFMatrix3f" accessType="inputOutput" value="1 0 0 0 1 0 0 0 1"/>
+          <field name="on" type="SFBool" accessType="inputOutput" value="true"/>
+          <field name="cells" type="SFInt32" accessType="inputOutput" value="4"/>
+          <ShaderPart type="VERTEX"><![CDATA[#version 300 es
+in vec4 x3d_Vertex;
+uniform mat4 x3d_ModelViewMatrix, x3d_ProjectionMatrix;
+uniform mat3 turn;
+uniform int cells;
+out vec3 at;
+out mat3 frame;
+flat out int cell;
+void main() {
+  at = x3d_Vertex.xyz;
+  frame = turn;
+  cell = gl_VertexID % cells;
+  gl_Position = x3d_ProjectionMatrix * x3d_ModelViewMatrix * x3d_Vertex;
+}]]></ShaderPart>
+          <ShaderPart type="FRAGMENT"><![CDATA[#version 300 es
+precision highp float;
+precision highp sampler3D;
+uniform sampler3D volume;
+uniform bool on;
+in vec3 at;
+in mat3 frame;
+flat in int cell;
+out vec4 color;
+void main() {
+  vec3 p = frame * at * 0.5 + 0.5;
+  if (!on || gl_FragCoord.x < 0.0) discard;
+  float density = texture(volume, p).r;
+  switch (cell) {
+    case 0: density *= 0.5;
+    case 1: density += 0.1; break;
+    default: break;
+  }
+  gl_FragDepth = gl_FragCoord.z;
+  color = vec4(vec3(density), 1.0);
+}]]></ShaderPart>
+        </ComposedShader>
+      </Appearance>
+      <Box/>
+    </Shape></Transform>
+
+    <!-- Points with a size, a sprite texture and a vertex attribute of their own. -->
+    <Transform translation="0 3 0"><Shape>
+      <Appearance>
+        <ComposedShader DEF="Sprites" language="GLSL">
+          <field name="sprite" type="SFNode" accessType="inputOutput"><PixelTexture USE="Grey"/></field>
+          <ShaderPart type="VERTEX"><![CDATA[#version 330 core
+layout(location = 0) in vec3 position;
+in float size;
+uniform mat4 modelViewMatrix, projectionMatrix;
+out float shade;
+void main() {
+  shade = size / 20.0;
+  gl_PointSize = size;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}]]></ShaderPart>
+          <ShaderPart type="FRAGMENT"><![CDATA[#version 330 core
+uniform sampler2D sprite;
+in float shade;
+out vec4 color;
+void main() {
+  if (distance(gl_PointCoord, vec2(0.5)) > 0.5) discard;
+  color = vec4(texture(sprite, gl_PointCoord).rgb * shade, 1.0);
+}]]></ShaderPart>
+        </ComposedShader>
+      </Appearance>
+      <PointSet>
+        <Coordinate point="-1 0 0 0 0 0 1 0 0"/>
+        <FloatVertexAttribute name="size" numComponents="1" value="5 10 20"/>
+      </PointSet>
+    </Shape></Transform>
+
+    <!-- Text: the glyph stages beside the program's own texture. -->
+    <Transform translation="0 -3 0"><Shape>
+      <Appearance>
+        <ComposedShader DEF="Glyphs" language="GLSL">
+          <field name="fill" type="SFNode" accessType="inputOutput"><PixelTexture USE="Grey"/></field>
+          <ShaderPart type="VERTEX"><![CDATA[#version 330 core
+in vec4 x3d_Vertex;
+uniform mat4 x3d_ModelViewMatrix, x3d_ProjectionMatrix;
+out vec2 at;
+void main() {
+  at = x3d_Vertex.xy;
+  gl_Position = x3d_ProjectionMatrix * x3d_ModelViewMatrix * x3d_Vertex;
+}]]></ShaderPart>
+          <ShaderPart type="FRAGMENT"><![CDATA[#version 330 core
+uniform sampler2D fill;
+in vec2 at;
+out vec4 color;
+void main() { color = vec4(textureLod(fill, at, 0.0).rgb, 1.0); }]]></ShaderPart>
+        </ComposedShader>
+      </Appearance>
+      <Text string='"Shaders"'/>
+    </Shape></Transform>
+  </Scene>
+</X3D>

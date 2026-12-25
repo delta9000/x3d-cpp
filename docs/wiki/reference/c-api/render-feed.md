@@ -223,7 +223,8 @@ thread inside the session call. Session calls from either callback return `X3D_E
 OpenGL hosts compile the stage sources as they are. For WebGPU, wgpu and Vulkan,
 `x3d_shader_translate` rewrites the program as GLSL 4.50 in the Vulkan form
 ([what it covers](../subsystems/shaders.md#translation-for-webgpu-wgpu-and-vulkan)).
-naga, glslang or Slang compile the result.
+naga, glslang or Slang compile the result. Compile each stage on its own: the stages match by
+location and binding, and OpenGL-style linking by name (`glslangValidator -l`) refuses them.
 
 1. In `shader_validator`, translate the `x3d_shader` and compile the text.
    `x3d_shader_stage_translate` does the same for `shader_stage_compiler`.

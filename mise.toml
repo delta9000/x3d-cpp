@@ -432,11 +432,19 @@ uv run python scripts/scene_relations.py check --runner build-phys/x3d_scene_run
 """
 
 [tasks.build-install]
-description = "Build the install preset (C library + tools, static runtime) and check the installed prefix with a C99 host (ADR-0127)."
+description = "Build the install preset (C library + tools, static runtime) and check the installed prefix with a C99 host (ADR-0127) and with those of the dlopen, Python, Rust, Swift and Node hosts in tests/install_hosts/ whose tools are here. X3D_INSTALL_HOSTS names hosts that must run, and leaves out the others."
 run = """
 cmake --preset install
 cmake --build --preset install
 bash scripts/verify_install_embed.sh build-install build-install/smoke
+"""
+
+[tasks.shader-translations]
+description = "Compile what x3d_shader_translate writes for the worlds with GLSL in naga and in glslang (SPIR-V), with the install build's C library. Needs Cargo, glslang-tools and spirv-tools."
+run = """
+cmake --preset install
+cmake --build --preset install --target x3d_c
+python3 scripts/check_shader_translations.py build-install
 """
 
 [tasks.doc-ctest-gate]

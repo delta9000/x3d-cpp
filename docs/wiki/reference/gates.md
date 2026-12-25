@@ -17,7 +17,7 @@ Local aggregates and GitHub jobs do not select every optional configuration.
 | Aggregate | Runs |
 |---|---|
 | `mise run ci` | Python tests and golden drift, the conformance view check, the doc CTest check, the dev and CI builds with their CTest labels, the ext build, corpus regressions and the authoring footprint |
-| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `build-physics` (Jolt backend tests and the scene suite with physics), `build-install` (the `install` preset, installed and checked with a C99 host, X3DRC clients and a Java Script), `validate-examples` and `build-java` (the Java Script host tests, example and Javadoc check; needs JDK 17+) |
+| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `build-physics` (Jolt backend tests and the scene suite with physics), `build-install` (the `install` preset, installed and checked with [hosts in several languages](#installed-library-hosts), X3DRC clients and a Java Script), `validate-examples` and `build-java` (the Java Script host tests, example and Javadoc check; needs JDK 17+) |
 
 ## GitHub jobs
 
@@ -56,7 +56,7 @@ class, as do pushes, schedules and dispatch.
 | `browser` (the desktop browser's window on lavapipe, and its packages) | on `browser` | no | nightly and dispatch only |
 | `browser-desktop` (the desktop browser's tests and packages on macOS with Metal and on Windows with Direct3D 12) | no | no | yes |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
-| `cross-platform` (macOS with Apple Clang: every test of the `full` preset plus Assimp, and an install for macOS 13.3 checked by `scripts/verify_install_embed.sh`, which also builds a Swift host; Windows with MSVC: the behavior suite, `dev` preset) | no | no | yes |
+| `cross-platform` (macOS with Apple Clang: every test of the `full` preset plus Assimp, and an install for macOS 13.3 checked by `scripts/verify_install_embed.sh`; Windows with MSVC: the behavior suite, `dev` preset) | no | no | yes |
 | `cpp-matrix` (GCC 11 with CMake 3.21.0, Clang 14, current GCC, and GCC on arm64 Linux; `full` preset, `-Werror`) | no | no | nightly and dispatch only |
 
 A scheduled run skips every job when its commit already went through a full
@@ -73,7 +73,7 @@ before merging a risky change.
 | Job | Also covers |
 |---|---|
 | `cpp` | The `x3d` Rust crate (`adapters/c_api/rust/check.sh`), backend tests (texture decoders, the Duktape backend and its QuickJS swap test, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
-| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), the MP3 decoder on the system libmpg123 (`x3d_mpg123_tests`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved, with CMake, pkg-config and the module map, compares the library's reported features with the build options, and drives the moved prefix's X3DRC listener, `x3drc-serve` and Java Script host. A failing variant does not stop the later ones. |
+| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), the MP3 decoder on the system libmpg123 (`x3d_mpg123_tests`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved, with CMake, pkg-config and the module map, compares the library's reported features with the build options, drives the moved prefix's X3DRC listener, `x3drc-serve` and Java Script host, and runs [hosts in other languages](#installed-library-hosts). `scripts/check_shader_translations.py` then compiles [translated scene shaders](#translated-shaders) with that build's library. A failing variant does not stop the later ones. |
 | `cpp-clang` | `scripts/check_clang14_captures.py` runs the build and fails on a lambda that captures a structured binding, which Clang 14 rejects and newer compilers accept. The job uses the default build options, so it does not compile the C ABI, X3DRC or the optional backends; `cpp-matrix` does |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server, and `gl_test_helpers.py` turns off llvmpipe's shader optimizer (`GALLIVM_PERF=nopt`), because compiling each case's shader variants takes longer than drawing them |
@@ -100,6 +100,43 @@ same cases its shards select. The extraction capacity entries also divide the
 profile fixtures by case. Use `ctest --preset ci -L behavior -j4` to include
 all behavior shards. To inspect a single entry, run its command from
 `ctest --preset ci -N -V` with `--list-test-cases` appended.
+
+### Installed library hosts
+
+`scripts/verify_install_hosts.sh` builds one small program per language against a
+moved install prefix, with its sources in `tests/install_hosts/`. Each loads
+`world.x3d` from memory, serves its Inline from a resource callback, runs a ROUTE
+and a Script, reads the placements, transforms and meshes, and provokes a parse
+error. All must print the header's ABI version and then `expected.txt`.
+
+| Host | Reaches the library through |
+|---|---|
+| `dlopen` | `dlopen` and `dlsym`, with nothing linked |
+| `python` | The `x3d_c` package installed by pip, and `X3D_C_LIBRARY` |
+| `rust` | A copy of the `x3d` crate outside the repository, and `X3D_C_PREFIX` |
+| `swift` | The installed Clang module, `import CX3D` |
+| `node` | A Node-API addon in C |
+
+`X3D_INSTALL_HOSTS` names the hosts that must run. The `variants` job on Linux and
+the macOS `cross-platform` job name all five. Without it, `mise run build-install`
+skips hosts whose tools are missing. No job runs these hosts on Windows.
+
+### Translated shaders
+
+`mise run shader-translations` (`scripts/check_shader_translations.py`) loads the worlds that
+carry GLSL, passes each placement's program through
+[`x3d_shader_translate`](c-api/render-feed.md#translated-programs) and compiles every stage:
+
+| Compiler | Checks |
+|---|---|
+| naga, from `examples/web/glsl` | GLSL 4.50 to validated WGSL, as the browser viewer does |
+| glslang and `spirv-val` | SPIR-V for Vulkan 1.1 |
+
+`tests/shader_translation/programs.x3d` has a program for each form the translator
+rewrites. The check fails when the worlds no longer cover the triangle, point and
+glyph stages, `sampler2D`, `sampler3D` and `samplerCube`, when a fragment stage reads a location its vertex
+stage does not write with the same type, or when a compiler accepts
+a stage that is broken on purpose. It compiles only. The renderer jobs check the pictures.
 
 ### Wall-clock limits in tests
 

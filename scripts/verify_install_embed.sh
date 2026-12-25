@@ -10,7 +10,8 @@
 # found, one that imports the CX3D module. The
 # library must report the features the build turned on, and in the moved prefix
 # the X3DRC, Java Script host and browser viewer pieces that the build has run
-# from the installed files alone (these need python3).
+# from the installed files alone (these need python3). verify_install_hosts.sh
+# then runs hosts in other languages against the moved prefix.
 set -euo pipefail
 
 if [ "$#" -lt 2 ] || [ "$#" -gt 4 ]; then
@@ -131,7 +132,7 @@ $leaks"
 # The same program without CMake: built with what x3d_c.pc says, then through
 # the module map, which also links the library. All report the CMake host's features.
 check_without_cmake() {
-  local from="$1" out="$2" features="$3" cflags libs rpath swift
+  local from="$1" out="$2" features="$3" cflags libs rpath
   mkdir -p "$out"
   pkg() { env -u PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR="$from/$libdir/pkgconfig" pkg-config "$@" x3d_c; }
   [ "$(pkg --modversion)" = "$(cache_value CMAKE_PROJECT_VERSION)" ] || fail "x3d_c.pc has version $(pkg --modversion)"
@@ -148,12 +149,6 @@ check_without_cmake() {
     if [ "$(uname)" = Darwin ]; then libs=("-L$from/$libdir"); fi
     clang "$out/module.o" "${libs[@]}" "$rpath" -o "$out/module_host"
     [ "$("$out/module_host")" = "$features" ] || fail "the module host differs from the CMake host"
-  fi
-  if command -v swiftc >/dev/null; then
-    swiftc -module-cache-path "$out/modules" -I "$from/include" -L "$from/$libdir" \
-      -Xlinker -rpath -Xlinker "$from/$libdir" "$host_src/version.swift" -o "$out/swift_host"
-    swift="$("$out/swift_host")"
-    [ "$swift" = "$(cache_value CMAKE_PROJECT_VERSION)" ] || fail "the Swift host read version $swift"
   fi
 }
 
@@ -271,6 +266,10 @@ if [ -d "$moved/share/x3d_cpp/web" ]; then
   check_viewer
   ran="$ran, browser viewer"
 fi
+# Hosts in other languages. X3D_INSTALL_HOSTS names the ones that must run;
+# without it those whose tools are missing are skipped.
+read -ra hosts <<<"${X3D_INSTALL_HOSTS:-}"
+bash "$repo_root/scripts/verify_install_hosts.sh" "$moved" "$work_dir/relocated/hosts" ${hosts[@]+"${hosts[@]}"}
 restore
 trap - EXIT
 echo "install check: passed in place and from a moved prefix ($ran)"
