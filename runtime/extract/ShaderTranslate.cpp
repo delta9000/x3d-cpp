@@ -354,7 +354,7 @@ struct Unit {
 
 // Bounds on the shape of the text a recursive compiler reads.
 void checkShape(const Tokens &tokens) {
-  int depth = 0;
+  std::string open; // the brackets around this token
   std::size_t statement = 0;
   // Statements around this one, those without braces too ("for (;;) if (a) ...").
   // `outer` has the count at each open brace.
@@ -371,11 +371,13 @@ void checkShape(const Tokens &tokens) {
     const Token &t = tokens[i];
     if (t.kind == TokenKind::Punctuator) {
       if (t.is("(") || t.is("[") || t.is("{")) {
-        ++depth;
+        open += t.text;
         if (t.is("{")) outer.push_back(nested);
         else ++parentheses;
       } else if (t.is(")") || t.is("]") || t.is("}")) {
-        if (--depth < 0) fail("unbalanced " + t.text);
+        const char opener = t.is(")") ? '(' : t.is("]") ? '[' : '{';
+        if (!open.ends_with(opener)) fail("unbalanced " + t.text);
+        open.pop_back();
         if (!t.is("}")) --parentheses;
         else if (outer.size() > 1) {
           outer.pop_back();
@@ -389,10 +391,10 @@ void checkShape(const Tokens &tokens) {
       if (control(t)) ++nested;
       ++statement;
     }
-    if (depth + nested > kMaxDepth) fail("the shader nests too deeply");
+    if (static_cast<int>(open.size()) + nested > kMaxDepth) fail("the shader nests too deeply");
     if (statement > kMaxStatementTokens) fail("a shader expression is too long");
   }
-  if (depth != 0) fail("unbalanced brackets");
+  if (!open.empty()) fail("unbalanced brackets");
 }
 
 class Parser {

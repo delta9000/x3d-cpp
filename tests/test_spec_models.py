@@ -115,7 +115,9 @@ from tests._spec_model_particles import (  # noqa: F401
 from tests._spec_model_physics import (  # noqa: F401
     test_a_hinge_motor_reaches_its_rate_and_keeps_it_37_4_8,
     test_a_hinge_turns_back_from_its_stop_37_4_12,
+    test_a_body_turns_about_its_centre_of_mass_37_2_3,
     test_a_motor_torque_speeds_the_body_up_37_4_9,
+    test_a_nested_collidable_is_placed_from_the_inside_out_37_3_1,
     test_physics_auto_disable_waits_for_the_quiet_interval,
     test_physics_contact_friction_stays_in_its_cone,
     test_physics_contact_impulse_off_the_centre_of_mass,
@@ -138,6 +140,8 @@ from tests._spec_model_runner import (  # noqa: F401
 from tests._spec_model_sensors import (  # noqa: F401
     test_a_geo_proximity_sensor_reports_world_positions_25_3_8,
     test_a_line_pick_reports_each_crossing_in_sensor_coordinates_38_4_1,
+    test_a_line_crosses_a_tetrahedron_twice_38_4_1,
+    test_a_patch_mixes_texture_coordinates_across_its_triangle_20_4_4,
     test_a_primitive_s_transform_turns_and_scales_about_its_centre_10_4_4,
     test_a_proximity_sensor_times_its_edges_along_the_motion_22_4_1,
     test_a_string_sensor_builds_deletes_and_terminates_21_4_2,
@@ -151,6 +155,8 @@ from tests._spec_model_sensors import (  # noqa: F401
 )
 from tests._spec_model_sound import (  # noqa: F401
     test_a_loop_runs_to_its_end_and_returns_to_its_start,
+    test_a_new_loop_end_turns_playback_back_16_4_5,
+    test_compressor_knee_meets_the_ratio_line_16_4_11,
     test_a_processor_mixes_two_inputs_to_one_width,
     test_a_stopped_processor_and_its_tail,
     test_an_audio_node_leaves_its_pauses_out_of_elapsed_time_8_2_4,
