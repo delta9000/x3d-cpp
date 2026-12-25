@@ -247,4 +247,63 @@ TEST_CASE("C feed: scoped Inline batches match fresh snapshots") {
   CHECK(retained.tick == 70);
 }
 
+// Fonts for one Text of the scene, and how often the library asks for its glyphs.
+x3d_glyph_status count_glyphs(void *user, const x3d_glyph_request *, x3d_glyph_metrics *out) {
+  ++*static_cast<int *>(user);
+  out->advance_em = out->size_x = 0.5f;
+  return X3D_GLYPH_READY;
+}
+
+TEST_CASE("Inline swaps and inserts beside Text and a FontLibrary list only what changed") {
+  using namespace inline_batch;
+  const auto xml = "<X3D profile='Full' version='4.1'><Scene><FontLibrary family='Own' url='\"own.ttf\"'/>"
+                   "<Shape><Text string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape>"
+                   "<Group DEF='Room'>" + box + "</Group><Inline DEF='Model' url='\"one.x3d\"'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, ".", load, nullptr, &doc) == X3D_OK);
+  int asked = 0;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = load;
+  options.world_url = "world.x3d";
+  options.glyph_handler = count_glyphs;
+  options.glyph_user = &asked;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  std::unique_ptr<x3d_session, decltype(&x3d_session_destroy)> owner(session, x3d_session_destroy);
+  int tick = 0;
+  const auto advance = [&](size_t added, size_t removed) {
+    asked = 0;
+    REQUIRE(x3d_session_tick(session, tick++) == X3D_OK);
+    x3d_delta *delta = nullptr;
+    REQUIRE(x3d_session_delta(session, X3D_VIEW_NONE, &delta) == X3D_OK);
+    std::unique_ptr<x3d_delta, decltype(&x3d_delta_free)> held(delta, x3d_delta_free);
+    x3d_render_changes d{};
+    REQUIRE(x3d_delta_view(delta, &d, sizeof d) == X3D_OK);
+    CHECK(d.replacement == X3D_REPLACEMENT_NONE);
+    CHECK(d.added.count == added);
+    CHECK(d.removed.count == removed);
+    CHECK(d.updated_geometry.count == 0);
+    return d.lights_changed != 0;
+  };
+  advance(3, 0); // the first delta is the whole scene
+  CHECK(asked > 0);
+  advance(0, 0);
+
+  const x3d_node *model = nullptr, *room = nullptr, *lamp = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Model", &model) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "Room", &room) == X3D_OK);
+  const x3d_string url{"two.x3d", 7};
+  const x3d_value value{X3D_MFSTRING, 1, &url};
+  REQUIRE(x3d_session_set_field(session, model, "url", &value) == X3D_OK);
+  CHECK_FALSE(advance(2, 1));
+  CHECK(asked == 0);
+
+  size_t count = 0;
+  REQUIRE(x3d_session_create_nodes(session, "<PointLight/>", &lamp, 1, &count) == X3D_OK);
+  REQUIRE(x3d_session_insert(session, room, nullptr, SIZE_MAX, lamp) == X3D_OK);
+  CHECK(advance(0, 0));
+  CHECK(asked == 0);
+}
+
 TEST_SUITE_END();

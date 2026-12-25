@@ -6,6 +6,7 @@
 #include "LightSystem.hpp"
 #include "PickSystem.hpp"
 #include "RuntimeSession.hpp"
+#include "TextSystem.hpp"
 #include "TransformSystem.hpp"
 #include "X3DParse.hpp"
 #include "X3DSceneBridge.hpp"
@@ -38,7 +39,35 @@ using Node = std::shared_ptr<X3DNode>;
 using Feed = std::map<PathKey, std::tuple<const X3DNode *, std::array<float, 16>, std::size_t, std::vector<PathKey>,
                                           std::optional<LocalFogDesc>, std::size_t, std::vector<SFVec3f>>>;
 
+// The fonts of a host that loads each FontLibrary the extractor lists.
+struct Fonts {
+  std::vector<FontLibraryDesc> libraries;
+  bool loading = false; // glyphs not asked for before wait
+  std::set<std::uint32_t> ready;
+  std::map<const X3DNode *, int> asked; // by Text
+
+  GlyphResult operator()(const FontKey &key) {
+    ++asked[key.node];
+    if (key.codepoint != kFontFamilyProbe) {
+      if (loading && !ready.contains(key.codepoint)) return GlyphResult::makePending();
+      ready.insert(key.codepoint);
+    }
+    GlyphMetrics metrics;
+    metrics.advanceEm = metrics.sizeX = .5f;
+    if (key.family == "SERIF") return GlyphResult::makeReady(metrics);
+    for (const auto &library : libraries)
+      if (library.family == key.family && std::ranges::count(library.scopes, key.scope)) {
+        metrics.advanceEm = metrics.sizeX = float(library.urls.at(0).size());
+        return GlyphResult::makeReady(metrics);
+      }
+    return GlyphResult::makeFailed();
+  }
+};
+
 struct World {
+  std::shared_ptr<Fonts> fonts = std::make_shared<Fonts>();
+  bool texts = false; // make() and edit() also use Text and FontLibrary
+  int scopedTexts = 0;
   std::unique_ptr<RuntimeSession> session;
   std::map<RenderItemId, RenderItem> live;
   std::vector<Node> groups; // every group made so far, in the scene or not
@@ -65,6 +94,7 @@ struct World {
 
   SessionOptions options() const {
     SessionOptions options;
+    if (texts) options.meshOptions.fontMetrics = [fonts = fonts](const FontKey &key) { return (*fonts)(key); };
     options.inlineResolver = [waiting = pending](const MFString &urls, const std::string &) -> std::shared_ptr<Scene> {
       if (waiting->contains(urls.at(0))) throw InlinePendingError(urls.at(0));
       static const std::map<std::string, std::string> files{
@@ -77,15 +107,17 @@ struct World {
                         "</ProtoBody></ProtoDeclare><Transform translation='0 3 0'><ProtoInstance name='P'/></Transform>"},
           {"geometry.x3d", "<Shape><InlineGeometry url='\"plain.x3d\"'/></Shape>"},
           {"tiles.x3d", "<Group><GeoLOD geoSystem='\"GC\"' range='3' rootUrl='\"plain.x3d\"' child1Url='\"peers.x3d\"' child3Url='\"nested.x3d\"'/></Group>"},
+          {"text.x3d", "<Group><Shape><Text DEF='Label' string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape></Group>"},
+          {"font.x3d", "<FontLibrary family='Own' url='\"long\"'/><Shape><Text string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape>"},
           {"nested.x3d", "<Transform translation='1 0 0'><Inline url='\"plain.x3d\"'/><Shape><Cone/></Shape></Transform>"}};
-      const auto document = "<X3D profile='Full' version='4.0'><Scene>" + files.at(urls.at(0)) + "</Scene></X3D>";
+      const auto document = "<X3D profile='Full' version='4.1'><Scene>" + files.at(urls.at(0)) + "</Scene></X3D>";
       return std::make_shared<Scene>(std::move(x3d::codec::parseDocument(document).scene));
     };
     return options;
   }
 
-  explicit World(unsigned seed, const std::string &extra) : random(seed) {
-    std::string scene = "<X3D profile='Full' version='4.0'><Scene>" + extra;
+  explicit World(unsigned seed, const std::string &extra, bool texts = false) : texts(texts), random(seed) {
+    std::string scene = "<X3D profile='Full' version='4.1'><Scene>" + extra;
     for (int i = 0; i < 4; ++i)
       scene += "<Transform DEF='G" + std::to_string(i) + "' translation='" + std::to_string(4 * i) +
                " 0 0'><Shape><Box/></Shape><Group><Transform translation='0 2 0'><Shape><Sphere/></Shape>"
@@ -98,6 +130,20 @@ struct World {
     eye = session->scene().resolve("Eye");
     session->tick(time);
     apply(session->fullSnapshot());
+    scoped = false;
+    loadFonts();
+  }
+
+  // What a host does after each delta. Text follows at the next tick.
+  bool loadFonts() {
+    auto wanted = session->extractor().fontLibraries();
+    if (!texts || wanted == fonts->libraries) return false;
+    CHECK_FALSE(scoped); // the Text that uses them can be anywhere
+    fonts->libraries = std::move(wanted);
+    session->extractor().invalidateText();
+    session->tick(time += 1);
+    apply(session->delta());
+    return true;
   }
 
   std::size_t below(std::size_t n) { return random() % n; }
@@ -112,7 +158,7 @@ struct World {
   // The nodes below a new one that edit() writes to or adds children to.
   void collect(const Node &node) {
     const auto type = node->nodeTypeName();
-    if (type == "Switch" || type == "HAnimJoint" || type == "Coordinate") fields.push_back(node);
+    if (type == "Switch" || type == "HAnimJoint" || type == "Coordinate" || type == "Text") fields.push_back(node);
     if (type == "HAnimSegment") groups.push_back(node);
     if (type == "GeoLOD") terrain.push_back(node);
     forEachChildNode(*node, [&](const FieldInfo &, const Node &child) {
@@ -149,7 +195,14 @@ struct World {
         ("<Group><GeoLOD geoSystem='\"GC\"' center='%0 0 0' range='6' child1Url='\"twice.x3d\"' child2Url='\"geometry.x3d\"'>"
          "<Group containerField='rootNode'><Shape><Cone/></Shape></Group></GeoLOD></Group>"),
         "<Group><GeoLOD geoSystem='\"GC\"' range='6' rootUrl='\"tiles.x3d\"' child1Url='\"shared.x3d\"' child2Url='\"environment.x3d\"'/></Group>"};
-    std::string text = eye && below(3) == 0 ? lods[below(std::size(lods))] : kinds[below(std::size(kinds))];
+    static const char *const labels[] = {
+        "<Shape><Text string='\"p%0\"'/></Shape>",
+        "<Transform translation='%0 0 0'><Shape><Text DEF='T' string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape>"
+        "<Transform translation='0 2 0'><Shape><Text USE='T'/></Shape></Transform></Transform>",
+        "<Group><Switch whichChoice='%0'><Shape><Text string='\"p\"'/></Shape><Shape><Text string='\"b\"'/></Shape></Switch></Group>",
+        "<FontLibrary family='Own' url='\"f\"'/>",
+        "<Group><FontLibrary family='Own' url='\"font\"'/><Shape><Text string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape></Group>"};
+    std::string text = texts && below(2) ? labels[below(std::size(labels))] : eye && below(3) == 0 ? lods[below(std::size(lods))] : kinds[below(std::size(kinds))];
     for (auto at = text.find("%0"); at != std::string::npos; at = text.find("%0")) text.replace(at, 2, offset);
     const auto node = session->createNodes(text)[0];
     collect(node);
@@ -277,8 +330,8 @@ struct World {
     if (hostEdits && below(2)) return hostEdit();
     if (!sites.empty() && below(4) == 0) {
       const auto &site = sites[below(sites.size())];
-      static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d", "lit.x3d", "twice.x3d", "environment.x3d"};
-      if (below(3) == 0) send(site, "url", MFString{urls[below(6)]});
+      static const char *const urls[] = {"plain.x3d", "shared.x3d", "nested.x3d", "lit.x3d", "twice.x3d", "environment.x3d", "text.x3d", "font.x3d"};
+      if (below(3) == 0) send(site, "url", MFString{urls[below(texts ? 8 : 6)]});
       else send(site, "load", bool(below(2)));
       return;
     }
@@ -305,7 +358,8 @@ struct World {
     if (!fields.empty() && below(4) == 0) {
       const auto &node = fields[below(fields.size())];
       const auto type = node->nodeTypeName();
-      if (type == "Switch") send(node, "whichChoice", SFInt32(int(below(3)) - 1));
+      if (type == "Text") send(node, "string", MFString{std::string(1 + below(3), char('a' + below(26)))});
+      else if (type == "Switch") send(node, "whichChoice", SFInt32(int(below(3)) - 1));
       else if (type == "HAnimJoint") send(node, "skinCoordWeight", MFFloat{float(below(3)), 1, 1});
       else send(node, "point", MFVec3f{{0, 0, 0}, {float(1 + below(4)), 0, 0}, {0, 1, 0}});
       return;
@@ -350,6 +404,8 @@ struct World {
 
   void apply(const RenderDelta &delta) {
     scoped = !delta.replacement;
+    if (scoped)
+      for (auto id : delta.added) scopedTexts += session->extractor().item(id).geometry.node->nodeTypeName() == "Text";
     if (!delta.replacement && !delta.removed.empty()) ++scopedRemovals;
     if (!delta.replacement && delta.lightsChanged) ++scopedLights;
     if (delta.lightsChanged) lights = session->extractor().snapshotLights();
@@ -366,8 +422,8 @@ struct World {
       }
   }
 
-  static Feed feedOf(const SceneExtractor &extractor, const std::map<RenderItemId, RenderItem> &items,
-                     const std::vector<LightDesc> &lights, const std::vector<LocalFogDesc> &fogs) {
+  Feed feedOf(const SceneExtractor &extractor, const std::map<RenderItemId, RenderItem> &items,
+              const std::vector<LightDesc> &lights, const std::vector<LocalFogDesc> &fogs) const {
     Feed feed;
     for (const auto &[id, item] : items) {
       std::vector<PathKey> reached;
@@ -379,7 +435,7 @@ struct World {
       if (item.localFog >= 0) fog = fogs.at(item.localFog);
       std::vector<SFVec3f> skin;
       if (item.geometry.node->nodeTypeName() == "IndexedFaceSet") skin = extractor.deformedMesh(id).positions;
-      else if (item.geometry.node->nodeTypeName() != "Text") skin = item.mesh->positions;
+      else if (texts || item.geometry.node->nodeTypeName() != "Text") skin = item.mesh->positions;
       feed[item.path] = {item.geometry.node, item.worldTransform.m, item.mesh->positions.size(), reached,
                          fog, item.clipPlanes.size, skin};
     }
@@ -526,7 +582,18 @@ struct World {
     picks.build(scene);
 
     std::map<RenderItemId, RenderItem> expected;
-    SceneExtractor fresh(ctx, scene);
+    MeshBuildOptions meshes;
+    if (texts) {
+      meshes.fontMetrics = [this](const FontKey &key) { auto quiet = *fonts; return quiet(key); };
+      bounds.setFontMetrics(ctx.scopedFonts(meshes.fontMetrics));
+      bounds.buildBounds(scene, transforms);
+      picks.setFontMetrics(ctx.scopedFonts(meshes.fontMetrics));
+      std::vector<const X3DNode *> libraries;
+      for (const auto &library : session->extractor().fontLibraries()) libraries.push_back(library.node);
+      CHECK(libraries == collectFontLibraries(scene));
+    }
+    SceneExtractor fresh(ctx, scene, meshes); // takes over the Text outputs
+    if (texts) ctx.findSystem<TextSystem>()->setFontMetrics(ctx.scopedFonts(options().meshOptions.fontMetrics));
     for (auto id : fresh.fullSnapshot().added) expected.emplace(id, fresh.item(id));
     CHECK(lights == fresh.snapshotLights());
     CHECK(session->extractor().snapshotLights() == fresh.snapshotLights());
@@ -903,6 +970,98 @@ TEST_CASE("removing children keeps every other placement live") {
   world.send(box, "size", SFVec3f{3, 3, 3});
   delta = step();
   CHECK(delta.updatedGeometry.size() == 1);
+}
+
+TEST_CASE("Text that comes and goes keeps every other placement live") {
+  World world(1, "<FontLibrary DEF='Font' family='Own' url='\"library\"'/>"
+                 "<Shape><Text DEF='Plaque' string='\"plaque\"'><FontStyle family='\"Own\"'/></Text></Shape>"
+                 "<Inline DEF='I0' url='\"plain.x3d\"' load='false'/>", true);
+  auto &session = *world.session;
+  const auto site = session.scene().resolve("I0");
+  const auto plaque = session.scene().resolve("Plaque");
+  const auto step = [&](std::size_t added, std::size_t removed) {
+    world.fonts->asked.clear();
+    session.tick(world.time += 1);
+    const auto delta = session.delta();
+    world.apply(delta);
+    CHECK_FALSE(delta.replacement);
+    CHECK(delta.added.size() == added);
+    CHECK(delta.removed.size() == removed);
+    CHECK(delta.updatedGeometry.empty());
+    CHECK(world.fonts->asked[plaque.get()] == 0);
+    world.check();
+    // The outputs of a new Text do not have its mesh built again.
+    session.tick(world.time += 1);
+    const auto next = session.delta();
+    CHECK(next.updatedGeometry.empty());
+    world.apply(next);
+  };
+  world.send(site, "load", true);
+  step(1, 0);
+  world.send(site, "url", MFString{"text.x3d"}); // its Text does not see the font around it
+  step(1, 1);
+  world.send(site, "load", false);
+  step(0, 1);
+
+  // A glyph that arrives late reaches a Text of a scoped edit.
+  world.fonts->loading = true;
+  const auto label = session.createNodes("<Shape><Text string='\"x\"'/></Shape>")[0];
+  world.send(world.groups[0], "addChildren", MFNode{label});
+  step(0, 0);
+  world.fonts->loading = false;
+  session.tick(world.time += 1);
+  auto delta = session.delta();
+  world.apply(delta);
+  world.check();
+  CHECK(delta.added.size() == 1);
+  session.tick(world.time += 1);
+  world.apply(session.delta());
+  world.fonts->loading = true;
+  const auto other = session.createNodes("<Shape><Text string='\"yz\"'/></Shape>")[0];
+  world.send(world.groups[0], "addChildren", MFNode{other});
+  step(0, 0);
+  world.send(world.groups[0], "removeChildren", MFNode{other}); // while it waits
+  step(0, 0);
+  world.fonts->loading = false;
+  step(0, 0);
+
+  // Fonts that arrive or leave can change the layout of every Text.
+  world.send(site, "url", MFString{"font.x3d"});
+  world.send(site, "load", true);
+  for (std::size_t fonts : {2, 1}) {
+    session.tick(world.time += 1);
+    delta = session.delta();
+    world.apply(delta);
+    CHECK(delta.replacement == ReplacementReason::StructureEdit);
+    CHECK(session.extractor().fontLibraries().size() == fonts);
+    CHECK(world.loadFonts());
+    world.check();
+    world.send(site, "load", false);
+  }
+}
+
+TEST_CASE("random edits of Text and FontLibraries give the feed of a fresh build") {
+  const std::string inlines = "<Inline DEF='I0' url='\"text.x3d\"'/><Transform DEF='H' translation='0 9 0'>"
+                              "<Inline DEF='I1' url='\"font.x3d\"' load='false'/></Transform>";
+  int scopedTexts = 0;
+  for (unsigned seed = 1; seed <= 40; ++seed) {
+    CAPTURE(seed);
+    World world(seed, seed % 2 ? inlines : "", true);
+    world.hostEdits = seed % 4 < 2;
+    for (int step = 1; step <= 20; ++step) {
+      CAPTURE(step);
+      world.fonts->loading = world.below(3) == 0;
+      for (std::size_t i = 0, n = 1 + world.below(2); i < n; ++i) world.edit();
+      if (world.below(4) == 0) world.loose.clear();
+      world.session->tick(world.time += 1);
+      world.apply(world.session->delta());
+      while (world.loadFonts()) {}
+      world.check();
+    }
+    scopedTexts += world.scopedTexts;
+  }
+  MESSAGE(scopedTexts << " Texts placed in scoped deltas");
+  CHECK(scopedTexts > 50);
 }
 
 TEST_CASE("lights that come and go keep every other placement live") {
