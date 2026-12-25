@@ -231,6 +231,8 @@ fn a_copy_takes_another_format_and_leaves_files_behind() {
     assert!(folder.0.join("f.x3dz").exists());
 
     menu(&mut window);
+    // The dialog shrinks once the search ends, which moves its buttons.
+    searched(&mut window);
     press(&mut window, "Cancel");
     assert!(window.query_by_label("Save a copy").is_none());
 }
