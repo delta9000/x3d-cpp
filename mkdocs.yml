@@ -110,6 +110,8 @@ nav:
       - how-to/index.md
       - Use the desktop browser:
           - Install and start it: how-to/use-the-desktop-browser.md
+          - Allow or refuse what a world asks: how-to/allow-what-a-world-asks.md
+          - Control a world from another program: how-to/control-a-world-from-another-program.md
           - Build it: how-to/build-the-desktop-browser.md
       - Embed the runtime:
           - Build, embed and install x3d-cpp: how-to/build-and-install.md

@@ -2,10 +2,12 @@
 title: Desktop browser
 summary: The packages, controls and stored files of x3d-browser, a Linux, macOS and Windows window for worlds, and what its worlds may reach.
 tags: [reference, rendering, rust, navigation]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../how-to/use-the-desktop-browser.md
   - ../how-to/build-the-desktop-browser.md
+  - ../how-to/allow-what-a-world-asks.md
+  - ../how-to/control-a-world-from-another-program.md
   - examples/wgpu-host.md
   - examples/web.md
   - subsystems/rust-crate.md
@@ -21,8 +23,12 @@ related:
 unless the world [asks for one](#browser-options), and
 [egui](https://github.com/emilk/egui) draws the window.
 
-The guides say how to [install and start](../how-to/use-the-desktop-browser.md) it and how to
-[build](../how-to/build-the-desktop-browser.md) it.
+| Guide | For |
+|---|---|
+| [Install and start it](../how-to/use-the-desktop-browser.md) | The packages, a first world, updates and removal |
+| [Allow or refuse what a world asks](../how-to/allow-what-a-world-asks.md) | The questions above a world, and the sites it may load from |
+| [Control a world from another program](../how-to/control-a-world-from-another-program.md) | Python programs and AI agents |
+| [Build it](../how-to/build-the-desktop-browser.md) | Changing it, and systems without a package |
 
 ## Packages
 
@@ -59,7 +65,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 
 ## Command line
 
-`x3d-browser [ADDRESS or FILE]` takes what the address field takes. Without it the window opens empty.
+`x3d-browser [ADDRESS or FILE]` takes what the address field takes. Without it the window opens on the start page.
 `--help` and `--version` print and exit. On Windows the program has no terminal to print to.
 
 ## Window
@@ -67,7 +73,7 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | Control | Effect |
 |---|---|
 | Address field, Ctrl+L | Opens an `http`, `https` or `file` address, a file, also below `~`, or a site's name. The field takes up the old address, so typing replaces it, and Esc puts it back. One that cannot be read stays to be put right |
-| Open…, Ctrl+O, dropping a file | Opens a file in any [encoding](capabilities.md), glTF, a splat capture, or the JSON file of a [3D Tiles](#3d-tiles) tileset |
+| Open…, Ctrl+O, dropping a file | Opens a file in this tab, in any [encoding](capabilities.md), glTF, a splat capture, or the JSON file of a [3D Tiles](#3d-tiles) tileset |
 | Back, Forward, Reload | Alt+Left, Alt+Right, Ctrl+R or F5 |
 | Stop, Esc | Takes the place of Reload during a load, and ends it. The world before it goes on |
 | Close the world, Esc | Leaves a world that has not responded for 3 seconds |
@@ -83,9 +89,10 @@ browser, and Linux their `.gz` forms too. On Windows a type that another program
 | F12 | Saves the world as it is shown as a PNG file in the user's folder for [pictures](#pictures) |
 | Sound, volume | For every tab. A narrow window leaves the volume to the settings |
 | Viewpoints, navigation types | Lists of what the world offers. The buttons beside the viewpoints go to the previous and the next one, and choosing the one in use goes back to it. A viewpoint without a description goes by its DEF name |
-| View | A menu that goes back to the viewpoint, levels the view to the horizon, sets the headlight, collision with walls and the speed at 0.1 to 10 times the world's own, hides the lists of viewpoints and navigation types, copies where the user is as a Viewpoint, and [shows how the world is made](#how-a-world-is-made) |
+| View all | Moves back until the whole world is in view |
+| View | A menu that goes back to the viewpoint, levels the view to the horizon, sets the headlight, collision with walls and the speed at 0.1 to 10 times the world's own, hides the lists of viewpoints and navigation types, puts the headlight, the collision and the speed back to the world's own, copies where the user is as a Viewpoint, and [shows how the world is made](#how-a-world-is-made) |
 | Pause | Stops the world's time and sound. A world's time is [the time of day](subsystems/system-time.md#time-origin-absolute-epoch-vs-application-relative), less its pauses. The user goes on: every key, drag, wheel, touch and gamepad movement, a WALK's fall and the way to a viewpoint or an object work as in a running world |
-| Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. A click on one with a line shows it in the source. "Problems only" leaves out what Scripts print. Another world starts with none |
+| Messages | What the world printed, and what is wrong in its files, with the line where it is known. The button counts the errors in red and the warnings in yellow. A problem shows once with its count. A click on one with a line shows it in the source. "Problems only" leaves out what Scripts print, "Copy" copies what is listed, and "Clear" empties the list. It keeps the newest 1,000. Another world starts with none |
 | Source, Ctrl+U | The text of the world's file, up to 4 MiB, with its lines numbered, to read and copy |
 | Window title | The world's title, or the description a Script sets |
 
@@ -96,7 +103,8 @@ In the world the primary button drags and clicks, the other buttons pan, and
 the wheel zooms. A double click goes to the object under the pointer, and shows the
 whole world beside its objects. The arrow keys and W, A, S and D move,
 unless a text field or the Tab key has taken the keyboard. Home, End, Page Up and Page Down go to the first, last, previous
-and next viewpoint (ISO/IEC 19775-1 §G.2).
+and next viewpoint (ISO/IEC 19775-1 §G.2). In the navigation type Explore, a drag with Ctrl zooms, one with Alt pans, and
+a click with Shift [goes nearer to that point](subsystems/system-navigation.md#explore-2344) and turns about it from then on.
 
 | Input | Effect |
 |---|---|
@@ -120,7 +128,8 @@ A world that does not open, such as a file that is not there, leaves a page with
 again and one to go back to the world before it, which keeps running. Where the file is
 text, another button shows it, at the line the reason names.
 
-What the View menu sets lasts until another world opens in the tab. Without collision
+What the View menu sets lasts until another world opens in the tab or the user loads this one again. What it
+[shows of how the world is made](#how-a-world-is-made) and a pause last for the tab. Without collision
 WALK still stands on the ground. The copied Viewpoint, or OrthoViewpoint, has the
 position in the world's coordinates, so it belongs at the top of the scene. It is in
 ClassicVRML where the world's file is in ClassicVRML or VRML97, and in XML otherwise.
@@ -128,13 +137,16 @@ ClassicVRML where the world's file is in ClassicVRML or VRML97, and in XML other
 A file opened from disk loads again when it changes, and the view stays. Only the
 world's own file is watched, not its Inlines, images or scripts.
 
+A file opened in the system's file manager gets a tab of its own on macOS, and a window of its own on Linux and Windows.
+
 An Anchor that names a world opens it in its tab, or in a new one when its
 `parameter` has a `target` other than `_self`, `_parent` or `_top`. One that names
 a web page opens the system's web browser. What a world does
 only after the user agrees is under [Permissions](#permissions). The world in a hidden window or tab
 keeps running, with its sound. There are at most 32 tabs.
 
-An empty tab lists the bookmarks, the recent worlds and the [example worlds](#example-worlds). The Tab key reaches every
+An empty tab is the start page. It lists the bookmarks, the recent worlds and the [example worlds](#example-worlds). A cross
+takes a bookmark or a recent world off its list, and "Clear" empties the recent ones. The Tab key reaches every
 control, and each has a name for screen readers.
 
 ## Example worlds
@@ -275,11 +287,8 @@ plain file name stays on the web. In the world's own folder only the world's fil
 
 The world in a tab can be served to other programs on the same computer over
 [X3DRC](x3drc.md), for a script, an editor or an AI agent. The dialog shows the address and a
-token, which a program sends to be let in:
-
-```sh
-python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
-```
+token, which a program sends to be let in. The [guide](../how-to/control-a-world-from-another-program.md)
+does it with Python and with an agent.
 
 | Rule | Behaviour |
 |---|---|
@@ -287,7 +296,7 @@ python -m x3drc.mcp --connect ws://127.0.0.1:PORT/x3drc --token TOKEN
 | The file | Stays as it is. Changes last until the world is opened again. A [copy](#saving-a-copy) of the world as it is now keeps them |
 | Token | 128 random bits from the system, kept in memory and never written to a file |
 | Address | On the loopback interface only, at a free port |
-| Duration | Until it is switched off or another world opens in the tab. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
+| Duration | Until it is switched off, another world opens in the tab, or the user loads this one again. When the world's file changes and loads again, the token stays, the port changes and programs have to connect again |
 | Sign | "Remote" in the status line |
 
 ## Text
@@ -361,18 +370,20 @@ A document or resource is at most 256 MiB. The runtime's
 get 100 ms of a frame. Shader programs run on
 the GPU without a time limit, so a hostile one can stall the display until the
 driver resets it. A world keeps at most 1 GiB of what it fetched from the web and can ask
-for at most 20,000 addresses.
+for at most 20,000 addresses. A server has 15 seconds to take a connection, and a file two minutes to
+arrive. The browser goes through the proxy that the environment names, such as in `HTTPS_PROXY`.
 
 ### Permissions
 
-A row above the world says what it wants and has the buttons to allow it, to allow it always,
+The [guide](../how-to/allow-what-a-world-asks.md) helps with the answers. A row above the world says what it wants and has the buttons to allow it, to allow it always,
 and to refuse. The buttons that allow it work once the question has stood for half a second, so that a
 question cannot slip under a click. An answer goes only to the world that asked. The address of a page
-is shown without a user name, which could pass for its site.
+is shown without a user name, which could pass for its site. A world can ask for at most 100 folders and 100 sites.
+What it wants beyond that is refused.
 
 | A world wants | It is asked about | After "No" |
 |---|---|---|
-| To read a file outside its own folder, in a world from a file | For each folder, which includes the folders below. The world waits, and does not learn whether the file exists | The files count as missing until the world is loaded again |
+| To read a file outside its own folder, in a world from a file | For each folder, which includes the folders below. The world runs, and the file is pending. It does not learn whether the file exists | The files count as missing until the world is loaded again |
 | To load a file from another web site: an Inline, a picture, a Script | For each [site](#other-sites). The world runs, and the file is pending | The site's files count as missing until the world is loaded again |
 | To open a web page or a new tab from a Script | Each time | Its Scripts open nothing until the world is loaded again. Messages lists what they tried, and what they asked for while the question stood |
 | To hear the microphone | When a MicrophoneSource first sounds. The world is silent there until the answer | The microphone stays closed until the world is loaded again |

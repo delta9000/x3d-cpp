@@ -25,15 +25,15 @@ EVENTS = ("schedule", "workflow_dispatch")
 # The artifact, and what is offered from it.
 SYSTEMS = [
     ("Linux", "x3d-browser-linux-x86_64", [
-        (r"x3d-browser_[\w.]+_amd64\.deb", "Debian, Ubuntu"),
-        (r"x3d-browser-[\w.]+-linux-x86_64\.tar\.gz", "Fedora and others"),
+        (r"x3d-browser_[\w.]+_amd64\.deb", "Ubuntu 24.04, Debian 13 or later, x86_64"),
+        (r"x3d-browser-[\w.]+-linux-x86_64\.tar\.gz", "Fedora 40 and others with glibc 2.39 or later, x86_64"),
     ]),
     ("macOS", "x3d-browser-macos-arm64", [
         (r"x3d-browser-[\w.]+-macos-arm64\.dmg", "Apple silicon, macOS 13.3 or later"),
     ]),
     ("Windows", "x3d-browser-windows-x86_64", [
-        (r"x3d-browser-[\w.]+-windows-x86_64-setup\.exe", "Installer"),
-        (r"x3d-browser-[\w.]+-windows-x86_64\.zip", "Without installing"),
+        (r"x3d-browser-[\w.]+-windows-x86_64-setup\.exe", "Installer, 64-bit Windows 10 1809 or later"),
+        (r"x3d-browser-[\w.]+-windows-x86_64\.zip", "The same without installing"),
     ]),
 ]
 GUIDE = "../how-to/use-the-desktop-browser/"
