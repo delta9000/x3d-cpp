@@ -3,8 +3,8 @@
 #
 #   scripts/fuzz.sh [SECONDS] [HARNESS...]
 #
-# SECONDS defaults to 60; HARNESS defaults to parse shader script lifecycle decode
-# draco media tiles tileset dis x3drc. Select ktx2 to enable the optional Basis Universal decoder.
+# SECONDS defaults to 60; HARNESS defaults to parse shader script lifecycle live_edit
+# field_value decode draco media tiles tileset dis x3drc. Select ktx2 to enable the optional Basis Universal decoder.
 # Builds the `fuzz` preset first. Corpora persist under build-fuzz/corpus/<name>
 # and are seeded from repository fixtures; reproducers land in
 # build-fuzz/artifacts/<name>/. Exits nonzero when any harness finds a crash.
@@ -16,12 +16,13 @@ cd "$(dirname "$0")/.."
 secs="${1:-60}"
 shift || true
 harnesses=("$@")
-[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse shader script lifecycle decode draco media tiles tileset dis x3drc)
+[ ${#harnesses[@]} -eq 0 ] && harnesses=(parse shader script lifecycle live_edit field_value decode draco media tiles tileset dis x3drc)
 
 configure_args=()
 for h in "${harnesses[@]}"; do
   if [ "$h" = ktx2 ]; then configure_args+=(-DX3D_CPP_BUILD_KTX2=ON); fi
   if [ "$h" = media ]; then configure_args+=(-DX3D_CPP_BUILD_STBTT=ON -DX3D_CPP_BUILD_PLMPEG=ON); fi
+  if [ "$h" = field_value ]; then configure_args+=(-DX3D_CPP_BUILD_PHYSICS=ON); fi
   if [ "$h" = dis ]; then configure_args+=(-DX3D_CPP_BUILD_DIS=ON); fi
 done
 cmake --preset fuzz "${configure_args[@]}" >/dev/null
@@ -50,13 +51,14 @@ EOF
     script)
       # Statement indices with their k bytes; 0xFF separates the functions.
       printf '\x00\x01\x05\x02\x08\x00\xff\x06\x01\x10\x02\x15\x00\xff\x18\x00' > "$dir/seed-mixed" ;;
-    lifecycle)
-      # Choices in the order that lifecycle_fuzz.cpp reads them.
-      python3 - "$dir" <<'PY'
+    lifecycle | live_edit | field_value)
+      # Choices in the order that the harness reads them.
+      python3 - "$1" "$dir" <<'PY'
 import pathlib, random, sys
 random.seed(1)
+size = {"lifecycle": 96, "live_edit": 500, "field_value": 250}[sys.argv[1]]
 for i in range(32):
-    (pathlib.Path(sys.argv[1]) / f"seed-{i}").write_bytes(random.randbytes(96))
+    (pathlib.Path(sys.argv[2]) / f"seed-{i}").write_bytes(random.randbytes(size))
 PY
       ;;
     decode)

@@ -4,6 +4,8 @@
 #   x3d_shader_fuzz  GLSL of scene shaders through the translator for WebGPU hosts
 #   x3d_script_fuzz  Script-driven scene edits on Duktape (needs the Script backend)
 #   x3d_lifecycle_fuzz  Scripts, Inlines and PROTO instances that load, leave and shut down (Script backend)
+#   x3d_live_edit_fuzz  edits of a running scene against a new session of the edited document
+#   x3d_field_value_fuzz  extreme field values in the suite scenes (needs Jolt and the Script backend)
 #   x3d_decode_fuzz  DDS/NRRD/DICOM/.vol/WAV decoders and the glTF/BVH/splat importers
 #   x3d_ktx2_fuzz    KTX2 texture decoding (needs the Basis Universal backend)
 #   x3d_tiles_fuzz   3D Tiles manifests, subtrees and legacy containers
@@ -40,7 +42,26 @@ if(X3D_CPP_FUZZ)
         x3d_add_fuzzer(x3d_lifecycle_fuzz runtime/script/tests/lifecycle_fuzz.cpp)
         target_link_libraries(x3d_lifecycle_fuzz PRIVATE x3d_cpp::sdk x3d_quickjs)
         target_include_directories(x3d_lifecycle_fuzz PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support"
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse")
+    endif()
+
+    x3d_add_fuzzer(x3d_live_edit_fuzz runtime/extract/tests/live_edit_fuzz.cpp)
+    target_link_libraries(x3d_live_edit_fuzz PRIVATE x3d_cpp::sdk)
+    target_include_directories(x3d_live_edit_fuzz PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support")
+    target_compile_definitions(x3d_live_edit_fuzz PRIVATE
+        X3D_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes")
+
+    if(TARGET x3d_physics_jolt AND TARGET x3d_quickjs)
+        x3d_add_fuzzer(x3d_field_value_fuzz tools/field_value_fuzz.cpp)
+        target_sources(x3d_field_value_fuzz PRIVATE
+            tools/scene_run_json.cpp tools/scene_run_script_host.cpp ${_x3d_builtin_dsp_sources})
+        _x3d_configure_scene_runner(x3d_field_value_fuzz)
+        target_include_directories(x3d_field_value_fuzz PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support")
+        target_compile_definitions(x3d_field_value_fuzz PRIVATE
+            X3D_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/scenes")
     endif()
 
     if(TARGET x3d_ktx2)

@@ -157,7 +157,7 @@ ctest --preset tsan -j "$(getconf _NPROCESSORS_ONLN)"
 description = "Build the libFuzzer harnesses (parse, script, decode, x3drc) with Clang."
 run = """
 cmake --preset fuzz
-cmake --build --preset fuzz --target x3d_parse_fuzz x3d_shader_fuzz x3d_script_fuzz x3d_lifecycle_fuzz x3d_decode_fuzz x3d_x3drc_fuzz
+cmake --build --preset fuzz --target x3d_parse_fuzz x3d_shader_fuzz x3d_script_fuzz x3d_lifecycle_fuzz x3d_live_edit_fuzz x3d_decode_fuzz x3d_x3drc_fuzz
 """
 
 [tasks.fuzz]

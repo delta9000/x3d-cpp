@@ -7,79 +7,33 @@ permissions:
 env:
   CCACHE_SLOPPINESS: pch_defines,time_macros
 jobs:
-  cpp-clang:
-    name: C++ build + ctest (clang + libc++, -Werror)
+  fuzz:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        harness: [live_edit, field_value]
+        seed: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install Clang + cmake + ninja + ccache
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml clang libc++-dev libc++abi-dev mold libcurl4-openssl-dev
-      - name: Restore ccache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ccache
-          key: ccache-clang-libcxx-${{ github.sha }}
-          restore-keys: ccache-clang-libcxx-
-      - name: Zero ccache statistics
-        run: ccache --zero-stats
-      - name: Configure
-        env:
-          CC: clang
-          CXX: clang++
-        run: >-
-          cmake --preset full -B build -DX3D_CPP_WERROR=ON -DX3D_CPP_PER_HEADER_CHECKS=ON
-          -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_X3D2SVG=ON
-          -DCMAKE_CXX_FLAGS="-stdlib=libc++ -Wpre-c++20-compat -Wno-error=pre-c++20-compat"
-      # The script also fails on a lambda that captures a structured binding,
-      # which Clang 14 rejects. Keep going, so one run lists every error.
-      - name: Build
-        run: scripts/check_clang14_captures.py cmake --build build -- -k 0
-      - name: ccache statistics
-        run: ccache --show-stats
-      - name: Trim ccache
-        run: ccache --evict-older-than 3600s
-      - name: Save ccache
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ccache
-          key: ccache-clang-libcxx-${{ github.sha }}
-      # The spec models and header isolation take three quarters of the suite's
-      # time, and the gcc job runs both, so they wait for the nightly run.
-      - name: Test
-        env:
-          SKIP: ${{ github.event.schedule != '17 7 * * *' && github.event_name != 'workflow_dispatch' && '^x3d_(spec_models_|header_isolation$)' || '^$' }}
-        run: ctest --test-dir build --output-on-failure -j "$(nproc)" -E "$SKIP"
-  cpp-tsan:
-    name: C++ thread races (ThreadSanitizer)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install compiler + cmake + ninja + ccache + libcurl
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libcurl4-openssl-dev
-      - name: Restore ccache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ccache
-          key: ccache-tsan-${{ github.sha }}
-          restore-keys: ccache-tsan-
-      - name: Bound ccache storage
-        run: ccache --max-size=1G --zero-stats
-      - name: Build
-        run: |
-          cmake --preset tsan
-          cmake --build --preset tsan --target x3d_thread_tests
-      - name: ccache statistics
-        run: ccache --show-stats
-      - name: Trim ccache
-        run: ccache --evict-older-than 3600s
-      - name: Save ccache
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          path: ~/.cache/ccache
-          key: ccache-tsan-${{ github.sha }}
-      - name: Test
-        run: ctest --preset tsan -j "$(nproc)"
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache clang
+      - run: |
+          cmake --preset fuzz -DX3D_CPP_BUILD_PHYSICS=ON -DX3D_CPP_BUILD_DRACO=OFF -DX3D_CPP_BUILD_X3DRC=OFF
+          cmake --build --preset fuzz --target x3d_${{ matrix.harness }}_fuzz
+      - run: |
+          mkdir -p c a; cd build-fuzz
+          for i in 1 2 3 4; do
+            (python3 - ${{ matrix.seed }}$i <<'PY'
+          import pathlib, random, sys
+          random.seed(sys.argv[1])
+          d = pathlib.Path(f"../c/{sys.argv[1]}"); d.mkdir()
+          for i in range(200):
+              (d / f"s{i}").write_bytes(random.randbytes(random.choice((150, 400, 700))))
+          PY
+            ./x3d_${{ matrix.harness }}_fuzz -fork=1 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -seed=${{ matrix.seed }}$i -timeout=30 -rss_limit_mb=3500 -artifact_prefix=../a/ -max_total_time=1500 ../c/${{ matrix.seed }}$i > ../log$i 2>&1 || true) &
+          done; wait; cd ..
+          tail -n 3 log?
+          grep -h "live edit:\|SUMMARY\|ERROR:" log? | sed 's/==[0-9]*==//' | sort | uniq -c | sort -rn | head -60
+          grep -h -A14 "ERROR: \|runtime error" log? | grep -E "ERROR|runtime error|#[0-9]+ .*x3d-cpp" | head -150
+          for f in $(ls -S -r a | head -40); do echo "ART $f $(base64 -w0 a/$f)"; done
