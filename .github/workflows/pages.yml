@@ -1,12 +1,18 @@
 # Publishes the built wiki (docs/wiki, including the generated node reference
 # and errata pages) to GitHub Pages on every push to main, and on dispatch,
 # with the browser viewer (`mise run web`) in viewer/, which the Learn X3D
-# lessons embed (`mise run pages-site`). The repository's Pages source is
+# lessons embed (`mise run pages-site`), and the newest nightly packages of the
+# desktop browser in download/. It also runs after each scheduled or manual CI run
+# of main, which makes new packages. The repository's Pages source is
 # "GitHub Actions". The strict build gate itself runs in ci.yml's `checks` job.
 name: Pages
 
 on:
   push:
+    branches: [main]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -22,6 +28,14 @@ concurrency:
 jobs:
   build:
     name: build the wiki and the browser viewer
+    # CI also runs on each push, for which this workflow has a run of its own.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+      contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event.workflow_run.event))
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -60,6 +74,10 @@ jobs:
           source ~/emsdk/emsdk_env.sh
           ccache --max-size=1G
           mise run pages-site
+      - name: Add the packages of the desktop browser
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/browser_downloads.py _site/download
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
           path: _site

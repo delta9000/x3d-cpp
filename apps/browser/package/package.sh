@@ -5,6 +5,10 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
+# Which build it is, for the About window and --version.
+commit=$(git -C "$root" rev-parse --short=9 HEAD)
+built=$(TZ=UTC0 git -C "$root" log -1 --date=format-local:%Y-%m-%d --format=%cd)
+export X3D_BROWSER_BUILD="$built, commit $commit"
 case $(uname) in
   Darwin) exec bash "$here/macos.sh" ;;
   MINGW* | MSYS*) exec bash "$here/windows.sh" ;;
@@ -28,6 +32,8 @@ if readelf -d "$lib/$so" | grep -q 'libx3d_cpp'; then
   exit 1
 fi
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/../Cargo.toml" | head -1)
+# Later builds of one version replace earlier ones: apt keeps a package of the same version.
+debian=$version+git$(TZ=UTC0 git -C "$root" log -1 --date=format-local:%Y%m%d%H%M --format=%cd).$commit
 SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct)}
 export SOURCE_DATE_EPOCH
 
@@ -60,7 +66,7 @@ mv "$tree" "$deb/usr"
 doc=$deb/usr/share/doc/x3d-browser
 mv "$doc/LICENSE" "$doc/copyright"
 printf 'x3d-browser (%s) unstable; urgency=medium\n\n  * Built from x3d-cpp %s.\n\n -- %s  %s\n' \
-  "$version" "$(git -C "$root" rev-parse --short=12 HEAD)" "delta9000 <delta9000@users.noreply.github.com>" \
+  "$debian" "$commit" "delta9000 <delta9000@users.noreply.github.com>" \
   "$(date -Rud "@$SOURCE_DATE_EPOCH")" | gzip -9n > "$doc/changelog.gz"
 
 # What the program links, with versions.
@@ -74,7 +80,7 @@ linked=$(cd "$work" && dpkg-shlibdeps -O "-l$deb/usr/lib/x3d-browser" \
 # portal, the fonts of Text come from fontconfig, and web pages open with xdg-open.
 cat > "$deb/DEBIAN/control" <<EOF
 Package: x3d-browser
-Version: $version
+Version: $debian
 Architecture: amd64
 Maintainer: delta9000 <delta9000@users.noreply.github.com>
 Installed-Size: $(du -sk --apparent-size "$deb/usr" | cut -f1)

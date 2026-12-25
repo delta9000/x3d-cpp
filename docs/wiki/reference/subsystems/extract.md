@@ -195,6 +195,10 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 | `sets` | Each distinct set of light indices once, so equal sets can share a GPU buffer |
 | `setOf[id]` / `lightsOf(id)` | A `RenderItemId`'s set index (`kNoSet` when not live) / its set |
 
+- An Inline with `global` FALSE, the default, keeps the global lights and texture
+  projectors of its scene inside it (§9.4.2): they arrive with `global` FALSE and
+  the Inline as their scope. In a file that declares a version before 4.0, which
+  has no such field, they reach the whole scene.
 - Membership: global lights, plus scoped lights whose full `scopePath` is a
   prefix of the item's path (USE instances scope separately; a root-level
   scoped light is scene-wide). Selection changes retag inside the same frame.

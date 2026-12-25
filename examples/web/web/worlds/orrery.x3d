@@ -2,7 +2,7 @@
 <X3D profile="Full" version="4.0">
   <head>
     <component name="Geometry2D" level="1"/>
-    <meta name="title" content="Conjure stage"/>
+    <meta name="title" content="Orrery"/>
   </head>
   <Scene>
     <NavigationInfo headlight="false"/>

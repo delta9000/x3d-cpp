@@ -35,6 +35,9 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 using namespace x3d::core;
@@ -657,4 +660,58 @@ TEST_CASE("scene extractor light scope: every item lists exactly the lights that
   (void)session->delta();
   check(after);
   CHECK(after > before);
+}
+
+// §9.4.2: Inline.global, new in X3D 4.0, decides whether the global lights of
+// the Inline scene reach outside it.
+TEST_CASE("Inline.global confines the lights and projectors of its scene") {
+  struct Reach {
+    std::size_t outside, inside;
+    bool projector;
+  };
+  const auto reach = [](const std::string &version, const std::string &outer,
+                        const std::string &inner) {
+    const auto world = [&](const std::string &body) {
+      return "<X3D profile='Full' version='" + version + "'><Scene>" + body + "</Scene></X3D>";
+    };
+    const std::string shape =
+        "<Shape><Appearance><Material/></Appearance><Box/></Shape>";
+    const auto resolvers = x3d::codec::assetResolversFrom(
+        [&](const std::string &url, x3d::sdk::AssetKind) {
+          const std::string text =
+              url == "outer.x3d" ? world("<Inline url='\"inner.x3d\"' " + inner + "/>")
+                                 : world("<PointLight/><TextureProjector/>" + shape);
+          return x3d::sdk::AssetResult::makeReady({text.begin(), text.end()});
+        });
+    const auto session = x3d::sdk::RuntimeSession::create(
+        x3d::sdk::parseDocument(world("<Inline url='\"outer.x3d\"' " + outer + "/>" + shape),
+                                x3d::sdk::Encoding::XML, "", resolvers.proto,
+                                resolvers.inlineScene),
+        x3d::sdk::SessionOptions{});
+    session->tick(0);
+    auto &extractor = session->extractor();
+    const auto snapshot = extractor.fullSnapshot();
+    Reach result{99, 99, false};
+    const auto projectors = extractor.projectors();
+    REQUIRE(projectors.size() == 1);
+    for (const auto id : snapshot.added) {
+      const auto &item = extractor.item(id);
+      const bool outside = item.path.size() == 1;
+      (outside ? result.outside : result.inside) = extractor.lightsOf(id).size();
+      if (outside) result.projector = extract::projectorApplies(projectors[0], item);
+    }
+    return result;
+  };
+  const std::string yes = "global='true'", no = "global='false'";
+  for (const auto &[version, outer, inner, reaches] :
+       {std::tuple{"4.0", std::string{}, std::string{}, false}, {"4.0", yes, no, false},
+        {"4.0", no, yes, false}, {"4.0", yes, yes, true}, {"3.3", {}, {}, true}}) {
+    CAPTURE(version);
+    CAPTURE(outer);
+    CAPTURE(inner);
+    const Reach r = reach(version, outer, inner);
+    CHECK(r.inside == 1);
+    CHECK(r.outside == (reaches ? 1u : 0u));
+    CHECK(r.projector == reaches);
+  }
 }

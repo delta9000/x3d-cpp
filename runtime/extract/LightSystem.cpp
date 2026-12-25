@@ -3,6 +3,7 @@
 #include "EnvironmentLight.hpp"
 #include "TextureExtract.hpp"
 #include "Vec3.hpp"
+#include "x3d/nodes/Inline.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,36 @@ void LightDependencies::clear() {
 }
 
 namespace {
+
+// The innermost Inline on `path` whose global field is FALSE. It keeps the
+// global lights of its scene from reaching outside it (§9.4.2). Inline.global
+// is new in X3D 4.0: in an older file such lights reach the whole scene.
+const X3DNode *confiningInline(const Scene &scene, const PathKey &path) {
+  const Scene *file = &scene; // the document that the next node on the path is from
+  const X3DNode *found = nullptr;
+  for (const X3DNode *n : path) {
+    const auto *inl = dynamic_cast<const x3d::nodes::Inline *>(n);
+    if (!inl) continue;
+    if (!inl->getGlobal() && !(file->sourceVersion && *file->sourceVersion < core::X3DVersion{4, 0}))
+      found = n;
+    if (const auto child = scene.expandedInlineScenes.find(n);
+        child != scene.expandedInlineScenes.end() && child->second)
+      file = child->second.get();
+  }
+  return found;
+}
+
+// Apply Inline.global, then record where the light's scope is placed.
+template <typename Desc>
+void placeScope(Desc &light, const Scene &scene, const PathKey &path) {
+  if (light.global)
+    if (const X3DNode *inl = confiningInline(scene, path)) {
+      light.global = false;
+      light.scopeRoot = inl;
+    }
+  if (light.scopeRoot)
+    light.scopePath.assign(path.begin(), std::find(path.rbegin(), path.rend(), light.scopeRoot).base());
+}
 
 EnvironmentLightDesc makeEnvironmentLight(const X3DNode &n, const Mat4 &worldM,
                                           const X3DNode *scopeRoot) {
@@ -246,9 +277,7 @@ std::vector<LightDesc> LightSystem::collect(const Scene &scene,
       out.push_back(makeLight(*n, type, worldM, scopeRoot));
       out.back().node = n;
       out.back().path = path;
-      if (scopeRoot)
-        out.back().scopePath.assign(path.begin(),
-            std::find(path.rbegin(), path.rend(), scopeRoot).base());
+      placeScope(out.back(), scene, path);
     }
     return true; // a light bears no children; nothing below it to scope.
   };
@@ -279,9 +308,7 @@ std::vector<ProjectorDesc> LightSystem::collectProjectors(const Scene &scene,
       out.push_back(makeProjector(*n, t == "TextureProjectorParallel", worldM,
                                   scopeRoot));
       out.back().renderedScene = rendered::sceneOfPath(path);
-      if (scopeRoot)
-        out.back().scopePath.assign(path.begin(),
-            std::find(path.rbegin(), path.rend(), scopeRoot).base());
+      placeScope(out.back(), scene, path);
     }
     return true;
   };
@@ -310,9 +337,7 @@ std::vector<EnvironmentLightDesc> LightSystem::collectEnvironmentLights(
       out.back().node = n;
       out.back().path = path;
       out.back().renderedScene = rendered::sceneOfPath(path);
-      if (scopeRoot)
-        out.back().scopePath.assign(path.begin(),
-            std::find(path.rbegin(), path.rend(), scopeRoot).base());
+      placeScope(out.back(), scene, path);
     }
     return true;
   };
