@@ -12,7 +12,7 @@ from __future__ import annotations
 import math
 import random
 
-from .framework import MAY, MUST, Rule, encode, exact, one_of
+from .framework import MAY, MUST, Rule, encode, exact
 from .geometry import Check, Corner, CurvePart, MeshModel, MeshPrediction, Primitive, SurfacePart
 
 TAU = 2 * math.pi
@@ -250,8 +250,8 @@ ARC_CLOSE_RULES = _rules(("no-color", "solid", "front-normal"), **{
         "14.3.2", "Equal angles, or angles 2pi or more apart, give the whole disc, whatever "
         "closureType says."),
     "face-texcoord": Rule(
-        "14.3.2", "The image lies upright seen from +Z, filling the square round the whole "
-        "circle or stretched to the shape's bounding box"
+        "14.3.2", "The image lies upright seen from +Z and fills the square round the whole "
+        "circle, so a wedge shows the part of it that a Disk2D shows there"
         " (finding G2D-ARC-TEXTURE-BOX).", "reading"),
 })
 ARC_CLOSE_RULES["undefined"] = Rule("14.3.2", "A radius of zero or less is an error.", "open")
@@ -334,28 +334,8 @@ class ArcClose2D(MeshModel):
                 inside = lambda q: math.hypot(q[0], q[1]) <= R + tol and side(q) >= -tol
                 rim = lambda a, b: ((on_arc(a) is not None and on_arc(b) is not None) or
                                     (abs(side(a)) < tol and abs(side(b)) < tol))
-        box = self.box(full)
-        square = lambda q: (q[0] / (2 * R) + 0.5, q[1] / (2 * R) + 0.5)
-        stretched = lambda q: ((q[0] - box[0]) / (box[2] - box[0]),
-                               (q[1] - box[1]) / (box[3] - box[1]))
-        texcoord = lambda q: (one_of(square(q), stretched(q), tol=1e-4), "face-texcoord", ())
-        p.surface.append(_plane_part(rule, rule, inside, rim, texcoord, tol))
+        p.surface.append(_plane_part(rule, rule, inside, rim, _disc_texcoord(R), tol))
         return p
-
-    def box(self, full: bool) -> tuple:
-        """The shape's bounding box (xmin, ymin, xmax, ymax)."""
-        R = self.radius
-        if full:
-            return (-R, -R, R, R)
-        sweep = _sweep(self.start, self.end)
-        angles = [self.start, self.start + sweep]
-        angles += [k * math.pi / 2 for k in range(-8, 9)
-                   if 0 < (k * math.pi / 2 - self.start) % TAU < sweep]
-        pts = [(R * math.cos(a), R * math.sin(a)) for a in angles]
-        if self.closure == "PIE":
-            pts.append((0.0, 0.0))
-        xs, ys = [q[0] for q in pts], [q[1] for q in pts]
-        return (min(xs), min(ys), max(xs), max(ys))
 
 
 # ------------------------------------------------- straight-sided 2D nodes
@@ -413,9 +393,8 @@ TRI2D_RULES = _rules(("no-color", "solid", "front-normal"), **{
         "14.2.1", "Every triangle faces +Z, whatever order its vertices go round in: a 2D "
         "face's front is the positive side of z = 0."),
     "face-texcoord": Rule(
-        "14.3.8", "The image lies upright seen from +Z over the vertices' bounding box, "
-        "stretched to it or scaled by its longer side as 13.3.6 does for IndexedFaceSet.",
-        "reading"),
+        "14.3.8", "The image lies upright seen from +Z and fills the vertices' bounding box, "
+        "each axis stretched to it (finding G2D-ARC-TEXTURE-BOX).", "reading"),
     "degenerate": Rule("14.3.8", "A triangle of no area may be drawn or dropped.", "open"),
 })
 
@@ -442,18 +421,11 @@ class TriangleSet2D(MeshModel):
         xs = [v[0] for v in used]
         ys = [v[1] for v in used]
         x0, y0, w, h = min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
-        big = max(w, h)
 
         def at(v):
-            options = []
-            if w > 0 and h > 0:
-                options.append(((v[0] - x0) / w, (v[1] - y0) / h))
-            if big > 0:
-                if w >= h:
-                    options.append(((v[0] - x0) / big, (v[1] - y0) / big))
-                if h >= w:
-                    options.append(((v[1] - y0) / big, (v[0] - x0) / big))
-            return (one_of(*options, tol=1e-5), "face-texcoord", ()) if options else None
+            if w <= 0 or h <= 0:
+                return None                      # every triangle is degenerate
+            return (exact(((v[0] - x0) / w, (v[1] - y0) / h), tol=1e-5), "face-texcoord", ())
         return at
 
     def predict(self) -> MeshPrediction:
