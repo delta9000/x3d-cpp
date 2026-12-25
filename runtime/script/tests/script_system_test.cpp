@@ -638,6 +638,71 @@ TEST_CASE("load TRUE reads a deferred Script and load FALSE stops its refreshes"
   CHECK(engine->count("load") == 3);
 }
 
+TEST_CASE("load TRUE restarts a failed or cancelled Script url list at its first entry") {
+  for (bool pending : {false, true}) {
+    CAPTURE(pending);
+    X3DExecutionContext ctx;
+    Script script;
+    script.setLoad(false);
+    script.setUrl(MFString{"a.js", "b.js"});
+    bool ready = false;
+    MappingResolver r;
+    r.fn = [&](const std::string &url) {
+      if (ready) return readyWith(url);
+      return pending && url == "b.js" ? extract::AssetResult::makePending() : extract::AssetResult::makeFailed();
+    };
+    auto engine = std::make_shared<MockScriptEngine>();
+    auto sys = std::make_shared<ScriptSystem>(engine, "b", "v", r.seam());
+    ctx.addScriptSystem(sys);
+    sys->attach(&script, ctx);
+    ctx.tick(0);
+    ctx.postEvent(&script, "load", std::any(SFBool{true}));
+    ctx.tick(1);
+    REQUIRE(r.calls == MFString{"a.js", "b.js"});
+    r.calls.clear();
+    ctx.tick(2); // An ordinary tick retries only the pending candidate.
+    CHECK(r.calls == (pending ? MFString{"b.js"} : MFString{}));
+    ctx.postEvent(&script, "load", std::any(SFBool{false}));
+    ctx.tick(3);
+    r.calls.clear();
+    ready = true;
+    ctx.tick(4);
+    CHECK(r.calls.empty());
+    ctx.postEvent(&script, "load", std::any(SFBool{true}));
+    ctx.tick(5);
+    ctx.tick(6);
+    CHECK(r.calls == MFString{"a.js"});
+    CHECK(engine->count("initialize") == 1);
+  }
+}
+
+TEST_CASE("load TRUE starts a new Script fetch after a pending auto refresh") {
+  X3DExecutionContext ctx;
+  Script script;
+  script.setUrl(MFString{"a.js"});
+  script.setAutoRefresh(1.0);
+  std::vector<std::uint64_t> refreshes;
+  MappingResolver r;
+  r.fn = [&](const std::string &) {
+    refreshes.push_back(extract::RefreshScope::current());
+    return refreshes.back() ? extract::AssetResult::makePending() : readyWith("ok");
+  };
+  auto engine = std::make_shared<MockScriptEngine>();
+  auto sys = std::make_shared<ScriptSystem>(engine, "b", "v", r.seam());
+  ctx.addScriptSystem(sys);
+  sys->attach(&script, ctx);
+  ctx.tick(0);
+  ctx.tick(1);
+  REQUIRE(refreshes.size() == 2);
+  REQUIRE(refreshes.back() != 0);
+  ctx.postEvent(&script, "load", std::any(SFBool{false}));
+  ctx.tick(2);
+  ctx.postEvent(&script, "load", std::any(SFBool{true}));
+  ctx.tick(3);
+  CHECK(refreshes.back() == 0);
+  CHECK(engine->count("initialize") == 2);
+}
+
 TEST_CASE("auto refresh restores Script author fields before initialize") {
   X3DExecutionContext ctx;
   Script script = makeScript();

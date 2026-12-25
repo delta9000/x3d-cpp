@@ -245,8 +245,7 @@ public:
    * @details Per §29.2.3, initialize() runs before the script's first event, so
    *          we load+initialize at enroll time when the x3d::nodes::Script's load field is
    *          TRUE (the default) and a usable url is present. load=FALSE defers
-   *          loading until the author flips load (delivered as a set_load event;
-   *          re-attach / a future set_load handler triggers the load then).
+   *          loading until the author sends a set_load event with TRUE.
    */
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     x3d::nodes::Script *script = dynamic_cast<x3d::nodes::Script *>(node);
@@ -559,6 +558,13 @@ private:
     /// url change, and `autoRefreshTimeLimit` is measured from there.
     UrlRefreshTimer refresh;
     std::uint64_t refreshTick = 0; ///< the refresh its url is fetched for (RefreshScope)
+
+    // Only an ordinary Pending retry resumes at the current URL.
+    void startFetch(std::uint64_t tick = 0) {
+      urlCandidate = 0;
+      pendingFetch = false;
+      refreshTick = tick;
+    }
   };
 
   /// Run one script function, then send its directOutput writes as input
@@ -625,11 +631,9 @@ private:
       if (e.detached) break;
       // A url change re-runs the preference list from the top; the
       // autoRefresh window restarts from the new load.
-      e.urlCandidate = 0;
-      e.pendingFetch = false;
+      e.startFetch();
       e.urlFailureLogged = false;
       e.refresh.close();
-      e.refreshTick = 0;
       if (e.script->getLoad()) loadAndInitialize(e, ctx);
     }
     e.reloading = false;
@@ -757,6 +761,7 @@ private:
     }
     if (e.running || e.reloading) return;
     IterationGuard guard(*this); // initialize() may remove the Script
+    e.startFetch();
     loadAndInitialize(e, ctx);
   }
 
@@ -865,9 +870,7 @@ private:
     // The retiring program can remove itself or select a replacement URL.
     if (e.detached || e.urlPending || e.reloadGen != reloadGen || e.reloads != reloads) return;
     ctx.authorFields().resetValues(*e.script); // §29.3.1, before the new program starts
-    e.urlCandidate = 0; // re-run the url preference list from the top
-    e.refreshTick = ctx.tickGeneration();
-    e.pendingFetch = false;
+    e.startFetch(ctx.tickGeneration());
     loadAndInitialize(e, ctx);
   }
 

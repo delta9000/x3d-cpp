@@ -16,7 +16,7 @@
   status: fixed
   fields: [Script.load]
   summary: "An event to Script.load did nothing: TRUE did not read a program that load FALSE had deferred, and FALSE did not stop its refreshes."
-  note: "Tests: script_system_test (load TRUE reads a deferred Script); spec model ScriptReload."
+  note: "A fresh load retries the first URL even after a failed or cancelled attempt. Tests: script_system_test (load TRUE); spec model ScriptReload."
 
 - id: DIS-MAPPING-LOAD-REFRESH
   component: DIS
