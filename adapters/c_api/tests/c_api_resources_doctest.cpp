@@ -1147,10 +1147,10 @@ TEST_CASE("C API: no host callback can end or change the session that runs it") 
       x3d_delta_free(delta);
     }
     CHECK(x3d_session_destroy(session) == X3D_OK);
-    for (const auto &[callback, statuses] : reentry.answers) {
-      CAPTURE(callback);
-      reached.insert(callback);
-      for (const x3d_status status : statuses) {
+    for (const auto &answers : reentry.answers) {
+      CAPTURE(answers.first);
+      reached.insert(answers.first);
+      for (const x3d_status status : answers.second) {
         CAPTURE(status);
         // The first four would change the session; the rest may be answered.
         CHECK((status == X3D_ERR_BUSY || (call >= 4 && status == X3D_OK)));
