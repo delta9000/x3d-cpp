@@ -2,7 +2,7 @@
 title: Browser viewer
 summary: The C ABI compiled to WebAssembly, its page-script API, the playground and lesson format, 3D Tiles in the page, and Scripts on QuickJS or the page's engine.
 tags: [reference, examples, wasm, c-api]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - index.md
   - webgpu.md
@@ -90,6 +90,27 @@ The server should compress `.wasm` and `.js` responses and send `.wasm` as
 `<!-- preloads -->` links from the staged `embed.html` into the page's head,
 with `viewer/` in front of each `href`, and add
 `<link rel="preload" href="scene.x3d" as="fetch" crossorigin>` for the world.
+
+| `<x3d-viewer>` | Effect |
+|---|---|
+| `src` | The world's url. Changing it loads the new world; when loads overlap the latest wins |
+| `toolbar="none"` | Hides the toolbar and its list of controls |
+| `ready` | A promise of `browser`, once the first `src` has loaded. It rejects when the viewer or that world does not |
+| `browser` | The page-script API, an `X3DBrowser` from `x3d.js` |
+| `load(url)`, `loadString(text, baseURL)` | Load a world from a url or from text; the promise rejects with the reason when it does not load |
+| Event `x3d-load` | A world has loaded; `detail.browser` runs it |
+| Events `x3d-anchor`, `x3d-loadurl` | The user followed an Anchor out of the world, or a Script called `Browser.loadURL`. `detail` has `urls` and `parameters`; `preventDefault()` keeps the element from following it |
+
+Read and write the running world through `browser`. A field listener returns
+the function that removes it:
+
+```js
+const viewer = document.querySelector('x3d-viewer');
+viewer.addEventListener('x3d-load', ({ detail: { browser } }) => {
+  browser.node('Paint').set('diffuseColor', [1, 0, 0]);
+  const stop = browser.node('Clock').on('fraction_changed', f => console.log(f));
+});
+```
 
 ## Load time
 
@@ -269,6 +290,7 @@ and a start timeout (default 5000 ms).
 | Stripped global | Only ECMAScript built-ins stay: no storage, `BroadcastChannel`, `postMessage`, timers, `performance`, `Atomics`, `SharedArrayBuffer`, `WebAssembly` or `crypto` |
 | Shell | Built-ins it uses are captured before the strip and called through `Reflect.apply`; `Error.prepareStackTrace` is fixed to undefined; the shell and binding are strict code |
 | Page side | Lengths a Worker writes are checked against its buffer; a call past its budget kills the Worker and the Script restarts at the next timestamp |
+
 `mise run web-scripts` (Node with playwright, after `mise run web`) runs the
 sandbox probes, runaway and memory-bomb Scripts, and field traces against the
 QuickJS build. The measured results, and what a Worker cannot contain, are in

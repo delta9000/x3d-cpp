@@ -2,7 +2,7 @@
 title: Learn X3D in the browser
 summary: Eleven lessons that teach X3D by editing scenes in a live editor beside the running world, from a first shape to Scripts, Inlines and animated characters.
 tags: [tutorial, x3d, browser, playground]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - 01-shapes.md
   - ../../reference/examples/web.md
@@ -16,8 +16,8 @@ running world. Every edit reloads the world within a moment, and the exercises
 under the editor tick themselves off as the world meets them. On a phone the
 world is on top, with Code and Exercises tabs under it.
 
-You need a browser with WebGPU, such as a recent Chrome, Edge or Safari, and
-nothing else. The world runs on the x3d-cpp runtime compiled to WebAssembly and
+You need a browser with WebGPU and nothing else: a recent Chrome, Edge or
+Safari, or Firefox on Windows or macOS. The world runs on the x3d-cpp runtime compiled to WebAssembly and
 draws with WebGPU. Where the browser has no WebGPU, the view says so and the
 editor and its report still work.
 
