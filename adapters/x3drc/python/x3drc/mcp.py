@@ -4,9 +4,9 @@
     python -m x3drc.mcp --serve scene.x3d [--policy policy.json] [--role operator]
 
 With --serve the adapter starts `x3drc-serve SCENE --stdio` itself, with the
-policy's stdio role (operator without one) unless --role says otherwise. Writes go through update.submit and
-the tool waits for the terminal status, so an agent sees applied, superseded,
-filtered or the failure. The adapter never retries a submission.
+policy's stdio role (operator without one) unless --role says otherwise.
+x3d_write and x3d_edit wait for the terminal status, so an agent sees applied,
+superseded, filtered or the failure. The adapter never retries a submission.
 
 It serves both kinds of MCP client: those that open with an `initialize`
 handshake (2025-06-18, 2025-11-25) and those that send their version in each

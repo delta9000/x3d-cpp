@@ -471,6 +471,8 @@ class _Calls:
                 self._users += 1
             try:
                 return function(*args)
+            except C.ArgumentError as error:  # its message counts arguments, the handle first
+                raise TypeError(f"{name}: {error}") from None
             finally:
                 with self._lock:
                     self._users -= 1
@@ -1142,14 +1144,20 @@ class Session(_Handle):
         if callback is not None:
             callback(_fields.decode(value[0]))
 
-    # Edits to the running scene. No parent names the root nodes, and no field the
-    # child's containerField. The render feed follows at the next tick.
+    # Edits to the running scene. No parent names the root nodes. insert() without a
+    # field takes the child's containerField. The render feed follows at the next tick.
+
+    @staticmethod
+    def _names_field(parent, field):
+        if parent is not None and field is None:
+            raise TypeError("name the parent's field, such as 'children'")
 
     def _slot(self, parent, field):
         return (None if parent is None else self._node(parent)), _optional(field)
 
     def children(self, parent: str | Node | None = None, field: str | None = None) -> tuple[Node, ...]:
-        """The nodes in a node field, or the scene's root nodes."""
+        """The nodes in the `field` of a parent, or the scene's root nodes."""
+        self._names_field(parent, field)
         slot = self._slot(parent, field)
         found = []
         for i in range(self._count(self._lib.x3d_session_child_count, *slot)):
@@ -1179,7 +1187,8 @@ class Session(_Handle):
             self._node(child)))
 
     def remove(self, parent: str | Node | None, field: str | None, index: int):
-        """Take out the node at `index` of a node field."""
+        """Take out the node at `index` of the `field` of a parent, or of the root nodes."""
+        self._names_field(parent, field)
         self._check(self._lib.x3d_session_remove(self._handle, *self._slot(parent, field), _unsigned(index)))
 
     def add_route(self, source: str | Node, output: str, target: str | Node, input: str):
@@ -1196,8 +1205,10 @@ class Session(_Handle):
         native = (abi.x3d_scene_edit * len(edits))()
         optional = lambda node: None if node is None else self._node(node)
         for src, dst in zip(edits, native):
+            if not isinstance(src, SceneEdit):
+                raise TypeError(f"expected a SceneEdit, not {type(src).__name__}")
             if src.kind not in _EDIT_KINDS:
-                raise ValueError(f"unknown edit kind {src.kind!r}")
+                raise ValueError(f"unknown edit kind {src.kind!r}: expected one of {', '.join(_EDIT_KINDS)}")
             dst.struct_size = C.sizeof(dst)
             dst.kind = _EDIT_KINDS[src.kind]
             dst.node = self._node(src.node)

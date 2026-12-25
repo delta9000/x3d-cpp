@@ -1,4 +1,5 @@
 """Python copies of the structs the library fills, and the option structs it reads."""
+from collections.abc import Mapping
 import ctypes as C
 from dataclasses import make_dataclass
 from difflib import get_close_matches
@@ -122,6 +123,8 @@ def options(struct, members, guard, reserved=()):
     callbacks. The result must live as long as the library uses it."""
     out = struct()
     out.struct_size = C.sizeof(out)
+    if members is not None and not isinstance(members, Mapping):
+        raise TypeError(f"{struct.__name__}: expected a mapping of member names, not {type(members).__name__}")
     members = out._members = dict(members or {})  # keeps a Cancel or an x3d_script_host alive
     kinds = dict(struct._fields_)
     for name, value in members.items():

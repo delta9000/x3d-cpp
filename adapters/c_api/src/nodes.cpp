@@ -69,6 +69,16 @@ x3d_access accessOf(AccessType access) {
 
 namespace {
 
+const char *accessName(AccessType access) {
+  switch (access) {
+  case AccessType::InitializeOnly: return "initializeOnly";
+  case AccessType::InputOnly: return "inputOnly";
+  case AccessType::OutputOnly: return "outputOnly";
+  case AccessType::InputOutput: return "inputOutput";
+  }
+  return "inputOutput";
+}
+
 FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name) {
   require(name && *name, X3D_ERR_ARGUMENT, "field name is empty");
   auto &context = session.runtime->context();
@@ -87,10 +97,12 @@ x3d_status queueInput(x3d_session *pointer, const x3d_node *handle, const char *
     auto &session = checkedSession(pointer);
     const auto node = checkedNode(session, handle);
     auto field = findField(session, *node, name);
-    require(field.isWritable() &&
-                (field.access == AccessType::InputOutput ||
-                 (event && field.access == AccessType::InputOnly)),
-            X3D_ERR_NOT_WRITABLE, "field does not accept this kind of host input");
+    const bool writable = field.isWritable() && (field.access == AccessType::InputOutput ||
+                                                 (event && field.access == AccessType::InputOnly));
+    if (!writable)
+      throw OwnedError{X3D_ERR_NOT_WRITABLE,
+                       node->nodeTypeName() + "." + field.x3dName + " is " + accessName(field.access) +
+                           (field.access == AccessType::InputOnly ? ": post an event to it" : ", which a host cannot write")};
     auto input = x3d::c_api::copyInput(field, required(value));
     session.pending.push_back({handle, std::move(field.x3dName), std::move(input)});
   });
@@ -180,8 +192,9 @@ x3d_status x3d_session_add_field_listener(x3d_session *pointer, const x3d_node *
     require(callback, X3D_ERR_ARGUMENT, "listener callback is null");
     const auto node = checkedNode(session, handle);
     auto info = findField(session, *node, field);
-    require(info.access == AccessType::InputOutput || info.access == AccessType::OutputOnly,
-            X3D_ERR_NOT_READABLE, "listeners require inputOutput or outputOnly fields");
+    if (info.access != AccessType::InputOutput && info.access != AccessType::OutputOnly)
+      throw OwnedError{X3D_ERR_NOT_READABLE, node->nodeTypeName() + "." + info.x3dName + " is " +
+                                                 accessName(info.access) + ", which sends no events to hear"};
     x3d::c_api::checkReadable(info);
     // Follow the generation-checked handle so a pending EXTERNPROTO can
     // acquire a body without losing its listener. Report the observed name

@@ -16,7 +16,10 @@ public interface X3DField {
   /** {@return whether the field has a value to read; an inputOnly field has none} */
   boolean isReadable();
 
-  /** {@return whether the field is outputOnly or inputOutput, the ones a Script writes on itself} */
+  /**
+   * {@return whether a Script may write the field: on the Script itself an outputOnly or inputOutput
+   * field, on another node any field but an outputOnly one}
+   */
   boolean isWritable();
 
   /**

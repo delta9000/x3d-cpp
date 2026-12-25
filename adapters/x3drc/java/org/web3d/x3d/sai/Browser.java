@@ -87,8 +87,11 @@ public interface Browser {
    * Parses a scene from text in any encoding the runtime reads. The nodes join the running scene
    * when the Script puts them there, for example with addRootNode.
    *
-   * @param x3dString the scene, such as {@code <X3D><Scene>...</Scene></X3D>}
+   * @param x3dString the scene, with its profile, such as
+   *     {@code <X3D profile='Immersive' version='4.0'><Scene>...</Scene></X3D>}
    * @return the scene's root nodes, DEF names and PROTO declarations
+   * @throws X3DException if the text is not a scene or declares no profile; the message says why and
+   *     where
    */
   X3DScene createX3DFromString(String x3dString);
 
@@ -99,6 +102,7 @@ public interface Browser {
    * @param is the stream, at most 64 MiB; the caller closes it
    * @return the scene
    * @throws InvalidURLException if the stream cannot be read
+   * @throws X3DException if the text is not a scene, as for createX3DFromString
    */
   X3DScene createX3DFromStream(String fileParent, InputStream is);
 

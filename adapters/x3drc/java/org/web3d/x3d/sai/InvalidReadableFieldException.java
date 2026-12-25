@@ -1,6 +1,6 @@
 package org.web3d.x3d.sai;
 
-/** The field cannot be read. This host does not throw it; it is here for programs that catch it. */
+/** The field has no value to read: it is an inputOnly field of another node. */
 public class InvalidReadableFieldException extends X3DException {
   private static final long serialVersionUID = 1;
 

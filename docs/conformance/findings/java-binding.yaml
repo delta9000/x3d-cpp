@@ -6,3 +6,12 @@
   status: fixed
   summary: "Java's getNamedNode threw InvalidFieldException for a name no node has, where the binding names InvalidNodeException, and getBrowserProperties said PROTOTYPE_CREATE false although createProto works."
   note: "Tests: x3drc_script_host_test (the unknown-name cases)."
+
+- id: JAVA-FIELD-ACCESS-EXCEPTIONS
+  component: Scripting
+  nodes: [Script]
+  clause: "ISO/IEC 19777-2"
+  severity: minor
+  status: fixed
+  summary: "In Java, reading an inputOnly field of another node threw InvalidWritableFieldException, writing an outputOnly one did nothing, isWritable() said true for that field and false for an inputOnly one, and getNamedNode threw InvalidWritableFieldException for a name inside an Inline."
+  note: "They throw InvalidReadableFieldException, InvalidWritableFieldException and InvalidNodeException. Tests: x3drc_script_host_test (unreadable, notWritable, sendable, insideInline)."

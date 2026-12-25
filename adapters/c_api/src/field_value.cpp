@@ -157,7 +157,10 @@ std::string copyString(const x3d_string &value) {
 } // namespace
 
 void checkReadable(const FieldInfo &field) {
-  require(field.isReadable(), X3D_ERR_NOT_READABLE, "field has no readable value");
+  if (!field.isReadable())
+    throw OwnedError{X3D_ERR_NOT_READABLE, "field '" + field.x3dName + "' has no value to read"};
+  if (field.type == X3DFieldType::SFNode || field.type == X3DFieldType::MFNode)
+    throw OwnedError{X3D_ERR_UNSUPPORTED, "field '" + field.x3dName + "' holds nodes: list its children instead"};
   if (isImage(field.type)) return;
   if (field.isEnum()) {
     require(bool(field.getEnumString), X3D_ERR_UNSUPPORTED, "field has no enum token reader");
