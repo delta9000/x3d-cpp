@@ -1,6 +1,6 @@
 ---
 title: WebGPU renderer
-summary: The browser renderer of the render feed: its view options, what it draws, and the gates that compare it with the CPU rasterizer.
+summary: "The browser renderer of the render feed: its view options, what it draws, and the gates that compare it with the CPU rasterizer."
 tags: [reference, examples, rendering, webgpu, wasm]
 updated: 2026-12-25
 related:

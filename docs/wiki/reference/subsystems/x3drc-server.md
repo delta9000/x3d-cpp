@@ -1,6 +1,6 @@
 ---
 title: X3DRC server
-summary: The X3DRC server adapter: the component a host ticks, its WebSocket and stdio transports, and the tools built on it.
+summary: "The X3DRC server adapter: the component a host ticks, its WebSocket and stdio transports, and the tools built on it."
 tags: [subsystem, x3drc, protocol, control, websocket, mcp]
 updated: 2026-12-25
 related:
