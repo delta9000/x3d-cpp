@@ -1,0 +1,27 @@
+- id: REN-FAN-STRIP-FACE-NORMALS
+  nodes: [TriangleFanSet, IndexedTriangleFanSet, TriangleStripSet, IndexedTriangleStripSet]
+  component: Rendering
+  clause: "11.3.2, 11.4.7, 11.4.9, 11.4.13, 11.4.15"
+  severity: minor
+  status: fixed
+  fields: [TriangleFanSet.normal, IndexedTriangleFanSet.normal, TriangleStripSet.normal, IndexedTriangleStripSet.normal]
+  summary: "With normalPerVertex FALSE, a fan or strip took one vector of its Normal node for the whole fan or strip."
+  note: >-
+    11.3.2 applies the normals to each face when normalPerVertex is FALSE, without saying what a face
+    of a fan or strip is. The node clauses generate one normal for each triangle in that case, so a
+    supplied vector now goes to each triangle too, numbered in drawing order across all fans or
+    strips. A triangle left out for an index out of range keeps its number. Tangent vectors follow the
+    normals. Found by comparing the clauses; checked by the triangle set spec models (rule
+    face-normal-node) and mesh_builder_triangle_sets_test.cpp.
+
+- id: CAD-QUAD-FACE-NORMALS
+  nodes: [QuadSet, IndexedQuadSet]
+  component: CADGeometry
+  clause: "11.3.2, 32.4.5, 32.4.6"
+  severity: minor
+  status: open
+  fields: [QuadSet.normal, IndexedQuadSet.normal]
+  summary: "With normalPerVertex FALSE, the quad sets still apply the vectors of a Normal node to the vertices, where the triangle sets apply them to the faces."
+  note: >-
+    32.4.5 and 32.4.6 word this as the triangle set clauses do: the values follow the coordinates, and
+    only colorPerVertex is said to be ignored. The spec models leave the case open.

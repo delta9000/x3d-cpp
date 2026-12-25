@@ -51,6 +51,10 @@ fn a_world_brings_its_fonts() {
         let off = (count as f32 / expected - 1.).abs();
         assert!(off < 0.03, "{red} {blue} {expected}");
     }
+    // An Inline does not see the font of the world, so its letter is no square.
+    let (green, _) = find(&mut window, [0, 255, 0]);
+    let part = green as f32 / (2. * unit).powi(2);
+    assert!((0.05..0.6).contains(&part), "{green} {part}");
     press(&mut window, "Messages: 1 error");
     window.get_by_label_contains("missing.woff2: there is no such file");
 }

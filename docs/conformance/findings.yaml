@@ -1514,7 +1514,7 @@
   severity: major
   status: closed
   summary: With colorPerVertex/normalPerVertex=FALSE, fan/strip sets index color/normal per TRIANGLE (faceNo++ per triangle) instead of per fan/strip — wrong colors/normals when a fan/strip has >1 triangle.
-  note: Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle. The colour half was reversed by REN-TRIANGLE-SET-COLOR-PER-VERTEX (these nodes ignore colorPerVertex); authored normals with normalPerVertex FALSE still follow this.
+  note: Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle. The colour half was reversed by REN-TRIANGLE-SET-COLOR-PER-VERTEX (these nodes ignore colorPerVertex), and the normal half by REN-FAN-STRIP-FACE-NORMALS (a face is one triangle).
 - id: EXT-003
   nodes: [ElevationGrid, GeoElevationGrid]
   component: Geometry3D
@@ -4408,7 +4408,8 @@
     when the host's fonts change; the SDK opens no font file (ADR-0025).
     StbttFontLibrary loads the urls (AssetKind::Font) and serves each file's
     families and the alias through FontMetrics, Pending while loading, with an
-    optional rebaked atlas; the PoC renderer uses it. Fonts are scene-wide,
+    optional rebaked atlas; the PoC renderer uses it. Fonts belong to a file and
+    those around it (FONT-LIBRARY-INLINE-SCOPE),
     the first library providing a family wins, and a missing style uses the
     family's PLAIN face. An autoRefresh changes
     FontLibraryDesc::refreshGeneration, so the backend loads the file again

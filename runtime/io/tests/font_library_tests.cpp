@@ -188,3 +188,129 @@ TEST_CASE("FontLibrary: builtin faces serve families no library provides") {
   // The library's font wins the family over the builtin one.
   CHECK(fm(FontKey{"SANS", "PLAIN", 'i'}).metrics.advanceEm == doctest::Approx(0.6).epsilon(0.01));
 }
+
+namespace {
+
+// The files the Inlines of the tests below load, by url.
+using Files = std::map<std::string, std::string>;
+
+std::unique_ptr<RuntimeSession> inlined(const std::string &body, const Files &files, FontMetrics fm) {
+  InlineResolver load = [files](const std::vector<std::string> &urls,
+                                 const std::string &) -> std::shared_ptr<Scene> {
+    if (urls.empty()) return nullptr;
+    const auto found = files.find(urls.front());
+    if (found == files.end()) return nullptr;
+    auto doc = x3d::codec::parseDocument("<X3D profile='Full' version='4.1'><Scene>" +
+                                         found->second + "</Scene></X3D>");
+    return std::make_shared<Scene>(std::move(doc.scene));
+  };
+  SessionOptions options;
+  options.meshOptions.fontMetrics = std::move(fm);
+  options.inlineResolver = std::move(load);
+  return RuntimeSession::create(
+      x3d::codec::parseDocument("<X3D profile='Full' version='4.1'><Scene>" + body +
+                                "</Scene></X3D>"),
+      std::move(options));
+}
+
+std::string text(const std::string &def, const std::string &family) {
+  return "<Shape><Text DEF='" + def + "' string='\"iiii\"'><FontStyle family='\"" + family +
+         "\"'/></Text></Shape>";
+}
+
+// The drawn width of the Text named `def`, or -1 when it is not drawn.
+float widthOf(RuntimeSession &s, const std::string &def) {
+  for (RenderItemId id = 0; id < s.extractor().itemCount(); ++id) {
+    const auto &item = s.extractor().item(id);
+    if (item.geometry.node && item.geometry.node->getDEF() == def)
+      return x3d::runtime::geombounds::getField<x3d::core::SFVec2f>(*item.geometry.node,
+                                                                    "textBounds", {}).x;
+  }
+  return -1.0f;
+}
+
+void layOut(RuntimeSession &s, StbttFontLibrary &fonts) {
+  s.fullSnapshot();
+  for (double t : {0.1, 0.2, 0.3}) { // Inlines load in a tick, then their fonts
+    s.tick(t);
+    s.delta();
+    if (fonts.update(s.extractor().fontLibraries())) s.extractor().invalidateText();
+  }
+  s.tick(0.4);
+  s.delta();
+}
+
+constexpr float kMono = 4 * 0.6f; // "iiii" in the monospace font; narrower in SERIF's
+const char *kMonoBody = "<FontLibrary family='Body' url='\"LiberationMono-Regular.ttf\"'/>";
+
+} // namespace
+
+TEST_CASE("FontLibrary: an Inline does not see the fonts of the scene it is in") {
+  Fetcher fetch;
+  StbttFontLibrary fonts({{"SERIF", fontDir() + "/LiberationSans-Regular.ttf"}}, fetch.resolver());
+  auto s = inlined(kMonoBody + text("Outer", "Body") + "<Inline url='\"child.x3d\"'/>",
+                   {{"child.x3d", text("Inner", "Body") + text("ByFileName", "Liberation Mono")}},
+                   fonts.metrics());
+  layOut(*s, fonts);
+  CHECK(widthOf(*s, "Outer") == doctest::Approx(kMono).epsilon(0.01));
+  CHECK(widthOf(*s, "Inner") > 0.0f);
+  CHECK(widthOf(*s, "Inner") < 0.6f * kMono);
+  CHECK(widthOf(*s, "ByFileName") == doctest::Approx(widthOf(*s, "Inner")));
+}
+
+TEST_CASE("FontLibrary: a scene uses the fonts of its Inlines, however deep") {
+  Fetcher fetch;
+  StbttFontLibrary fonts({{"SERIF", fontDir() + "/LiberationSans-Regular.ttf"}}, fetch.resolver());
+  auto s = inlined(text("Outer", "Body") + "<Inline url='\"middle.x3d\"'/><Inline url='\"sibling.x3d\"'/>",
+                   {{"middle.x3d", text("Middle", "Body") + "<Inline url='\"leaf.x3d\"'/>"},
+                    {"leaf.x3d", kMonoBody + text("Leaf", "Body")},
+                    {"sibling.x3d", text("Sibling", "Body")}},
+                   fonts.metrics());
+  layOut(*s, fonts);
+  const auto libraries = s->extractor().fontLibraries();
+  REQUIRE(libraries.size() == 1);
+  CHECK(libraries[0].scopes.size() == 3);
+  CHECK(libraries[0].scopes.back() == 0);
+  for (const char *def : {"Outer", "Middle", "Leaf"}) {
+    CAPTURE(def);
+    CHECK(widthOf(*s, def) == doctest::Approx(kMono).epsilon(0.01));
+  }
+  CHECK(widthOf(*s, "Sibling") < 0.6f * kMono);
+}
+
+TEST_CASE("FontLibrary: two files can give one family name to different fonts") {
+  Fetcher fetch;
+  StbttFontLibrary fonts({}, fetch.resolver(), 32); // through the atlas too
+  auto s = inlined(kMonoBody + text("Outer", "Body") + "<Inline url='\"child.x3d\"'/>",
+                   {{"child.x3d", "<FontLibrary family='Body' url='\"LiberationSans-Regular.ttf\"'/>" +
+                                      text("Inner", "Body")}},
+                   fonts.metrics());
+  layOut(*s, fonts);
+  CHECK(widthOf(*s, "Outer") == doctest::Approx(kMono).epsilon(0.01));
+  CHECK(widthOf(*s, "Inner") > 0.0f);
+  CHECK(widthOf(*s, "Inner") < 0.6f * kMono);
+}
+
+TEST_CASE("FontLibrary: the Text of an InlineGeometry is in the file it came from") {
+  Fetcher fetch;
+  StbttFontLibrary fonts({{"SERIF", fontDir() + "/LiberationSans-Regular.ttf"}}, fetch.resolver());
+  auto s = inlined(std::string(kMonoBody) + "<Shape><InlineGeometry url='\"text.x3d\"'/></Shape>",
+                   {{"text.x3d", text("Loaded", "Body")}}, fonts.metrics());
+  layOut(*s, fonts);
+  CHECK(widthOf(*s, "Loaded") > 0.0f);
+  CHECK(widthOf(*s, "Loaded") < 0.6f * kMono);
+}
+
+TEST_CASE("FontLibrary: a PROTO instance is in the file that places it") {
+  Fetcher fetch;
+  StbttFontLibrary fonts({{"SERIF", fontDir() + "/LiberationSans-Regular.ttf"}}, fetch.resolver());
+  auto s = inlined("<ProtoDeclare name='P'><ProtoBody><Group>" + text("InProto", "Body") +
+                       "</Group></ProtoBody></ProtoDeclare>" + kMonoBody +
+                       "<ProtoInstance name='P'/>",
+                   {}, fonts.metrics());
+  layOut(*s, fonts);
+  const auto found = s->extractor().fontLibraries();
+  REQUIRE(found.size() == 1);
+  CHECK(found[0].scopes == std::vector<FontScope>{0});
+  CHECK(textWidth(*s) == doctest::Approx(kMono).epsilon(0.01));
+}

@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 27
+X3D_C_API_MINOR = 28
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -1355,9 +1355,10 @@ class x3d_glyph_request(C.Structure):
         ("style", C.c_char_p),
         ("codepoint", C.c_uint32),
         ("language", C.c_char_p),
+        ("scope", C.c_uint64),
     ]
 
-_verify(x3d_glyph_request, 32, 8, (0, 8, 16, 24))
+_verify(x3d_glyph_request, 40, 8, (0, 8, 16, 24, 32))
 
 
 class x3d_glyph_metrics(C.Structure):
@@ -1394,9 +1395,10 @@ class x3d_text_request(C.Structure):
         ("horizontal", C.c_uint8),
         ("left_to_right", C.c_uint8),
         ("top_to_bottom", C.c_uint8),
+        ("scope", C.c_uint64),
     ]
 
-_verify(x3d_text_request, 48, 8, (0, 16, 24, 32, 40, 41, 42))
+_verify(x3d_text_request, 56, 8, (0, 16, 24, 32, 40, 41, 42, 48))
 
 
 class x3d_text_quad(C.Structure):
@@ -1679,9 +1681,11 @@ class x3d_font_library_data(C.Structure):
         ("url_count", C.c_size_t),
         ("base_url", x3d_string),
         ("refresh_generation", C.c_uint64),
+        ("scopes", C.POINTER(C.c_uint64)),
+        ("scope_count", C.c_size_t),
     ]
 
-_verify(x3d_font_library_data, 64, 8, (0, 8, 24, 32, 40, 56))
+_verify(x3d_font_library_data, 80, 8, (0, 8, 24, 32, 40, 56, 64, 72))
 
 
 class x3d_pointer(C.Structure):

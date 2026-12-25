@@ -257,6 +257,7 @@ What each minor added. A struct that came with a call is not listed.
 | 25 | `x3d_session_write` | [Sessions](sessions.md#editing-a-running-scene) |
 | 26 | `x3d_session_x3drc_listen_text` | [Sessions](sessions.md#x3drc) |
 | 27 | `x3d_voxels_decode`, `x3d_voxels_view`, `x3d_voxels_free` | [Render feed](render-feed.md#volume-files) |
+| 28 | `scope` in `x3d_glyph_request` and `x3d_text_request`, `scopes` and `scope_count` in `x3d_font_library_data` | [Render feed](render-feed.md#fonts-of-the-scene) |
 
 ## Related
 

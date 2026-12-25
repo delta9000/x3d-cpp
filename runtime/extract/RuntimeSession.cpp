@@ -430,7 +430,8 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
   }
   if (options.standardRuntime)
     if (auto text = ctx_.findSystem<TextSystem>())
-      text->setFontMetrics(options.meshOptions.fontMetrics, options.meshOptions.fontShaper);
+      text->setFontMetrics(ctx_.scopedFonts(options.meshOptions.fontMetrics),
+                           ctx_.scopedFonts(options.meshOptions.fontShaper));
   if (options.standardRuntime)
     if (auto dis = ctx_.findSystem<DisSystem>()) {
       dis->setOptions(options.disOptions);

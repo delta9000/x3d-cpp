@@ -29,14 +29,17 @@ pub struct Style {
     pub bold: bool,
     pub italic: bool,
     pub language: String,
+    /// The file that holds the Text: 0 is the world, others are its Inlines.
+    pub scope: u64,
 }
 impl Style {
-    pub fn new(family: &str, style: &str, language: &str) -> Self {
+    pub fn new(family: &str, style: &str, language: &str, scope: u64) -> Self {
         Self {
             family: family.into(),
             bold: style.contains("BOLD"),
             italic: style.contains("ITALIC"),
             language: language.into(),
+            scope,
         }
     }
     // §15.4.1 of ISO/IEC 19775-1 names three families every browser has.
@@ -181,6 +184,42 @@ struct Run {
 pub struct Own {
     pub family: String,
     pub file: Blob<u8>,
+    /// The files of the world whose Text can use it.
+    pub scopes: Vec<u64>,
+}
+
+// The fonts that the Text of one file can use.
+struct View {
+    // The common fonts and those the world brings for this file.
+    collection: Collection,
+    own: HashSet<String>,
+    // Families that a font on its way may have.
+    loading: HashSet<String>,
+}
+impl View {
+    fn new(common: &Common) -> Self {
+        Self {
+            collection: common.collection.clone(),
+            own: HashSet::new(),
+            loading: HashSet::new(),
+        }
+    }
+    fn add(&mut self, own: &Own) {
+        let found = self.collection.register_fonts(own.file.clone(), None);
+        // Another name for the only family in the file.
+        if found.len() == 1 && !own.family.is_empty() {
+            let named = FontInfoOverride {
+                family_name: Some(&own.family),
+                ..Default::default()
+            };
+            (self.collection).register_fonts(own.file.clone(), Some(named));
+            self.own.insert(own.family.clone());
+        }
+        for (family, _) in found {
+            let name = self.collection.family_name(family);
+            self.own.extend(name.map(str::to_owned));
+        }
+    }
 }
 
 // The fonts every world has. Those of the system are looked up once.
@@ -199,11 +238,9 @@ pub fn find() {
 /// The fonts of one world, and the glyphs it has asked for.
 pub struct Fonts {
     common: Common,
-    // The common fonts and the world's own.
-    collection: Collection,
-    own: HashSet<String>,
-    /// Families that a font on its way may have.
-    pub loading: HashSet<String>,
+    // By the number of the file; the others have only the common fonts.
+    views: HashMap<u64, View>,
+    others: View,
     sources: SourceCache,
     faces: Vec<Face>,
     numbers: HashMap<(u64, u32, FamilyId, [bool; 2]), usize>,
@@ -243,10 +280,9 @@ impl Fonts {
             Common::new(false)
         };
         Self {
-            collection: common.collection.clone(),
+            others: View::new(&common),
+            views: HashMap::new(),
             common,
-            own: HashSet::new(),
-            loading: HashSet::new(),
             sources: SourceCache::default(),
             faces: Vec::new(),
             numbers: HashMap::new(),
@@ -259,22 +295,10 @@ impl Fonts {
 
     /// Replaces the world's own fonts. Every glyph has to be asked for again.
     pub fn bring(&mut self, files: &[Own]) {
-        self.collection = self.common.collection.clone();
-        self.own.clear();
+        self.views.clear();
         for own in files {
-            let found = self.collection.register_fonts(own.file.clone(), None);
-            // Another name for the only family in the file.
-            if found.len() == 1 && !own.family.is_empty() {
-                let named = FontInfoOverride {
-                    family_name: Some(&own.family),
-                    ..Default::default()
-                };
-                (self.collection).register_fonts(own.file.clone(), Some(named));
-                self.own.insert(own.family.clone());
-            }
-            for (family, _) in found {
-                let name = self.collection.family_name(family);
-                self.own.extend(name.map(str::to_owned));
+            for &scope in &own.scopes {
+                self.view(scope).add(own);
             }
         }
         self.sources = SourceCache::default();
@@ -285,10 +309,27 @@ impl Fonts {
         self.atlas.clear();
     }
 
+    /// A font with this family is on its way to these files.
+    pub fn expect(&mut self, family: &str, scopes: &[u64]) {
+        for &scope in scopes {
+            self.view(scope).loading.insert(family.into());
+        }
+    }
+    fn view(&mut self, scope: u64) -> &mut View {
+        let new = || View::new(&self.common);
+        self.views.entry(scope).or_insert_with(new)
+    }
+
     /// Whether there is such a family.
-    pub fn has(&mut self, family: &str) -> bool {
-        let style = Style::new(family, "", "");
-        style.generic().is_some() || self.collection.family_id(family).is_some()
+    pub fn has(&mut self, style: &Style) -> bool {
+        let view = self.views.get_mut(&style.scope);
+        let view = view.unwrap_or(&mut self.others);
+        style.generic().is_some() || view.collection.family_id(&style.family).is_some()
+    }
+    /// Whether such a family may come.
+    pub fn expects(&self, style: &Style) -> bool {
+        let view = self.views.get(&style.scope);
+        view.is_some_and(|view| view.loading.contains(&style.family))
     }
 
     // The font that draws a character, the nearest to the style first.
@@ -297,9 +338,11 @@ impl Fonts {
         if let Some(face) = self.chosen.get(&key) {
             return *face;
         }
+        let view = self.views.get_mut(&style.scope);
+        let view = view.unwrap_or(&mut self.others);
         // A world may bring its own SERIF.
         let first = match style.generic() {
-            Some(generic) if !self.own.contains(&style.family) => QueryFamily::Generic(generic),
+            Some(generic) if !view.own.contains(&style.family) => QueryFamily::Generic(generic),
             _ => QueryFamily::Named(&style.family),
         };
         let mono = style.generic() == Some(GenericFamily::Monospace);
@@ -329,7 +372,7 @@ impl Fonts {
             .into_iter()
             .chain(bundled.iter().map(|&id| QueryFamily::Id(id)));
         for (families, fallbacks) in [(vec![first], true), (last.collect(), false)] {
-            let mut query = self.collection.query(&mut self.sources);
+            let mut query = view.collection.query(&mut self.sources);
             query.set_families(families);
             query.set_attributes(attributes);
             if fallbacks {

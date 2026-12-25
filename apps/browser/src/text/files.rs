@@ -104,21 +104,21 @@ impl WorldFonts {
         }
         let mut ready = Vec::new();
         let mut fonts = lock(&self.fonts);
-        fonts.loading.clear();
         for File { library, state } in files.iter() {
-            let family = library.family.clone();
-            match state {
-                State::Ready(file) => ready.push(Own {
-                    family,
+            if let State::Ready(file) = state {
+                ready.push(Own {
+                    family: library.family.clone(),
                     file: file.clone(),
-                }),
-                State::Loading => {
-                    fonts.loading.insert(family);
-                }
-                State::Failed => {}
+                    scopes: library.scopes.clone(),
+                });
             }
         }
         fonts.bring(&ready);
+        for File { library, state } in files.iter() {
+            if matches!(state, State::Loading) {
+                fonts.expect(&library.family, &library.scopes);
+            }
+        }
         drop(fonts);
         Ok(session.invalidate_text()?)
     }

@@ -40,10 +40,11 @@ extract::TextParams readTextParams(const X3DNode &textNode);
 extract::ShapedTextLines shapeTextLines(const extract::TextParams &text,
                                         const extract::FontStyleParams &style,
                                         const std::string &family, const std::string &face,
-                                        const extract::FontShaper &shaper);
+                                        const extract::FontShaper &shaper,
+                                        const X3DNode *node = nullptr);
 extract::FontMetricsCallback makeLayoutMetricsAdapter(
     const extract::FontMetrics &fm, const std::string &family,
-    const std::string &style, const std::string &language = {});
+    const std::string &style, const std::string &language = {}, const X3DNode *node = nullptr);
 
 } // namespace geombounds
 

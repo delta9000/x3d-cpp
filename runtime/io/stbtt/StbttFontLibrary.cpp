@@ -14,6 +14,7 @@ using x3d::runtime::extract::AssetKind;
 using x3d::runtime::extract::FontKey;
 using x3d::runtime::extract::FontLibraryDesc;
 using x3d::runtime::extract::FontMetrics;
+using x3d::runtime::extract::FontScope;
 using x3d::runtime::extract::GlyphResult;
 using x3d::runtime::extract::ResourceDiagnostic;
 using x3d::runtime::extract::ResourceRequest;
@@ -29,6 +30,30 @@ struct Library {
   ResourceDiagnostic diagnostic;
 };
 
+// What the Text of one file can use, in the order the libraries are listed.
+struct View {
+  struct Choice {
+    std::string style;
+    std::string name; // of the family among all the faces loaded
+  };
+  std::map<std::string, std::vector<Choice>> families;
+  std::set<std::string> loading; // aliases of libraries on their way
+
+  void add(const FontFaces &faces, const std::string &group) {
+    for (const FontFace &f : faces)
+      families[f.family].push_back({f.style.empty() ? "PLAIN" : f.style, group + f.family});
+  }
+  // The style rule of makeStbttFaceMetrics, over the faces of every library.
+  const Choice *choose(const std::string &family, const std::string &style) const {
+    const auto found = families.find(family);
+    if (found == families.end()) return nullptr;
+    for (const std::string &want : {style.empty() ? std::string("PLAIN") : style, std::string("PLAIN")})
+      for (const Choice &c : found->second)
+        if (c.style == want) return &c;
+    return &found->second.front();
+  }
+};
+
 }  // namespace
 
 struct StbttFontLibrary::State {
@@ -36,20 +61,36 @@ struct StbttFontLibrary::State {
   x3d::runtime::extract::ResourceResolver fetch;
   int atlasEmPx = 0;
   std::vector<Library> libraries; // in the order of the last update
-  std::set<std::string> loadingAliases;
+  std::map<FontScope, View> views; // of the files that can use a library
+  View builtinView;                // of any other file
   FontMetrics current;
   GlyphAtlas atlas;
   std::uint64_t atlasRevision = 0;
 
   void rebuild() {
     FontFaces all;
-    loadingAliases.clear();
+    views.clear();
+    builtinView = {};
     for (const Library &lib : libraries) {
-      if (lib.state == LoadState::Ready)
-        all.insert(all.end(), lib.faces.begin(), lib.faces.end());
-      else if (lib.state == LoadState::Loading && !lib.desc.family.empty())
-        loadingAliases.insert(lib.desc.family);
+      // Two files can give one family name to different fonts, so the name a
+      // face is loaded under also says which files can use it.
+      std::string group;
+      for (const FontScope scope : lib.desc.scopes) group += std::to_string(scope) + ' ';
+      for (const FontScope scope : lib.desc.scopes) {
+        View &view = views[scope];
+        if (lib.state == LoadState::Ready)
+          view.add(lib.faces, group);
+        else if (lib.state == LoadState::Loading && !lib.desc.family.empty())
+          view.loading.insert(lib.desc.family);
+      }
+      if (lib.state != LoadState::Ready) continue;
+      for (FontFace face : lib.faces) {
+        face.family.insert(0, group);
+        all.push_back(std::move(face));
+      }
     }
+    builtinView.add(builtin, "");
+    for (auto &[scope, view] : views) view.add(builtin, "");
     all.insert(all.end(), builtin.begin(), builtin.end());
     if (atlasEmPx > 0) {
       GlyphAtlasResult baked = makeStbttFaceAtlas(all, atlasEmPx);
@@ -160,9 +201,15 @@ FontMetrics StbttFontLibrary::metrics() const {
   return [weak](const FontKey &key) -> GlyphResult {
     const auto s = weak.lock();
     if (!s || !s->current) return GlyphResult::makeFailed();
-    GlyphResult r = s->current(key);
-    if (r.failed() && s->loadingAliases.count(key.family)) return GlyphResult::makePending();
-    return r;
+    const auto found = s->views.find(key.scope);
+    const View &view = found == s->views.end() ? s->builtinView : found->second;
+    if (const View::Choice *choice = view.choose(key.family, key.style)) {
+      FontKey face = key;
+      face.family = choice->name;
+      face.style = choice->style;
+      if (GlyphResult r = s->current(face); !r.failed()) return r;
+    }
+    return view.loading.contains(key.family) ? GlyphResult::makePending() : GlyphResult::makeFailed();
   };
 }
 

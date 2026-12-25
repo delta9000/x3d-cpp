@@ -52,7 +52,8 @@ unsafe extern "C" fn glyph(
     // SAFETY: both live for the call.
     let (request, out) = unsafe { (&*request, &mut *out) };
     let family = unsafe { text(request.family) };
-    let style = unsafe { Style::new(family, text(request.style), text(request.language)) };
+    let (face, language) = unsafe { (text(request.style), text(request.language)) };
+    let style = Style::new(family, face, language, request.scope);
     let c = char::from_u32(request.codepoint).unwrap_or('\u{fffd}');
     let Some(fonts) = fonts_of(user) else {
         return X3D_GLYPH_FAILED;
@@ -60,10 +61,10 @@ unsafe extern "C" fn glyph(
     // The library takes the first family that has an A. A panic must not reach it.
     let found = catch_unwind(AssertUnwindSafe(|| {
         let mut fonts = lock(&fonts);
-        if fonts.has(family) {
+        if fonts.has(&style) {
             return fonts.glyph(&style, c).ok_or(X3D_GLYPH_FAILED);
         }
-        Err(if fonts.loading.contains(family) {
+        Err(if fonts.expects(&style) {
             X3D_GLYPH_PENDING
         } else {
             X3D_GLYPH_FAILED
@@ -114,6 +115,7 @@ unsafe extern "C" fn line(
             text(request.family),
             text(request.style),
             text(request.language),
+            request.scope,
         )
     };
     let Some(fonts) = fonts_of(user) else {
