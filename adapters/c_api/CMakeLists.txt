@@ -157,7 +157,9 @@ elseif(UNIX)
 endif()
 
 # The install provides the shared library with the runtime linked in, its
-# header and the x3d_cpp::c_api target for find_package(x3d_cpp) (ADR-0127).
+# header, and one way in for each kind of build (ADR-0127): the x3d_cpp::c_api
+# target for find_package(x3d_cpp), x3d_c.pc for pkg-config, and a Clang module
+# map for Swift.
 # The static archive stays a build-tree target, and a build with shared runtime
 # libraries installs nothing (install.cmake stops it).
 if(NOT X3D_CPP_SHARED_NODES)
@@ -165,7 +167,28 @@ if(NOT X3D_CPP_SHARED_NODES)
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    install(FILES include/x3d/x3d_c.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d")
+    install(FILES include/x3d/x3d_c.h include/x3d/module.modulemap
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d")
+
+    # x3d_c.pc finds the prefix from its own place, so that the prefix can move.
+    # Absolute install directories, as distributions pass them, stay as they are.
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
+        set(_pc_prefix "${CMAKE_INSTALL_PREFIX}")
+        set(_pc_libdir "${CMAKE_INSTALL_LIBDIR}")
+    else()
+        file(RELATIVE_PATH _pc_prefix "/prefix/${CMAKE_INSTALL_LIBDIR}/pkgconfig" "/prefix")
+        string(REGEX REPLACE "/$" "" _pc_prefix "\${pcfiledir}/${_pc_prefix}")
+        set(_pc_libdir "\${prefix}/${CMAKE_INSTALL_LIBDIR}")
+    endif()
+    if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+        set(_pc_includedir "${CMAKE_INSTALL_INCLUDEDIR}")
+    else()
+        set(_pc_includedir "\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}")
+    endif()
+    configure_file(x3d_c.pc.in "${CMAKE_CURRENT_BINARY_DIR}/x3d_c.pc" @ONLY)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/x3d_c.pc"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
+
     include(CMakePackageConfigHelpers)
     install(EXPORT x3d_cppTargets
         FILE x3d_cppTargets.cmake

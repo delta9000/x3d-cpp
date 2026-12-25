@@ -14,7 +14,7 @@ related:
 # Install and start the desktop browser
 
 X3D Browser opens X3D, VRML and glTF worlds from your disk and the web in a window of its own.
-It is a preview without a release. The packages come from the project's nightly builds.
+There is no release yet: the packages are development builds of the newest source.
 To try worlds without installing anything, use the
 [demo worlds](https://delta9000.github.io/x3d-cpp/viewer/) in a web browser with WebGPU.
 
@@ -32,7 +32,7 @@ For an Intel Mac, a Linux computer with an arm64 processor or an older Linux,
 ## 2. Download the package
 
 Take the file for your system from the
-[download page](https://delta9000.github.io/x3d-cpp/download/). It has the newest nightly build of each,
+[download page](https://delta9000.github.io/x3d-cpp/download/). It has the newest development build of each,
 with its date and its SHA-256 checksum. To check that the file arrived whole, compare that with what this prints:
 
 | System | Command in the folder with the file |

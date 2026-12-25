@@ -35,6 +35,7 @@ per-interface labels do not add a C++ compatibility promise.
 | Target | Where | Status |
 |---|---|---|
 | `x3d_cpp::c_api` | Installed (`find_package(x3d_cpp)`) and build tree | Documented C ABI target with `X3D_CPP_BUILD_C_API=ON` |
+| `x3d_c` (pkg-config), `CX3D` (Clang module) | Installed | Documented; the same library as `x3d_cpp::c_api` |
 | `x3d_cpp::c_api_static` | Build tree | Documented static C ABI archive with `X3D_CPP_BUILD_C_API=ON` |
 | `x3d_cpp::sdk`, `x3d_cpp::authoring`, `x3d_cpp::x3d_cpp` | Build tree | Documented entry points |
 | `x3d_cpp::quickjs` | Build tree | Documented entry point when built with `X3D_CPP_BUILD_QUICKJS` (default ON) |

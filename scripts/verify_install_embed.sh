@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Installed C library smoke (ADR-0127). Installs a static-runtime build into a
 # throwaway prefix and checks that the prefix holds the C library, x3d/x3d_c.h,
-# the x3d_cpp::c_api package, the tools and the licences, and no C++ header,
-# C++ library or C++ target. On Linux and macOS it also checks that libx3d_c exports
+# the x3d_cpp::c_api package, x3d_c.pc, the CX3D module map, the tools and the
+# licences, and no C++ header, C++ library or C++ target. On Linux and macOS it also checks that libx3d_c exports
 # only x3d_ entry points and needs no other x3d library. A C99 host
 # (tests/cmake/installed_c_host) then builds and runs against the prefix with
-# find_package(x3d_cpp), first in place and then from a moved prefix. The
+# find_package(x3d_cpp), first in place and then from a moved prefix. So does a
+# program compiled with the flags pkg-config prints and, where clang or swiftc is
+# found, one that imports the CX3D module. The
 # library must report the features the build turned on, and in the moved prefix
 # the X3DRC, Java Script host and browser viewer pieces that the build has run
 # from the installed files alone (these need python3).
@@ -45,14 +47,17 @@ work_dir="$(cd "$work_dir" && pwd)"
 prefix="$work_dir/original/prefix"
 moved="$work_dir/relocated/prefix"
 
+command -v pkg-config >/dev/null || fail "pkg-config is needed to check x3d_c.pc"
+
 cmake --install "$build_dir" --prefix "$prefix"
 
-# The include tree is the C header and nothing else.
-headers="$(cd "$prefix/include" && find . -type f | sort)"
-[ "$headers" = "./x3d/x3d_c.h" ] || fail "installed include tree is not exactly x3d/x3d_c.h:
+# The include tree is the C header with its module map and nothing else.
+headers="$(cd "$prefix/include" && find . -type f | LC_ALL=C sort)"
+[ "$headers" = "./x3d/module.modulemap
+./x3d/x3d_c.h" ] || fail "installed include tree is not exactly x3d/x3d_c.h and x3d/module.modulemap:
 $headers"
 
-# The library directory holds the C library and its CMake package only.
+# The library directory holds the C library, its CMake package and x3d_c.pc only.
 libdir=""
 for d in lib lib64; do
   if [ -d "$prefix/$d" ]; then libdir="$d"; break; fi
@@ -60,6 +65,7 @@ done
 [ -n "$libdir" ] || fail "no lib directory under $prefix"
 others="$(cd "$prefix/$libdir" && find . \( -type f -o -type l \) \
   ! -name 'libx3d_c.so*' ! -name 'libx3d_c.*dylib' ! -name 'x3d_c.lib' \
+  ! -path './pkgconfig/x3d_c.pc' \
   ! -path './cmake/x3d_cpp/x3d_cppConfig.cmake' ! -path './cmake/x3d_cpp/x3d_cppConfigVersion.cmake' ! -path './cmake/x3d_cpp/x3d_cppTargets*.cmake' | sort)"
 [ -z "$others" ] || fail "unexpected files under $libdir:
 $others"
@@ -112,11 +118,44 @@ $needed"
   check_exports "$(nm -gU "$dylib" | awk '{sub(/^_/, "", $NF); print $NF}' | sort -u)"
 fi
 
-# No absolute source- or build-tree path may be baked into the CMake package.
+# No absolute source- or build-tree path may be baked into the CMake package,
+# and x3d_c.pc names no absolute path at all.
 build_abs="$(cd "$build_dir" && pwd)"
 leaks="$(grep -RIl -e "$repo_root" -e "$build_abs" "$prefix/$libdir/cmake" || true)"
 [ -z "$leaks" ] || fail "installed CMake files embed absolute source/build paths:
 $leaks"
+
+[ -f "$prefix/$libdir/pkgconfig/x3d_c.pc" ] || fail "missing $libdir/pkgconfig/x3d_c.pc"
+! grep -E '^[a-z]+=/' "$prefix/$libdir/pkgconfig/x3d_c.pc" || fail "x3d_c.pc has absolute paths"
+
+# The same program without CMake: built with what x3d_c.pc says, then through
+# the module map, which also links the library. All report the CMake host's features.
+check_without_cmake() {
+  local from="$1" out="$2" features="$3" cflags libs rpath swift
+  mkdir -p "$out"
+  pkg() { env -u PKG_CONFIG_SYSROOT_DIR PKG_CONFIG_LIBDIR="$from/$libdir/pkgconfig" pkg-config "$@" x3d_c; }
+  [ "$(pkg --modversion)" = "$(cache_value CMAKE_PROJECT_VERSION)" ] || fail "x3d_c.pc has version $(pkg --modversion)"
+  read -ra cflags <<<"$(pkg --cflags)"
+  read -ra libs <<<"$(pkg --libs)"
+  rpath="-Wl,-rpath,$(pkg --variable=libdir)"
+  "${CC:-cc}" -std=c99 "${cflags[@]}" "$host_src/features.c" "${libs[@]}" "$rpath" -o "$out/pkg_config_host"
+  [ "$("$out/pkg_config_host")" = "$features" ] || fail "the pkg-config host differs from the CMake host"
+  if command -v clang >/dev/null; then
+    sed 's|^#include <x3d/x3d_c.h>|#pragma clang module import CX3D|' "$host_src/features.c" >"$out/module.c"
+    grep -q 'module import CX3D' "$out/module.c" || fail "features.c no longer includes <x3d/x3d_c.h>"
+    clang -std=c99 -fmodules -fmodules-cache-path="$out/modules" "${cflags[@]}" -c "$out/module.c" -o "$out/module.o"
+    # Apple's linker takes the library from the module map; GNU ld needs it named.
+    if [ "$(uname)" = Darwin ]; then libs=("-L$from/$libdir"); fi
+    clang "$out/module.o" "${libs[@]}" "$rpath" -o "$out/module_host"
+    [ "$("$out/module_host")" = "$features" ] || fail "the module host differs from the CMake host"
+  fi
+  if command -v swiftc >/dev/null; then
+    swiftc -module-cache-path "$out/modules" -I "$from/include" -L "$from/$libdir" \
+      -Xlinker -rpath -Xlinker "$from/$libdir" "$host_src/version.swift" -o "$out/swift_host"
+    swift="$("$out/swift_host")"
+    [ "$swift" = "$(cache_value CMAKE_PROJECT_VERSION)" ] || fail "the Swift host read version $swift"
+  fi
+}
 
 run_host() {
   local from="$1" host_build="$2"
@@ -133,6 +172,7 @@ run_host() {
       ! grep -qx "$name" <<<"$features" || fail "libx3d_c reports $name, which the build left out"
     fi
   done
+  check_without_cmake "$from" "$host_build/without-cmake" "$features"
 }
 
 # Serve a session of the installed library over X3DRC, then the installed
@@ -215,7 +255,9 @@ trap restore EXIT
 if [ -f "$build_jar" ]; then mv "$build_jar" "$build_jar.hidden"; fi
 "$moved/bin/x3d" --help >/dev/null
 run_host "$moved" "$work_dir/relocated/host-build"
-ran="C99 host"
+ran="C99 host with CMake and pkg-config"
+if command -v clang >/dev/null; then ran="$ran, Clang module"; fi
+if command -v swiftc >/dev/null; then ran="$ran, Swift"; fi
 if on X3D_CPP_BUILD_X3DRC; then
   check_x3drc
   ran="$ran, X3DRC"

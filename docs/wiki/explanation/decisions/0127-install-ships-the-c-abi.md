@@ -1,8 +1,8 @@
 ---
 title: "ADR-0127: The install ships the C ABI and the tools; the C++ SDK is used from source"
-summary: Installing gives the C library, its header and the tools; C++ hosts build the source tree.
+summary: Installing gives the C library, its header and the tools; C++ hosts build the source tree, and no binaries are published.
 tags: [adr, c-api, sdk, build, packaging]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - 0089-c-api-abi.md
   - 0122-api-roles.md
@@ -40,7 +40,8 @@ contract alive for no user.
 ## Decision
 
 1. `cmake --install` provides the C library, `x3d/x3d_c.h`, the CMake target
-   `x3d_cpp::c_api`, the command-line tools with the data files they read
+   `x3d_cpp::c_api`, a pkg-config file (`x3d_c.pc`), a Clang module map
+   (`CX3D`, which Swift imports), the command-line tools with the data files they read
    (browser viewer, X3DRC console, Java Script host) and the licence files.
 2. The installed C library is self-contained on every platform: the runtime
    is linked into it and it exports the C entry points alone.
@@ -55,12 +56,16 @@ contract alive for no user.
    download: scripting, X3DRC, external Script hosts and the extensions. Each
    does nothing until a host asks for it. Jolt physics is fetched at configure
    time and stays an option.
+7. The SDK is distributed as source. The project publishes no prebuilt SDK
+   archive and no package to a registry, so there is no upload step or
+   publishing credential to protect. The desktop browser's packages are the
+   exception: development builds of a program for trying worlds, not of the SDK.
 
 | Piece | Where |
 |---|---|
-| Install rules | `cmake/x3d/install.cmake` (guard, licences), `adapters/c_api/CMakeLists.txt` (library, header, package), `cmake/x3d/cli.cmake` (tool, web viewer), `cmake/x3d/x3drc.cmake` (`x3drc-serve`, console, Java host), `cmake/x3d/ext.cmake` (fallback PROTOs) |
+| Install rules | `cmake/x3d/install.cmake` (guard, licences), `adapters/c_api/CMakeLists.txt` (library, header, module map, CMake package, `x3d_c.pc`), `cmake/x3d/cli.cmake` (tool, web viewer), `cmake/x3d/x3drc.cmake` (`x3drc-serve`, console, Java host), `cmake/x3d/ext.cmake` (fallback PROTOs) |
 | Install build | The `install` preset: Release, `X3D_CPP_SHARED_NODES=OFF`, `X3D_CPP_BUILD_C_API=ON`, `X3D_CPP_BUILD_X3DRC=ON`, `X3D_CPP_BUILD_EXT=ON`, tests off |
-| Install check | `scripts/verify_install_embed.sh` (`mise run build-install`, CI `variants` job): exact include tree and library directory, exported symbols and `NEEDED` entries on Linux, a C99 host built and run in place and from a moved prefix, reported features against the build options, X3DRC, Java Scripts and `x3d view` from the moved prefix |
+| Install check | `scripts/verify_install_embed.sh` (`mise run build-install`, CI `variants` job): exact include tree and library directory, exported symbols and `NEEDED` entries on Linux, a C99 host built and run in place and from a moved prefix with CMake, pkg-config and the module map, a Swift host where `swiftc` is found, reported features against the build options, X3DRC, Java Scripts and `x3d view` from the moved prefix |
 | C++ host example | `examples/embed_minimal/`, added with `add_subdirectory`; its programs also run in-tree as ctests |
 
 ## Consequences
@@ -69,6 +74,7 @@ contract alive for no user.
 
 - The installed artefact is the supported boundary and nothing else.
 - A wheel, a crate or a CAVE deployment ships one library.
+- Make, Meson, Zig, cgo and Swift builds find the library without CMake.
 - Runtime headers can be renamed or moved without an installed consumer.
 - The install-tree C++ checks and the package version contract are deleted.
 - A project that adds x3d-cpp as a subdirectory links it statically by
@@ -76,6 +82,7 @@ contract alive for no user.
 
 **Trade-offs / costs:**
 
+- Every SDK user compiles the library, about ten minutes on four cores.
 - A C++ host cannot use a prebuilt x3d-cpp and compiles the runtime.
 - Tools installed beside the library link the runtime statically, so the
   install grows by the runtime's size for each tool unless the tools share

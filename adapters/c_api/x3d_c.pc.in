@@ -1,0 +1,10 @@
+prefix=@_pc_prefix@
+includedir=@_pc_includedir@
+libdir=@_pc_libdir@
+
+Name: x3d_c
+Description: X3D 4.1 scene runtime, C library
+URL: https://github.com/delta9000/x3d-cpp
+Version: @PROJECT_VERSION@
+Cflags: -I${includedir}
+Libs: -L${libdir} -lx3d_c
