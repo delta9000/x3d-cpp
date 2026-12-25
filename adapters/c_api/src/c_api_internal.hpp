@@ -471,6 +471,9 @@ template <class T> void limit(T &target, uint64_t value) {
 // A Budget from a caller's cancel flag and timeout (seconds; <= 0: none).
 x3d::Budget budgetFor(const x3d_cancel *cancel, double timeout);
 
+// AUTO is Unknown. Throws for a value that is no input encoding.
+sdk::Encoding parseEncoding(x3d_encoding encoding);
+
 /// The host's rendering properties, and one browser option it honours.
 runtime::RenderingProperties renderingPropertiesOf(const x3d_rendering_properties &properties);
 void offerOption(runtime::BrowserState &state, const char *name, const char *value);

@@ -43,6 +43,14 @@ Options = Mapping[str, Any]
 SIZE_MAX = C.c_size_t(-1).value
 ENCODINGS = {"xml": abi.X3D_ENCODING_XML, "classic": abi.X3D_ENCODING_CLASSIC,
              "json": abi.X3D_ENCODING_JSON}
+
+
+def _encoding(name):
+    if name not in ENCODINGS:
+        raise ValueError(f"unknown encoding {name!r}: expected 'xml', 'classic' or 'json'")
+    return ENCODINGS[name]
+
+
 _EDIT_KINDS = {"insert": abi.X3D_SCENE_EDIT_INSERT, "move": abi.X3D_SCENE_EDIT_MOVE,
                "remove": abi.X3D_SCENE_EDIT_REMOVE, "remove_all": abi.X3D_SCENE_EDIT_REMOVE_ALL,
                "add_route": abi.X3D_SCENE_EDIT_ADD_ROUTE,
@@ -564,11 +572,11 @@ class _Handle:
         self._check(function(self._handle, *args, C.byref(out), C.sizeof(out)))
         return out
 
-    def _buffer(self, function, *args):
-        """The bytes of an x3d_buffer the library allocates."""
+    def _buffer(self, function, *args, after=()):
+        """The bytes of an x3d_buffer the library allocates, which `after` follows in the call."""
         out = abi.x3d_buffer()
         try:
-            self._check(function(self._handle, *args, C.byref(out)))
+            self._check(function(self._handle, *args, C.byref(out), *after))
             return C.string_at(out.data, out.size) if out.size else b""
         finally:
             self._lib.x3d_buffer_free(C.byref(out))
@@ -646,9 +654,7 @@ class Document(_Handle):
 
     def write(self, encoding: str = "xml") -> bytes:
         """The document as "xml", "classic" or "json"."""
-        if encoding not in ENCODINGS:
-            raise ValueError(f"unknown encoding {encoding!r}: expected 'xml', 'classic' or 'json'")
-        return self._buffer(self._lib.x3d_doc_write, ENCODINGS[encoding])
+        return self._buffer(self._lib.x3d_doc_write, _encoding(encoding))
 
     @property
     def meta(self) -> tuple[Meta, ...]:
@@ -1211,6 +1217,18 @@ class Session(_Handle):
             if failed.value < len(edits):
                 e.edit = failed.value
             raise
+
+    def write(self, node: str | Node | None = None, encoding: str = "xml", *, max_bytes: int = 0,
+              omitted: list[Diagnostic] | None = None) -> bytes:
+        """The running scene, or one node with what is below it, as "xml", "classic" or "json" text
+        that loads as the same scene. `omitted` receives a warning for each ROUTE the text cannot say."""
+        found = C.c_void_p()
+        text = self._buffer(self._lib.x3d_session_write, None if node is None else self._node(node),
+                            _encoding(encoding), _unsigned(max_bytes), after=(C.byref(found),))
+        left = self._diagnostics(found)
+        if omitted is not None:
+            omitted.extend(left)
+        return text
 
     def _route(self, edit, source, output, target, input):
         self._check(edit(self._handle, self._node(source), _name(output),

@@ -332,4 +332,30 @@ x3d_status x3d_session_edit(x3d_session *pointer, const x3d_scene_edit *edits, s
   });
 }
 
+x3d_status x3d_session_write(x3d_session *pointer, const x3d_node *node, x3d_encoding encoding, uint64_t max_bytes,
+                             x3d_buffer *out, x3d_diagnostics **omitted) {
+  if (omitted) *omitted = nullptr;
+  return sessionBoundary(pointer, [&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    requireIdle(session);
+    std::shared_ptr<sdk::X3DNode> at;
+    if (node) at = checkedNode(session, node);
+    const auto format = parseEncoding(encoding);
+    require(format != sdk::Encoding::Unknown, X3D_ERR_ARGUMENT, "the encoding is XML, CLASSIC or JSON");
+    const std::size_t room = max_bytes && max_bytes < SIZE_MAX ? static_cast<std::size_t>(max_bytes) : SIZE_MAX;
+    std::vector<std::string> left;
+    std::string text;
+    try {
+      text = session.runtime->writeScene(format, at, &left, room);
+    } catch (const std::invalid_argument &e) {
+      throw OwnedError{X3D_ERR_ARGUMENT, e.what()};
+    }
+    auto list = std::make_unique<x3d_diagnostics>();
+    for (auto &one : left) list->entries.push_back({X3D_DIAGNOSTIC_OMITTED, X3D_DIAGNOSTIC_WARNING, std::move(one)});
+    result = ownedBuffer(text);
+    if (omitted) *omitted = list.release();
+  });
+}
+
 } // extern "C"

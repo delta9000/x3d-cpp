@@ -2006,6 +2006,22 @@ typedef struct x3d_scene_edit {
 X3D_C_API x3d_status x3d_session_edit(x3d_session *session, const x3d_scene_edit *edits, size_t count,
                                       size_t *failed);
 
+/* The running scene as text that loads as the same scene: with the edits, field
+ * values and ROUTEs of anyone since the document loaded. With `node`, that node,
+ * what is below it, the ROUTEs between those nodes and the PROTO declarations
+ * they use. An Inline keeps its url and a PROTO instance its interface values,
+ * so what changed inside either is not in the text. Comments and layout are
+ * lost, an animated value is written as it stands, and Scripts start again when
+ * the text loads. A DEF name that two nodes share gets a number (Lamp_2).
+ * XML, CLASSIC or JSON; any other encoding is ERR_ARGUMENT, as is a node of a PROTO
+ * instance's body. ERR_LIMIT when the text is longer than max_bytes; 0: no limit.
+ * `omitted`, unless NULL, receives an X3D_DIAGNOSTIC_OMITTED warning for each
+ * ROUTE the text cannot say. The scene stays as it is, but DEF names and pick
+ * paths borrowed from the session end here. Free *out with x3d_buffer_free.
+ * Since 7.25. */
+X3D_C_API x3d_status x3d_session_write(x3d_session *session, const x3d_node *node, x3d_encoding encoding,
+                                       uint64_t max_bytes, x3d_buffer *out, x3d_diagnostics **omitted);
+
 /* ---- Render feed: §31 programmable shaders ---- */
 
 /* The program a placement draws with instead of its material: the first
