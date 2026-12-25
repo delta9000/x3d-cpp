@@ -13,6 +13,7 @@ cp -R "$here"/{globe,materials,orrery,particles,pictures,splats,textures,volumes
 lion=$root/examples/cpu_raster/assets/models/lion_head
 cp "$lion"/lion_head.x3d "$lion"/*.jpg "$to/lion/"
 walker=$root/docs/wiki/tutorials/learn-x3d/scenes/11-walker
-sed '0,/<meta /s//<meta name="title" content="A walking person"\/>&/' "$walker.x3d" > "$to/person.x3d"
+# The sed of macOS has no address 0. There is no <meta> in the first line.
+sed '1,/<meta /s/<meta /<meta name="title" content="A walking person"\/>&/' "$walker.x3d" > "$to/person.x3d"
 cp "$walker-floor.png" "$to/"
 chmod -R u=rwX,go=rX "$to"

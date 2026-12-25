@@ -92,8 +92,10 @@ usage_error "--hz must be greater than 0" "$CAVE" "$SCENE" --hz 0
 check "audit unwritable --out" "$(run "$AUDIT" "$TMPDIR" --out "$TMPDIR/no/out.jsonl")" "2"
 for args in "$PROFILE $TMPDIR/none.x3d 2" "$CAVE $TMPDIR/none.x3d"; do
     msg=$($args 2>&1 >/dev/null; echo "ec=$?")
-    check "$(basename "${args%% *}") names a missing scene" "${msg//$'\r'/}" \
-        "error: cannot read '$TMPDIR/none.x3d': no such file"$'\n'"ec=2"
+    # Windows programs get the folder in another form.
+    msg=$(sed "s|'.*/none|'none|" <<< "${msg//$'\r'/}")
+    check "$(basename "${args%% *}") names a missing scene" "$msg" \
+        "error: cannot read 'none.x3d': no such file"$'\n'"ec=2"
 done
 check "tick profile runs" "$(run "$PROFILE" "$SCENE" 2)" "0"
 
