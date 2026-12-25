@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -200,7 +200,10 @@ loader's Inline callback must handle its cycle exception themselves.
   `Scene::deferredInlineResolvers`. Their captured loading policy and source
   ancestry take precedence over the fallback for those nodes; replacing the
   fallback does not replace retained callbacks. Nodes without retained state
-  use the supplied fallback. `InlineRuntimeSystem` attempts a deferred URL
+  use the supplied fallback. An Inline whose loader threw `InlineCycleError` is in
+  `Scene::refusedInlines` and is not asked for again with the same `url`. An Inline that
+  failed for another reason at the load is asked for once more on the first tick, and
+  the same failure is reported once. `InlineRuntimeSystem` attempts a deferred URL
   once per value; `load=FALSE` unloads an expanded subtree, and an event to
   `url`, the value already loaded included, replaces it (§9.4.2).
 
@@ -242,7 +245,7 @@ a removed Shape or a Script value.
   source ancestry and cycle rules; see
   [ADR-0070](../../explanation/decisions/0070-deferred-inline-loader-ancestry.md).
 
-- `localFileInlineResolver` (in `X3DParse.hpp`) — the default resolver. Resolves file-like URLs relative to `baseUrl`, calls `parseFile` on the target, and guards cycles via a `thread_local std::vector<std::string> activeFiles` stack. `http`/`https`/`urn:` schemes are skipped (embedder-override territory), matching `localFileProtoResolver`'s policy.
+- `localFileInlineResolver` (in `X3DParse.hpp`) — the default resolver. Resolves file-like URLs relative to `baseUrl`, calls `parseFile` on the target, and guards cycles via a `thread_local std::vector<std::string> activeFiles` stack, throwing `InlineCycleError` when no other candidate loads. `http`/`https`/`urn:` schemes are skipped (embedder-override territory), matching `localFileProtoResolver`'s policy.
 
 - `Scene::expandedInlines` maps each substituted geometry node to its authored InlineGeometry for serialization.
 

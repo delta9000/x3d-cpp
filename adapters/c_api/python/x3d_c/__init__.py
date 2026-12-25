@@ -16,6 +16,7 @@ from array import array
 import ctypes as C
 from dataclasses import dataclass, field, fields
 import itertools
+import json
 import os
 import threading
 import warnings
@@ -32,7 +33,8 @@ __all__ = [
     "Library", "Document", "Session", "Node", "Metadata", "Listener", "Cancel",
     "Tileset", "TileSelection", "TileContent", "TileLimits", "TileView", "OriginFrame",
     "RenderChanges", "Mesh", "Material", "Texture", "ItemInfo", "Bounds", "Light", "Camera",
-    "Layer", "Environment", "SceneEdit", "View", "ViewEye", "PickHit", "PointerTarget", "Navigation",
+    "Layer", "Environment", "SceneEdit", "View", "ViewEye", "PickHit", "PickStep",
+    "PointerTarget", "Navigation",
     "Viewpoint", "Field", "FieldType", "Image", "Diagnostic", "Meta", "BuildInfo",
     "X3DError", "Status", "ResourceKind", "ResourceStatus", "PENDING", "X3D_C_API_VERSION", "abi",
 ]
@@ -205,13 +207,31 @@ class SceneEdit:
 
 
 @dataclass(frozen=True)
+class PickStep:
+    """One node on the way from a scene root to a hit. `field` and `index` are its place in the
+    step before it; an empty `field` means the scene's root nodes. After a step that
+    `enters_inline`, the next one is a root of the scene the Inline loaded. `node` is None
+    inside a StaticGroup."""
+    node: Node | None
+    def_name: str
+    field: str
+    index: int
+    enters_inline: bool
+    proto_name: str
+
+
+@dataclass(frozen=True)
 class PickHit:
-    """A pick result in world coordinates. `item_id` is None for a
-    placement that no snapshot or delta has listed yet."""
+    """A pick result in world coordinates. `item_id` is None for a placement that no snapshot
+    or delta has listed yet. `shape` is the last node of `path`; it is None inside a
+    StaticGroup, and `geometry` also for particles."""
     item_id: int | None
     distance: float
     point: tuple[float, float, float]
     normal: tuple[float, float, float]
+    shape: Node | None = None
+    geometry: Node | None = None
+    path: tuple[PickStep, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1017,6 +1037,22 @@ class Session(_Handle):
         """What Scripts printed, and the errors they raised, since the last call."""
         return self._buffer(self._lib.x3d_session_script_log).decode("utf-8", "replace")
 
+    def x3drc_listen(self, policy: str | os.PathLike | Mapping[str, Any]) -> int:
+        """Let X3DRC clients control the session at ws://127.0.0.1:<port>/x3drc, and return the
+        port. `policy` is the path of a policy file, or the policy itself as a mapping. Each tick
+        answers the clients. Listening again closes the listener before."""
+        if isinstance(policy, Mapping):
+            listen, argument = self._lib.x3d_session_x3drc_listen_text, _name(json.dumps(dict(policy)))
+        else:
+            listen, argument = self._lib.x3d_session_x3drc_listen, _name(os.fspath(policy))
+        port = C.c_uint16()
+        self._check(listen(self._handle, argument, C.byref(port)))
+        return port.value
+
+    def x3drc_disconnect(self):
+        """Close the X3DRC listener and its clients, if any. close() does so too."""
+        self._check(self._lib.x3d_session_x3drc_disconnect(self._handle))
+
     def rejected_routes(self) -> tuple[Diagnostic, ...]:
         """The authored ROUTEs the session could not bind."""
         found = C.c_void_p()
@@ -1045,7 +1081,14 @@ class Session(_Handle):
         if not count.value:
             return None
         item = None if hit.item_id == 0xffffffff else hit.item_id
-        return PickHit(item, hit.distance, tuple(hit.point), tuple(hit.normal))
+        path = tuple(PickStep(self._found(step.node), _text(getattr(step, "def")),
+                              _text(step.field), step.index, bool(step.enters_inline),
+                              _text(step.proto_name)) for step in hit.path[:hit.path_count])
+        return PickHit(item, hit.distance, tuple(hit.point), tuple(hit.normal),
+                       self._found(hit.shape), self._found(hit.geometry), path)
+
+    def _found(self, node):
+        return Node(self, C.c_void_p(node)) if node else None
 
     def _changes(self, extract, view):
         delta = C.c_void_p()

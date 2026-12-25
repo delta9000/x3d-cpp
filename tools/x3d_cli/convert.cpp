@@ -30,7 +30,7 @@ int cmdConvert(const std::vector<std::string> &args) {
         "  The output encoding follows the output file's extension:\n"
         "    .x3d   X3D XML               -f xml\n"
         "    .x3dv  X3D ClassicVRML       -f vrml\n"
-        "    .json  X3D JSON              -f json\n"
+        "    .x3dj  X3D JSON (or .json)   -f json\n"
         "    .wrl   VRML97                -f vrml97\n"
         "\n"
         "  Options:\n"
@@ -86,7 +86,7 @@ int cmdConvert(const std::vector<std::string> &args) {
         fmt = extension == ".wrl" ? OutFmt::VRML97 : fmtFromExt(extension);
         if (fmt == OutFmt::Unknown)
             throw UsageError("cannot tell the output format from '" + outPath +
-                             "'; use a .x3d, .x3dv, .wrl or .json name, or pass "
+                             "'; use a .x3d, .x3dv, .wrl, .x3dj or .json name, or pass "
                              "-f xml|vrml|vrml97|json");
     }
 

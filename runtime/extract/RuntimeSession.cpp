@@ -19,6 +19,7 @@
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 
 namespace x3d::runtime {
 namespace {
@@ -150,6 +151,15 @@ void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
         bridge_.rejected.push_back(std::move(error));
   }
   auto &pending = doc_.scene.pendingInlineWarnings;
+  // The first tick asks again for what the load could not get, with the
+  // session's resolver. The same answer is the same problem, reported once.
+  if (!std::exchange(inlinesRetried_, true))
+    std::erase_if(pending, [&](const InlineWarning &again) {
+      return std::any_of(doc_.inlineWarnings.begin(), doc_.inlineWarnings.end(), [&](const auto &w) {
+        return w.kind == again.kind && w.line == again.line && w.inlineDEF == again.inlineDEF &&
+               w.detail == again.detail && w.resource.sourceUrl == again.resource.sourceUrl;
+      });
+    });
   doc_.inlineWarnings.insert(doc_.inlineWarnings.end(), pending.begin(),
                              pending.end());
   pending.clear();

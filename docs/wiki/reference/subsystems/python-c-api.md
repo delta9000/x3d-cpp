@@ -78,7 +78,7 @@ These parts of the C API have no method of their own:
 | Drawing | Glyph atlases, packed and external geometry, GPU skinning, particles, volumes, splats, shaders, generated textures, shadows and projectors, environment lights, outlines, bounding boxes, visible items, movies |
 | Navigation | Mouse, key and analog navigation (`x3d_session_nav_*`, `x3d_session_set_nav_*`), viewpoint groups, `x3d_fit_camera`, view offsets |
 | Host settings and state | Browser options, rendering properties, descriptions, font libraries, physics and H-Anim state, DIS |
-| Input and control | Touches, text input (`x3d_session_string_key`), room frames, the X3DRC listener |
+| Input and control | Touches, text input (`x3d_session_string_key`), room frames |
 | Paths and problems | NodePath objects; the Inline, Anchor, resource and room diagnostics |
 
 ## Generated declarations

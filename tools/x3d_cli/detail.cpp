@@ -44,7 +44,7 @@ std::string ext(const std::string &path) {
 OutFmt fmtFromExt(const std::string &e) {
     if (e == ".x3d")  return OutFmt::XML;
     if (e == ".x3dv") return OutFmt::ClassicVRML;
-    if (e == ".json") return OutFmt::JSON;
+    if (e == ".json" || e == ".x3dj") return OutFmt::JSON;
     return OutFmt::Unknown;
 }
 

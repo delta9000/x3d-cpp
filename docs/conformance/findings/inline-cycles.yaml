@@ -1,0 +1,8 @@
+- id: INLINE-CYCLE-RELOAD
+  nodes: [Inline, InlineGeometry]
+  component: Networking
+  clause: "9.4.2"
+  severity: major
+  status: fixed
+  summary: "Files whose Inlines lead back to each other loaded one more round of copies on every tick of a session, until the host ran out of time or memory."
+  note: "The refused Inline was asked for again by a loader that no longer knew which files led to it: the glTF-aware asset loader, which the C API uses, and the local file loaders. Scene::refusedInlines records it, and AssetGltfLoader keeps its urls (ADR-0070). Tests: files that load each other, in c_api_inline_batch_test.cpp."

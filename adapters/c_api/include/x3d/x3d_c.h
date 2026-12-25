@@ -213,13 +213,15 @@ X3D_C_API x3d_status x3d_resource_reply_url(x3d_resource_reply *reply, const cha
 X3D_C_API x3d_status x3d_resource_reply_refresh(const x3d_resource_reply *reply, uint64_t *out);
 /* Bytes for a URL the runtime needs: an Inline or EXTERNPROTO document, or
  * another resource. `url` is fragment-free and resolved against the
- * requesting document's base. A URL with an embedded NUL fails without
- * calling the handler. Return READY after x3d_resource_reply_data (without it
- * the resource is empty), FAILED to try the next candidate, or PENDING
- * while the host is still fetching: a pending Inline stays unloaded and the
- * runtime asks again on a later tick, a pending Script entry is asked again on
- * a later tick, and a pending EXTERNPROTO in the loaded
- * document makes the load return X3D_PENDING. Answer the same url quickly
+ * requesting document's base, with its `..` segments applied and
+ * percent escapes left as written. To confine a scene, decode the url and
+ * compare it with the root you allow; a search for ".." is not enough. A URL
+ * with an embedded NUL fails without calling the handler. Return READY after
+ * x3d_resource_reply_data (without it the resource is empty), FAILED to try
+ * the next candidate, or PENDING while the host is still fetching: a pending
+ * Inline stays unloaded and the runtime asks again on a later tick, a pending
+ * Script entry is asked again on a later tick, and a pending EXTERNPROTO in the
+ * loaded document makes the load return X3D_PENDING. Answer the same url quickly
  * from a cache once its bytes arrive. Any other answer counts as FAILED.
  * Called on the thread inside the call that needs the bytes. Keep `user` valid
  * for as long as the load, session or tileset given the handler. */
@@ -258,7 +260,8 @@ typedef struct x3d_load_options {
   const x3d_cancel *cancel;    /* NULL: none. */
   double timeout_seconds;      /* > 0: stop once this much time has passed. */
   uint64_t max_input_bytes;    /* Over every document read, gzip expanded. 0: 256 MiB. */
-  uint64_t max_document_depth; /* Documents inside documents. 0: 64. */
+  uint64_t max_document_depth; /* Documents inside documents. 0: 64. Nodes nested
+                                * over 1,000 deep in one document are ERR_PARSE. */
   uint64_t max_nodes;          /* Built-in nodes created, PROTO clones included. 0: 10,000,000. */
   uint64_t max_proto_instances; /* 0: 1,000,000. */
   uint64_t max_inline_loads;   /* 0: 10,000. */
@@ -1330,8 +1333,8 @@ enum {
 #define X3D_MAX_CLIP_PLANES 6
 
 typedef struct x3d_item_info {
-  x3d_item_kind kind;
-  x3d_item_role role;
+  x3d_item_kind kind;          /* X3D_ITEM_MESH, _PARTICLES, _VOLUME or _SPLATS. */
+  x3d_item_role role;          /* X3D_ITEM_VISUAL or _COLLISION_PROXY; the numbers overlap kind's. */
   int32_t layer;               /* x3d_layer_data.ordinal of the layer it is drawn in. */
   float viewport[4];           /* left, right, bottom, top: fractions of the surface. */
   uint8_t cast_shadow;         /* X3DShapeNode.castShadow. */
@@ -3012,7 +3015,10 @@ X3D_C_API x3d_status x3d_session_nav_level(x3d_session *session);
  * first tick. Setting one replaces the offset on the next tick. A host keeps
  * the view across a reload of the same world by reading the offset and the
  * bound viewpoint before the reload, then binding that viewpoint and setting
- * the offset after it. A non-finite element is ERR_ARGUMENT. */
+ * the offset after it, all before the new session's first tick. A transition
+ * between viewpoints runs through this offset: read meanwhile, it is the way
+ * still to go, and one set meanwhile is overwritten. A non-finite element is
+ * ERR_ARGUMENT. */
 X3D_C_API x3d_status x3d_session_view_offset(const x3d_session *session, float out16[16]);
 X3D_C_API x3d_status x3d_session_set_view_offset(x3d_session *session, const float matrix16[16]);
 /* Place the viewer from host tracking: a rigid, column-major camera-to-world
@@ -3274,7 +3280,9 @@ X3D_C_API x3d_status x3d_tileset_tick(x3d_tileset *tileset, const x3d_tile_view 
                                       x3d_tile_selection **out);
 /* A selection owns its strings and scenes across ticks and tileset destruction. */
 X3D_C_API void x3d_tile_selection_free(x3d_tile_selection *selection);
-/* Nonzero while requests are outstanding, such as a PENDING answer: tick again. */
+/* Nonzero while requests are outstanding, such as a PENDING answer: tick again.
+ * One tick fetches a content's bytes and a later one converts them, so even a
+ * handler that answers READY at once needs more than one tick. */
 X3D_C_API x3d_status x3d_tile_selection_pending(const x3d_tile_selection *selection, uint8_t *out);
 /* What failed to load, as text borrowed from the selection. */
 X3D_C_API x3d_status x3d_tile_selection_error_count(const x3d_tile_selection *selection, size_t *out);

@@ -6,11 +6,14 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -248,3 +251,127 @@ TEST_CASE("C feed: scoped Inline batches match fresh snapshots") {
 }
 
 TEST_SUITE_END();
+
+namespace {
+namespace inline_cycle {
+
+// a.x3d and b.x3d load each other; gone.x3d cannot be loaded.
+x3d_resource_status serve(void *user, const char *url, x3d_resource_kind, x3d_resource_reply *reply) {
+  ++*static_cast<int *>(user);
+  const std::string_view name(url);
+  const char *other = name.ends_with("a.x3d") ? "b.x3d" : name.ends_with("b.x3d") ? "a.x3d" : nullptr;
+  if (!other) return X3D_RESOURCE_FAILED;
+  const std::string file = inline_batch::world(
+      "<Inline url='\"" + std::string(other) + "\"'/>" + inline_batch::box);
+  return x3d_test_reply(reply, file.data(), file.size());
+}
+
+std::vector<x3d_resource_reason> reasons(const x3d_session *session) {
+  size_t cursor = 0, count = 0;
+  x3d_resource_diagnostics *list = nullptr;
+  REQUIRE(x3d_session_inline_diagnostics(session, &cursor, &list) == X3D_OK);
+  REQUIRE(x3d_resource_diagnostics_count(list, &count) == X3D_OK);
+  std::vector<x3d_resource_reason> out(count);
+  for (size_t i = 0; i < count; ++i) {
+    x3d_resource_diagnostic data{};
+    REQUIRE(x3d_resource_diagnostics_at(list, i, &data, sizeof data) == X3D_OK);
+    out[i] = data.reason;
+  }
+  x3d_resource_diagnostics_free(list);
+  return out;
+}
+
+size_t shapes(x3d_session *session) {
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, X3D_VIEW_NONE, &delta) == X3D_OK);
+  x3d_render_changes changes{};
+  REQUIRE(x3d_delta_view(delta, &changes, sizeof changes) == X3D_OK);
+  const size_t count = changes.added.count;
+  x3d_delta_free(delta);
+  return count;
+}
+
+} // namespace inline_cycle
+} // namespace
+
+TEST_CASE("c api: files that load each other are loaded once, not once more per tick") {
+  using namespace inline_cycle;
+  for (const bool later : {false, true}) {
+    CAPTURE(later);
+    int asked = 0;
+    const std::string text = inline_batch::world(
+        std::string("<Inline DEF='A' load='") + (later ? "false" : "true") + "' url='\"a.x3d\"'/>");
+    x3d_load_options load{};
+    load.struct_size = sizeof load;
+    load.base_dir = "http://host/w";
+    load.resource_handler = serve;
+    load.resource_user = &asked;
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_doc_load_memory(reinterpret_cast<const uint8_t *>(text.data()), text.size(), &load,
+                                &doc) == X3D_OK);
+    x3d_session_options options{};
+    options.struct_size = sizeof options;
+    options.resource_handler = serve;
+    options.resource_user = &asked;
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+    if (later) {
+      const x3d_node *node = nullptr;
+      REQUIRE(x3d_session_find_def(session, "A", &node) == X3D_OK);
+      const uint8_t on = 1;
+      const x3d_value value{X3D_SFBOOL, 1, &on};
+      REQUIRE(x3d_session_set_field(session, node, "load", &value) == X3D_OK);
+    }
+    for (int tick = 0; tick < 6; ++tick) REQUIRE(x3d_session_tick(session, tick) == X3D_OK);
+    CHECK(asked == 2);
+    CHECK(shapes(session) == 2);
+    CHECK(reasons(session) == std::vector<x3d_resource_reason>{X3D_RESOURCE_REASON_CYCLE});
+    CHECK(x3d_session_destroy(session) == X3D_OK);
+  }
+}
+
+TEST_CASE("c api: local files that load each other settle") {
+  using namespace inline_cycle;
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "x3d_c_api_inline_cycle";
+  fs::create_directories(dir);
+  for (const auto &[name, other] : {std::pair{"a.x3d", "b.x3d"}, std::pair{"b.x3d", "a.x3d"}})
+    std::ofstream(dir / name) << inline_batch::world("<Inline url='\"" + std::string(other) + "\"'/>" +
+                                                     inline_batch::box);
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_file((dir / "a.x3d").string().c_str(), nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  const size_t first = shapes(session);
+  for (int tick = 1; tick < 6; ++tick) REQUIRE(x3d_session_tick(session, tick) == X3D_OK);
+  CHECK(shapes(session) == first);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+  fs::remove_all(dir);
+}
+
+TEST_CASE("c api: an Inline that fails at the load and again at the first tick is reported once") {
+  using namespace inline_cycle;
+  int asked = 0;
+  const std::string text = inline_batch::world("<Inline url='\"gone.x3d\"'/>");
+  x3d_load_options load{};
+  load.struct_size = sizeof load;
+  load.base_dir = "http://host/w";
+  load.resource_handler = serve;
+  load.resource_user = &asked;
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(reinterpret_cast<const uint8_t *>(text.data()), text.size(), &load, &doc) ==
+          X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = serve;
+  options.resource_user = &asked;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  for (int tick = 0; tick < 3; ++tick) REQUIRE(x3d_session_tick(session, tick) == X3D_OK);
+  CHECK(asked == 2);
+  CHECK(reasons(session) == std::vector<x3d_resource_reason>{X3D_RESOURCE_REASON_UNRESOLVED});
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}

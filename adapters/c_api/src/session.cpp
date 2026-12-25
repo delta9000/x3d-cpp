@@ -84,7 +84,8 @@ runtime::ViewVolume viewVolumeOf(const x3d_view &view) {
 std::optional<std::size_t> drawView(const x3d_session &session, uint32_t view) {
   if (view == X3D_VIEW_NONE) return std::nullopt;
   require(session.runtime->context().viewEye(view), X3D_ERR_ARGUMENT,
-          "no registered view with this index has an eye (x3d_session_set_views)");
+          "no registered view with this index has an eye (x3d_session_set_views); "
+          "X3D_VIEW_NONE is the scene's own viewer");
   return view;
 }
 

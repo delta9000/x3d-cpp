@@ -132,6 +132,11 @@ public:
   // (InlinePendingError): still loading, not failed. InlineRuntimeSystem asks
   // again each tick and LoadSensor reports them as loading.
   std::unordered_set<const X3DNode *> pendingInlines;
+  // Inlines refused because their url leads back to a document they stand in,
+  // with those urls. InlineRuntimeSystem does not ask for them again: a loader
+  // that no longer knows how it got here would load one more round (ADR-0070).
+  std::map<std::weak_ptr<X3DNode>, std::vector<std::string>,
+           std::owner_less<std::weak_ptr<X3DNode>>> refusedInlines;
   // Resume the pending candidate without reloading earlier entries.
   // The cursor is tied to the authored list.
   struct InlineFallbackCursor {

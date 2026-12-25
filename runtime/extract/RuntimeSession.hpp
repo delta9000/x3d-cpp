@@ -550,6 +550,7 @@ private:
   Budget budget_; // SessionOptions::budget
   SceneTextFactory::References createdText_; // what createNodes text may load
   codec::ParseLimits parseLimits_; // SessionOptions::parseLimits without its budget
+  bool inlinesRetried_ = false; // the first tick has asked again for unloaded Inlines
   X3DExecutionContext ctx_;
   BridgeResult bridge_;
   std::shared_ptr<NavigationSystem> nav_;

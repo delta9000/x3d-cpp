@@ -2,7 +2,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import ctypes as C
 import json
-import os
 from pathlib import Path
 import secrets
 import socket
@@ -14,7 +13,7 @@ import unittest
 ADAPTERS = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ADAPTERS / "c_api/python"))
 sys.path.insert(0, str(ADAPTERS / "x3drc/python"))
-from x3d_c import Library
+from x3d_c import Library, X3DError
 from x3d_c.abi import x3d_tick_timings
 from x3drc.client import Client, RpcError
 
@@ -44,29 +43,28 @@ class RemoteTests(unittest.TestCase):
 
     def test_live_sessions(self):
         native = LIB.native
-        listen = native.x3d_session_x3drc_listen
-        disconnect = native.x3d_session_x3drc_disconnect
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder, "policy.json")
             token = secrets.token_urlsafe(24)
             path.touch(mode=0o600)
-            path.write_text(json.dumps({"tokens": {token: "admin"}}))
+            policy = {"tokens": {token: "admin"}}
+            path.write_text(json.dumps(policy))
             with LIB.load_string(WORLD) as a, LIB.load_string(WORLD) as b:
-                pa, pb = C.c_uint16(), C.c_uint16()
-                for scene, port in [(a, pa), (b, pb)]:
-                    scene.tick(0)
-                    self.assertEqual(listen(scene.handle, os.fsencode(path), C.byref(port)), 0)
-                    self.assertGreater(port.value, 0)
-                self.assertNotEqual(pa.value, pb.value)
+                a.tick(0)
+                b.tick(0)
+                pa, pb = a.x3drc_listen(path), b.x3drc_listen(policy)
+                self.assertGreater(min(pa, pb), 0)
+                self.assertNotEqual(pa, pb)
                 # A failed replacement leaves the first listener serving its world.
                 for invalid in ["{}", "{", '{"tokens":{"":"admin"}}']:
                     path.write_text(invalid)
-                    failed = C.c_uint16(1)
-                    self.assertNotEqual(listen(a.handle, os.fsencode(path), C.byref(failed)), 0)
-                    self.assertEqual(failed.value, 0)
+                    with self.assertRaises(X3DError):
+                        a.x3drc_listen(path)
+                with self.assertRaises(X3DError):
+                    a.x3drc_listen({})
 
                 with ThreadPoolExecutor(1) as pool:
-                    clients = pool.submit(self.clients, pa.value, pb.value, token)
+                    clients = pool.submit(self.clients, pa, pb, token)
                     start = time.monotonic()
                     elapsed = 0
                     measured = 0
@@ -82,8 +80,8 @@ class RemoteTests(unittest.TestCase):
                 self.assertGreater(measured, 0)
                 self.assertEqual(a.get_field("Mover", "translation")[0], 3)
                 self.assertEqual(b.get_field("Mover", "translation")[0], -7)
-                self.assertEqual(disconnect(a.handle), 0)
-                self.assertEqual(disconnect(a.handle), 0)
+                a.x3drc_disconnect()
+                a.x3drc_disconnect()
                 a.set_field("Mover", "translation", (5, 0, 0))
                 a.tick(elapsed + 1)
                 self.assertEqual(a.get_field("Mover", "translation")[0], 5)
@@ -91,7 +89,7 @@ class RemoteTests(unittest.TestCase):
             for port in (pa, pb):
                 with self.assertRaises(ConnectionRefusedError):
                     # Windows tries a closed port for two seconds.
-                    socket.create_connection(("127.0.0.1", port.value), timeout=20).close()
+                    socket.create_connection(("127.0.0.1", port), timeout=20).close()
 
 
 if __name__ == "__main__":
