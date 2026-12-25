@@ -426,6 +426,57 @@ check "extract -f glb to stdout is glTF" \
 ec=$("$CLI" extract "$FIXTURE_SIMPLE" -f obj >/dev/null 2>&1; echo $?)
 check "extract unknown format exits 1" "$ec" "1"
 
+# The extrusion exceeds the vertex budget before tessellation. The box would
+# make a plausible but incomplete file if the snapshot flag went unnoticed.
+python3 - >"$TD/oversize.x3d" <<'PY'
+spine = " ".join(f"0 {i} 0" for i in range(3300))
+section = " ".join(f"{i} 0" for i in range(3301))
+print("<X3D profile='Full' version='4.1'><Scene><Shape><Box/></Shape>"
+      f"<Shape><Extrusion spine='{spine}' crossSection='{section}' beginCap='false' endCap='false'/>"
+      "</Shape></Scene></X3D>")
+PY
+"$CLI" validate "$TD/oversize.x3d" >/dev/null
+check "oversize extrusion passes validation" "$?" "0"
+for fmt in stl glb; do
+    dest="$TD/oversize.$fmt"
+    printf 'previous' >"$dest"
+    "$CLI" extract "$TD/oversize.x3d" -o "$dest" 2>"$TD/oversize.err"
+    check "truncated $fmt fails" "$?" "2"
+    check "truncated $fmt preserves the destination" "$(cat "$dest")" "previous"
+    grep -q 'error: .*truncated.*64000000' "$TD/oversize.err"
+    check "truncated $fmt reports the vertex limit" "$?" "0"
+    "$CLI" extract "$TD/oversize.x3d" -f "$fmt" >"$TD/oversize.out" 2>/dev/null
+    check "truncated $fmt leaves stdout empty" "$(wc -c <"$TD/oversize.out" | tr -d ' ')" "0"
+    "$CLI" extract "$TD/oversize.x3d" --allow-partial -o "$dest" 2>"$TD/oversize.err"
+    check "explicitly partial $fmt succeeds" "$?" "0"
+    grep -q 'warning: .*truncated.*64000000' "$TD/oversize.err"
+    check "partial $fmt still warns" "$?" "0"
+done
+check "partial STL contains the box" \
+    "$(od -A n -j 80 -N 4 -t u4 "$TD/oversize.stl" | tr -d ' ')" "12"
+check "partial GLB contains the box" "$(python3 - "$TD/oversize.glb" <<'PY'
+import json, struct, sys
+data = open(sys.argv[1], 'rb').read()
+size, = struct.unpack_from('<I', data, 12)
+doc = json.loads(data[20:20+size])
+prim = doc['meshes'][0]['primitives'][0]
+print(doc['accessors'][prim.get('indices', prim['attributes']['POSITION'])]['count'])
+PY
+)" "36"
+
+# A small graph with many paths can exhaust the visit budget without any
+# oversized mesh. Wrap each USE so no Group repeats a child directly.
+python3 - >"$TD/wide.x3d" <<'PY'
+tree = "<Group DEF='G0'/>"
+for i in range(1, 20):
+    tree = f"<Group DEF='G{i}'>{tree}<Group><Group USE='G{i-1}'/></Group></Group>"
+print(f"<X3D profile='Interchange' version='4.0'><Scene><Shape><Box/></Shape>{tree}</Scene></X3D>")
+PY
+"$CLI" extract "$TD/wide.x3d" -o "$TD/wide.glb" 2>"$TD/wide.err"
+check "incomplete walk fails" "$?" "2"
+grep -q 'truncated.*1000000 visits' "$TD/wide.err" && test ! -e "$TD/wide.glb"
+check "incomplete walk reports the limit and creates no file" "$?" "0"
+
 # An interpolator-driven Transform is exported as a glTF animation.
 anim_glb="$TD/sim_anim.glb"
 ec=$("$CLI" extract "$FIXTURES/sim-anim.x3d" -o "$anim_glb" 2>/dev/null; echo $?)
@@ -1218,17 +1269,17 @@ check "extract of a line set writes no facets" \
 grep -q "skipped geometry type 'line set'" "$TD/lines.log"
 check "extract reports the skipped line set" "$?" "0"
 
-# STL facet normals use the inverse-transpose under a non-uniform scale: a
-# plane with normal (1,1,0) scaled by (1,2,1) has normal (1,0.5,0)/|..|.
+# A facet normal follows the scaled triangle, even with an authored shading
+# normal pointing elsewhere. The plane normal becomes (1,0.5,0)/|..|.
 cat > "$TD/scaled.x3d" <<'X3D'
 <X3D profile='Interchange' version='4.0'><Scene><Transform scale='1 2 1'><Shape>
 <IndexedFaceSet coordIndex='0 1 2 -1' normalPerVertex='false'>
-<Coordinate point='1 -1 0 -1 1 0 1 -1 1'/><Normal vector='0.7071068 0.7071068 0'/>
+<Coordinate point='1 -1 0 -1 1 0 1 -1 1'/><Normal vector='1 0 0'/>
 </IndexedFaceSet></Shape></Transform></Scene></X3D>
 X3D
 "$CLI" extract "$TD/scaled.x3d" -o "$TD/scaled.stl" >/dev/null 2>&1
 check "extract of a scaled face exits 0" "$?" "0"
-check "STL facet normal follows the inverse-transpose" "$(python3 - "$TD/scaled.stl" <<'PY'
+check "STL facet normal follows the scaled geometry" "$(python3 - "$TD/scaled.stl" <<'PY'
 import struct, sys
 b = open(sys.argv[1], 'rb').read()
 n = struct.unpack_from('<3f', b, 84)
@@ -1236,6 +1287,31 @@ want = (0.894427, 0.447214, 0.0)
 print('ok' if all(abs(a - w) < 1e-4 for a, w in zip(n, want)) else n)
 PY
 )" "ok"
+
+# Both the stored normal and winding must point outwards. Looking only at
+# their dot product would miss an inside-out box with matching normals.
+for scale in '1 1 1' '1 -1 1'; do
+    cat > "$TD/mirror.x3d" <<X3D
+<X3D profile='Interchange' version='4.0'><Scene>
+<Transform scale='-1 1 1'><Transform scale='$scale'><Shape><Box/></Shape></Transform></Transform>
+</Scene></X3D>
+X3D
+    "$CLI" extract "$TD/mirror.x3d" -o "$TD/mirror.stl" 2>/dev/null
+    check "extract reflected box with child scale $scale" "$?" "0"
+    python3 - "$TD/mirror.stl" <<'PY'
+import struct, sys
+data = open(sys.argv[1], 'rb').read()
+assert struct.unpack_from('<I', data, 80) == (12,)
+for facet in struct.iter_unpack('<12f2x', data[84:]):
+    normal, p, q, r = facet[:3], facet[3:6], facet[6:9], facet[9:]
+    a, b, c = (y - x for x, y in zip(p, q))
+    d, e, f = (y - x for x, y in zip(p, r))
+    cross = (b*f - c*e, c*d - a*f, a*e - b*d)
+    assert sum(x*y for x, y in zip(cross, p)) > 0
+    assert normal == tuple(x/4 for x in cross)
+PY
+    check "outward STL winding and facet normals with child scale $scale" "$?" "0"
+done
 
 # sim rejects non-finite and oversized run lengths.
 for bad in "--fps nan" "--fps inf" "--duration nan" "--duration inf" "--ticks 1000001" "--duration 1e300"; do
@@ -1600,6 +1676,10 @@ usage_error "missing input file" validate --json
 usage_error "unknown format 'obj'; use stl or glb" extract "$FIXTURE_XML" -f obj
 usage_error "--fps requires a finite number, not '30x'" sim "$FIXTURE_XML" --fps 30x
 usage_error "--ticks requires an integer from 0 to 1000000, not '5.5'" sim "$FIXTURE_XML" --ticks 5.5
+usage_error "--ticks requires an integer from 0 to 1000000, not '2x'" sim "$FIXTURE_XML" --ticks 2x
+usage_error "--duration requires a finite number, not '1s'" sim "$FIXTURE_XML" --duration 1s
+check "sim accepts scientific notation for fps and duration" \
+    "$("$CLI" sim "$FIXTURE_ANIM" --fps 4e0 --duration 1e+0 --json 2>/dev/null)" "$json_sim"
 usage_error "--samples requires an integer of at least 1, not '3x'" import m.glb -o m.x3d --samples 3x
 usage_error "missing scenario file" run "$FIXTURE_XML"
 usage_error "unknown option: --bogus" run --bogus

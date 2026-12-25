@@ -1,0 +1,34 @@
+- id: TIMESENSOR-DECIMAL-BOUNDARY
+  nodes: [TimeSensor]
+  component: Time
+  clause: "8.4.1"
+  severity: major
+  status: fixed
+  fields: [TimeSensor.cycleCount, TimeSensor.fraction_changed]
+  summary: "At a decimal cycle boundary the fraction could jump to the first frame or the cycle count could lag by one."
+  note: >-
+    The count and fraction use the same cycle start. The decimal interval case in
+    timesensor_test.cpp checks the samples immediately before and after each boundary too.
+
+- id: INTERP-SMALL-ANGLE
+  nodes: [OrientationInterpolator]
+  component: Interpolation
+  clause: "19.4.6"
+  severity: minor
+  status: fixed
+  fields: [OrientationInterpolator.value_changed]
+  summary: "The midpoint of a small rotation could overshoot or collapse to zero."
+  note: >-
+    The linear blend is normalized and the angle is recovered from both parts of the quaternion.
+    The small rotation case in interpolator_test.cpp checks the unit length and angle.
+
+- id: INTERP-OPPOSITE-EXTREMES
+  nodes: [ScalarInterpolator, PositionInterpolator, PositionInterpolator2D, CoordinateInterpolator, CoordinateInterpolator2D]
+  component: Interpolation
+  clause: "19.2.2"
+  severity: minor
+  status: fixed
+  summary: "Blending finite values of opposite signs could overflow when their difference exceeded the float range."
+  note: >-
+    The runtime uses std::lerp for each component. The opposite-sign case in
+    interpolator_test.cpp checks scalar and vector midpoints.

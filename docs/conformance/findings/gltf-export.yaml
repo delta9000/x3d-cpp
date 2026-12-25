@@ -14,7 +14,7 @@
   severity: major
   status: fixed
   summary: "glTF export wrote sheared world matrices, which glTF forbids; readers that split them into translation, rotation and scale distorted the shape."
-  note: "Test: a placement with shear is two nodes that compose to it, in gltf_writer_geometry_test.cpp."
+  note: "gltf_writer_geometry_test.cpp checks that two nodes compose to the sheared placement. roundtrip_test.cpp checks local transform orthogonality and world-space box corners in static and animated scenes."
 
 - id: GLTF-EXPORT-VALUES
   nodes: [PointLight, SpotLight, Color, Material, PhysicalMaterial, TextureProperties, ImageTexture]

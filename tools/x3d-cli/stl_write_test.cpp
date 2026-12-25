@@ -9,7 +9,7 @@
 //   2. One triangle with known vertices → readback yields 3 vertices, bit-exact.
 //   3. Two triangles → vertex_count=6, normals reconstructed and reasonable.
 //   4. Geometric normal auto-computation (no normals supplied) — correct direction.
-//   5. Supplied normals are carried through (averaged to facet normal, then stored).
+//   5. A tiny reversed triangle has a unit normal in the opposite direction.
 #include "doctest/doctest.h"
 #include "stl_write.hpp"   // x3d::cli::writeStlBinary
 #include "StlReader.hpp"   // x3d::runtime::ext::parseStlBinary
@@ -136,26 +136,15 @@ TEST_CASE("geometric normal") {
     REQUIRE((near(nz, 1.0f, 1e-4f) && "geometric normal z should be +1"));
 }
 
-// Test 5: supplied normals → they appear (averaged) in the STL facet normal.
-TEST_CASE("supplied normals") {
+// Test 5: a small non-degenerate triangle still has a unit normal.
+TEST_CASE("tiny reversed facet") {
     std::vector<SFVec3f> pos = {
-        {0.0f, 0.0f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f},
+        {0.0f, 0.0f, 0.0f}, {0.0f, 1e-20f, 0.0f}, {1e-20f, 0.0f, 0.0f},
     };
-    // All three per-vertex normals point in -Z direction.
-    std::vector<SFVec3f> nor = {
-        {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f}, {0.0f, 0.0f, -1.0f},
-    };
-
-    std::string bytes = x3d::cli::writeStlBinary(pos, nor);
-    float nx, ny, nz;
-    std::memcpy(&nx, bytes.data() + 84 +  0, 4);
-    std::memcpy(&ny, bytes.data() + 84 +  4, 4);
-    std::memcpy(&nz, bytes.data() + 84 +  8, 4);
-
-    // Averaged + renormalized: still (0,0,-1).
-    REQUIRE((near(nx, 0.0f, 1e-4f) && "supplied-normal x should be 0"));
-    REQUIRE((near(ny, 0.0f, 1e-4f) && "supplied-normal y should be 0"));
-    REQUIRE((near(nz, -1.0f, 1e-4f) && "supplied-normal z should be -1"));
+    const auto bytes = x3d::cli::writeStlBinary(pos);
+    float nz;
+    std::memcpy(&nz, bytes.data() + 84 + 8, 4);
+    REQUIRE(near(nz, -1.0f));
 }
 
 // Test 6: invalid size (not divisible by 3) → exception.

@@ -2,7 +2,7 @@
 title: glTF export
 summary: "writeGlb: how extracted render items become a binary glTF 2.0 file and what is left out."
 tags: [subsystem, extract, gltf, export]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - extract.md
   - cli-suite.md
@@ -171,8 +171,8 @@ described above.
 | X3D side | glTF side |
 |---|---|
 | PositionInterpolator / OrientationInterpolator routed to a Transform's `translation`, `scale` or `rotation` | A glTF animation: the Transform is kept as a node (see below), the interpolator's `key`/`keyValue` become a `LINEAR` sampler (rotations as quaternions), and key times are `key × cycleInterval` of the TimeSensor routed to the interpolator's `set_fraction`. One animation per TimeSensor, named by its DEF |
-| PositionInterpolator / OrientationInterpolator routed to a Viewpoint's or OrthoViewpoint's `position` / `orientation`, a PositionInterpolator routed to a PointLight's or SpotLight's `location`, or to a DirectionalLight's or SpotLight's `direction` | Channels in the same animation: the camera or light node carries the authored value as its `translation`/`rotation` (a direction as the rotation aiming −Z along it), under a `matrix` node for the Transforms above it |
-| OrientationInterpolator routed to `GeoViewpoint.orientation` | A `rotation` channel under a `matrix` node for the geographic tangent frame and ancestor transforms. The tangent frame uses the export-time `position`. A ROUTE to geographic `position` is counted in `skippedAnimationRoutes` |
+| PositionInterpolator / OrientationInterpolator routed to a Viewpoint's or OrthoViewpoint's `position` / `orientation`, a PositionInterpolator routed to a PointLight's or SpotLight's `location`, or to a DirectionalLight's or SpotLight's `direction` | The camera or light node carries the authored value as its `translation`/`rotation` under the nodes for its ancestor Transforms. A direction becomes the rotation aiming −Z along it |
+| OrientationInterpolator routed to `GeoViewpoint.orientation` | A `rotation` channel under the nodes for the geographic tangent frame and ancestor transforms. The tangent frame uses the export-time `position`. A ROUTE to geographic `position` is counted in `skippedAnimationRoutes` |
 | PositionInterpolator / OrientationInterpolator routed to a Transform's `center` / `scaleOrientation` | Channels on the helper nodes (below): the `T+C` translation, the `SR` and `SR⁻¹` rotations and the tail translation |
 | Color/ScalarInterpolator routed to a material, light or viewpoint property (table below) | `KHR_animation_pointer` channels on the glTF property, in the same animation |
 | SplinePositionInterpolator, SplineScalarInterpolator, SquadOrientationInterpolator, and ColorInterpolator (X3D blends in HSV) | Sampled: each key interval is split into 8 `LINEAR` steps, valued by the runtime's own interpolation |
@@ -214,17 +214,14 @@ Animated properties (`KHR_animation_pointer`):
   R}` → `{rotation SR, scale S}` → `{translation SR⁻¹(−C), rotation SR⁻¹}`
   when it has a `scaleOrientation`.
 - Translation keys have the centre added.
-- Plain Transforms above an animated one collapse into one `matrix` node;
-  shapes below hang from the animated node with the remainder of their world
-  matrix, so every shape's composed matrix at export time equals its
-  `RenderItem::worldTransform`.
+- The writer combines static Transforms above, between and below animated
+  nodes. Each combined transform uses one `matrix` when possible. If the
+  combination introduces shear, the writer splits it across two nodes
+  whose product preserves the shape's `RenderItem::worldTransform` at export.
 - A repeated `key` (an X3D jump) is nudged forward by one float step, because
   glTF sample times must strictly increase.
-- Lights and cameras: a light or viewpoint below an animated Transform is a
-  child of that Transform's node, so it moves with it. One whose own
-  `location`, `position` or `orientation` is animated keeps that value as its
-  node's `translation`/`rotation` under a `matrix` node for its ancestors.
-  Static content uses world-space matrices at the scene root or below an
+- Lights and viewpoints below an animated Transform move with it.
+  Static content uses world-space transforms at the scene root or below an
   identity LocalFog scope node.
 - An animated `center` or `scaleOrientation` gets its helper nodes even when
   it is zero at export time. Between samples, the tail translation
