@@ -1,6 +1,6 @@
 // Fit hard shadows to indexed placements in each light's scope. Keep the
 // binary32 multiply order here: it can change the selected depth texel.
-use crate::{camera::*, feed::Session, ffi::*, gpu::*, lighting::*, render::Draw};
+use crate::{camera::*, feed::Session, feed::seen, ffi::*, gpu::*, lighting::*, render::Draw};
 use glam::{Mat4, Vec3};
 use std::collections::HashMap;
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, RenderPassDescriptor, Texture};
@@ -282,7 +282,7 @@ impl Lights {
                 let visible = casters
                     .iter()
                     .copied()
-                    .filter(|d| masks.is_none_or(|m| m[d.it.id as usize] & (1 << i) != 0))
+                    .filter(|d| masks.is_none_or(|m| seen(m, d.it.id) & (1 << i) != 0))
                     .collect::<Vec<_>>();
                 faces.push((v, p, visible));
             }

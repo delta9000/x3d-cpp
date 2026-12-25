@@ -370,8 +370,9 @@ pub fn run(g: &Gpu, path: &Path, seconds: u32, size: [u32; 2]) -> Result<()> {
 mod tests {
     use super::*;
     use crate::{
-        cave::live_error,
+        cave::{cache::set, live_error},
         feed::{Asset, Assets, Content},
+        ffi::*,
         gpu::validation_errors,
     };
     use std::sync::{
@@ -531,6 +532,36 @@ mod tests {
             let turn = Mat4::from_rotation_y(0.1).to_cols_array();
             view.session().world.borrow_mut().set_view_offset(&turn)?;
             assert!(!still(&mut view, 0.3)?, "{name}");
+        }
+        // No delta tells of a bounding box that appears, moves or goes.
+        let path = std::env::temp_dir().join(format!("x3d-box-{}.x3d", std::process::id()));
+        std::fs::write(
+            &path,
+            "<X3D profile='Full' version='4.0'><Scene><Transform DEF='Unseen'>
+            <Shape DEF='Hidden' visible='false' bboxDisplay='true'><Box/></Shape>
+            </Transform></Scene></X3D>",
+        )?;
+        let session = Session::load_with_input(&path, 320, 160, true);
+        std::fs::remove_file(&path)?;
+        let mut view = WorldView::new(session?, Mode::Smooth);
+        let mut t = 0.;
+        let mut next = |view: &mut WorldView| -> Result<bool> {
+            t += 0.1;
+            view.session().world.borrow_mut().tick(t)?;
+            view.update(&g)?;
+            let still = view.still();
+            view.draw(&g, &color, &mut Times::default())?;
+            Ok(still)
+        };
+        for (def, field, type_, value) in [
+            (c"Hidden", c"bboxDisplay", X3D_SFBOOL, &[0.][..]),
+            (c"Hidden", c"bboxDisplay", X3D_SFBOOL, &[f32::from_bits(1)]),
+            (c"Unseen", c"translation", X3D_SFVEC3F, &[1.5, 1.5, 0.]),
+        ] {
+            next(&mut view)?;
+            assert!(next(&mut view)?);
+            set(view.session(), def, field, type_, value)?;
+            assert!(!next(&mut view)?, "{def:?} {field:?} {value:?}");
         }
         assert_eq!(validation_errors(), 0);
         Ok(())

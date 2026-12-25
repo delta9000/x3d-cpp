@@ -141,6 +141,63 @@ TEST_CASE("bboxDisplay: hidden shared placements contribute to computed bounds")
   CHECK(feq(boxes[2].world.transformPoint({1, 0, 0}).x, 10.0f));
 }
 
+TEST_CASE("bboxDisplay: every bounded node type shows its box") {
+  for (const char *type : {"Anchor", "Billboard", "CADAssembly", "CADFace", "CADLayer", "CADPart",
+                           "Collision", "GaussianSplats", "GeoLOD", "GeoLocation", "GeoTransform", "Group",
+                           "HAnimHumanoid", "HAnimJoint", "HAnimSegment", "HAnimSite", "LOD",
+                           "LayoutGroup", "ParticleSystem", "PickableGroup", "ScreenGroup", "Shape",
+                           "StaticGroup", "Switch", "Transform", "Viewport", "VolumeData",
+                           "IsoSurfaceVolumeData", "SegmentedVolumeData", "Inline", "NurbsSet",
+                           "CollidableShape", "CollidableOffset", "CollisionSpace"}) {
+    CAPTURE(std::string(type));
+    auto node = createX3DNode(type);
+    REQUIRE(node);
+    setF(node, "bboxDisplay", std::any(SFBool{true}));
+    setF(node, "bboxSize", std::any(SFVec3f{1, 2, 3}));
+    Scene scene;
+    scene.addRootNode(node);
+    X3DExecutionContext ctx;
+    ctx.buildSceneGraph(scene);
+    SceneExtractor ex(ctx, scene);
+    ex.fullSnapshot();
+    CHECK(ex.boundingBoxDisplays().size() == 1);
+    setF(node, "bboxDisplay", std::any(SFBool{false}));
+    CHECK(ex.boundingBoxDisplays().empty());
+  }
+}
+
+TEST_CASE("bboxDisplay: boxes come and go with field changes and added nodes") {
+  auto group = createX3DNode("Group");
+  addChild(group, boxShape({1, 1, 1}));
+  Scene scene;
+  scene.addRootNode(group);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  SceneExtractor ex(ctx, scene);
+  ex.fullSnapshot();
+  CHECK(ex.boundingBoxDisplays().empty());
+
+  double now = 0.0;
+  const auto display = [&](const std::shared_ptr<X3DNode> &node, bool on) {
+    ctx.postEvent(node.get(), "bboxDisplay", SFBool{on});
+    ctx.tick(now += 1.0);
+    ex.delta();
+    return ex.boundingBoxDisplays().size();
+  };
+  CHECK(display(group, true) == 1);
+  CHECK(display(group, false) == 0);
+
+  auto added = boxShape({2, 2, 2});
+  setF(added, "bboxDisplay", std::any(SFBool{true}));
+  ctx.postEvent(group.get(), "addChildren", std::any(std::vector<std::shared_ptr<X3DNode>>{added}));
+  ctx.tick(now += 1.0);
+  ex.delta();
+  const auto boxes = ex.boundingBoxDisplays();
+  REQUIRE(boxes.size() == 1);
+  CHECK(boxes[0].node == added.get());
+  CHECK(display(added, false) == 0);
+}
+
 TEST_CASE("TextureProperties borderWidth, texturePriority and textureCompression reach the sampler") {
   auto props = createX3DNode("TextureProperties");
   auto tex = createX3DNode("ImageTexture");

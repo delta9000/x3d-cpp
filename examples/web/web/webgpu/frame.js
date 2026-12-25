@@ -252,7 +252,7 @@ export const frameMethods = {
     this.frameResources.length = 0;
     const used = { lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, slots: 0, textures: 0, params: 0, programs: 0 };
     this._sweepCubes();
-    const items = [...this.items.values(), ...this._attachedItems()], main = items.filter(it => !it.target);
+    const items = [...this.items.values(), ...this.boxes, ...this._attachedItems()], main = items.filter(it => !it.target);
     this._writeLightIndices(items);
     const layers = [];
     for (const L of this.layers) {
@@ -263,7 +263,8 @@ export const frameMethods = {
       if (this.hostCamera && L.active) camera = { ...camera, ...this.hostCamera };
       else if (this.layers.length === 1 && !L.ordinal && this.options.fitCamera && this.unbound) {
         // Attached views have independent feeds and can move without a sync here.
-        const bounds = this.attached.size ? this._bounds(main) : (this.sceneBounds ??= this._bounds(main));
+        const fitted = () => this._bounds(main.filter(it => !it.isBox));
+        const bounds = this.attached.size ? fitted() : (this.sceneBounds ??= fitted());
         camera = this._fittedCamera(camera, bounds);
       }
       layers.push({ ...L, camera: this._depthCamera(camera, mine), region, items: mine });
@@ -379,7 +380,7 @@ export const frameMethods = {
       const visibility = new Map();
       const visible = (it, r) => {
         // Attached scenes have their own ID space and a host-side transform.
-        if (it.sourceBrowser) return true;
+        if (it.sourceBrowser || it.isBox) return true;
         if (r.width === region.width && r.height === region.height) {
           mainMasks ||= this._visibility([mul(proj, view)], r.width, r.height);
           return mainMasks[it.id] & (1 << (L.face ?? 0));

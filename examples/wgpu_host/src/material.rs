@@ -55,6 +55,19 @@ fn classic_texture(t: &x3d_texture_data, combine: [u32; 4]) -> bool {
 }
 
 impl Material {
+    /// Of a line that no light or fog reaches.
+    pub(crate) fn white() -> Self {
+        Self {
+            front: x3d_material_data {
+                model: X3D_MATERIAL_UNLIT,
+                emissive: [1.; 3],
+                filled: 1,
+                ..Default::default()
+            },
+            classic: true,
+            ..Default::default()
+        }
+    }
     /// While an image decodes, `previous` lends the one it takes the place of.
     pub fn read(
         g: &Gpu,

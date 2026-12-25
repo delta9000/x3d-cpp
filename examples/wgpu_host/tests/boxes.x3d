@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <!-- Displayed bounding boxes: of a box that turns, of a shape that does not show, and in a texture. -->
+  <Scene>
+    <Viewpoint position="0 0 8"/>
+    <Transform DEF="Turned" translation="-2 0 0" rotation="0 1 1 0.5">
+      <Shape><Appearance><Material diffuseColor="0.8 0.3 0.2"/></Appearance><Box/></Shape>
+    </Transform>
+    <Transform DEF="Unseen" translation="2 1 0">
+      <Shape DEF="Hidden" visible="false" bboxDisplay="true"><Appearance><Material/></Appearance><Sphere/></Shape>
+    </Transform>
+    <Transform translation="2 -1.5 0">
+      <Shape>
+        <Appearance>
+          <Material diffuseColor="0 0 0" emissiveColor="1 1 1">
+            <RenderedTexture containerField="emissiveTexture" width="64" height="64" update="ALWAYS">
+              <Viewpoint position="0 0 5"/>
+              <Transform DEF="Pictured" rotation="1 1 0 0.4">
+                <Shape DEF="Framed"><Appearance><Material diffuseColor="0.2 0.4 0.9"/></Appearance><Box/></Shape>
+              </Transform>
+            </RenderedTexture>
+          </Material>
+        </Appearance>
+        <Box/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

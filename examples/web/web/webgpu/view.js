@@ -3,6 +3,7 @@ import { ENV_BYTES, SLOTS, TEX_BYTES, TEXS_BYTES } from './layout.js';
 import { mul, mul32, invert } from './math.js';
 import { sharedPipelines, pipelineMethods } from './pipelines.js';
 import { meshMethods } from './meshes.js';
+import { boxMethods } from './boxes.js';
 import { skinMethods } from './skin.js';
 import { textureMethods } from './textures.js';
 import { shadowEnabled, lightingMethods } from './lighting.js';
@@ -50,7 +51,7 @@ export class X3DWebGPUView {
     // options.glyphAtlas {width, height, rgba}: the atlas the browser's glyph handler indexes.
     this.glyphAtlas = this.options.glyphAtlas ? this._uploadTexture(this.options.glyphAtlas, false) : this.white;
     this.meshes = new Map(); this.meshAliases = new Map(); this.sharedMeshes = new Map(); this.sharedMeshBytes = 0; this.meshSerial = 0;
-    this.items = new Map(); this.particleMeshes = [];
+    this.items = new Map(); this.boxes = []; this.particleMeshes = [];
     this.attached = new Map();
     this.slotsByPass = new Map(); this.freeSlots = []; this.slotCount = 0;
     this.programPool = []; this.programGroups = new WeakMap(); this.cubeTextures = new Map(); this.whites = {};
@@ -74,7 +75,7 @@ export class X3DWebGPUView {
     const layer = this.layers[0]?.ordinal ?? 0;
     for (const [view, { placements, placed }] of this.attached) {
       if (view.destroyed) continue;
-      for (const it of view.items.values()) {
+      for (const it of [...view.items.values(), ...view.boxes]) {
         if (it.volume || it.particles) continue;   // both are read from their own view's session each frame
         placements.forEach((p, k) => {
           const key = `${it.id}:${k}`;
@@ -139,6 +140,7 @@ export class X3DWebGPUView {
     this._releaseTexGroup(this.untextured?.texRecord);
     for (const rec of this.texCache.values()) rec.texture.destroy();
     this.texCache.clear();
+    if (this.boxLines) this._destroyMesh(this.boxLines.mesh);
     for (const g of [...this.meshes.values(), ...this.particleMeshes]) this._destroyMesh(g);
     this.meshes.clear(); this.meshAliases.clear(); this.sharedMeshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
     this.itemSlots.length = 0; this.itemData = this.itemOffsets = null;
@@ -469,6 +471,7 @@ export class X3DWebGPUView {
       if (envChanged || changed) this._backgroundFaces(L);
       return L;
     });
+    this._readBoxes();
     this._readCaptures();
     // No delta flag covers these lights, but the session counts their changes.
     const revisions = br._read('x3d_projected_light_revisions', br.b.fn.x3d_session_projected_light_revisions, br.session);
@@ -494,7 +497,7 @@ function sameEnvironment(a, b) {
 }
 
 // Keep the view's methods non-enumerable, like methods declared in the class.
-for (const methods of [pipelineMethods, meshMethods, skinMethods, textureMethods, lightingMethods, environmentMethods,
+for (const methods of [pipelineMethods, meshMethods, boxMethods, skinMethods, textureMethods, lightingMethods, environmentMethods,
   backgroundMethods, captureMethods, splatMethods, volumeMethods, frameMethods, programMethods]) {
   for (const [name, value] of Object.entries(methods))
     Object.defineProperty(X3DWebGPUView.prototype, name, { value, writable: true, configurable: true });

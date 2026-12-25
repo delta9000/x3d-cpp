@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.0">
+  <!-- Displayed bounding boxes: around a turned box, a hidden shape and an authored extent, under fog, and in a texture. -->
+  <Scene>
+    <Viewpoint position="1.1 1.4 8" orientation="-1 0.7 0 0.2"/>
+    <Fog visibilityRange="14" color="0.2 0.3 0.4"/>
+    <Transform bboxDisplay="true" translation="-2 0 0" rotation="0 1 1 0.5">
+      <Shape><Appearance><Material diffuseColor="0.8 0.3 0.2"/></Appearance><Box/></Shape>
+    </Transform>
+    <Transform translation="2 1 0">
+      <Shape visible="false" bboxDisplay="true"><Appearance><Material/></Appearance><Sphere/></Shape>
+    </Transform>
+    <Transform translation="2 -1.5 0">
+      <Shape>
+        <Appearance>
+          <Material diffuseColor="0 0 0" emissiveColor="1 1 1">
+            <RenderedTexture containerField="emissiveTexture" width="64" height="64" update="ALWAYS">
+              <Viewpoint position="0 0 5"/>
+              <Transform rotation="1 1 0 0.4">
+                <Shape bboxDisplay="true"><Appearance><Material diffuseColor="0.2 0.4 0.9"/></Appearance><Box/></Shape>
+              </Transform>
+            </RenderedTexture>
+          </Material>
+        </Appearance>
+        <Box/>
+      </Shape>
+    </Transform>
+    <Group bboxDisplay="true" bboxCenter="0 0 -1" bboxSize="7 5 4"/>
+  </Scene>
+</X3D>

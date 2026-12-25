@@ -906,7 +906,7 @@ impl Cache {
             let (masks, _) = visibility.eye((rect.w, rect.h), chunk * 16);
             let instanced = p.instanced();
             for &(id, slot) in &run.members {
-                let mut bits = masks.get(id as usize).copied().unwrap_or(0);
+                let mut bits = seen(masks, id);
                 while bits != 0 {
                     let eye = &mut self.eyes[bits.trailing_zeros() as usize];
                     bits &= bits - 1;
@@ -1181,7 +1181,7 @@ impl Cache {
             let clip = rect.intersect(self.full.region(it.info.clip, true));
             let shown = clip.valid() && {
                 let (masks, bit) = visibility.eye((rect.w, rect.h), index);
-                masks.get(id as usize).is_some_and(|v| v & bit != 0)
+                seen(masks, id) & bit != 0
             };
             // A hidden surface still casts shadows.
             if !shown && !shadowed {
@@ -1299,7 +1299,7 @@ impl Cache {
             let p = &self.placements[i];
             let r = self.frames[p.viewport].rect;
             let (masks, bit) = visibility.eye((r.w, r.h), index);
-            if masks.get(p.id as usize).is_some_and(|v| v & bit != 0) {
+            if seen(masks, p.id) & bit != 0 {
                 let it = &s.items[find(s.items, p.id)];
                 let z = eye_depth(view, it.model, it.center);
                 self.transparent.push((z, it.rank, Blended::Kept(i)));
@@ -2751,7 +2751,7 @@ fn compare_edits(
     Ok(())
 }
 #[cfg(test)]
-fn set(
+pub(crate) fn set(
     s: &Session,
     def: &std::ffi::CStr,
     field: &std::ffi::CStr,
@@ -2865,6 +2865,38 @@ fn draw_order_after_edits() -> Result<()> {
         |i, picture, _| {
             assert!(picture != previous, "edit {i} is invisible");
             previous = picture;
+        },
+    )
+}
+
+// Boxes that bboxDisplay shows, moves with their nodes and hides again. No
+// delta lists them.
+#[test]
+#[ignore = "requires Vulkan"]
+fn displayed_boxes() -> Result<()> {
+    let on = [f32::from_bits(1)];
+    let turned = [1., 0., 0., 1.];
+    let edits: [(_, _, _, &[f32]); 6] = [
+        (c"Turned", c"bboxDisplay", X3D_SFBOOL, &on),
+        (c"Turned", c"rotation", X3D_SFROTATION, &turned),
+        (c"Unseen", c"translation", X3D_SFVEC3F, &[1.5, 1.5, 0.]),
+        (c"Framed", c"bboxDisplay", X3D_SFBOOL, &on),
+        (c"Pictured", c"rotation", X3D_SFROTATION, &turned),
+        (c"Hidden", c"bboxDisplay", X3D_SFBOOL, &[0.]),
+    ];
+    let edit = |i: usize, s: &Session| {
+        let (def, field, type_, value) = edits[i];
+        set(s, def, field, type_, value)
+    };
+    let mut previous = Vec::new();
+    compare_edits(
+        "boxes",
+        edits.len(),
+        edit,
+        |_| true,
+        |i, pixels, _| {
+            assert!(pixels != previous, "edit {i} shows nothing");
+            previous = pixels;
         },
     )
 }

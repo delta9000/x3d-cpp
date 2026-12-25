@@ -237,7 +237,8 @@ void DrawPrograms::initUnlitAndPbr(const std::string &shaderDir, const RenderOpt
 void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extractor,
                              const GpuMeshes &gpuMeshes, const GpuSkins &gpuSkins,
                              MaterialTextures &textures, CubeTextures &cubes,
-                             const ViewLights &lighting, GLuint glyphAtlasTex, int frameNo,
+                             const ViewLights &lighting, const BoxPass &boxes,
+                             GLuint glyphAtlasTex, int frameNo,
                              bool wireframe, VolumeItems &volumeItems,
                              std::vector<const ex::RenderItem *> &splatItems) {
   const auto &[pass, camera, region, w, h, exclude, fixedRegion] = viewParams;
@@ -1105,6 +1106,7 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
   glDisable(GL_BLEND);
   glDepthMask(GL_TRUE);
   for (ex::RenderItemId id : opaqueItems) drawItem(id);
+  boxes.draw(viewParams);
 
   // blended pass: back-to-front, GL_BLEND on, depth-MASK off (test still on).
   if (!blendedItems.empty()) {

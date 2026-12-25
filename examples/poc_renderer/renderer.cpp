@@ -98,6 +98,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
   programs.initPhong(shaderDir, glyphAtlas, fonts);
   SplatPass splats(shaderDir);
   VolumePass volumes(shaderDir);
+  BoxPass boxes(shaderDir);
   ShadowMaps shadows;
   programs.initUnlitAndPbr(shaderDir, options, shadows);
   Background background(shaderDir);
@@ -441,12 +442,13 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
       glClear(GL_DEPTH_BUFFER_BIT);
       background.draw(pass.layer.background, camera, region, textures);
 
-      if ((programs.phongProg || programs.unlitProg || programs.pbrProg) && !pass.items.empty()) {
+      if ((programs.phongProg || programs.unlitProg || programs.pbrProg) &&
+          (!pass.items.empty() || !pass.boxes.empty())) {
         const ViewLights lighting(view, extractor, gpuMeshes, gpuSkins, textures, cubes, shadows);
         std::vector<const ex::RenderItem *> splatItems; // X3D 4.1 GaussianSplats
         VolumeItems volumeItems; // §41 (eye z)
         programs.drawItems(view, extractor, gpuMeshes, gpuSkins, textures, cubes, lighting,
-                           glyphAtlas.glyphAtlasTex, frameNo, diagnostics.wireframe,
+                           boxes, glyphAtlas.glyphAtlasTex, frameNo, diagnostics.wireframe,
                            volumeItems, splatItems);
         volumes.draw(view, extractor.snapshotLocalFogs(), volumeItems);
         splats.draw(view, splatItems);
@@ -637,6 +639,7 @@ int runRenderer(GLFWwindow *win, x3d::runtime::Scene &scene,
   if (splats.splatProg) glDeleteProgram(splats.splatProg);
   if (volumes.volumeProg) glDeleteProgram(volumes.volumeProg);
   background.release();
+  boxes.release();
   volumes.releaseTexturesAndVao();
   splats.releaseBuffers();
   for (auto &kv : programs.authorProgCache) if (kv.second) glDeleteProgram(kv.second);

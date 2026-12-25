@@ -384,6 +384,38 @@ impl Mesh {
                 || self.fingerprint == other.fingerprint
                     && self.holds(&other.vertices, &other.indices, other.upload.topology))
     }
+    /// Line segments without normals or colours.
+    pub(crate) fn lines(g: &Gpu, points: &[Vec3], segments: &[u32]) -> Self {
+        let mut bounds = (Vec3::INFINITY, Vec3::NEG_INFINITY);
+        let vertices = points
+            .iter()
+            .map(|p| {
+                bounds = (bounds.0.min(*p), bounds.1.max(*p));
+                let mut v = [0.; STRIDE];
+                put(&mut v, 0, &p.to_array());
+                put(&mut v, 6, &[1.; 4]);
+                v[10] = -1.;
+                v
+            })
+            .collect();
+        let topology = X3D_LINES;
+        Self {
+            bounds,
+            topology,
+            solid: false,
+            ccw: true,
+            normals: false,
+            glyph: false,
+            tc3: false,
+            colors: 0,
+            fog_depths: false,
+            attributes: None,
+            upload: Uploads::share(&g.uploads, g, vertices, segments.to_vec(), topology),
+            skin: None,
+            triangle_order: OnceLock::new(),
+            triangles: OnceLock::new(),
+        }
+    }
     pub fn read(g: &Gpu, s: &Session, id: u32, particle: Option<Mat4>) -> Result<Self> {
         unsafe {
             let skin = match particle {
