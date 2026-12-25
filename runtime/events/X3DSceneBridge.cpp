@@ -309,6 +309,7 @@ void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f) {
   std::pmr::unordered_set<const X3DNode *> seen(&arena);
   seen.reserve(scene.rootNodes.size() + scene.protoPeerNodes.size());
   std::vector<X3DNode *> stack;
+  const bool authorNodes = scene.authorFields && scene.authorFields->hasNodeFields();
   auto walk = [&](X3DNode *root) {
     stack.push_back(root);
     while (!stack.empty()) {
@@ -320,6 +321,10 @@ void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f) {
       forEachSceneChild(scene.expandedInlineScenes, *n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
         stack.push_back(c.get());
       });
+      if (authorNodes)
+        forEachShaderFieldNode(*scene.authorFields, *n, [&](const std::shared_ptr<X3DNode> &c) {
+          stack.push_back(c.get());
+        });
       std::reverse(stack.begin() + firstChild, stack.end());
     }
   };

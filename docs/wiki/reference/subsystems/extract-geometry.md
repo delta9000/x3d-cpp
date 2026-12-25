@@ -60,8 +60,8 @@ Indexed fans and strips use the original index stream. A negative index
 starts a new run. A skipped triangle still advances the strip winding.
 With `normalPerVertex` FALSE an authored `Normal` or `Tangent` supplies one
 vector for each triangle, counted across all fans or strips with the skipped
-ones included (REN-FAN-STRIP-FACE-NORMALS). QuadSet and IndexedQuadSet apply
-authored normals to the vertices either way (CAD-QUAD-FACE-NORMALS).
+ones included (REN-FAN-STRIP-FACE-NORMALS). For QuadSet and IndexedQuadSet it
+supplies one for each quadrilateral (CAD-QUAD-FACE-NORMALS).
 
 ## Concave faces
 

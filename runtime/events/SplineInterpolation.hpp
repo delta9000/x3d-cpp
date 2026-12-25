@@ -13,8 +13,8 @@
 //     intermediate quaternions auto-computed, clamped at the ends. N=2 reduces
 //     to plain SLERP (== OrientationInterpolator).
 //   - easeInEaseOut: the §19.4.4 ten-step algorithm; the eased *local* fraction
-//     is remapped to the global key domain (matching shipping browsers, so the
-//     output is directly usable as a downstream interpolator's set_fraction).
+//     is remapped to the global key domain, so the output is directly usable as
+//     a downstream interpolator's set_fraction (finding INTERP-EASE-DOMAIN).
 #ifndef X3D_RUNTIME_SPLINE_INTERPOLATION_HPP
 #define X3D_RUNTIME_SPLINE_INTERPOLATION_HPP
 

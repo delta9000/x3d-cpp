@@ -30,6 +30,8 @@
 #include <any>
 #include <array>
 #include <cmath>
+#include <iterator>
+#include <optional>
 #include <stdexcept>
 
 namespace x3d::runtime::extract {
@@ -126,6 +128,23 @@ void SceneExtractor::configureTextureRefresh() const {
 }
 
 RenderDelta SceneExtractor::Impl::fullSnapshot() { return finished(snapshot(false)); }
+
+std::vector<RenderItem>
+SceneExtractor::zeroScaleItems(const std::unordered_set<const X3DNode *> &transforms) const {
+  std::vector<RenderItem> hidden;
+  // A copy walks, so this extractor keeps its baseline.
+  Impl grown(*impl_);
+  std::ranges::copy_if(transforms, std::inserter(grown.growing_, grown.growing_.end()),
+                       [](const X3DNode *n) { return zeroScale(n); });
+  if (grown.growing_.empty()) return hidden;
+  for (const RenderItemId id : grown.fullSnapshot().added) {
+    RenderItem &item = grown.items_[id];
+    if (!item.renderedTexture &&
+        std::ranges::any_of(item.path, [&](const X3DNode *n) { return grown.growing_.contains(n); }))
+      hidden.push_back(std::move(item));
+  }
+  return hidden;
+}
 
 bool SceneExtractor::Impl::budgetExceeded() const {
   return walkBudget_.tripped || collectTruncated_;
@@ -888,11 +907,15 @@ void SceneExtractor::Impl::walk(const X3DNode *n, const Mat4 &worldM, PathKey &p
       : shape ? shape->getVisible() : geombounds::getField<bool>(*n, "visible", true);
   if (!visible) return;
   // §10.4.4: a zero scale component means child geometry is not displayed.
+  std::optional<Mat4> grown; // zeroScaleItems() places what the scale hides
   const auto &scale = transform ? transform->getScale() : SFVec3f{1, 1, 1};
   if (scale.x == 0 || scale.y == 0 || scale.z == 0 ||
       (!transform && !shape && zeroScale(n))) {
-    zeroScaled_.insert(n);
-    return;
+    if (growing_.contains(n)) grown = TransformSystem::grownMatrix(n);
+    if (!grown) {
+      zeroScaled_.insert(n);
+      return;
+    }
   }
   zeroScaled_.erase(n);
   const bool specialPlacement = !transform && !shape;
@@ -900,7 +923,7 @@ void SceneExtractor::Impl::walk(const X3DNode *n, const Mat4 &worldM, PathKey &p
   const bool mayUseScreenText = shape && shape->getGeometry() &&
       shape->getGeometry()->nodeTypeName() == "Text";
   Mat4 local;
-  const Mat4 here = transform
+  const Mat4 here = grown ? worldM * *grown : transform
       ? worldM * localMatrixOf(*transform)
       : shape && !mayUseScreenText ? worldM : placementFrame(n, worldM, path, local);
   path.push_back(n);

@@ -192,7 +192,6 @@ pub struct Own {
 struct View {
     // The common fonts and those the world brings for this file.
     collection: Collection,
-    own: HashSet<String>,
     // Families that a font on its way may have.
     loading: HashSet<String>,
 }
@@ -200,7 +199,6 @@ impl View {
     fn new(common: &Common) -> Self {
         Self {
             collection: common.collection.clone(),
-            own: HashSet::new(),
             loading: HashSet::new(),
         }
     }
@@ -213,11 +211,6 @@ impl View {
                 ..Default::default()
             };
             (self.collection).register_fonts(own.file.clone(), Some(named));
-            self.own.insert(own.family.clone());
-        }
-        for (family, _) in found {
-            let name = self.collection.family_name(family);
-            self.own.extend(name.map(str::to_owned));
         }
     }
 }
@@ -340,10 +333,10 @@ impl Fonts {
         }
         let view = self.views.get_mut(&style.scope);
         let view = view.unwrap_or(&mut self.others);
-        // A world may bring its own SERIF.
+        // A font of the world does not replace SERIF, SANS or TYPEWRITER.
         let first = match style.generic() {
-            Some(generic) if !view.own.contains(&style.family) => QueryFamily::Generic(generic),
-            _ => QueryFamily::Named(&style.family),
+            Some(generic) => QueryFamily::Generic(generic),
+            None => QueryFamily::Named(&style.family),
         };
         let mono = style.generic() == Some(GenericFamily::Monospace);
         let mut bundled = self.common.bundled.clone();

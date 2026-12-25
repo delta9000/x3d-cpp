@@ -267,7 +267,7 @@ void sceneEdits() {
 void batchEdit() {
   auto session = open();
   // --8<-- [start:batch-edit]
-  using Edit = x3d::runtime::SceneEdit;
+  using Edit = x3d::sdk::SceneEdit;
   const auto shelf = session->createNodes("<Transform translation='0 2 0'/>").front();
   const auto ball = session->createNodes("<Shape><Sphere/></Shape>").front();
 

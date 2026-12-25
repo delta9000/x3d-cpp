@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -130,6 +131,10 @@ public:
   // Read a transform-bearing node's local matrix from its TRS fields via
   // reflection. Public so BoundsSystem/PickSystem/LightSystem can reuse it.
   static Mat4 localMatrix(const X3DNode *n, const geo::GeoProjection &projection);
+
+  // The same for a node whose scale has a zero component, with each zero taken
+  // as 1. nullopt when no component is zero, and for a geographic frame.
+  static std::optional<Mat4> grownMatrix(const X3DNode *n);
 
   // The rotation a transform-bearing node applies: its rotation field, within
   // its geographic frame if it has one. Scale and translation are left out.

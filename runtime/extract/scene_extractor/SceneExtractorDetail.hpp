@@ -359,6 +359,8 @@ struct SceneExtractor::Impl {
 
   // Transforms whose subtree the last walk skipped for a zero scale.
   std::unordered_set<const X3DNode *> zeroScaled_;
+  // Transforms whose zero scale counts as 1 (zeroScaleItems()).
+  std::unordered_set<const X3DNode *> growing_;
 
   Mat4 placementFrame(const X3DNode *n, const Mat4 &world, const PathKey &path,
                       Mat4 &local) const;

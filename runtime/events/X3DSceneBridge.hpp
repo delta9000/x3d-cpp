@@ -101,9 +101,8 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);
 namespace detail {
 
 /// Visit every node reachable from `scene` exactly once (DEF/USE-shared nodes
-/// are visited once), descending the generic SFNode/MFNode field slots — the
-/// Visited-set guards against shared
-/// subgraphs and cycles. `f` receives each raw node pointer.
+/// are visited once), descending the SFNode/MFNode fields and the author fields
+/// of shaders. `f` receives each raw node pointer.
 void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f);
 void forEachLiveNode(const Scene &scene, const X3DExecutionContext &ctx,
                      const std::function<void(X3DNode *)> &f);

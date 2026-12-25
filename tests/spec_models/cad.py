@@ -32,7 +32,10 @@ def quad_rules(clause: str, node: str, averaged: bool) -> dict[str, Rule]:
             clause, "A generated normal is perpendicular to its quadrilateral, on the front side"
             + ("" if averaged else ", whatever normalPerVertex says") + "."),
         "normal-node": Rule(
-            clause, "A Normal node's vectors apply to the vertices as the coordinates do."),
+            clause, "With normalPerVertex TRUE a Normal node's vectors apply to the vertices as the coordinates do."),
+        "face-normal-node": Rule(
+            "11.3.2", "With normalPerVertex FALSE a Normal node's vectors apply to the "
+            "quadrilaterals in order, one for all the corners of each."),
         "color-node": Rule(
             clause, "Colours apply to the vertices as the coordinates do, whatever "
             "colorPerVertex says; a Color colour is opaque."),
@@ -49,8 +52,8 @@ def quad_rules(clause: str, node: str, averaged: bool) -> dict[str, Rule]:
             clause, "A quadrilateral of no area, or one drawn twice, may be dropped; its "
             "attributes are undefined.", "open"),
         "undefined": Rule(
-            clause, "Indices out of range, fewer colours, normals or texture coordinates than "
-            "coordinates, and per-face normals from a Normal node leave the result undefined.",
+            clause, "Indices out of range, and fewer colours, normals or texture coordinates than "
+            "the vertices or faces they apply to, leave the result undefined.",
             "open"),
     }
     if averaged:
@@ -137,8 +140,9 @@ class QuadModel(MeshModel):
         self.colors = [random_color(rng, self.color_kind == "ColorRGBA") for _ in range(count)]
         self.normals = None
         if rng.random() < 0.25:
-            self.normals = [xm.normalize(xm.add(self.front_of(self.points[i]), (0.1, 0.0, 0.0)))
-                            for i in range(n)]
+            fronts = ([self.front_of(self.points[i]) for i in range(n)] if self.npv
+                      else self.face_fronts())
+            self.normals = [xm.normalize(xm.add(front, (0.1, 0.0, 0.0))) for front in fronts]
         self.texcoords = None
         if rng.random() < 0.35:
             count = n if rng.random() < 0.95 else max(0, n - 1)
@@ -154,6 +158,17 @@ class QuadModel(MeshModel):
             if q in [self.points[i] for i in quad]:
                 total = xm.add(total, self.front(newell_normal([self.points[i] for i in quad])))
         return xm.normalize(total) if xm.norm(total) > 1e-9 else (0.0, 0.0, 1.0)
+
+    def face_fronts(self):
+        """The front normal of each quad, turned a little further for each so that no two
+        quads share a vector; +Z for a quad that has none."""
+        fronts = []
+        for k, quad in enumerate(self.quads()):
+            rh = (newell_normal([self.points[i] for i in quad])
+                  if all(i < len(self.points) for i in quad) else (0.0, 0.0, 0.0))
+            front = xm.normalize(self.front(rh)) if xm.norm(rh) > 1e-9 else (0.0, 0.0, 1.0)
+            fronts.append(xm.add(front, (0.0, 0.02 * k, 0.03 * k)))
+        return fronts
 
     def front(self, rh):
         return rh if self.ccw else tuple(-x for x in rh)
@@ -233,7 +248,9 @@ class QuadModel(MeshModel):
 
     def normal_at(self, i, k, quads, rhs, sound, sharing):
         if self.normals is not None:
-            if not self.npv or len(self.normals) < len(self.points):
+            if not self.npv:
+                return exact(self.normals[k], tol=1e-4), "face-normal-node", ()
+            if len(self.normals) < len(self.points):
                 return None
             return exact(self.normals[i], tol=1e-4), "normal-node", ()
         if not (self.averaged and self.npv) or len(sharing[i]) == 1:

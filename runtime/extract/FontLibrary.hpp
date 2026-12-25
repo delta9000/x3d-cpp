@@ -52,6 +52,7 @@ inline std::vector<const x3d::nodes::X3DNode *> collectFontLibraries(const Scene
   std::vector<const x3d::nodes::X3DNode *> out;
   std::unordered_set<const x3d::nodes::X3DNode *> seen;
   std::size_t visits = 0;
+  const bool authorNodes = scene.authorFields && scene.authorFields->hasNodeFields();
   auto visit = [&](auto &&self, const x3d::nodes::X3DNode *n, std::size_t depth) -> void {
     if (!n || depth >= x3d::kMaxNestingDepth || !seen.insert(n).second ||
         ++visits > x3d::kMaxGraphWalkVisits)
@@ -61,6 +62,10 @@ inline std::vector<const x3d::nodes::X3DNode *> collectFontLibraries(const Scene
                              const std::shared_ptr<x3d::nodes::X3DNode> &c) {
       self(self, c.get(), depth + 1);
     });
+    if (authorNodes)
+      forEachShaderFieldNode(*scene.authorFields, *n, [&](const std::shared_ptr<x3d::nodes::X3DNode> &c) {
+        self(self, c.get(), depth + 1);
+      });
   };
   for (const auto &root : scene.rootNodes) visit(visit, root.get(), 0);
   return out;

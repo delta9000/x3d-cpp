@@ -36,6 +36,6 @@
   component: Text
   clause: "ISO/IEC 19775-1 v4.1 draft §15.2.2.2"
   severity: minor
-  status: open
-  summary: "A FontLibrary whose family is SERIF, SANS or TYPEWRITER replaces that font, which the draft forbids."
-  note: "Both StbttFontLibrary and the desktop browser let a library serve these families."
+  status: fixed
+  summary: "A FontLibrary whose family is SERIF, SANS or TYPEWRITER replaced that font, which the draft forbids."
+  note: "StbttFontLibrary and the desktop browser leave such an alias out; the font keeps the names its file gives it. Tests: runtime/io/tests/font_library_tests.cpp, apps/browser/src/text/tests.rs."

@@ -185,8 +185,39 @@ TEST_CASE("FontLibrary: builtin faces serve families no library provides") {
   s->fullSnapshot();
   CHECK(fonts.update(s->extractor().fontLibraries()));
   CHECK(fonts.atlasRevision() != before);
-  // The library's font wins the family over the builtin one.
-  CHECK(fm(FontKey{"SANS", "PLAIN", 'i'}).metrics.advanceEm == doctest::Approx(0.6).epsilon(0.01));
+  CHECK(fm(FontKey{"Liberation Mono", "PLAIN", 'i'}).ready());
+}
+
+// 4.1 draft §15.2.2.2: fonts introduced by a FontLibrary shall not replace
+// those of "SANS", "SERIF" and "TYPEWRITER".
+TEST_CASE("FontLibrary: a library does not replace SERIF, SANS or TYPEWRITER") {
+  for (const std::string family : {"SERIF", "SANS", "TYPEWRITER"}) {
+    CAPTURE(family);
+    const FontKey key{family, "PLAIN", 'i'};
+    const std::string scene =
+        "<FontLibrary family='" + family + "' url='\"LiberationMono-Regular.ttf\"'/>";
+    Fetcher fetch;
+    fetch.hold = true;
+    StbttFontLibrary fonts({{family, fontDir() + "/LiberationSans-Regular.ttf"}}, fetch.resolver());
+    StbttFontLibrary bare({}, fetch.resolver()); // a host without that font
+    const float before = fonts.metrics()(key).metrics.advanceEm;
+    auto s = session(scene, fonts.metrics());
+    s->fullSnapshot();
+    const auto libraries = s->extractor().fontLibraries();
+    fonts.update(libraries);
+    bare.update(libraries);
+    CHECK(bare.metrics()(key).failed()); // nothing to wait for
+
+    fetch.hold = false;
+    CHECK(fonts.update(libraries));
+    CHECK(bare.update(libraries));
+    CHECK(fonts.metrics()(key).metrics.advanceEm == before);
+    CHECK(bare.metrics()(key).failed());
+    CHECK(fonts.families() == std::vector<std::string>{"Liberation Mono"});
+    // The font keeps the name its file gives it.
+    CHECK(fonts.metrics()(FontKey{"Liberation Mono", "PLAIN", 'i'}).metrics.advanceEm ==
+          doctest::Approx(0.6).epsilon(0.01));
+  }
 }
 
 namespace {

@@ -235,24 +235,39 @@ TEST_CASE("triangle sets: authored normals go to the triangles with normalPerVer
   }
 }
 
-TEST_CASE("quad sets: authored normals follow coordinates with normalPerVertex FALSE") {
+TEST_CASE("quad sets: a Normal node supplies one vector for each vertex or each quad") {
+  // §11.3.2; §32.4.5 and §32.4.6 set only colorPerVertex aside.
+  const std::vector<SFVec3f> vectors{{0, 0, 1}, {0, 1, 0}, {1, 0, 0}, {0, -1, 0},
+                                     {0, 0, -1}, {-1, 0, 0}, {1, 1, 0}, {0, 1, 1}};
+  std::vector<SFVec4f> tangents; // chosen as the normals are
+  for (int i = 0; i < 8; ++i) tangents.push_back({float(i), 1, 0, 1});
   for (const std::string type : {"QuadSet", "IndexedQuadSet"}) {
-    CAPTURE(type);
-    auto g = createX3DNode(type);
-    setF(g, "coord", std::any(coord({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}})));
-    if (type == "IndexedQuadSet")
-      setF(g, "index", std::any(std::vector<int>{2, 3, 0, 1}));
-    auto normal = createX3DNode("Normal");
-    const std::vector<SFVec3f> vectors{{0, 0, 1}, {0, 1, 0}, {1, 0, 0}, {0, -1, 0}};
-    setF(normal, "vector", std::any(vectors));
-    setF(g, "normal", std::any(normal));
-    setF(g, "normalPerVertex", std::any(false));
+    for (const bool perVertex : {true, false}) {
+      CAPTURE(type);
+      CAPTURE(perVertex);
+      auto g = createX3DNode(type);
+      setF(g, "coord", std::any(coord({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+                                       {2, 0, 0}, {3, 0, 0}, {3, 1, 0}, {2, 1, 0}})));
+      if (type == "IndexedQuadSet")
+        setF(g, "index", std::any(std::vector<int>{6, 7, 4, 5, 2, 3, 0, 1}));
+      auto normal = createX3DNode("Normal");
+      setF(normal, "vector", std::any(vectors));
+      setF(g, "normal", std::any(normal));
+      auto tangent = createX3DNode("Tangent");
+      setF(tangent, "vector", std::any(tangents));
+      setF(g, "tangent", std::any(tangent));
+      setF(g, "normalPerVertex", std::any(perVertex));
 
-    const MeshData mesh = buildLocalMesh(g.get(), geo::builtinProjection());
-    REQUIRE(mesh.normals.size() == 6);
-    CHECK(mesh.sourceNormalIndex == mesh.sourceCoordIndex);
-    for (std::size_t corner = 0; corner < mesh.normals.size(); ++corner)
-      CHECK(mesh.normals[corner] == vectors.at(mesh.sourceCoordIndex.at(corner)));
+      const MeshData mesh = buildLocalMesh(g.get(), geo::builtinProjection());
+      REQUIRE(mesh.normals.size() == 12);
+      REQUIRE(mesh.tangents.size() == 12);
+      for (std::size_t corner = 0; corner < mesh.normals.size(); ++corner) {
+        const std::size_t source = perVertex ? mesh.sourceCoordIndex.at(corner) : corner / 6;
+        CHECK(mesh.sourceNormalIndex.at(corner) == source);
+        CHECK(mesh.normals[corner] == vectors.at(source));
+        CHECK(mesh.tangents[corner] == tangents.at(source));
+      }
+    }
   }
 }
 

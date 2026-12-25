@@ -30,6 +30,6 @@
   component: Grouping
   clause: "10.4.4"
   severity: minor
-  status: open
-  summary: "A shape whose Transform has zero scale at export time is missing from the glTF file, even when an animation grows it."
-  note: "Extraction leaves out shapes with no size. The animation channel is counted in skippedAnimationChannels."
+  status: fixed
+  summary: "A shape whose Transform has zero scale at export time was missing from the glTF file, even when an animation grows it."
+  note: "The writer places such shapes as if each zero were 1, below the animated node that holds the zero. A geographic frame of zero scale still drops them. Tests: the zero scale cases in gltf_writer_animation_test.cpp."

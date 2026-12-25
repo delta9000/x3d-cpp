@@ -169,9 +169,9 @@ A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind th
   (XML, Classic VRML, JSON) and written back by every writer.
 - The n-th row of an SFMatrix3f or SFMatrix4f field is the n-th column of the
   GLSL matrix, so the translation of an SFMatrix4f lands where GLSL expects it.
-- A RenderedTexture held only by a shader field is not drawn and samples white.
-  `USE` one that the scene also holds elsewhere
-  (finding SHADER-FIELD-RENDERED-TEXTURE).
+- A node that only a shader field holds is part of the running scene: a
+  RenderedTexture is drawn, with the sensors, animations and loaders in its
+  scene, and a MovieTexture plays.
 - Both reference hosts bind all of these; the stages each host runs are under
   the PoC consumer and the CPU host below.
 

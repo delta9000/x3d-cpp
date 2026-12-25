@@ -40,11 +40,13 @@ inline const X3DNode *sceneOfPath(const std::vector<const X3DNode *> &path) {
 }
 
 // Every RenderedTexture reachable from the scene roots, including those used
-// inside another RenderedTexture's scene, in depth-first discovery order.
+// inside another RenderedTexture's scene and those only a shader's author field
+// holds, in depth-first discovery order.
 inline std::vector<const X3DNode *> collect(const Scene &scene) {
   std::vector<const X3DNode *> out;
   std::unordered_set<const X3DNode *> seen;
   std::size_t visits = 0;
+  const bool authorNodes = scene.authorFields && scene.authorFields->hasNodeFields();
   auto visit = [&](auto &&self, const X3DNode *n, std::size_t depth) -> void {
     if (!n || depth >= x3d::kMaxNestingDepth || !seen.insert(n).second ||
         ++visits > x3d::kMaxGraphWalkVisits)
@@ -53,6 +55,10 @@ inline std::vector<const X3DNode *> collect(const Scene &scene) {
     forEachSceneChild(scene.expandedInlineScenes, *n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
       self(self, c.get(), depth + 1);
     });
+    if (authorNodes)
+      forEachShaderFieldNode(*scene.authorFields, *n, [&](const std::shared_ptr<X3DNode> &c) {
+        self(self, c.get(), depth + 1);
+      });
   };
   for (const auto &root : scene.rootNodes) visit(visit, root.get(), 0);
   return out;
