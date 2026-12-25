@@ -2,7 +2,7 @@
 title: Use the browser console
 summary: Serve the X3DRC browser console with x3drc-serve, browse nodes, watch field values live, edit writable fields, and add and remove nodes.
 tags: [how-to, x3drc, console, browser]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - x3drc-serve-a-scene.md
   - x3drc-write-a-policy.md
@@ -52,8 +52,8 @@ label shows the label and the field name.
 
 ## 4. Edit a value
 
-Double-click a writable value, or the value of an inputOnly field to send it an event, type a new value as JSON (`0.4`, `[1, 0.5, 0.2]`, `"EXPONENTIAL"`,
-`true`), and press Enter; Escape cancels. The log shows the submission's outcome, and an
+Double-click a writable value, type a new one as JSON (`0.4`, `[1, 0.5, 0.2]`, `"EXPONENTIAL"`,
+`true`), and press Enter; Escape cancels. For an inputOnly field such as `set_bind`, double-click its `—` to send it an event. The log shows the submission's outcome, and an
 admission error such as a range violation appears there instead of a change.
 
 ## 5. Add and remove nodes
@@ -67,7 +67,8 @@ editor sees these controls:
 | **Remove** | Takes the selected node out of the scene. In a scene that shows it in several places, out of the place you clicked |
 | **Put back** | Puts the node you removed last where it stood |
 
-The log shows the outcome, with line numbers when the text has a problem.
+The log shows the outcome, with line numbers when the text has a problem. The console does not save the
+scene or add ROUTEs: use the [Python client](x3drc-edit-a-scene.md) for those.
 
 ## Use the console from another origin
 

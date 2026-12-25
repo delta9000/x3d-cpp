@@ -2,7 +2,7 @@
 title: Drive a scene from Python
 summary: Use the x3drc Python client to connect, find nodes, read, write and wait for outcomes, watch fields, coalesce rapid writes and handle errors.
 tags: [how-to, x3drc, python, client]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../reference/x3drc-python.md
   - ../reference/x3drc.md
@@ -106,32 +106,18 @@ was deleted or the world faulted.
 ## Add, move and remove nodes
 
 With an editor token, and a policy that has
-[`structure`](x3drc-write-a-policy.md#4-let-editors-change-the-structure):
+[`structure`](x3drc-write-a-policy.md#4-let-editors-change-the-structure), the client also changes the
+scene's structure and saves it:
 
 ```python
-made = c.insert("""<Transform DEF='RedBox' translation='0 1 0'>
-  <Shape><Appearance><Material diffuseColor='1 0 0'/></Appearance><Box/></Shape>
-  <TouchSensor DEF='Touch'/>
-</Transform>""")
-box = made["names"]["RedBox"]                    # its handle, such as 'n-7'
-c.add_route("Touch#isActive", "Lamp#on")
-c.move("RedBox", into="Room")                    # keeps its handle and ROUTEs
+made = c.insert("<Transform DEF='RedBox'><Shape><Box/></Shape></Transform>")
+c.move("RedBox", into="Room")
 c.remove("RedBox")
-c.insert(node="$" + box, into="Room")            # puts it back
+text = c.export()["text"]                # the scene as it is now, as X3D
 ```
 
-Each of these is a request of its own. `edit` makes several edits, and writes with them, one change
-of the scene that happens whole or not at all:
-
-```python
-c.edit([{"edit": "insert", "as": "seat", "text": "<Viewpoint description='New seat'/>"}],
-       [{"op": "set", "at": "$seat#position", "value": [0, 1.6, 8]},
-        {"op": "send", "at": "$seat#set_bind", "value": True}]).wait()
-```
-
-Scene text with a mistake raises `RpcError` with kind `invalid_scene_text`, and `e.data["problems"]`
-lists the lines. `c.watch_structure()` tells when anybody changes the structure, and `c.tree()` reads
-it. The rules are in [Editing the structure](../reference/x3drc.md#editing-the-structure).
+[Edit and save a running scene](x3drc-edit-a-scene.md) goes through ROUTEs, several edits as one change,
+undo, changes by other clients and refusals.
 
 ## Send rapid writes from a slider
 
@@ -166,6 +152,7 @@ fields to find out what happened before you write again.
 
 ## Related
 
+- [Edit and save a running scene](x3drc-edit-a-scene.md)
 - [Python client and MCP adapter reference](../reference/x3drc-python.md)
 - [X3DRC 0.2 wire protocol](../reference/x3drc.md)
 - [Watch and change a running scene](../tutorials/x3drc-first-session.md)

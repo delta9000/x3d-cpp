@@ -2,7 +2,7 @@
 title: Write an X3DRC policy
 summary: Give clients tokens and roles, expose the nodes and fields they may see and write, bound values, let editors change the structure, and allow browser origins.
 tags: [how-to, x3drc, policy, security]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../reference/x3drc.md
   - x3drc-serve-a-scene.md
@@ -34,9 +34,9 @@ Map each secret to one role. A client sends its token in `session.hello` (or in 
 | Role | Sees | Writes |
 |---|---|---|
 | `observer` | Exposed fields | Nothing |
-| `operator` | Exposed fields | Exposed inputOutput fields |
-| `editor` | Every node | Any inputOutput field except the denylist and fields whose ROUTEs lead to a url, microphone, stream or DIS endpoint |
-| `admin` | Every node | Also the denylist (`url` fields, Script and shader fields, microphones, DIS endpoints) |
+| `operator` | Exposed fields | Exposed inputOutput and inputOnly fields |
+| `editor` | Every node | Any such field except the denylist and fields whose ROUTEs lead to it. The structure, [if you allow it](#4-let-editors-change-the-structure) |
+| `admin` | Every node | Also the denylist (`url` fields, Script and shader fields, microphones, audio streams, DIS endpoints), and any ROUTE or new node |
 
 Give out the lowest role that does the job. An editor or admin token reaches the whole graph.
 
@@ -90,7 +90,7 @@ By default nobody can add or remove nodes. `structure` names the lowest role tha
 }
 ```
 
-An editor can then insert, move and remove nodes and ROUTEs, and delete anything in the scene. Text
+An editor can then [insert, move and remove nodes and ROUTEs](x3drc-edit-a-scene.md), and delete anything in the scene. Text
 with a Script, a shader, an Inline, a network node or a url is refused, so an editor cannot bring in
 code or make the host fetch something. `urls` opens this for images, movies and sounds that start
 with one of the entries; leave it out when the scene needs none. Name a folder that holds only what

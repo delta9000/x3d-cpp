@@ -131,6 +131,7 @@ nav:
           - Serve a scene over X3DRC: how-to/x3drc-serve-a-scene.md
           - Write an X3DRC policy: how-to/x3drc-write-a-policy.md
           - Drive a scene from Python: how-to/x3drc-python-client.md
+          - Edit and save a running scene: how-to/x3drc-edit-a-scene.md
           - Write your own X3DRC client: how-to/x3drc-write-a-client.md
           - Connect an MCP agent: how-to/x3drc-mcp-agent.md
           - Use the browser console: how-to/x3drc-browser-console.md
@@ -172,7 +173,7 @@ nav:
           - Conformance status: reference/conformance-status.md
           - Errata and deviations: reference/errata.md
       - X3DRC:
-          - X3DRC 0.1 wire protocol: reference/x3drc.md
+          - X3DRC 0.2 wire protocol: reference/x3drc.md
           - Script host wire: reference/script-host-wire.md
           - x3drc-serve: reference/x3drc-serve.md
           - Python client and MCP adapter: reference/x3drc-python.md

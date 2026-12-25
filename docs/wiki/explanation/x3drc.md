@@ -2,7 +2,7 @@
 title: Why X3DRC
 summary: Why x3d-cpp controls running scenes through the X3DRC wire protocol rather than an in-process SAI layer, and how its tick model, security model and limits work.
 tags: [explanation, x3drc, control, sai, design]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../reference/x3drc.md
   - tick-model.md
@@ -126,6 +126,8 @@ A second program can also add, move and remove nodes and ROUTEs. Three choices s
 | A request is all or nothing, and runs in one tick | A box with its sensor, clock and ROUTEs works from its first frame, and another client never sees half of it. When the scene changed while the request waited, nothing happens and the client is told what changed |
 | Places are named by parent and sibling, not by index | Another client's insert moves the indices. A sibling stays the same node |
 
+The task guide is [Edit and save a running scene](../how-to/x3drc-edit-a-scene.md).
+
 An edit can do more harm than a write, so it is off until the policy turns it on. What a scene's
 author wrote is not protected from an editor, who may delete it. The rules guard the host: an editor
 cannot bring in code, a url to fetch or a connection, whichever way the request is put together.
@@ -141,7 +143,7 @@ only more protocol.
 
 X3DRC's JSON-RPC framing also carries Script programs that run in another process. A Script
 whose url names a Java class runs in a JVM that talks to the runtime in X3DRC messages, with
-Script-host additions outside the 0.1 contract, and calls back with `sai.*` requests during
+Script-host additions outside the 0.2 contract, and calls back with `sai.*` requests during
 each callback ([External Script hosts](external-script-hosts.md)).
 
 ## Related
