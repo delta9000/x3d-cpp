@@ -35,8 +35,8 @@ pub struct Examples {
     pictures: bool,
 }
 
-/// The folder in a package for Linux, in a macOS program, beside the program,
-/// and beside the folder of a test.
+/// The folder in a package for Linux, in a macOS program, or beside the program.
+/// Cargo puts a test somewhere below its `release` folder.
 fn folder() -> Option<PathBuf> {
     let program = dunce::canonicalize(std::env::current_exe().ok()?).ok()?;
     let at = program.parent()?;
@@ -44,9 +44,10 @@ fn folder() -> Option<PathBuf> {
         "../share/x3d-browser/worlds",
         "../Resources/worlds",
         "worlds",
-        "../worlds",
     ];
-    let mut places = places.iter().map(|place| at.join(place));
+    let built = at.ancestors().find(|folder| folder.ends_with("release"));
+    let mut places = (places.iter().map(|place| at.join(place)))
+        .chain(built.map(|folder| folder.join("worlds")));
     places.find(|place| place.join("tour.json").is_file())
 }
 
