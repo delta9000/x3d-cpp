@@ -74,7 +74,11 @@ void InlineRuntimeSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
     // value is the one already loaded, so count every write.
     ctx.addNodeFieldWriteListener(
         node, ctx.guardCallback(*this, [this, node](const FieldAddress &a) {
-          if (a.field == "url") ++urlWrites_[node];
+          if (a.field != "url") return;
+          ++urlWrites_[node];
+          // Start the preference list over even if the same urls were
+          // written while a lower-priority candidate was pending.
+          scene_.pendingInlineFallbacks.erase(node);
         }));
   }
   if (auto *lod = dynamic_cast<x3d::nodes::GeoLOD *>(node);

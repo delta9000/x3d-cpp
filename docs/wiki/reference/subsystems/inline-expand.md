@@ -203,10 +203,11 @@ loader's Inline callback must handle its cycle exception themselves.
   use the supplied fallback. A cycle refused during document loading is recorded
   in `Scene::refusedInlines` so ordinary ticks do not keep requesting it.
   Other failures during document loading are tried once more on the first tick
-  and the same failure is reported once. An explicit write of `url` starts a
-  new attempt even if the previous value failed. Setting `load=FALSE` unloads
-  an expanded subtree, and an event to
-  `url`, the value already loaded included, replaces it (§9.4.2).
+  and the same failure is reported once. An explicit write of `url` starts
+  from the first candidate, even when the list is unchanged and a later
+  candidate is pending. Ordinary ticks keep polling the pending candidate.
+  Setting `load=FALSE` unloads an expanded subtree. Writing `url` replaces
+  any content already loaded (§9.4.2).
 
 ### Pending content
 
