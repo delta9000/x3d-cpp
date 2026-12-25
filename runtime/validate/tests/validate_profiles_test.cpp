@@ -27,6 +27,10 @@ TEST_CASE("a component above the declared profile is an error naming its nodes")
   const auto report = sdk::validate(doc);
   REQUIRE(report.profileFit);
   CHECK((*report.profileFit == sdk::Profile::Interactive));
+
+  const auto without = sdk::validate(doc, {.fits = false});
+  CHECK_FALSE(without.profileFit);
+  CHECK(without.diagnostics.size() == report.diagnostics.size());
 }
 
 TEST_CASE("a component statement extends the declared profile") {

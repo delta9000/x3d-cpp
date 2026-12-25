@@ -4,7 +4,11 @@ use anyhow::{Result, ensure};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
-    sync::atomic::{AtomicUsize, Ordering},
+    hash::Hash,
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 use wgpu::{util::DeviceExt, *};
 
@@ -111,6 +115,32 @@ pub fn record_creation() {
     CREATED.set(created() + 1);
 }
 
+// What is made once for each key, on the thread that asks first. The others wait
+// for it.
+struct Made<K, V>(Mutex<HashMap<K, Arc<OnceLock<V>>>>);
+impl<K, V> Default for Made<K, V> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
+impl<K: Eq + Hash, V: Clone> Made<K, V> {
+    fn get(&self, key: K, make: impl FnOnce() -> V) -> V {
+        let mut made = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let slot = made.entry(key).or_default().clone();
+        drop(made);
+        slot.get_or_init(make).clone()
+    }
+}
+
+/// The shader modules and pipelines of one device, each made when it is first
+/// needed. All [`Gpu`]s on the device can share them, on any thread.
+#[derive(Default)]
+pub struct Shaders {
+    modules: Made<&'static str, ShaderModule>,
+    render: Made<(Kind, u32, TextureFormat), RenderPipeline>,
+    compute: Made<(&'static str, &'static str), ComputePipeline>,
+}
+
 pub struct Gpu {
     /// Set before creating pipelines. The host owns persistence and reuse.
     pub pipeline_cache: Option<PipelineCache>,
@@ -118,9 +148,7 @@ pub struct Gpu {
     pub polygons: Cell<Polygons>,
     pub device: Device,
     pub queue: Queue,
-    modules: HashMap<&'static str, ShaderModule>,
-    render: RefCell<HashMap<(Kind, u32, TextureFormat), RenderPipeline>>,
-    compute: RefCell<HashMap<(&'static str, &'static str), ComputePipeline>>,
+    shaders: Arc<Shaders>,
     pub frame: BindGroupLayout,
     pub item: BindGroupLayout,
     pub retained: BindGroupLayout,
@@ -239,18 +267,12 @@ impl Gpu {
     // with its compositor. Shader modules, layouts and pipelines are created
     // on it; the host keeps ownership of both.
     pub fn from_device(device: Device, queue: Queue) -> Result<Self> {
-        let modules = SHADERS
-            .iter()
-            .map(|&(name, code)| {
-                (
-                    name,
-                    device.create_shader_module(ShaderModuleDescriptor {
-                        label: Some(name),
-                        source: ShaderSource::Wgsl(code.into()),
-                    }),
-                )
-            })
-            .collect();
+        Self::with_shaders(device, queue, Arc::default())
+    }
+
+    /// As [`Gpu::from_device`], with shaders that other `Gpu`s on the same device
+    /// use too.
+    pub fn with_shaders(device: Device, queue: Queue, shaders: Arc<Shaders>) -> Result<Self> {
         let v = ShaderStages::VERTEX;
         let f = ShaderStages::FRAGMENT;
         let c = ShaderStages::COMPUTE;
@@ -372,9 +394,7 @@ impl Gpu {
             polygons: Cell::default(),
             device,
             queue,
-            modules,
-            render: RefCell::default(),
-            compute: RefCell::default(),
+            shaders,
             frame,
             item,
             instances,
@@ -456,11 +476,47 @@ impl Gpu {
     // The key holds the colour format and every shader specialization:
     // Kind selects the module, entry points and override constants.
     pub fn pipeline_for(&self, kind: Kind, samples: u32, format: TextureFormat) -> RenderPipeline {
-        self.render
-            .borrow_mut()
-            .entry((kind, samples, format))
-            .or_insert_with(|| self.make_pipeline(kind, samples, format))
-            .clone()
+        let key = (kind, samples, format);
+        self.shaders
+            .render
+            .get(key, || self.make_pipeline(kind, samples, format))
+    }
+    fn module(&self, name: &'static str) -> ShaderModule {
+        self.shaders.modules.get(name, || {
+            let (_, code) = SHADERS.iter().find(|(known, _)| *known == name).unwrap();
+            self.device.create_shader_module(ShaderModuleDescriptor {
+                label: Some(name),
+                source: ShaderSource::Wgsl((*code).into()),
+            })
+        })
+    }
+    /// Makes the shaders that most worlds need in a window, unless `stop` is set
+    /// before the next one. They take the driver long to compile, so a host calls
+    /// this on a thread of its own and shares them. `samples` and `format` are
+    /// those of [`Mode::samples`](crate::cave::Mode::samples) and the target.
+    pub fn warm_up(&self, samples: u32, format: TextureFormat, stop: &AtomicBool) {
+        let surface = |classic| Kind::Surface {
+            retained: true,
+            shape: Shape::Triangles {
+                classic,
+                full_coverage: true,
+                smooth_text: false,
+            },
+            polygons: Polygons::Filled,
+            solid: true,
+            ccw: true,
+            blend: false,
+            env: false,
+        };
+        let going = || !stop.load(Ordering::Relaxed);
+        if going() {
+            self.compute("scatter", "scatter");
+        }
+        for kind in [Kind::Clear, surface(true), Kind::Background, surface(false)] {
+            if going() {
+                self.pipeline_for(kind, samples, format);
+            }
+        }
     }
     fn make_pipeline(&self, kind: Kind, n: u32, format: TextureFormat) -> RenderPipeline {
         use Kind::*;
@@ -632,7 +688,7 @@ impl Gpu {
             Cube => "cube",
         };
         record_creation();
-        let module = &self.modules[module];
+        let module = &self.module(module);
         let layout = (!groups.is_empty()).then(|| {
             record_creation();
             self.device
@@ -706,39 +762,35 @@ impl Gpu {
             })
     }
     pub fn compute(&self, module: &'static str, entry: &'static str) -> ComputePipeline {
-        self.compute
-            .borrow_mut()
-            .entry((module, entry))
-            .or_insert_with(|| {
+        self.shaders.compute.get((module, entry), || {
+            record_creation();
+            let [cut, measured, emitted] = self.cut.each_ref().map(Some);
+            let shared: Option<&[_]> = match (module, entry) {
+                ("splat-sort", _) => Some(&[Some(&self.sort)]),
+                ("splat-tiles", _) => Some(&[Some(&self.tiles)]),
+                ("splat-cut", "measure") => Some(&[cut, measured]),
+                ("splat-cut", "emit") => Some(&[cut, emitted]),
+                ("splat-cut", _) => Some(&[cut]),
+                _ => None,
+            };
+            let layout = shared.map(|groups| {
                 record_creation();
-                let [cut, measured, emitted] = self.cut.each_ref().map(Some);
-                let shared: Option<&[_]> = match (module, entry) {
-                    ("splat-sort", _) => Some(&[Some(&self.sort)]),
-                    ("splat-tiles", _) => Some(&[Some(&self.tiles)]),
-                    ("splat-cut", "measure") => Some(&[cut, measured]),
-                    ("splat-cut", "emit") => Some(&[cut, emitted]),
-                    ("splat-cut", _) => Some(&[cut]),
-                    _ => None,
-                };
-                let layout = shared.map(|groups| {
-                    record_creation();
-                    self.device
-                        .create_pipeline_layout(&PipelineLayoutDescriptor {
-                            bind_group_layouts: groups,
-                            ..Default::default()
-                        })
-                });
                 self.device
-                    .create_compute_pipeline(&ComputePipelineDescriptor {
-                        label: Some(entry),
-                        layout: layout.as_ref(),
-                        module: &self.modules[module],
-                        entry_point: Some(entry),
-                        compilation_options: Default::default(),
-                        cache: self.pipeline_cache.as_ref(),
+                    .create_pipeline_layout(&PipelineLayoutDescriptor {
+                        bind_group_layouts: groups,
+                        ..Default::default()
                     })
-            })
-            .clone()
+            });
+            self.device
+                .create_compute_pipeline(&ComputePipelineDescriptor {
+                    label: Some(entry),
+                    layout: layout.as_ref(),
+                    module: &self.module(module),
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache: self.pipeline_cache.as_ref(),
+                })
+        })
     }
     pub fn fullscreen(
         &self,

@@ -448,6 +448,10 @@ impl Movies {
         open.map_or(0, |p| p.number)
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.slots.borrow().is_empty()
+    }
+
     /// Puts the newest pictures into the textures of one device.
     pub(crate) fn paint(&self, g: &Gpu) {
         for slot in &*self.slots.borrow() {

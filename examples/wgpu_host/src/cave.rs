@@ -396,6 +396,21 @@ pub enum Apply {
     SnapshotRequired,
 }
 
+fn same_view(a: &x3d_camera_data, b: &x3d_camera_data) -> bool {
+    let view = |c: &x3d_camera_data| {
+        let far = if c.far_limited != 0 { c.far_plane } else { 0. };
+        (
+            c.view,
+            c.field_of_view,
+            c.near_plane,
+            far,
+            c.ortho,
+            c.ortho_extent,
+        )
+    };
+    view(a) == view(b)
+}
+
 // How long one update puts decoded images in. The next one goes on.
 const IMAGES: Duration = Duration::from_millis(8);
 
@@ -436,7 +451,22 @@ pub fn apply_delta(
             }
             layers.push((layer, scene.session.layer_camera(i)?));
         }
+        let lists = [
+            d.added,
+            d.removed,
+            d.updated_geometry,
+            d.updated_skin_pose,
+            d.updated_material,
+        ];
+        let mut still = lists.iter().all(|list| list.count == 0)
+            && [d.camera_changed, d.background_changed]
+                .iter()
+                .all(|&changed| changed == 0)
+            && [d.fog_changed, d.lights_changed]
+                .iter()
+                .all(|&changed| changed == 0);
         for (layer, (data, camera)) in scene.layers.iter_mut().zip(layers) {
+            still &= data.headlight == layer.data.headlight && same_view(&camera, &layer.camera);
             layer.data = data;
             layer.camera = camera;
         }
@@ -555,7 +585,7 @@ pub fn apply_delta(
                 for target in targets.iter_mut() {
                     if let Some(c) = target.cache.as_mut() {
                         if c.insert(g, scene, &item, images) {
-                            c.transform(&item);
+                            c.transform(g, &item);
                         } else {
                             target.cache = None;
                         }
@@ -578,6 +608,7 @@ pub fn apply_delta(
         // and removed IDs were handled above.
         let mut materials: BTreeSet<u32> = ids(d.updated_material).iter().copied().collect();
         let [arrived, decoded] = scene.session.due_images();
+        still &= arrived.is_empty() && decoded.is_empty();
         materials.extend(arrived);
         let started = Instant::now();
         let decoded = decoded.into_iter().filter(|id| !materials.contains(id));
@@ -622,6 +653,7 @@ pub fn apply_delta(
                 None => relight = true,
                 Some(false) => {}
                 Some(true) => {
+                    still = false;
                     for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
                         c.refresh_illumination(g, &scene.lights);
                     }
@@ -661,10 +693,15 @@ pub fn apply_delta(
             };
             let mut m = [0.; 16];
             check(x3d_session_item_transform(s, id, m.as_mut_ptr()))?;
-            let it = &mut scene.items[i];
-            it.model = Mat4::from_cols_array(&m);
+            let (it, model) = (&mut scene.items[i], Mat4::from_cols_array(&m));
+            // While the time is held, a clock sends the same one each tick.
+            if model == it.model {
+                continue;
+            }
+            still = false;
+            it.model = model;
             for c in targets.iter_mut().filter_map(|t| t.cache.as_mut()) {
-                c.transform_at(i, it);
+                c.transform_at(g, i, it);
             }
         }
         if fog {
@@ -672,6 +709,15 @@ pub fn apply_delta(
                 c.fog(g, scene);
             }
         }
+        // These can change without a word in the delta.
+        still &= !(relight || background || fog || scene.has_captures)
+            && scene.session.movies.is_empty()
+            && scene.items.iter().all(|it| match &it.content {
+                Content::Surface(surface) => surface.1.program.is_none(),
+                Content::Volume(_) => true,
+                Content::Splats(_) => false,
+            });
+        scene.still = still;
         Ok(if background {
             Apply::BackgroundRefreshed
         } else {

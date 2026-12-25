@@ -17,7 +17,7 @@
   <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Path" toField="set_fraction"/>
   <ROUTE fromNode="Path" fromField="value_changed" toNode="Moving" toField="set_translation"/>
   <!-- Different meshes and colors exercise a nonzero first instance. -->
-  <Transform translation="-1.5 0 0"><Shape><Box size="0.6 0.6 0.6"/></Shape></Transform>
+  <Transform DEF="Solid" translation="-1.5 0 0"><Shape><Box size="0.6 0.6 0.6"/></Shape></Transform>
   <Transform translation="1.5 0 0"><Shape><Sphere radius="0.3"/></Shape></Transform>
   <Transform translation="0 1.5 0"><Shape>
     <Appearance><Material diffuseColor="0 0 1"/></Appearance>

@@ -192,6 +192,10 @@ struct Common {
 }
 static SYSTEM: LazyLock<Mutex<Common>> = LazyLock::new(|| Mutex::new(Common::new(true)));
 
+pub fn find() {
+    LazyLock::force(&SYSTEM);
+}
+
 /// The fonts of one world, and the glyphs it has asked for.
 pub struct Fonts {
     common: Common,
