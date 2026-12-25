@@ -21,7 +21,9 @@ void FontScopes::rebuild(const Scene &scene, bool hasLibraries) {
     numbers_.emplace(inl.get(), old == known.end() ? ++last_ : old->second);
   }
   std::size_t visits = 0;
-  for (const auto &[inl, file] : scene.expandedInlineScenes) {
+  for (const auto &entry : scene.expandedInlineScenes) {
+    const auto &inl = entry.first; // Clang 14 captures no structured binding.
+    const auto &file = entry.second;
     if (!inl || !file) continue;
     const FontScope scope = numbers_.at(inl.get());
     // An Inline's own nodes, without the content of the Inlines among them.
