@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 27,
+ "minor": 28,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -2903,7 +2903,7 @@
   },
   "x3d_glyph_request": {
    "growth": "callback",
-   "size": 32,
+   "size": 40,
    "align": 8,
    "members": [
     [
@@ -2921,6 +2921,10 @@
     [
      "language",
      24
+    ],
+    [
+     "scope",
+     32
     ]
    ]
   },
@@ -2993,7 +2997,7 @@
   },
   "x3d_text_request": {
    "growth": "callback",
-   "size": 48,
+   "size": 56,
    "align": 8,
    "members": [
     [
@@ -3023,6 +3027,10 @@
     [
      "top_to_bottom",
      42
+    ],
+    [
+     "scope",
+     48
     ]
    ]
   },
@@ -3693,7 +3701,7 @@
   },
   "x3d_font_library_data": {
    "growth": "size_argument",
-   "size": 64,
+   "size": 80,
    "align": 8,
    "members": [
     [
@@ -3719,6 +3727,14 @@
     [
      "refresh_generation",
      56
+    ],
+    [
+     "scopes",
+     64
+    ],
+    [
+     "scope_count",
+     72
     ]
    ]
   },

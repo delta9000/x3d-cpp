@@ -6,12 +6,13 @@
 // consumer's font backend fetches and registers them (the stb_truetype backend
 // does this in StbttFontLibrary). A registered font serves FontStyle.family
 // values that name its family, or the FontLibrary's `family` alias, through the
-// FontMetrics seam. While a font is loading the backend answers Pending, so Text
+// FontMetrics seam, for Text in its own file and in the files around it. While a font is loading the backend answers Pending, so Text
 // that names it is laid out again when it arrives.
 #ifndef X3D_RUNTIME_EXTRACT_FONT_LIBRARY_HPP
 #define X3D_RUNTIME_EXTRACT_FONT_LIBRARY_HPP
 
 #include "FieldRead.hpp"
+#include "FontMetrics.hpp"
 #include "RecursionLimits.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/FontLibrary.hpp"
@@ -35,6 +36,11 @@ struct FontLibraryDesc {
   // (UrlRefreshSystem::generation). A change makes the descriptor differ, so
   // the font backend fetches the file again.
   std::uint64_t refreshGeneration = 0;
+  // §15.4.1: the files whose Text can use the font, as FontKey::scope numbers
+  // them. Those of the file that holds the FontLibrary and of each file around
+  // it, out to the main world (0). A scene uses the fonts of its Inlines; an
+  // Inline does not see those of its parent.
+  std::vector<FontScope> scopes{0};
 
   bool operator==(const FontLibraryDesc &) const = default;
 };

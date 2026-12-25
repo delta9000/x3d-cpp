@@ -311,7 +311,8 @@ texture (stage `SIZE_MAX` for the texture itself).
 host's fonts ([ADR-0025](../../explanation/decisions/0025-fontmetrics-second-backend-swap-test.md)).
 The runtime asks for one code point of a resolved `family` (`SERIF`, `SANS`,
 `TYPEWRITER` or a named family; a family probe asks for `A`), a `style` and
-the FontStyle `language`. It runs inside ticks and extraction, on the
+the FontStyle `language`. `scope` (minor 28) numbers the file that holds the
+Text, for the [fonts of the scene](#fonts-of-the-scene). It runs inside ticks and extraction, on the
 calling thread; session calls from it return `X3D_ERR_BUSY`.
 
 | Return | Effect |
@@ -339,7 +340,7 @@ chooses the family and lays out every line that `text_handler` returns 0 for.
 | Member | Meaning |
 |---|---|
 | `request->text` | The line, valid UTF-8, with its size |
-| `family`, `style`, `language` | As in `x3d_glyph_request` |
+| `family`, `style`, `language`, `scope` | As in `x3d_glyph_request` |
 | `horizontal`, `left_to_right`, `top_to_bottom` | The FontStyle fields |
 | `line->advance_em` | Length of the line |
 | `line->ascent`, `descent` | How far it reaches above and below the baseline, or right and left of a vertical line's axis |
@@ -356,7 +357,10 @@ A line with a value that is not finite or a negative length goes to `glyph_handl
 [FontLibrary](../subsystems/system-font-metrics.md#fontlibrary-x3d-41) whose `load` is
 TRUE, as of the last snapshot or delta: `family`, `urls`, `base_url` and
 `refresh_generation`. The host loads the files, serves their families through its
-handlers, and calls `x3d_session_invalidate_text`. While a file loads, `glyph_handler`
+handlers, and calls `x3d_session_invalidate_text`. `scopes` (minor 28) lists the files
+whose Text can use the font: a handler serves its families only to a request whose `scope`
+is among them, and answers `X3D_GLYPH_FAILED` to others, so an Inline does not see the
+fonts of the scene it is in. While a file loads, `glyph_handler`
 answers `X3D_GLYPH_PENDING` for its family. `_count` takes the list that `_at` reads, and
 the text lasts until the next tick, live edit or `_count`.
 

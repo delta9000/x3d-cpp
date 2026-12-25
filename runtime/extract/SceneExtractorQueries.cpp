@@ -664,6 +664,7 @@ std::vector<FontLibraryDesc> SceneExtractor::fontLibraries() const {
     d.family = geombounds::getField<std::string>(*n, "family", {});
     d.urls = geombounds::getField<MFString>(*n, "url", {});
     d.baseUrl = impl_->baseUrlOf(n);
+    d.scopes = context().fontScopeUsers(context().fontScopeOf(n));
     if (const auto *refresh = context().findSystem<UrlRefreshSystem>())
       d.refreshGeneration = refresh->generation(n);
     out.push_back(std::move(d));

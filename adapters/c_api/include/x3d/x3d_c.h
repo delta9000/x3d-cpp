@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 27u
+#define X3D_C_API_MINOR 28u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2383,6 +2383,9 @@ typedef struct x3d_glyph_request {
   const char *style;
   uint32_t codepoint;          /* UTF-32. */
   const char *language;
+  uint64_t scope;              /* The file that holds the Text: 0 is the main world. A family of
+                                * a FontLibrary counts only when x3d_font_library_data.scopes
+                                * holds this number. Added in minor 28. */
 } x3d_glyph_request;
 /* Em units: multiply by FontStyle.size for local units. The handler starts
  * from the defaults: advance_em 0, the 0.6 x 1 em monospace box (top 0.8),
@@ -2415,6 +2418,7 @@ typedef struct x3d_text_request {
   const char *style;
   const char *language;
   uint8_t horizontal, left_to_right, top_to_bottom; /* FontStyle. */
+  uint64_t scope;              /* As in x3d_glyph_request. Added in minor 28. */
 } x3d_text_request;
 /* A glyph's rectangle in em units from the start of the line, y up, and where
  * `atlas` holds it (as in x3d_glyph_metrics). The line runs along +x, or -x
@@ -2885,6 +2889,11 @@ typedef struct x3d_font_library_data {
   size_t url_count;
   x3d_string base_url;         /* Directory of the document that holds the node. */
   uint64_t refresh_generation; /* Grows when autoRefresh wants the file again. */
+  /* The files whose Text can use the font: the one that holds the node and
+   * those around it, out to the main world (0). An Inline does not see the
+   * fonts of the scene it is in. Added in minor 28. */
+  const uint64_t *scopes;
+  size_t scope_count;
 } x3d_font_library_data;
 /* Takes the list as of the last snapshot or delta, which x3d_session_font_library_at
  * reads. The first library with a font for a family and style provides it. When

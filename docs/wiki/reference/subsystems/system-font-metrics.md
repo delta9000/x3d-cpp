@@ -24,7 +24,9 @@ using FontMetrics = std::function<GlyphResult(const FontKey&)>;
 `FontKey` selects a family, style, and codepoint, and carries
 `FontStyle.language` (§15.4.1, an RFC 5646 tag; empty when unset) for a backend
 that picks language-specific glyphs. `ScreenFontStyle.language` is passed the
-same way, and `textGlyphRequest` reports it as `TextGlyphRequest::language`. `GlyphResult` carries `Ready`,
+same way, and `textGlyphRequest` reports it as `TextGlyphRequest::language`. `node` is
+the Text the glyph is for and `scope` the file that holds it
+([FontLibrary](#fontlibrary-x3d-41)). `GlyphResult` carries `Ready`,
 `Pending`, or `Failed` and `GlyphMetrics`. Layout uses these metrics without
 opening font files. See [Text extraction](extract-text.md) for layout rules.
 
@@ -96,10 +98,18 @@ or delta:
 | `family` | The alias; empty when only the file's own family names apply. |
 | `urls` | The authored url candidates, in order. |
 | `baseUrl` | The directory of the document that authored the node. |
+| `scopes` | The files whose Text can use the font, as `FontKey::scope` numbers them: the one that holds the node and each file around it, out to the main world (0). |
 | `refreshGeneration` | [autoRefresh](system-asset-io.md#autorefresh) count; a change makes the descriptor differ, so the backend loads the library again. |
 
 The host's font backend loads them and serves their families through
-FontMetrics. `SceneExtractor::invalidateText()` lays every Text out again on
+FontMetrics. A family of a library counts as supported only for a key whose
+`scope` is in the library's `scopes`, so a scene uses the fonts of its Inlines
+and an Inline does not see those of the scene around it (4.1 draft §15.4.1).
+A PROTO or EXTERNPROTO instance belongs to the file that places it.
+`runtime/scene/FontScopes.cpp` numbers the files; a loaded Inline keeps its
+number.
+
+`SceneExtractor::invalidateText()` lays every Text out again on
 the next delta, even within the same tick, including Text that drew no glyph
 and deselected Text; call it when the set of fonts the backend serves
 changes, because family resolution can change. `invalidateGlyphs(atlas)`
@@ -112,7 +122,7 @@ for stb_truetype:
 |---|---|
 | constructor `(FontFaceMap builtin, ResourceResolver fetch, int atlasEmPx = 0)` | `builtin` maps families such as SERIF to files. `fetch` reads url candidates with `AssetKind::Font`. `atlasEmPx` > 0 also bakes a glyph atlas. |
 | `update(fontLibraries)` | Loads new or changed libraries, asks again for ones still loading, and keeps the rest. Returns true when the served fonts changed. |
-| `metrics()` | A FontMetrics that follows later updates. Library fonts come before builtin ones, so a library can serve SERIF. A family that a loading library's `family` names answers Pending. |
+| `metrics()` | A FontMetrics that follows later updates. Each key gets the libraries of its `scope`. Library fonts come before builtin ones, so a library can serve SERIF. A family that a loading library's `family` names answers Pending. |
 | `atlas()`, `atlasRevision()` | The current atlas and a counter that changes when it is rebaked. |
 | `families()` | Each loaded alias and file family name. |
 | `diagnostics()` | `Unresolved` when every candidate failed, `Malformed` when the bytes are not a font. |
@@ -130,7 +140,7 @@ loads no fonts.
 `runtime/io/tests/font_metrics_tests.cpp` covers metrics and failure cases;
 `glyph_atlas_tests.cpp` covers raster boxes, advances, and UVs;
 `font_library_tests.cpp` covers the FontLibrary listing, loading by alias and
-file name, Pending while loading, relayout and diagnostics.
+file name, Pending while loading, relayout, diagnostics and which files see a font.
 
 ## Related
 

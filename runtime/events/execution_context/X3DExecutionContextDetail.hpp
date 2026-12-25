@@ -11,6 +11,7 @@
 #include "X3DExecutionContext.hpp"
 #include "BindingSystem.hpp"
 #include "BoundsSystem.hpp"
+#include "FontScopes.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
 #include "PickSystem.hpp"
@@ -62,6 +63,9 @@ struct X3DExecutionContext::State {
   std::size_t parkedPurgeAt_ = 0; // parkedRoutes_ size that triggers the next scan
   std::size_t loosePurgeAt_ = 0;  // cascade_.loose_ size that triggers the next scan
   std::unordered_set<const X3DNode *> pendingDetach_;
+
+  FontScopes fontScopes_; // as of fontScopesTopology_
+  std::optional<std::uint64_t> fontScopesTopology_;
 
   TransformSystem transforms_;
   BoundsSystem bounds_;

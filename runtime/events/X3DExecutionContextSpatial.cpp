@@ -3,6 +3,7 @@
 #include "execution_context/X3DExecutionContextDetail.hpp"
 #include "NavigationMode.hpp"
 #include "NavigationSystem.hpp"
+#include "NodeKind.hpp"
 #include "RecursionLimits.hpp"
 #include "VisiblePlacements.hpp"
 #include "X3DScene.hpp"
@@ -114,8 +115,45 @@ std::shared_ptr<const extract::MeshData> X3DExecutionContext::particlePickMesh(c
 }
 
 void X3DExecutionContext::setTextBoundsMetrics(extract::FontMetrics metrics, extract::FontShaper shaper) {
+  metrics = scopedFonts(std::move(metrics));
+  shaper = scopedFonts(std::move(shaper));
   state_->pick_.setFontMetrics(metrics, shaper);
   state_->bounds_.setFontMetrics(std::move(metrics), std::move(shaper));
+}
+
+extract::FontScope X3DExecutionContext::fontScopeOf(const X3DNode *node) const {
+  if (!scene_ || !node || scene_->expandedInlineScenes.empty()) return 0;
+  if (state_->fontScopesTopology_ != sceneTopologyRevision_) {
+    state_->fontScopes_.rebuild(*scene_, std::any_of(sceneNodes_.begin(), sceneNodes_.end(),
+        [](const X3DNode *n) { return hasNodeKind(n, kKindFontLibrary); }));
+    state_->fontScopesTopology_ = sceneTopologyRevision_;
+  }
+  return state_->fontScopes_.of(node);
+}
+
+std::vector<extract::FontScope> X3DExecutionContext::fontScopeUsers(extract::FontScope scope) const {
+  return state_->fontScopes_.usersOf(scope);
+}
+
+extract::FontMetrics X3DExecutionContext::scopedFonts(extract::FontMetrics metrics) const {
+  // The layout knows the stub by its type, and it has no named fonts.
+  if (!metrics || metrics.target_type() == extract::makeMonospaceStub().target_type()) return metrics;
+  return [this, metrics = std::move(metrics)](const extract::FontKey &key) {
+    const auto scope = fontScopeOf(key.node);
+    if (scope == key.scope) return metrics(key);
+    auto scoped = key;
+    scoped.scope = scope;
+    return metrics(scoped);
+  };
+}
+
+extract::FontShaper X3DExecutionContext::scopedFonts(extract::FontShaper shaper) const {
+  if (!shaper) return shaper;
+  return [this, shaper = std::move(shaper)](const extract::TextShapingRequest &line) {
+    auto scoped = line;
+    scoped.scope = fontScopeOf(line.node);
+    return shaper(scoped);
+  };
 }
 
 void X3DExecutionContext::setPickMeshLimit(std::size_t positions) {
