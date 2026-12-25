@@ -42,7 +42,13 @@ private:
 
   std::vector<RenderItemId> ids_;
   std::vector<std::uint32_t> ranks_; // by id
-  std::unordered_map<const X3DNode *, std::unordered_map<const X3DNode *, std::uint32_t>> siblings_;
+  // One arrival compares a few siblings, for which a scan of the list will do.
+  struct Siblings {
+    std::vector<const X3DNode *> list;
+    std::size_t scans = 0;
+    std::unordered_map<const X3DNode *, std::uint32_t> places;
+  };
+  std::unordered_map<const X3DNode *, Siblings> siblings_;
   std::uint64_t topology_ = 0;
 };
 

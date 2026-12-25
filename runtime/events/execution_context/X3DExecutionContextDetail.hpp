@@ -56,6 +56,7 @@ struct X3DExecutionContext::State {
   bool committing_ = false; // a SceneStage marks its writes and then edits the scene once
   const std::unordered_set<const X3DNode *> *arriving_ = nullptr; // walked, but not in the scene yet
   bool rootsUnread_ = false; // the root list was indexed before its nodes had joined
+  bool rootsDistinct_ = false; // sceneRoots_ is known to name each node once
   ParentIndex parents_;
   NodeRefs parkedRoutes_;  // removed nodes whose ROUTEs stay until they die
   // What takeDetachedInstances() returns next.
