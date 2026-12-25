@@ -38,7 +38,8 @@ def base(t):
 
 # ---- enums ----
 enums = {}
-for m in re.finditer(r'enum\s*\{(.*?)\}\s*;', src, re.S):
+# Both anonymous enums and typedef enum x3d_replacement_reason { ... } name;
+for m in re.finditer(r'\benum(?:\s+\w+)?\s*\{([^}]*)\}', src):
     for name, val in re.findall(r'(\w+)\s*=\s*([^,}]+)', m.group(1)):
         enums[name] = int(val.strip().rstrip('u'), 0)
 
