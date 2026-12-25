@@ -67,7 +67,7 @@ int main(int argc, char **argv) {
   const auto routes = ctx.buildFrom(doc.scene);
   if (!routes.rejected.empty())
     std::cerr << routes.rejected.size() << " ROUTE(s) could not be wired\n";
-  x3d::runtime::attachStandardRuntime(doc.scene, ctx);
+  sdk::attachStandardRuntime(doc.scene, ctx);
   ctx.tick(0.0);
 
   // 3. Full snapshot — this is the consumer's "upload everything" frame.

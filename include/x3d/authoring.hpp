@@ -1,7 +1,12 @@
 // Slim authoring surface: construct an X3D scene graph, range-validate it, and
 // serialize it. Deliberately excludes parse, execution context, extraction,
-// physics, script, sound, and IO seams. See
-// x3d-cpp@db23737:docs/superpowers/specs/2026-07-01-asset-import-authoring-target-design.md §6.
+// physics, script, sound, and IO seams. Link x3d_cpp::authoring.
+//
+//   x3d::authoring::SceneBuilder builds the scene, collectRangeWarnings checks
+//   it and XmlWriter, JsonWriter or VrmlWriter gives the text.
+//
+// Reference: docs/wiki/reference/subsystems/authoring.md. Example:
+// examples/embed_minimal/authoring.cpp.
 #ifndef X3D_AUTHORING_HPP
 #define X3D_AUTHORING_HPP
 

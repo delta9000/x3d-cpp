@@ -2,7 +2,7 @@
 title: Use x3d-cpp from C
 summary: Link a C99 program to the C adapter, extract a mesh from an in-memory scene, and edit and save a document.
 tags: [how-to, c-api, sdk]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../reference/c-api/index.md
   - ../tutorials/first-scene-c.md
@@ -139,7 +139,12 @@ Before each tick, pass the input that arrived since the last one:
 | Double click | `x3d_session_nav_view_object` |
 | Speed and collision settings | `x3d_session_set_nav_speed` and `x3d_session_set_nav_collision` |
 | Next, previous, first and last viewpoint | `x3d_session_change_viewpoint` |
-| Gamepad stick that turns the view | `x3d_session_nav_look` |
+| Gamepad sticks that move and turn the view | `x3d_session_nav_move` and `x3d_session_nav_look` |
+| Captured mouse that turns the view | `x3d_session_nav_look_delta` |
+| Level the view | `x3d_session_nav_level` |
+
+While the scene is paused, tick at an unchanged time and pass the seconds that
+went by to `x3d_session_advance_viewer`, so that the user can still move.
 
 After each tick, read the camera from `x3d_session_camera`, and the clip and
 mode details from `x3d_session_navigation`.
@@ -177,3 +182,38 @@ A NULL parent names the scene's root nodes. `x3d_doc_child_count` and
 `x3d_doc_remove_route` change its ROUTEs. The
 [C API reference](../reference/c-api/documents.md#editing-a-document) lists the checks
 each call makes.
+
+## Edit and save a running scene
+
+A session has edit calls of its own. Make new nodes from X3D text, then place
+them with a list of edits that the scene takes as a whole or refuses as a whole:
+
+```c
+const x3d_node *spin = NULL, *lamp = NULL;
+size_t made = 0, failed = 0;
+x3d_session_find_def(session, "Spin", &spin);
+x3d_session_create_nodes(session, "<Shape DEF='Lamp'><Sphere radius='0.2'/></Shape>",
+                         &lamp, 1, &made);
+
+x3d_scene_edit edit = { sizeof edit };
+edit.kind = X3D_SCENE_EDIT_INSERT;
+edit.node = lamp;
+edit.into = spin;          /* NULL: among the root nodes */
+edit.field = "children";
+if (x3d_session_edit(session, &edit, 1, &failed) != X3D_OK)
+    fprintf(stderr, "edit %zu: %s\n", failed, x3d_last_error());
+```
+
+The next `x3d_session_tick` settles the edit, and its delta lists the new item.
+`x3d_session_create_diagnostics` tells what the text had that could not be used.
+To save the scene with everything that changed since it loaded, write it as text:
+
+```c
+x3d_buffer saved = {0};
+x3d_session_write(session, NULL, X3D_ENCODING_XML, 0, &saved, NULL);
+/* write saved.data to the file */
+x3d_buffer_free(&saved);
+```
+
+[Editing a running scene](../reference/c-api/sessions.md#editing-a-running-scene)
+has the rules and says what the text leaves out.
