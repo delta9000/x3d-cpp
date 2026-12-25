@@ -226,7 +226,7 @@ void X3DExecutionContext::attachResolvedExterns(
           return target.node;
         });
   for (const auto &splice : splices)
-    if (splice.primary) scene.runtimeInstances.emplace_back(splice.primary.get(), splice.primary);
+    if (splice.primary) scene.runtimeInstances.insert_or_assign(splice.primary.get(), splice.primary);
   const auto previousNodes = sceneNodes_;
   detachNodes(retired);
   refreshSceneTopology(scene);

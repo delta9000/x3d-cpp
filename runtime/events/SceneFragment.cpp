@@ -137,8 +137,8 @@ void releaseUnownedInstances(X3DExecutionContext &ctx, Scene &scene) {
   scene.runtimeInstancesScanAt = 2 * scene.runtimeInstances.size();
 }
 
-// An instance made at run time dies with its last holder. Its entries go before
-// another node can take its address.
+// An instance outside the scene dies with its last holder. Its entries go before
+// another node that takes its address could pass for it.
 void dropDeadInstances(X3DExecutionContext &ctx, Scene &scene) {
   std::unordered_set<const X3DNode *> dead;
   std::erase_if(scene.runtimeInstances, [&](const auto &entry) {
@@ -148,7 +148,24 @@ void dropDeadInstances(X3DExecutionContext &ctx, Scene &scene) {
     dead.insert(entry.first);
     return true;
   });
-  if (!dead.empty()) ctx.removeProtoInterfaces(dead);
+  if (dead.empty()) return;
+  for (const auto &[_, child] : scene.expandedInlineScenes)
+    if (child && !child->expandedSources.empty())
+      for (const auto *node : dead) {
+        child->expandedSources.erase(const_cast<X3DNode *>(node));
+        child->protoRedirects.erase(const_cast<X3DNode *>(node));
+      }
+  ctx.removeProtoInterfaces(dead);
+}
+
+// Take over the instances that left the scene since the last call. False when none did.
+bool trackRemovedInstances(X3DExecutionContext &ctx, Scene &scene) {
+  auto removed = ctx.takeDetachedInstances();
+  for (auto &[node, instance] : removed) {
+    auto &entry = scene.runtimeInstances[node];
+    if (entry.expired()) entry = std::move(instance); // else a newer instance has the address
+  }
+  return !removed.empty();
 }
 
 // The IMPORT statements of a text. Their names belong to the text, so they
@@ -230,6 +247,7 @@ void checkRoute(X3DExecutionContext &ctx, X3DNode &from, const std::string &from
 }
 
 void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment) {
+  trackRemovedInstances(ctx, scene);
   releaseUnownedInstances(ctx, scene);
   dropDeadInstances(ctx, scene);
   scene.dropDeadNodeRecords();
@@ -257,7 +275,7 @@ void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment) {
   std::vector<const X3DNode *> instances;
   for (auto &[node, instance] : fragment.expandedSources) {
     if (const auto owner = owners.find(node); owner != owners.end())
-      scene.runtimeInstances.emplace_back(node, owner->second);
+      scene.runtimeInstances.insert_or_assign(node, owner->second);
     instances.push_back(node);
     scene.expandedSources.insert_or_assign(node, std::move(instance));
   }
@@ -300,6 +318,7 @@ void adoptFragment(X3DExecutionContext &ctx, Scene &scene, Scene &fragment) {
 }
 
 void syncProtoPeers(X3DExecutionContext &ctx, Scene &scene) {
+  if (trackRemovedInstances(ctx, scene)) dropDeadInstances(ctx, scene);
   std::unordered_set<const X3DNode *> removed;
   const auto inScene = [&](const SFNode &node) {
     return node && ctx.sceneNodes().contains(node.get()) && !removed.contains(node.get());
