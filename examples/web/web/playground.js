@@ -8,6 +8,7 @@ import { loadRuntime } from './x3d.js';
 import { X3DEditDocument } from './x3d-edit.js';
 import { loadLesson, LessonChecker, documentFacts } from './x3d-lesson.js';
 import { canvasFont } from './x3d-canvas-font.js';
+import { linkOf } from './x3d-viewer-ui.js';
 import { startWebGPUCanvas } from './x3d-webgpu-canvas.js';
 
 const $ = id => document.getElementById(id);
@@ -88,7 +89,7 @@ function highlightClassic(text) {
   }
   return out + esc(text.slice(last));
 }
-let badLine = 0;
+let marks = new Map();   // the severity of the worst message about a line, by line number
 function paint() {
   const text = source.value;
   highlight.innerHTML = (/^\s*</.test(text) ? highlightXML(text) : highlightClassic(text)) + '\n';
@@ -96,7 +97,7 @@ function paint() {
   gutter.replaceChildren(...Array.from({ length: lines }, (_, i) => {
     const d = document.createElement('div');
     d.textContent = i + 1;
-    if (i + 1 === badLine) d.className = 'bad';
+    d.className = marks.get(i + 1) || '';
     return d;
   }));
   scrolled();
@@ -136,6 +137,13 @@ function showPane(pane) {
 for (const b of document.querySelectorAll('#tabs button')) b.onclick = () => showPane(b.dataset.pane);
 if (lesson?.exercises.length) document.body.dataset.lesson = '';
 showPane(lesson?.exercises.length ? 'exercises' : 'code');
+
+// The source is there to read while the runtime downloads, and to edit once it runs.
+const storeKey = `x3d-playground:${lesson?.url || sceneURL}`;
+let saved = null;
+try { saved = localStorage.getItem(storeKey); } catch { /* storage off */ }
+source.value = saved ?? start;
+paint();
 
 // ---- the runtime and the view ----
 const font = await canvasFont('system-ui', 500);
@@ -191,12 +199,44 @@ function captureView() {
   try { return { viewpoint: browser.navigation().boundViewpoint, offset: browser.viewOffset() }; } catch { return null; }
 }
 
+// An Anchor or a Script's Browser.loadURL opens in a tab of its own, a world of this site in a new
+// playground: this page keeps the reader's scene.
+const follow = ev => {
+  const link = linkOf(ev.detail, browser.baseURL);
+  if (!link) return;
+  const here = link.world && new URL(link.url).origin === location.origin;
+  window.open(here ? `playground.html?scene=${encodeURIComponent(link.url)}` : link.url, '_blank', 'noopener');
+};
+browser.addEventListener('anchor', follow);
+browser.addEventListener('loadurl', follow);
+
 // ---- the report and the exercises ----
-function showReport(items) {
+// The line a message names, or 0. Shader messages count lines of the shader.
+const lineOf = d => (d.category === 'shader' ? 0 : +(/\bline (\d+)/i.exec(d.message)?.[1] || 0));
+let findings = [];   // what parsing, validating and loading the source said
+let late = [];       // files that did not load and shaders that were not used, as the world runs
+function addLate(category, message) {
+  if (late.some(d => d.message === message)) return;
+  late.push({ severity: 'warning', category, message });
+  showReport();
+}
+browser.addEventListener('resource', ({ detail: r }) => {
+  if (r.state === 'failed') addLate(r.kind, `${r.url.startsWith(base) ? r.url.slice(base.length) : r.url} did not load: ${r.error}`);
+});
+browser.addEventListener('shader', ({ detail: { error } }) => addLate('shader', `a shader was not used: ${error}`));
+function showReport(found = findings) {
+  findings = found;
+  const items = [...findings, ...late];
+  marks = new Map();
+  for (const d of items) {
+    const line = lineOf(d);
+    if (line && marks.get(line) !== 'error') marks.set(line, d.severity);
+  }
+  paint();
   report.replaceChildren(...items.map(d => {
     const li = document.createElement('li');
     li.className = d.severity;
-    const text = `${d.severity} [${d.category}] ${d.message}`, line = d.category === 'parse' ? lineOf(d.message) : 0;
+    const text = `${d.severity} [${d.category}] ${d.message}`, line = lineOf(d);
     if (line) {
       const b = document.createElement('button');
       b.textContent = text; b.title = `Go to line ${line}`; b.onclick = () => goToLine(line);
@@ -266,17 +306,15 @@ function drainScriptLog() {
   consoleBox.scrollTop = consoleBox.scrollHeight;
 }
 setInterval(() => {
-  for (const step of [drainScriptLog, syncViewpoint, 
+  for (const step of [drainScriptLog, syncViewpoint,
       () => { if (counting && checker.sample()) { saveDone(); showProgress(); } }])
     try { step(); } catch (e) { console.error(e); }
 }, 200);
 
 // ---- apply edits: parse and validate, then replace the running world ----
-const storeKey = `x3d-playground:${lesson?.url || sceneURL}`;
 // The exercises are checked only while the running world is the reader's own: not the solution, and
 // not a world that Reset or "My version" is about to replace.
 let counting = false, showingSolution = false;
-const lineOf = msg => +(/\bline (\d+)/i.exec(msg)?.[1] || 0);
 let queued = null, running = false;
 async function apply(text) {
   queued = text;
@@ -291,16 +329,15 @@ async function apply(text) {
 }
 async function load(text) {
   let doc = null, items, facts;
+  late = [];
   try {
     doc = await X3DEditDocument.load(browser, text, base);
     items = doc.validate(); facts = documentFacts(doc);
   } catch (e) {
-    badLine = lineOf(e.message); paint();
     showReport([{ severity: 'error', category: 'parse', message: e.message }]);
     say(browser.session ? '' : 'The scene does not parse; see the report below.');
     return;
   } finally { doc?.free(); }
-  badLine = 0; paint();
   try {
     carried = captureView();
     consoleLines = []; consoleBox.textContent = '';
@@ -362,11 +399,8 @@ $('reset').onclick = () => {
   setText(before ? before.text : start);
 };
 
-let saved = null;
-try { saved = localStorage.getItem(storeKey); } catch { /* storage off */ }
-source.value = saved ?? start;
-paint();
 listExercises();
 showProgress();
 say('');
+source.readOnly = false;
 await apply(source.value);

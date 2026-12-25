@@ -514,6 +514,35 @@ TEST_CASE("GeoViewpoint navigation speed follows elevation and speedFactor") {
   CHECK(dist(climbed, ctx.cameraWorldPosition()) == doctest::Approx(24.0f).epsilon(0.02));
 }
 
+TEST_CASE("GeoViewpoint navigation moves at and below the ellipsoid") {
+  // §25.3.11's elevation / 10 is no speed at 0 m: the least is 1 m/s.
+  for (const double elevation : {-50.0, 0.0, 5.0, 10.0, 40.0}) {
+    CAPTURE(elevation);
+    auto origin = createX3DNode("GeoOrigin");
+    setF(origin, "geoCoords", std::any(SFVec3d{0,0,0}));
+    setF(origin, "rotateYUp", std::any(true));
+    auto vp = createX3DNode("GeoViewpoint");
+    setF(vp, "geoOrigin", std::any(origin));
+    setF(vp, "position", std::any(SFVec3d{0,0,elevation}));
+    setF(vp, "speedFactor", std::any(2.0f));
+    auto nav = createX3DNode("NavigationInfo");
+    dynamic_cast<NavigationInfo &>(*nav).setType({"FLY"});
+    Scene scene;
+    scene.addRootNode(vp);
+    scene.addRootNode(nav);
+    X3DExecutionContext ctx;
+    ctx.buildSceneGraph(scene);
+    auto navigation = std::make_shared<NavigationSystem>();
+    ctx.addSystem(navigation);
+    ctx.tick(0.0);
+    const SFVec3f before = ctx.cameraWorldPosition();
+    navigation->setMove(1, 0, 0);
+    ctx.tick(1.0);
+    const float expected = elevation > 10.0 ? 8.0f : 2.0f;
+    CHECK(dist(before, ctx.cameraWorldPosition()) == doctest::Approx(expected).epsilon(0.02));
+  }
+}
+
 TEST_CASE("GeoViewpoint scales avatar and visibility with elevation") {
   auto origin = createX3DNode("GeoOrigin");
   setF(origin, "geoCoords", std::any(SFVec3d{0,0,0}));

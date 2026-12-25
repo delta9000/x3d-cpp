@@ -233,6 +233,9 @@ public:
   /// The PROTO instances in Scene::protoPeerPlacements that left the scene. One
   /// whose own peers still name it has left too, though it is in sceneNodes().
   std::unordered_set<const X3DNode *> removedInstances(const Scene &scene);
+  /// The PROTO instances of the document and its Inlines that left the scene
+  /// since the last call, by the key they have in Scene::expandedSources.
+  std::unordered_map<X3DNode *, std::weak_ptr<X3DNode>> takeDetachedInstances();
   /// Whether this context was built from this very Scene object.
   bool isSceneOf(const Scene &scene) const { return scene_ == &scene; }
 
@@ -678,6 +681,7 @@ private:
   /// Follow a change of the nodes that loaded resources place in the scene.
   void resourceNodesChanged(Scene &scene);
   void detachNodes(const NodeSet &nodes, bool eraseAuthorFields, const X3DNode *mount);
+  void noteDetachedInstances(const NodeSet &nodes);
   std::vector<const X3DNode *> detachOrder(const NodeSet &nodes,
                                           const X3DNode *mount = nullptr) const;
   void attachNode(X3DNode *node);

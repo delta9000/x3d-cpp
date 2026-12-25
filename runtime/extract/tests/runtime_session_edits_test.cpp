@@ -465,6 +465,44 @@ TEST_CASE("removed PROTO instances go once nothing owns them") {
   CHECK(std::dynamic_pointer_cast<x3d::nodes::Transform>(kept)->getTranslation().x == 4);
 }
 
+TEST_CASE("a removed PROTO instance of the document or an Inline leaves no record for a later node") {
+  const std::string declared = R"(<ProtoDeclare name="Q"><ProtoBody><Group/><TimeSensor loop="true"/></ProtoBody></ProtoDeclare>)";
+  SessionOptions options;
+  options.inlineResolver = [&](const MFString &, const std::string &) {
+    return std::make_shared<Scene>(std::move(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene>" + declared + "<Group><ProtoInstance name='Q'/></Group></Scene></X3D>").scene));
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>" + declared +
+      "<Group DEF='Root'><ProtoInstance name='Q'/><Group/></Group><Inline DEF='In' url='\"q.x3d\"'/></Scene></X3D>"), options);
+  session->tick(0);
+  auto &scene = session->scene();
+  auto *root = scene.resolve("Root").get();
+  const auto inlined = scene.expandedInlineScenes.at(scene.resolve("In"));
+  const auto recorded = [](const Scene &in) { return in.expandedSources.size(); };
+  REQUIRE(recorded(scene) == 1);
+  REQUIRE(recorded(*inlined) == 1);
+
+  // One that is held keeps its record and can come back.
+  auto held = session->removeNode(root, "children", 0);
+  session->tick(1);
+  session->createNodes("<Group/>");
+  CHECK(recorded(scene) == 1);
+  session->insertNode(root, "children", 0, held);
+  held.reset();
+  CHECK(session->writeScene(x3d::codec::Encoding::XML).find("<ProtoInstance name=\"Q\"") != std::string::npos);
+
+  // Once it is gone, a node made in its place is written as what it is.
+  session->removeNode(root, "children", 0);
+  const auto group = inlined->rootNodes.at(0);
+  (void)session->context().postEvent(group.get(), "children", MFNode{});
+  session->tick(2);
+  session->insertNode(root, "children", 0, session->createNodes("<Group><Switch/></Group>")[0]);
+  CHECK(recorded(scene) == 0);
+  CHECK(recorded(*inlined) == 0);
+  CHECK(session->writeScene(x3d::codec::Encoding::XML).find("<Switch") != std::string::npos);
+}
+
 TEST_CASE("live edits refuse what the scene rules refuse and leave the scene unchanged") {
   using Kind = SceneEditError::Kind;
   auto session = world();

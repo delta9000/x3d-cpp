@@ -2,7 +2,7 @@
 title: View-dependent behavior
 summary: LOD and environmental sensor events, multiple view volumes, and per-eye LOD selection and Billboard rotation.
 tags: [subsystem, view-dependent, lod, visibility, transform-sensor, billboard, sensors]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/decisions/0118-multiview.md
   - ../../explanation/architecture.md
@@ -25,7 +25,7 @@ The view-dependent system evaluates the tracked viewer during each tick. Extract
     - A second cache of the same kind holds the paths to `forceTransitions` LODs; the once-per-tick level step (one walk per view) enters only those paths.
     - Every ProximitySensor and TransformSensor entry sends both pose fields. Between entry and a normal exit each field is sent when its value changes (ENV-04, AUD-ENV-4). A removal that leaves no occupied placement sends both fields using the last occupied pose. If another placement remains occupied, the shared sensor stays active. `centerOfRotation_changed` requires LOOKAT in the bound NavigationInfo.
     - Sensors reachable only through a non-selected `Switch` child or inactive `LOD` level are treated as removed from the hierarchy (ADR-0034): `update` computes active-path reachability from the scene roots each tick and deactivates any attached sensor it does not reach.
-    - A `size` of -1 -1 -1 is an unbounded region (X3D 4.1 §22.3.1): the viewer or target is inside wherever it is, and a VisibilitySensor is visible in every view. Any other size with a component at or below 0 is an empty region.
+    - A `size` of -1 -1 -1 is an unbounded region (X3D 4.1 §22.3.1): the viewer or target is inside wherever it is, and a VisibilitySensor is visible in every view. Any other size with a negative component is an empty region. So is a size with a zero component, except for a VisibilitySensor: its flat box is a rectangle, line or point that is visible while in view, also at the default size 0 0 0.
     - ProximitySensor `enterTime`/`exitTime` are the interpolated boundary-crossing times along the viewer's straight-line motion between ticks. With no motion to interpolate (enabling with the viewer inside, a box moved onto or off a still viewer, a segment that misses the box because the box or its frame changed) the time is the tick `now`; motion made while the sensor was disabled is not interpolated. VisibilitySensor uses the tick `now`.
 3. Billboard rotation math — a standalone, header-only helper that computes the local rotation matrix that faces a Billboard node toward the viewer; consumed directly by `SceneExtractor` and `PickSystem` during their per-path walks.
 

@@ -15,7 +15,9 @@ namespace x3d::runtime::extract::mesh_detail {
 // ArcClose2D/Disk2D/Rectangle2D/TriangleSet2D emit Topology::Triangles with +Z
 // normals and `solid` carried verbatim from the node field. Texture coordinates
 // follow the §14 2D convention: the geometry's XY bounding box mapped to [0,1]^2
-// (Rectangle2D and Disk2D map their bounding square, which is the same box);
+// (for Rectangle2D and Disk2D, the whole face), each axis on its own scale.
+// ArcClose2D instead maps the square round its whole circle, so a wedge shows the
+// part of the image that a Disk2D of the same radius shows there.
 // TriangleSet2D's authored texCoord, when present, wins.
 //
 // tessellation count: the circular primitives use one chord per
@@ -249,12 +251,8 @@ bool buildGeometry2D(MeshData &m, const X3DNode &geom, const std::string &t) {
       for (int k = 1; k < segs; ++k)
         push2DTriangle(m, p[0], p[k], p[k + 1]);
     }
-    // Texture over the exact shape's box, so the chord count cannot move it.
-    Aabb box;
-    geom2DExpandArc(box, r, a0, sweep);
-    if (pie)
-      box.expand({0, 0, 0});
-    map2DBoxToUnitSquare(m, box.min, box.max);
+    // Texture over the square round the whole circle, not the wedge's own box.
+    map2DBoxToUnitSquare(m, SFVec3f{-r, -r, 0}, SFVec3f{r, r, 0});
     return true;
   }
   return false;

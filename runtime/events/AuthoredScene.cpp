@@ -156,6 +156,10 @@ const ProtoInstance *AuthoredScene::instanceOf(const X3DNode &node) {
   // An instance whose EXTERNPROTO has not loaded is still its placeholder.
   if (const auto *waiting = dynamic_cast<const ProtoInstanceTemplate *>(&node)) return &waiting->instance;
   auto *key = const_cast<X3DNode *>(&node);
+  // A record whose instance is gone is not about this node, which has its address.
+  if (const auto left = scene_.runtimeInstances.find(key);
+      left != scene_.runtimeInstances.end() && left->second.expired())
+    return nullptr;
   if (const auto found = scene_.expandedSources.find(key); found != scene_.expandedSources.end()) return &found->second;
   if (!std::exchange(readMounted_, true))
     for (const auto &[_, child] : scene_.expandedInlineScenes)

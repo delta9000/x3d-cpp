@@ -738,7 +738,9 @@ void ViewDependentSystem::updateVisibility(X3DNode *node, bool &last, double now
   const SFVec3f size = geombounds::getField<SFVec3f>(*node, "size", {0, 0, 0});
   // Every view sees part of an unbounded region.
   bool visible = unboundedSize(size) && !sensorPaths_[node].empty();
-  if (size.x > 0 && size.y > 0 && size.z > 0) {
+  // A flat box is a rectangle, line or point that can be in view. The zero volume
+  // rule is stated for ProximitySensor and TransformSensor only (§22.4.1, §22.4.2).
+  if (size.x >= 0 && size.y >= 0 && size.z >= 0) {
     const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
     // §22.4.3: visibility is the union of active DEF/USE instances.
     for (const auto &path : sensorPaths_[node])
