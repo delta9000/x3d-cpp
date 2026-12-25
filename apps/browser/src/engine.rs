@@ -125,14 +125,14 @@ pub struct Setup {
     pub(crate) sites: Sites,
     /// The device is gone, and the engine waits for a [`Command::Renew`].
     pub lost: Arc<AtomicBool>,
-    shaders: Arc<Shaders>,
-    _warming: Arc<Warming>,
+    pub(crate) shaders: Arc<Shaders>,
+    pub(crate) _warming: Arc<Warming>,
 }
 
 /// Makes the shaders most worlds need before there is a world. The thread ends
 /// with the last user of the device: a process must not end while a driver
 /// compiles.
-struct Warming {
+pub(crate) struct Warming {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
