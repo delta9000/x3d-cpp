@@ -2,7 +2,7 @@
 title: SDK facade
 summary: The SDK umbrella and focused headers for documents, model import, extraction and sessions.
 tags: [subsystem, sdk, facade, public-api]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -30,7 +30,7 @@ Every header below includes the document operations in `x3d::sdk`.
 | `x3d::sdk` | The names a host uses: loading, sessions, input, every type that the render feed or a session returns, and the resource callbacks |
 | `x3d::core` | Field value types: `SFVec3f`, `SFRotation`, `MFString` |
 | `x3d::nodes` | Node classes, one header each: `x3d/nodes/Transform.hpp` |
-| `x3d::runtime`, `x3d::codec` | Where `x3d::sdk` takes its names from. Optional backends, such as a font or image decoder, are named here only |
+| `x3d::runtime`, `x3d::codec` | Where `x3d::sdk` takes its names from. Named here only: optional backends, such as a font or image decoder, `BrowserState` and `RenderingProperties`, and the types of [batch edits](../runtime-session.md#live-scene-edits) (`SceneEdit`, `NodeSlot`, `SceneTextProblem`, `AuthoredScene`) |
 
 The examples write `namespace sdk = x3d::sdk;`. Those on the reference pages
 are compiled and run by the `x3d_sdk_reference_examples` test.

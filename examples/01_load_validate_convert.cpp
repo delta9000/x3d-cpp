@@ -5,8 +5,8 @@
 //     from a file path, or fall back to a built-in inline scene.
 //   • Report conformance signals: version/profile, range warnings (lenient read),
 //     PROTO/EXTERNPROTO expansion and Inline loading diagnostics.
-//   • Convert the loaded document to all three writable encodings and print a
-//     short preview of each.
+//   • Convert the loaded document to XML, JSON and ClassicVRML and print a
+//     short preview of each. sdk::Vrml97Writer writes VRML97 the same way.
 //
 // Build: configured automatically when X3D_CPP_BUILD_EXAMPLES=ON.
 // Run:   x3d_example_01_load_validate_convert [path/to/scene.x3d|.x3dv|.wrl|.json]
@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
   for (const auto &w : doc.inlineWarnings)
     std::cout << "  - " << w.inlineDEF << ": " << w.detail << "\n";
 
-  // 3. CONVERT to each writable encoding (reflection-driven writers).
+  // 3. CONVERT (reflection-driven writers).
   preview("X3D-XML", sdk::XmlWriter{}.writeDocument(doc));
   preview("X3D-JSON", sdk::JsonWriter{}.writeDocument(doc));
   preview("ClassicVRML", sdk::VrmlWriter{}.writeDocument(doc));
