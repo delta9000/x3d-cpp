@@ -278,12 +278,16 @@ struct GltfSceneExtras {
   std::optional<BackgroundDesc> background;
   std::optional<FogDesc> fog;
   std::vector<LocalFogDesc> localFogs;
+  /// Shapes that a zero scale hides now and an animation grows, written after
+  /// the items (SceneExtractor::zeroScaleItems).
+  std::vector<RenderItem> zeroScaleItems;
 };
 
 /// The snapshot's lights and scoped fog, the active layer's bound background
-/// and fog, every Viewpoint/OrthoViewpoint/GeoViewpoint (bound one first), and one
-/// animation per TimeSensor, from the ROUTEs TimeSensor.fraction_changed ->
-/// interpolator -> a field listed under GltfAnimationChannel. Key times are
+/// and fog, the shapes a scale animation grows from zero, every
+/// Viewpoint/OrthoViewpoint/GeoViewpoint (bound one first), and one animation
+/// per TimeSensor, from the ROUTEs TimeSensor.fraction_changed -> interpolator
+/// -> a field listed under GltfAnimationChannel. Key times are
 /// key * cycleInterval.
 /// Other interpolator routes are counted in `report->skippedAnimationRoutes`.
 GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,

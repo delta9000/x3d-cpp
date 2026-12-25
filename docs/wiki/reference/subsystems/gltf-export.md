@@ -276,8 +276,10 @@ Animated properties (`KHR_animation_pointer`):
   channel whose target was not written (a Transform with nothing exported
   under it, a material on no exported shape, a light that is off) in
   `skippedAnimationChannels`.
-- A shape whose scale is zero at export time is not extracted, so an animation
-  that grows it from nothing is lost with it.
+- A shape hidden by a zero scale is written only when an exported animation
+  drives that `scale`. The animated node then holds the zero, and the nodes below
+  it are placed as if each zero were 1. A zero scale on a GeoTransform or another
+  geographic frame still drops the shape.
 - glTF has no loop flag, so `TimeSensor.loop` is left to the viewer.
 
 ## Approximations

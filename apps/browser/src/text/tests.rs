@@ -151,13 +151,12 @@ const FILES: [&[u8]; 3] = [
 fn a_font_of_the_world_comes_first() {
     for file in FILES {
         let mut fonts = Fonts::new(false);
-        let before = fonts.glyph(&plain("SANS"), 'A').unwrap();
         fonts.bring(&[Own {
-            family: "SANS".into(),
+            family: "Mine".into(),
             file: Blob::new(Arc::new(unpack(file).unwrap())),
             scopes: vec![0],
         }]);
-        for family in ["SANS", "Squares"] {
+        for family in ["Mine", "Squares"] {
             assert!(fonts.has(&plain(family)));
             let glyph = fonts.glyph(&plain(family), 'A').unwrap();
             let p = glyph.placed.unwrap();
@@ -167,14 +166,26 @@ fn a_font_of_the_world_comes_first() {
             );
         }
         // What it lacks comes from elsewhere, and other families stay.
-        assert!(fonts.glyph(&plain("SANS"), 'B').unwrap().placed.is_some());
+        assert!(fonts.glyph(&plain("Mine"), 'B').unwrap().placed.is_some());
         assert!(fonts.glyph(&plain("TYPEWRITER"), 'A').unwrap().advance < 0.9);
         fonts.bring(&[]);
         assert!(!fonts.has(&plain("Squares")));
-        assert_eq!(
-            fonts.glyph(&plain("SANS"), 'A').unwrap().advance,
-            before.advance
-        );
+    }
+}
+
+// 15.2.2.2 of the 4.1 draft forbids it.
+#[test]
+fn a_font_of_the_world_does_not_replace_the_common_ones() {
+    for family in ["SERIF", "SANS", "TYPEWRITER"] {
+        let mut fonts = Fonts::new(false);
+        let before = fonts.glyph(&plain(family), 'A').unwrap().advance;
+        fonts.bring(&[Own {
+            family: family.into(),
+            file: Blob::new(Arc::new(unpack(FILES[0]).unwrap())),
+            scopes: vec![0],
+        }]);
+        let mut advance = |family| fonts.glyph(&plain(family), 'A').unwrap().advance;
+        assert_eq!([advance(family), advance("Squares")], [before, 1.]);
     }
 }
 

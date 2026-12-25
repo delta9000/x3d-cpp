@@ -19,9 +19,10 @@
   component: CADGeometry
   clause: "11.3.2, 32.4.5, 32.4.6"
   severity: minor
-  status: open
+  status: fixed
   fields: [QuadSet.normal, IndexedQuadSet.normal]
-  summary: "With normalPerVertex FALSE, the quad sets still apply the vectors of a Normal node to the vertices, where the triangle sets apply them to the faces."
+  summary: "With normalPerVertex FALSE, the quad sets applied the vectors of a Normal node to the vertices."
   note: >-
-    32.4.5 and 32.4.6 word this as the triangle set clauses do: the values follow the coordinates, and
-    only colorPerVertex is said to be ignored. The spec models leave the case open.
+    11.3.2 applies them to each face, and 32.4.5 and 32.4.6 set only colorPerVertex aside. Each
+    quadrilateral now takes one vector, in order. Checked by the quad set spec models (rule
+    face-normal-node) and mesh_builder_triangle_sets_test.cpp.

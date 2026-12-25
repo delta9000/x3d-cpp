@@ -5,6 +5,7 @@
 #include "GeoNodes.hpp"
 #include "GeometryFields.hpp"
 #include "NodeKind.hpp"
+#include "PlacementTraversal.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneEdge.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -229,6 +230,15 @@ Mat4 TransformSystem::localMatrix(const X3DNode *n, const geo::GeoProjection &pr
   return transformMatrix(getVec(n, "translation"), getRot(n, "rotation"),
                          getVec(n, "scale"), getVec(n, "center"),
                          getRot(n, "scaleOrientation"));
+}
+
+std::optional<Mat4> TransformSystem::grownMatrix(const X3DNode *n) {
+  if (hasNodeKind(n, kGeoFrame) || !zeroScale(n)) return std::nullopt;
+  SFVec3f scale = getVec(n, "scale");
+  for (float *axis : {&scale.x, &scale.y, &scale.z})
+    if (*axis == 0) *axis = 1;
+  return transformMatrix(getVec(n, "translation"), getRot(n, "rotation"), scale,
+                         getVec(n, "center"), getRot(n, "scaleOrientation"));
 }
 
 Mat4 TransformSystem::localRotation(const X3DNode *n, const geo::GeoProjection &projection) {

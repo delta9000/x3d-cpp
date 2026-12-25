@@ -43,7 +43,8 @@ namespace x3d::sdk {
 
 // ── Node inspection ─────────────────────────────────────────────── [EXPERIMENTAL]
 /// Visit each reachable node once, before its children, in reflected field
-/// order. Includes inactive branches, loaded Inline children, and PROTO peers;
+/// order. Includes inactive branches, loaded Inline children, PROTO peers, and the
+/// nodes in author fields of shaders;
 /// does not fetch resources or visit uninstantiated PROTO declarations.
 /// `visit` receives a borrowed X3DNode*. Do not mutate the graph during a walk.
 template <class F> inline void forEachNode(const Scene &scene, F &&visit) {

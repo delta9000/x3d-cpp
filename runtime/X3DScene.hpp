@@ -345,6 +345,13 @@ void forEachSceneChild(const Scene::InlineScenes &scenes, const X3DNode &node, V
   forEachInlineChild(scenes, node, visit);
 }
 
+/// Visit the nodes in the author fields of a shader node, such as a texture that
+/// a ComposedShader samples. Nothing for a node of another type: what a Script
+/// field names is not content of the Script. A caller that walks a whole scene
+/// can skip the calls when store.hasNodeFields() is false.
+void forEachShaderFieldNode(const DynamicFieldStore &store, const X3DNode &node,
+                            const std::function<void(const std::shared_ptr<X3DNode> &)> &visit);
+
 // An Inline's child scene establishes a local light and fog scope.
 bool hasChildScope(const X3DNode &node);
 

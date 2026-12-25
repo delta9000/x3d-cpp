@@ -324,6 +324,7 @@ void ViewDependentSystem::refresh(AncestorCache &cache, X3DExecutionContext &ctx
   cache.nodes.clear();
   std::unordered_map<const X3DNode *, std::vector<const X3DNode *>> parents;
   std::unordered_set<const X3DNode *> seen;
+  const bool authorNodes = ctx.authorFields().hasNodeFields();
   std::vector<const X3DNode *> pending(ctx.sceneRoots().begin(), ctx.sceneRoots().end());
   while (!pending.empty()) {
     const X3DNode *n = pending.back(); pending.pop_back();
@@ -332,6 +333,11 @@ void ViewDependentSystem::refresh(AncestorCache &cache, X3DExecutionContext &ctx
       parents[c.get()].push_back(n);
       pending.push_back(c.get());
     });
+    if (authorNodes)
+      forEachShaderFieldNode(ctx.authorFields(), *n, [&](const std::shared_ptr<X3DNode> &c) {
+        parents[c.get()].push_back(n);
+        pending.push_back(c.get());
+      });
   }
   pending.clear();
   for (const X3DNode *n : seen)
@@ -443,6 +449,10 @@ void ViewDependentSystem::collectActiveFrom(const X3DNode *n, X3DExecutionContex
       const SceneEdge edge = sceneEdge(*n, field);
       if (edge == SceneEdge::Placed || edge == SceneEdge::Proxy || edge == SceneEdge::OwnScene)
         collectActiveFrom(c.get(), ctx, world, seen, budget);
+    });
+    // The scene of a RenderedTexture that only a shader samples.
+    forEachShaderFieldNode(ctx.authorFields(), *n, [&](const std::shared_ptr<X3DNode> &c) {
+      collectActiveFrom(c.get(), ctx, world, seen, budget);
     });
   }
   if (layoutHere) --layoutDepth_;

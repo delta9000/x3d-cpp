@@ -250,10 +250,6 @@ bool emitTriangleList(MeshData &mesh, std::span<const SFVec3f> points,
 } // namespace
 
 void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
-  // §32.4.5–32.4.6: authored quad normals follow the coordinates.
-  // normalPerVertex controls the generated normals when no Normal is supplied.
-  const bool authoredNormalsPerVertex =
-      attrs.normalPerVertex || t == "IndexedQuadSet" || t == "QuadSet";
   // §11.4.7-§11.4.15, §32.4.5 and §32.4.6: the triangle and quad sets ignore
   // colorPerVertex and always apply colours per vertex.
   {
@@ -321,10 +317,11 @@ void CoordinateSet::build(const MeshBuildOptions &opt, float *pendingCrease) {
                                  const Corner &cc, const SFVec3f &flat) {
     const Corner corners[] = {ca, cb, cc};
     if (attrs.hasNormal) {
-      // Authored normals fall back to the unflipped face normal for missing corners.
+      // §11.3.2: one normal for each face (a quad, not its triangles) when
+      // normalPerVertex is FALSE. A corner without one takes the unflipped face normal.
       for (std::size_t k = 0; k < 3; ++k) {
         const int s = AttrResolvers::pickIndex(attrs.normals, attrs.normalIndex,
-                                                authoredNormalsPerVertex, corners[k]);
+                                                attrs.normalPerVertex, corners[k]);
         batch.normals[batch.count + k] = s < 0 ? flat : attrs.normals[s];
         mesh.sourceNormalIndex.push_back(s < 0 ? UINT32_MAX : static_cast<std::uint32_t>(s));
       }

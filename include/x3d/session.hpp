@@ -65,6 +65,17 @@ using x3d::codec::formatFieldValue;
 using x3d::codec::FieldValueParse;
 using x3d::runtime::SceneEditError; ///< why insertNode() and its siblings refused an edit
 
+// ── Scene edits in a batch ──────────────────────────────────────────────────
+using x3d::runtime::SceneEdit;        ///< one edit of RuntimeSession::editScene()
+using x3d::runtime::SceneEditStep;    ///< a place that a batch takes or leaves
+using x3d::runtime::SceneEditCheck;   ///< refuses a batch by throwing
+using x3d::runtime::NodeSlot;         ///< a parent, field and index
+using x3d::runtime::SceneTextProblem; ///< what createNodes() left out of its text
+using x3d::runtime::AuthoredScene;    ///< RuntimeSession::authored()
+using x3d::runtime::NodePlace;        ///< AuthoredScene::placeOf()
+using x3d::runtime::SceneTreeRow;     ///< a line of AuthoredScene::tree()
+using x3d::runtime::SceneRoute;       ///< an entry of AuthoredScene::routes()
+
 // ── Physics ─────────────────────────────────────────────────────────────────
 using x3d::runtime::PhysicsBackend; ///< §37 engine seam (x3d/physics.hpp ships Jolt)
 using x3d::runtime::PhysicsSystem;  ///< RuntimeSession::physics()
@@ -76,6 +87,9 @@ using x3d::runtime::BodyState;      ///< PhysicsSystem::bodyState()
 // to the context, so read and write them through it (ADR-0057).
 using x3d::runtime::ScriptEngine;
 using x3d::runtime::ScriptSystem;   ///< RuntimeSession::scripts()
+using x3d::runtime::BrowserState;        ///< SessionOptions::browser, what Scripts read through Browser
+using x3d::runtime::BrowserProperty;     ///< an entry of BrowserState::renderingProperties()
+using x3d::runtime::RenderingProperties; ///< Browser.getRenderingProperties()
 using x3d::runtime::BrowserRequest; ///< a Script's loadURL or replaceWorld
 using x3d::runtime::SaiContext;
 using x3d::runtime::ScriptHandle; ///< 0 == kInvalidScriptHandle

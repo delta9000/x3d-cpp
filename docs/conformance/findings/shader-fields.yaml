@@ -3,12 +3,11 @@
   nodes: [ComposedShader, ShaderProgram, RenderedTexture]
   clause: "31.2.2.5; 18.4.7"
   severity: minor
-  status: open
-  summary: "A RenderedTexture held only by an author field of a shader is never drawn, so the sampler reads white."
+  status: fixed
+  summary: "A RenderedTexture held only by an author field of a shader was never drawn, so the sampler read white."
   note: >-
-    Nodes in author fields are not visited by the scene walks that find RenderedTextures and
-    drive their updates. A RenderedTexture that the scene also holds elsewhere, given to the field with USE,
-    is drawn and sampled. A GeneratedCubeMapTexture in the same place is drawn.
+    The walks that find RenderedTextures, attach systems and collect active nodes now follow the
+    author fields of shaders. Test: rendered_texture_test.cpp.
 
 - id: SHADER-MATRIX-FIELD-ORDER
   component: Shaders

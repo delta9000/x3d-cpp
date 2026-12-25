@@ -327,3 +327,97 @@ TEST_CASE("RenderedTexture: dimensions replaces the size fields, and depthMap as
   CHECK(all[0].colorDepth == 3);
   CHECK(all[0].depthMap);
 }
+
+namespace {
+// A RenderedTexture that only an author field of a shader holds.
+std::string inShader(const std::string &children, const std::string &attributes = "") {
+  return "<DirectionalLight DEF='MainLight' direction='0 0 -1'/>"
+         "<Shape DEF='User'><Appearance><ComposedShader DEF='Shader' language='GLSL'>"
+         "<field name='image' type='SFNode' accessType='inputOutput'>"
+         "<RenderedTexture DEF='RT' width='64' height='32' " + attributes + ">" + children +
+         "</RenderedTexture></field></ComposedShader></Appearance><Sphere/></Shape>";
+}
+const RenderedTextureDesc *drawn(RuntimeSession &s, std::vector<RenderedTextureDesc> &all) {
+  all = s.extractor().renderedTextures();
+  return descOf(all, s.scene().resolve("RT").get());
+}
+} // namespace
+
+TEST_CASE("RenderedTexture: one that only a shader samples is drawn") {
+  auto s = session(inShader(
+      "<Viewpoint position='0 0 5'/><DirectionalLight DEF='RTLight' direction='0 -1 0'/>"
+      "<Transform DEF='Move'><Shape><Box/></Shape></Transform>"
+      "<TimeSensor DEF='Clock' loop='true'/>"
+      "<PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 10 0 0'/>"
+      "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='P' toField='set_fraction'/>"
+      "<ROUTE fromNode='P' fromField='value_changed' toNode='Move' toField='set_translation'/>",
+      "update='ALWAYS'"));
+  s->fullSnapshot();
+  const auto rt = s->scene().resolve("RT");
+  REQUIRE(rt);
+  const auto main = items(*s, nullptr);
+  const auto inner = items(*s, rt.get());
+  REQUIRE(main.size() == 1);
+  REQUIRE(inner.size() == 1);
+
+  // Its scene has its own light and camera, and the main scene does not see it.
+  const auto &lights = s->extractor().snapshotLights();
+  REQUIRE(main[0]->lights.size() == 1);
+  REQUIRE(inner[0]->lights.size() == 1);
+  CHECK(lights[main[0]->lights[0]].node == s->scene().resolve("MainLight").get());
+  CHECK(lights[inner[0]->lights[0]].node == s->scene().resolve("RTLight").get());
+  CHECK(s->context().boundViewpoint() == nullptr);
+  std::vector<RenderedTextureDesc> all;
+  const RenderedTextureDesc *d = drawn(*s, all);
+  REQUIRE(d);
+  CHECK(d->width == 64);
+  CHECK(d->camera.viewMatrix.inverse().transformPoint({0, 0, 0}).z == doctest::Approx(5.0f));
+
+  // The scene is live: its clock runs, and what it moves reaches the feed.
+  s->tick(1.0);
+  s->delta();
+  d = drawn(*s, all);
+  REQUIRE(d);
+  CHECK(d->render);
+  s->tick(1.5);
+  s->delta();
+  const auto moved = items(*s, rt.get());
+  REQUIRE(moved.size() == 1);
+  CHECK(moved[0]->worldTransform.m[12] == doctest::Approx(5.0f));
+}
+
+TEST_CASE("RenderedTexture: written into a shader field of a running scene") {
+  auto s = session("<Shape><Appearance><ComposedShader DEF='Shader' language='GLSL'>"
+                   "<field name='image' type='SFNode' accessType='inputOutput'/>"
+                   "</ComposedShader></Appearance><Sphere/></Shape>");
+  s->fullSnapshot();
+  s->tick(0.1);
+  s->delta();
+  CHECK(s->extractor().renderedTextures().empty());
+  const auto rt = s->createNodes("<RenderedTexture update='ALWAYS'><Shape><Box/></Shape>"
+                                 "</RenderedTexture>").front();
+  s->context().postEvent(s->scene().resolve("Shader").get(), "image", std::any(rt));
+  s->tick(0.2);
+  s->delta();
+  s->tick(0.3);
+  s->delta();
+  const auto all = s->extractor().renderedTextures();
+  REQUIRE(all.size() == 1);
+  CHECK(all[0].render);
+  CHECK(items(*s, rt.get()).size() == 1);
+
+  s->context().postEvent(s->scene().resolve("Shader").get(), "image",
+                         std::any(std::shared_ptr<x3d::nodes::X3DNode>()));
+  s->tick(0.4);
+  s->delta();
+  CHECK(s->extractor().renderedTextures().empty());
+  CHECK(items(*s, rt.get()).empty());
+}
+
+TEST_CASE("RenderedTexture: a shader whose texture shows the shader's own shape ends") {
+  auto s = session(inShader("<Shape USE='User'/>", "update='ALWAYS'"));
+  s->fullSnapshot();
+  s->tick(0.1);
+  s->delta();
+  CHECK(s->extractor().renderedTextures().size() == 1);
+}

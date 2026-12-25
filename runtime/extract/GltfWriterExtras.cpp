@@ -8,6 +8,7 @@
 #include "HAnimMotionSystem.hpp"
 #include "Interpolation.hpp"
 #include "NurbsInterpolatorSystem.hpp"
+#include "PlacementTraversal.hpp"
 #include "SceneExtractor.hpp"
 #include "SplineInterpolation.hpp"
 #include "X3DProtoClone.hpp"
@@ -1057,6 +1058,13 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
   });
   for (const X3DNode *clock : clocks)
     extras.animations.push_back(std::move(byClock[clock]));
+  // A shape that an animation grows from nothing is not in the snapshot.
+  std::unordered_set<const X3DNode *> growing;
+  for (const GltfAnimation &animation : extras.animations)
+    for (const GltfAnimationChannel &channel : animation.channels)
+      if (channel.path == GltfAnimationChannel::Path::Scale && zeroScale(channel.target))
+        growing.insert(channel.target);
+  if (!growing.empty()) extras.zeroScaleItems = extractor.zeroScaleItems(growing);
   if (report) {
     report->skippedAnimationRoutes = skippedRoutes;
     report->skippedMotions = skippedMotions;

@@ -6,7 +6,7 @@
     <Viewpoint position="0 0 10"/>
     <!-- The letter A of this font is a square of one em. -->
     <FontLibrary family="Mine" url='"missing.woff2" "squares.woff2"'/>
-    <FontLibrary family="SERIF" url='"squares.woff"'/>
+    <FontLibrary family="Second" url='"squares.woff"'/>
     <Transform translation="-3 1 0">
       <Shape>
         <Appearance><Material diffuseColor="1 0 0"/></Appearance>
@@ -16,7 +16,7 @@
     <Transform translation="-3 -2 0">
       <Shape>
         <Appearance><Material diffuseColor="0 0 1"/></Appearance>
-        <Text string='"A A"'><FontStyle size="2"/></Text>
+        <Text string='"A A"'><FontStyle family='"Second"' size="2"/></Text>
       </Shape>
     </Transform>
     <Transform translation="2 1 0">

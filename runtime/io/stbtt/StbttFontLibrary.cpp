@@ -21,6 +21,12 @@ using x3d::runtime::extract::ResourceRequest;
 
 namespace {
 
+// "SERIF", "SANS" and "TYPEWRITER" shall not be replaced by the fonts of a
+// FontLibrary (4.1 draft §15.2.2.2).
+bool isRequiredFamily(const std::string &family) {
+  return family == "SERIF" || family == "SANS" || family == "TYPEWRITER";
+}
+
 enum class LoadState { Loading, Ready, Failed };
 
 struct Library {
@@ -80,7 +86,8 @@ struct StbttFontLibrary::State {
         View &view = views[scope];
         if (lib.state == LoadState::Ready)
           view.add(lib.faces, group);
-        else if (lib.state == LoadState::Loading && !lib.desc.family.empty())
+        else if (lib.state == LoadState::Loading && !lib.desc.family.empty() &&
+                 !isRequiredFamily(lib.desc.family))
           view.loading.insert(lib.desc.family);
       }
       if (lib.state != LoadState::Ready) continue;
@@ -143,6 +150,7 @@ struct StbttFontLibrary::State {
         faces.push_back(std::move(alias));
       }
     }
+    std::erase_if(faces, [](const FontFace &f) { return isRequiredFamily(f.family); });
     lib.faces = std::move(faces);
     lib.state = LoadState::Ready;
   }

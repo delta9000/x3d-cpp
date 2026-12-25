@@ -497,4 +497,64 @@ TEST_CASE("glb: ROUTEs inside a loaded Inline are exported") {
   CHECK(report.animationChannels == 1);
 }
 
+namespace {
+// `scale` of Grow goes from its authored value to 2 2 2.
+std::string growing(const std::string &body, const std::string &from = "0 0 0") {
+  return body + "<TimeSensor DEF='Clock'/><PositionInterpolator DEF='P' key='0 1' keyValue='" +
+         from + " 2 2 2'/>"
+         "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='P' toField='set_fraction'/>"
+         "<ROUTE fromNode='P' fromField='value_changed' toNode='Grow' toField='scale'/>";
+}
+} // namespace
+
+TEST_CASE("glb: a shape that an animation grows from zero scale is exported") {
+  const Glb g = exportScene(growing(
+      "<Shape DEF='Shown'><Cone/></Shape><Transform translation='10 0 0'>"
+      "<Transform DEF='Grow' translation='1 2 3' scale='0 0 0'>"
+      "<Transform translation='0 0 1'><Shape DEF='A'><Box/></Shape></Transform>"
+      "</Transform></Transform>"));
+  CHECK(g.report.animationChannels == 1);
+  CHECK(g.report.skippedAnimationChannels == 0);
+  CHECK(g.report.nodes == 2);
+  CHECK(has(g.json, "{\"matrix\":[1,0,0,0,0,1,0,0,0,0,1,0,10,0,0,1],\"children\":["));
+  // Hidden until it grows; the shape below keeps its own size and place.
+  CHECK(has(g.json, "{\"name\":\"Grow\",\"translation\":[1,2,3],\"rotation\":[0,0,0,1],"
+                    "\"scale\":[0,0,0],\"children\":["));
+  CHECK(has(g.json, "\"name\":\"A\",\"matrix\":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,1,1]"));
+  CHECK(!has(g.json, "nan"));
+  CHECK(!has(g.json, "inf"));
+}
+
+TEST_CASE("glb: a zero scale grows about its centre and along its scaleOrientation") {
+  // The placement below the animated node is the one a scale of 1 there would have.
+  const auto scene = [](const char *scale) {
+    return growing(std::string("<Transform DEF='Grow' center='1 0 0' scaleOrientation='0 0 1 0.5' "
+                               "scale='") + scale +
+                   "'><Shape DEF='A'><Box/></Shape>"
+                   "<PointLight DEF='L' location='0 1 0'/></Transform>");
+  };
+  const Glb hidden = exportScene(scene("2 0 2"));
+  const Glb shown = exportScene(scene("2 1 2"));
+  CHECK(hidden.report.animationChannels == 1);
+  CHECK(hidden.report.lights == shown.report.lights);
+  std::string expected = shown.json;
+  const std::string one = "\"scale\":[2,1,2]", zero = "\"scale\":[2,0,2]";
+  REQUIRE(count(expected, one) == 1);
+  expected.replace(expected.find(one), one.size(), zero);
+  CHECK(hidden.json == expected);
+}
+
+TEST_CASE("glb: a zero scale that no animation grows still hides its shapes") {
+  const Glb g = exportScene(growing(
+      "<Shape DEF='Mesh'><Box/></Shape>"
+      "<Transform scale='0 0 0'><Shape DEF='Never'><Sphere/></Shape></Transform>"
+      "<Transform DEF='Grow' scale='0 0 0'>"
+      "<Shape USE='Mesh'/>"
+      "<Transform scale='1 0 1'><Shape DEF='Flat'><Cone/></Shape></Transform></Transform>"));
+  CHECK(g.report.nodes == 2); // Mesh by itself and in Grow
+  CHECK(!has(g.json, "Never"));
+  CHECK(!has(g.json, "Flat"));
+  CHECK(g.report.skippedAnimationChannels == 0);
+}
+
 TEST_SUITE_END();

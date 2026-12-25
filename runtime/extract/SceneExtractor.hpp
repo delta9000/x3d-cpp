@@ -154,6 +154,14 @@ public:
   // track the live set. Initially empty placements allocate no slot.
   std::size_t itemCount() const;
 
+  // What a zero scale on one of `transforms` keeps out of the snapshot (§10.4.4),
+  // placed as if each zero component were 1, for an exporter that writes the
+  // animation growing it. Walks the scene again, and may ask the resolvers and
+  // fonts again; this extractor's items and next delta() stay as they are.
+  // Geographic frames, and a zero scale on a node not listed, still hide.
+  std::vector<RenderItem>
+  zeroScaleItems(const std::unordered_set<const X3DNode *> &transforms) const;
+
   // The live ids in the order a full walk of the scene meets their placements,
   // as of the last fullSnapshot()/delta(). Draw in this order for the picture a
   // fresh snapshot gives: it decides coplanar surfaces and blended surfaces at

@@ -312,7 +312,7 @@ Text is drawn in the system's fonts, with its edges smoothed.
 |---|---|
 | Family | `SERIF`, `SANS` and `TYPEWRITER` are the system's default fonts. Any other name is that of an installed font. A character that the font lacks comes from one for its script |
 | Scripts | HarfBuzz rules place the letters: kerning, ligatures, letters that join or change places, and lines of mixed direction. `language` picks the forms of a language |
-| Fonts of the world | A FontLibrary's TrueType, OpenType, WOFF or WOFF2 file, under its own family names and `family`. It comes before the system's fonts, also as `SERIF`, `SANS` or `TYPEWRITER`. The Text of an Inline cannot use the fonts of the world around it. A world has at most 64, each of 64 MiB unpacked |
+| Fonts of the world | A FontLibrary's TrueType, OpenType, WOFF or WOFF2 file, under its own family names and `family`. It comes before the system's fonts, but does not replace `SERIF`, `SANS` or `TYPEWRITER`. The Text of an Inline cannot use the fonts of the world around it. A world has at most 64, each of 64 MiB unpacked |
 | Style | A font without a bold or an italic face is thickened or slanted |
 | Vertical text | One upright character to an em |
 | No fonts installed | The fonts in the program have Latin, Greek and Cyrillic letters and some symbols |

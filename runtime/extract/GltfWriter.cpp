@@ -182,9 +182,11 @@ namespace x3d::runtime::extract {
 
 using gltf_detail::Writer;
 
-std::string writeGlb(const std::vector<const RenderItem *> &items,
+std::string writeGlb(const std::vector<const RenderItem *> &shown,
                      const GltfSceneExtras &extras,
                      const GltfWriteOptions &options, GltfWriteReport *report) {
+  std::vector<const RenderItem *> items = shown;
+  for (const RenderItem &item : extras.zeroScaleItems) items.push_back(&item);
   GltfWriteReport local;
   GltfWriteReport &r = report ? *report : local;
   // gltfExtrasFrom reports what it skipped before the writer runs; keep it.

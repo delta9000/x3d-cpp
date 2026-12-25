@@ -360,7 +360,8 @@ TRUE, as of the last snapshot or delta: `family`, `urls`, `base_url` and
 handlers, and calls `x3d_session_invalidate_text`. `scopes` (minor 28) lists the files
 whose Text can use the font: a handler serves its families only to a request whose `scope`
 is among them, and answers `X3D_GLYPH_FAILED` to others, so an Inline does not see the
-fonts of the scene it is in. While a file loads, `glyph_handler`
+fonts of the scene it is in. No library replaces the fonts of `SERIF`, `SANS` and
+`TYPEWRITER` (4.1 draft §15.2.2.2). While a file loads, `glyph_handler`
 answers `X3D_GLYPH_PENDING` for its family. `_count` takes the list that `_at` reads, and
 the text lasts until the next tick, live edit or `_count`.
 

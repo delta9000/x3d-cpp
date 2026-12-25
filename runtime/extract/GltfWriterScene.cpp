@@ -432,9 +432,12 @@ void Writer::prioritizeCamera() {
 int Writer::frameNode(int parent, const Mat4 &below, const PathKey &path) {
   const geo::GeoProjection &projection = *geo::builtinProjectionOwner();
   Mat4 world = Mat4::identity();
-  for (const X3DNode *n : path)
-    if (TransformSystem::isTransform(n))
-      world = world * TransformSystem::localMatrix(n, projection);
+  for (const X3DNode *n : path) {
+    if (!TransformSystem::isTransform(n)) continue;
+    // As contentParent() composes a retained Transform.
+    const auto grown = animatedTargets_.count(n) ? TransformSystem::grownMatrix(n) : std::nullopt;
+    world = world * (grown ? *grown : TransformSystem::localMatrix(n, projection));
+  }
   const Mat4 frame = parent < 0 ? world : below.inverse() * world;
   // The inverse leaves float noise on an identity remainder.
   bool identity = true;
@@ -558,11 +561,14 @@ int Writer::contentParent(const PathKey &path, Mat4 &below, bool *retainedFrame)
       if (joint && !jointName(*joint).empty())
         nodes_[static_cast<std::size_t>(inst.tail)].body +=
             ",\"name\":" + quote(jointName(*joint));
-      // Exactly what those nodes compose to.
-      inst.after = world * Mat4::translation(t) * Mat4::translation(c) *
-                   Mat4::rotation(r) * Mat4::rotation(so) * Mat4::scale(sc) *
-                   Mat4::rotation(soInverse) *
-                   Mat4::translation({-c.x, -c.y, -c.z});
+      // What those nodes compose to, with a zero scale taken as 1: the content
+      // below keeps its own size for the animation to grow.
+      const auto grown = TransformSystem::grownMatrix(n);
+      inst.after = grown ? world * *grown
+                         : world * Mat4::translation(t) * Mat4::translation(c) *
+                               Mat4::rotation(r) * Mat4::rotation(so) * Mat4::scale(sc) *
+                               Mat4::rotation(soInverse) *
+                               Mat4::translation({-c.x, -c.y, -c.z});
       found = instances_.emplace(prefix, inst).first;
       targetInstances_[n].push_back(inst);
     }

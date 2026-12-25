@@ -311,8 +311,7 @@ it was.
 | `authored()` | An `AuthoredScene`, good until the next edit: `tree`, `placeOf` and `routes` read the scene as its author wrote it. A PROTO instance has its interface fields and no body, and an Inline the root nodes of its content. `changedSince(revision)` names the nodes whose children changed after a `sceneTopologyRevision()`, or nothing when they cannot be named. |
 | `writeScene([encoding, at, omitted, maxBytes])` | The scene as it is now, as XML, ClassicVRML or JSON text that loads back into the same scene, or into the node `at` with the PROTO declarations it needs. It has the edits, field writes and ROUTEs since the document loaded. Comments and layout are lost, an animated value is saved as it stands, and nodes that a Script built are saved like any others. Nodes and PROTOs that share a name get a number. `omitted` receives a sentence for each thing the text cannot say. `std::length_error` past `maxBytes`. |
 
-`SceneEdit`, `NodeSlot`, `SceneTextProblem` and `AuthoredScene` are in
-`x3d::runtime`:
+A batch inserts a Transform and puts a Shape in it:
 
 ```cpp
 --8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:batch-edit"

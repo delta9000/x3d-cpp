@@ -1,6 +1,9 @@
 #include "X3DScene.hpp"
 
+#include "x3d/nodes/X3DProgrammableShaderObject.hpp"
+
 #include <algorithm>
+#include <any>
 #include <string_view>
 #include <unordered_set>
 #include <utility>
@@ -192,6 +195,22 @@ std::vector<ProtoBodyStatement> ProtoBody::orderedStatements() const {
     if (!nestedInstances[i].parent.lock() && !seenInstances.contains(i))
       result.push_back({ProtoBodyStatement::Kind::Instance, {}, i, {}, {}});
   return result;
+}
+
+void forEachShaderFieldNode(const DynamicFieldStore &store, const X3DNode &node,
+                            const std::function<void(const std::shared_ptr<X3DNode> &)> &visit) {
+  if (!dynamic_cast<const x3d::nodes::X3DProgrammableShaderObject *>(&node)) return;
+  const auto fields = store.authorFieldList(node);
+  for (const FieldInfo &field : *fields) {
+    if (!field.get || !field.isNode() || reportsOnly(field)) continue;
+    const std::any value = field.get(node);
+    if (const auto *one = std::any_cast<std::shared_ptr<X3DNode>>(&value)) {
+      if (*one) visit(*one);
+    } else if (const auto *list = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(&value)) {
+      for (const auto &child : *list)
+        if (child) visit(child);
+    }
+  }
 }
 
 } // namespace x3d::runtime
