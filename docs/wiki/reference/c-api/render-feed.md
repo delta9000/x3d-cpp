@@ -1,6 +1,6 @@
 ---
 title: "C API: render feed"
-summary: "Read placements, meshes, materials, textures, lights, layers and the other per-frame data a renderer draws, plus shader programs, Text glyphs and external geometry, through the C ABI."
+summary: "Read the meshes, materials, textures, lights, layers, shaders and Text glyphs that a renderer draws, through the C ABI."
 tags: [reference, c-api, sdk, rendering]
 updated: 2026-12-25
 related:

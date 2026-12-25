@@ -1,8 +1,8 @@
 ---
 title: Extraction delta contracts
-summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural deltas (scoped and replacement), scoped render-state replacement, visibility hints and geometry liveness."
+summary: "What each kind of scene change costs and reports through RenderDelta."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - extract.md
   - ../native-host-contract.md

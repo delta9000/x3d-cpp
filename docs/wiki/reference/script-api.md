@@ -1,8 +1,8 @@
 ---
 title: Script ECMAScript API
-summary: What ECMAScript code in a Script node can use — the Browser object, currentScene, world requests, field-type objects, node handles and field access, scene creation, the clock and output events.
+summary: What ECMAScript code in a Script node can use: the Browser object, the scene, nodes and fields, scene creation, the clock and output events.
 tags: [reference, script, ecmascript]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - subsystems/system-script.md
   - ../explanation/decisions/0107-directoutput-writes-are-input-events.md

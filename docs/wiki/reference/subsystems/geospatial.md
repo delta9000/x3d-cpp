@@ -1,8 +1,8 @@
 ---
 title: Geospatial
-summary: §25 Geospatial coordinates — GD/UTM/GC/WM on the 23 §25 ellipsoids, the WGS84 geoid option, and GeoOrigin frames — converted through the GeoProjection seam (first-party default backend, optional PROJ backend) into the X3D world.
+summary: How geodetic, UTM, geocentric and Web Mercator coordinates, ellipsoids, the geoid and GeoOrigin become positions in the X3D world.
 tags: [subsystem, geospatial, seam, math]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/decisions/0053-geo-projection-seam.md
   - ../../explanation/architecture.md

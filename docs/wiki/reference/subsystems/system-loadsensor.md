@@ -1,8 +1,8 @@
 ---
 title: LoadSensor
-summary: LoadSensor as a live X3DNetworkSensorNode — a time-driven System that observes each sensor's watched X3DUrlObject children through the AssetResolver seam and emits isActive/isLoaded/loadTime/progress per §9.4.3.
+summary: How LoadSensor watches the files of its children and reports isActive, isLoaded, loadTime and progress.
 tags: [subsystem, loadsensor, networking, asset-resolver, sensors]
-updated: 2026-12-23
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - system-asset-io.md

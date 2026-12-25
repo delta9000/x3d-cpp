@@ -1,8 +1,8 @@
 ---
 title: Scene graph
-summary: Runtime core scene graph — DEF/USE sharing, document/scene model, and the structural systems that traverse it (transform, bounds, binding, pick, dirty-tracking, cycle safety, view-dependent).
+summary: The document and scene model, DEF/USE sharing, and the systems that walk it for transforms, bounds, binding, picking and cycle safety.
 tags: [subsystem, scene-graph, runtime, def-use]
-updated: 2026-12-12
+updated: 2026-12-25
 related:
   - ../../explanation/architecture.md
   - dirty-bounds-transform.md
