@@ -321,6 +321,19 @@ def test_dis_entities_arrive_and_leave_28_3_1() -> None:
     assert [len(p.stored[k]["children"][0].values[0]) for k in range(6)] == [0, 0, 1, 1, 0, 0]
 
 
+def test_a_dis_reader_follows_its_port_and_the_newest_header_28_2_3() -> None:
+    from tests.spec_models.dis_channels import ReceiverChannelReader
+
+    m = instance(ReceiverChannelReader)
+    m.start |= {"address": "localhost", "port": 7000, "enabled": True}
+    m.pdus = {1: ("localhost", 7000, 5, True), 3: ("localhost", 7000, 6, False), 7: ("localhost", 7000, 8, True)}
+    sends = [fw.act(tick, "pdu") for tick in m.pdus] + [fw.Send(5, "set_port", "SFInt32", 7001)]
+    stored = m.predict(sends).stored
+    assert [stored[k]["receiverState"][0].values[0] for k in (0, 1, 3, 7)] == [0, 5, 6, 6]
+    assert [stored[k]["isRtpHeaderHeard"][0].values[0] for k in (1, 3, 7)] == [True, False, False]
+    assert stored[7]["receiverState"][1] == "deaf"
+
+
 def test_a_string_list_reads_back_from_the_runner_s_text() -> None:
     values = ["a b", 'say "x"', "back\\slash", ""]
     assert fw.decode("MFString", fw.encode("MFString", values)) == values

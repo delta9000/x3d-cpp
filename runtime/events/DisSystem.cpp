@@ -353,10 +353,13 @@ void DisSystem::read(X3DNode *n, NodeState &s, double now, X3DExecutionContext &
     s.lastRead = now;
     // Discrete PDUs apply in order; of the Entity States only the newest.
     const dis::Received *latest = nullptr;
+    // A field takes one event per timestamp, so these two report the last PDU applied.
+    std::optional<double> pduTime;
+    bool rtpHeader = false;
     const auto heard = [&](const dis::Received &r) {
       s.lastHeard = r.arrival;
-      post(ctx, n, "timestamp", std::any(SFTime{r.pduTime}));
-      if (r.rtpHeader) post(ctx, n, "isRtpHeaderHeard", std::any(SFBool{true}));
+      pduTime = r.pduTime;
+      rtpHeader = r.rtpHeader;
     };
     consume(s, *ep, readerKey(n, s.kind), [&](const dis::Received &r) {
       if (std::holds_alternative<dis::EntityStatePdu>(r.pdu.body)) {
@@ -372,6 +375,11 @@ void DisSystem::read(X3DNode *n, NodeState &s, double now, X3DExecutionContext &
       const auto &es = std::get<dis::EntityStatePdu>(latest->pdu.body);
       setActive(n, s, (es.appearance & dis::kAppearanceDeactivated) == 0, ctx);
       apply(n, s, *latest, ctx);
+    }
+    if (pduTime) {
+      post(ctx, n, "timestamp", std::any(SFTime{*pduTime}));
+      if (rtpHeader || s.rtpHeard) post(ctx, n, "isRtpHeaderHeard", std::any(SFBool{rtpHeader}));
+      s.rtpHeard = rtpHeader;
     }
   }
   if (s.active && now - s.lastHeard > options_.entityTimeout) setActive(n, s, false, ctx);

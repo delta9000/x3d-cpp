@@ -473,8 +473,9 @@ Vec toMF(JSContext *c, JSValueConst arr, X3DFieldType type, ToElem toElem) {
   return out;
 }
 
-// SFMatrix <-> JS: a flat row-major array of N*N numbers (19777-1 ECMAScript).
-template <typename M, int N> JSValue pushSFMatrix(JSContext *c, const M &m) {
+// SFMatrix <-> JS: a flat row-major array of N*N numbers, with the prototype of
+// field type `type`.
+template <typename M, int N> JSValue pushSFMatrix(JSContext *c, const M &m, const char *type) {
   JSValue arr = JS_NewArray(c);
   if (JS_IsException(arr)) return arr;
   uint32_t k = 0;
@@ -482,7 +483,7 @@ template <typename M, int N> JSValue pushSFMatrix(JSContext *c, const M &m) {
     for (int col = 0; col < N; ++col)
       JS_SetPropertyUint32(c, arr, k++,
                            JS_NewFloat64(c, static_cast<double>(m.matrix[r][col])));
-  return arr;
+  return adopt(c, arr, type);
 }
 template <typename M, int N, typename T>
 M toSFMatrix(JSContext *c, JSValueConst arr) {
@@ -697,16 +698,16 @@ JSValue pushValue(JSContext *ctx, const std::any &value, X3DFieldType type) {
     // matrices: flat row-major arrays
     case X3DFieldType::SFMatrix3f:
       return pushSFMatrix<SFMatrix3f, 3>(
-          ctx, has ? std::any_cast<SFMatrix3f>(v) : SFMatrix3f{});
+          ctx, has ? std::any_cast<SFMatrix3f>(v) : SFMatrix3f{}, "SFMatrix3f");
     case X3DFieldType::SFMatrix4f:
       return pushSFMatrix<SFMatrix4f, 4>(
-          ctx, has ? std::any_cast<SFMatrix4f>(v) : SFMatrix4f{});
+          ctx, has ? std::any_cast<SFMatrix4f>(v) : SFMatrix4f{}, "SFMatrix4f");
     case X3DFieldType::SFMatrix3d:
       return pushSFMatrix<SFMatrix3d, 3>(
-          ctx, has ? std::any_cast<SFMatrix3d>(v) : SFMatrix3d{});
+          ctx, has ? std::any_cast<SFMatrix3d>(v) : SFMatrix3d{}, "SFMatrix3d");
     case X3DFieldType::SFMatrix4d:
       return pushSFMatrix<SFMatrix4d, 4>(
-          ctx, has ? std::any_cast<SFMatrix4d>(v) : SFMatrix4d{});
+          ctx, has ? std::any_cast<SFMatrix4d>(v) : SFMatrix4d{}, "SFMatrix4d");
     // images
     case X3DFieldType::SFImage:
       return pushSFImage(ctx, has ? std::any_cast<SFImage>(v) : SFImage{});
@@ -718,25 +719,25 @@ JSValue pushValue(JSContext *ctx, const std::any &value, X3DFieldType type) {
     case X3DFieldType::MFMatrix3f: {
       MFMatrix3f d = has ? std::any_cast<MFMatrix3f>(v) : MFMatrix3f{};
       return pushMF(ctx, "MFMatrix3f", d, [](JSContext *c, const SFMatrix3f &m) {
-        return pushSFMatrix<SFMatrix3f, 3>(c, m);
+        return pushSFMatrix<SFMatrix3f, 3>(c, m, "SFMatrix3f");
       });
     }
     case X3DFieldType::MFMatrix4f: {
       MFMatrix4f d = has ? std::any_cast<MFMatrix4f>(v) : MFMatrix4f{};
       return pushMF(ctx, "MFMatrix4f", d, [](JSContext *c, const SFMatrix4f &m) {
-        return pushSFMatrix<SFMatrix4f, 4>(c, m);
+        return pushSFMatrix<SFMatrix4f, 4>(c, m, "SFMatrix4f");
       });
     }
     case X3DFieldType::MFMatrix3d: {
       MFMatrix3d d = has ? std::any_cast<MFMatrix3d>(v) : MFMatrix3d{};
       return pushMF(ctx, "MFMatrix3d", d, [](JSContext *c, const SFMatrix3d &m) {
-        return pushSFMatrix<SFMatrix3d, 3>(c, m);
+        return pushSFMatrix<SFMatrix3d, 3>(c, m, "SFMatrix3d");
       });
     }
     case X3DFieldType::MFMatrix4d: {
       MFMatrix4d d = has ? std::any_cast<MFMatrix4d>(v) : MFMatrix4d{};
       return pushMF(ctx, "MFMatrix4d", d, [](JSContext *c, const SFMatrix4d &m) {
-        return pushSFMatrix<SFMatrix4d, 4>(c, m);
+        return pushSFMatrix<SFMatrix4d, 4>(c, m, "SFMatrix4d");
       });
     }
     default:
@@ -1732,7 +1733,6 @@ void installBrowser(JSContext *ctx) {
   defineBrowserMethod(ctx, browser, "getName", browser_getName, 0);
   defineBrowserMethod(ctx, browser, "getVersion", browser_getVersion, 0);
   defineBrowserMethod(ctx, browser, "print", browser_print, 1);
-  defineBrowserMethod(ctx, browser, "println", browser_print, 1);
   defineBrowserMethod(ctx, browser, "addRoute", browser_addRoute, 4);
   defineBrowserMethod(ctx, browser, "deleteRoute", browser_deleteRoute, 4);
   defineBrowserMethod(ctx, browser, "createX3DFromString",

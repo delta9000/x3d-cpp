@@ -130,6 +130,7 @@ struct JoltWorld {
   // The step length the soft springs were computed for (ODE's softness
   // depends on it); step() recomputes them when a step's length differs.
   float springStep = 1.0f / 60.0f;
+  float maxCorrectionSpeed = -1.0f; // of the solver settings; negative = no limit
 };
 
 // Scene values reach Jolt finite and within a range its single-precision

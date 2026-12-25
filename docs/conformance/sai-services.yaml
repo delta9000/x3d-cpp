@@ -126,7 +126,7 @@ services:
     clause: ISO/IEC 19775-2:2015, 6.3.24 print/println
     public_symbol: x3d::runtime::SaiContext::print
     support: partial
-    tests: [x3d_sai_context]
+    tests: [x3d_sai_context, x3d_quickjs_backend]
     preserves: [INV-PORT-1, INV-VAL-2]
   - <<: *command
     id: SVC-SCENE-CREATE-FROM-STRING

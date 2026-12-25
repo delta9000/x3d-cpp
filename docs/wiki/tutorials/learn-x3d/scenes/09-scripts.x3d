@@ -28,7 +28,7 @@
 function touched(time) {
   clicks = clicks + 1;
   label = new MFString('Clicks: ' + clicks);
-  Browser.print('click ' + clicks + ' at ' + time.toFixed(2) + ' s');
+  Browser.println('click ' + clicks + ' at ' + time.toFixed(2) + ' s');
 }
 ]]>
     </Script>

@@ -98,7 +98,8 @@ class ContactResponse(Model):
     parts = {"One": "RigidBody", "Two": "RigidBody", "Hit": "Contact"}
     stored = {"One.linearVelocity": "SFVec3f", "Two.linearVelocity": "SFVec3f",
               "Two.angularVelocity": "SFVec3f"}
-    covers = ("set_contacts", "Hit.position", "Hit.contactNormal", "Hit.bounce", "Hit.minBounceSpeed", "Hit.depth",
+    covers = ("set_contacts", "Hit.body1", "Hit.body2",
+              "Hit.position", "Hit.contactNormal", "Hit.bounce", "Hit.minBounceSpeed", "Hit.depth",
               "Hit.frictionCoefficients", "Hit.frictionDirection", "Hit.surfaceSpeed",
               "Hit.softnessErrorCorrection", "Hit.appliedParameters")
     requires = ("physics",)
