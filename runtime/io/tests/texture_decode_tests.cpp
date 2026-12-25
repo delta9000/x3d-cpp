@@ -58,7 +58,7 @@ TEST_CASE("texture resolvers: threads share one resolver from its first use") {
   for (const char* name : {"ktx2/Dot_C.ktx2", "ktx2/Hex_N.ktx2"})
     shared.emplace_back(x3d::runtime::io::ktx2::makeKtx2TextureResolver(), fx(name));
 #endif
-  std::vector<std::vector<TextureResult>> got(4);
+  std::vector<std::vector<TexturePixelResult>> got(4);
   std::vector<std::thread> threads;
   for (auto& mine : got)
     threads.emplace_back([&shared, &mine] {
