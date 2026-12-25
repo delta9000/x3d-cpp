@@ -473,7 +473,7 @@ class OscillatorSignal(SignalModel):
     node = "OscillatorSource"
     parts = {"Tone": "OscillatorSource", "Wave": "PeriodicWave"}
     ticks = 5
-    covers = ("Tone.frequency", "Tone.detune", "Tone.gain", "Wave.type", "Wave.optionsReal",
+    covers = ("Tone.frequency", "Tone.detune", "Tone.gain", "Tone.periodicWave", "Wave.type", "Wave.optionsReal",
               "Wave.optionsImag")
     rules = {
         "source-start": START,
