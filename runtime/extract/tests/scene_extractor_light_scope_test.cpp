@@ -703,15 +703,18 @@ TEST_CASE("Inline.global confines the lights and projectors of its scene") {
     return result;
   };
   const std::string yes = "global='true'", no = "global='false'";
-  for (const auto &[version, outer, inner, reaches] :
-       {std::tuple{"4.0", std::string{}, std::string{}, false}, {"4.0", yes, no, false},
-        {"4.0", no, yes, false}, {"4.0", yes, yes, true}, {"3.3", {}, {}, true}}) {
-    CAPTURE(version);
-    CAPTURE(outer);
-    CAPTURE(inner);
-    const Reach r = reach(version, outer, inner);
+  struct Case {
+    std::string version, outer, inner;
+    bool reaches;
+  };
+  for (const Case &c : {Case{"4.0", "", "", false}, Case{"4.0", yes, no, false}, Case{"4.0", no, yes, false},
+                        Case{"4.0", yes, yes, true}, Case{"3.3", "", "", true}}) {
+    CAPTURE(c.version);
+    CAPTURE(c.outer);
+    CAPTURE(c.inner);
+    const Reach r = reach(c.version, c.outer, c.inner);
     CHECK(r.inside == 1);
-    CHECK(r.outside == (reaches ? 1u : 0u));
-    CHECK(r.projector == reaches);
+    CHECK(r.outside == (c.reaches ? 1u : 0u));
+    CHECK(r.projector == c.reaches);
   }
 }

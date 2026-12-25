@@ -35,7 +35,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-
   border-right: 1px solid var(--line); overflow: hidden; }
 .gutter, .code pre, .code textarea { font: 12.5px/1.5 var(--mono); tab-size: 2; margin: 0; padding: 8px 10px; white-space: pre; }
 .gutter { color: #6b727d; text-align: right; padding-right: 8px; border-right: 1px solid var(--line); overflow: hidden; user-select: none; }
-.gutter div.bad { color: var(--err); background: rgba(232, 106, 95, .12); }
+.gutter .error { color: var(--err); background: rgba(232, 106, 95, .12); }
+.gutter .warning { color: var(--warn); background: rgba(224, 176, 74, .12); }
 .pane { position: relative; min-width: 0; overflow: hidden; }
 .code pre { position: absolute; inset: 0; pointer-events: none; color: var(--ink); will-change: transform; }
 .code textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none; background: transparent;
@@ -117,7 +118,7 @@ code { font: 12px var(--mono); background: #23262b; border-radius: 3px; padding:
     <div class="gutter" id="gutter" aria-hidden="true"></div>
     <div class="pane">
       <pre id="highlight" aria-hidden="true"></pre>
-      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="X3D source" title="Tab indents; press Esc then Tab to leave the editor"></textarea>
+      <textarea id="source" readonly spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label="X3D source" title="Tab indents; press Esc then Tab to leave the editor"></textarea>
     </div>
   </div>
   <div class="view">

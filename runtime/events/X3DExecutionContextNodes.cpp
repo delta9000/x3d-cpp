@@ -408,6 +408,30 @@ std::vector<const X3DNode *> X3DExecutionContext::detachOrder(
   return order;
 }
 
+std::unordered_map<X3DNode *, std::weak_ptr<X3DNode>> X3DExecutionContext::takeDetachedInstances() {
+  return std::exchange(state_->detachedInstances_, {});
+}
+
+void X3DExecutionContext::noteDetachedInstances(const NodeSet &nodes) {
+  if (!scene_) return;
+  const auto note = [&](const X3DNode *node) {
+    if (const auto owned = attachedOwners_.find(node); owned != attachedOwners_.end())
+      state_->detachedInstances_.insert_or_assign(const_cast<X3DNode *>(node), owned->second);
+  };
+  const auto noteOf = [&](const auto &instances) {
+    if (instances.size() < nodes.size()) {
+      for (const auto &[node, _] : instances)
+        if (nodes.contains(node)) note(node);
+    } else {
+      for (const auto *node : nodes)
+        if (instances.contains(const_cast<X3DNode *>(node))) note(node);
+    }
+  };
+  noteOf(scene_->expandedSources);
+  for (const auto &[_, child] : scene_->expandedInlineScenes)
+    if (child && !child->expandedSources.empty()) noteOf(child->expandedSources);
+}
+
 void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> &nodes,
                                       bool eraseAuthorFields) {
   detachNodes(nodes, eraseAuthorFields, nullptr);
@@ -415,6 +439,7 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
 
 void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> &nodes,
                                       bool eraseAuthorFields, const X3DNode *mount) {
+  noteDetachedInstances(nodes);
   state_->protoInterfaces_.removeNodes(nodes);
   state_->hostViews_.removeNodes(nodes);
   std::unordered_set<const X3DNode *> unrouted;

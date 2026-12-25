@@ -2,7 +2,7 @@
 title: "Lesson 1: Shapes"
 summary: Read an X3D file, then change a Box, its colour, and add a Cone and some Text in the live editor.
 tags: [tutorial, x3d, browser, geometry, material]
-updated: 2026-12-12
+updated: 2026-12-25
 related:
   - index.md
   - 02-transforms.md
@@ -55,6 +55,7 @@ inside one another; the next lesson moves them apart.
 
 If the status chip turns red, read the report under the view. A misspelt
 element name is a warning (the node is kept but ignored); a tag left open stops
-the file parsing, and the margin marks the line where parsing stopped.
+the file parsing. The margin marks the line each message names; press the
+message to go there.
 
 Next: [Lesson 2: Transforms](02-transforms.md).
