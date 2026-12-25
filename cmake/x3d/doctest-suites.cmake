@@ -4,11 +4,15 @@
 # Each shard is a CTest name, relative cost and doctest case filter. Derive
 # the parent exclusion from those same filters, keeping any suite restriction
 # on both sides. New cases still run in the parent unless they match a shard.
+# doctest splits a filter at each comma, so one with a comma would match no case.
 function(_x3d_doctest_shards out binary timeout)
     cmake_parse_arguments(PARSE_ARGV 3 group "" "" "FILTERS;SHARDS")
     set(_taken)
     while(group_SHARDS)
         list(POP_FRONT group_SHARDS _test _cost _cases)
+        if(_cases MATCHES ",")
+            message(FATAL_ERROR "${_test}: the case filter \"${_cases}\" has a comma")
+        endif()
         add_test(NAME ${_test} COMMAND ${binary} ${group_FILTERS} "--test-case=${_cases}")
         set_tests_properties(${_test} PROPERTIES LABELS behavior TIMEOUT ${timeout} COST ${_cost})
         list(APPEND _taken "${_cases}")
@@ -87,7 +91,10 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         SHARDS
             x3d_geometry_scene_deep_session 5 "deep chain: a running session*"
             x3d_geometry_scene_collision_index_a 7 "collision index matches a walk*first worlds"
-            x3d_geometry_scene_collision_index_b 7 "collision index matches a walk*other worlds")
+            x3d_geometry_scene_collision_index_b 7 "collision index matches a walk*other worlds"
+            x3d_geometry_scene_turned_picks 8 "turned and simulated placements pick*"
+            x3d_geometry_scene_layout_frames 5 "kept layout frames follow every write*"
+            x3d_geometry_scene_layout_styles 5 "*screen font style can be set and taken away")
     add_test(NAME x3d_geometry_scene COMMAND x3d_geometry_scene_tests ${_scene_filters})
     set_tests_properties(x3d_geometry_scene PROPERTIES TIMEOUT 300)
     set(X3D_VIEW_DEPENDENT_THEME_TESTS)
@@ -398,7 +405,11 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
             x3d_extract_tests_field_edits 10 "the feed after random field writes*"
             x3d_extract_tests_callback_edits 24 "random edits from the callbacks*"
             x3d_extract_tests_geographic_edits 24 "GeoOrigin and geographic writes*"
-            x3d_extract_tests_geolod_edits 24 "GeoLOD tiles that load, swap*")
+            x3d_extract_tests_geolod_edits 24 "GeoLOD tiles that load*"
+            x3d_extract_tests_edit_batches 23 "batches of edits are taken whole*"
+            x3d_extract_tests_root_edits 23 "root nodes and PROTO instances that come and go*"
+            x3d_extract_tests_particle_bounces 12 "Particles: many bounces leak nothing*"
+            x3d_extract_tests_cube_map_edits 6 "generatedCubeMaps equals a scan*")
     add_executable(x3d_placement_ids runtime/extract/tests/placement_ids.cpp)
     target_link_libraries(x3d_placement_ids PRIVATE x3d_cpp::sdk)
     add_test(NAME x3d_placement_ids COMMAND "${CMAKE_COMMAND}"
