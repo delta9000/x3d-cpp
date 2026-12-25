@@ -15,6 +15,7 @@ pub mod material;
 pub mod mesh;
 mod movies;
 pub mod occluders;
+pub mod options;
 pub mod program;
 pub mod render;
 pub mod shadow;

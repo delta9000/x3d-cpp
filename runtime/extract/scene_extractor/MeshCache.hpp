@@ -67,8 +67,8 @@ public:
   };
 
   /// The mesh inputs of an exact Box, Sphere, Cone or Cylinder, as float bits
-  /// so signed zeros stay distinct; nullopt for any other type. Tessellation
-  /// options are fixed for the extractor's lifetime.
+  /// so signed zeros stay distinct; nullopt for any other type. A change of the
+  /// tessellation options needs evict() for every one of them.
   using PrimitiveKey = std::array<std::uint32_t, 5>;
   static std::optional<PrimitiveKey> primitiveKey(const X3DNode &node);
 

@@ -1,4 +1,5 @@
 #include "extract/scene_extractor/SceneExtractorDetail.hpp"
+#include "BrowserState.hpp"
 #include "MaterialSystem.hpp"
 #include "NodeKind.hpp"
 #include "TextSystem.hpp"
@@ -7,10 +8,13 @@
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/Collision.hpp"
+#include "x3d/nodes/Cone.hpp"
+#include "x3d/nodes/Cylinder.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/Sphere.hpp"
 #include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/Text.hpp"
@@ -180,6 +184,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     if (index && !ctx_.drawViewEye(*index)) throw std::out_of_range("view has no eye");
     return {};
   }
+  followPrimitiveQuality();
   const bool replaceView = selectView(index);
   const ViewScope view(*this);
   // No baseline yet — a full snapshot is the baseline (see contract above).
@@ -192,10 +197,10 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   if (gen == lastDeltaGen_) {
     if (structural) return replacementSnapshot(ReplacementReason::StructureEdit);
     RenderDelta delta;
-    if (!meshes_.hasInvalidatedGlyphs() && !textInvalidated_) return delta;
+    if (!meshes_.hasInvalidatedGlyphs() && !textInvalidated_ && !primitivesInvalidated_) return delta;
     std::unordered_map<const X3DNode *, GeometryChange> changes;
     appendAtlasInvalidations(changes);
-    appendTextInvalidation(changes);
+    appendOutdated(changes);
     LocalXfCache localXf;
     refreshGeometries(changes, delta, localXf);
     updateLiveGeometry(delta);
@@ -356,7 +361,7 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     change.items.insert(ids.begin(), ids.end());
   }
   appendAtlasInvalidations(dirtyGeometry);
-  appendTextInvalidation(dirtyGeometry);
+  appendOutdated(dirtyGeometry);
   refreshGeometries(dirtyGeometry, delta, localXf);
   std::unordered_set<RenderItemId> geometrySeen(delta.updatedGeometry.begin(),
                                                 delta.updatedGeometry.end());
@@ -630,25 +635,46 @@ void SceneExtractor::Impl::appendAtlasInvalidations(
   });
 }
 
-void SceneExtractor::Impl::appendTextInvalidation(std::unordered_map<const X3DNode *, GeometryChange> &changes) {
-  if (!textInvalidated_) return;
-  textInvalidated_ = false;
-  std::unordered_set<const X3DNode *> texts;
-  // Placed ones, also while they have no glyph to draw.
+void SceneExtractor::Impl::followPrimitiveQuality() {
+  const auto &browser = ctx_.browser();
+  const Tessellation wanted{browser.primitiveFaces(tessellation_.sphereRings),
+                            browser.primitiveFaces(tessellation_.sphereSegments),
+                            browser.primitiveFaces(tessellation_.radialSlices)};
+  const auto [rings, segments, slices] = wanted;
+  if (wanted == Tessellation{meshOptions_.sphereRings, meshOptions_.sphereSegments, meshOptions_.radialSlices})
+    return;
+  meshOptions_.sphereRings = rings;
+  meshOptions_.sphereSegments = segments;
+  meshOptions_.radialSlices = slices;
+  primitivesInvalidated_ = true;
+}
+
+bool SceneExtractor::Impl::outdated(const X3DNode *geom) const {
+  if (textInvalidated_ && dynamic_cast<const x3d::nodes::Text *>(geom)) return true;
+  return primitivesInvalidated_ && (dynamic_cast<const x3d::nodes::Sphere *>(geom) ||
+                                    dynamic_cast<const x3d::nodes::Cone *>(geom) ||
+                                    dynamic_cast<const x3d::nodes::Cylinder *>(geom));
+}
+
+void SceneExtractor::Impl::appendOutdated(std::unordered_map<const X3DNode *, GeometryChange> &changes) {
+  if (!textInvalidated_ && !primitivesInvalidated_) return;
+  std::unordered_set<const X3DNode *> old;
+  // Placed ones, also a Text while it has no glyph to draw.
   for (const auto &placed : geomDeps_)
-    if (dynamic_cast<const x3d::nodes::Text *>(placed.first)) texts.insert(placed.first);
+    if (outdated(placed.first)) old.insert(placed.first);
   for (const auto &unplaced : unplacedGeometry_)
-    if (dynamic_cast<const x3d::nodes::Text *>(unplaced.first)) texts.insert(unplaced.first);
-  // A deselected Text keeps no stale layout for its reselection.
+    if (outdated(unplaced.first)) old.insert(unplaced.first);
+  // A deselected geometry keeps no stale mesh for its reselection.
   for (auto it = dormantGeometry_.begin(); it != dormantGeometry_.end();)
-    if (dynamic_cast<const x3d::nodes::Text *>(*it) && !texts.count(*it)) {
+    if (outdated(*it) && !old.count(*it)) {
       evictMeshCache(*it);
       versions_.advance(*it);
       it = dormantGeometry_.erase(it);
     } else {
       ++it;
     }
-  for (const X3DNode *geom : texts) {
+  textInvalidated_ = primitivesInvalidated_ = false;
+  for (const X3DNode *geom : old) {
     auto &change = changes[geom];
     change.sources.insert(geom);
     const auto &ids = depsOf(geomDeps_, geom);

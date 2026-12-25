@@ -91,6 +91,15 @@ bool BrowserState::setOption(std::string_view name, std::string_view value) {
   return options_.contains(name) && offerOption(name, value);
 }
 
+int BrowserState::primitiveFaces(int chosen) const {
+  constexpr int kFewest = 6, kMost = 4096;
+  const std::string &quality = options_.find("PrimitiveQuality")->second;
+  // A count outside the limits is the host's own choice, and stays.
+  if (quality == "Low") return std::min(chosen, std::max(kFewest, chosen / 2));
+  if (quality == "High") return std::max(chosen, std::min(chosen, kMost / 2) * 2);
+  return chosen;
+}
+
 std::optional<std::string> BrowserState::option(std::string_view name) const {
   const auto found = options_.find(name);
   if (found == options_.end()) return std::nullopt;

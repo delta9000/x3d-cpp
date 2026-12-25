@@ -202,8 +202,14 @@ struct SceneExtractor::Impl {
   void appendAtlasInvalidations(
       std::unordered_map<const X3DNode *, GeometryChange> &changes);
 
-  // invalidateText(): every placed Text, and every Text that drew no glyph.
-  void appendTextInvalidation(std::unordered_map<const X3DNode *, GeometryChange> &changes);
+  // Whether `geom` has to be built again though no field of it changed: a Text
+  // after invalidateText(), or a Sphere, Cone or Cylinder at another
+  // PrimitiveQuality.
+  bool outdated(const X3DNode *geom) const;
+  // Every outdated geometry, placed or without a mesh to draw.
+  void appendOutdated(std::unordered_map<const X3DNode *, GeometryChange> &changes);
+  // Takes up the browser option PrimitiveQuality.
+  void followPrimitiveQuality();
 
   // Drop skin bindings and per-node hand-out state whose node left the scene.
   void pruneDeadNodeKeys();
@@ -527,6 +533,7 @@ struct SceneExtractor::Impl {
   std::vector<PathKey> disPduPaths_;
   std::unordered_set<PathKey, PathKeyHash, PathKeyEqual> disPduPathSet_;
   bool textInvalidated_ = false;
+  bool primitivesInvalidated_ = false;
   std::unordered_set<RenderItemId> pendingMaterials_;
   std::unordered_set<const X3DNode *> pendingGeometry_;
 
@@ -549,8 +556,15 @@ struct SceneExtractor::Impl {
   const Scene &scene_;
 
   // Embedder-supplied build options (tessellation density +  geo-projection
-  // seam), set once at construction and forwarded to every buildLocalMesh call.
+  // seam), set at construction and forwarded to every buildLocalMesh call.
+  // followPrimitiveQuality() scales the embedder's tessellation, kept below it.
   MeshBuildOptions meshOptions_;
+  struct Tessellation {
+    int sphereRings, sphereSegments, radialSlices;
+    bool operator==(const Tessellation &) const = default;
+  };
+  const Tessellation tessellation_{meshOptions_.sphereRings, meshOptions_.sphereSegments,
+                                   meshOptions_.radialSlices};
 
   void prepareMaterialTextures(MaterialDesc &material, const X3DNode *geom,
                                const X3DNode *appearance);

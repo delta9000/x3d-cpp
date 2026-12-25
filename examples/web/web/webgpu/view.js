@@ -23,6 +23,7 @@ export class X3DWebGPUView {
     this.options = { clearColor: [0.10, 0.12, 0.18], fitCamera: true, ...options };
     if (options.hostCamera) this.setHostCamera(options.hostCamera);
     // options.samples 4: 4x MSAA at the standard sample positions, as cpu_raster --samples 4.
+    // `samples` may change between frames, with the targets given to render().
     this.samples = this.options.samples === 4 ? 4 : 1;
     const shared = sharedPipelines(device);
     this.shared = shared;
@@ -55,6 +56,7 @@ export class X3DWebGPUView {
     this.programPool = []; this.programGroups = new WeakMap(); this.cubeTextures = new Map(); this.whites = {};
     this.stages = new Map(); this.compiling = new Set();
     this.itemsChanged = true;
+    this.textureQuality = null;   // the browser option the items' textures were read with
     this.inverseModel = new Float32Array(16);
     this.itemCap = 0; this._ensureItemBuffer(64);
     browser.setShaderCompiler(this);
@@ -196,7 +198,19 @@ export class X3DWebGPUView {
       if (volume) volume.wrap = wrap;
     }
     return { slot: t.slot, source: t.source, target: t.target, ...this._textureImage(t), faces, volume, wrap: wrap.slice(0, 2),
-      min: t.min_filter, mipmaps: !!t.generate_mipmaps, aniso: t.anisotropic_degree || 1 };
+      min: t.min_filter, mipmaps: !!t.generate_mipmaps, aniso: t.anisotropic_degree || 1, ...this._defaultFilters(t) };
+  }
+
+  // The browser option TextureQuality, for an ImageTexture or PixelTexture that leaves its filters to
+  // the browser. Medium is what the shader draws those with, and what every other texture stays at:
+  // a movie and a rendered image change every frame without new mipmaps.
+  _defaultFilters(t) {
+    const q = this.textureQuality;
+    if ((q !== 'Low' && q !== 'High') || (t.source !== C.X3D_TEXTURE_URL && t.source !== C.X3D_TEXTURE_PIXELS)) return {};
+    if (q === 'Low') return { mag: t.mag_filter === C.X3D_MAG_DEFAULT ? C.X3D_MAG_NEAREST_PIXEL : t.mag_filter,
+      min: t.min_filter === C.X3D_MIN_DEFAULT ? C.X3D_MIN_NEAREST_PIXEL : t.min_filter };
+    if (t.min_filter !== C.X3D_MIN_DEFAULT) return {};
+    return { min: C.X3D_MIN_AVG_PIXEL_AVG_MIPMAP, mipmaps: true, aniso: Math.max(16, t.anisotropic_degree) };
   }
 
   _readMaterial(id, includeBack) {
@@ -379,6 +393,11 @@ export class X3DWebGPUView {
     for (const id of d.removed) { const it = this.items.get(id); if (it) this._releaseItem(it); this.items.delete(id); }
     const changedMeshes = new Set([...d.added, ...d.geometry]);
     const touched = new Set([...changedMeshes, ...d.material]);
+    const quality = br.browserOption('TextureQuality');
+    if (quality !== this.textureQuality) {
+      this.textureQuality = quality;
+      for (const [id, it] of this.items) if (!it.splats && !it.volume) touched.add(id);
+    }
     for (const id of d.skin) {
       const it = this.items.get(id);
       if (it && !changedMeshes.has(id)) it.mesh = this._mesh(id, it.mesh);

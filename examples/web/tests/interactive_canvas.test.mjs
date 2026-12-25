@@ -74,3 +74,61 @@ test('the world runs on the time of day, from its first tick', async () => {
     browser.unload();
   }
 });
+
+test('Scripts set the browser options Antialiased and TextureQuality', async () => {
+  const browser = runtime.createBrowser();
+  const canvas = new WebGPUCanvas(fakeCanvas(), fakeDevice(), browser, {});
+  const texture = (def, properties = '') => `<Shape><Appearance><PixelTexture DEF='${def}' image='2 2 1 0 255 255 0'>${properties}</PixelTexture>
+    </Appearance><Box/></Shape>`;
+  try {
+    await browser.loadString(`<X3D profile='Full' version='4.1'><Scene>${texture('Free')}
+      ${texture('Named', "<TextureProperties magnificationFilter='AVG_PIXEL' minificationFilter='AVG_PIXEL'/>")}
+      </Scene></X3D>`, 'http://localhost/', 'http://localhost/world.x3d');
+    await canvas.ready;
+    // A frame, and the end of its work on the GPU: the canvas draws at most two ahead.
+    const frame = async () => { pumpFrame(); await new Promise(setImmediate); };
+    const { view } = canvas, targets = [], filters = async () => {
+      const read = [], itemTextures = view._itemTextures;
+      view._itemTextures = function (surface, ...rest) {
+        read.push(surface.list.map(t => [t.mag, t.min, t.mipmaps, t.aniso]).flat());
+        return itemTextures.call(this, surface, ...rest);
+      };
+      await frame();
+      delete view._itemTextures;
+      return read;
+    };
+    const render = view.render.bind(view);
+    view.render = (...args) => { targets.push([view.samples, canvas.depth.sampleCount, args[5] !== undefined]); render(...args); };
+    const DEFAULT = 1, AVG = 2, NEAREST = { mag: 3, min: 5 }, MIPMAP = 3;   // x3d_mag_filter and x3d_min_filter
+    const named = [AVG, AVG, false, 1];
+
+    assert.equal(browser.browserOption('Antialiased'), 'TRUE');
+    assert.equal(browser.browserOption('TextureQuality'), 'Medium');
+    assert.equal(browser.browserOption('PrimitiveQuality'), 'Medium');
+    for (const name of ['Dashboard', 'MotionBlur', 'QualityWhenMoving', 'Shading', 'SplashScreen'])
+      assert.equal(browser.browserOption(name), null, name);
+
+    assert.deepEqual(await filters(), [], 'nothing is read again');
+    browser.setBrowserOption('TextureQuality', 'Low');
+    assert.deepEqual(await filters(), [[NEAREST.mag, NEAREST.min, false, 1], named]);
+    browser.setBrowserOption('TextureQuality', 'High');
+    assert.deepEqual(await filters(), [[DEFAULT, MIPMAP, true, 16], named]);
+    browser.setBrowserOption('TextureQuality', 'Medium');
+    assert.deepEqual(await filters(), [[DEFAULT, DEFAULT, false, 1], named]);
+
+    browser.setBrowserOption('Antialiased', 'FALSE');
+    await frame();
+    browser.setBrowserOption('Antialiased', 'TRUE');
+    await frame();
+    // Samples of the pipelines and the targets, and whether they resolve into the canvas.
+    assert.deepEqual(targets.slice(-3), [[4, 4, true], [1, 1, false], [4, 4, true]]);
+
+    // Another world starts with the options of the page.
+    browser.setBrowserOption('Antialiased', 'FALSE');
+    await browser.loadString("<X3D profile='Full' version='4.1'><Scene/></X3D>", 'http://localhost/', 'http://localhost/next.x3d');
+    assert.equal(browser.browserOption('Antialiased'), 'TRUE');
+    assert.equal(canvas.view.samples, 4);
+  } finally {
+    browser.unload();
+  }
+});

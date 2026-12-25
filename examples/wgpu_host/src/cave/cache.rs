@@ -527,6 +527,10 @@ impl Cache {
         self.requested.retain(|t| live.contains(t));
         self.requested.extend(due_targets(scene));
     }
+    /// The images drawn for this cache so far.
+    pub(crate) fn captures(&self) -> &Captures {
+        &self.captured
+    }
     pub(super) fn into_captures(self) -> (Captures, Requests) {
         (self.captured, self.requested)
     }

@@ -17,7 +17,7 @@ use crate::{
     tour::{Take, Tour},
     view::{Controls, Shown, Surfaces, View},
     watch::Watch,
-    world::{self, Opened, Rejected, Surface},
+    world::{self, Drawn, Opened, Rejected, Surface},
 };
 use anyhow::{Result, anyhow, ensure};
 use std::{
@@ -42,6 +42,7 @@ use x3d_wgpu::{
     cave::{Mode, Times},
     feed::{Headlight, Session},
     gpu::{self, Gpu},
+    options::{self, Drawing},
     world_view::WorldView,
 };
 
@@ -78,6 +79,9 @@ pub enum Command {
     /// To the active layer's first, last, next or previous viewpoint.
     ViewpointStep(ViewpointStep),
     Controls(Controls),
+    /// Sets the world's browser option of that name: whether the window has the
+    /// lists of viewpoints and navigation types.
+    Dashboard(bool),
     ViewAll,
     /// Goes to the object under the pointer, or shows the whole world.
     ViewObject,
@@ -188,6 +192,8 @@ pub struct Report {
     pub controls: Controls,
     /// Whether the world is drawn with a headlight.
     pub headlight: bool,
+    /// The world's browser option, TRUE unless a Script or the user changed it.
+    pub dashboard: bool,
     pub camera: Option<x3d_camera_data>,
     pub target: Target,
     /// While it is asked for with each [`Command::Draw`].
@@ -461,6 +467,8 @@ struct Running {
     microphone: Microphone,
     counting: Counting,
     tour: Option<Tour>,
+    /// What the Scripts were last told of the drawing.
+    told: Drawing,
 }
 
 // A load under way.
@@ -491,6 +499,21 @@ struct State {
     pictures: [Option<wgpu::TextureView>; 2],
     drawn: u64,
     renewed: Option<Instant>,
+}
+
+// What Scripts read about the renderer.
+fn properties(gpu: &Gpu, drawing: Drawing) -> RenderingProperties {
+    let limits = gpu.device.limits();
+    let side = limits.max_texture_dimension_2d;
+    RenderingProperties {
+        max_texture_size: [side, side],
+        texture_units: limits.max_sampled_textures_per_shader_stage,
+        // Rgba8Unorm.
+        color_depth: 32,
+        antialiased: drawing.antialiased,
+        shading: drawing.shading,
+        ..Default::default()
+    }
 }
 
 impl State {
@@ -534,16 +557,12 @@ impl State {
         }
     }
 
-    fn drawing(&self) -> RenderingProperties {
-        let limits = self.gpu.device.limits();
-        let side = limits.max_texture_dimension_2d;
-        RenderingProperties {
-            max_texture_size: [side, side],
-            texture_units: limits.max_sampled_textures_per_shader_stage,
-            // Rgba8Unorm, four samples a pixel.
-            color_depth: 32,
-            antialiased: true,
-            ..Default::default()
+    fn offer(&self) -> Drawn {
+        let mut options = options::offered(&self.gpu.device);
+        options.push(("Dashboard".into(), "TRUE".into()));
+        Drawn {
+            properties: properties(&self.gpu, Drawing::default()),
+            options,
         }
     }
 
@@ -625,6 +644,9 @@ impl State {
                 running.controls = controls;
                 running.listed = None;
             }
+            Command::Dashboard(on) => {
+                world.set_browser_option("Dashboard", if on { "TRUE" } else { "FALSE" })?;
+            }
             Command::ViewAll => world.view_all()?,
             Command::ViewObject => world.view_object()?,
             Command::ResetView => world.reset_view()?,
@@ -685,7 +707,7 @@ impl State {
         report.error = None;
         report.rejected = None;
         report.failed = None;
-        let (generation, surface, drawn) = (self.generation, self.surface, self.drawing());
+        let (generation, surface, drawn) = (self.generation, self.surface, self.offer());
         let commands = self.commands.clone();
         thread::spawn(move || {
             let opened = Box::new(world::open(&url, surface, drawn, load));
@@ -812,6 +834,7 @@ impl State {
             microphone: Microphone::default(),
             counting: Counting::default(),
             tour: None,
+            told: Drawing::default(),
         });
         Ok(())
     }
@@ -974,6 +997,7 @@ impl State {
             }
             report.controls = running.controls;
             report.headlight = running.view.headlight();
+            report.dashboard = world.browser_option("Dashboard")? == "TRUE";
             if (running.listed).is_none_or(|at| at.elapsed() > Duration::from_millis(250)) {
                 running.listed = Some(Instant::now());
                 report.viewpoints = world.viewpoints()?;
@@ -1073,9 +1097,14 @@ impl State {
         let marks = Marks::of(&running.view, size, self.shown)?;
         let mut world = running.view.session().world.borrow_mut();
         running.assets.fonts.load(&mut world, &running.assets)?;
+        let drawing = running.view.drawing();
+        if std::mem::replace(&mut running.told, drawing) != drawing {
+            world.set_rendering(&properties(gpu, drawing))?;
+        }
         if let Some(tour) = &mut running.tour {
             let session = running.view.session();
-            let pending = running.assets.pending() + session.decoding() > 0;
+            let pending =
+                running.assets.pending() + session.decoding() > 0 || running.view.moving();
             if !tour.look(&mut world, color, pending)? {
                 running.tour = None;
             }
@@ -1109,7 +1138,7 @@ impl State {
                         continue;
                     };
                     let (url, assets) = (running.url.clone(), running.assets.clone());
-                    let world = world::start(doc, &url, self.surface, self.drawing(), &assets)?;
+                    let world = world::start(doc, &url, self.surface, self.offer(), &assets)?;
                     self.show(world, assets, &url, None)?;
                 }
             }

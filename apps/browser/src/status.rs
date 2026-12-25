@@ -225,7 +225,7 @@ impl App {
     fn controls(&mut self, ui: &mut Ui) {
         let features = self.render.device.features();
         let tab = &mut self.tabs[self.front];
-        let (viewpoints, navigation, controls, headlight, view) = {
+        let (viewpoints, navigation, controls, headlight, dashboard, view) = {
             let report = tab.engine.report();
             if report.world.is_none() || report.failed.is_some() {
                 return;
@@ -238,6 +238,7 @@ impl App {
                 report.navigation.clone(),
                 report.controls,
                 report.headlight,
+                report.dashboard,
                 view,
             )
         };
@@ -251,7 +252,7 @@ impl App {
             tab.paused = !tab.paused;
             tab.engine.send(Command::Pause(tab.paused));
         }
-        if !viewpoints.is_empty() {
+        if dashboard && !viewpoints.is_empty() {
             let go = |ui: &mut Ui, sign, name, hint, step| {
                 let button = ui.button(sign).on_hover_text(hint);
                 if button.accessible_name(name).clicked() {
@@ -299,7 +300,7 @@ impl App {
         let head = navigation
             .as_ref()
             .is_some_and(|n| matches!(n.mode, NavMode::Walk | NavMode::Fly));
-        if let Some(navigation) = navigation {
+        if let Some(navigation) = navigation.filter(|_| dashboard) {
             egui::ComboBox::from_id_salt("navigation")
                 .selected_text(mode_name(navigation.mode))
                 .show_ui(ui, |ui| {
@@ -359,6 +360,12 @@ impl App {
             });
             if now != controls {
                 tab.engine.send(Command::Controls(now));
+            }
+            let mut lists = dashboard;
+            let hint = "The lists of viewpoints and navigation types below the world";
+            let lists_box = ui.checkbox(&mut lists, "Navigation lists");
+            if lists_box.on_hover_text(hint).changed() {
+                tab.engine.send(Command::Dashboard(lists));
             }
             let reset = ui.add_enabled(
                 controls

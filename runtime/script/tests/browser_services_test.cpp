@@ -2076,6 +2076,25 @@ TEST_CASE("browser services: a Script changes only the options the host honours"
   }
 }
 
+TEST_CASE("browser services: a Script sets PrimitiveQuality in every host") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, "<Shape><Sphere/></Shape>" + probe(
+        "function initialize() { var B = Browser; out = [B.getBrowserOption('PrimitiveQuality'),"
+        "B.setBrowserOption('PrimitiveQuality', 'LOW'), B.getBrowserOption('PrimitiveQuality'),"
+        "B.setBrowserOption('PrimitiveQuality', 'Best')].join(); }"));
+    const auto vertices = [&] {
+      const auto items = session->fullSnapshot().added;
+      return session->extractor().item(items.at(0)).mesh->positions.size();
+    };
+    session->tick(0);
+    CHECK(title(*session) == "Medium,true,Low,false");
+    const auto low = vertices();
+    CHECK(session->context().browser().setOption("PrimitiveQuality", "Medium"));
+    CHECK(low < vertices());
+  }
+}
+
 TEST_CASE("browser services: EnableInlineViewpoints takes an Inline's viewpoints off the list") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);

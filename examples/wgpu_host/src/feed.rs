@@ -8,6 +8,7 @@ use crate::{
     material::{Material, Requests},
     mesh::Mesh,
     movies::Movies,
+    options::Textures,
     splats::{Lod, Splats},
     volume::Volume,
 };
@@ -233,6 +234,10 @@ pub struct Session {
     pub own_cameras: Cell<bool>,
     /// Draw Gaussian splats with a level of detail. None draws every splat.
     pub splat_lod: Cell<Option<Lod>>,
+    /// Draw triangles with one normal each. Read as items are drawn or kept.
+    pub(crate) flat: Cell<bool>,
+    /// Read with each material.
+    pub(crate) textures: Cell<Textures>,
 }
 
 pub enum Content {
@@ -397,6 +402,8 @@ impl Session {
             fit: Cell::default(),
             own_cameras: Cell::default(),
             splat_lod: Cell::default(),
+            flat: Cell::default(),
+            textures: Cell::default(),
         })
     }
 
