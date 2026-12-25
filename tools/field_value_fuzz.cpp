@@ -139,8 +139,9 @@ void changeFields(Choices &in, rt::Scene &scene, rt::RuntimeSession *session) {
   std::vector<std::pair<X3DNode *, const core::FieldInfo *>> fields;
   sdk::forEachNode(scene, [&](X3DNode *node) {
     for (const auto &field : node->fields()) {
-      // Surfaces of a million vertices are allowed, and too slow under the sanitizers.
-      const bool dense = field.x3dName.ends_with("Tessellation") || field.x3dName == "tessellationScale";
+      // A million vertices or particles are allowed, and too slow under the sanitizers.
+      const bool dense = field.x3dName.ends_with("Tessellation") || field.x3dName == "tessellationScale" ||
+                         field.x3dName == "maxParticles";
       if (!dense && !field.isNode() && !field.isEnum() && field.get && field.set &&
           field.access != AccessType::OutputOnly && field.access != closed)
         fields.emplace_back(node, &field);

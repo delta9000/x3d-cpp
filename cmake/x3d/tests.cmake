@@ -123,10 +123,15 @@ if(X3D_CPP_BUILD_TESTS)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_NM)
             find_package(Python3 COMPONENTS Interpreter QUIET)
             if(Python3_Interpreter_FOUND)
+                set(_x3d_type_info)
+                if(X3D_CPP_SHARED_NODES)
+                    set(_x3d_type_info --type-info)
+                endif()
                 add_test(NAME x3d_c_api_exports
                     COMMAND "${Python3_EXECUTABLE}"
                             "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_c_exports.py"
-                            --nm "${CMAKE_NM}" "$<TARGET_FILE:x3d_c>"
+                            --nm "${CMAKE_NM}" ${_x3d_type_info}
+                            "$<TARGET_FILE:x3d_c>"
                             "${CMAKE_CURRENT_SOURCE_DIR}/adapters/c_api/include/x3d/x3d_c.h")
             endif()
         endif()

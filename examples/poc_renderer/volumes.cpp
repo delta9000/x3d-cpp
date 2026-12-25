@@ -82,7 +82,10 @@ void VolumePass::prune() {
 
 void VolumePass::draw(const View &viewParams, const std::vector<ex::LocalFogDesc> &localFogs,
                       VolumeItems &volumeItems) {
-  const auto &[pass, camera, region, w, h, exclude, fixedRegion] = viewParams;
+  const auto &pass = viewParams.pass;
+  const auto &camera = viewParams.camera;
+  const auto &region = viewParams.region;
+  const int w = viewParams.w, h = viewParams.h;
   const Mat4 &view = camera.viewMatrix;
   // §41 volumes, back to front: each ray stops at the depth of the
   // geometry drawn so far (copied once into volumeDepthTex) and blends

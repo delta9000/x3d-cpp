@@ -60,15 +60,13 @@ jobs:
         env:
           UNTIL_NIGHTLY: ${{ github.event.schedule != '17 7 * * *' && github.event_name != 'workflow_dispatch' && 'spec_models_|header_isolation$|cpuraster_spec_pixels|' || '' }}
         run: ctest --test-dir build --output-on-failure -j "$(nproc)" -E "^x3d_(${UNTIL_NIGHTLY}poc_(inline_images|.*_gl)$)"
-      - if: ${{ !cancelled() }}
-        run: ctest --test-dir build -V -R 'x3d_c_api_(threads|exports)'
   fuzz:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
-        harness: [live_edit]
+        harness: [field_value]
         seed: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -86,7 +84,7 @@ jobs:
           for i in range(200):
               (d / f"s{i}").write_bytes(random.randbytes(random.choice((150, 400, 700))))
           PY
-            ./x3d_${{ matrix.harness }}_fuzz -fork=1 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -seed=${{ matrix.seed }}$i -timeout=30 -rss_limit_mb=3500 -artifact_prefix=../a/ -max_total_time=1500 ../c/${{ matrix.seed }}$i > ../log$i 2>&1 || true) &
+            ./x3d_${{ matrix.harness }}_fuzz -fork=1 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -seed=${{ matrix.seed }}$i -timeout=20 -report_slow_units=5 -rss_limit_mb=3500 -artifact_prefix=../a/ -max_total_time=1500 ../c/${{ matrix.seed }}$i > ../log$i 2>&1 || true) &
           done; wait; cd ..
           tail -n 3 log?
           grep -h "live edit:\|SUMMARY\|ERROR:" log? | sed 's/==[0-9]*==//' | sort | uniq -c | sort -rn | head -60

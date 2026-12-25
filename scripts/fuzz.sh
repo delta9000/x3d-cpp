@@ -123,6 +123,11 @@ PY
   esac
 }
 
+# Inputs that a harness which runs whole scenes gets through in a second. A run
+# replays its corpus first, so with a larger corpus it starts from a random
+# sample that takes about half of its time.
+declare -A per_second=([script]=4 [lifecycle]=1 [live_edit]=3 [field_value]=25)
+
 run() { # name
   local h="$1" corpus="build-fuzz/corpus/$1" artifacts="build-fuzz/artifacts/$1/"
   local flags=(-artifact_prefix="$artifacts" -timeout=20 -rss_limit_mb=4096)
@@ -142,7 +147,20 @@ run() { # name
     fi
   fi
   [ "$h" = parse ] && flags+=(-dict=runtime/parse/tests/x3d_fuzz.dict)
-  "./build-fuzz/x3d_${h}_fuzz" "$corpus" "${flags[@]}" -max_total_time="$secs" -print_final_stats=1
+  local work="$corpus" code=0 count sample
+  if [ -n "${per_second[$h]:-}" ]; then
+    count="$(find "$corpus" -type f | wc -l)"
+    sample=$((secs * per_second[$h] / 2 + 1))
+    if [ "$count" -gt "$sample" ]; then
+      work="build-fuzz/corpus-sample/$h"
+      rm -rf "$work" && mkdir -p "$work"
+      find "$corpus" -type f | shuf -n "$sample" | xargs cp -t "$work"
+      echo "corpus: starting from $sample of $count inputs"
+    fi
+  fi
+  "./build-fuzz/x3d_${h}_fuzz" "$work" "${flags[@]}" -max_total_time="$secs" -print_final_stats=1 || code=$?
+  if [ "$work" != "$corpus" ]; then find "$work" -type f -exec cp -t "$corpus" {} +; fi
+  return "$code"
 }
 
 jobs="${X3D_FUZZ_JOBS:-$(nproc)}"

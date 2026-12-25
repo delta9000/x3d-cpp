@@ -277,8 +277,10 @@ between runs.
 | `X3D_FUZZ_TRACE=1` | `x3d_live_edit_fuzz` and `x3d_field_value_fuzz` print the scene and each edit; for the replay of a reproducer |
 | `X3D_FUZZ_MINIMIZE=1` | First cuts each corpus to a small set of inputs with the same edge coverage. CI does this in the nightly run and on dispatch |
 
-A run replays its whole corpus before it tries new inputs, and the replay counts
-against SECONDS.
+A run replays its corpus before it tries new inputs, and the replay counts
+against SECONDS. The harnesses that run whole scenes (`script`, `lifecycle`,
+`live_edit`, `field_value`) start from a random sample of a large corpus, so the
+replay takes about half the time.
 
 The compiled node and runtime libraries receive `fuzzer-no-link` coverage and
 ASan/UBSan instrumentation. Each harness supplies the libFuzzer driver.

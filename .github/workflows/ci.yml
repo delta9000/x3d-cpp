@@ -367,8 +367,8 @@ jobs:
   # binary decoders/importers, DIS datagrams and X3DRC requests. 45 s per harness
   # on PRs, merges and the daytime schedules, 10 min each in the nightly run,
   # with corpora kept between runs. Four harnesses run at a time. The nightly
-  # run and dispatches first minimize the corpora: a run replays its whole corpus
-  # before it tries new inputs, so a grown corpus leaves no time to fuzz.
+  # run and dispatches first minimize the corpora: a run replays its corpus before it
+  # tries new inputs, so a grown corpus leaves no time to fuzz.
   # Sanitizer failures and crashes fail the job and upload the reproducers.
   cpp-fuzz:
     name: C++ fuzz gate (libFuzzer)
