@@ -1073,6 +1073,46 @@ TEST_CASE("equal Text meshes share within one font scope and stay separate acros
   CHECK(meshes[1] != meshes[2]);
 }
 
+TEST_CASE("a delayed glyph takes its place after a wide group edit with shared shapes") {
+  std::string children = "<Shape DEF='Tile'><Box/></Shape>";
+  for (int i = 1; i < 256; ++i)
+    children += "<Transform translation='" + std::to_string(i) + " 0 0'><Shape USE='Tile'/></Transform>";
+  World world(1, "<Group DEF='H'>" + children + "</Group>", true);
+  auto &session = *world.session;
+  const auto group = session.scene().resolve("H");
+  const auto label = session.createNodes("<Shape><Text string='\"x\"'/></Shape>").at(0);
+  auto list = world.children(group);
+  const auto step = [&] {
+    world.send(group, "children", list);
+    session.tick(world.time += 1);
+    world.apply(session.delta());
+  };
+
+  world.fonts->loading = true;
+  const auto before = world.live.size();
+  list.insert(list.begin() + 10, label);
+  step();
+  REQUIRE(world.live.size() == before);
+  // Reorder and remove placements while the label has no mesh.
+  list.erase(list.begin() + 10);
+  std::swap(list[1], list[200]);
+  list.pop_back();
+  list.insert(list.begin() + 120, label);
+  step();
+  REQUIRE(world.live.size() == before - 1);
+  world.fonts->loading = false;
+  session.tick(world.time += 1);
+  world.apply(session.delta());
+  REQUIRE(world.live.size() == before);
+  const auto order = session.extractor().placementOrder();
+  REQUIRE(order.size() == world.live.size());
+  for (std::size_t i = 0; i < list.size(); ++i) {
+    const auto &path = world.live.at(order[i]).path;
+    CHECK(std::ranges::find(path, list[i].get()) != path.end());
+  }
+  world.check();
+}
+
 TEST_CASE("random edits of Text and FontLibraries give the feed of a fresh build") {
   const std::string inlines = "<Inline DEF='I0' url='\"text.x3d\"'/><Transform DEF='H' translation='0 9 0'>"
                               "<Inline DEF='I1' url='\"font.x3d\"' load='false'/></Transform>";
