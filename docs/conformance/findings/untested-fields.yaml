@@ -1,0 +1,30 @@
+- id: DIS-RTP-HEADER-LATCH
+  component: DIS
+  nodes: [EspduTransform, ReceiverPdu, SignalPdu, TransmitterPdu]
+  clause: "28.2.3"
+  severity: minor
+  status: fixed
+  fields: [EspduTransform.isRtpHeaderHeard, ReceiverPdu.isRtpHeaderHeard, SignalPdu.isRtpHeaderHeard, TransmitterPdu.isRtpHeaderHeard]
+  summary: "isRtpHeaderHeard went TRUE with the first PDU that had an RTP header and never went back to FALSE."
+  note: "It now reports the newest PDU applied, once for each read. Tests: dis_test; spec models EntityChannelReader, ReceiverChannelReader, SignalChannelReader, TransmitterChannelReader."
+
+- id: CONF-RBP-CORRECTION-SPEED
+  component: RigidBodyPhysics
+  nodes: [RigidBodyCollection]
+  clause: "37.4.11"
+  severity: minor
+  status: fixed
+  fields: [RigidBodyCollection.maxCorrectionSpeed]
+  summary: "maxCorrectionSpeed was given to Jolt as the distance corrected in one position step, so 0.25 m/s let overlapping bodies part at many times that speed."
+  note: "The cap is now the distance the speed covers in the step, shared among the position steps. Tests: jolt_backend_test; spec model OverlapCorrection."
+
+- id: CONF-RBP-JOINT-WITHOUT-LIMITS
+  component: RigidBodyPhysics
+  nodes: [MotorJoint, UniversalJoint]
+  clause: "37.4.9, 37.4.14"
+  severity: low
+  status: closed
+  kind: interpretation
+  fields: [MotorJoint.stop1Bounce, MotorJoint.stop1ErrorCorrection, MotorJoint.stop2Bounce, MotorJoint.stop2ErrorCorrection, MotorJoint.stop3Bounce, MotorJoint.stop3ErrorCorrection, UniversalJoint.stop1Bounce, UniversalJoint.stop1ErrorCorrection, UniversalJoint.stop2Bounce, UniversalJoint.stop2ErrorCorrection]
+  summary: "MotorJoint and UniversalJoint have stop bounce and error correction fields but no field that sets an angle limit."
+  note: "Without a limit there is no stop, so these fields are stored and change nothing. Spec models MotorStops, UniversalStops."

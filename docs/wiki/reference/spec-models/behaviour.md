@@ -138,7 +138,15 @@ The models below run on the Jolt backend, 64 ticks a second, without gravity.
 | `Suspension` | The anchor along `axis1` under a load, with `suspensionForce` 0 and above |
 | `ColliderPlacement` | Where a solid in a CollidableShape in a CollidableOffset lies on a turned body, by what it touches |
 | `ColliderSwitches` | `enabled` at each level from collidable to sensor, and `useGeometry` |
-| `ContactValues` | Normal, position, depth and response parameters of the Contact a CollisionSensor sends, read by a Script |
+| `ContactValues` | Normal, position, depth and response parameters of the Contact a CollisionSensor sends, and the bodies and collidables it names, read by a Script |
+| `BallBodies`, `SingleAxisHingeBodies`, `DoubleAxisHingeBodies`, `UniversalBodies`, `SliderBodies` | A joint given a new `body1` or `body2` while the scene runs |
+| `SliderStops`, `HingeStopChange` | `stopBounce` at a slider's stop; axis 1 limits of a DoubleAxisHingeJoint moved past the body, with `stop1ErrorCorrection` 0 and 1 |
+| `SuspensionCorrection` | Of two suspensions under one load, the one with the larger `suspensionErrorCorrection` gives way less |
+| `MotorStops`, `UniversalStops` | The stop fields of joints without angle limits change nothing |
+| `FastSpin` | The turn of a fast body with `useFiniteRotation` on and off |
+| `Sleep` | The speed and time thresholds that disable a slow body, set on the body or on the collection |
+| `OverlapCorrection` | How far and how fast overlapping bodies are moved apart, under `errorCorrection` and `maxCorrectionSpeed` |
+| `LateCollidable`, `ColliderLink` | A collidable added to or taken out of a running collision; the bounce a `collider` gives |
 
 ## DIS
 
@@ -164,6 +172,8 @@ a remote host would, and compare every PDU the scene sends.
 | `LateReader` | A node that becomes a reader on an address and port that another node reads already |
 | `GeocentricWriter`, `GeocentricReader`, `GeocentricArrivals` | The same with `geoCoords` in a random spatial reference frame (§25.2.3), written while a writer runs, and with managed entities anywhere on the globe |
 | `TransmitterRadio`, `ReceiverRadio`, `SignalRadio` | Both directions of each radio PDU |
+| `EntityChannelWriter`, `EntityChannelReader` and the same for `Receiver`, `Signal` and `Transmitter` | The address, port, relay and RTP header a node sends with and hears on, and `enabled`, while they change |
+| `EntityPlacement`, `ReceiverPlacement`, `SignalPlacement`, `TransmitterPlacement` | Where the node is drawn, or the placement the host is given for a radio node, with and without `geoCoords` |
 
 ## Volume placement
 
@@ -201,8 +211,8 @@ hiding and restoring the node (§10.3.1, §41.2.2.1, §41.3.2).
 | NurbsOrientationInterpolator | A fraction on a knot where the curve is only C0, or where the derivative vanishes; the roll about the tangent |
 | NurbsSurfaceInterpolator | `normal_changed` on a C0 knot line or where dS/du x dS/dv vanishes; `uDimension` x `vDimension` other than the number of control points |
 | RigidBody | Time: each frame's interval or whole fixed steps that trail it (finding `CONF-RBP-STEP-CLOCK`); the velocity a fixed body reports; collisions, collidables and more than one body |
-| Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, `stopErrorCorrection`, and `stopBounce` of joints other than SingleAxisHingeJoint |
-| MotorJoint, DoubleAxisHingeJoint motors | The angle and rate about an axis the torque does not turn (open); a body with unequal moments of inertia; torques on two axes at once; how far a suspension gives way, and `suspensionErrorCorrection`; a motor against a stop or under `constantForceMix` above 0 |
+| Joints | Outputs in the first frame and in the frames around a stop's impact; which outputs come when `forceOutput` changes; how a body leaves a stop under `constantForceMix` above 0 (40% of cases set it to 0); motor outputs of a joint at rest; gravity, contacts, and `stopBounce` of joints other than SingleAxisHingeJoint and SliderJoint |
+| MotorJoint, DoubleAxisHingeJoint motors | The angle and rate about an axis the torque does not turn (open); a body with unequal moments of inertia; torques on two axes at once; how far a suspension gives way; a motor against a stop or under `constantForceMix` above 0 |
 | Binding stacks | Two inputs in one tick whose orders give different events; whether a node removed from the scene graph, which the host still references, stays in its stack; `bindTime` at load; content outside the LayerSet (layer 0) beside layers; Inline and PROTO candidates for the first bind |
 | EventCascade | The value of an event whose orders differ (open, `order`); whether an input that comes after its node's outputs have sent their events changes the node's state (open, `drop-state`: the runtime's BooleanToggle flips and shows the new value, its ROUTEs keep the first); type-mismatched routes; routes added or deleted at run time; PROTO interface fields |
 | ScriptEvents | `mustEvaluate` FALSE; Script outputs routed back into the script; shutdown(); `url` changes; Java scripts; two inputs whose orders give different values (open) |

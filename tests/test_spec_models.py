@@ -60,6 +60,7 @@ from tests._spec_model_comparison import (  # noqa: F401
     test_values_survive_the_text_round_trip,
 )
 from tests._spec_model_events_and_networking import (  # noqa: F401
+    test_a_dis_reader_follows_its_port_and_the_newest_header_28_2_3,
     test_a_string_list_reads_back_from_the_runner_s_text,
     test_anchor_fragment_stays_unbound_without_activation,
     test_cascade_fan_in_processes_both_events_4_4_8_5,
@@ -115,6 +116,8 @@ from tests._spec_model_particles import (  # noqa: F401
 from tests._spec_model_physics import (  # noqa: F401
     test_a_hinge_motor_reaches_its_rate_and_keeps_it_37_4_8,
     test_a_hinge_turns_back_from_its_stop_37_4_12,
+    test_a_slider_bounces_back_from_its_stop_37_4_13,
+    test_an_overlap_opens_no_faster_than_the_correction_speed_37_4_11,
     test_a_body_turns_about_its_centre_of_mass_37_2_3,
     test_a_motor_torque_speeds_the_body_up_37_4_9,
     test_a_nested_collidable_is_placed_from_the_inside_out_37_3_1,

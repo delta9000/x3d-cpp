@@ -356,6 +356,15 @@ TEST_CASE("DIS: TransmitterPdu, ReceiverPdu and SignalPdu") {
   CHECK(g.getSampleRate() == 8000);
   CHECK(g.getData() == x3d::core::MFInt32{1, 2, 3, 4});
   CHECK(g.getIsRtpHeaderHeard());
+
+  // The newest PDU decides, also when both kinds come between two reads.
+  w.net->inject(kEndpoint, pdu(sg), true);
+  w.net->inject(kEndpoint, pdu(sg), false);
+  w.run(0.1);
+  CHECK_FALSE(g.getIsRtpHeaderHeard());
+  w.net->inject(kEndpoint, pdu(sg), true);
+  w.run(0.1);
+  CHECK(g.getIsRtpHeaderHeard());
 }
 
 TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specific mapping") {

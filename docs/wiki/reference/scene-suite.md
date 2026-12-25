@@ -176,9 +176,9 @@ QuickJS; the suite and the spec models then check that host.
 | `ticks[].events` | `[Node.field, value]` for each admitted delivery, in cascade order. A Script's `loadURL` (with `loadURL.parameter`) and `replaceWorld` calls, which the runner does not carry out, are events of that Script |
 | `ticks[].changes` | `[Node.field, value]` for each traced field whose stored value differs from the previous tick |
 | `ticks[].delta` | Counts from `RenderDelta`: added, removed, updatedTransform, updatedGeometry, updatedMaterial, updatedSkinPose |
-| `ticks[].pdus` | Only when the scenario has `dis`: the PDUs the scene sent in that tick on the in-process DIS network. `at T pdu ADDRESS PORT TYPE field=n,n` delivers one |
+| `ticks[].pdus` | Only when the scenario has `dis`: the PDUs the scene sent in that tick on the in-process DIS network, each with the `address`, `port`, `relayHost`, `relayPort` and `rtp` of its channel. `at T pdu ADDRESS PORT TYPE field=n,n` delivers one |
 | `feeds[].feed` | A feed snapshot: `items`, `lights`, `camera`, `background`, `fog`, `layers` |
-| `feeds[].feed` | A mapping by node name for each of `boundingBoxes`, `renderedTextures`, `generatedCubeMaps` and `environmentLights` that the scene has |
+| `feeds[].feed` | A mapping by node name for each of `boundingBoxes`, `renderedTextures`, `generatedCubeMaps`, `environmentLights` and `disPduVisuals` that the scene has |
 | `feeds[].feed.items.<destination>` | Only when the scenario has `audio` and `at T samples`: the 64 frames at 8 kHz of that tick in `left` and `right`, for each sound destination |
 | `feeds[].feed.items.<Analyser>` | With the same action, each Analyser's [snapshot](subsystems/sound.md#analyser-data) after that block: `timeDomain`, `byteTimeDomain`, `frequency` (null for silence) and `byteFrequency` |
 | `meshes[].items` | Only when the scenario has `at T mesh`: each item's streams after that tick, keyed like feed items |

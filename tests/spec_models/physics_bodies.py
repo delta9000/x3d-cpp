@@ -333,7 +333,7 @@ class ColliderPlacement(Watched):
     """A solid in two nested collidables on a turned body, and a small ball beside one face."""
 
     covers = ("C.isActive", "Outer.translation", "Outer.rotation", "Shape.translation", "Shape.rotation",
-              "Outer.collidable")
+              "Outer.collidable", "Shape.shape")
     parts = {"C": "CollisionSensor", "Outer": "CollidableOffset", "Shape": "CollidableShape"}
     rules = {
         "offset": Rule("37.3.1", "translation and rotation place a collidable relative to the centre of its "

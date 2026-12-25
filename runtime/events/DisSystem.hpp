@@ -128,6 +128,7 @@ private:
     std::uint64_t readSeq = 0;
     bool consumes = false; // reads its endpoint's log (a manager, or readInterval > 0)
     double lastRead = -1e300, lastWrite = -1e300, lastHeard = 0, lastDr = -1e300;
+    bool rtpHeard = false;            // isRtpHeaderHeard as last sent
     bool active = false;
     // Reader dead reckoning.
     std::optional<dis::EntityStatePdu> state;
