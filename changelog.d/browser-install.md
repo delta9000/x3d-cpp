@@ -8,4 +8,6 @@
 ### Fixed
 
 - A newer nightly `.deb` of the desktop browser replaces an installed one.
+- The desktop browser says which graphics driver is missing when it cannot start, also when it starts from a menu.
+- The first window of the desktop browser fits on a 1366 by 768 screen.
 - `x3d-browser` ends with an error for an unknown option, and its build lists every missing tool at the start.

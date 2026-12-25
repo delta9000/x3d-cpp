@@ -1,6 +1,6 @@
 //! Which build this is, and where to read about it or report a problem.
 use crate::app::App;
-use eframe::egui::{self, Grid, Id, Label, Modal, RichText};
+use eframe::egui::{self, Id, Label, Modal};
 use url::Url;
 
 const PAGES: &str = "https://delta9000.github.io/x3d-cpp/";
@@ -42,13 +42,9 @@ impl App {
             ui.set_width(420.);
             ui.heading("X3D Browser");
             ui.add_space(8.);
-            Grid::new("about").num_columns(2).show(ui, |ui| {
-                for (name, value) in &facts {
-                    ui.label(RichText::new(*name).strong());
-                    ui.add(Label::new(value.trim()).wrap());
-                    ui.end_row();
-                }
-            });
+            for (name, value) in &facts {
+                ui.add(Label::new(format!("{name}: {}", value.trim())).wrap());
+            }
             ui.add_space(8.);
             ui.horizontal(|ui| {
                 let hint = "For the report of a problem";

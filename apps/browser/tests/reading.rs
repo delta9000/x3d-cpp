@@ -332,7 +332,7 @@ fn about_names_the_build_and_the_graphics() {
     press(&mut window, "About");
     save_picture(&mut window, "about.png");
     let version = about::version();
-    window.get_by_label(&version);
+    window.get_by_label_contains(&version);
     let copied = copied(&mut window);
     let device = window.state().render.adapter.get_info().name;
     assert!(
@@ -340,5 +340,5 @@ fn about_names_the_build_and_the_graphics() {
         "{copied}"
     );
     keys(&mut window, Modifiers::NONE, Key::Escape);
-    assert!(window.query_by_label(&version).is_none());
+    assert!(window.query_by_label_contains(&version).is_none());
 }
