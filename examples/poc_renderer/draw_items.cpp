@@ -424,6 +424,7 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
                        eyeToWorld.data());
     glUniform1iv(glGetUniformLocation(program, "uVolumeSets"), kMaxUvSets,
                  mesh.volumeSets.data());
+    glUniform1i(glGetUniformLocation(program, "uWeightedUv"), mesh.weightedUv);
     // §34: this draw's cube maps start empty; slots fill the bank first,
     // then uploadStages (multitexture.glsl uSlotCube, uStageIsCube).
     drawCubes.clear();

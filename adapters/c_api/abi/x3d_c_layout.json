@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 29,
+ "minor": 30,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -80,6 +80,7 @@
   "x3d_mesh_free",
   "x3d_mesh_texcoord_set3_at",
   "x3d_mesh_texcoord_set_at",
+  "x3d_mesh_texcoord_weights_at",
   "x3d_mesh_vertex_attribute_at",
   "x3d_mesh_view",
   "x3d_movie_frame_at",

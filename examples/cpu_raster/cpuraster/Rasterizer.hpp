@@ -76,6 +76,9 @@ struct Vertex {
   std::vector<glsl::vec2> texcoordSets{};
   float fogDepth = -1.0f; // §24.4.3 FogCoordinate depth; < 0 = none.
   std::vector<std::optional<glsl::vec3>> texcoordSets3{};
+  // MeshData::texcoordWeights and texcoordSetWeights (empty: all 1).
+  float texcoordWeight = 1.0f;
+  std::vector<float> texcoordSetWeights{};
 };
 
 enum class BlendMode { Opaque, Blend, ShadowDepth };
@@ -194,6 +197,8 @@ public:
         cv.texcoord3 = v.texcoord3;
         cv.texcoordSets = v.texcoordSets;
         cv.texcoordSets3 = v.texcoordSets3;
+        cv.texcoordWeight = v.texcoordWeight;
+        cv.texcoordSetWeights = v.texcoordSetWeights;
       }
       // Keep the common unclipped case out of the polygon vector.
       if (unclipped) {
@@ -377,13 +382,26 @@ private:
     glsl::vec2 texcoord{0, 0};
     glsl::vec3 texcoord3{0, 0, 0};
     float fogDepth = -1.0f;
+    float texcoordWeight = 1.0f;
+    std::vector<float> texcoordSetWeights;
+
+    float setWeight(std::size_t set) const {
+      return set < texcoordSetWeights.size() ? texcoordSetWeights[set] : 1.0f;
+    }
   };
+
+  // `t` between coordinates with the weights a and b, whose own value there
+  // goes to `weight`. Equal weights leave `t` as it is.
+  static float weightedLerp(float a, float b, float t, float &weight) {
+    weight = a + (b - a) * t;
+    return a == b || weight == 0.0f ? t : t * b / weight;
+  }
 
   static ClipVertex lerpCV(const ClipVertex &a, const ClipVertex &b, float t) {
     ClipVertex r;
     auto L4 = [t](glsl::vec4 x, glsl::vec4 y) { return x + (y - x) * t; };
-    auto L3 = [t](glsl::vec3 x, glsl::vec3 y) { return x + (y - x) * t; };
-    auto L2 = [t](glsl::vec2 x, glsl::vec2 y) { return x + (y - x) * t; };
+    auto L3 = [t](glsl::vec3 x, glsl::vec3 y, std::optional<float> at = {}) { return x + (y - x) * at.value_or(t); };
+    auto L2 = [](glsl::vec2 x, glsl::vec2 y, float at) { return x + (y - x) * at; };
     r.clip = L4(a.clip, b.clip);
     r.posLocal = L3(a.posLocal, b.posLocal);
     r.normalLocal = L3(a.normalLocal, b.normalLocal);
@@ -391,16 +409,22 @@ private:
     r.normalEye = L3(a.normalEye, b.normalEye);
     r.color = L4(a.color, b.color);
     r.fogDepth = a.fogDepth + (b.fogDepth - a.fogDepth) * t;
-    r.texcoord = L2(a.texcoord, b.texcoord);
-    r.texcoord3 = L3(a.texcoord3, b.texcoord3);
+    const float primary = weightedLerp(a.texcoordWeight, b.texcoordWeight, t, r.texcoordWeight);
+    r.texcoord = L2(a.texcoord, b.texcoord, primary);
+    r.texcoord3 = L3(a.texcoord3, b.texcoord3, primary);
+    std::vector<float> ts(std::max(a.texcoordSetWeights.size(), b.texcoordSetWeights.size()));
+    r.texcoordSetWeights.resize(ts.size());
+    for (std::size_t i = 0; i < ts.size(); ++i)
+      ts[i] = weightedLerp(a.setWeight(i), b.setWeight(i), t, r.texcoordSetWeights[i]);
+    const auto of = [&](std::size_t i) { return i < ts.size() ? ts[i] : t; };
     for (std::size_t i = 0;
          i < std::min(a.texcoordSets.size(), b.texcoordSets.size()); ++i)
-      r.texcoordSets.push_back(L2(a.texcoordSets[i], b.texcoordSets[i]));
+      r.texcoordSets.push_back(L2(a.texcoordSets[i], b.texcoordSets[i], of(i)));
     for (std::size_t i = 0;
          i < std::min(a.texcoordSets3.size(), b.texcoordSets3.size()); ++i) {
       const auto &first = a.texcoordSets3[i], &second = b.texcoordSets3[i];
       auto &set = r.texcoordSets3.emplace_back();
-      if (first && second) set = L3(*first, *second);
+      if (first && second) set = L3(*first, *second, of(i));
     }
     return r;
   }
@@ -637,14 +661,25 @@ private:
           if (!textureInputs_) continue;
           f.posLocal = interpolate(a.posLocal, b.posLocal, c.posLocal);
           f.normalLocal = interpolate(a.normalLocal, b.normalLocal, c.normalLocal);
-          f.texcoord = interpolate(a.texcoord, b.texcoord, c.texcoord);
-          f.texcoord3 = interpolate(a.texcoord3, b.texcoord3, c.texcoord3);
+          // §33.4.5: divide the coordinates by the weight interpolated with them.
+          const auto weighted = [&](auto v0, auto v1, auto v2, float q0, float q1, float q2) {
+            const float sum = w0 * q0 + w1 * q1 + w2 * q2;
+            if ((q0 == q1 && q0 == q2) || sum == 0.0f) return interpolate(v0, v1, v2);
+            return (v0 * (w0 * q0) + v1 * (w1 * q1) + v2 * (w2 * q2)) * (1.0f / sum);
+          };
+          const auto inSet = [&](std::size_t i, auto v0, auto v1, auto v2) {
+            return weighted(v0, v1, v2, a.setWeight(i), b.setWeight(i), c.setWeight(i));
+          };
+          f.texcoord = weighted(a.texcoord, b.texcoord, c.texcoord, a.texcoordWeight,
+                                b.texcoordWeight, c.texcoordWeight);
+          f.texcoord3 = weighted(a.texcoord3, b.texcoord3, c.texcoord3, a.texcoordWeight,
+                                 b.texcoordWeight, c.texcoordWeight);
           for (std::size_t i = 0; i < sets; ++i)
-            f.texcoordSets[i] = interpolate(a.texcoordSets[i], b.texcoordSets[i], c.texcoordSets[i]);
+            f.texcoordSets[i] = inSet(i, a.texcoordSets[i], b.texcoordSets[i], c.texcoordSets[i]);
           for (std::size_t i = 0; i < sets3; ++i) {
             const auto &first = a.texcoordSets3[i], &second = b.texcoordSets3[i],
                        &third = c.texcoordSets3[i];
-            if (first && second && third) f.texcoordSets3[i] = interpolate(*first, *second, *third);
+            if (first && second && third) f.texcoordSets3[i] = inSet(i, *first, *second, *third);
           }
         }
 

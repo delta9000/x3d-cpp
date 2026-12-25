@@ -1,0 +1,13 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Lamp.hitNormal_changed", "0 0 1"], ["Lamp.hitPoint_changed", "0 0 1"], ["Lamp.hitTexCoord_changed", "0.5 0.5"], ["Lamp.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Lamp.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Lamp.isActive", "false"], ["Lamp.touchTime", "0.4"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Bell.hitNormal_changed", "0 0 1"], ["Bell.hitPoint_changed", "0 0 1"], ["Bell.hitTexCoord_changed", "0.5 0.5"], ["Bell.isOver", "true"], ["Lamp.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Bell.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Start.bindTime", "0.9"], ["Start.isBound", "false"], ["Doorway.bindTime", "0.9"], ["Doorway.isBound", "true"], ["Bell.isActive", "false"], ["Bell.touchTime", "0.9"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

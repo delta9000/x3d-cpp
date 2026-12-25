@@ -29,6 +29,9 @@ public:
   // Returns borrowed nodes without changing input state.
   static std::vector<X3DNode *> resolve(const X3DExecutionContext &ctx,
                                         const PickResult &pick);
+  // The Anchor tied with those sensors: the group they are in, so a press
+  // activates it as well. Null when it is another group.
+  static X3DNode *tiedAnchor(const X3DExecutionContext &ctx, const PickResult &pick);
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override;
   void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override;

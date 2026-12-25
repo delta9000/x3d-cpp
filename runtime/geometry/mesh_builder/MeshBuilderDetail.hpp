@@ -24,6 +24,7 @@ SFVec3d triangleAreaVector(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c)
 SFVec3f unitNormal(const SFVec3d &n);
 void generateDefaultTexCoords(MeshData &m, std::span<const SFVec3f> points);
 void reserveLatticeCorners(MeshData &m, std::size_t count);
+void dropEqualTexcoordWeights(MeshData &m);
 void buildGaussianSplats(const x3d::nodes::GaussianSplats &g, MeshData &mesh);
 // Makes the positions of `m` one polyline whose segments share their ends.
 void indexPolyline(MeshData &m);

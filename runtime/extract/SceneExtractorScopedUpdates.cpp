@@ -650,6 +650,9 @@ void SceneExtractor::Impl::refreshCensus(bool force) {
     if (hasNodeKind(n, kKindEnvironmentLight)) environments.push_back(n);
     if (hasNodeKind(n, kKindTextureProjector)) projectors.push_back(n);
   });
+  // The file of an InlineGeometry can hold one, and is not part of the scene.
+  if (!census_.fontLibraries && !scene_.expandedInlines.empty())
+    census_.fontLibraries = !collectFontLibraries(scene_).empty();
   if (!lights.empty() || !fogs.empty() || !environments.empty() || !projectors.empty()) {
     // Follow reverse containment from each of them through every parent,
     // including from an Inline's loaded scene to the Inline.

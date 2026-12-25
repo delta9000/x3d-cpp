@@ -33,6 +33,12 @@ float4 shade(VOut v, bool front, bool sprite) {
 bool mapped(uint slot) { return !classicSurface && T.t[slot].bound != 0u; }
 float4 surfaceColor(VOut v, bool front, bool sprite) {
   if (shadowPass && I.alphaMode != 2u) { return float4(0.0); }
+  // §33.4.5: the coordinates were interpolated times their weights.
+  if ((I.coords3 & WEIGHTED_COORDS) != 0u) {
+    let q = select(v.weights != 0.0, v.weights, float4(1.0));
+    v.uv01 /= q.xxyy; v.uv23 /= q.zzww;
+    v.tc3a /= q.x; v.tc3b /= q.y; v.tc3c /= q.z; v.tc3d /= q.w;
+  }
   // Coordinates and their screen derivatives, in uniform control flow.
   let ddx01 = ddx_fine(v.uv01); let ddy01 = ddy_fine(v.uv01); let ddx23 = ddx_fine(v.uv23); let ddy23 = ddy_fine(v.uv23);
   let dPx = ddx_fine(v.posEye); let dPy = ddy_fine(v.posEye);

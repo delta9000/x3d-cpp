@@ -76,13 +76,14 @@ void generateGridTexCoords(MeshData &m, int xDim, int zDim) {
 // Authored points per lattice vertex (lid = j*xDim+i).
 template <class Coord>
 std::vector<Coord> gridTextureSet(const MeshData &mesh,
-                                  const std::vector<Coord> &points) {
+                                  const std::vector<Coord> &points,
+                                  Coord missing = {}) {
   if (points.empty() || mesh.latticeIndex.size() != mesh.positions.size())
     return {};
   std::vector<Coord> result;
   result.reserve(mesh.positions.size());
   for (std::uint32_t lid : mesh.latticeIndex)
-    result.push_back(lid < points.size() ? points[lid] : Coord{});
+    result.push_back(lid < points.size() ? points[lid] : missing);
   return result;
 }
 
@@ -105,6 +106,10 @@ static void resolveGridTextureSets(MeshData &mesh, const AttrResolvers &attrs,
   }
   for (const auto &set : attrs.texcoordSets3)
     mesh.texcoordSets3.push_back(gridTextureSet(mesh, set));
+  mesh.texcoordWeights = gridTextureSet(mesh, attrs.texcoordWeights, 1.0f);
+  for (const auto &set : attrs.texcoordSetWeights)
+    mesh.texcoordSetWeights.push_back(gridTextureSet(mesh, set, 1.0f));
+  dropEqualTexcoordWeights(mesh);
 }
 
 bool Builder::buildElevationGrid() {

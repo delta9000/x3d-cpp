@@ -114,7 +114,7 @@ impl Skin {
 }
 
 /// Vertices of `stride` floats each: STRIDE, or WIDE_STRIDE with several sets
-/// of 3D texture coordinates.
+/// of 3D texture coordinates or with weights for them.
 pub struct Vertices {
     data: Vec<f32>,
     pub stride: usize,
@@ -559,22 +559,35 @@ impl Mesh {
             // The authored 3D coordinates of each channel, whose set is the last
             // one past the mesh's own.
             let last = m.texcoord_set_count.max(1) - 1;
-            let coords = std::array::from_fn::<_, 4, _>(|k| {
-                let mut p = std::ptr::null();
-                let status = x3d_mesh_texcoord_set3_at(mesh.0, k.min(last), &mut p);
-                let p = if status == X3D_OK as x3d_status {
+            let channel = |k: usize, read: unsafe extern "C" fn(_, _, _) -> _| {
+                let mut p = std::ptr::null::<f32>();
+                let status: x3d_status = read(mesh.0.cast_const(), k.min(last), &mut p as *mut _);
+                if status == X3D_OK as x3d_status {
                     p
                 } else {
                     std::ptr::null()
-                };
+                }
+            };
+            let coords = std::array::from_fn::<_, 4, _>(|k| {
+                let p = channel(k, x3d_mesh_texcoord_set3_at);
                 slice(&mesh, p.cast::<[f32; 3]>(), n)
             });
+            let weights = std::array::from_fn::<_, 4, _>(|k| {
+                if m.topology == X3D_TRIANGLES {
+                    slice(&mesh, channel(k, x3d_mesh_texcoord_weights_at), n)
+                } else {
+                    &[]
+                }
+            });
+            let weighted = weights.iter().any(|set| !set.is_empty());
             let mut authored = coords.iter().filter(|set| !set.is_empty());
             let first = authored.next().copied();
             // One set of 3D coordinates serves every channel that has any.
-            let wide = m.topology == X3D_TRIANGLES
-                && authored.any(|set| Some(set.as_ptr()) != first.map(<[_]>::as_ptr));
-            let coords3 = (0..4).fold(0, |mask, k| mask | (!coords[k].is_empty() as u32) << k);
+            let wide = weighted
+                || m.topology == X3D_TRIANGLES
+                    && authored.any(|set| Some(set.as_ptr()) != first.map(<[_]>::as_ptr));
+            let flags = if weighted { WEIGHTED_COORDS as u32 } else { 0 };
+            let coords3 = (0..4).fold(flags, |mask, k| mask | (!coords[k].is_empty() as u32) << k);
             let mut lo = Vec3::INFINITY;
             let mut hi = Vec3::NEG_INFINITY;
             for &v in positions {
@@ -605,6 +618,9 @@ impl Mesh {
                         if let Some(tc) = set.get(i) {
                             put(v, TC3 + k * 3, tc);
                         }
+                    }
+                    for (k, set) in weights.iter().enumerate() {
+                        v[TC_WEIGHTS + k] = set.get(i).copied().unwrap_or(1.);
                     }
                 } else if let Some(set) = first {
                     put(v, TC3, &set[i]);

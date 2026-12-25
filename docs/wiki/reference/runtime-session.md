@@ -277,8 +277,8 @@ A viewpoint menu:
 | `PointerTarget` member | Meaning |
 |---|---|
 | `hit`, `point` | Whether the pointer is over geometry, and where in world space |
-| `sensor`, `anchor` | What would take a press: a pointing sensor or an Anchor. Never both, and neither while navigation holds the pointer |
-| `description` | The description of that sensor or Anchor |
+| `sensor`, `anchor` | What a press would activate: a pointing sensor, an Anchor, or both when the sensor is directly in the Anchor. Neither while navigation holds the pointer |
+| `description` | The description of that sensor, or the Anchor's when the sensor has none |
 
 A pointer that comes from a window position, and a pick at the same place:
 

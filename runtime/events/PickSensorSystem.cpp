@@ -346,14 +346,15 @@ std::vector<PickSensorSystem::SegmentHit> PickSensorSystem::segmentHits(const X3
             vec3::cross(vec3::sub(mesh->positions[ib], mesh->positions[ia]),
                         vec3::sub(mesh->positions[ic], mesh->positions[ia])));
       }
+      const SFVec3f at = extract::texcoordBarycentric(mesh->texcoordWeights, {w, u, v}, ia, ib, ic);
       if (uvw) { // §33 TextureCoordinate3D/4D: (s, t, r).
         const auto &ta = mesh->texcoords3[ia], &tb = mesh->texcoords3[ib],
                    &tc = mesh->texcoords3[ic];
-        hit.texCoord = {w * ta.x + u * tb.x + v * tc.x, w * ta.y + u * tb.y + v * tc.y,
-                        w * ta.z + u * tb.z + v * tc.z};
+        hit.texCoord = {at.x * ta.x + at.y * tb.x + at.z * tc.x, at.x * ta.y + at.y * tb.y + at.z * tc.y,
+                        at.x * ta.z + at.y * tb.z + at.z * tc.z};
       } else if (uv) {
         const auto &ta = mesh->texcoords[ia], &tb = mesh->texcoords[ib], &tc = mesh->texcoords[ic];
-        hit.texCoord = {w * ta.x + u * tb.x + v * tc.x, w * ta.y + u * tb.y + v * tc.y, 0};
+        hit.texCoord = {at.x * ta.x + at.y * tb.x + at.z * tc.x, at.x * ta.y + at.y * tb.y + at.z * tc.y, 0};
       }
     };
     std::vector<std::pair<float, float>> coplanar; // segment intervals inside coplanar faces

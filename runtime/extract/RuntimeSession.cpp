@@ -240,9 +240,12 @@ RuntimeSession::PointerTarget RuntimeSession::pointerTarget() const {
   if (ctx_.pointerReservedForNavigation()) return result;
   const auto targets = interactionTargets(pick);
   result.sensor = !targets.sensors.empty();
-  result.anchor = targets.anchor && !result.sensor;
-  const X3DNode *described = result.sensor ? targets.sensors.front() : targets.anchor;
-  if (described) result.description = geombounds::getField<std::string>(*described, "description", {});
+  result.anchor = targets.anchor &&
+                  (!result.sensor || PointingSensorSystem::tiedAnchor(ctx_, pick) == targets.anchor);
+  if (result.sensor)
+    result.description = geombounds::getField<std::string>(*targets.sensors.front(), "description", {});
+  if (result.anchor && result.description.empty())
+    result.description = geombounds::getField<std::string>(*targets.anchor, "description", {});
   return result;
 }
 

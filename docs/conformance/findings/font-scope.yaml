@@ -17,9 +17,9 @@
   component: Text
   clause: "ISO/IEC 19775-1 v4.1 draft §15.4.1"
   severity: minor
-  status: open
-  summary: "A FontLibrary in the file of an InlineGeometry is not loaded, so a Text taken from that file falls back to its next family."
-  note: "Only the geometry of that file joins the scene, and FontLibrary nodes are found in the scene."
+  status: fixed
+  summary: "A FontLibrary in the file of an InlineGeometry was not loaded, so a Text taken from that file fell back to its next family."
+  note: "Only the geometry of that file joins the scene, so SceneExtractor::fontLibraries reads the rest of the file too. Tests: runtime/io/tests/font_library_tests.cpp."
 
 - id: FONT-LIBRARY-PROTO-SCOPE
   nodes: [FontLibrary, Text]

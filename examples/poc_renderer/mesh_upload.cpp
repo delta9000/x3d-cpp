@@ -27,14 +27,17 @@ struct GpuVertex {
   SFVec3f pos;
   SFVec3f normal;
   SFColorRGBA color;
-  SFVec2f texcoord; // X3D texture origin is bottom-left, matching GL; no flip.
+  // (s, t, 1) times the weight of the UV set (MeshData::texcoordWeights), which
+  // is 1 in most meshes. X3D texture origin is bottom-left, matching GL; no flip.
+  SFVec3f texcoord;
   // §18.4.3 MultiTexture: UV sets 1..7 (aTexCoord1..7); a missing set repeats
   // the last authored set, so a channel beyond them samples that set, as
   // cpu_raster clamps it.
-  SFVec2f texcoordSet[7];
+  SFVec3f texcoordSet[7];
   float fogDepth; // §24.4.3 FogCoordinate depth (aFogDepth); -1 = none.
   // §33 3D texture coordinates (aVolumeCoords): GpuMesh::volumeSets, or the
-  // §33.2.4 bounding-box default first (Texture3D.hpp texCoords3Of).
+  // §33.2.4 bounding-box default first (Texture3D.hpp texCoords3Of), times the
+  // weight of the UV set that names them.
   SFVec3f volumeCoords[kMaxVolumeSets];
 };
 
@@ -251,6 +254,8 @@ GpuMesh uploadVertices(const ex::MeshData &m, const std::vector<GpuVertex> &vert
   }
 
   authoredVolumeSets(m, g.volumeSets);
+  g.weightedUv = !m.texcoordWeights.empty() ||
+                 std::ranges::any_of(m.texcoordSetWeights, [](const auto &set) { return !set.empty(); });
 
   glGenVertexArrays(1, &g.vao);
   glGenBuffers(1, &g.vbo);
@@ -272,14 +277,14 @@ GpuMesh uploadVertices(const ex::MeshData &m, const std::vector<GpuVertex> &vert
   glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
                         reinterpret_cast<void *>(offsetof(GpuVertex, color)));
   glEnableVertexAttribArray(3); // aTexCoord
-  glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
+  glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
                         reinterpret_cast<void *>(offsetof(GpuVertex, texcoord)));
   for (GLuint s = 0; s < 7; ++s) { // aTexCoord1..7 (§18.4.3 UV sets)
     const GLuint location = s < 3 ? 5 + s : 8 + (s - 3);
     glEnableVertexAttribArray(location);
-    glVertexAttribPointer(location, 2, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
+    glVertexAttribPointer(location, 3, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
                           reinterpret_cast<void *>(offsetof(GpuVertex, texcoordSet) +
-                                                   s * sizeof(SFVec2f)));
+                                                   s * sizeof(SFVec3f)));
   }
   glEnableVertexAttribArray(12); // aFogDepth (§24.4.3)
   glVertexAttribPointer(12, 1, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
@@ -310,6 +315,14 @@ std::vector<GpuVertex> packVertices(const ex::MeshData &m) {
   auto volumeSets = authoredVolumeSets(m, ofUvSet);
   const auto boxCoords = volumeSets.empty() ? ex::texCoords3Of(m) : std::vector<SFVec3f>{};
   if (volumeSets.empty()) volumeSets.push_back(&boxCoords);
+  const std::size_t lastSet = m.texcoordSets.empty() ? 0 : m.texcoordSets.size() - 1;
+  const auto weightOf = [&](std::size_t set, std::size_t i) {
+    set = std::min(set, lastSet);
+    const auto &weights =
+        set < m.texcoordSetWeights.size() ? m.texcoordSetWeights[set] : m.texcoordWeights;
+    return i < weights.size() ? weights[i] : 1.0f;
+  };
+  const auto weighted = [](const SFVec2f &uv, float q) { return SFVec3f{uv.x * q, uv.y * q, q}; };
   for (std::size_t i = 0; i < n; ++i) {
     verts[i].pos = m.positions[i];
     verts[i].normal = (i < m.normals.size()) ? m.normals[i]
@@ -319,18 +332,23 @@ std::vector<GpuVertex> packVertices(const ex::MeshData &m) {
                          : SFColorRGBA{1.0f, 1.0f, 1.0f, 1.0f};
     // texcoords are parallel to positions when authored (X3D bottom-left =
     // GL convention; no v-flip). Default (0,0) when the mesh has none.
-    verts[i].texcoord =
+    const SFVec2f primary =
         (i < m.texcoords.size()) ? m.texcoords[i] : SFVec2f{0.0f, 0.0f};
-    const std::size_t lastSet = m.texcoordSets.empty() ? 0 : m.texcoordSets.size() - 1;
+    verts[i].texcoord = weighted(primary, weightOf(0, i));
     for (std::size_t s = 0; s < 7; ++s) {
       const std::size_t index = std::min(s + 1, lastSet);
       const auto *set = index > 0 ? &m.texcoordSets[index] : nullptr;
       verts[i].texcoordSet[s] =
-          set && i < set->size() ? (*set)[i] : verts[i].texcoord;
+          weighted(set && i < set->size() ? (*set)[i] : primary, weightOf(index, i));
     }
     verts[i].fogDepth = i < m.fogDepths.size() ? m.fogDepths[i] : -1.0f;
-    for (std::size_t s = 0; s < volumeSets.size(); ++s)
-      if (i < volumeSets[s]->size()) verts[i].volumeCoords[s] = (*volumeSets[s])[i];
+    for (std::size_t s = 0; s < volumeSets.size(); ++s) {
+      if (i >= volumeSets[s]->size()) continue;
+      const auto uvSet = std::ranges::find(ofUvSet, static_cast<int>(s)) - ofUvSet.begin();
+      const SFVec3f &str = (*volumeSets[s])[i];
+      const float q = weightOf(static_cast<std::size_t>(uvSet), i);
+      verts[i].volumeCoords[s] = SFVec3f{str.x * q, str.y * q, str.z * q};
+    }
   }
   return verts;
 }

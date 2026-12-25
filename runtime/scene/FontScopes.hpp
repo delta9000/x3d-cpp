@@ -12,6 +12,9 @@
 
 namespace x3d::runtime {
 
+/// The file that an InlineGeometry of `scene` took `geometry` from, or null.
+const Scene *geometrySource(const Scene &scene, const X3DNode *geometry);
+
 class FontScopes {
 public:
   /// Read the files that the scene's Inlines hold. A file keeps its number for

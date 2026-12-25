@@ -1,6 +1,6 @@
 {
  "adapter": "google swiftshader",
- "browser": "158.0.8127.88",
+ "browser": "159.0.8154.112",
  "samples1": {
   "blank": [
    "CADGeometry/hidden-name-cascade-finishes-in-one-tick.x3d",
@@ -449,7 +449,7 @@
    },
    "Texturing3D/texture-coordinate-4d.x3d": {
     "bad": 0,
-    "bad0": 95,
+    "bad0": 108,
     "maxd": 1
    },
    "Texturing3D/texture-transform-3d.x3d": {
@@ -921,7 +921,7 @@
    },
    "Texturing3D/texture-coordinate-4d.x3d": {
     "bad": 0,
-    "bad0": 97,
+    "bad0": 110,
     "maxd": 1
    },
    "Texturing3D/texture-transform-3d.x3d": {

@@ -27,7 +27,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 29u
+#define X3D_C_API_MINOR 30u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -855,10 +855,18 @@ X3D_C_API x3d_status x3d_mesh_view(const x3d_mesh *mesh, x3d_mesh_data *out, siz
 /* 2 floats per vertex for set index < texcoord_set_count, else ERR_NOT_FOUND. */
 X3D_C_API x3d_status x3d_mesh_texcoord_set_at(const x3d_mesh *mesh, size_t set, const float **out);
 /* Authored (s, t, r), 3 floats per vertex, for a set index (0 is the primary
- * stream, also when texcoord_set_count is 0). A 4D coordinate is divided by q.
+ * stream, also when texcoord_set_count is 0). A 4D coordinate is divided by its
+ * fourth component q (x3d_mesh_texcoord_weights_at).
  * X3D_ERR_NOT_FOUND for an invalid set or a set without authored 3D points. */
 X3D_C_API x3d_status x3d_mesh_texcoord_set3_at(const x3d_mesh *mesh, size_t set,
                                                const float **out);
+/* 1 float per vertex: the q that the 2D and 3D coordinates of a set are divided
+ * by, for a TextureCoordinate4D whose q varies within a face. Dividing at the
+ * vertices is not enough there: interpolate coordinate * q and q with
+ * perspective, then divide. X3D_ERR_NOT_FOUND for an invalid set and for one that
+ * needs no such step, which is almost every mesh. Added in minor 30. */
+X3D_C_API x3d_status x3d_mesh_texcoord_weights_at(const x3d_mesh *mesh, size_t set,
+                                                  const float **out);
 /* §31.4.2 one FloatVertexAttribute or Matrix3/4VertexAttribute stream:
  * `components` floats per vertex (a matrix column by column), vertex-major. */
 typedef struct x3d_vertex_attribute_data {
@@ -3151,8 +3159,9 @@ typedef struct x3d_pointer_target {
   uint8_t hit;
   float point[3];              /* World hit point. */
   uint8_t sensor;              /* A press would activate a pointing-device sensor. */
-  uint8_t anchor;              /* A press would follow an Anchor. */
-  const char *description;     /* The sensor's, or the Anchor's. Valid until the next tick or edit. */
+  uint8_t anchor;              /* A press would follow an Anchor. Set with `sensor` for a sensor
+                                * directly in the Anchor: a press activates both. */
+  const char *description;     /* The sensor's, else the Anchor's. Valid until the next tick or edit. */
 } x3d_pointer_target;
 /* What is under the current pointer, for cursor feedback. Leaves pointer,
  * hover and grab state untouched. */

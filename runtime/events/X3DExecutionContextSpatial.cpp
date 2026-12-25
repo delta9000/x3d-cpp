@@ -124,8 +124,10 @@ void X3DExecutionContext::setTextBoundsMetrics(extract::FontMetrics metrics, ext
 extract::FontScope X3DExecutionContext::fontScopeOf(const X3DNode *node) const {
   if (!scene_ || !node || scene_->expandedInlineScenes.empty()) return 0;
   if (state_->fontScopesTopology_ != sceneTopologyRevision_) {
-    state_->fontScopes_.rebuild(*scene_, std::any_of(sceneNodes_.begin(), sceneNodes_.end(),
-        [](const X3DNode *n) { return hasNodeKind(n, kKindFontLibrary); }));
+    // The file of an InlineGeometry can hold a FontLibrary that is not in the scene.
+    state_->fontScopes_.rebuild(*scene_, !scene_->expandedInlines.empty() ||
+        std::any_of(sceneNodes_.begin(), sceneNodes_.end(),
+            [](const X3DNode *n) { return hasNodeKind(n, kKindFontLibrary); }));
     state_->fontScopesTopology_ = sceneTopologyRevision_;
   }
   return state_->fontScopes_.of(node);

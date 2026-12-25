@@ -384,7 +384,7 @@ case in any model below.
 |---|---|
 | Lighting, fog, clipping | LitFace, ShadowedFace, ClipPlanes, ScopedFog, AuthoredFogDepth, CreasePixels, PhysicallyLitFace, EnvironmentLitSquares |
 | Curved surfaces | SpherePixels, CylinderPixels, ConePixels |
-| Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, MultiTextureBlending, MaterialTextureMapping, VolumeTexture, NamedVolumeTexture, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture, ProjectedLight |
+| Texturing | TexturedFace, LayeredTransparency, MultiTextureStages, MultiTextureBlending, MaterialTextureMapping, VolumeTexture, NamedVolumeTexture, ProjectedCoordinates, GeneratedTextureCoordinates, CubeMapOrientation, PngTextureFormats, ProjectedTexture, ProjectedLight |
 | Layout | LayoutRectangles |
 | Backgrounds | BackgroundPanorama |
 | Volumes | VolumeOpacity, VolumeSegments, IsoContour, VolumeNormals, CartoonBands, EdgeAndSilhouette, BlendedVolumes, ProjectedIntensity, WeightTables, BoundaryOpacity, ComposedStyles, IsoContours, ShadedVoxel |
