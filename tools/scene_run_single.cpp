@@ -1,5 +1,6 @@
 #include "scene_run_detail.hpp"
 #include "scene_run_dis.hpp"
+#include "scene_run_media.hpp"
 
 #include "cli_report.hpp"
 
@@ -64,6 +65,7 @@ struct Scenario {
   bool navigation = false;
   bool audio = false;
   bool dis = false;
+  bool media = false;
   std::optional<std::size_t> audioVoices;
   std::vector<std::string> watch;
   std::vector<Action> actions;
@@ -120,6 +122,8 @@ Scenario readScenario(const std::string &path) {
         sc.navigation = true;
       } else if (verb == "dis") {
         sc.dis = true;
+      } else if (verb == "media") {
+        sc.media = true;
       } else if (verb == "audio") {
         sc.audio = true;
         std::string limit;
@@ -276,6 +280,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
   std::shared_ptr<NamedSoundSystem> sound;
   std::vector<x3d::runtime::BrowserRequest> requests; // loadURL and replaceWorld calls of a tick
   std::shared_ptr<ScenarioDis> dis;
+  std::shared_ptr<ScenarioMedia> media;
   std::unique_ptr<sdk::RuntimeSession> session;
   std::size_t scripts = 0;
   bool scriptEngine = false, physics = false;
@@ -290,6 +295,11 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       options.baseUrl = slash == std::string::npos ? "." : scenePath.substr(0, slash);
       options.inlineResolver = sdk::meshInlineResolver();
       options.assetResolver = x3d::runtime::io::file::makeFileResolver(options.baseUrl);
+    }
+    if (sc.media) {
+      media = std::make_shared<ScenarioMedia>(options.assetResolver);
+      options.assetResolver = media->assets();
+      options.textureResolver = media->textures();
     }
 #ifdef X3D_HAVE_PHYSICS
     options.physics.backend = std::make_shared<x3d::runtime::JoltBackend>();
@@ -311,6 +321,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
           x3d::runtime::io::mpg123::makeMpg123AudioDecoder(),
 #endif
       }));
+      sound->setAudioInputOpener(openConstantInput);
       if (sc.audioVoices) sound->setMaxVoices(*sc.audioVoices);
       options.systems.push_back(sound);
     }
@@ -515,6 +526,14 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
 
   std::string feeds, meshes;
   std::vector<float> audioBlock;
+  std::string samples; // of the tick
+  bool wantSamples = false;
+  if (sound)
+    sound->setAudioOutputSink([&](const x3d::runtime::AudioStreamOutput &block) {
+      const auto name = tracer.nameOf(block.node);
+      if (wantSamples && !name.empty())
+        samples += (samples.empty() ? "" : ", ") + samplesJson(name, *block.samples);
+    });
   std::set<extract::RenderItemId> live;
   try {
     tracer.baseline();
@@ -542,7 +561,8 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     const double dt = 1.0 / sc.fps;
     for (long k = 0; k < sc.ticks; ++k) {
       const double rel = static_cast<double>(k) * dt;
-      bool wantFeed = false, wantMesh = false, wantSamples = false;
+      bool wantFeed = false, wantMesh = false;
+      wantSamples = false;
       for (; next < sc.actions.size() && sc.actions[next].t <= rel + 1e-9; ++next) {
         apply(sc.actions[next]);
         wantFeed = wantFeed || sc.actions[next].words[0] == "feed";
@@ -571,7 +591,8 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
         events.emplace_back(script + ".replaceWorld",
                             x3d::codec::formatValue(X3DFieldType::MFString, roots));
       }
-      std::string audioFeed, samples;
+      std::string audioFeed;
+      samples.clear();
       if (sound) {
         for (std::size_t i = 0; i < sound->destinationCount(); ++i) {
           sound->renderStereo(64, 8000, audioBlock, i);
@@ -594,6 +615,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
                       ", \"rightRms\": " + num(right) +
                       ", \"rms\": " + num(std::hypot(left, right)) + "}";
         }
+        sound->renderStreams(64, 8000, 2);
         if (wantSamples)
           for (auto *analyser : sound->analysers()) {
             const auto name = tracer.nameOf(analyser);
@@ -633,6 +655,10 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
              std::to_string(delta.updatedMaterial.size()) + ", " +
              std::to_string(delta.updatedSkinPose.size()) + "]";
       if (dis) out += ", \"pdus\": " + dis->takeSent();
+      if (media) {
+        media->openMovies(*session);
+        out += ", \"fetched\": " + media->takeFetched();
+      }
       out += "}";
       out += k + 1 < sc.ticks ? ",\n" : "\n";
 

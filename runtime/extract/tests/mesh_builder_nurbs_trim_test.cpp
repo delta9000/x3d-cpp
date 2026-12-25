@@ -17,6 +17,8 @@
 #include <iterator>
 #include <limits>
 #include <numbers>
+#include <set>
+#include <utility>
 
 using namespace x3d::core;
 using namespace x3d::nodes;
@@ -69,7 +71,57 @@ double meshArea(const MeshData &mesh) {
   return area;
 }
 
+// The length of the edges that only one triangle has, the mesh's outline.
+double outlineLength(const MeshData &mesh) {
+  std::set<std::pair<std::uint32_t, std::uint32_t>> edges;
+  for (std::size_t i = 0; i < mesh.indices.size(); i += 3)
+    for (std::size_t k = 0; k < 3; ++k)
+      edges.emplace(mesh.indices[i + k], mesh.indices[i + (k + 1) % 3]);
+  double length = 0;
+  for (const auto &[from, to] : edges) {
+    if (edges.contains({to, from}))
+      continue;
+    const auto a = mesh.positions.at(from), b = mesh.positions.at(to);
+    length += std::hypot(b.x - a.x, b.y - a.y);
+  }
+  return length;
+}
+
 } // namespace
+
+TEST_CASE("nurbs_trim_points_a_rounding_apart_leave_no_gap") {
+  // Each corner of the hole is one step of a double off its neighbours' line.
+  const auto up = [](double x) { return std::nextafter(x, 1.0); };
+  const auto down = [](double x) { return std::nextafter(x, 0.0); };
+  const auto shell = contour({polyline({{0.125, 0.125},
+                                        {0.875, 0.125},
+                                        {0.875, 0.875},
+                                        {0.125, 0.875},
+                                        {0.125, 0.125}})});
+  for (const bool swap : {false, true}) {
+    CAPTURE(swap);
+    MFVec2d corners{{up(0.25), 0.375},
+                    {0.25, up(0.625)},
+                    {0.75, down(0.625)},
+                    {down(0.75), up(0.375)},
+                    {up(0.25), 0.375}};
+    if (swap) {
+      for (auto &p : corners)
+        std::swap(p.x, p.y);
+      std::ranges::reverse(corners);
+    }
+    auto node = patch();
+    setF(node, "trimmingContour", MFNode{shell, contour({polyline(corners)})});
+    for (const int steps : {1, 4, 8}) {
+      CAPTURE(steps);
+      setF(node, "uTessellation", SFInt32{steps});
+      setF(node, "vTessellation", SFInt32{steps});
+      const auto mesh = buildLocalMesh(node.get(), geo::builtinProjection());
+      CHECK(meshArea(mesh) == doctest::Approx(0.4375).epsilon(1e-6));
+      CHECK(outlineLength(mesh) == doctest::Approx(4.5).epsilon(1e-6));
+    }
+  }
+}
 
 TEST_CASE(
     "nurbs_trimmed_square_hole_uses_segments_grid_and_texture_coordinates") {

@@ -379,7 +379,8 @@ class PolylineParticles(Model):
     node, root = "PolylineEmitter", "Group"
     parts = {"Line": "ParticleSystem", "Bare": "ParticleSystem",
              "LineEmitter": "PolylineEmitter", "BareEmitter": "PolylineEmitter"}
-    covers = ("LineEmitter.coord", "LineEmitter.coordIndex", "LineEmitter.direction",
+    covers = ("LineEmitter.coord", "LineEmitter.coordIndex", "LineEmitter.set_coordIndex",
+              "LineEmitter.direction",
               "LineEmitter.speed", "BareEmitter.coord")
     rules = {
         "on-line": Rule("40.4.7", "Each particle starts on a segment between consecutive indices "
@@ -388,6 +389,8 @@ class PolylineParticles(Model):
                        "leave no segment out.", "reading"),
         "velocity": Rule("40.4.7", "With zero variation every particle leaves in the emitter's "
                          "direction at its speed."),
+        "set-index": Rule("40.4.7", "The indices of a set_coordIndex event take the place of the "
+                          "authored ones."),
         "no-coord": Rule("40.4.7", "Without coordinates the emitter is a point source at the "
                          "local origin."),
     }
@@ -407,6 +410,10 @@ class PolylineParticles(Model):
         cut = rng.randint(2, n - 2)
         self.lines = (order[:cut], order[cut:])
         self.closed = rng.random() < 0.5        # whether -1 also follows the last index
+        self.authored = [i for line in self.lines for i in (*line, -1)][:None if self.closed else -1]
+        if rng.random() < 0.5:                  # the real polylines arrive before any birth
+            self.sends = [Send(0, "LineEmitter.set_coordIndex", "MFInt32", self.authored)]
+            self.authored = [0, n - 1]
         self.direction = rng.choice(self.DIRECTIONS)
         self.speed = rng.choice((0.0, 1.0, 2.5))
         self.velocity = xm.scale(xm.normalize(self.direction), self.speed)
@@ -414,8 +421,7 @@ class PolylineParticles(Model):
                          for a, b in zip(line, line[1:])]
 
     def xml(self, name: str) -> str:
-        index = " -1 ".join(" ".join(map(str, line)) for line in self.lines)
-        index += " -1" if self.closed else ""
+        index = encode("MFInt32", self.authored)
         coord = f'<Coordinate point="{encode("MFVec3f", self.points)}"/>'
         parts = []
         for part, attrs, body in (("Line", f' coordIndex="{index}"', coord), ("Bare", "", "")):
@@ -457,7 +463,7 @@ class PolylineParticles(Model):
         p = Prediction()
         for tick in self.mesh_ticks:
             p.frames[tick] = [
-                FrameCheck("Line", "on-line", "births on the polylines", self.on_line, "mesh"),
+                FrameCheck("Line", "set-index" if sends else "on-line", "births on the polylines", self.on_line, "mesh"),
                 FrameCheck("Line", "spread", "births on every segment", self.spread, "mesh"),
                 FrameCheck("Line", "velocity", "velocity is direction times speed", self.leaves,
                            "mesh"),

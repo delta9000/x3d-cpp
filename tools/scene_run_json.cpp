@@ -799,6 +799,11 @@ std::string feedJson(runtime::RuntimeSession &session,
                              ", \"bboxSize\": " + arr(v.bboxSize.x, v.bboxSize.y, v.bboxSize.z) + "}");
   }
   section("disPduVisuals", entries);
+
+  entries.clear();
+  for (const auto &m : ex.movies())
+    entries.emplace_back(tracer.nameOf(m.node), "{\"time\": " + (std::isfinite(m.time) ? full(m.time) : "null") + "}");
+  section("movies", entries);
   return out + "}";
 }
 

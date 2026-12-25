@@ -41,7 +41,7 @@ geometry difference is reported with the one-Shape scene of its case
 
 | Models | Configurations | Predict |
 |---|---|---|
-| `<Node>Streams` | Those of the node's first model, with `fogCoord`, `attrib` and, on the triangle sets and IndexedFaceSet, `tangent` nodes added; some use CoordinateDouble | The added values at every corner, beside all the first model predicts |
+| `<Node>Streams` | Those of the node's first model, with `fogCoord`, `attrib` and, on the triangle and quad sets and IndexedFaceSet, `tangent` nodes added; some use CoordinateDouble | The added values at every corner, beside all the first model predicts |
 | `<Node>Edits` | Those of `<Node>Streams`, Extrusion, Polypoint2D and TriangleSet2D, authored with other lists or other property nodes and brought to the drawn values by events | The mesh of the drawn values, whatever the node held before |
 
 An edit replaces a list of the geometry node (`set_coordIndex`, `fanCount`), a
@@ -67,9 +67,12 @@ itself, and check the smoothness at the seam.
 `NurbsTrimmedSurface` adds a counterclockwise rectangular boundary and a
 nested clockwise hole. It checks that the emitted triangles stay within
 the outer boundary and that none cross the hole's interior. It also checks
-the untrimmed case with the same rules as a patch.
+the untrimmed case with the same rules as a patch. `NurbsTrimmingCurves` draws
+the same loops with NurbsCurve2D pieces of order 2, weighted or not, and lets
+events add and remove contours and their pieces.
 
-Both patch models also check authored texture coordinates and that `uClosed`
+Both patch models also check authored texture coordinates, with a weighted or
+unweighted NurbsTextureCoordinate, and that `uClosed`
 and `vClosed` leave a patch open whose edges do not meet.
 
 `NurbsSweptSurface` traces a linear section along a straight trajectory.
@@ -89,7 +92,7 @@ triangles.
 |---|---|
 | `Appearance`, `TwoSidedMaterial` | Material values, texture slots, alpha mode and the back faces' material |
 | `LineProperties`, `PointProperties`, `FillProperties`, `AcousticProperties` | Each field and its default |
-| `TextureProperties` | Each sampler field and its default |
+| `TextureProperties` | Each sampler field and its default on seven texture nodes, and the repeat flags without it |
 | `MovieTexture`, `MultiTextureCoordinate` | The texture source, and the coordinate set of each channel |
 | `ComposedShader` | The part chosen, its source, and the uniform each author field becomes |
 | `GeoLocationPlacement`, `GeoTransformPlacement` | Where the placement's matrix puts points of the content |
@@ -108,10 +111,11 @@ triangles.
 | Box, Cone, Cylinder, Sphere | Sizes of zero or less; how finely curved parts are tessellated; normals and S at a cone's apex and a sphere's poles |
 | Extrusion | Between one and n scale or orientation values; spines whose SCP the clause leaves unsettled (a spine doubling back, a Z axis perpendicular to the previous one, a closed spine whose ends disagree or whose closing point is collinear); self-intersecting, concave under `convex` TRUE, or overlapping faces; normals of non-planar quads and of vertices on a straight edge of a face |
 | Geometry2D | Radii and sizes of zero or less, innerRadius above outerRadius; how finely arcs and discs are tessellated; LineProperties, FillProperties and point size |
-| QuadSet, IndexedQuadSet | Non-planar and self-intersecting quads; indices out of range; short colour, normal or texture coordinate lists; Normal nodes with normalPerVertex FALSE; attributes of a quad drawn twice or with a collapsed corner, and of a quad holding a collapsed quad's corners; `set_index`; attrib and fogCoord |
+| QuadSet, IndexedQuadSet | Non-planar and self-intersecting quads; indices out of range; short colour, normal or texture coordinate lists; Normal nodes with normalPerVertex FALSE; attributes of a quad drawn twice or with a collapsed corner, and of a quad holding a collapsed quad's corners |
 | Line and point sets | Indices out of range, counts below two or past the coordinates, a polyline of one vertex where colours go per polyline, index lists without the -1 markers, short colour or normal lists; zero-length segments and the values of a segment drawn twice; texture coordinates, which these nodes have no field for; LineProperties and point size |
 | Property nodes | An `attrib` list whose length does not match the vertices (implementation specific, 31.2.2.4), an empty `depth` list, short tangent lists, tangents a browser generates |
 | Closed NURBS curves and surfaces | Texture coordinates; weights of a closed surface; normals where edges touch without a smooth closing (open) |
+| NurbsTrimmingCurves | Curves of a higher order; loops that do not close, cross or share an edge |
 | Triangle sets | Counts below 3, more vertices than the coordinates hold, indices out of range; fewer colours, normals or texture coordinates than coordinates; an authored normal facing against the triangle's front side; fewer normals than triangles with `normalPerVertex` FALSE; attributes of a degenerate triangle and generated normals at a vertex one shares; which of two triangles with the same corners carries which attributes |
 
 ## Related

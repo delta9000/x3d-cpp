@@ -91,6 +91,14 @@ from tests._spec_model_geometry import (  # noqa: F401
     test_text_vertical_alignment_uses_both_direction_flags,
     test_volume_placement_models_scaled_and_translated_bounds,
 )
+from tests._spec_model_media import (  # noqa: F401
+    test_a_file_is_read_again_until_the_refresh_limit_9_3_2,
+    test_a_group_draws_the_children_events_leave_it_10_2_1,
+    test_a_movie_played_backwards_starts_at_its_end_18_4_2,
+    test_a_raised_priority_takes_the_voice_of_the_lowest_16_2_2,
+    test_a_sound_mixes_the_children_it_is_given_16_4_17,
+    test_a_weighted_texture_corner_draws_the_coordinates_to_it_27_4_12,
+)
 from tests._spec_model_navigation import (  # noqa: F401
     test_geo_lod_shows_children_closer_than_range_25_3_4,
     test_a_hit_point_converts_back_to_its_geo_system_25_3_9,
@@ -190,7 +198,7 @@ from tests.spec_models import framework as fw
 from tests.spec_models import (
     interpolation,
 )
-from x3d_cpp_gen.conformance.errata import FIELD_ADDITIONS
+from x3d_cpp_gen.conformance.errata import ERRATA, FIELD_ADDITIONS
 
 REPO = Path(__file__).resolve().parent.parent
 UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
@@ -199,12 +207,18 @@ UOM = REPO / "src" / "x3d_cpp_gen" / "data" / "X3dUnifiedObjectModel-4.1.xml"
 @pytest.fixture(scope="module")
 def node_fields() -> dict[str, dict[str, tuple[str, str]]]:
     """node -> field -> (type, accessType), from the object model the bindings come from,
-    with the fields it omits."""
+    with its wrong types corrected and the fields it omits."""
     fields = {
         node.get("name"): {f.get("name"): (f.get("type"), f.get("accessType"))
                            for f in node.findall("InterfaceDefinition/field")}
         for node in ET.parse(UOM).findall(".//ConcreteNodes/ConcreteNode")
     }
+    for wrong in ERRATA:
+        if wrong["attr"] == "type":
+            for node in wrong["nodes"]:
+                kind, access = fields[node][wrong["field"]]
+                if kind == wrong["from"]:
+                    fields[node][wrong["field"]] = wrong["to"], access
     for added in FIELD_ADDITIONS:
         for node in added["nodes"]:
             fields[node].setdefault(added["field"], (added["type"], added["accessType"]))
