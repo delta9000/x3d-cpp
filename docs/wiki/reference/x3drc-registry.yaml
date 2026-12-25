@@ -62,6 +62,7 @@ definitions:
                         invalid_scene_text, placement_changed, occupied, refused]}
           list: {enum: [edits, ops], description: "the list of update.structure that op counts in"}
           op: {type: integer, minimum: 0}
+          field: {type: string, description: "the node field that a refused edit names"}
           select: {type: integer, minimum: 0}
           pointer: {type: string}
           limit: {type: string}

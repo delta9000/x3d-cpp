@@ -126,6 +126,8 @@ A second program can also add, move and remove nodes and ROUTEs. Three choices s
 | A request is all or nothing, and runs in one tick | A box with its sensor, clock and ROUTEs works from its first frame, and another client never sees half of it. When the scene changed while the request waited, nothing happens and the client is told what changed |
 | Places are named by parent and sibling, not by index | Another client's insert moves the indices. A sibling stays the same node |
 
+The task guide is [Edit and save a running scene](../how-to/x3drc-edit-a-scene.md).
+
 An edit can do more harm than a write, so it is off until the policy turns it on. What a scene's
 author wrote is not protected from an editor, who may delete it. The rules guard the host: an editor
 cannot bring in code, a url to fetch or a connection, whichever way the request is put together.

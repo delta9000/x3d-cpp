@@ -1587,8 +1587,8 @@ struct Server::Impl {
   std::string submit(Session &s, const JsonValue &p, std::size_t bytes, const std::string &rpcId,
                      bool isRequest) {
     if (!isRequest) throw invalidParams("update.submit must be a request");
-    need(s, "update.submit");
     if (s.role < Role::Operator) throw denied("update.submit needs the operator role");
+    need(s, "update.submit");
     for (const auto &[k, v] : p.object())
       if (k != "ops") throw invalidParams("unknown member '" + std::string(k) + "' in update.submit");
     const JsonValue *ops = member(p, "ops");
@@ -1964,6 +1964,8 @@ struct Server::Impl {
     if (!isRequest) throw invalidParams("update.structure must be a request");
     if (!options.policy.structure)
       throw denied("this server does not take update.structure; its policy has no \"structure\" member");
+    if (s.role < *options.policy.structure)
+      throw denied("update.structure needs the " + std::string(roleName(*options.policy.structure)) + " role");
     need(s, "update.structure");
     for (const auto &[k, v] : p.object())
       if (k != "edits" && k != "ops") throw invalidParams("unknown member '" + std::string(k) + "' in update.structure");

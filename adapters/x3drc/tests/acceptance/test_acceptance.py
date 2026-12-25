@@ -852,6 +852,8 @@ class PolicyChecks(unittest.TestCase):
         out = self.run_serve(str(WORLD), "--bogus")
         self.assertEqual((out.returncode, out.stderr),
                          (2, "x3drc-serve: unknown option --bogus\nSee x3drc-serve --help.\n"))
+        for listen in ("127.0.0.1", "127.0.0.1:http", "127.0.0.1:70000"):
+            self.assertEqual(self.run_serve(str(WORLD), "--listen", listen).returncode, 2, listen)
 
     def test_rate_takes_a_whole_number_in_range(self):
         for rate in ("5x", "1e-12", "0", "nan", "2000"):
@@ -954,7 +956,28 @@ class Editing(AcceptanceBase):
         with self.server.connect() as c:
             with self.assertRaises(RpcError) as e:
                 c.insert("<Group/>")
-            self.assertEqual(e.exception.kind, "denied")
+            self.assertEqual((e.exception.kind, e.exception.message), ("denied", "update.structure needs the editor role"))
+
+    def test_messages_say_what_to_correct(self):
+        with self.server.connect("ed-token") as c:
+            c.insert("<Group DEF='Outer'><Group DEF='Inner'/></Group>")
+            for edit, message in (
+                    ({"text": "<Group visble='true'/>"}, "a problem in line 1: unknown field 'visble' on Group"),
+                    ({"text": "<Shape a='1'/>\n<Shape b='1'/>"}, "2 problems, the first in line 1: unknown field 'a' on Shape"),
+                    ({"text": "<Group>\n<Shape>\n</Group>"}, "in line 3: XML: end tag </Group> does not match <Shape>"),
+                    ({"text": "<Group USE='Root'/>"}, "an insert with node instead of text"),
+                    ({"text": "<Inline url='\"x.x3d\"'/>"}, "a node of type Inline needs the admin role (line 1)"),
+                    ({"text": "<Material/>", "into": "Outer"}, "goes into a field 'material', and Group has none"),
+                    ({"node": "Outer", "into": "Inner"}, "a node cannot go inside itself")):
+                with self.subTest(edit=edit), self.assertRaises(RpcError) as e:
+                    c.edit([{"edit": "insert", **edit}])
+                self.assertIn(message, str(e.exception))
+            c.insert(node="Inner")
+            with self.assertRaises(RpcError) as e:
+                c.remove("Inner")
+            self.assertIn("say which one with from", str(e.exception))
+            c.remove("Inner", all=True)
+            c.remove("Outer")
 
 
 class Stdio(unittest.TestCase):
@@ -1032,6 +1055,17 @@ class McpEditing(unittest.TestCase):
         self.assertEqual(client.read(["RedBox#scale"])["fields"][0]["value"], [2, 2, 2])
         with self.assertRaises(ValueError):
             adapter.call_tool("x3d_edit", {"edits": [{"edit": "copy", "node": "RedBox"}]})
+        # What only the server can tell is a bad argument too.
+        result = adapter.handle({"id": 1, "method": "tools/call", "params": {
+            "name": "x3d_edit", "arguments": {"edits": [{"edit": "remove", "node": "RedBox", "into": "Root"}]}}})["result"]
+        self.assertTrue(result["isError"])
+        error = json.loads(result["content"][0]["text"])["error"]
+        self.assertEqual((error["kind"], error["message"]), ("invalid_arguments", "unknown member 'into' in remove"))
+
+    def test_an_editor_hears_that_the_policy_allows_no_edits(self):
+        client = Client.stdio([SERVE, str(WORLD), "--stdio", "--stdio-role", "editor"])
+        self.addCleanup(client.close)
+        self.assertIn("x3d_edit is off", Adapter(client).instructions())
 
 
 class McpRole(unittest.TestCase):

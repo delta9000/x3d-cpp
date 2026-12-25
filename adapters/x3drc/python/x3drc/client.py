@@ -357,7 +357,7 @@ class Submission:
         if not self._done.is_set():
             if self.client.closed:
                 raise ConnectionClosed(self.client.close_code, f"the outcome of {self.id} is unknown")
-            raise TimeoutError(f"{self.id} is still {self.state}")
+            raise TimeoutError(f"no outcome for {self.id} within {timeout} s; it is still {self.state}")
         return self.statuses[-1]
 
     def on_done(self, fn: Callable[["Submission"], None]) -> None:

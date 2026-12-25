@@ -56,7 +56,24 @@ client does not run in your virtual environment. For example:
 }
 ```
 
-## 4. Check the tools respond
+## 4. Let the agent change the structure
+
+To add, move and remove nodes an agent needs the editor role and a policy that allows it. Save this as
+`edit-policy.json`:
+
+```json
+{"structure": "editor"}
+```
+
+and start the adapter with `--serve scene.x3d --policy edit-policy.json --role editor`, or connect with
+an editor token to a server whose policy has the same member. An editor sees the whole scene, whatever the
+policy exposes, and may delete any of it. It cannot bring in Scripts, shaders, Inlines, network nodes or urls
+([Write an X3DRC policy](x3drc-write-a-policy.md#4-let-editors-change-the-structure)).
+
+Changes stay in the running scene. To keep them, ask the agent for `x3d_export`, which returns the
+scene as X3D text, and save that text as a file.
+
+## 5. Check the tools respond
 
 Send the MCP handshake and two tool calls by hand. This uses `lamp.x3d` and `policy.json` from the
 [tutorial](../tutorials/x3drc-first-session.md#2-write-a-scene-and-a-policy), saved in the checkout:
@@ -83,6 +100,8 @@ acts as.
   with [`"structure": "editor"`](x3drc-write-a-policy.md#4-let-editors-change-the-structure) and the
   editor role; without them the call answers `denied`. When the scene text has a problem, the answer
   lists the lines.
+- `x3d_tree` and `x3d_routes` show the structure, and `x3d_export` the scene as X3D text. They need the
+  editor role.
 - `x3d_watch` subscribes for up to 30 seconds and returns the initial values and every change
   seen.
 - The adapter never retries a write.
@@ -96,7 +115,9 @@ acts as.
 | `auth_failed` | Pass `--token` with a token from the policy of the server at `--connect` |
 | `Connection refused` | Start the server, and check the port in the `--connect` URL |
 | `x3d_query` returns no nodes | The policy exposes none: add `expose` rules or use `--role editor` |
-| `denied` on `x3d_edit` | Add `"structure": "editor"` to the policy and use `--role editor` or an editor token |
+| `denied` on `x3d_edit` | Do [step 4](#4-let-the-agent-change-the-structure). If the message names a node type or a url, the text holds something that only the admin role may add |
+| `denied` on `x3d_tree`, `x3d_routes` or `x3d_export` | Use `--role editor` or an editor token |
+| `no outcome for … within 30 s` | The host is not ticking: `x3d_status` shows `ticking` and `lastTickAgeMs`. The change is still queued, so do not send it again |
 | `denied` on a write | The role or the policy does not allow it: `x3d_describe` shows which fields are `writable` |
 
 The adapter and the server print these on stderr, which most MCP clients keep in a log.
@@ -104,5 +125,6 @@ The adapter and the server print these on stderr, which most MCP clients keep in
 ## Related
 
 - [MCP adapter reference](../reference/x3drc-python.md#mcp-adapter)
+- [Edit and save a running scene](x3drc-edit-a-scene.md)
 - [Write an X3DRC policy](x3drc-write-a-policy.md)
 - [Serve a scene over X3DRC](x3drc-serve-a-scene.md)

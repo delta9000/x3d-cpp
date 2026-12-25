@@ -2,7 +2,7 @@
 title: Serve a scene over X3DRC
 summary: Build x3drc-serve and run a scene file so other programs can control it over WebSocket or stdio.
 tags: [how-to, x3drc, control, websocket]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - ../reference/x3drc-serve.md
   - x3drc-write-a-policy.md
@@ -94,10 +94,10 @@ build/x3drc-serve scene.x3d --policy policy.json --listen 0.0.0.0:8765 --allow-r
 `--audit FILE` appends them to a file.
 
 ```text
-x3drc hello session=1 client="x3drc-python 0.1" peer="ws:127.0.0.1" role=operator
-x3drc accepted submission=u-1 session=1 client="x3drc-python 0.1" peer="ws:127.0.0.1" role=operator ops=1
-x3drc submitted submission=u-1 session=1 client="x3drc-python 0.1" peer="ws:127.0.0.1" role=operator tick=702
-x3drc processed submission=u-1 session=1 client="x3drc-python 0.1" peer="ws:127.0.0.1" role=operator tick=702 ops=applied
+x3drc hello session=1 client="x3drc-python 0.2" peer="ws:127.0.0.1" role=operator
+x3drc accepted submission=u-1 session=1 client="x3drc-python 0.2" peer="ws:127.0.0.1" role=operator ops=1
+x3drc submitted submission=u-1 session=1 client="x3drc-python 0.2" peer="ws:127.0.0.1" role=operator tick=702
+x3drc processed submission=u-1 session=1 client="x3drc-python 0.2" peer="ws:127.0.0.1" role=operator tick=702 ops=applied
 ```
 
 ## Check it works
@@ -117,5 +117,6 @@ with Client.websocket("ws://127.0.0.1:8765/x3drc", token="op-secret") as c:
 
 - [x3drc-serve reference](../reference/x3drc-serve.md)
 - [Write an X3DRC policy](x3drc-write-a-policy.md)
+- [Edit and save a running scene](x3drc-edit-a-scene.md)
 - [Embed the X3DRC server](x3drc-embed-the-server.md)
 - [X3DRC 0.2 wire protocol](../reference/x3drc.md)

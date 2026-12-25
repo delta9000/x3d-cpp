@@ -134,12 +134,11 @@ c.read(["Lamp#intensity", "Spinner#rotation"])
 ```
 
 ```text
-{'world': 'w-1', 'tick': 700, 'time': 11.65, 'fields': [{'value': 0.8}, {'value': [0, 1, 0, 5.7336173]}]}
+{'world': 'w-d3a845fa8e1647e5', 'tick': 700, 'time': 11.65, 'fields': [{'value': 0.8}, {'value': [0, 1, 0, 5.7336173]}]}
 ```
 
-Your tick and time differ: they count from when the server started. The world id is a longer random
-one on your screen; it and the times are shortened here. Now subscribe to the rotation and take the
-next change:
+Your world, tick and time differ (times are shortened here): each start of the server has a new
+`world`, and ticks count from there. Now subscribe to the rotation and take the next change:
 
 ```python
 sub = c.subscribe(["Spinner#rotation"])
@@ -163,7 +162,7 @@ c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.3}]).wait()
 ```
 
 ```text
-{'submission': 'u-1', 'state': 'processed', 'world': 'w-1', 'tick': 702, 'time': 11.68, 'ops': ['applied']}
+{'submission': 'u-1', 'state': 'processed', 'world': 'w-d3a845fa8e1647e5', 'tick': 702, 'time': 11.68, 'ops': ['applied']}
 ```
 
 The server terminal logs the same submission in its audit lines. Now try two writes the
@@ -175,7 +174,6 @@ except RpcError as e: print(e)
 
 try: c.submit([{"op": "set", "at": "Clock#cycleInterval", "value": 2}])
 except RpcError as e: print(e)
-
 ```
 
 ```text
@@ -199,7 +197,7 @@ c.read(["Lamp#intensity"])["fields"]
 ```
 
 ```text
--32012 denied: update.submit was not granted to this session
+-32012 denied: update.submit needs the operator role
 [{'value': 0.3}]
 ```
 
@@ -213,6 +211,7 @@ server with Ctrl-C.
 | Run the server with other options, or over stdio | [Serve a scene over X3DRC](../how-to/x3drc-serve-a-scene.md) |
 | Decide what each client may see and write | [Write an X3DRC policy](../how-to/x3drc-write-a-policy.md) |
 | Write a Python controller | [Drive a scene from Python](../how-to/x3drc-python-client.md) |
+| Add, move and remove nodes, and save the result | [Edit and save a running scene](../how-to/x3drc-edit-a-scene.md) |
 | Write a client in another language | [Write your own X3DRC client](../how-to/x3drc-write-a-client.md) |
 | Give an AI agent the scene | [Connect an MCP agent](../how-to/x3drc-mcp-agent.md) |
 | Inspect a scene in a browser | [Use the browser console](../how-to/x3drc-browser-console.md) |

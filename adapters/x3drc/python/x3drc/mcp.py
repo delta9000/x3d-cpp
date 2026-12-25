@@ -289,9 +289,11 @@ class Adapter:
                 pass
             text += "."
         if role in ("editor", "admin"):
-            text += " x3d_tree shows how the nodes hang together."
+            text += " x3d_tree shows how the nodes hang together, and x3d_export gives the scene as X3D text."
             if "update.structure" in (self.client.session or {}).get("granted", ()):
                 text += " x3d_edit adds, moves and removes nodes."
+            else:
+                text += " x3d_edit is off: the server's policy does not let this role change the structure."
         if role == "observer":
             text += " You cannot write."
         return text
@@ -358,7 +360,9 @@ class Adapter:
         except ValueError as e:
             error = {"kind": "invalid_arguments", "message": str(e)}
         except RpcError as e:
-            error = {"code": e.code, "kind": e.kind, "message": e.message, "data": e.data}
+            # The JSON-RPC codes have no kind of their own; bad params are bad arguments here.
+            kind = e.kind or ("invalid_arguments" if e.code == -32602 else "internal")
+            error = {"code": e.code, "kind": kind, "message": e.message, "data": e.data}
         except (ConnectionClosed, TimeoutError) as e:
             error = {"kind": "unavailable", "message": str(e)}
         except Exception as e:  # one failing tool call never ends the server

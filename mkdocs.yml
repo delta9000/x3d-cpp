@@ -134,6 +134,7 @@ nav:
           - Serve a scene over X3DRC: how-to/x3drc-serve-a-scene.md
           - Write an X3DRC policy: how-to/x3drc-write-a-policy.md
           - Drive a scene from Python: how-to/x3drc-python-client.md
+          - Edit and save a running scene: how-to/x3drc-edit-a-scene.md
           - Write your own X3DRC client: how-to/x3drc-write-a-client.md
           - Connect an MCP agent: how-to/x3drc-mcp-agent.md
           - Use the browser console: how-to/x3drc-browser-console.md
