@@ -270,8 +270,9 @@ impl Tab {
         }
         self.error = report.error.clone().map(|error| (error, since));
         drop(report);
-        let problems = problems.iter().map(|text| Message::problem(text));
-        for message in problems.chain(printed.iter().map(|text| Message::printed(text))) {
+        for message in
+            (problems.into_iter()).chain(printed.iter().map(|text| Message::printed(text)))
+        {
             panel::add(&mut self.messages, message);
         }
         let excess = self.messages.len().saturating_sub(MESSAGES);

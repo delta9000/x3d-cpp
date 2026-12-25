@@ -130,6 +130,18 @@ TEST_CASE("message lines: validation names the DEF, the line and the counts") {
   CHECK(messages.find("got 2 keys and 1 value (DEF 'Move', line 3)") != std::string::npos);
   CHECK(messages.find("no node is DEF'd as 'Q' (line 5)") != std::string::npos);
   CHECK(messages.find("toNode is missing (line 6)") != std::string::npos);
+
+  const auto doc = readXml("<Sphere DEF='1b' radius='0'/>\n<Spher/>\n<ProtoInstance name='None'/>\n"
+                           "<ProtoDeclare name='Idle'><ProtoBody><Group/></ProtoBody></ProtoDeclare>\n"
+                           "<ROUTE fromNode='A' fromField='x' toNode='1b' toField='x'/>\n"
+                           "<WorldInfo title='a (line 90)' info='(DEF &apos;b&apos;)'/>");
+  std::vector<std::uint32_t> lines;
+  for (const auto &d : x3d::runtime::validate(doc).diagnostics) {
+    CAPTURE(d.message);
+    CHECK(d.message.find("line " + std::to_string(d.line)) != std::string::npos);
+    lines.push_back(d.line);
+  }
+  for (const std::uint32_t line : {2u, 3u, 4u, 5u, 6u}) CHECK(std::ranges::count(lines, line) > 0);
 }
 
 TEST_CASE("message lines: a file keeps its lines and an included file lends none") {
@@ -156,6 +168,7 @@ TEST_CASE("message lines: an included document lends no line to the including on
   const auto doc = parseDocument(kXml + "<Inline DEF='I' url='\"a.x3d\"'/>" + kXmlEnd, Encoding::XML, "",
                                  x3d::codec::noopProtoResolver, inlined);
   CHECK(validation(doc).find("line 6") == std::string::npos);
+  for (const auto &d : x3d::runtime::validate(doc).diagnostics) CHECK(d.line != 6);
 }
 
 TEST_CASE("message lines: syntax errors that stop a read give line and column") {
@@ -163,6 +176,25 @@ TEST_CASE("message lines: syntax errors that stop a read give line and column") 
                        doctest::Contains("unterminated string opened at line 4, column 9"), std::runtime_error);
   CHECK_THROWS_WITH_AS(parseDocument("{\"X3D\":{\n\"Scene\":{,}}}", Encoding::JSON),
                        doctest::Contains("at line 2, column "), std::runtime_error);
+}
+
+TEST_CASE("message lines: a read that stops has its line as a number") {
+  const auto stopped = [](const std::string &text, Encoding encoding) -> std::uint32_t {
+    try {
+      parseDocument(text, encoding);
+    } catch (const x3d::ParseError &e) {
+      CHECK(std::string(e.what()).find("line " + std::to_string(e.line())) != std::string::npos);
+      return e.line();
+    }
+    return 0;
+  };
+  CHECK(stopped(kXml + "<Group>\n</Shape>" + kXmlEnd, Encoding::XML) == 3);
+  CHECK(stopped(kClassic + "Text {\n string \"abc\n}\n", Encoding::ClassicVRML) == 4);
+  CHECK(stopped(kClassic + "Group {\n children [\n", Encoding::ClassicVRML) == 5);
+  CHECK(stopped("{\"X3D\":{\n\"Scene\":{,}}}", Encoding::JSON) == 2);
+  const auto loaded = x3d::codec::loadDocument(kXml + "<Group>", Encoding::XML);
+  CHECK(loaded.status == x3d::codec::LoadResult::Status::ParseError);
+  CHECK(loaded.line == 2);
 }
 
 TEST_CASE("message lines: a recovered XML quote is a reader warning") {

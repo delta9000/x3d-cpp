@@ -104,7 +104,8 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   CHECK(x3d_session_insert(session, shape, "bboxSize", 0, made[0]) == X3D_ERR_TYPE);
   CHECK(x3d_session_insert(session, shape, "metadata", 0, root) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_remove(session, root, "children", 9) == X3D_ERR_NOT_FOUND);
-  CHECK(x3d_session_create_nodes(session, "<Shape><Nope/>", made, 2, &count) == X3D_ERR_PARSE);
+  CHECK(x3d_session_create_nodes(session, "<Shape>\n<Nope/>\n</Box>", made, 2, &count) == X3D_ERR_PARSE);
+  CHECK(x3d_last_error_line() == 3);
   CHECK(x3d_session_create_nodes(session, "   ", made, 2, &count) == X3D_ERR_PARSE);
   CHECK(x3d_session_insert(session, root, "children", 0, made[0]) == X3D_ERR_ARGUMENT); // a Box
   REQUIRE(x3d_session_child_count(session, root, "children", &count) == X3D_OK);
@@ -123,6 +124,7 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
       x3d_diagnostic one{};
       REQUIRE(x3d_diagnostics_at(found, i, &one, sizeof one) == X3D_OK);
       CHECK(one.message[0] != 0);
+      CHECK(one.line == 1);
       kinds.push_back(one.category);
     }
     x3d_diagnostics_free(found);

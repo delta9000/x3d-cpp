@@ -1551,10 +1551,9 @@ void ClassicVrmlReader::captureInstanceNodeValue(VrmlTokenizer &tok,
   }
 }
 
-std::runtime_error ClassicVrmlReader::error(const VrmlToken &t,
-                                            const std::string &msg) {
-  return std::runtime_error("ClassicVRML: " + msg + " at line " + std::to_string(t.line) +
-                            ", column " + std::to_string(t.col));
+ParseError ClassicVrmlReader::error(const VrmlToken &t, const std::string &msg) {
+  return ParseError("ClassicVRML: " + msg + " at line " + std::to_string(t.line) +
+                            ", column " + std::to_string(t.col), static_cast<std::size_t>(t.line));
 }
 
 std::string ClassicVrmlReader::expectWord(VrmlTokenizer &tok, std::string_view what) {

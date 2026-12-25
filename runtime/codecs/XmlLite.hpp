@@ -284,7 +284,7 @@ public:
     } catch (const std::runtime_error &e) {
       // Typed errors (resource limits, cancellation) keep their type for callers that rethrow them.
       if (typeid(e) != typeid(std::runtime_error)) throw;
-      throw std::runtime_error(std::string(e.what()) + where(pos_));
+      throw ParseError(std::string(e.what()) + where(pos_), lineAt(std::min(pos_, src_.size())));
     }
   }
 

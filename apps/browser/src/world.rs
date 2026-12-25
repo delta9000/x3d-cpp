@@ -1,6 +1,7 @@
 //! Opens an address as a running world.
 use crate::{
     fetch::{self, Fetched, Load, World},
+    panel::Message,
     save::{Format, Original},
     tiles::{self, Tiles},
     watch::Watch,
@@ -53,7 +54,7 @@ pub struct Opened {
     /// What a copy is made of. None for a tileset, which loads by the view.
     pub original: Option<Original>,
     /// What the file does wrong. It runs all the same.
-    pub problems: Vec<String>,
+    pub problems: Vec<Message>,
 }
 
 /// A file that is no world, with its text.
@@ -68,6 +69,12 @@ impl std::fmt::Display for Rejected {
     }
 }
 impl std::error::Error for Rejected {}
+impl Rejected {
+    /// Where the reader stopped, from 1.
+    pub fn line(&self) -> Option<usize> {
+        self.reason.line.map(|line| line as usize)
+    }
+}
 
 pub fn open(address: &Url, surface: Surface, drawn: Drawn, load: Arc<Load>) -> Result<Opened> {
     // Before the read, so a later change is seen.
@@ -152,7 +159,8 @@ pub fn open(address: &Url, surface: Surface, drawn: Drawn, load: Arc<Load>) -> R
             Severity::Warning => "warning",
             Severity::Error => "error",
         };
-        format!("{kind}: {}", note.message)
+        let line = note.line.map(|line| line as usize);
+        Message::problem(&format!("{kind}: {}", note.message)).at(line)
     });
     let problems = problems.collect();
     let original = tiles.is_none().then(|| Original {

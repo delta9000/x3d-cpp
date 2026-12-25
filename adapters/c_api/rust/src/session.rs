@@ -1,6 +1,6 @@
 use crate::{
     document::{Cancel, Document, c_string, ptr_out, take_buffer, text, view_text},
-    error::{Result, check, out, sized},
+    error::{Result, check, known, out, sized},
     resource::{self, Shared},
     sys::*,
     tiles::TileSelection,
@@ -246,6 +246,8 @@ pub struct LoadProblem {
     pub node_type: String,
     pub node_def: String,
     pub detail: String,
+    /// The Inline's line in the world's own file, from 1.
+    pub line: Option<u32>,
 }
 
 // The callbacks' state. The library runs them on whichever thread is inside a
@@ -520,6 +522,7 @@ impl Session {
                     node_type: view_text(d.node_type),
                     node_def: view_text(d.node_def),
                     detail: view_text(d.detail),
+                    line: known(d.line),
                 })
             })
             .collect()

@@ -1,17 +1,16 @@
 //! What a tab shows where a world should be, when there is none.
-use crate::{location, panel::line_in, tab::Tab};
+use crate::{location, tab::Tab};
 use eframe::egui::{self, Label, RichText, Ui};
 
 impl Tab {
     /// True when the user wants to see the file.
     pub(crate) fn failure(&mut self, ui: &mut Ui, reason: &str) -> bool {
         let (mut again, mut back, mut look) = (false, false, false);
-        let (world, text) = {
+        let (world, text, line) = {
             let report = self.engine.report();
             let world = report.world.as_ref().map(|w| w.1.clone());
-            (world, report.text().is_some())
+            (world, report.text().is_some(), report.failed_line)
         };
-        let line = line_in(reason);
         let address = self.url().map(location::shown).unwrap_or_default();
         egui::ScrollArea::vertical()
             .auto_shrink(false)

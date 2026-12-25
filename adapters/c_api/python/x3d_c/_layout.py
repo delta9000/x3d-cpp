@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 28
+X3D_C_API_MINOR = 29
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -422,9 +422,10 @@ class x3d_diagnostic(C.Structure):
         ("category", C.c_uint32),
         ("severity", C.c_uint32),
         ("message", C.c_char_p),
+        ("line", C.c_uint32),
     ]
 
-_verify(x3d_diagnostic, 16, 8, (0, 4, 8))
+_verify(x3d_diagnostic, 24, 8, (0, 4, 8, 16))
 
 
 class x3d_meta_data(C.Structure):
@@ -1326,9 +1327,10 @@ class x3d_resource_diagnostic(C.Structure):
         ("node_def", x3d_string),
         ("field", x3d_string),
         ("detail", x3d_string),
+        ("line", C.c_uint32),
     ]
 
-_verify(x3d_resource_diagnostic, 104, 8, (0, 8, 24, 40, 56, 72, 88))
+_verify(x3d_resource_diagnostic, 112, 8, (0, 8, 24, 40, 56, 72, 88, 104))
 
 
 class x3d_browser_request(C.Structure):
@@ -2012,6 +2014,7 @@ FUNCTIONS = {
     "x3d_abi_minor": (C.c_uint32, []),
     "x3d_get_build_info": (C.c_int32, [C.POINTER(x3d_build_info), C.c_size_t]),
     "x3d_last_error": (C.c_char_p, []),
+    "x3d_last_error_line": (C.c_uint32, []),
     "x3d_resource_reply_data": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint8), C.c_size_t]),
     "x3d_resource_reply_url": (C.c_int32, [C.c_void_p, C.c_char_p]),
     "x3d_resource_reply_refresh": (C.c_int32, [C.c_void_p, C.POINTER(C.c_uint64)]),

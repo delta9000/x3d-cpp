@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1">
+  <!-- An unknown node, and a Script whose error names a line that is not one of this file. -->
+  <head><meta name="title" content="Lines"/></head>
+  <Scene>
+    <Viewpoint description="Front" position="0 0 8"/>
+    <Shape><Box/></Shape>
+    <Shape><Sphree/></Shape>
+    <Script DEF="Failing"><![CDATA[ecmascript:
+      function initialize() {
+        throw new Error('no number at line 5');
+      }
+    ]]></Script>
+  </Scene>
+</X3D>

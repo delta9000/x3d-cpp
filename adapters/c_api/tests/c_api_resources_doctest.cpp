@@ -99,7 +99,7 @@ TEST_CASE("C API: node paths name and find a node inside a loaded Inline") {
 TEST_CASE("C API: Inline load failures arrive as typed resource diagnostics") {
   Host host;
   host.delivered["https://example.test/bad.x3d"] = "this is not an X3D document";
-  const std::string xml = "<X3D profile='Full' version='4.0'><Scene>"
+  const std::string xml = "<X3D profile='Full' version='4.0'><Scene>\n"
                           "<Inline DEF='Broken' url='\"bad.x3d\"'/></Scene></X3D>";
   x3d_doc *doc = nullptr;
   REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML,
@@ -128,6 +128,7 @@ TEST_CASE("C API: Inline load failures arrive as typed resource diagnostics") {
   CHECK(text(d.node_def) == "Broken");
   CHECK(text(d.field) == "url");
   CHECK(text(d.detail).find("bad.x3d") != std::string::npos);
+  CHECK(d.line == 2);
   CHECK(x3d_resource_diagnostics_at(list, count, &d, sizeof d) == X3D_ERR_NOT_FOUND);
   x3d_resource_diagnostics_free(list);
 
@@ -138,6 +139,53 @@ TEST_CASE("C API: Inline load failures arrive as typed resource diagnostics") {
   CHECK(count == 0);
   x3d_resource_diagnostics_free(list);
   CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API: diagnostics give lines of the document's own file only") {
+  Host host;
+  host.delivered["https://example.test/broken.x3d"] = "<X3D><Scene>\n\n\n\n\n\n<Shape></Scene></X3D>";
+  host.delivered["https://example.test/poor.x3d"] =
+      "<X3D profile='Full' version='4.0'><Scene>\n\n\n\n\n\n\n<Spher/><Inline url='\"broken.x3d\"'/></Scene></X3D>";
+  const std::string xml = "<X3D profile='Full' version='4.0'><Scene>\n<Inline url='\"broken.x3d\"'/>\n"
+                          "<Inline url='\"poor.x3d\"'/>\n"
+                          "<ExternProtoDeclare name='E' url='\"broken.x3d#E\"'/><ProtoInstance name='E'/>\n"
+                          "<Script DEF='S'>\n<![CDATA[ecmascript:\nfunction f( {]]></Script></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_test_load(xml.data(), xml.size(), X3D_ENCODING_XML, "https://example.test", fetch, &host,
+                        &doc) == X3D_OK);
+  CHECK(x3d_last_error_line() == 0);
+  x3d_diagnostics *list = nullptr;
+  REQUIRE(x3d_doc_validate(doc, &list) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_diagnostics_count(list, &count) == X3D_OK);
+  bool inlined = false, script = false;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_diagnostic d{};
+    REQUIRE(x3d_diagnostics_at(list, i, &d, sizeof d) == X3D_OK);
+    CAPTURE(d.message);
+    CHECK(d.line <= 5);
+    inlined |= d.category == X3D_DIAGNOSTIC_INLINE && d.line == 2;
+    if (d.category == X3D_DIAGNOSTIC_SCRIPT) {
+      script = true;
+      CHECK(d.line == 5);
+    }
+  }
+  CHECK(inlined);
+  CHECK(script == ((x3d_test_build().features & X3D_FEATURE_SCRIPT_ENGINE) != 0));
+  // A host built before the line writes its own shorter struct.
+  struct { x3d_diagnostic_category category; x3d_diagnostic_severity severity; const char *message; } old{};
+  CHECK(x3d_diagnostics_at(list, 0, reinterpret_cast<x3d_diagnostic *>(&old), sizeof old) == X3D_OK);
+  CHECK(old.message != nullptr);
+  x3d_diagnostics_free(list);
+  x3d_doc_free(doc);
+
+  const std::string &broken = host.delivered["https://example.test/broken.x3d"];
+  CHECK(x3d_test_load(broken.data(), broken.size(), X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) ==
+        X3D_ERR_PARSE);
+  CHECK(x3d_last_error_line() == 7);
+  CHECK(std::string(x3d_last_error()).find("line 7") != std::string::npos);
+  CHECK(x3d_doc_load_memory(nullptr, 0, nullptr, &doc) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_last_error_line() == 0);
 }
 
 TEST_CASE("C API: a host-fetched Inline loads when its bytes arrive") {

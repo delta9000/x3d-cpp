@@ -142,8 +142,8 @@ without naming runtime helpers. See
 ## Validation and loading
 
 `sdk::validate`, `ValidationReport`, `Diagnostic`, `fittingProfile`,
-`profileShortfalls`, `isValidDefName`, `loadFile`, `loadDocument` and
-`LoadResult` are described in [Validation](validation.md). `sdk::ParseLimits`,
+`profileShortfalls`, `isValidDefName`, `loadFile`, `loadDocument`,
+`LoadResult` and `ParseError` are described in [Validation](validation.md). `sdk::ParseLimits`,
 `ParseResourceLimitError`, `Budget` and `OperationCancelled` are described in
 [Parsing](parse-readers.md).
 

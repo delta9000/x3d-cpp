@@ -305,8 +305,8 @@ void prototypeInterfaceNames(std::span<const ProtoField> fields, const std::stri
         : " repeats interface field '" + field.name + "'";
     const extract::ResourceDiagnostic resource{extract::ResourceDiagnostic::Reason::Malformed,
         sourceBase, sourceDocument, nodeType, name, "field"};
-    add(out, Category::Proto, Severity::Error, std::string(nodeType) + " '" + name + "'" + problem + lineSuffix(line),
-        &resource);
+    addAt(out, line, Category::Proto, Severity::Error, std::string(nodeType) + " '" + name + "'" + problem,
+          &resource);
   }
 }
 
@@ -319,8 +319,8 @@ void prototypeIsReference(const ProtoDeclaration &declaration, const std::string
   const auto report = [&](std::string issue) {
     const extract::ResourceDiagnostic resource{extract::ResourceDiagnostic::Reason::InterfaceMismatch,
         declaration.sourceBaseUrl.value_or(""), sourceDocument, "IS", declaration.name, protoField};
-    add(out, Category::Proto, Severity::Error, "ProtoDeclare '" + declaration.name + "': " +
-        nodeField + " IS " + protoField + " " + std::move(issue) + lineSuffix(line), &resource);
+    addAt(out, line, Category::Proto, Severity::Error, "ProtoDeclare '" + declaration.name + "': " +
+          nodeField + " IS " + protoField + " " + std::move(issue), &resource);
   };
   const auto *field = proto_detail::interfaceField(declaration, protoField);
   if (!field) {
@@ -434,8 +434,10 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
             return;
           }
           const double scale = unit_detail::factor(declaration->sourceUnits, {0, 1});
-          if (const auto issue = range_detail::spotAngleIssue(*spot, field, value, scale))
-            add(*statements, Category::Range, Severity::Warning, issue->message());
+          if (auto issue = range_detail::spotAngleIssue(*spot, field, value, scale)) {
+            issue->line = spot->sourceLine();
+            add(*statements, Category::Range, Severity::Warning, issue->message(), nullptr, issue->line);
+          }
         };
         checkAngle("beamWidth", spot->getBeamWidth());
         checkAngle("cutOffAngle", spot->getCutOffAngle());
@@ -517,14 +519,12 @@ void unusedProtos(const Scene &scene, bool profileLimits, Diagnostics &out) {
   const auto used = inspectProtoDeclarations(scene, &out, profileLimits ? &out : nullptr, out);
   for (const auto &pd : scene.protoDeclarations)
     if (pd && !used.local.contains(pd.get()))
-      add(out, Category::UnusedProto, Severity::Warning,
-          "ProtoDeclare '" + pd->name + "' has no corresponding ProtoInstance in the scene" +
-              lineSuffix(pd->sourceLine));
+      addAt(out, pd->sourceLine, Category::UnusedProto, Severity::Warning,
+            "ProtoDeclare '" + pd->name + "' has no corresponding ProtoInstance in the scene");
   for (const auto &epd : scene.externProtoDeclarations)
     if (epd && !used.external.contains(epd.get()))
-      add(out, Category::UnusedProto, Severity::Warning,
-          "ExternProtoDeclare '" + epd->name + "' has no corresponding ProtoInstance in the scene" +
-              lineSuffix(epd->sourceLine));
+      addAt(out, epd->sourceLine, Category::UnusedProto, Severity::Warning,
+            "ExternProtoDeclare '" + epd->name + "' has no corresponding ProtoInstance in the scene");
 }
 
 // §34.2.2. Authored pixels are available to the validator without a host
@@ -700,8 +700,10 @@ void validateExpandedSpotAngles(const Scene &scene, const std::shared_ptr<X3DNod
     if (units == source->second.end()) return;
     const double scale = scene.normalizedUnitFields.contains(node, field)
         ? 1.0 : unit_detail::factor(units->second, {0, 1});
-    if (const auto issue = range_detail::spotAngleIssue(*spot, field, value, scale))
-      add(out, Category::Range, Severity::Warning, issue->message());
+    if (auto issue = range_detail::spotAngleIssue(*spot, field, value, scale)) {
+      issue->line = spot->sourceLine();
+      add(out, Category::Range, Severity::Warning, issue->message(), nullptr, issue->line);
+    }
   };
   check("beamWidth", spot->getBeamWidth());
   check("cutOffAngle", spot->getCutOffAngle());
@@ -836,9 +838,8 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
     if (x3d40) {
       for (const auto &entry : scene.exports)
         if (scene_names::isImportAlias(scene, entry.localDEF))
-          add(out, Category::Syntax, Severity::Error,
-              "EXPORT cannot re-export imported name '" + entry.localDEF + "'" +
-                  lineSuffix(entry.sourceLine));
+          addAt(out, entry.sourceLine, Category::Syntax, Severity::Error,
+                "EXPORT cannot re-export imported name '" + entry.localDEF + "'");
     }
     const auto scan = [&](const std::shared_ptr<X3DNode> &ownedNode, const X3DNode *scope) {
       X3DNode *node = ownedNode.get();
@@ -847,9 +848,9 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       const auto [first, fresh] = staticScope.try_emplace(node, scope);
       if (!fresh) {
         if (first->second != scope && crossedStaticScope.insert(node).second)
-          add(out, Category::Syntax, Severity::Error, node->nodeTypeName() +
-              (node->getDEF().empty() ? "" : " '" + node->getDEF() + "'") +
-              " crosses a StaticGroup boundary" + lineSuffix(node->sourceLine()));
+          addAt(out, node->sourceLine(), Category::Syntax, Severity::Error, node->nodeTypeName() +
+                (node->getDEF().empty() ? "" : " '" + node->getDEF() + "'") +
+                " crosses a StaticGroup boundary");
         return;
       }
       const auto firstIssue = out.size();
@@ -1211,7 +1212,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         auto [node, scope] = std::move(children.back());
         children.pop_back();
         if (layering::isLayerSet(node.get()) && misplacedLayerSets.insert(node.get()).second)
-          add(out, Category::Syntax, Severity::Error, "LayerSet must be a root node" + lineSuffix(node->sourceLine()));
+          addAt(out, node->sourceLine(), Category::Syntax, Severity::Error, "LayerSet must be a root node");
         scan(node, scope);
       }
     };

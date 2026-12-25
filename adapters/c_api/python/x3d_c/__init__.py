@@ -59,9 +59,11 @@ _EDIT_KINDS = {"insert": abi.X3D_SCENE_EDIT_INSERT, "move": abi.X3D_SCENE_EDIT_M
 
 class X3DError(RuntimeError):
     """A native call failed. `status` is its Status, `message` the library's own text.
-    `edit` is the index of the refused edit of Session.edit(), otherwise None."""
+    `line` is where the text did not parse, from 1, otherwise None. `edit` is the index of the
+    refused edit of Session.edit(), otherwise None."""
 
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, line: int | None = None):
+        self.line = line
         self.edit: int | None = None
         super().__init__(status, message)
         try:
@@ -151,7 +153,8 @@ Viewpoint = record("Viewpoint", abi.x3d_viewpoint_data, "An entry of the viewpoi
 PointerTarget = record("PointerTarget", abi.x3d_pointer_target, "What is under the pointer.",
                        ("hit", "sensor", "anchor"))
 Diagnostic = record("Diagnostic", abi.x3d_diagnostic,
-                    "`category` and `severity` are X3D_DIAGNOSTIC_* values.")
+                    "`category` and `severity` are X3D_DIAGNOSTIC_* values. `line` is in the document's own "
+                    "file, from 1, or 0 when unknown.")
 Meta = record("Meta", abi.x3d_meta_data, "One <meta> statement.")
 BuildInfo = record("BuildInfo", abi.x3d_build_info,
                    "The loaded library. `features` holds X3D_FEATURE_* bits.")
@@ -331,7 +334,8 @@ class Library:
 
     def _ok(self, status):
         if status:
-            raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"))
+            raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"),
+                           self._lib.x3d_last_error_line() or None)
 
     def create_cancel(self) -> Cancel:
         """A flag for the `cancel` option, which any thread may set to stop the work."""
@@ -511,7 +515,8 @@ class _Handle:
             if error is not None:
                 raise error
         if status:
-            raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"))
+            raise X3DError(status, self._lib.x3d_last_error().decode("utf-8", "replace"),
+                           self._lib.x3d_last_error_line() or None)
 
     @property
     def _handle(self):

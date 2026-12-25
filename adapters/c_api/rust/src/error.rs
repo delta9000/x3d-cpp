@@ -56,6 +56,8 @@ impl From<x3d_status> for Status {
 pub struct Error {
     pub status: Status,
     pub message: String,
+    /// Where the text did not parse, from 1. The message names it too.
+    pub line: Option<u32>,
 }
 
 impl Error {
@@ -63,6 +65,7 @@ impl Error {
         Self {
             status,
             message: message.into(),
+            line: None,
         }
     }
 }
@@ -87,7 +90,14 @@ pub fn check(status: x3d_status) -> Result<()> {
     }
     // SAFETY: never NULL, and copied before another call can replace it.
     let message = unsafe { CStr::from_ptr(x3d_last_error()) };
-    Err(Error::new(status.into(), message.to_string_lossy()))
+    let error = Error::new(status.into(), message.to_string_lossy());
+    let line = known(unsafe { x3d_last_error_line() });
+    Err(Error { line, ..error })
+}
+
+/// A line of the C API, where 0 is an unknown one.
+pub(crate) fn known(line: u32) -> Option<u32> {
+    (line > 0).then_some(line)
 }
 
 /// The value a `sys` call writes through its result pointer.

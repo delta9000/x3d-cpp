@@ -101,7 +101,8 @@ test('the lesson 11 walker validates and walks', async () => {
 test('the report names the line of a mistake', async () => {
   const text = `<X3D profile='Interchange' version='4.0'>\n<Scene>\n<Spher/>\n<Shape><Sphere raduis='1'/></Shape>\n</Scene></X3D>`;
   const { diagnostics } = await facts(text);
-  assert.deepEqual(diagnostics.map(d => /\(line (\d+)\)/.exec(d.message)?.[1]).sort(), ['3', '4'], JSON.stringify(diagnostics));
+  assert.deepEqual(diagnostics.map(d => d.line).sort(), [3, 4], JSON.stringify(diagnostics));
+  await assert.rejects(facts(text.replace('</Shape>', '')), { line: 5 });
 });
 
 test('each lesson leads to the next one', () => {

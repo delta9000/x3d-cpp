@@ -1036,11 +1036,11 @@ void profileExceedances(const X3DDocument &doc, const extract::ResourceResolver 
   }
   for (const auto &warning : doc.inlineWarnings) {
     if (warning.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch)
-      add(out, Category::ProfileExceeded, Severity::Error, warning.detail, &warning.resource);
+      add(out, Category::ProfileExceeded, Severity::Error, warning.detail, &warning.resource, warning.line);
   }
   for (const auto &warning : doc.protoWarnings)
     if (warning.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch)
-      add(out, Category::ProfileExceeded, Severity::Error, warning.detail, &warning.resource);
+      add(out, Category::ProfileExceeded, Severity::Error, warning.detail, &warning.resource, warning.line);
   restrictedFaceListLimits(doc.scene, doc.profile, doc.head.components, out);
   profileAuthoredLimits(doc.scene, resolver, out, apiProfile);
   // Each loaded document has its own profile. Accumulate Inline diagnostics

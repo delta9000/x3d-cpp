@@ -1397,6 +1397,8 @@ else
     check "validate flags a Script that does not compile" "$?" "3"
     check "validate names the broken Script" \
         "$(grep -c "error: Script 'Broken': SyntaxError" "$TD/script_bad.out")" "1"
+    check "validate --json gives the line of the Script" \
+        "$("$CLI" validate "$TD/script_bad.x3d" --json | grep -c '(line 2)", "line": 2}')" "1"
     check "validate passes the Script that compiles" "$(grep -c "Talker" "$TD/script_bad.out")" "0"
     check "sim prints the Script load error" \
         "$(grep -c '^script Broken (load): eval error: SyntaxError' "$TD/script_bad.err")" "1"
