@@ -580,6 +580,69 @@ float restingSphereY(float cfm, float erp, float maxCorrectionSpeed = -1.0f, flo
 
 } // namespace
 
+TEST_CASE("sphere penetration correction is independent of sliding and spin") {
+  // In one step the ball slides 0.1 m and may spin by 1.5 rad. Both motions
+  // leave its support point directly below its centre. The normal correction
+  // must lift it without adding a rotation, even at the higher spin.
+  for (float spin : {0.0f, 90.0f}) {
+    CAPTURE(spin);
+    JoltBackend backend;
+    const auto world = backend.createWorld(kZero);
+    SolverSettings settings;
+    settings.errorCorrection = 0.8f;
+    settings.contactSurfaceThickness = 0;
+    backend.setSolverSettings(world, settings);
+    backend.setContactResponse(world, 0, 0);
+    backend.addBody(world, ShapeDesc::box({10, 0.5f, 10}), MassProperties{1}, true,
+                    {0, -0.5f, 0}, kNoRot, kZero, kZero);
+    const auto ball = backend.addBody(world, ShapeDesc::sphere(0.2f), MassProperties{1}, false,
+                                      {0, 0.1f, 0}, kNoRot, {6, 0, 0}, {0, 0, spin});
+    REQUIRE(ball != kInvalidBodyHandle);
+    backend.step(world, kStep);
+    SFVec3f p;
+    SFRotation q;
+    backend.getBodyTransform(world, ball, p, q);
+    // Two position passes leave 0.1 * (1 - 0.8)^2 = 0.004 m of overlap.
+    CHECK(p.y == doctest::Approx(0.196f).epsilon(0.0001));
+    CHECK(std::fabs(q.z * q.angle - spin * kStep) < 0.0001);
+  }
+}
+
+TEST_CASE("sphere friction and off-centre contacts still turn the body") {
+  JoltBackend backend;
+  const auto world = backend.createWorld(kZero);
+  backend.setContactResponse(world, 0.5f, 0);
+  backend.addBody(world, ShapeDesc::box({10, 0.5f, 10}), MassProperties{1}, true,
+                  {0, -0.5f, 0}, kNoRot, kZero, kZero);
+  const auto ball = ShapeDesc::sphere(0.2f);
+  const auto sliding = backend.addBody(world, ball, MassProperties{1}, false, {-2, 0.15f, 0},
+                                       kNoRot, {6, -5, 0}, kZero);
+  REQUIRE(sliding != kInvalidBodyHandle);
+  MassProperties offset{1};
+  offset.centerOfMass = {0.1f, 0, 0};
+  const auto shifted = backend.addBody(world, ball, offset, false, {0, 0.1f, 0},
+                                       kNoRot, kZero, kZero);
+  ShapeDesc pair;
+  pair.kind = ShapeDesc::Kind::Compound;
+  pair.parts = {{ball, kZero, kNoRot}, {ball, {0.6f, 0.6f, 0}, kNoRot}};
+  const auto compound = backend.addBody(world, pair, MassProperties{1}, false, {2, 0.1f, 0},
+                                        kNoRot, kZero, kZero);
+  backend.step(world, kStep);
+  SFVec3f v, w;
+  backend.getBodyVelocity(world, sliding, v, w);
+  CHECK(v.x < 6);
+  CHECK(w.z < -1);
+  // Both stationary bodies have their centre of mass to the right of the
+  // support. Pushing the left side up must rotate them clockwise.
+  for (auto body : {shifted, compound}) {
+    REQUIRE(body != kInvalidBodyHandle);
+    SFVec3f p;
+    SFRotation q;
+    backend.getBodyTransform(world, body, p, q);
+    CHECK(q.z * q.angle < -0.01f);
+  }
+}
+
 TEST_CASE("contact constantForceMix sinks a resting body by ODE's spring") {
   // Jolt allows a 0.02 m penetration slop; a soft contact's spring holds the
   // weight past it.
@@ -718,7 +781,8 @@ namespace {
 SFVec3f turned(const SFRotation &r, const SFVec3f &v);
 
 struct ChainPeaks {
-  float energy = 0, speed = 0, tipTravel = 0, anchorGap = 0;
+  float energy = 0, speed = 0, tipTravel = 0, anchorGap = 0, penetration = 0;
+  bool hitFloor = false;
 };
 
 constexpr float kChainRadius = 0.2f;
@@ -755,17 +819,31 @@ ConstraintHandle addHingeChain(JoltBackend &backend, WorldHandle world, BodyHand
   return root;
 }
 
-ChainPeaks runHingeChain(float link, float cfm, SFVec3f axis) {
+ChainPeaks runHingeChain(float link, float cfm, SFVec3f axis, bool floor = false) {
   JoltBackend backend;
   const auto world = backend.createWorld({0, -kG, 0});
   BodyHandle bodies[4];
   addHingeChain(backend, world, bodies, link, cfm, axis);
+  const float floorY = -0.6f * (4 * link);
+  BodyHandle ground = kInvalidBodyHandle;
+  if (floor) {
+    ground = backend.addBody(world, ShapeDesc::box({100, 0.5f, 100}), MassProperties{1}, true,
+                             {0, floorY - 0.5f, 0}, kNoRot, kZero, kZero);
+    REQUIRE(ground != kInvalidBodyHandle);
+    backend.setContactResponse(world, 0.4f, 0);
+  }
 
+  std::vector<ContactPoint> contacts;
   ChainPeaks peak;
   const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
   for (int step = 0; step < 360; ++step) {
     CAPTURE(step);
     backend.step(world, kStep);
+    if (floor) {
+      backend.drainContacts(world, contacts);
+      for (const auto &c : contacts)
+        if (c.bodyA == ground || c.bodyB == ground) peak.hitFloor = true;
+    }
     float energy = 0.0f;
     SFVec3f previous = kZero;
     for (const auto body : bodies) {
@@ -776,6 +854,7 @@ ChainPeaks runHingeChain(float link, float cfm, SFVec3f axis) {
       // Each solid sphere has inertia 2/5 m r². Initial energy is zero.
       energy += 0.5f * squared(v) + 0.2f * kChainRadius * kChainRadius * squared(w) + kG * p.y;
       peak.speed = std::max(peak.speed, std::sqrt(squared(v)));
+      if (floor) peak.penetration = std::max(peak.penetration, floorY + kChainRadius - p.y);
       // Check the actual anchors. Centre spacing alone misses sideways drift.
       const auto arm = turned(q, {-link, 0, 0});
       const SFVec3f gap{p.x + arm.x - previous.x, p.y + arm.y - previous.y, p.z + arm.z - previous.z};
@@ -834,11 +913,29 @@ TEST_CASE("four long hinges stay stable across both constantForceMix transitions
 }
 
 TEST_CASE("four long hinges swing freely about horizontal axes") {
-  constexpr float link = 4.0f;
-  const auto peak = runHingeChain(link, 0.0001f, {0, 0, 1});
-  CHECK(peak.tipTravel > 3 * link);
-  CHECK(peak.anchorGap < 0.05f);
-  CHECK(peak.energy < 0.01f * fullDrop(link));
+  for (float link : {4.0f, 6.0f}) {
+    CAPTURE(link);
+    const auto peak = runHingeChain(link, 0.0001f, {0, 0, 1});
+    CHECK(peak.tipTravel > 3 * link);
+    CHECK(peak.anchorGap < 0.05f);
+    CHECK(peak.energy < 0.01f * fullDrop(link));
+  }
+}
+
+TEST_CASE("a swinging hinge chain stays together on impact with the floor") {
+  // At 60 Hz the sliding tip struck the floor at about 16 m/s. Correcting
+  // penetration at the midpoint of the cached points turned the 0.2 m sphere
+  // enough to open its 6 m hinge by 0.464 m, even with no energy gain.
+  constexpr float link = 6.0f;
+  for (float cfm : {0.0001f, 0.02f, 0.04f}) {
+    CAPTURE(cfm);
+    const auto peak = runHingeChain(link, cfm, {0, 0, 1}, true);
+    CHECK(peak.hitFloor);
+    CHECK(peak.tipTravel > 2 * link);
+    CHECK(peak.penetration < 0.1f);
+    CHECK(peak.anchorGap < (cfm < 0.8f * kStep ? 0.03f : 0.12f));
+    CHECK(peak.energy < 0.01f * fullDrop(link));
+  }
 }
 
 TEST_CASE("nearby hinges keep a swinging chain's soft support stable") {
