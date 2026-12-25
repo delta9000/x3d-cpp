@@ -1,0 +1,309 @@
+#include "JointGroup.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <unordered_map>
+#include <utility>
+
+namespace x3d::runtime::jolt {
+using JPH::Body;
+using JPH::DVec3;
+using JPH::Mat44;
+using JPH::Vec3;
+using Row = JointConstraint::Row;
+
+void JointGroup::rebuild(std::vector<JointGroup> &groups,
+                         const std::vector<JPH::Ref<JointConstraint>> &constraints) {
+  // A static or kinematic body supplies prescribed motion. Different joints
+  // on one such support cannot transfer impulses through it.
+  struct Incident {
+    std::vector<std::size_t> edges;
+    std::size_t node{}, firstLink{};
+    bool seen = false;
+  };
+  std::unordered_map<Body *, Incident> incident;
+  for (std::size_t i = 0; i < constraints.size(); ++i) {
+    auto *c = constraints[i].GetPtr();
+    if (!c) continue;
+    c->group_ = nullptr;
+    if (!c->GetEnabled()) continue;
+    for (Body *body : {c->GetBody1(), c->GetBody2()})
+      if (body->IsDynamic()) incident[body].edges.push_back(i);
+  }
+  groups.clear();
+  // Breadth first, in handle order. Starting from an end keeps a path
+  // tridiagonal in joint blocks regardless of the order it was authored in.
+  std::vector<bool> queued(constraints.size());
+  std::vector<std::size_t> queue;
+  const auto visit = [&](std::size_t seed) {
+    JointGroup group;
+    queue.clear();
+    queue.push_back(seed);
+    queued[seed] = true;
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+      auto *joint = constraints[queue[i]].GetPtr();
+      std::size_t first = i;
+      // The search starts at a support if present. An edge that introduces
+      // no dynamic body closes a loop, possibly through a second support.
+      bool closesLoop = true;
+      const auto node = [&](Body *body) {
+        if (body->IsDynamic()) {
+          auto &at = incident.at(body);
+          if (at.seen) {
+            first = std::min(first, at.firstLink);
+            return at.node;
+          }
+          closesLoop = false;
+          at.seen = true;
+          at.node = group.nodes_.size();
+          at.firstLink = i;
+          for (auto next : at.edges) {
+            if (queued[next]) continue;
+            queued[next] = true;
+            queue.push_back(next);
+          }
+        }
+        group.nodes_.push_back({body});
+        return group.nodes_.size() - 1;
+      };
+      const auto a = node(joint->GetBody1());
+      const auto b = node(joint->GetBody2());
+      group.closed_ |= closesLoop;
+      group.links_.push_back({joint, a, b, first});
+      group.width_ = std::max(group.width_, i - first + 1);
+    }
+    // Bound the work and storage per joint even on a very high-degree hub.
+    // Wider components retain the ordinary iterative solve in their entirety.
+    constexpr std::size_t maxBandJoints = 8;
+    if (group.links_.size() > 1 && group.width_ <= maxBandJoints)
+      groups.push_back(std::move(group));
+  };
+  for (int pass = 0; pass < 3; ++pass) {
+    for (std::size_t i = 0; i < constraints.size(); ++i) {
+      auto *c = constraints[i].GetPtr();
+      if (!c || queued[i] || !c->GetEnabled()) continue;
+      const auto degree = [&](Body *b) { return b->IsDynamic() ? incident.at(b).edges.size() : 0; };
+      const auto a = degree(c->GetBody1()), b = degree(c->GetBody2());
+      if (a <= 1 && b <= 1) continue;
+      // Prefer a prescribed end, then a free end, then any joint in a loop.
+      if (pass == 0 && a && b) continue;
+      if (pass == 1 && a > 1 && b > 1) continue;
+      visit(i);
+    }
+  }
+  // Publish addresses only once the vector has finished growing.
+  for (auto &group : groups) {
+    group.width_ *= JointConstraint::kMaxRows;
+    group.equations_.resize(group.links_.size() * JointConstraint::kMaxRows);
+    group.lower_.resize(group.equations_.size() * group.width_);
+    for (const auto &link : group.links_) link.joint->group_ = &group;
+  }
+}
+
+void JointGroup::updateActivity() {
+  active_ = std::any_of(nodes_.begin(), nodes_.end(), [](const Node &n) { return n.body->IsActive(); });
+}
+
+namespace {
+
+// M^-1 times one side of a Jacobian row. Long arms magnify the angular
+// terms, which subsequently cancel, so form the products in double too.
+struct Response {
+  DVec3 linear, angular;
+
+  double dot(const Row &r, bool first) const {
+    return linear.Dot(DVec3(first ? r.lin1 : r.lin2)) + angular.Dot(DVec3(first ? r.ang1 : r.ang2));
+  }
+};
+
+} // namespace
+
+// Project onto principal axes in double. Forming the world tensor in float
+// can break its symmetry, especially on a long, thin body with two supports.
+DVec3 JointGroup::Node::inverseInertia(DVec3 torque) const {
+  return axes[0] * axes[0].Dot(torque) + axes[1] * axes[1].Dot(torque) +
+         axes[2] * axes[2].Dot(torque);
+}
+
+// J M^-1 J^T + softness and its LDL^T factor fit in the same band.
+// On an open path only the previous joint and the current one contribute.
+void JointGroup::factor() {
+  for (Node &n : nodes_) {
+    if (!n.body->IsDynamic()) continue;
+    const auto &motion = *n.body->GetMotionProperties();
+    n.invMass = motion.GetInverseMass();
+    const Mat44 rotation = Mat44::sRotation(n.body->GetRotation() * motion.GetInertiaRotation());
+    const Vec3 inv = motion.GetInverseInertiaDiagonal();
+    for (int i = 0; i < 3; ++i)
+      n.axes[i] = DVec3(rotation.GetColumn3(i)) * std::sqrt(double(inv[i]));
+  }
+  std::size_t i = 0;
+  for (std::size_t index = 0; index < links_.size(); ++index) {
+    auto &link = links_[index];
+    auto &s = link.joint->system_;
+    link.firstRow = i;
+    const Node &a = nodes_[link.a], &b = nodes_[link.b];
+    for (int r = 0; r < s.count; ++r, ++i) {
+      const Row &row = s.rows[r];
+      const Response one{DVec3(row.lin1) * a.invMass, a.inverseInertia(DVec3(row.ang1))};
+      const Response two{DVec3(row.lin2) * b.invMass, b.inverseInertia(DVec3(row.ang2))};
+      auto &eq = equations_[i];
+      eq.first = links_[link.firstLink].firstRow;
+      auto *lower = &lower_[i * width_];
+      // Assemble the lower triangle from contributions on shared bodies.
+      for (std::size_t l = link.firstLink; l <= index; ++l) {
+        const auto &other = links_[l];
+        const auto &t = other.joint->system_;
+        for (int k = 0; k < t.count && other.firstRow + k <= i; ++k) {
+          double v = 0;
+          if (link.a == other.a) v += one.dot(t.rows[k], true);
+          if (link.a == other.b) v += one.dot(t.rows[k], false);
+          if (link.b == other.a) v += two.dot(t.rows[k], true);
+          if (link.b == other.b) v += two.dot(t.rows[k], false);
+          lower[i - (other.firstRow + k)] = v;
+        }
+      }
+      lower[0] += row.softness;
+      const double diagonal = lower[0];
+      // Closing a loop can duplicate a row to within the accuracy of a pose.
+      // Regularize the correction at that precision. Subsequent iterations
+      // still use the original residual and the authored softness.
+      if (closed_) lower[0] += std::numeric_limits<float>::epsilon() * diagonal;
+      for (std::size_t j = eq.first; j <= i; ++j) {
+        double &v = lower[i - j];
+        for (std::size_t k = std::max(eq.first, equations_[j].first); k < j; ++k)
+          v -= lower[i - k] * lower_[j * width_ + j - k] * equations_[k].d;
+        if (j < i) v *= equations_[j].invD;
+      }
+      // A long lever can have a small independent pivot. Test at the
+      // precision of the products and discard only dependent rows.
+      constexpr double tolerance = 64 * std::numeric_limits<double>::epsilon();
+      const bool held = !(lower[0] > tolerance * diagonal) || !std::isfinite(lower[0]);
+      eq.d = held ? 0.0 : lower[0];
+      eq.invD = s.invD[r] = held ? 0.0 : 1.0 / lower[0];
+    }
+  }
+  count_ = i;
+}
+
+bool JointGroup::solve() {
+  for (std::size_t i = 0; i < count_; ++i) {
+    auto &eq = equations_[i];
+    for (std::size_t j = eq.first; j < i; ++j) eq.x -= lower_[i * width_ + i - j] * equations_[j].x;
+  }
+  for (std::size_t i = 0; i < count_; ++i) equations_[i].x *= equations_[i].invD;
+  bool applied = false;
+  for (std::size_t i = count_; i-- > 0;) {
+    const auto &eq = equations_[i];
+    applied |= eq.x != 0.0;
+    for (std::size_t j = eq.first; j < i; ++j) equations_[j].x -= lower_[i * width_ + i - j] * eq.x;
+  }
+  return applied;
+}
+
+// Sum opposing impulses before rounding to single precision or rotating a
+// body. Applying the two sides separately loses the small net torque.
+void JointGroup::apply(bool position) {
+  for (Node &n : nodes_) n.linear = n.angular = DVec3::sZero();
+  std::size_t i = 0;
+  for (const auto &link : links_) {
+    const auto &joint = *link.joint;
+    Node &a = nodes_[link.a], &b = nodes_[link.b];
+    for (int r = 0; r < joint.system_.count; ++r) {
+      const Row &row = joint.system_.rows[r];
+      const double x = equations_[i++].x;
+      a.linear += DVec3(row.lin1) * x;
+      a.angular += DVec3(row.ang1) * x;
+      b.linear += DVec3(row.lin2) * x;
+      b.angular += DVec3(row.ang2) * x;
+    }
+  }
+  for (Node &n : nodes_) {
+    if (!n.body->IsDynamic()) continue;
+    const Vec3 linear(n.linear * n.invMass);
+    const Vec3 angular(n.inverseInertia(n.angular));
+    if (position) {
+      n.body->AddPositionStep(linear);
+      n.body->AddRotationStep(angular);
+    } else {
+      n.body->GetMotionProperties()->AddLinearVelocityStep(linear);
+      n.body->GetMotionProperties()->AddAngularVelocityStep(angular);
+    }
+  }
+}
+
+void JointGroup::setup(float deltaTime) {
+  for (const auto &link : links_) {
+    auto *joint = link.joint;
+    joint->system_.count = joint->Rows(deltaTime, joint->system_.rows);
+    joint->setupMotors();
+  }
+  factor();
+}
+
+void JointGroup::warmStart(float ratio) {
+  std::size_t i = 0;
+  for (const auto &link : links_) {
+    auto *joint = link.joint;
+    // In a loop the split of the reaction among redundant joints need
+    // not be unique. Replaying last step's large opposing impulses after
+    // the axes have moved can give a spurious kick.
+    joint->warmStart(closed_ ? 0.0f : ratio);
+    for (int r = 0; r < joint->system_.count; ++r) equations_[i++].x = joint->total_[r];
+  }
+  apply(false);
+}
+
+bool JointGroup::solveVelocity(float deltaTime) {
+  bool applied = false;
+  for (const auto &link : links_) applied |= link.joint->solveMotors(deltaTime);
+  std::size_t i = 0;
+  for (const auto &link : links_) {
+    auto *joint = link.joint;
+    const auto &a = *joint->GetBody1(), &b = *joint->GetBody2();
+    for (int r = 0; r < joint->system_.count; ++r) {
+      const auto &row = joint->system_.rows[r];
+      const double rate = DVec3(row.lin1).Dot(DVec3(a.GetLinearVelocity())) +
+                          DVec3(row.ang1).Dot(DVec3(a.GetAngularVelocity())) +
+                          DVec3(row.lin2).Dot(DVec3(b.GetLinearVelocity())) +
+                          DVec3(row.ang2).Dot(DVec3(b.GetAngularVelocity()));
+      equations_[i++].x = -(rate + double(row.bias) * row.error + row.softness * joint->total_[r]);
+    }
+  }
+  applied |= solve();
+  i = 0;
+  for (const auto &link : links_) {
+    auto *joint = link.joint;
+    for (int r = 0; r < joint->system_.count; ++r) joint->total_[r] += equations_[i++].x;
+    joint->saveImpulse();
+  }
+  apply(false);
+  return applied;
+}
+
+bool JointGroup::solvePosition(float deltaTime, float baumgarte) {
+  // The velocity iterations are over. Reuse the workspace for the current
+  // poses and omit the soft rows, whose bias already corrects their error.
+  bool moved = false;
+  std::size_t i = 0;
+  for (const auto &link : links_) {
+    auto *joint = link.joint;
+    auto &s = joint->system_;
+    const int all = joint->Rows(deltaTime, s.rows);
+    s.count = 0;
+    for (int r = 0; r < all; ++r) {
+      if (s.rows[r].softness > 0.0f) continue;
+      moved |= s.rows[r].error != 0.0f;
+      equations_[i++].x = -double(baumgarte) * s.rows[r].error;
+      s.rows[s.count++] = s.rows[r];
+    }
+  }
+  if (!moved) return false;
+  factor();
+  if (!solve()) return false;
+  apply(true);
+  return true;
+}
+
+} // namespace x3d::runtime::jolt

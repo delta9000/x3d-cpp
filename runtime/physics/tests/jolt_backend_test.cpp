@@ -713,21 +713,29 @@ TEST_CASE("joint constantForceMix lets a locked translation give by ODE's spring
   CHECK(softY == doctest::Approx(-1.0f - odeSag(0.1f, 0.8f, kG)).epsilon(0.002));
 }
 
-TEST_CASE("four long hinges carrying a transverse load do not gain energy at default settings") {
-  // Four horizontal 4 m links pivot about vertical axes. Gravity loads the
-  // locked directions. With a moving lever across the anchor gap this chain
-  // gained over 18 kJ in six seconds, even at the default constantForceMix.
-  JoltBackend backend;
-  const auto world = backend.createWorld({0, -kG, 0});
+namespace {
+
+SFVec3f turned(const SFRotation &r, const SFVec3f &v);
+
+struct ChainPeaks {
+  float energy = 0, speed = 0, tipTravel = 0, anchorGap = 0;
+};
+
+constexpr float kChainRadius = 0.2f;
+
+// Four 1 kg spheres, initially at rest at x = link, 2 link, 3 link, 4 link.
+// The first hinge joins the world at the origin. Each subsequent hinge
+// joins the previous sphere at its centre. All angles are unrestricted.
+ConstraintHandle addHingeChain(JoltBackend &backend, WorldHandle world, BodyHandle (&bodies)[4],
+                               float link, float cfm, SFVec3f axis) {
   SolverSettings settings;
   settings.velocityIterations = 10;
   settings.errorCorrection = 0.8f;
   backend.setSolverSettings(world, settings);
 
-  constexpr float radius = 0.2f, link = 4.0f;
-  BodyHandle bodies[4];
+  ConstraintHandle root = kInvalidConstraintHandle;
   for (int i = 0; i < 4; ++i) {
-    bodies[i] = backend.addBody(world, ShapeDesc::sphere(radius), MassProperties{1.0f},
+    bodies[i] = backend.addBody(world, ShapeDesc::sphere(kChainRadius), MassProperties{1.0f},
                                 false, {(i + 1) * link, 0, 0}, kNoRot, kZero, kZero);
     REQUIRE(bodies[i] != kInvalidBodyHandle);
     ConstraintDesc d;
@@ -736,27 +744,257 @@ TEST_CASE("four long hinges carrying a transverse load do not gain energy at def
     d.bodyB = i == 0 ? kInvalidBodyHandle : bodies[i];
     d.reversed = i == 0;
     d.anchor = {i * link, 0, 0};
+    d.axis = axis;
+    d.minLimit = -3.14159265f;
+    d.maxLimit = 3.14159265f;
+    d.constantForceMix = cfm;
+    const auto hinge = backend.addConstraint(world, d);
+    REQUIRE(hinge != kInvalidConstraintHandle);
+    if (i == 0) root = hinge;
+  }
+  return root;
+}
+
+ChainPeaks runHingeChain(float link, float cfm, SFVec3f axis) {
+  JoltBackend backend;
+  const auto world = backend.createWorld({0, -kG, 0});
+  BodyHandle bodies[4];
+  addHingeChain(backend, world, bodies, link, cfm, axis);
+
+  ChainPeaks peak;
+  const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
+  for (int step = 0; step < 360; ++step) {
+    CAPTURE(step);
+    backend.step(world, kStep);
+    float energy = 0.0f;
+    SFVec3f previous = kZero;
+    for (const auto body : bodies) {
+      SFVec3f p, v, w;
+      SFRotation q;
+      backend.getBodyTransform(world, body, p, q);
+      backend.getBodyVelocity(world, body, v, w);
+      // Each solid sphere has inertia 2/5 m r². Initial energy is zero.
+      energy += 0.5f * squared(v) + 0.2f * kChainRadius * kChainRadius * squared(w) + kG * p.y;
+      peak.speed = std::max(peak.speed, std::sqrt(squared(v)));
+      // Check the actual anchors. Centre spacing alone misses sideways drift.
+      const auto arm = turned(q, {-link, 0, 0});
+      const SFVec3f gap{p.x + arm.x - previous.x, p.y + arm.y - previous.y, p.z + arm.z - previous.z};
+      const float distance = std::sqrt(squared(gap));
+      REQUIRE(std::isfinite(distance));
+      peak.anchorGap = std::max(peak.anchorGap, distance);
+      previous = p;
+    }
+    REQUIRE(std::isfinite(energy));
+    peak.energy = std::max(peak.energy, energy);
+    peak.tipTravel = std::max(peak.tipTravel, std::fabs(previous.y));
+  }
+  return peak;
+}
+
+void checkRigidChain(const ChainPeaks &peak) {
+  CHECK(peak.speed < 0.25f);
+  CHECK(peak.tipTravel < 0.05f);
+  CHECK(peak.anchorGap < 0.02f);
+}
+
+// Gravity could release this much energy if the chain swung straight down.
+float fullDrop(float link) { return kG * link * (1 + 2 + 3 + 4); }
+
+} // namespace
+
+TEST_CASE("four long hinges carrying a transverse load do not gain energy at default settings") {
+  // Vertical hinge axes forbid any downward swing. The energy check alone
+  // passed even when the tip of the 16 m chain dropped almost 10 m.
+  for (float link : {4.0f, 6.0f}) {
+    CAPTURE(link);
+    const auto peak = runHingeChain(link, 0.0001f, {0, 1, 0});
+    CHECK(peak.energy < 0.01f * fullDrop(link));
+    checkRigidChain(peak);
+  }
+}
+
+TEST_CASE("four long hinges stay stable across both constantForceMix transitions") {
+  // At 60 Hz and ERP 0.8 the world hinge softens at 0.8/60, the other
+  // three at 1.6/60. Just above the first crossing this chain gained 47 kJ.
+  constexpr float link = 6.0f;
+  for (float cfm : {0.01332f, 0.01334f, 0.02f, 0.02665f, 0.02668f}) {
+    CAPTURE(cfm);
+    const auto peak = runHingeChain(link, cfm, {0, 1, 0});
+    CHECK(peak.energy < 0.01f * fullDrop(link));
+    if (cfm < 0.8f * kStep) {
+      checkRigidChain(peak);
+    } else {
+      // Allow the springs to give. No single 1 kg body can take more
+      // kinetic energy than the whole chain releases, plus a small margin.
+      CHECK(0.5f * peak.speed * peak.speed < 1.05f * fullDrop(link));
+      CHECK(peak.anchorGap < 0.1f);
+      CHECK(peak.tipTravel > 0.01f);
+    }
+  }
+}
+
+TEST_CASE("four long hinges swing freely about horizontal axes") {
+  constexpr float link = 4.0f;
+  const auto peak = runHingeChain(link, 0.0001f, {0, 0, 1});
+  CHECK(peak.tipTravel > 3 * link);
+  CHECK(peak.anchorGap < 0.05f);
+  CHECK(peak.energy < 0.01f * fullDrop(link));
+}
+
+TEST_CASE("a hinge chain splits, rejoins and takes a new world hinge at the other end") {
+  JoltBackend backend(2);
+  const auto world = backend.createWorld({0, -kG, 0});
+  BodyHandle bodies[4];
+  const auto root = addHingeChain(backend, world, bodies, 4.0f, 0, {0, 1, 0});
+  const auto step = [&](int count) {
+    for (int i = 0; i < count; ++i) backend.step(world, kStep);
+  };
+  const auto y = [&](BodyHandle body) { return bodyPos(backend, world, body).y; };
+
+  // Waking just the tip should eventually wake the whole sleeping chain.
+  step(2);
+  for (auto body : bodies) backend.setBodyActive(world, body, false);
+  step(1);
+  for (auto body : bodies) CHECK_FALSE(backend.isBodyActive(world, body));
+  backend.setBodyActive(world, bodies[3], true);
+  step(8);
+  for (auto body : bodies) {
+    CHECK(backend.isBodyActive(world, body));
+    CHECK(std::fabs(y(body)) < 0.02f);
+  }
+
+  // Both hinges on the disabled body release. Only the last two links fall.
+  const float held = y(bodies[1]);
+  backend.setBodyEnabled(world, bodies[1], false);
+  step(12);
+  CHECK(std::fabs(y(bodies[0])) < 0.02f);
+  CHECK(y(bodies[1]) == held);
+  CHECK(y(bodies[2]) < -0.15f);
+  CHECK(y(bodies[3]) < -0.15f);
+  backend.setBodyEnabled(world, bodies[1], true);
+  step(30);
+  for (auto body : bodies) CHECK(std::fabs(y(body)) < 0.02f);
+
+  // Removing the world hinge frees the entire chain. Reuse the vacant slot
+  // to pin the falling tip at its current height, supporting the old head.
+  backend.removeConstraint(world, root);
+  step(12);
+  for (auto body : bodies) CHECK(y(body) < -0.15f);
+  ConstraintDesc pin;
+  pin.kind = ConstraintDesc::Kind::Hinge;
+  pin.bodyA = bodies[3];
+  pin.anchor = bodyPos(backend, world, bodies[3]);
+  pin.axis = {0, 1, 0};
+  pin.minLimit = -3.14159265f;
+  pin.maxLimit = 3.14159265f;
+  REQUIRE(backend.addConstraint(world, pin) != kInvalidConstraintHandle);
+  step(30);
+  for (auto body : bodies) CHECK(std::fabs(y(body) - pin.anchor.y) < 0.02f);
+}
+
+TEST_CASE("branched and redundant hinges hold a transverse load until released") {
+  enum Layout { Star, Duplicate, Loop, SpinningLoop, OffsetHinge, TwoSupports };
+  Layout layout = Star;
+  SUBCASE("star") { layout = Star; }
+  SUBCASE("duplicate hinge") { layout = Duplicate; }
+  SUBCASE("closed loop") { layout = Loop; }
+  SUBCASE("spinning loop") { layout = SpinningLoop; }
+  SUBCASE("spinning with a second hinge 1 mm away") { layout = OffsetHinge; }
+  SUBCASE("both ends pinned") { layout = TwoSupports; }
+
+  JoltBackend backend;
+  const auto world = backend.createWorld({0, -kG, 0});
+  backend.setSolverSettings(world, SolverSettings{10, 0.8f});
+  const auto hinge = [&](BodyHandle a, BodyHandle b, SFVec3f anchor) {
+    ConstraintDesc d;
+    d.kind = ConstraintDesc::Kind::Hinge;
+    d.bodyA = a;
+    d.bodyB = b;
+    d.anchor = anchor;
     d.axis = {0, 1, 0};
     d.minLimit = -3.14159265f;
     d.maxLimit = 3.14159265f;
-    d.constantForceMix = 0.0001f;
-    REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    const auto id = backend.addConstraint(world, d);
+    REQUIRE(id != kInvalidConstraintHandle);
+    return id;
+  };
+  // Five 6 m links in a straight line, or four diagonal spokes on the first link.
+  const float a = 6.0f / std::sqrt(2.0f);
+  SFVec3f rest[5] = {{6, 0, 0}, {6 + a, 0, a}, {6 - a, 0, a}, {6 - a, 0, -a}, {6 + a, 0, -a}};
+  BodyHandle bodies[5];
+  for (int i = 0; i < 5; ++i) {
+    if (layout != Star) rest[i] = {6.0f * (i + 1), 0, 0};
+    bodies[i] = backend.addBody(world, ShapeDesc::sphere(kChainRadius), MassProperties{1.0f},
+                                false, rest[i], kNoRot, kZero, kZero);
+    REQUIRE(bodies[i] != kInvalidBodyHandle);
   }
+  const auto root = hinge(bodies[0], kInvalidBodyHandle, kZero);
+  for (int i = 1; i < 5; ++i) {
+    const int parent = layout == Star ? 0 : i - 1;
+    hinge(bodies[i], bodies[parent], rest[parent]);
+    if (layout == Duplicate && i == 1) hinge(bodies[i], bodies[parent], rest[parent]);
+    if (layout == OffsetHinge && i == 1) hinge(bodies[i], bodies[parent], {6.001f, 0, 0});
+  }
+  if (layout == Loop || layout == SpinningLoop) hinge(bodies[4], bodies[0], rest[4]);
+  const auto tip = layout == TwoSupports ? hinge(bodies[4], kInvalidBodyHandle, rest[4])
+                                          : kInvalidConstraintHandle;
 
-  const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
-  for (int step = 0; step < 360; ++step) {
+  for (int step = 0; step < 180; ++step) {
     backend.step(world, kStep);
-    float energy = 0.0f;
-    for (const auto body : bodies) {
-      SFVec3f v, w;
-      backend.getBodyVelocity(world, body, v, w);
-      // Each 1 kg solid sphere starts at rest at height 0, I = 2/5 m r².
-      energy += 0.5f * squared(v) + 0.2f * radius * radius * squared(w)
-                + kG * bodyPos(backend, world, body).y;
+    for (int i = 0; i < 5; ++i) {
+      const auto p = bodyPos(backend, world, bodies[i]);
+      REQUIRE(std::hypot(p.x - rest[i].x, p.y, p.z - rest[i].z) < 0.05f);
     }
-    CAPTURE(step);
-    // Allow 1% of the 392 J released by a fully vertical chain.
-    REQUIRE(energy < 0.01f * kG * link * (1 + 2 + 3 + 4));
+  }
+  if (layout == SpinningLoop || layout == OffsetHinge) {
+    // Rotation around the vertical is allowed. In a nearly straight loop
+    // the redundant rows used to amplify roundoff within a few frames.
+    for (int i = 0; i < 5; ++i)
+      backend.setBodyVelocity(world, bodies[i], {0, 0, -0.6f * rest[i].x}, {0, 0.6f, 0});
+    for (int i = 0; i < 200; ++i) {
+      backend.step(world, kStep);
+      const auto tipPos = bodyPos(backend, world, bodies[4]);
+      REQUIRE(std::fabs(std::hypot(tipPos.x, tipPos.z) - 30.0f) < 0.05f);
+      REQUIRE(std::fabs(tipPos.y) < 0.05f);
+    }
+    CHECK(bodyPos(backend, world, bodies[4]).z < -20.0f);
+    return;
+  }
+  // The internal constraints cannot resist uniform free fall.
+  backend.removeConstraint(world, root);
+  if (tip != kInvalidConstraintHandle) backend.removeConstraint(world, tip);
+  for (int i = 0; i < 30; ++i) backend.step(world, kStep);
+  const double drop = kG * kStep * kStep * 30 * 31 / 2;
+  for (auto body : bodies) CHECK(std::fabs(bodyPos(backend, world, body).y + drop) < 0.05);
+}
+
+TEST_CASE("two world hinges hold a rotated thin box in either order") {
+  const SFVec3f axes[] = {{0.03915251f, -0.83313410f, -0.55168347f},
+                          {0.12515634f, 0.87736776f, 0.46320806f}};
+  for (int first : {0, 1}) {
+    CAPTURE(first);
+    JoltBackend backend;
+    const auto world = backend.createWorld({0, -kG, 0});
+    const SFVec3f rest{6, 0, 0};
+    const SFRotation orientation{-0.66549426f, 0.70648579f, 0.24082196f, 0.97f};
+    const auto box = backend.addBody(world, ShapeDesc::box({0.05f, 5, 0.05f}), MassProperties{1},
+                                     false, rest, orientation, kZero, kZero);
+    REQUIRE(box != kInvalidBodyHandle);
+    for (int i : {first, 1 - first}) {
+      ConstraintDesc d;
+      d.kind = ConstraintDesc::Kind::Hinge;
+      d.bodyA = box;
+      d.reversed = true;
+      d.axis = axes[i];
+      d.minLimit = -3.14159265f;
+      d.maxLimit = 3.14159265f;
+      REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    }
+    for (int i = 0; i < 30; ++i) {
+      backend.step(world, kStep);
+      const auto p = bodyPos(backend, world, box);
+      REQUIRE(std::hypot(p.x - rest.x, p.y, p.z) < 0.005f);
+    }
   }
 }
 

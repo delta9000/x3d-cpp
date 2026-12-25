@@ -404,10 +404,32 @@ gap between them would add a torque whenever an earlier step left them
 slightly apart. On four horizontal 4 m hinges carrying a load across their
 axes, that torque could add thousands of joules in seconds.
 
-Joints that share a body are still solved in turn, `iterations` times a step.
-Chains of three or more hinges, sliders or universal joints whose links are
-many times longer than their bodies can therefore gain speed, most of all with
-a `constantForceMix` just large enough to soften them.
+Joints that share a dynamic body can oppose one another just as strongly.
+For example, four 4 m links on vertical hinges should stay horizontal under
+gravity. Solving one hinge at a time let the tip fall almost 10 m in six
+seconds, even though the chain gained no energy.
+
+`JointGroup` solves the locked rows and suspensions of a connected group
+together. On an open chain only adjacent joints share a body. Ordering the
+joints along the chain makes the matrix block tridiagonal, so the time and
+memory for each solve grow linearly with chain length. A fixed or kinematic
+support supplies motion without coupling separate chains. The backend
+rebuilds the groups when connections, body participation or fixed status
+change. Waking one member wakes the connected dynamic bodies.
+
+Branches and loops use the same solve when the band spans at most eight
+joints in breadth-first order, counting the current joint. A longer open
+chain still spans only two. Wider groups use the per-joint solver and can
+drift under load. In a closed loop, including a chain pinned at both ends,
+several joints can hold the same direction. To avoid amplifying roundoff,
+the solver regularizes the diagonal of the correction matrix at single
+precision and starts each step without replaying the loop's impulses.
+Very large loops can still drift. Nearly coincident hinges can add energy
+when only part of a mechanism is soft.
+
+Motors, stops and contacts remain separate from the group matrix. A fast
+collision can briefly pull anchors apart because Jolt corrects contact
+penetration after correcting the joints in each position iteration.
 
 A UniversalJoint or DoubleAxisHingeJoint with both axes non-zero is a Hooke's
 joint: one angular row about the cross product of axis1, carried by body1, and

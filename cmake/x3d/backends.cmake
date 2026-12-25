@@ -118,6 +118,7 @@ if(X3D_CPP_BUILD_PHYSICS)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBodies.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltJoints.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltContacts.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JointGroup.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JointConstraint.cpp")
     # JointConstraint derives from Jolt classes, and Jolt builds without RTTI:
     # with it, the derived class would need base typeinfo Jolt never emits.
