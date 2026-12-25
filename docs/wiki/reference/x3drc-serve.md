@@ -2,7 +2,7 @@
 title: x3drc-serve
 summary: "Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes."
 tags: [reference, x3drc, cli, server]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - x3drc.md
   - subsystems/x3drc-server.md
@@ -22,7 +22,8 @@ Task guide: [Serve a scene over X3DRC](../how-to/x3drc-serve-a-scene.md).
 
 ## Options
 
-At least one of `--listen` and `--stdio` is required.
+At least one of `--listen` and `--stdio` is required. A value follows its option
+as `--rate 30` or `--rate=30`, and `--` ends the options.
 
 | Option | Default | Effect |
 |---|---|---|

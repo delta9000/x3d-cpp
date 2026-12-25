@@ -2,6 +2,8 @@
 // WebSocket and/or stdio. SIGUSR1 pauses and resumes the clock; SIGINT and
 // SIGTERM stop the server. On Windows, Ctrl+Break pauses and resumes, and
 // Ctrl+C or closing the console stops.
+#include "../../../tools/cli_args.hpp"
+#include "../../../tools/cli_report.hpp"
 #include "FromChars.hpp"
 #include "x3drc/server.hpp"
 #include "x3drc/transport.hpp"
@@ -127,58 +129,54 @@ int main(int argc, char **argv) {
   std::string javaClasspath;
   std::optional<rc::Role> stdioRole;
   double rate = 60;
-  for (int i = 1; i < argc; ++i) {
-    const std::string a = argv[i];
-    auto next = [&]() -> std::string {
-      if (i + 1 >= argc) throw std::runtime_error(a + " needs a value");
-      return argv[++i];
-    };
-    try {
-      if (a == "--policy") policyPath = next();
-      else if (a == "--listen") listen = next();
-      else if (a == "--allow-remote") allowRemote = true;
-      else if (a == "--stdio") stdio = true;
-      else if (a == "--stdio-role") {
-        const auto r = next();
-        stdioRole = rc::roleFromName(r);
-        if (!stdioRole)
-          throw std::runtime_error("unknown role " + r + "; the roles are observer, operator, editor and admin");
-      } else if (a == "--rate") {
-        // The whole argument is the number; the bounds keep the tick period
-        // within what the clock's duration type holds.
-        const auto text = next();
-        const auto r = x3d::codec::fromChars(text.data(), text.data() + text.size(), rate);
-        if (r.ec != std::errc{} || r.ptr != text.data() + text.size() || !(rate >= 0.001 && rate <= 1000))
-          throw std::runtime_error("--rate takes ticks per second from 0.001 to 1000");
-      }
-      else if (a == "--paused") paused = true;
-      else if (a == "--audit") auditPath = next();
-      else if (a == "--console") consolePath = next();
-      else if (a == "--java") java = true;
-      else if (a == "--java-classpath") {
-        javaClasspath = next();
-        java = true;
-      }
-      else if (a == "--limit") {
-        const auto kv = next();
-        const auto eq = kv.find('=');
-        if (eq == std::string::npos) throw std::runtime_error("--limit is NAME=VALUE");
-        limits.emplace_back(kv.substr(0, eq), kv.substr(eq + 1));
-      }
-      else if (a == "--help" || a == "-h") {
-        usage(std::cout);
-        return 0;
-      }
-      else if (!a.empty() && a[0] == '-') throw std::runtime_error("unknown option " + a);
-      else if (scenePath.empty()) scenePath = a;
-      else throw std::runtime_error("one scene only");
-    } catch (const std::exception &e) {
-      return misuse(e.what());
-    }
-  }
-  if (argc == 1) {
+  const std::vector<std::string> args(argv + 1, argv + argc);
+  if (args.empty()) {
     usage(std::cerr);
     return 2;
+  }
+  x3d::cli::Args a(args);
+  if (a.wantsHelp()) {
+    usage(std::cout);
+    return 0;
+  }
+  std::string host;
+  std::uint16_t port = 0;
+  try {
+    for (std::string v; a.next();) {
+      if (a.value("--policy", policyPath) || a.value("--listen", listen) || a.value("--audit", auditPath) ||
+          a.value("--console", consolePath))
+        continue;
+      if (a.flag("--allow-remote")) allowRemote = true;
+      else if (a.flag("--stdio")) stdio = true;
+      else if (a.value("--stdio-role", v)) {
+        stdioRole = rc::roleFromName(v);
+        if (!stdioRole)
+          throw x3d::cli::UsageError("unknown role " + v + "; the roles are observer, operator, editor and admin");
+      } else if (a.value("--rate", v)) {
+        // The bounds keep the tick period within what the clock's duration
+        // type holds.
+        const auto r = x3d::codec::fromChars(v.data(), v.data() + v.size(), rate);
+        if (r.ec != std::errc{} || r.ptr != v.data() + v.size() || !(rate >= 0.001 && rate <= 1000))
+          throw x3d::cli::UsageError("--rate takes ticks per second from 0.001 to 1000, not '" + v + "'");
+      } else if (a.flag("--paused")) paused = true;
+      else if (a.flag("--java") || a.value("--java-classpath", javaClasspath)) java = true;
+      else if (a.value("--limit", v)) {
+        const auto eq = v.find('=');
+        if (eq == std::string::npos) throw x3d::cli::UsageError("--limit takes NAME=VALUE, not '" + v + "'");
+        limits.emplace_back(v.substr(0, eq), v.substr(eq + 1));
+      } else a.input(scenePath);
+    }
+    if (!listen.empty()) {
+      const auto colon = listen.rfind(':');
+      const auto number =
+          colon == std::string::npos ? std::nullopt : decimal(std::string_view(listen).substr(colon + 1));
+      if (!number || *number > 65535 || colon == 0)
+        throw x3d::cli::UsageError("--listen takes HOST:PORT with a port from 0 to 65535, not '" + listen + "'");
+      host = listen.substr(0, colon);
+      port = static_cast<std::uint16_t>(*number);
+    }
+  } catch (const x3d::cli::UsageError &e) {
+    return misuse(e.what());
   }
   if (scenePath.empty()) return misuse("no SCENE given");
   if (!stdio && listen.empty()) return misuse("give --listen HOST:PORT, --stdio or both");
@@ -200,8 +198,7 @@ int main(int argc, char **argv) {
   for (const auto &[name, text] : limits) {
     const auto parsed = decimal(text);
     if (!parsed || *parsed > std::numeric_limits<std::size_t>::max()) {
-      std::cerr << "x3drc-serve: --limit " << name << " needs a non-negative number\n";
-      return 2;
+      return misuse("--limit " + name + " takes a whole number, not '" + text + "'");
     }
     const auto value = static_cast<std::size_t>(*parsed);
     auto &l = options.limits;
@@ -226,9 +223,7 @@ int main(int argc, char **argv) {
     else if (name == "maxClientRoutes") l.maxClientRoutes = value;
     else if (name == "maxClientPlacements") l.maxClientPlacements = value;
     else if (name == "serviceBudgetMs") l.serviceBudget = std::chrono::milliseconds(value);
-    else {
-      return misuse("unknown limit " + name);
-    }
+    else return misuse("unknown limit " + name);
   }
   std::string consolePage;
   if (!consolePath.empty()) {
@@ -251,9 +246,15 @@ int main(int argc, char **argv) {
     options.audit = [f = auditFile.get()](const std::string &line) { *f << line << std::endl; };
   }
 
+  try {
+    x3d::cli::requireFile(scenePath);
+  } catch (const std::exception &e) {
+    std::cerr << "x3drc-serve: " << e.what() << "\n";
+    return 1;
+  }
   auto loaded = x3d::sdk::loadFile(scenePath);
   if (!loaded.ok()) {
-    std::cerr << "x3drc-serve: " << x3d::sdk::loadStatusName(loaded.status) << ": " << loaded.message << "\n";
+    std::cerr << "x3drc-serve: cannot load '" << scenePath << "': " << x3d::cli::printable(loaded.message) << "\n";
     return 1;
   }
   x3d::sdk::SessionOptions sessionOptions;
@@ -316,26 +317,21 @@ int main(int argc, char **argv) {
   std::unique_ptr<rc::StdioTransport> io;
   try {
     if (!listen.empty()) {
-      const auto colon = listen.rfind(':');
-      if (colon == std::string::npos) throw std::runtime_error("--listen is HOST:PORT");
       rc::WebSocketOptions wo;
-      wo.host = listen.substr(0, colon);
+      wo.host = host;
       if (wo.host.size() > 2 && wo.host.front() == '[' && wo.host.back() == ']')
         wo.host = wo.host.substr(1, wo.host.size() - 2);
-      const auto port = decimal(std::string_view(listen).substr(colon + 1));
-      if (!port || *port > 65535) throw std::runtime_error("--listen port must be a number from 0 to 65535");
-      wo.port = static_cast<std::uint16_t>(*port);
+      wo.port = port;
       wo.allowRemote = allowRemote;
       wo.maxMessageBytes = options.limits.maxMessageBytes;
       wo.consolePage = consolePage;
       ws = std::make_unique<rc::WebSocketListener>(server, options.policy, wo);
-      std::cerr << "x3drc-serve: listening on ws://" << listen.substr(0, colon) << ":" << ws->port()
-                << "/x3drc" << std::endl;
+      std::cerr << "x3drc-serve: listening on ws://" << host << ":" << ws->port() << "/x3drc" << std::endl;
       if (options.policy.tokens.empty())
         std::cerr << "x3drc-serve: the policy has no tokens, so no WebSocket client can log in (see --policy)"
                   << std::endl;
       if (!consolePage.empty())
-        std::cerr << "x3drc-serve: console at http://" << listen.substr(0, colon) << ":" << ws->port() << "/"
+        std::cerr << "x3drc-serve: console at http://" << host << ":" << ws->port() << "/"
                   << std::endl;
     }
     if (stdio)

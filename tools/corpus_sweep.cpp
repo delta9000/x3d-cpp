@@ -1,6 +1,7 @@
 // Sweep scene files through parse, scene construction, extraction, and ticking.
-// Report failures by encoding; --strict and --min-success-ratio control failure status.
+// Report failures by encoding; kUsage gives the options and exit codes.
 // A missing corpus directory is skipped for portable ctest runs.
+#include "cli_args.hpp"
 #include "x3d/extract.hpp"
 
 #include <algorithm>
@@ -9,7 +10,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
-#include <stdexcept>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -18,9 +19,27 @@ namespace fs = std::filesystem;
 
 namespace {
 
-struct Args {
+const char *const kUsage =
+    "usage: x3d_corpus_sweep <dir> [options]\n"
+    "\n"
+    "  Parse, build, extract and tick every scene file under <dir> and print one\n"
+    "  line per file and a summary by encoding. A <dir> that does not exist is\n"
+    "  skipped with exit 0.\n"
+    "\n"
+    "  Options:\n"
+    "    --limit N              sweep only the first N files, in path order\n"
+    "    --strict               fail on any parse or pipeline error\n"
+    "    --min-success-ratio R  fail when fewer than R (0 to 1) of the files succeed\n"
+    "    --list-errors K        distinct error messages in the summary (default 12)\n"
+    "    --quiet                print only the summary\n"
+    "    --trace                name each file on stderr before it is read, so the\n"
+    "                           last line names a file that crashes the sweep\n"
+    "\n"
+    "  Exit codes: 0 ok, 1 usage error, 2 --strict or --min-success-ratio failed.\n";
+
+struct Options {
   std::string dir;
-  long limit = -1;
+  int limit = -1;
   double minRatio = 0.0;
   bool strict = false;
   bool quiet = false;
@@ -54,42 +73,33 @@ struct EncStat {
   long total = 0, ok = 0, parseErr = 0, pipeErr = 0;
 };
 
-}  // namespace
-
-int main(int argc, char **argv) {
-  Args a;
-  std::vector<std::string> pos;
-  for (int i = 1; i < argc; ++i) {
-    std::string s = argv[i];
-    // A flag's value is required; a missing one is a usage error.
-    auto value = [&]() -> std::string {
-      if (i + 1 >= argc) throw std::invalid_argument(s + " requires a value");
-      return argv[++i];
-    };
-    try {
-      if (s == "--limit") a.limit = std::stol(value());
-      else if (s == "--min-success-ratio") a.minRatio = std::stod(value());
-      else if (s == "--strict") a.strict = true;
-      else if (s == "--quiet") a.quiet = true;
-      else if (s == "--trace") a.trace = true;
-      else if (s == "--list-errors") a.listErrors = static_cast<int>(std::stol(value()));
-      // An unknown flag or a second directory would silently switch a gate off.
-      else if (!s.empty() && s[0] == '-') throw std::invalid_argument("unknown option " + s);
-      else if (!pos.empty()) throw std::invalid_argument("unexpected argument " + s);
-      else pos.push_back(s);
-    } catch (const std::exception &e) {
-      std::cerr << "error: " << e.what() << "\n";
-      std::cerr << "usage: corpus_sweep <dir> [--limit N] [--min-success-ratio R]"
-                   " [--strict] [--quiet] [--trace] [--list-errors K]\n";
-      return 64;
-    }
+int sweep(const std::vector<std::string> &args) {
+  if (args.empty()) {
+    std::cerr << kUsage;
+    return 1;
   }
-  if (pos.empty()) {
-    std::cerr << "usage: corpus_sweep <dir> [--limit N] [--min-success-ratio R]"
-                 " [--strict] [--quiet] [--trace] [--list-errors K]\n";
-    return 64;
+  x3d::cli::Args walk(args);
+  if (walk.wantsHelp()) {
+    std::cout << kUsage;
+    return 0;
   }
-  a.dir = pos.front();
+  constexpr int kMax = std::numeric_limits<int>::max();
+  Options a;
+  // An unknown flag or a second directory would silently switch a gate off.
+  for (std::string v; walk.next();) {
+    if (walk.value("--limit", v)) a.limit = x3d::cli::parseInteger("--limit", v, 0, kMax);
+    else if (walk.value("--list-errors", v))
+      a.listErrors = x3d::cli::parseInteger("--list-errors", v, 0, kMax);
+    else if (walk.value("--min-success-ratio", v)) {
+      a.minRatio = x3d::cli::parseNumber("--min-success-ratio", v);
+      if (a.minRatio < 0 || a.minRatio > 1)
+        throw x3d::cli::UsageError("--min-success-ratio must be from 0 to 1");
+    } else if (walk.flag("--strict")) a.strict = true;
+    else if (walk.flag("--quiet")) a.quiet = true;
+    else if (walk.flag("--trace")) a.trace = true;
+    else walk.input(a.dir);
+  }
+  if (a.dir.empty()) throw x3d::cli::UsageError("missing directory");
 
   std::error_code ec;
   if (!fs::exists(a.dir, ec) || !fs::is_directory(a.dir, ec)) {
@@ -108,8 +118,8 @@ int main(int argc, char **argv) {
     }
   }
   std::sort(files.begin(), files.end());
-  if (a.limit >= 0 && static_cast<long>(files.size()) > a.limit)
-    files.resize(a.limit);
+  if (a.limit >= 0 && files.size() > static_cast<std::size_t>(a.limit))
+    files.resize(static_cast<std::size_t>(a.limit));
 
   long total = 0, ok = 0, parseErr = 0, pipeErr = 0, zeroItems = 0;
   long long totalItems = 0, totalRange = 0, totalProto = 0;
@@ -233,4 +243,11 @@ int main(int argc, char **argv) {
     return 2;
   }
   return 0;
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  return x3d::cli::runCommand("x3d_corpus_sweep",
+                              [&] { return sweep({argv + 1, argv + argc}); });
 }

@@ -5,6 +5,7 @@
 #include "view.hpp"
 
 #include "../cli_args.hpp"
+#include "../cli_report.hpp"
 #include "../install_layout.hpp"
 
 #include <iostream>
@@ -472,6 +473,7 @@ int x3d::view::run(const std::vector<std::string> &args,
   if (scenePath.empty())
     throw cli::UsageError("missing scene file");
 
+  cli::requireFile(scenePath);
   std::error_code ec;
   const fs::path scene = fs::canonical(scenePath, ec);
   if (ec || !fs::is_regular_file(scene, ec)) {

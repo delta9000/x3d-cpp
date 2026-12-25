@@ -255,7 +255,8 @@ def process(scene: Path, root: Path, a) -> dict:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description=__doc__.split("\nUsage:")[0],
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("root", nargs="?", default=str(DEFAULT_ROOT))
     ap.add_argument("--bin", default=str(DEFAULT_BIN))
     ap.add_argument("--section", help="restrict to one section dir (e.g. Geometry)")

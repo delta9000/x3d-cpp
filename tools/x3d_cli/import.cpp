@@ -36,35 +36,43 @@ int cmdImport(const std::vector<std::string> &args) {
         "usage: x3d import <model> -o <output> [options]\n"
         "       x3d import --list-backends\n"
         "\n"
-        "  Import a model (glTF .gltf/.glb; BVH .bvh; Gaussian splats .spz/.ply; OBJ, FBX, Collada,\n"
-        "  PLY, STL, 3DS, ... with the Assimp backend; USD .usda/.usdc/.usdz with the USD\n"
-        "  backend) as an X3D document. Textures are written once each, named by content hash,\n"
-        "  to <assets-dir>/assets/ and referenced relative to the output.\n"
+        "  Import a model as an X3D document:\n"
+        "    .gltf .glb           glTF\n"
+        "    .bvh                 BVH motion capture\n"
+        "    .spz .ply            Gaussian splats\n"
+        "    .obj .fbx .dae ...   with the Assimp backend, also mesh .ply, .stl, .3ds\n"
+        "    .usda .usdc .usdz    with the USD backend\n"
+        "  The last two are optional parts of the build. Textures are written once each,\n"
+        "  named by content hash, to <assets-dir>/assets/ and referenced relative to\n"
+        "  the output.\n"
         "\n"
         "  Options:\n"
-        "  -o <output>         output file, or '-' for stdout; the encoding follows its extension\n"
-        "                      (.x3d XML, .x3dv ClassicVRML, .json JSON)\n"
-        "  -f xml|vrml|json    output encoding (needed when writing to stdout)\n"
-        "  --assets-dir <dir>  where assets/ goes (default: the output's directory)\n"
-        "  --texture-root <dir> read external textures only inside <dir>\n"
-        "                      (default: the model's directory)\n"
-        "  --no-textures       write no images and no ImageTexture nodes\n"
-        "  --recompress        re-encode PNG and JPEG images as PNG too\n"
-        "  --profile <p>       auto (default: the smallest profile that fits),\n"
-        "                      interchange, interactive, immersive or full\n"
-        "  --backend <name>    force a backend (see --list-backends)\n"
-        "  --bvh-unit <unit>   BVH length unit: m, cm (default), mm, in or ft\n"
-        "  --hanim             map skeleton joint names and normalize humanoid frames\n"
-        "  --autoplay <which>  first (default), all or none: which animations start\n"
-        "                      enabled\n"
-        "  --samples <n>       samples per key interval for CUBICSPLINE curves (default 8)\n"
-        "  --emit-glsl <dir>   also write one UsdPreviewSurface fragment shader per\n"
-        "                      material to <dir>\n"
-        "  --verify            re-read the written document and check it\n"
-        "  --stats             print what was imported to stderr\n"
-        "  --list-backends     list the backends of this build and the extensions they read\n"
+        "    -o <output>           output file, or '-' for stdout; the encoding follows its\n"
+        "                          extension (.x3d XML, .x3dv ClassicVRML, .json JSON)\n"
+        "    -f xml|vrml|json      output encoding (needed when writing to stdout)\n"
+        "    --assets-dir <dir>    where assets/ goes (default: the output's directory)\n"
+        "    --texture-root <dir>  read external textures only inside <dir>\n"
+        "                          (default: the model's directory)\n"
+        "    --no-textures         write no images and no ImageTexture nodes\n"
+        "    --recompress          re-encode PNG and JPEG images as PNG too\n"
+        "    --profile <p>         auto (default: the smallest profile that fits),\n"
+        "                          interchange, interactive, immersive or full\n"
+        "    --backend <name>      force a backend (see --list-backends)\n"
+        "    --bvh-unit <unit>     BVH length unit: m, cm (default), mm, in or ft\n"
+        "    --hanim               map skeleton joint names and normalize humanoid frames\n"
+        "    --autoplay <which>    first (default), all or none: which animations start\n"
+        "                          enabled\n"
+        "    --samples <n>         samples per key interval for CUBICSPLINE curves\n"
+        "                          (default 8)\n"
+        "    --emit-glsl <dir>     also write one UsdPreviewSurface fragment shader per\n"
+        "                          material to <dir>\n"
+        "    --verify              re-read the written document and check it\n"
+        "    --stats               print what was imported to stderr\n"
+        "    --list-backends       list the backends of this build and the extensions\n"
+        "                          they read\n"
         "\n"
-        "  Exit codes: 0 ok, 1 usage error, 2 import or IO failure, 3 --verify found issues.\n";
+        "  Exit codes: 0 ok, 1 usage error, 2 import or IO failure, 3 --verify found\n"
+        "  issues.\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
@@ -129,6 +137,16 @@ int cmdImport(const std::vector<std::string> &args) {
         return detail::flushStdout() ? 0 : 2;
     }
     if (inPath.empty()) throw UsageError("missing input model");
+    if (!opts.backend.empty()) {
+        std::string names;
+        bool known = false;
+        for (const auto &b : registry.backends()) {
+            names += (names.empty() ? "" : ", ") + b.name;
+            known = known || b.name == opts.backend;
+        }
+        if (!known)
+            throw UsageError("unknown --backend '" + opts.backend + "'; this build has " + names);
+    }
 
     OutFmt fmt = OutFmt::Unknown;
     if (!fmtFlag.empty()) {

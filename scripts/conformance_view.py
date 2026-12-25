@@ -1189,7 +1189,7 @@ def cmd_check(repo: pathlib.Path) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["generate", "check"])
     ap.add_argument("--repo", default=None, help="repo root (default: auto)")
     args = ap.parse_args(argv)

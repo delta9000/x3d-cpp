@@ -30,8 +30,8 @@ struct SubCmd {
 static const SubCmd kCmds[] = {
     {"convert",     "Convert an X3D scene between encodings",       x3d::cli::cmdConvert},
     {"validate",    "Validate an X3D scene and report diagnostics", x3d::cli::cmdValidate},
-    {"extract",     "Export X3D geometry to binary STL or glTF (.glb)", x3d::cli::cmdExtract},
-    {"import",      "Import a glTF/BVH/OBJ/FBX/USD model as X3D",    x3d::cli::cmdImport},
+    {"extract",     "Export X3D geometry to glTF (.glb) or binary STL", x3d::cli::cmdExtract},
+    {"import",      "Import a glTF, BVH, splat, OBJ, FBX or USD model as X3D", x3d::cli::cmdImport},
     {"canonicalize","Emit the X3D Canonical Form (X3DC14N)",        x3d::cli::cmdCanonicalize},
     // sim: headless behavior simulation / field-change trace
     {"sim",         "Headless behavior simulation + field-change trace", x3d::cli::cmdSim},
