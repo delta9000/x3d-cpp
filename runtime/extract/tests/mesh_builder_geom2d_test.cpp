@@ -281,9 +281,10 @@ TEST_CASE("geom2d: ArcClose2D textures span the square round the whole circle") 
   // A wedge shows the part of the image that a Disk2D of its radius shows there:
   // the centre is (0.5, 0.5), whatever the angles, closure and chord count.
   const float r = 2.0f;
-  for (const auto &[a0, a1] : {std::pair{0.0f, 1.5707963f}, std::pair{3.1415927f, 4.0f},
-                               std::pair{-0.78539816f, -4.3196899f}, std::pair{0.5f, 0.5f}})
+  for (const auto &angles : {std::pair{0.0f, 1.5707963f}, std::pair{3.1415927f, 4.0f},
+                             std::pair{-0.78539816f, -4.3196899f}, std::pair{0.5f, 0.5f}})
     for (const auto closure : {ClosureTypeChoices::PIE, ClosureTypeChoices::CHORD}) {
+      const float a0 = angles.first, a1 = angles.second;
       CAPTURE(a0);
       CAPTURE(a1);
       auto c = createX3DNode("ArcClose2D");

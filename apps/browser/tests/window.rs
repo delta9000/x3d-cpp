@@ -3,7 +3,7 @@ mod common;
 
 use common::*;
 use eframe::egui;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use std::{
     path::Path,
     time::{Duration, Instant},
@@ -726,6 +726,9 @@ fn a_small_window_has_every_control() {
         title(r) == "Test room" && r.viewpoints.len() == 2
     });
     redraw(&mut window);
+    // It tells of an error on a machine without sound.
+    let messages = window.get_by_label_contains("Messages").accesskit_node();
+    let messages = messages.label().unwrap();
     let inside = |window: &Window, name: &str| {
         let all = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400., 300.));
         let rect = window.get_by_label(name).rect();
@@ -739,7 +742,7 @@ fn a_small_window_has_every_control() {
         "Navigation type",
         "View",
         "View all",
-        "Messages (0)",
+        messages.as_str(),
         "Sound",
     ];
     let rects = names.map(|name| inside(&window, name));

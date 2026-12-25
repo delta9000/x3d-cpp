@@ -63,7 +63,7 @@ TEST_CASE("view dependent: an unbounded visibility sensor is visible from anywhe
 
 // §22.4.3 has no zero volume rule: a rectangle, a line or a point can be in view.
 TEST_CASE("view dependent: a flat visibility sensor is visible while it is in view") {
-  SFVec3f size;
+  SFVec3f size{};
   SUBCASE("rectangle") { size = {2, 2, 0}; }
   SUBCASE("rectangle seen edge on") { size = {0, 2, 2}; }
   SUBCASE("line") { size = {0, 2, 0}; }

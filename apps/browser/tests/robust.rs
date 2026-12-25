@@ -129,10 +129,15 @@ fn a_changed_file_loads_again() {
         .engine
         .send(Command::Controls(controls));
     window.state().tab().engine.send(Command::Zoom(0.1));
-    for right in [0.3, 0.] {
-        window.state().tab().engine.send(Command::Look([right, 0.]));
+    // How far a turn goes depends on how fast the pictures come.
+    let start = Instant::now();
+    while find(&mut window, RED).1.x > 380. {
+        assert!(start.elapsed().as_secs() < 60);
+        window.state().tab().engine.send(Command::Look([0.3, 0.]));
         redraw(&mut window);
     }
+    window.state().tab().engine.send(Command::Look([0., 0.]));
+    redraw(&mut window);
     let (size, place) = find(&mut window, RED);
 
     // Half a file, as an editor leaves it for a moment, is told of and no more.
