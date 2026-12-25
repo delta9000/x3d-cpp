@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection gravity="0 0 0">
+      <RigidBody DEF="Post" containerField="bodies" fixed="true"/>
+      <RigidBody DEF="Held" containerField="bodies" position="1 0 0" angularVelocity="0 1 0" inertia="1 0 0 0 1 0 0 0 1"/>
+      <RigidBody DEF="Door" containerField="bodies" position="1 5 0" angularVelocity="0 1 0" inertia="1 0 0 0 1 0 0 0 1"/>
+      <SingleAxisHingeJoint DEF="Zero" containerField="joints" axis="0 0 0" forceOutput='"ALL"'>
+        <RigidBody USE="Post" containerField="body1"/>
+        <RigidBody USE="Held" containerField="body2"/>
+      </SingleAxisHingeJoint>
+      <SingleAxisHingeJoint DEF="Hinge" containerField="joints" axis="0 1 0" forceOutput='"ALL"'>
+        <RigidBody USE="Post" containerField="body1"/>
+        <RigidBody USE="Door" containerField="body2"/>
+      </SingleAxisHingeJoint>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

@@ -396,7 +396,10 @@ private:
     if (el.name == "IMPORT") {
       auto &imports = body ? body->imports : scene.imports;
       authoredNames_.captureImport(
-          {el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", ""), el.attrOr("AS", ""),
+          // ISO/IEC 19776-1 §4.3.12 names the attribute exportedDEF. The X3D
+          // schema and the writers here use importedDEF.
+          {el.attrOr("inlineDEF", ""), el.attrOr("importedDEF", el.attrOr("exportedDEF", "")),
+           el.attrOr("AS", ""),
            false, lineOf(el), el.attrOr("description", "")},
           el.sourceOffset, imports, readerWarnings_);
       return true;

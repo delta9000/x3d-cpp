@@ -298,6 +298,22 @@ TEST_CASE("the largest float reads back without a range warning") {
 
 } // namespace
 
+// ISO/IEC 19776-1 §4.3.12 names the attribute exportedDEF, the X3D schema importedDEF.
+TEST_CASE("an XML IMPORT names the node in the Inline with exportedDEF or importedDEF") {
+  const auto imported = [](const std::string &attributes) {
+    const auto doc = codec::XmlReader().readDocument(
+        "<X3D profile='Full' version='4.0'><Scene><Inline DEF='I'/><IMPORT inlineDEF='I' " +
+        attributes + " AS='B'/></Scene></X3D>");
+    REQUIRE(doc.scene.imports.size() == 1);
+    CHECK(doc.readerWarnings.empty());
+    CHECK(codec::XmlWriter().writeDocument(doc).find("importedDEF") != std::string::npos);
+    return doc.scene.imports[0].importedDEF;
+  };
+  CHECK(imported("exportedDEF='A'") == "A");
+  CHECK(imported("importedDEF='A'") == "A");
+  CHECK(imported("exportedDEF='X' importedDEF='A'") == "A");
+}
+
 // X3D 4.1 gives IMPORT and EXPORT an optional description.
 TEST_CASE("IMPORT and EXPORT descriptions survive every encoding") {
   const std::string note = "the \"front\" door";
