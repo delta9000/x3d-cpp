@@ -37,7 +37,7 @@ x3d import model.glb -o out/model.x3d --verify --stats
 
 - Textures go to `out/assets/`, once each, named by content hash. Pass
   `--assets-dir` to put them elsewhere, or `--no-textures` to skip them.
-- The encoding follows the output extension: `.x3d`, `.x3dv` or `.json`.
+- The encoding follows the output extension: `.x3d`, `.x3dv`, `.x3dj` or `.json`.
 - The profile is the smallest that fits. Pass `--profile full` to keep Full.
 - `--verify` re-reads the output and checks the document and its ROUTEs.
   Exit code 3 means it found a diagnostic.

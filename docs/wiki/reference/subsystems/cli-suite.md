@@ -111,7 +111,7 @@ Gzipped input is read, but not written.
 | X3D XML | `.x3d` | `-f xml` |
 | X3D ClassicVRML | `.x3dv` | `-f vrml` |
 | VRML97 | `.wrl` | `-f vrml97` |
-| X3D JSON | `.json` | `-f json` |
+| X3D JSON | `.x3dj`, `.json` | `-f json` |
 
 `--precision N` rounds floating-point fields to N significant digits (1 to 17).
 

@@ -153,6 +153,24 @@ class BindingTests(unittest.TestCase):
                     hit = scene.pick(eyes[i], tuple(b-e for b, e in zip(box, eyes[i])), view=i)
                     self.assertEqual(hit.item_id, item)
 
+    def test_a_pick_names_its_nodes(self):
+        xml = """<X3D><Scene><Group/><Transform DEF="T"><StaticGroup DEF="S"/>
+          <Shape DEF="Ball"><Sphere DEF="G"/></Shape></Transform>
+          <StaticGroup><Transform translation="9 0 0"><Shape><Box/></Shape></Transform></StaticGroup>
+          </Scene></X3D>"""
+        with LIB.load_string(xml) as scene:
+            scene.tick(0)
+            hit = scene.pick((0, 0, 10), (0, 0, -1))
+            self.assertEqual((hit.shape, hit.geometry), (scene.node("Ball"), scene.node("G")))
+            self.assertEqual([(step.node, step.def_name, step.field, step.index)
+                              for step in hit.path],
+                             [(scene.node("T"), "T", "", 1), (hit.shape, "Ball", "children", 1)])
+            self.assertEqual(scene.find_path(hit.shape.path), hit.shape)
+            merged = scene.pick((9, 0, 10), (0, 0, -1))
+            self.assertIsNone(merged.shape)
+            self.assertIsNone(merged.geometry)
+            self.assertIsNone(merged.path[-1].node)
+
     def test_item_order(self):
         shapes = "<Shape><Box/></Shape>" * 3
         with LIB.load_string(f"<X3D><Scene>{shapes}</Scene></X3D>") as scene:

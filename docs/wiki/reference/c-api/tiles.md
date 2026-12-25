@@ -2,7 +2,7 @@
 title: "C API: 3D Tiles"
 summary: "Stream an OGC 3D Tiles tileset through the C ABI, select content for host views, and read tile metadata and feature properties."
 tags: [reference, c-api, sdk, 3d-tiles]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - index.md
   - ../subsystems/3d-tiles.md
@@ -38,7 +38,7 @@ governs refinement. Zero views releases all loaded content and permits NULL.
 
 | Function | Result |
 |---|---|
-| `x3d_tile_selection_pending` | A nonzero flag means more work is outstanding. A pending request leaves the tick successful and can coexist with drawable content. Tick again to retry. |
+| `x3d_tile_selection_pending` | A nonzero flag means more work is outstanding. A pending request leaves the tick successful and can coexist with drawable content. Tick again to retry. One tick fetches a content's bytes and a later one converts them, so even a handler that answers `X3D_RESOURCE_READY` at once needs more than one tick. |
 | `x3d_tile_selection_error_count`, `x3d_tile_selection_error_at` | Content errors as borrowed strings, one per index. |
 | `x3d_tile_selection_count`, `x3d_tile_selection_at` | Each `x3d_tile_content` gives the declaring `tileset_uri`, resolved `uri`, `group` when `has_group` is set, and `placement_count`. |
 | `x3d_tile_selection_placement_at` | Copies the indexed placement into 16 column-major doubles mapping model coordinates to X3D world coordinates. |

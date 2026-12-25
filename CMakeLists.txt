@@ -10,6 +10,10 @@ project(x3d_cpp
 if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()
+# Name a static library once where the linker needs no more (Apple's warns of repeats).
+if(POLICY CMP0156)
+    cmake_policy(SET CMP0156 NEW)
+endif()
 
 include(GNUInstallDirs)
 

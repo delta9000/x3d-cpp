@@ -133,6 +133,7 @@ void InlineRuntimeSystem::expandSite(const SFNode &node, const auto &expanded) {
   scene_.pendingInlineFallbacks.merge(site.pendingInlineFallbacks);
   scene_.nodeBaseUrls.merge(site.nodeBaseUrls);
   scene_.deferredInlineResolvers.merge(site.deferredInlineResolvers);
+  scene_.refusedInlines.merge(site.refusedInlines);
   scene_.expandedInlineScenes.merge(site.expandedInlineScenes);
   for (auto &[group, original] : site.expandedInlines)
     scene_.expandedInlines[group] = std::move(original);
@@ -187,6 +188,9 @@ void InlineRuntimeSystem::update(double, X3DExecutionContext &ctx) {
       continue;
     }
     const auto url = inline_detail::readUrl(*n);
+    if (!scene_.refusedInlines.empty())
+      if (auto refused = scene_.refusedInlines.extract(ctx.sceneNodeRef(n)))
+        attempted_[n] = std::move(refused.mapped());
     if (auto it = attempted_.find(n); it != attempted_.end() && it->second == url &&
         !(poll && scene_.pendingInlines.count(n)))
       continue;
@@ -412,6 +416,7 @@ void InlineRuntimeSystem::addToScene(Tile &tile) {
   scene_.nodeBaseUrls.insert(child.nodeBaseUrls.begin(), child.nodeBaseUrls.end());
   scene_.deferredInlineResolvers.insert(child.deferredInlineResolvers.begin(),
                                         child.deferredInlineResolvers.end());
+  scene_.refusedInlines.insert(child.refusedInlines.begin(), child.refusedInlines.end());
   scene_.pendingInlines.insert(child.pendingInlines.begin(), child.pendingInlines.end());
   scene_.pendingInlineFallbacks.insert(child.pendingInlineFallbacks.begin(),
                                        child.pendingInlineFallbacks.end());
@@ -489,6 +494,7 @@ void InlineRuntimeSystem::finishReleases(X3DExecutionContext &ctx) {
   released_.clear();
   std::erase_if(scene_.nodeBaseUrls, [](const auto &entry) { return entry.first.expired(); });
   std::erase_if(scene_.deferredInlineResolvers, [](const auto &entry) { return entry.first.expired(); });
+  std::erase_if(scene_.refusedInlines, [](const auto &entry) { return entry.first.expired(); });
   if (departed_.empty()) return;
   for (auto &tile : std::exchange(departed_, {})) {
     takeFromScene(tile, ctx);
@@ -620,6 +626,7 @@ void InlineRuntimeSystem::releaseRemoved(X3DExecutionContext &ctx) {
   std::erase_if(scene_.nodeBaseUrls, expired);
   std::erase_if(scene_.protoInitialValueProfiles, expired);
   std::erase_if(scene_.deferredInlineResolvers, expired);
+  std::erase_if(scene_.refusedInlines, expired);
   std::erase_if(scene_.unitFieldSources, expired);
 }
 
@@ -802,6 +809,7 @@ void InlineRuntimeSystem::unload(X3DNode *inlineNode, X3DExecutionContext &ctx) 
   prune(scene_.nodeBaseUrls);
   prune(scene_.protoInitialValueProfiles);
   prune(scene_.deferredInlineResolvers);
+  prune(scene_.refusedInlines);
   prune(scene_.unitFieldSources);
   for (auto p = scene_.expandedSources.begin(); p != scene_.expandedSources.end();)
     if (nodes.count(p->first)) p = scene_.expandedSources.erase(p); else ++p;

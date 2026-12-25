@@ -235,3 +235,16 @@ TEST_CASE("meshInlineResolver: a document loaded after the parse keeps the limit
   CHECK_THROWS_AS(load({"child.x3d"}, dir.string()), x3d::ParseResourceLimitError);
   fs::remove_all(dir);
 }
+
+TEST_CASE("meshInlineResolver: files that name each other are reported as a cycle") {
+  const fs::path dir = fs::temp_directory_path() / "x3d_mesh_inline_cycle";
+  fs::create_directories(dir);
+  write(dir / "a.x3d", document(R"(<Inline url='"b.x3d"'/>)"));
+  write(dir / "b.x3d", document(R"(<Inline DEF='Back' url='"a.x3d"'/>)"));
+  const auto scene = importer::meshInlineResolver()({"a.x3d"}, dir.string());
+  REQUIRE(scene);
+  // The refused Inline is on record, so a running scene does not ask again.
+  REQUIRE(scene->refusedInlines.size() == 1);
+  CHECK(scene->refusedInlines.begin()->first.lock()->getDEF() == "Back");
+  fs::remove_all(dir);
+}

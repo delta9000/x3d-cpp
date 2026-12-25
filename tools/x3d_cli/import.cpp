@@ -160,11 +160,11 @@ int cmdImport(const std::vector<std::string> &args) {
         // The import writers produce X3D; a .wrl file would hold an X3D
         // ClassicVRML header that VRML97 readers reject.
         if (ext(outPath) == ".wrl")
-            throw UsageError("import writes X3D; use .x3d, .x3dv or .json, then "
+            throw UsageError("import writes X3D; use .x3d, .x3dv, .x3dj or .json, then "
                              "'x3d convert' for VRML97 .wrl");
         if (fmt == OutFmt::Unknown)
             throw UsageError("cannot tell the output format from '" + outPath +
-                             "'; use a .x3d, .x3dv or .json name, or pass -f xml|vrml|json");
+                             "'; use a .x3d, .x3dv, .x3dj or .json name, or pass -f xml|vrml|json");
     }
 
     std::optional<sdk::Profile> forced;

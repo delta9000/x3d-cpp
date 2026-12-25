@@ -307,7 +307,7 @@ The rules every command shares are on [CLI suite](cli-suite.md#commands).
 
 | Option | Does |
 |---|---|
-| `-o <output>` | Output file; the encoding follows the extension (`.x3d`, `.x3dv`, `.json`; `.wrl` is a usage error, so `x3d convert` the result for VRML97). Missing directories are created after a successful import |
+| `-o <output>` | Output file; the encoding follows the extension (`.x3d`, `.x3dv`, `.x3dj` or `.json`; `.wrl` is a usage error, so `x3d convert` the result for VRML97). Missing directories are created after a successful import |
 | `-f xml\|vrml\|json` | Output encoding, needed for stdout (`-o -`, or no `-o`) |
 | `--assets-dir <dir>` | Where `assets/` goes (default: the output's directory) |
 | `--texture-root <dir>` | Read external texture files only inside `<dir>` (default: the model's directory) |

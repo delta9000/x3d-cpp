@@ -2,7 +2,7 @@
 title: "C API: documents"
 summary: "Load, validate, edit, import and write documents through the C ABI, bound the work of a load, and supply resource bytes."
 tags: [reference, c-api, sdk]
-updated: 2026-12-24
+updated: 2026-12-25
 related:
   - index.md
   - ../subsystems/validation.md
@@ -128,7 +128,7 @@ expansion.
 | `defer_extern_protos` | Memory loads may accept a pending EXTERNPROTO and attach it on a subsequent session tick. Keep the load resource callback and its user data valid until the document is freed or its session is destroyed. The default reports `X3D_PENDING` from the load. |
 | `cancel` | A requested `x3d_cancel` stops the load with `X3D_ERR_CANCELLED`. |
 | `timeout_seconds` | Above 0, the load stops with `X3D_ERR_CANCELLED` once that much time has passed. |
-| `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements`, `max_cloned_field_bytes` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. Raise `max_cloned_field_bytes` for a PROTO with large arrays that is instanced many times. |
+| `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements`, `max_cloned_field_bytes` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. `max_document_depth` counts documents inside documents. The nesting of nodes in one document has a fixed limit of 1,000, past which the load is `X3D_ERR_PARSE`. Raise `max_cloned_field_bytes` for a PROTO with large arrays that is instanced many times. |
 
 A session keeps the limits of its document. They apply afresh to each document
 it loads while it runs (an Inline, a GeoLOD tile, a deferred EXTERNPROTO with
@@ -155,7 +155,9 @@ returning their bytes.
 
 `x3d_resource_handler(user, url, kind, reply)` supplies bytes for a
 URL the runtime needs, through the first two calls below. `url` is fragment-free and resolved against the
-requesting document's base, which may be a URL. `kind` is
+requesting document's base, which may be a URL. Its `..` segments are already applied, and
+percent escapes are left as written. A host that confines a scene decodes the url and compares it
+with the root it allows; a search for `..` is not enough. `kind` is
 `X3D_RESOURCE_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
 `_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY`, `_SCRIPT`, or `_METADATA`.
 A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_METADATA`.

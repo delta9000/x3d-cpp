@@ -127,6 +127,15 @@ A parent of `None` means the root nodes. `insert()` without a field uses the chi
 | `pick(origin, direction, view=None)` | The nearest `PickHit` on a world ray, or `None`. With a view, its eye chooses the LOD levels and turns the Billboards. |
 | `pick_pixel(view, x, y)` | The nearest `PickHit` through a pixel of a registered view, counted from the lower left, or `None`. |
 
+### Remote control
+
+Both raise `X3DError` with `Status.UNSUPPORTED` when the library has no X3DRC server.
+
+| Member | Result |
+|---|---|
+| `x3drc_listen(policy)` | Lets [X3DRC clients](x3drc-python.md) control the session at `ws://127.0.0.1:<port>/x3drc` and returns the port. `policy` is the path of a [policy file](../how-to/x3drc-write-a-policy.md), or the policy as a dict. Each tick answers the clients, so keep ticking. |
+| `x3drc_disconnect()` | Closes the listener and its clients. |
+
 ### Input and navigation
 
 The pointer calls need an [`interaction`](c-api/sessions.md#interaction) session option,
@@ -282,7 +291,8 @@ The structs are in the [render feed](c-api/render-feed.md#render-feed) part of
 | `View` | `world_to_clip`, `eye` (a `ViewEye`; without one a perspective matrix gives its own centre), `pixels` (width and height), `zero_to_one` for a clip depth of 0 to w |
 | `ViewEye` | `position`, `up` |
 | `SceneEdit` | `kind` (`"insert"`, `"move"`, `"remove"`, `"remove_all"`, `"add_route"` or `"remove_route"`), `node`, `field`, the parent `into`, the sibling `before`; `leave`, the place a node with several goes from, as parent, field and index; for a ROUTE `to` and `to_field` |
-| `PickHit` | `item_id` (`None` for a placement that no snapshot or delta has listed), `distance`, `point`, `normal` |
+| `PickHit` | `item_id` (`None` for a placement that no snapshot or delta has listed), `distance`, `point`, `normal`, the `Node`s `shape` and `geometry`, `path` (a `PickStep` for each node from a scene root to the shape). `shape.path` is the shape's path text. The nodes are `None` inside a StaticGroup, and `geometry` for particles |
+| `PickStep` | `node`, `def_name`, its place in the step before as `field` and `index` (`field` is empty for a root node), `enters_inline`, `proto_name` ([meaning](c-api/sessions.md#selecting-placements)) |
 | `PointerTarget` (C) | `hit`, `point`, `sensor`, `anchor`, `description` |
 | `Navigation` (C) | `mode` (`X3D_NAV_`), `offered_modes`, `speed`, `avatar_size`, `visibility_limit`, `near_distance`, `far_distance`, `bound_viewpoint` (an index into `viewpoints()`, or -1) |
 | `Viewpoint` (C) | `node`, `description`, `type`, `bound`, `def_name`, `pose` (to the world, column-major, without the user's moves) |
