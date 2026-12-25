@@ -91,7 +91,7 @@ come from a texture with `TEXTURE_BINDING` usage, because volumes read it.
 | `samples: 4` | 4x multisampling as `x3d_cpu_raster --samples 4`: `colorView` and `depthView` are 4x multisampled and the frame resolves into `resolveView`. The view's `samples` can change between frames |
 | `hostCamera: { view, projection, width, height }` | Draw with the host's matrices; see [Host camera](#host-camera) |
 | `fitCamera` (default true) | Without a bound Viewpoint, frame the scene as `fitCamera(bounds, fov, (0.45, 0.35, 1), 1.25)`; a finite visibility limit still applies. `render.html` turns it off for a scene with a LayerSet, as the CPU rasterizer does |
-| `clearColor` (default 0.10 0.12 0.18) | The clear colour without a Background |
+| `clearColor` (default 0 0 0) | The colour without a bound Background: the default `skyColor` (§7.2.2) |
 | `glyphAtlas: { width, height, rgba }` | The atlas the browser's glyph handler indexes. The smaller of red and alpha is the coverage |
 | `splatLod: { pixels, budget }` | [Splat LOD](#gaussian-splats) |
 | `splatSort: 'cpu'` | Sort splats on the CPU ([Gaussian splats](#gaussian-splats)) |

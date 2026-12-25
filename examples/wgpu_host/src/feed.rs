@@ -441,9 +441,11 @@ impl Session {
     pub fn decode_in_background(&self) {
         self.decoder.background.set(true);
     }
-    /// The images that are being decoded or not drawn yet.
+    /// The images that are being decoded or not on every shape yet.
     pub fn decoding(&self) -> usize {
-        self.decoder.pending()
+        // The first shape takes a decoded image. Others can follow frames later.
+        let shapes = (self.waiting.borrow().values()).any(|w| !w.jobs.is_empty());
+        self.decoder.pending().max(shapes.into())
     }
     /// Has the next update read the images that had not arrived again. False
     /// if that takes a new snapshot.
