@@ -192,7 +192,7 @@ private:
                        float panY, double dt, float speed);
   void writeCenterOfRotation(X3DExecutionContext &ctx, X3DNode *vp, const SFVec3f &centerLocal);
   void setPointOfRotation(X3DExecutionContext &ctx, X3DNode *vp, const PointerState &ps);
-  bool frameScene(X3DExecutionContext &ctx, X3DNode *vp);
+  bool frameScene(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav);
   void flyUpdate(X3DExecutionContext &ctx, X3DNode *vp, NavigationInfo *nav,
                  float dx, float dy, double dt, bool walk,
                  const SFVec3f &impulse);
