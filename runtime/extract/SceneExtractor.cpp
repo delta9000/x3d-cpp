@@ -1367,7 +1367,8 @@ void SceneExtractor::Impl::collectMaterialSubtree(const X3DNode *n, RenderItemId
 
 MeshRef SceneExtractor::Impl::cachedRawMesh(const X3DNode *geom, bool *recognized,
                                       const X3DNode *segment, SnapshotMemo *memo) {
-  const auto &entry = meshes_.raw(geom, segment, {meshOptions_, ctx_.geoProjection(), nurbsSetOf_},
+  const auto scope = geom && hasNodeKind(geom, kKindText) ? ctx_.fontScopeOf(geom) : FontScope{0};
+  const auto &entry = meshes_.raw(geom, segment, {meshOptions_, ctx_.geoProjection(), nurbsSetOf_, scope},
                                   memo != nullptr);
   if (!segment && entry.pendingGlyphs) pendingGeometry_.insert(geom);
   if (entry.mesh && entry.mesh->droppedForSize) sizeDropped_.insert(geom);

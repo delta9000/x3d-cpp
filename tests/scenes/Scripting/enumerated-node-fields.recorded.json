@@ -4,7 +4,7 @@
     {"t": 0.0, "changes": [["Text#0.lineBounds", "3 1"], ["Text#0.origin", "-3 0.8 0"], ["Text#0.textBounds", "3 1"], ["Text#1.lineBounds", "3 1"], ["Text#1.origin", "-1.5 1 0"], ["Text#1.textBounds", "3 1"], ["Text#2.lineBounds", "4.2 1"], ["Text#2.origin", "0 0.8 0"], ["Text#2.textBounds", "4.2 1"], ["Text#3.lineBounds", "3.6 1"], ["Text#3.origin", "0 0.8 0"], ["Text#3.textBounds", "3.6 1"]], "delta": [4, 0, 0, 0, 0, 0]},
     {"t": 0.1, "changes": [["Editor.list", "\"MIDDLE\" \"END\""], ["Editor.lists", "\"MIDDLE\" \"END\" \"2\" \"SLIP_2\" \"END\""], ["Editor.styles", "\"string\" \"BOLD\" \"PLAIN\" \"ITALIC\""]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [["Whole.justify", "BEGIN FIRST"], ["Whole.style", "BOLDITALIC"], ["Element.justify", "END"], ["Routed.justify", "MIDDLE END"], ["Routed.style", "ITALIC"], ["Surface.appliedParameters", "SLIP_1 SPEED_2"], ["Editor.echo", "\"BEGIN\" \"FIRST\""], ["Editor.routedList", "\"MIDDLE\" \"END\""], ["Editor.routedStyle", "ITALIC"]], "delta": [0, 0, 0, 3, 0, 0]},
-    {"t": 0.4, "changes": [["Text#1.origin", "0 0.8 0"], ["Text#2.origin", "-4.2 0.8 0"], ["Text#3.origin", "-1.8 1 0"]], "delta": [0, 0, 0, 3, 0, 0]}
+    {"t": 0.4, "changes": [["Text#1.origin", "0 0.8 0"], ["Text#2.origin", "-4.2 0.8 0"], ["Text#3.origin", "-1.8 1 0"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []
 }

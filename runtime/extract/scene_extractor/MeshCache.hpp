@@ -64,6 +64,8 @@ public:
     const geo::GeoProjection &projection;
     /// Each NURBS surface held by a NurbsSet, and that set.
     const std::unordered_map<const X3DNode *, const X3DNode *> &nurbsSets;
+    /// The file that holds a Text: equal Texts of two files can have two fonts.
+    FontScope fontScope = 0;
   };
 
   /// The mesh inputs of an exact Box, Sphere, Cone or Cylinder, as float bits
@@ -146,6 +148,7 @@ private:
   struct Slot {
     Entry entry;
     std::optional<Contents::iterator> content{};
+    FontScope fontScope = 0;
   };
   std::unordered_map<const X3DNode *, Slot> raw_;
   Contents contents_;

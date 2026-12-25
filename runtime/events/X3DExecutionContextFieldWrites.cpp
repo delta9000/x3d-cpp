@@ -724,6 +724,10 @@ FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, const 
       (field == "width" || field == "height" || field == "depth" ||
        field == "colorDepth" || field == "hasSound"))
     return {DirtyNone, false, false, false, bool(kind & kKindTransform), bool(kind & kPickSources)};
+  // The §15.4.2 outputs report a layout that was already made: the mesh stays,
+  // but the box and the pick mesh follow the fonts.
+  if ((kind & kKindText) && (field == "origin" || field == "lineBounds" || field == "textBounds"))
+    return {DirtyBounds, false, false, false, bool(kind & kKindTransform), bool(kind & kPickSources)};
   static constexpr std::string_view kTRS[] = {
       "translation", "rotation", "scale", "center", "scaleOrientation"};
   static constexpr std::string_view kChildren[] = {"children", "addChildren", "removeChildren"};

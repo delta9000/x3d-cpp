@@ -129,8 +129,9 @@ const MeshCache::Entry &MeshCache::raw(const X3DNode *geom, const X3DNode *owner
   // later write evicts and rebuilds only the written node's entry.
   const auto hash = geom ? contentHash(*geom, inputs) : std::nullopt;
   Slot slot;
+  slot.fontScope = inputs.fontScope;
   auto [hit, end] = hash ? contents_.equal_range(*hash) : std::pair{contents_.end(), contents_.end()};
-  while (hit != end && !sameContent(*hit->second, *geom)) ++hit;
+  while (hit != end && (raw_.at(hit->second).fontScope != slot.fontScope || !sameContent(*hit->second, *geom))) ++hit;
   if (hit != end) {
     slot.entry = raw_.at(hit->second).entry;
     if (const auto glyphs = glyphAtlases_.find(hit->second); glyphs != glyphAtlases_.end())
