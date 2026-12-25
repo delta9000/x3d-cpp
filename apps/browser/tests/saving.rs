@@ -74,7 +74,7 @@ fn save(window: &mut Window, path: &Path) -> String {
     }
 }
 
-// Until the dialog has the files.
+// Until the dialog has the files, and has moved to the middle in its new size.
 fn searched(window: &mut Window) {
     let start = Instant::now();
     while {
@@ -86,6 +86,7 @@ fn searched(window: &mut Window) {
         assert!(start.elapsed().as_secs() < 30, "the search goes on");
         std::thread::sleep(Duration::from_millis(5));
     }
+    window.run_steps(3);
 }
 
 fn below(folder: &Path) -> Vec<PathBuf> {
@@ -231,6 +232,7 @@ fn a_copy_takes_another_format_and_leaves_files_behind() {
     assert!(folder.0.join("f.x3dz").exists());
 
     menu(&mut window);
+    searched(&mut window);
     press(&mut window, "Cancel");
     assert!(window.query_by_label("Save a copy").is_none());
 }
