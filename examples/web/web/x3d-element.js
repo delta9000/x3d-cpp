@@ -57,8 +57,8 @@ export class X3DViewerElement extends HTMLElement {
       <div class="bar" part="toolbar" hidden>
         <select class="vp" aria-label="Viewpoint" title="Viewpoint"></select>
         <select class="mode" aria-label="Navigation mode"></select>
-        <button class="all" title="View all (End)">View all</button>
-        <button class="reset" title="Return to the viewpoint (Home)">Reset</button>
+        <button class="all" title="View the whole world">View all</button>
+        <button class="reset" title="Return to the viewpoint">Reset</button>
         <button class="helpButton icon" title="Controls" aria-label="Controls" aria-expanded="false" aria-controls="help">?</button>
         <button class="full icon" title="Full screen" aria-label="Full screen" aria-pressed="false">${FULLSCREEN_ICON}</button>
       </div>`;

@@ -28,7 +28,7 @@ editor and its report still work.
 | Source pane | The scene in the XML encoding. Your edits are kept in the browser, per lesson. Tab indents; Esc then Tab leaves the editor |
 | View | Drag to orbit, scroll to zoom, right-drag to pan, Page Down for the next viewpoint. On a touch screen one finger orbits and two fingers zoom and pan. View all brings the whole world back into sight |
 | Status chip | Valid, or the count of errors and warnings. A scene that does not parse leaves the last good world running |
-| Report | Each error or warning. A parse error marks its line in the margin; press the message to go there |
+| Report | Each error or warning, and each file that did not load. A message that names a line marks it in the margin; press the message to go there |
 | Console | What the world's Scripts print with `Browser.print`, and the errors they raise |
 | Exercises | The lesson's tasks, each with a hint. A task that is done stays ticked while you go on editing |
 | Solution | Shows a finished scene without ticking anything; My version brings yours back |

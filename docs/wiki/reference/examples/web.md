@@ -163,14 +163,18 @@ with the CPU rasterizer.
 (after 300 ms without typing) is parsed and validated with `X3DEditDocument`;
 a document that parses replaces the world through `loadString`, keeping the
 bound viewpoint and the user's view, and one that does not leaves the last
-world running. The status chip counts errors and warnings, the report lists
-them and the margin marks the line a parse error names. A console shows
+world running. The status chip counts errors and warnings and the report lists
+them, along with the files the world asked for that did not load and the
+shaders it could not use. The margin marks each line a message names, and
+pressing the message goes there. A console shows
 `scriptLog()`: what Scripts print and the errors they raise. The page runs
 `x3d_viewer` (Scripts on QuickJS), so it needs no cross-origin isolation, and
 draws with `WebGPUCanvas`. When the browser has no WebGPU, WebGPU fails to
 start or the device is lost later, the view shows the reason, the header badge
 reads "WebGPU required" with the reason in its tooltip, and the editor and
-report keep working.
+report keep working. An Anchor out of the world, or a Script's
+`Browser.loadURL`, opens in a new tab, and a world of the page's own origin
+opens there in the playground.
 
 | Query | Opens |
 |---|---|

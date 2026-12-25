@@ -31,9 +31,11 @@ public:
     }
   }
   std::uint32_t lineAt(std::size_t offset) const {
-    const auto line = std::lower_bound(ends_.begin(), ends_.end(), offset) - ends_.begin() + 1;
+    // size_t: ptrdiff_t has 32 bits on wasm32 and cannot hold the largest uint32_t.
+    const auto before = static_cast<std::size_t>(
+        std::lower_bound(ends_.begin(), ends_.end(), offset) - ends_.begin());
     return static_cast<std::uint32_t>(
-        std::min<std::ptrdiff_t>(line, std::numeric_limits<std::uint32_t>::max()));
+        std::min<std::size_t>(before, std::numeric_limits<std::uint32_t>::max() - 1) + 1);
   }
 
 private:

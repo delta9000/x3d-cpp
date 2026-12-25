@@ -93,7 +93,7 @@ let validation = null, loadError = null;
 let scriptLines = [];   // what the world's Scripts printed or raised since it loaded, the last 50 lines
 let missing = [];       // files the world asked for that did not load
 let shaders = [];       // why each unusable shader program was rejected
-browser.addEventListener('unload', () => { scriptLines = []; missing = []; shaders = []; });
+browser.addEventListener('unload', () => { scriptLines = []; });
 browser.addEventListener('error', ev => { loadError = ev.detail.error; showReport(); });
 browser.addEventListener('resource', ({ detail: r }) => {
   if (r.state !== 'failed' || missing.some(m => m.url === r.url)) return;
@@ -179,6 +179,7 @@ async function open(url) {
   carriedView = shownURL === url ? captureView() : null;
   shownURL = null;
   loadError = null;
+  missing = []; shaders = [];   // before the load: it fetches EXTERNPROTOs while the old world still runs
   await browser.loadString(text, base, url);
   shownURL = url;
   // The canvas holds its first frame until the world's images have decoded.
