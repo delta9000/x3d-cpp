@@ -386,8 +386,7 @@ impl App {
                         "Wireframe",
                         Features::POLYGON_MODE_LINE,
                     ),
-                    // Metal and DirectX have none.
-                    (Surfaces::Points, "Points", Features::POLYGON_MODE_POINT),
+                    (Surfaces::Points, "Points", Features::empty()),
                 ] {
                     let button = RadioButton::new(shown.surfaces == surfaces, name);
                     let button = ui
