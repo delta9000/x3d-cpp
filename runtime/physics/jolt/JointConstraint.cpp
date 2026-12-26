@@ -32,7 +32,7 @@ Vec3 turnBetween(Vec3 from, Vec3 to) {
   const Vec3 cross = from.Cross(to);
   const float sine = cross.Length();
   if (sine < 1.0e-9f) return Vec3::sZero();
-  return cross * (std::atan2(sine, from.Dot(to)) / sine);
+  return cross * (angleOf(sine, from.Dot(to)) / sine);
 }
 
 // The rotation vector of `q`, at most half a turn.
@@ -40,7 +40,7 @@ Vec3 rotationVector(Quat q) {
   if (q.GetW() < 0.0f) q = -q;
   const Vec3 v = q.GetXYZ();
   const float sine = v.Length();
-  return v * (sine < 1.0e-6f ? 2.0f : 2.0f * std::atan2(sine, q.GetW()) / sine);
+  return v * (sine < 1.0e-6f ? 2.0f : 2.0f * angleOf(sine, q.GetW()) / sine);
 }
 
 float inverseMass(const Body &b) {
@@ -192,7 +192,7 @@ int JointConstraint::Rows(float deltaTime, Row (&out)[kMaxRows]) const {
     const float length = cross.Length();
     if (length > 1.0e-6f) // else parallel: no direction to hold
       addAngular((axis1OnBody2_ ? -cross : cross) / length,
-                 -std::asin(std::clamp(u.Dot(v), -1.0f, 1.0f)));
+                 -static_cast<float>(std::asin(double(std::clamp(u.Dot(v), -1.0f, 1.0f)))));
     break;
   }
   case Rotation::Locked:

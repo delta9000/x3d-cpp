@@ -994,13 +994,18 @@ private:
   // Fetch and parse the first url entry from `next` on that loads. False with
   // `next` at an entry the resolver answered Pending for, or past the end when
   // none loads. Failed and unparsable entries give way to the next one.
+  // A call deadline moves by the time the host takes to fetch, which is not
+  // the Script's.
   bool fetchSceneFrom(Entry &e, const std::vector<std::string> &urls, std::size_t &next,
                       bool acceptEmpty, MFNode &nodes) {
     for (; next < urls.size(); ++next) {
       const auto &url = urls[next];
       if (url.empty()) continue;
       try {
+        const auto asked = std::chrono::steady_clock::now();
         const auto r = fetchResource(e.script, url, extract::AssetKind::Inline);
+        if (const auto deadline = e.sai.callDeadline())
+          e.sai.setCallDeadline(*deadline + (std::chrono::steady_clock::now() - asked));
         if (r.pending()) return false;
         if (!r.ready()) continue;
         namespace urls = x3d::codec::asset_document_detail;
