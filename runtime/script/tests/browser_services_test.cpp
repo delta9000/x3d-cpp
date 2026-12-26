@@ -32,6 +32,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1917,6 +1918,29 @@ TEST_CASE("browser services: a scene made from text imports, exports and loads E
     for (int now = 0; now < 7; ++now) session->tick(now);
     CAPTURE(scriptLog(*session));
     CHECK(title(*session) == "3,none,none,8,4,none,8,none,8,none");
+  }
+}
+
+TEST_CASE("browser services: a slow fetch leaves createX3DFromURL its time to parse") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    options.scripts.engines[0]->setCallBudget(std::chrono::seconds(1));
+    options.scripts.sceneFactory = codec::makeStringSceneFactory();
+    options.assetResolver = [](const std::string &, extract::AssetKind) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+      const std::string text = "<X3D profile='Full' version='4.0'><Scene><Transform/></Scene></X3D>";
+      return extract::AssetResult::makeReady({text.begin(), text.end()});
+    };
+    auto session = RuntimeSession::create(codec::parseDocument(scene(R"(<Group DEF='G'/><Script DEF='S' directOutput='true'>
+          <field name='g' type='SFNode' accessType='initializeOnly'><Group USE='G'/></field><![CDATA[ecmascript:
+          function initialize() { Browser.createX3DFromURL(new MFString('a.x3d'), g, 'set_children'); }]]></Script>)")),
+                                          options);
+    session->tick(0);
+    session->tick(1);
+    CAPTURE(scriptLog(*session));
+    CHECK(session->childNodes(session->scene().resolve("G").get(), "children").size() == 1);
   }
 }
 

@@ -228,13 +228,13 @@ void applyStop(BodyInterface &bi, jolt::JointConstraint &c, const JointStop &sto
     Quat q = c.RelativeRotation();
     if (q.GetW() < 0.0f) q = -q;
     if (stop.row == JointStop::Row::TwistX) {
-      position = 2.0f * std::atan2(q.GetX(), q.GetW());
+      position = 2.0f * angleOf(q.GetX(), q.GetW());
     } else {
       Quat swing, twist;
       // Remove wheel spin in the frame carrying axis1, then express the
       // steering angle in the same body2-relative-to-body1 sign as the rate.
       (reversed ? q.Conjugated() : q).GetSwingTwist(swing, twist);
-      position = 2.0f * std::atan2(swing.GetY(), swing.GetW());
+      position = 2.0f * angleOf(swing.GetY(), swing.GetW());
       if (reversed) position = -position;
     }
     rate = (b2->GetAngularVelocity() - b1->GetAngularVelocity()).Dot(n);
