@@ -69,6 +69,7 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
     if(X3D_CPP_BUILD_EXAMPLES)
         list(APPEND _x3d_behavior_targets
+            ${_x3d_integration_targets}
             x3d_example_01_load_validate_convert
             x3d_example_02_extract_render_feed
             x3d_example_03_attach_behavior_tick
@@ -211,6 +212,7 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
     if(X3D_CPP_BUILD_EXAMPLES)
         list(APPEND _x3d_behavior_tests
+            ${_x3d_integration_targets}
             x3d_example_01_load_validate_convert
             x3d_example_02_extract_render_feed
             x3d_example_03_attach_behavior_tick
