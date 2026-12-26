@@ -133,7 +133,7 @@ TEST_CASE("C feed: scoped texture projectors and EnvironmentLights") {
   CHECK(e.has_specular_texture == 0);
   CHECK(e.environment_to_world[0] == doctest::Approx(1));
   CHECK(x3d_environment_lights_texture(lights, 0, X3D_ENVIRONMENT_DIFFUSE, &texture, sizeof texture) == X3D_ERR_NOT_FOUND);
-  CHECK(x3d_environment_lights_texture(lights, 0, 0, &texture, sizeof texture) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture(lights, 0, x3d_environment_texture(0), &texture, sizeof texture) == X3D_ERR_ARGUMENT);
   CHECK(x3d_environment_lights_texture_stage_at(lights, 0, X3D_ENVIRONMENT_DIFFUSE, 0, &texture, sizeof texture) == X3D_ERR_NOT_FOUND);
   for (uint32_t id : s.items) {
     size_t n = 0;
@@ -195,8 +195,10 @@ TEST_CASE("C feed: EnvironmentLight cube faces belong to the light snapshot") {
   CHECK(face.rgba == nullptr);
   CHECK(x3d_environment_lights_texture_stage_at(lights.get(), 0, X3D_ENVIRONMENT_DIFFUSE, 6, &face, sizeof face) == X3D_ERR_NOT_FOUND);
   CHECK(x3d_environment_lights_texture_stage_at(lights.get(), 1, X3D_ENVIRONMENT_DIFFUSE, 0, &face, sizeof face) == X3D_ERR_NOT_FOUND);
-  CHECK(x3d_environment_lights_texture_stage_at(lights.get(), 0, 3, 0, &face, sizeof face) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_environment_lights_texture_stage_at(nullptr, 0, 0, 0, &face, sizeof face) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture_stage_at(lights.get(), 0, x3d_environment_texture(3), 0, &face,
+                                                sizeof face) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_environment_lights_texture_stage_at(nullptr, 0, x3d_environment_texture(0), 0, &face,
+                                                sizeof face) == X3D_ERR_ARGUMENT);
   CHECK(x3d_environment_lights_texture_stage_at(lights.get(), 0, X3D_ENVIRONMENT_DIFFUSE, 0, nullptr, sizeof(x3d_texture_data)) == X3D_ERR_ARGUMENT);
 }
 

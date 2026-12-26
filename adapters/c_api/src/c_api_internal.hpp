@@ -335,6 +335,11 @@ x3d_status boundary(F &&fn, x3d_status runtimeError = X3D_ERR_INTERNAL) noexcept
   }
 }
 
+// A header enumeration that numbers the values of an SDK one in order, from 1.
+template <class Wire, class Native> constexpr Wire fromOne(Native value) {
+  return static_cast<Wire>(static_cast<int32_t>(value) + 1);
+}
+
 template <class T> T &required(T *pointer) {
   require(pointer, X3D_ERR_ARGUMENT, "required pointer is null");
   return *pointer;

@@ -601,7 +601,7 @@ impl Author {
     ) -> Result<Option<Self>> {
         let mut raw = std::ptr::null_mut();
         let status = unsafe { x3d_session_item_shader(s.raw, id, &mut raw) };
-        if status == X3D_ERR_NOT_FOUND as x3d_status {
+        if status == X3D_ERR_NOT_FOUND {
             return Ok(None);
         }
         check(status)?;

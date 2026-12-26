@@ -42,9 +42,7 @@ fn translucent(rgba: &[u8]) -> bool {
 fn voxels(bytes: &[u8], limit: u32) -> Option<Image> {
     let mut handle = std::ptr::null_mut();
     // SAFETY: the library reads the bytes during the call only.
-    if unsafe { x3d_voxels_decode(bytes.as_ptr(), bytes.len(), &mut handle) }
-        != X3D_OK as x3d_status
-    {
+    if unsafe { x3d_voxels_decode(bytes.as_ptr(), bytes.len(), &mut handle) } != X3D_OK {
         return None;
     }
     let mut v = x3d_voxel_data::default();
@@ -52,7 +50,7 @@ fn voxels(bytes: &[u8], limit: u32) -> Option<Image> {
     let data = unsafe {
         let status = x3d_voxels_view(handle, &mut v, size_of_val(&v));
         let size = [v.width, v.height, v.depth, 4].map(|n| n as usize);
-        let fits = status == X3D_OK as x3d_status && v.width <= limit && v.height <= limit;
+        let fits = status == X3D_OK && v.width <= limit && v.height <= limit;
         let data = fits.then(|| std::slice::from_raw_parts(v.rgba, size.iter().product()).to_vec());
         x3d_voxels_free(handle);
         data?

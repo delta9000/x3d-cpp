@@ -41,7 +41,7 @@ impl Skin {
         unsafe {
             let mut raw = std::ptr::null_mut();
             let status = x3d_session_item_skin(s.raw, id, &mut raw);
-            if status == X3D_ERR_ARGUMENT as x3d_status {
+            if status == X3D_ERR_ARGUMENT {
                 return Ok(None);
             }
             check(status)?;
@@ -562,7 +562,7 @@ impl Mesh {
             let channel = |k: usize, read: unsafe extern "C" fn(_, _, _) -> _| {
                 let mut p = std::ptr::null::<f32>();
                 let status: x3d_status = read(mesh.0.cast_const(), k.min(last), &mut p as *mut _);
-                if status == X3D_OK as x3d_status {
+                if status == X3D_OK {
                     p
                 } else {
                     std::ptr::null()

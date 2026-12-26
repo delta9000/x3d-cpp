@@ -111,8 +111,8 @@ TEST_CASE("viewpoint steps wrap around and add up within a tick") {
   CHECK(step({X3D_VIEWPOINT_NEXT, X3D_VIEWPOINT_NEXT}, 0) == 2);
   CHECK(step({X3D_VIEWPOINT_FIRST}) == 0);
   CHECK(step({X3D_VIEWPOINT_PREVIOUS}) == 2);
-  CHECK(x3d_session_change_viewpoint(s.session, 0, -1) == X3D_ERR_ARGUMENT);
-  CHECK(x3d_session_change_viewpoint(s.session, 5, -1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_change_viewpoint(s.session, x3d_viewpoint_step(0), -1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_change_viewpoint(s.session, x3d_viewpoint_step(5), -1) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_change_viewpoint(s.session, X3D_VIEWPOINT_NEXT, 1) == X3D_ERR_NOT_FOUND);
   CHECK(x3d_session_change_viewpoint(s.session, X3D_VIEWPOINT_NEXT, -2) == X3D_ERR_NOT_FOUND);
 }

@@ -18,6 +18,15 @@
 #  define X3D_C_API
 #endif
 
+/* An enumeration type is 32 bits wide. C++ and C23 say so with a base type; an
+ * older C compiler picks a 32-bit type unless told otherwise (-fshort-enums),
+ * which x3d_enum_size_check rejects. */
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+#  define X3D_ENUM_BASE(type) : type
+#else
+#  define X3D_ENUM_BASE(type)
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -46,8 +55,11 @@ extern "C" {
  * reads the contents of an owned object.
  *
  * The constants of an enumeration share a prefix that no other enumeration's
- * constants have: X3D_ITEM_KIND_MESH, X3D_ITEM_ROLE_VISUAL. The typedefs are
- * plain integers, so compilers do not report a constant of the wrong one.
+ * constants have: X3D_ITEM_KIND_MESH, X3D_ITEM_ROLE_VISUAL. Each has a
+ * type of its own, so C++ rejects an assignment or argument of another one and
+ * C compilers can warn about it. The bit sets x3d_feature, x3d_interaction and
+ * x3d_modifiers and the 16-bit x3d_component_type are integers. A newer library
+ * may give a value the header does not name.
  *
  * Text is UTF-8, file paths included, also on Windows.
  *
@@ -96,8 +108,7 @@ extern "C" {
  *  - ERR_DETACHED for a node that has left the session's scene,
  *  - ERR_BUSY and ERR_SESSION_FAILED on a session, ERR_MEMORY and ERR_INTERNAL. */
 
-typedef int32_t x3d_status;
-enum {
+typedef enum x3d_status X3D_ENUM_BASE(int32_t) {
   X3D_OK = 0,
   X3D_ERR_ARGUMENT = 1,      /* a missing, malformed or out of range argument */
   X3D_ERR_PARSE = 2,         /* the input could not be parsed */
@@ -120,7 +131,8 @@ enum {
   X3D_ERR_IO = 15,           /* the file could not be opened or read */
   X3D_PENDING = 16,          /* resource bytes are still on their way: load again later */
   X3D_ERR_CANCELLED = 17     /* the x3d_cancel was requested or the timeout passed */
-};
+} x3d_status;
+typedef char x3d_enum_size_check[sizeof(x3d_status) == 4 ? 1 : -1];
 
 typedef struct x3d_doc x3d_doc;
 typedef struct x3d_diagnostics x3d_diagnostics;
@@ -172,14 +184,13 @@ X3D_C_API const char *x3d_last_error(void);
  * line counts in the text given to the call, unpacked. */
 X3D_C_API uint32_t x3d_last_error_line(void);
 
-typedef uint32_t x3d_encoding;
-enum {
+typedef enum x3d_encoding X3D_ENUM_BASE(uint32_t) {
   X3D_ENCODING_AUTO = 0,
   X3D_ENCODING_XML = 1,
   X3D_ENCODING_CLASSIC = 2,
   X3D_ENCODING_JSON = 3,
   X3D_ENCODING_VRML97 = 4       /* Only for x3d_doc_write_with, minor 16. */
-};
+} x3d_encoding;
 
 typedef struct x3d_string {
   const char *data;
@@ -191,19 +202,17 @@ typedef struct x3d_buffer {
   size_t size;   /* Bytes excluding the terminator. */
 } x3d_buffer;
 
-typedef uint32_t x3d_resource_kind;
-enum {
+typedef enum x3d_resource_kind X3D_ENUM_BASE(uint32_t) {
   X3D_RESOURCE_KIND_INLINE = 1, X3D_RESOURCE_KIND_EXTERNPROTO = 2,
   X3D_RESOURCE_KIND_TEXTURE = 3, X3D_RESOURCE_KIND_MOVIE = 4,
   X3D_RESOURCE_KIND_AUDIO = 5, X3D_RESOURCE_KIND_SHADER = 6,
   X3D_RESOURCE_KIND_FONT = 7, X3D_RESOURCE_KIND_EXTERNAL_GEOMETRY = 8,
   X3D_RESOURCE_KIND_SCRIPT = 9, X3D_RESOURCE_KIND_METADATA = 10
-};
-typedef uint32_t x3d_resource_status;
-enum {
+} x3d_resource_kind;
+typedef enum x3d_resource_status X3D_ENUM_BASE(uint32_t) {
   X3D_RESOURCE_STATUS_READY = 1, X3D_RESOURCE_STATUS_PENDING = 2,
   X3D_RESOURCE_STATUS_FAILED = 3
-};
+} x3d_resource_status;
 /* Where a resource handler puts its answer. Valid until the handler returns. */
 typedef struct x3d_resource_reply x3d_resource_reply;
 /* The resource's bytes, copied before the call returns; NULL with size 0 for an
@@ -349,8 +358,7 @@ X3D_C_API x3d_status x3d_doc_write_with(const x3d_doc *doc, const x3d_write_opti
 /* Frees the bytes and clears *buffer. */
 X3D_C_API void x3d_buffer_free(x3d_buffer *buffer);
 
-typedef uint32_t x3d_diagnostic_category;
-enum {
+typedef enum x3d_diagnostic_category X3D_ENUM_BASE(uint32_t) {
   X3D_DIAGNOSTIC_CATEGORY_RANGE = 1,
   X3D_DIAGNOSTIC_CATEGORY_PROTO = 2,
   X3D_DIAGNOSTIC_CATEGORY_INLINE = 3,
@@ -367,10 +375,11 @@ enum {
   X3D_DIAGNOSTIC_CATEGORY_IMPORT = 14,       /* model content an import could not map */
   X3D_DIAGNOSTIC_CATEGORY_ROOM = 15,         /* rejected room input or RoomGroup placement */
   X3D_DIAGNOSTIC_CATEGORY_OMITTED = 16       /* what a written document left out */
-};
+} x3d_diagnostic_category;
 
-typedef uint32_t x3d_diagnostic_severity;
-enum { X3D_DIAGNOSTIC_SEVERITY_WARNING = 1, X3D_DIAGNOSTIC_SEVERITY_ERROR = 2 };
+typedef enum x3d_diagnostic_severity X3D_ENUM_BASE(uint32_t) {
+  X3D_DIAGNOSTIC_SEVERITY_WARNING = 1, X3D_DIAGNOSTIC_SEVERITY_ERROR = 2
+} x3d_diagnostic_severity;
 
 typedef struct x3d_diagnostic {
   x3d_diagnostic_category category;
@@ -432,8 +441,9 @@ X3D_C_API void x3d_shortfalls_free(x3d_shortfalls *shortfalls);
 
 /* ---- Model import ---- */
 
-typedef uint32_t x3d_import_autoplay;
-enum { X3D_AUTOPLAY_FIRST = 0, X3D_AUTOPLAY_ALL = 1, X3D_AUTOPLAY_NONE = 2 };
+typedef enum x3d_import_autoplay X3D_ENUM_BASE(uint32_t) {
+  X3D_AUTOPLAY_FIRST = 0, X3D_AUTOPLAY_ALL = 1, X3D_AUTOPLAY_NONE = 2
+} x3d_import_autoplay;
 typedef struct x3d_import_options {
   uint32_t struct_size;
   const char *backend;          /* "gltf", "bvh" or "splats"; NULL or empty: by the file. */
@@ -476,11 +486,10 @@ X3D_C_API x3d_status x3d_doc_import_splats(const uint8_t *data, size_t size, con
 typedef struct x3d_view_eye {
   float position[3], up[3]; /* In world coordinates. */
 } x3d_view_eye;
-typedef uint32_t x3d_clip_depth;
-enum {
+typedef enum x3d_clip_depth X3D_ENUM_BASE(uint32_t) {
   X3D_CLIP_GL = 0,           /* Clip depth -w to w. */
   X3D_CLIP_ZERO_TO_ONE = 1   /* Clip depth 0 to w. */
-};
+} x3d_clip_depth;
 /* One view a host draws: an eye, a wall or a viewport. */
 typedef struct x3d_view {
   uint32_t struct_size;
@@ -584,8 +593,7 @@ X3D_C_API x3d_status x3d_session_node_path(const x3d_session *session, const x3d
 X3D_C_API x3d_status x3d_session_find_path(const x3d_session *session, const char *path,
                                           const x3d_node **out);
 
-typedef uint32_t x3d_field_type;
-enum {
+typedef enum x3d_field_type X3D_ENUM_BASE(uint32_t) {
   X3D_SFBOOL = 1, X3D_MFBOOL = 2,
   X3D_SFINT32 = 3, X3D_MFINT32 = 4,
   X3D_SFFLOAT = 5, X3D_MFFLOAT = 6,
@@ -612,7 +620,7 @@ enum {
   X3D_SFNODE = 43, X3D_MFNODE = 44,
   /* Image values are x3d_image elements. */
   X3D_SFIMAGE = 45, X3D_MFIMAGE = 46
-};
+} x3d_field_type;
 
 /* One SFImage: width * height pixels of `components` bytes each (1 intensity,
  * 2 intensity and alpha, 3 RGB, 4 RGBA), rows from the bottom up, as X3D
@@ -682,7 +690,7 @@ typedef struct x3d_item_ids {
 } x3d_item_ids;
 
 /* Why a delta replaced the whole live set. Added in minor 1. */
-typedef enum x3d_replacement_reason {
+typedef enum x3d_replacement_reason X3D_ENUM_BASE(uint32_t) {
   X3D_REPLACEMENT_NONE = 0,                /* the delta lists only what changed */
   X3D_REPLACEMENT_VIEW_CHANGE = 1,         /* another view was asked for */
   X3D_REPLACEMENT_MISSED_TICK = 2,         /* a tick with changes was never read */
@@ -703,7 +711,7 @@ typedef struct x3d_render_changes {
   /* 1 when the walk stopped at a budget (graph walk visits or mesh vertices),
    * so the changes describe part of the scene. They still apply. */
   uint8_t truncated;
-  uint32_t replacement; /* x3d_replacement_reason; added in minor 1 */
+  x3d_replacement_reason replacement; /* Added in minor 1. */
 } x3d_render_changes;
 
 /* A full snapshot starts a new ID baseline. The first delta also starts one.
@@ -743,8 +751,9 @@ typedef struct x3d_glb_options {
 X3D_C_API x3d_status x3d_session_write_glb(const x3d_session *session, const x3d_glb_options *options,
                                           x3d_buffer *out);
 
-typedef uint32_t x3d_topology;
-enum { X3D_TOPOLOGY_TRIANGLES = 1, X3D_TOPOLOGY_LINES = 2, X3D_TOPOLOGY_POINTS = 3 };
+typedef enum x3d_topology X3D_ENUM_BASE(uint32_t) {
+  X3D_TOPOLOGY_TRIANGLES = 1, X3D_TOPOLOGY_LINES = 2, X3D_TOPOLOGY_POINTS = 3
+} x3d_topology;
 
 typedef struct x3d_mesh_data {
   const float *positions;    /* 3 floats per vertex. */
@@ -893,15 +902,17 @@ X3D_C_API void x3d_mesh_free(x3d_mesh *mesh);
 
 typedef struct x3d_material x3d_material;
 
-typedef uint32_t x3d_material_model;
-enum { X3D_MATERIAL_PHONG = 1, X3D_MATERIAL_PHYSICAL = 2, X3D_MATERIAL_UNLIT = 3 };
+typedef enum x3d_material_model X3D_ENUM_BASE(uint32_t) {
+  X3D_MATERIAL_PHONG = 1, X3D_MATERIAL_PHYSICAL = 2, X3D_MATERIAL_UNLIT = 3
+} x3d_material_model;
 
-typedef uint32_t x3d_alpha_mode;
 /* Appearance.alphaMode. With AUTO, the X3D default, the host picks: X3D 3
  * rendering blends when transparency is above 0 and draws opaque otherwise.
  * OPAQUE ignores alpha and MASK discards below alpha_cutoff, whatever the
  * transparency. */
-enum { X3D_ALPHA_OPAQUE = 1, X3D_ALPHA_MASK = 2, X3D_ALPHA_BLEND = 3, X3D_ALPHA_AUTO = 4 };
+typedef enum x3d_alpha_mode X3D_ENUM_BASE(uint32_t) {
+  X3D_ALPHA_OPAQUE = 1, X3D_ALPHA_MASK = 2, X3D_ALPHA_BLEND = 3, X3D_ALPHA_AUTO = 4
+} x3d_alpha_mode;
 
 /* Fields outside the selected model keep their X3D defaults. */
 typedef struct x3d_material_data {
@@ -944,17 +955,15 @@ typedef struct x3d_material_data {
   uint8_t volume_box_default;
 } x3d_material_data;
 
-typedef uint32_t x3d_texture_slot;
-enum {
+typedef enum x3d_texture_slot X3D_ENUM_BASE(uint32_t) {
   X3D_TEXTURE_SLOT_BASE_COLOR = 1, X3D_TEXTURE_SLOT_NORMAL = 2,
   X3D_TEXTURE_SLOT_EMISSIVE = 3, X3D_TEXTURE_SLOT_OCCLUSION = 4,
   X3D_TEXTURE_SLOT_METALLIC_ROUGHNESS = 5, X3D_TEXTURE_SLOT_SPECULAR = 6,
   X3D_TEXTURE_SLOT_DIFFUSE = 7, X3D_TEXTURE_SLOT_SHININESS = 8,
   X3D_TEXTURE_SLOT_AMBIENT = 9
-};
+} x3d_texture_slot;
 
-typedef uint32_t x3d_texture_source;
-enum {
+typedef enum x3d_texture_source X3D_ENUM_BASE(uint32_t) {
   X3D_TEXTURE_SOURCE_URL = 1,     /* ImageTexture: resolve urls against base_url. */
   X3D_TEXTURE_SOURCE_PIXELS = 2,  /* PixelTexture: RGBA8 pixels below. */
   X3D_TEXTURE_SOURCE_MOVIE = 3,   /* MovieTexture: urls, and `movie`. */
@@ -974,39 +983,34 @@ enum {
   X3D_TEXTURE_SOURCE_GENERATED_CUBE = 6,
   X3D_TEXTURE_SOURCE_3D = 7,      /* X3DTexture3DNode: urls, or slices as stages. */
   X3D_TEXTURE_SOURCE_RENDERED = 8 /* RenderedTexture: drawn by the host; size in width/height. */
-};
+} x3d_texture_source;
 
-typedef uint32_t x3d_boundary_mode;
-enum {
+typedef enum x3d_boundary_mode X3D_ENUM_BASE(uint32_t) {
   X3D_BOUNDARY_REPEAT = 1, X3D_BOUNDARY_CLAMP = 2, X3D_BOUNDARY_CLAMP_TO_EDGE = 3,
   X3D_BOUNDARY_CLAMP_TO_BOUNDARY = 4, X3D_BOUNDARY_MIRRORED_REPEAT = 5
-};
-typedef uint32_t x3d_mag_filter;
-enum {
+} x3d_boundary_mode;
+typedef enum x3d_mag_filter X3D_ENUM_BASE(uint32_t) {
   X3D_MAG_DEFAULT = 1, X3D_MAG_AVG_PIXEL = 2, X3D_MAG_NEAREST_PIXEL = 3,
   X3D_MAG_FASTEST = 4, X3D_MAG_NICEST = 5
-};
-typedef uint32_t x3d_min_filter;
-enum {
+} x3d_mag_filter;
+typedef enum x3d_min_filter X3D_ENUM_BASE(uint32_t) {
   X3D_MIN_DEFAULT = 1, X3D_MIN_AVG_PIXEL = 2, X3D_MIN_AVG_PIXEL_AVG_MIPMAP = 3,
   X3D_MIN_AVG_PIXEL_NEAREST_MIPMAP = 4, X3D_MIN_NEAREST_PIXEL = 5,
   X3D_MIN_NEAREST_PIXEL_AVG_MIPMAP = 6, X3D_MIN_NEAREST_PIXEL_NEAREST_MIPMAP = 7,
   X3D_MIN_FASTEST = 8, X3D_MIN_NICEST = 9
-};
-typedef uint32_t x3d_tex_coord_gen_mode;
-enum {
+} x3d_min_filter;
+typedef enum x3d_tex_coord_gen_mode X3D_ENUM_BASE(uint32_t) {
   X3D_TEXGEN_SPHERE = 1, X3D_TEXGEN_CAMERASPACENORMAL = 2, X3D_TEXGEN_CAMERASPACEPOSITION = 3,
   X3D_TEXGEN_CAMERASPACEREFLECTIONVECTOR = 4, X3D_TEXGEN_SPHERE_LOCAL = 5, X3D_TEXGEN_COORD = 6,
   X3D_TEXGEN_COORD_EYE = 7, X3D_TEXGEN_NOISE = 8, X3D_TEXGEN_NOISE_EYE = 9,
   X3D_TEXGEN_SPHERE_REFLECT = 10, X3D_TEXGEN_SPHERE_REFLECT_LOCAL = 11
-};
+} x3d_tex_coord_gen_mode;
 
-typedef uint32_t x3d_texture_compression;
-enum {
+typedef enum x3d_texture_compression X3D_ENUM_BASE(uint32_t) {
   X3D_TEXTURE_COMPRESSION_DEFAULT = 1, X3D_TEXTURE_COMPRESSION_FASTEST = 2,
   X3D_TEXTURE_COMPRESSION_HIGH = 3, X3D_TEXTURE_COMPRESSION_LOW = 4,
   X3D_TEXTURE_COMPRESSION_MEDIUM = 5, X3D_TEXTURE_COMPRESSION_NICEST = 6
-};
+} x3d_texture_compression;
 
 typedef struct x3d_texture_data {
   x3d_texture_slot slot;
@@ -1264,8 +1268,9 @@ X3D_C_API x3d_status x3d_session_visible_items(const x3d_session *session, const
 
 typedef struct x3d_lights x3d_lights;
 
-typedef uint32_t x3d_light_type;
-enum { X3D_LIGHT_DIRECTIONAL = 1, X3D_LIGHT_POINT = 2, X3D_LIGHT_SPOT = 3 };
+typedef enum x3d_light_type X3D_ENUM_BASE(uint32_t) {
+  X3D_LIGHT_DIRECTIONAL = 1, X3D_LIGHT_POINT = 2, X3D_LIGHT_SPOT = 3
+} x3d_light_type;
 
 typedef struct x3d_light_data {
   x3d_light_type type;
@@ -1308,8 +1313,9 @@ X3D_C_API x3d_status x3d_session_item_lights(const x3d_session *session, uint32_
 
 typedef struct x3d_environment x3d_environment;
 
-typedef uint32_t x3d_fog_type;
-enum { X3D_FOG_LINEAR = 1, X3D_FOG_EXPONENTIAL = 2 };
+typedef enum x3d_fog_type X3D_ENUM_BASE(uint32_t) {
+  X3D_FOG_LINEAR = 1, X3D_FOG_EXPONENTIAL = 2
+} x3d_fog_type;
 
 typedef struct x3d_environment_data {
   uint8_t has_background;
@@ -1344,18 +1350,16 @@ X3D_C_API void x3d_environment_free(x3d_environment *environment);
 
 /* ---- Render feed: placement state, layers, scoped lights and fog ---- */
 
-typedef uint32_t x3d_item_kind;
-enum {
+typedef enum x3d_item_kind X3D_ENUM_BASE(uint32_t) {
   X3D_ITEM_KIND_MESH = 1,       /* x3d_session_item_mesh */
   X3D_ITEM_KIND_PARTICLES = 2,  /* x3d_session_item_particles (§40) */
   X3D_ITEM_KIND_VOLUME = 3,     /* x3d_session_item_volume (§41); the mesh is its box */
   X3D_ITEM_KIND_SPLATS = 4      /* x3d_session_item_splats; mesh positions are the centres */
-};
-typedef uint32_t x3d_item_role;
-enum {
+} x3d_item_kind;
+typedef enum x3d_item_role X3D_ENUM_BASE(uint32_t) {
   X3D_ITEM_ROLE_VISUAL = 1,
   X3D_ITEM_ROLE_COLLISION_PROXY = 2 /* §37 collision geometry; only with collision proxies on */
-};
+} x3d_item_role;
 
 #define X3D_MAX_CLIP_PLANES 6
 
@@ -1431,8 +1435,9 @@ X3D_C_API x3d_status x3d_session_set_surface(x3d_session *session, uint32_t widt
                                             uint32_t height, float pixels_per_point);
 
 typedef struct x3d_projectors x3d_projectors;
-typedef uint32_t x3d_projector_type;
-enum { X3D_PROJECTOR_PERSPECTIVE = 1, X3D_PROJECTOR_PARALLEL = 2 };
+typedef enum x3d_projector_type X3D_ENUM_BASE(uint32_t) {
+  X3D_PROJECTOR_PERSPECTIVE = 1, X3D_PROJECTOR_PARALLEL = 2
+} x3d_projector_type;
 typedef struct x3d_projector_data {
   x3d_projector_type type;
   float color[3];
@@ -1490,8 +1495,9 @@ X3D_C_API x3d_status x3d_environment_lights_count(const x3d_environment_lights *
 X3D_C_API x3d_status x3d_environment_lights_at(const x3d_environment_lights *lights,
                                                size_t index, x3d_environment_light_data *out,
                                                size_t out_size);
-typedef uint32_t x3d_environment_texture;
-enum { X3D_ENVIRONMENT_DIFFUSE = 1, X3D_ENVIRONMENT_SPECULAR = 2 };
+typedef enum x3d_environment_texture X3D_ENUM_BASE(uint32_t) {
+  X3D_ENVIRONMENT_DIFFUSE = 1, X3D_ENVIRONMENT_SPECULAR = 2
+} x3d_environment_texture;
 /* Its diffuseTexture or specularTexture. ERR_NOT_FOUND when not authored. */
 X3D_C_API x3d_status x3d_environment_lights_texture(const x3d_environment_lights *lights,
                                                    size_t index, x3d_environment_texture which,
@@ -1552,8 +1558,10 @@ X3D_C_API x3d_status x3d_session_rendered_texture_environment(const x3d_session 
                                                              x3d_environment **out);
 
 typedef struct x3d_generated_cube_maps x3d_generated_cube_maps;
-typedef uint32_t x3d_cube_map_update; /* GeneratedCubeMapTexture.update */
-enum { X3D_CUBE_MAP_NONE = 1, X3D_CUBE_MAP_NEXT_FRAME_ONLY = 2, X3D_CUBE_MAP_ALWAYS = 3 };
+/* GeneratedCubeMapTexture.update */
+typedef enum x3d_cube_map_update X3D_ENUM_BASE(uint32_t) {
+  X3D_CUBE_MAP_NONE = 1, X3D_CUBE_MAP_NEXT_FRAME_ONLY = 2, X3D_CUBE_MAP_ALWAYS = 3
+} x3d_cube_map_update;
 typedef struct x3d_generated_cube_map_data {
   uint64_t target;             /* Equals x3d_texture_data.target of the GENERATED_CUBE
                                 * textures sampling it. */
@@ -1620,11 +1628,10 @@ X3D_C_API x3d_status x3d_session_pdu_visual_at(const x3d_session *session, size_
 /* ---- Render feed: particles, volumes, splats ---- */
 
 typedef struct x3d_particles x3d_particles;
-typedef uint32_t x3d_particle_type;
-enum {
+typedef enum x3d_particle_type X3D_ENUM_BASE(uint32_t) {
   X3D_PARTICLE_LINE = 1, X3D_PARTICLE_POINT = 2, X3D_PARTICLE_QUAD = 3,
   X3D_PARTICLE_SPRITE = 4, X3D_PARTICLE_TRIANGLE = 5, X3D_PARTICLE_GEOMETRY = 6
-};
+} x3d_particle_type;
 typedef struct x3d_particle_data {
   x3d_particle_type type;      /* ParticleSystem.geometryType. */
   size_t count;
@@ -1654,10 +1661,9 @@ X3D_C_API x3d_status x3d_session_item_particle_mesh(const x3d_session *session, 
                                                    const float camera_up[3], x3d_mesh **out);
 
 typedef struct x3d_volume x3d_volume;
-typedef uint32_t x3d_volume_kind;
-enum {
+typedef enum x3d_volume_kind X3D_ENUM_BASE(uint32_t) {
   X3D_VOLUME_KIND_DATA = 1, X3D_VOLUME_KIND_ISO_SURFACE = 2, X3D_VOLUME_KIND_SEGMENTED = 3
-};
+} x3d_volume_kind;
 typedef struct x3d_volume_data {
   x3d_volume_kind kind;
   float dimensions[3];         /* Local box size, centred on the origin. */
@@ -1674,21 +1680,20 @@ typedef struct x3d_volume_data {
   size_t segment_enabled_count;
 } x3d_volume_data;
 
-typedef uint32_t x3d_volume_style_kind;
-enum {
+typedef enum x3d_volume_style_kind X3D_ENUM_BASE(uint32_t) {
   X3D_VOLUME_STYLE_OPACITY_MAP = 1, X3D_VOLUME_STYLE_BOUNDARY_ENHANCEMENT = 2,
   X3D_VOLUME_STYLE_CARTOON = 3, X3D_VOLUME_STYLE_COMPOSED = 4,
   X3D_VOLUME_STYLE_EDGE_ENHANCEMENT = 5, X3D_VOLUME_STYLE_PROJECTION = 6,
   X3D_VOLUME_STYLE_SILHOUETTE_ENHANCEMENT = 7, X3D_VOLUME_STYLE_SHADED = 8,
   X3D_VOLUME_STYLE_TONE_MAPPED = 9, X3D_VOLUME_STYLE_BLENDED = 10
-};
-typedef uint32_t x3d_volume_weight;
-enum {
+} x3d_volume_style_kind;
+typedef enum x3d_volume_weight X3D_ENUM_BASE(uint32_t) {
   X3D_WEIGHT_CONSTANT = 1, X3D_WEIGHT_ALPHA1 = 2, X3D_WEIGHT_ALPHA2 = 3,
   X3D_WEIGHT_ONE_MINUS_ALPHA1 = 4, X3D_WEIGHT_ONE_MINUS_ALPHA2 = 5, X3D_WEIGHT_TABLE = 6
-};
-typedef uint32_t x3d_volume_projection;
-enum { X3D_PROJECTION_MAX = 1, X3D_PROJECTION_MIN = 2, X3D_PROJECTION_AVERAGE = 3 };
+} x3d_volume_weight;
+typedef enum x3d_volume_projection X3D_ENUM_BASE(uint32_t) {
+  X3D_PROJECTION_MAX = 1, X3D_PROJECTION_MIN = 2, X3D_PROJECTION_AVERAGE = 3
+} x3d_volume_projection;
 
 /* One render style (§41.4.4 to §41.4.13). Texture fields index
  * x3d_volume_texture_at, -1 when NULL. Fields of other kinds hold defaults. */
@@ -1810,11 +1815,10 @@ X3D_C_API x3d_status x3d_splats_lod_rows(const x3d_splat_lod *lod, const float *
                                          float out[24]);
 
 /* ---- Node and field introspection ---- */
-typedef uint32_t x3d_access;
-enum {
+typedef enum x3d_access X3D_ENUM_BASE(uint32_t) {
   X3D_ACCESS_INITIALIZE_ONLY = 1, X3D_ACCESS_INPUT_ONLY = 2,
   X3D_ACCESS_OUTPUT_ONLY = 3, X3D_ACCESS_INPUT_OUTPUT = 4
-};
+} x3d_access;
 typedef struct x3d_field_desc {
   const char *name;            /* Valid until the session or document is freed. */
   x3d_field_type type;         /* 0 for a type the C API cannot carry. */
@@ -2024,15 +2028,14 @@ X3D_C_API x3d_status x3d_session_remove_route(x3d_session *session, const x3d_no
                                              const char *from_field, const x3d_node *to,
                                              const char *to_field);
 
-typedef uint32_t x3d_scene_edit_kind;
-enum {
+typedef enum x3d_scene_edit_kind X3D_ENUM_BASE(uint32_t) {
   X3D_SCENE_EDIT_INSERT = 1,     /* place node; one in the scene already is then shared */
   X3D_SCENE_EDIT_MOVE = 2,       /* take node out of one place and put it in another */
   X3D_SCENE_EDIT_REMOVE = 3,     /* take node out of one place */
   X3D_SCENE_EDIT_REMOVE_ALL = 4, /* take node out of every place */
   X3D_SCENE_EDIT_ADD_ROUTE = 5,
   X3D_SCENE_EDIT_REMOVE_ROUTE = 6
-};
+} x3d_scene_edit_kind;
 
 /* One edit of x3d_session_edit. Members its kind does not name are ignored. */
 typedef struct x3d_scene_edit {
@@ -2090,12 +2093,11 @@ X3D_C_API x3d_status x3d_session_write(x3d_session *session, const x3d_node *nod
  * ComposedShader's ShaderParts or a ProgramShader's ShaderPrograms. */
 typedef struct x3d_shader x3d_shader;
 
-typedef uint32_t x3d_shader_stage;
-enum {
+typedef enum x3d_shader_stage X3D_ENUM_BASE(uint32_t) {
   X3D_SHADER_STAGE_VERTEX = 1, X3D_SHADER_STAGE_FRAGMENT = 2,
   X3D_SHADER_STAGE_GEOMETRY = 3, X3D_SHADER_STAGE_TESS_CONTROL = 4,
   X3D_SHADER_STAGE_TESS_EVALUATION = 5
-};
+} x3d_shader_stage;
 
 typedef struct x3d_shader_data {
   const char *language;        /* The selected shader's language: "GLSL". */
@@ -2186,13 +2188,13 @@ typedef struct x3d_shader_translation_data {
   size_t sampler_count;
 } x3d_shader_translation_data;
 
-typedef uint32_t x3d_shader_stream;
-enum {
+typedef enum x3d_shader_stream X3D_ENUM_BASE(uint32_t) {
   X3D_SHADER_STREAM_NONE = 0, X3D_SHADER_STREAM_POSITION = 1, X3D_SHADER_STREAM_NORMAL = 2,
   X3D_SHADER_STREAM_COLOR = 3, X3D_SHADER_STREAM_TEXCOORD = 4, X3D_SHADER_STREAM_FOG_DEPTH = 5
-};
-typedef uint32_t x3d_shader_scalar;
-enum { X3D_SHADER_SCALAR_FLOAT = 1, X3D_SHADER_SCALAR_INT = 2, X3D_SHADER_SCALAR_UINT = 3 };
+} x3d_shader_stream;
+typedef enum x3d_shader_scalar X3D_ENUM_BASE(uint32_t) {
+  X3D_SHADER_SCALAR_FLOAT = 1, X3D_SHADER_SCALAR_INT = 2, X3D_SHADER_SCALAR_UINT = 3
+} x3d_shader_scalar;
 
 /* A vertex input. It reads the mesh's x3d_mesh_vertex_attribute_at stream of
  * its name when there is one, else `stream`, else zeros. */
@@ -2205,8 +2207,9 @@ typedef struct x3d_shader_attribute_data {
   uint32_t texcoord_set;       /* For X3D_SHADER_STREAM_TEXCOORD. */
 } x3d_shader_attribute_data;
 
-typedef uint32_t x3d_shader_sampler_kind;
-enum { X3D_SHADER_SAMPLER_2D = 1, X3D_SHADER_SAMPLER_3D = 2, X3D_SHADER_SAMPLER_CUBE = 3 };
+typedef enum x3d_shader_sampler_kind X3D_ENUM_BASE(uint32_t) {
+  X3D_SHADER_SAMPLER_2D = 1, X3D_SHADER_SAMPLER_3D = 2, X3D_SHADER_SAMPLER_CUBE = 3
+} x3d_shader_sampler_kind;
 
 /* Sampler k: its texture is set 1 binding 2k and its sampler binding 2k + 1. */
 typedef struct x3d_shader_sampler_data {
@@ -2343,8 +2346,7 @@ X3D_C_API x3d_status x3d_session_check_anchor_world(const x3d_session *session,
                                                    const x3d_doc *world);
 
 /* Typed resource-load reports (ADR-0079). */
-typedef uint32_t x3d_resource_reason;
-enum {
+typedef enum x3d_resource_reason X3D_ENUM_BASE(uint32_t) {
   X3D_RESOURCE_REASON_UNRESOLVED = 1,  /* no candidate resolved, or an Anchor #Viewpoint is missing */
   X3D_RESOURCE_REASON_PENDING = 2,     /* PENDING where only READY or FAILED is legal */
   X3D_RESOURCE_REASON_MALFORMED = 3,   /* bytes arrived but did not decode or parse */
@@ -2353,7 +2355,7 @@ enum {
   X3D_RESOURCE_REASON_SOURCE = 6,      /* a warning inside a fetched child document */
   X3D_RESOURCE_REASON_CAPABILITY_MISMATCH = 7,
   X3D_RESOURCE_REASON_INTERFACE_MISMATCH = 8
-};
+} x3d_resource_reason;
 typedef struct x3d_resource_diagnostic {
   x3d_resource_reason reason;
   x3d_string source_url;  /* Base of the document that authored the request. */
@@ -2388,8 +2390,9 @@ X3D_C_API void x3d_resource_diagnostics_free(x3d_resource_diagnostics *diagnosti
  * The host loads the URL or makes the next session after the tick returns.
  * Every view is valid only during the callback, which runs inside
  * x3d_session_tick in call order. */
-typedef uint32_t x3d_browser_request_kind;
-enum { X3D_BROWSER_LOAD_URL = 1, X3D_BROWSER_REPLACE_WORLD = 2 };
+typedef enum x3d_browser_request_kind X3D_ENUM_BASE(uint32_t) {
+  X3D_BROWSER_LOAD_URL = 1, X3D_BROWSER_REPLACE_WORLD = 2
+} x3d_browser_request_kind;
 typedef struct x3d_world x3d_world;
 typedef struct x3d_browser_request {
   x3d_browser_request_kind kind;
@@ -2442,10 +2445,11 @@ typedef struct x3d_glyph_metrics {
   float u0, v0, u1, v1;        /* Normalized, bottom-left origin. */
   uint64_t atlas;              /* Host atlas identity, echoed by x3d_mesh_data.glyph_atlas. */
 } x3d_glyph_metrics;
-typedef uint32_t x3d_glyph_status;
 /* PENDING: the glyph has no quad yet and is asked for again on a later tick.
  * FAILED: the font lacks it (the next family, or no quad). */
-enum { X3D_GLYPH_READY = 1, X3D_GLYPH_PENDING = 2, X3D_GLYPH_FAILED = 3 };
+typedef enum x3d_glyph_status X3D_ENUM_BASE(uint32_t) {
+  X3D_GLYPH_READY = 1, X3D_GLYPH_PENDING = 2, X3D_GLYPH_FAILED = 3
+} x3d_glyph_status;
 typedef x3d_glyph_status (*x3d_glyph_handler)(void *user, const x3d_glyph_request *request,
                                               x3d_glyph_metrics *out);
 
@@ -2493,13 +2497,12 @@ typedef uint8_t (*x3d_text_handler)(void *user, const x3d_text_request *request,
  * thread, inside the session call that runs the Script, and must not call the
  * session. A timeout is in milliseconds; a negative timeout waits without
  * limit. */
-typedef uint32_t x3d_script_io;
-enum {
+typedef enum x3d_script_io X3D_ENUM_BASE(uint32_t) {
   X3D_SCRIPT_IO_OK = 0,       /* written whole / at least one byte read */
   X3D_SCRIPT_IO_TIMEOUT = 1,  /* nothing written or read before the timeout */
   X3D_SCRIPT_IO_BROKEN = 2,   /* part of a write went out: the stream is unusable */
   X3D_SCRIPT_IO_CLOSED = 3    /* the host is gone */
-};
+} x3d_script_io;
 /* Start a host; *link names it in the other calls. Nonzero: it cannot start. */
 typedef int32_t (*x3d_script_host_open)(void *user, uint64_t *link);
 typedef x3d_script_io (*x3d_script_host_write)(void *user, uint64_t link,
@@ -2862,8 +2865,9 @@ X3D_C_API x3d_status x3d_session_browser_option(const x3d_session *session, cons
 
 /* ---- H-Anim (§26) ---- */
 
-typedef uint32_t x3d_hanim_table;
-enum { X3D_HANIM_JOINTS = 1, X3D_HANIM_SEGMENTS = 2, X3D_HANIM_SITES = 3 };
+typedef enum x3d_hanim_table X3D_ENUM_BASE(uint32_t) {
+  X3D_HANIM_JOINTS = 1, X3D_HANIM_SEGMENTS = 2, X3D_HANIM_SITES = 3
+} x3d_hanim_table;
 typedef struct x3d_hanim_name {
   x3d_string name;    /* Static storage. A Site name appends _pt, _tip or _view. */
   x3d_string parent;  /* Its parent in the full hierarchy; empty for the root. */
@@ -2917,13 +2921,12 @@ X3D_C_API x3d_status x3d_session_body_state(const x3d_session *session, const x3
                                            x3d_body_state *out, size_t out_size);
 
 /* Whether two collidables met in the last tick. */
-typedef uint32_t x3d_contact_phase;
-enum {
+typedef enum x3d_contact_phase X3D_ENUM_BASE(uint32_t) {
   X3D_CONTACT_PHASE_BEGAN = 1,    /* They touched for the first time, or again after parting. */
   X3D_CONTACT_PHASE_TOUCHING = 2, /* They touched in an earlier tick and have not parted. */
   X3D_CONTACT_PHASE_ENDED = 3     /* They parted. impulse and approach_speed are 0; the rest is
                                    * that of their last contact. */
-};
+} x3d_contact_phase;
 /* One pair of CollidableShapes in the last tick. bodies[i] is the RigidBody
  * that holds shapes[i], NULL for a shape that no body holds. A pair of bodies
  * with several shapes can have several entries. World coordinates. */
@@ -3023,8 +3026,9 @@ typedef struct x3d_layer_ray {
 X3D_C_API x3d_status x3d_session_set_layer_rays(x3d_session *session, const x3d_layer_ray *rays,
                                                 size_t count);
 
-typedef int32_t x3d_nav_key;
-enum { X3D_NAV_KEY_FORWARD = 1, X3D_NAV_KEY_BACK = 2, X3D_NAV_KEY_LEFT = 3, X3D_NAV_KEY_RIGHT = 4 };
+typedef enum x3d_nav_key X3D_ENUM_BASE(int32_t) {
+  X3D_NAV_KEY_FORWARD = 1, X3D_NAV_KEY_BACK = 2, X3D_NAV_KEY_LEFT = 3, X3D_NAV_KEY_RIGHT = 4
+} x3d_nav_key;
 /* Navigation keys (arrows / WASD), held until released. ERR_UNSUPPORTED without
  * X3D_INTERACTION_NAVIGATION, as every navigation input call below up to
  * x3d_session_set_nav_collision, except x3d_session_advance_viewer and
@@ -3041,16 +3045,16 @@ X3D_C_API x3d_status x3d_session_action_key(x3d_session *session, int32_t code, 
 X3D_C_API x3d_status x3d_session_modifier_key(x3d_session *session, int32_t which, uint8_t down);
 /* StringSensor editing keys (§21.4.2): the key that ends the string
  * (finalText) and the key that deletes the preceding character. */
-typedef uint32_t x3d_string_key;
-enum { X3D_STRING_KEY_TERMINATE = 1, X3D_STRING_KEY_DELETE = 2 };
+typedef enum x3d_string_key X3D_ENUM_BASE(uint32_t) {
+  X3D_STRING_KEY_TERMINATE = 1, X3D_STRING_KEY_DELETE = 2
+} x3d_string_key;
 X3D_C_API x3d_status x3d_session_string_key(x3d_session *session, x3d_string_key key);
 
-typedef uint32_t x3d_nav_mode;
-enum {
+typedef enum x3d_nav_mode X3D_ENUM_BASE(uint32_t) {
   X3D_NAV_MODE_SCENE = 0,      /* Setter only: follow NavigationInfo.type. */
   X3D_NAV_MODE_NONE = 1, X3D_NAV_MODE_EXAMINE = 2, X3D_NAV_MODE_FLY = 3,
   X3D_NAV_MODE_WALK = 4, X3D_NAV_MODE_LOOKAT = 5, X3D_NAV_MODE_EXPLORE = 6
-};
+} x3d_nav_mode;
 /* Give the viewer `seconds` beyond the scene's time, before the next tick. A
  * paused host ticks at an unchanged time and passes the time that went by, so
  * that held keys, x3d_session_nav_move, x3d_session_nav_look, WALK's fall and
@@ -3169,11 +3173,10 @@ X3D_C_API x3d_status x3d_session_viewpoint_group_at(const x3d_session *session, 
  * pose unless it retains user offsets. X3D_ERR_NOT_FOUND for an index past the
  * end, X3D_ERR_ARGUMENT when an enclosing ViewpointGroup is out of range. */
 X3D_C_API x3d_status x3d_session_bind_viewpoint(x3d_session *session, size_t index);
-typedef uint32_t x3d_viewpoint_step;
-enum {
+typedef enum x3d_viewpoint_step X3D_ENUM_BASE(uint32_t) {
   X3D_VIEWPOINT_FIRST = 1, X3D_VIEWPOINT_LAST = 2, X3D_VIEWPOINT_NEXT = 3,
   X3D_VIEWPOINT_PREVIOUS = 4
-};
+} x3d_viewpoint_step;
 /* Queue the selection of a layer's first, last, next or previous usable
  * viewpoint for the next tick, as Browser.changeViewpoint does in a Script and
  * the Home, End, Page Down and Page Up keys of ISO/IEC 19775-1 Annex G do.
@@ -3256,12 +3259,11 @@ typedef struct x3d_pick_hit {
   size_t path_count;
 } x3d_pick_hit;
 
-typedef uint32_t x3d_pick_source;
-enum {
+typedef enum x3d_pick_source X3D_ENUM_BASE(uint32_t) {
   X3D_PICK_POINTER = 0,  /* The current pointer; no hits while it is absent. */
   X3D_PICK_RAY = 1,      /* `ray`: finite, with a nonzero direction. */
   X3D_PICK_PIXEL = 2     /* Pixel (x, y) from the lower left of the view. */
-};
+} x3d_pick_source;
 typedef struct x3d_pick_query {
   uint32_t struct_size;
   x3d_pick_source source;
@@ -3403,6 +3405,8 @@ X3D_C_API x3d_status x3d_session_metadata_at(const x3d_session *session, const x
 X3D_C_API x3d_status x3d_session_feature_properties(const x3d_session *session,
                                                    const x3d_node *property_table,
                                                    size_t feature_id, const x3d_node **out);
+
+#undef X3D_ENUM_BASE
 
 #ifdef __cplusplus
 }

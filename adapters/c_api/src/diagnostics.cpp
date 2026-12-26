@@ -20,7 +20,7 @@ namespace {
 
 x3d_resource_reason reasonOf(Reason reason) {
   switch (reason) {
-  case Reason::None: return 0;
+  case Reason::None: return {};
   case Reason::Unresolved: return X3D_RESOURCE_REASON_UNRESOLVED;
   case Reason::Pending: return X3D_RESOURCE_REASON_PENDING;
   case Reason::Malformed: return X3D_RESOURCE_REASON_MALFORMED;
@@ -30,7 +30,7 @@ x3d_resource_reason reasonOf(Reason reason) {
   case Reason::CapabilityMismatch: return X3D_RESOURCE_REASON_CAPABILITY_MISMATCH;
   case Reason::InterfaceMismatch: return X3D_RESOURCE_REASON_INTERFACE_MISMATCH;
   }
-  return 0;
+  return {};
 }
 
 } // namespace

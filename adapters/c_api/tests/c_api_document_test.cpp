@@ -327,7 +327,7 @@ TEST_CASE("C API imports glTF and BVH models as documents") {
   options.backend = "nosuch";
   CHECK(x3d_doc_import_file(X3D_C_TEST_GLB, &options, &doc, nullptr) == X3D_ERR_PARSE);
   options.backend = nullptr;
-  options.autoplay = 7;
+  options.autoplay = x3d_import_autoplay(7);
   CHECK(x3d_doc_import_file(X3D_C_TEST_GLB, &options, &doc, nullptr) == X3D_ERR_ARGUMENT);
   const uint8_t junk[] = {1, 2, 3, 4};
   CHECK(x3d_doc_import_gltf(junk, sizeof junk, nullptr, nullptr, nullptr, nullptr, nullptr, &doc,

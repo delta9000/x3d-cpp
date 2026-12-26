@@ -25,10 +25,8 @@ SCALARS = {"char": "C.c_char", "int": "C.c_int", "float": "C.c_float", "double":
 
 def scalar(header, base):
     """The ctypes name of a scalar C type or a typedef of one, else None."""
-    alias = re.search(rf"typedef (?:enum )?(\w+) (?:\{{[^}}]*\}} )?{base};", header)
-    # An enumeration has the size of an unsigned int in every ABI the record covers.
-    base = ("uint32_t" if alias[0].startswith("typedef enum") else alias[1]) if alias else base
-    return SCALARS.get(base)
+    alias = re.search(rf"typedef (?:enum \w+ X3D_ENUM_BASE\()?(\w+)(?:\) \{{[^}}]*\}})? {base};", header)
+    return SCALARS.get(alias[1] if alias else base)
 
 
 def declared(header):
@@ -120,7 +118,7 @@ def generate():
     ]
     for name, value in re.findall(r"#define (X3D_\w+) (\w+?)u?\n", header):
         lines.append(f"{name} = {value}")
-    for body in re.findall(r"enum(?: \w+)? \{([^}]+)\}", header):
+    for body in re.findall(r"enum(?: \w+ X3D_ENUM_BASE\(\w+\))? \{([^}]+)\}", header):
         for item in filter(None, map(str.strip, body.split(","))):
             name, value = re.fullmatch(r"(X3D_\w+)\s*=\s*(\d+)", item).groups()
             lines.append(f"{name} = {value}")
@@ -149,7 +147,7 @@ def generate():
         offsets = tuple(members.values())
         lines += ["    ]", "", f"_verify({name}, {layout['size']}, {layout['align']}, {offsets})"]
     for enum, typedef, prefix, doc in ENUMS:
-        body = re.search(rf"typedef u?int32_t {typedef};\s*enum \{{([^}}]+)\}};", header)[1]
+        body = re.search(rf"typedef enum {typedef} X3D_ENUM_BASE\(\w+\) \{{([^}}]+)\}}", header)[1]
         lines += ["", "", f"class {enum}(IntEnum):", f'    """{doc}"""']
         for item in body.strip().split(","):
             name, value = re.fullmatch(rf"\s*{prefix}(\w+)\s*=\s*(\d+)\s*", item).groups()
