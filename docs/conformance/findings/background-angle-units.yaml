@@ -1,0 +1,15 @@
+- id: BACKGROUND-ANGLE-UNITS
+  nodes: [Background, TextureBackground]
+  interfaces: [X3DBackgroundNode]
+  component: EnvironmentalEffects
+  clause: "4.3.6, 24.3.1"
+  severity: minor
+  status: fixed
+  fields: [Background.skyAngle, Background.groundAngle, TextureBackground.skyAngle, TextureBackground.groundAngle]
+  summary: The reader compared background gradient angles in the declared unit directly to radian limits.
+  note: >-
+    The range collector checks each authored angle in radians, including
+    zero and the upper limits of pi for the sky and pi/2 for the ground.
+    The validate_environment_test.cpp case "validate checks background
+    gradients in the declared angle unit" covers degrees, radians and turns
+    before and after runtime session creation.

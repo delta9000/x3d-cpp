@@ -144,6 +144,26 @@ inline void validateSpecial(SpecialChecks::Match match,
       add(node, "fieldOfView", "PROJECTOR_FIELD_OF_VIEW", "expected an angle between zero and pi", out);
   }
   if (const auto *bg = match.as<nodes::X3DBackgroundNode>()) {
+    // §4.3.6, §24.3.1: generated checks compare raw values to rounded
+    // radian limits. Replace just this node's angle warnings.
+    const auto first = out.begin() + firstWarning;
+    out.erase(std::remove_if(first, out.end(), [](const auto &warning) {
+      return warning.fieldName == "groundAngle" || warning.fieldName == "skyAngle";
+    }), out.end());
+    const auto check = [&](const char *field, const core::MFFloat &angles,
+                           float limit, const char *rule) {
+      const double scale = angleScaleOf(field);
+      for (const float value : angles) {
+        const float radians = static_cast<float>(value * scale);
+        if (!(radians >= 0.0f && radians <= limit))
+          out.push_back({node.nodeTypeName(), node.getDEF(), field, core::rangeDetail(field, value, rule)});
+      }
+    };
+    check("groundAngle", bg->getGroundAngle(), std::numbers::pi_v<float> / 2.0f,
+          "expected an angle in [0, pi/2] radians");
+    check("skyAngle", bg->getSkyAngle(), std::numbers::pi_v<float>,
+          "expected an angle in [0, pi] radians");
+
     // §24.2.1: sky and ground angles must be non-decreasing.
     if (!std::is_sorted(bg->getSkyAngle().begin(), bg->getSkyAngle().end()))
       add(node, "skyAngle", "BACKGROUND_ANGLE_ORDER", "angles must be non-decreasing", out);
