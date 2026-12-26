@@ -2921,13 +2921,12 @@ X3D_C_API x3d_status x3d_session_body_state(const x3d_session *session, const x3
                                            x3d_body_state *out, size_t out_size);
 
 /* Whether two collidables met in the last tick. */
-typedef uint32_t x3d_contact_phase;
-enum {
+typedef enum x3d_contact_phase X3D_ENUM_BASE(uint32_t) {
   X3D_CONTACT_PHASE_BEGAN = 1,    /* They touched for the first time, or again after parting. */
   X3D_CONTACT_PHASE_TOUCHING = 2, /* They touched in an earlier tick and have not parted. */
   X3D_CONTACT_PHASE_ENDED = 3     /* They parted. impulse and approach_speed are 0; the rest is
                                    * that of their last contact. */
-};
+} x3d_contact_phase;
 /* One pair of CollidableShapes in the last tick. bodies[i] is the RigidBody
  * that holds shapes[i], NULL for a shape that no body holds. A pair of bodies
  * with several shapes can have several entries. World coordinates. */
