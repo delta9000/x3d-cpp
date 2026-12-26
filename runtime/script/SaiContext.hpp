@@ -492,6 +492,7 @@ public:
   void setCallDeadline(std::optional<std::chrono::steady_clock::time_point> deadline) {
     callDeadline_ = deadline;
   }
+  std::optional<std::chrono::steady_clock::time_point> callDeadline() const { return callDeadline_; }
   /// Parsing and PROTO expansion run native code the engine cannot interrupt,
   /// so they stop at the deadline of the script call that asked.
   Budget callBudget() const {

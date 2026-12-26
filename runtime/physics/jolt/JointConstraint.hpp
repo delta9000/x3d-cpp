@@ -4,8 +4,15 @@
 #include <Jolt/Jolt.h>
 #include <Jolt/Physics/Constraints/ConstraintPart/AngleConstraintPart.h>
 #include <Jolt/Physics/Constraints/TwoBodyConstraint.h>
+#include <cmath>
 
 namespace x3d::runtime::jolt {
+
+// atan2 for the solver. The float functions of the C libraries differ in the
+// last bit; those in double agree once rounded to float.
+inline float angleOf(float y, float x) {
+  return static_cast<float>(std::atan2(static_cast<double>(y), static_cast<double>(x)));
+}
 
 class JointGroup;
 
