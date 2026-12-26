@@ -165,7 +165,7 @@ directory without a handler. Without an engine, `scripts` makes
 
 | `x3d_session_options` member | Default | Meaning |
 |---|---|---|
-| `script_call_budget_ms` | 2000 | Wall-clock time of one call into script code. A call past it is interrupted and logged as a script error |
+| `script_call_budget_ms` | 2000 | Wall-clock time of one call into script code. A call past it is interrupted and logged as a script error. One Script's event functions together get the same time in one tick |
 | `script_tick_budget_ms` | None | Time of all Scripts together in one tick (minor 10). The rest of their work [waits for the next tick](../subsystems/system-script.md#time-of-one-tick). Also applies to a `script_host` |
 | `script_memory_bytes` | 256 MiB | Heap of one Script |
 | `script_total_memory_bytes` | 1 GiB | Heaps of all Scripts together |
