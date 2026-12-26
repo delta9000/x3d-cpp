@@ -684,6 +684,11 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
   std::unordered_set<const X3DNode *> removed;
   for (const auto *node : sceneNodes_)
     if (!reachable.count(node)) removed.insert(node);
+  // An event of a removal, or a system that a node leaves or joins, can take a
+  // new node out of the scene again before its turn to attach.
+  std::vector<std::shared_ptr<X3DNode>> joining;
+  for (const auto *node : order)
+    if (!sceneNodes_.contains(node)) joining.push_back(refs.at(node).lock());
   const NodeRefs previousRefs = std::exchange(state_->nodeRefs_, std::move(refs));
   {
     struct Arriving {
@@ -692,12 +697,11 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
     } arriving{state_->arriving_ = &reachable};
     endSceneNodes(removed, previousRefs);
   }
-  const auto previous = std::move(sceneNodes_);
   sceneNodes_ = std::move(reachable);
   rebuildStaticMembership(sceneNodes_);
   releaseSceneNodes(removed, previousRefs);
-  for (auto *node : order)
-    if (!previous.contains(node) && sceneNodes_.contains(node)) attachNode(node);
+  for (const auto &node : joining)
+    if (sceneNodes_.contains(node.get())) attachNode(node.get());
 }
 
 // Nodes leave in two steps around the change of sceneNodes_. First, systems
