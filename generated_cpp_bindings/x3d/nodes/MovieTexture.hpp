@@ -147,7 +147,9 @@ public:
    * @details Optional single contained TextureProperties node that can specify
    * additional visual attributes applied to corresponding texture images.
    */
-  const SFNode &getTextureProperties() const { return _textureProperties; }
+  const SFNode &getTextureProperties() const {
+    return X3DTexture2DNode::getTextureProperties();
+  }
 
   /**
    * @details Permitted X3D node types: "TextureProperties"
@@ -220,8 +222,6 @@ private:
   SFFloat _pitch;
 
   SFFloat _speed;
-
-  SFNode _textureProperties;
 
   SFInt32 _width;
 };

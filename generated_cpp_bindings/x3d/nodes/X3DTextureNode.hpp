@@ -1,5 +1,6 @@
 #pragma once
 
+#include "x3d/core/X3DFieldStorage.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DAppearanceChildNode.hpp"
 #include <string>
@@ -16,7 +17,9 @@ using x3d::core::X3DVersion;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#X3DTextureNode
  */
-class X3DTextureNode : public virtual X3DAppearanceChildNode {
+class X3DTextureNode
+    : public virtual X3DAppearanceChildNode,
+      protected virtual core::field_storage::DescriptionStorage {
 public:
   X3DTextureNode() noexcept;
 
@@ -63,7 +66,6 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _description;
 };
 
 } // namespace x3d::nodes

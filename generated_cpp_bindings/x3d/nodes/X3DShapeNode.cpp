@@ -7,10 +7,8 @@ namespace x3d::nodes {
 using namespace x3d::core;
 
 X3DShapeNode::X3DShapeNode() noexcept
-    : _appearance{getDefaultAppearance()}, _bboxCenter{getDefaultBboxCenter()},
-      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
-      _castShadow{getDefaultCastShadow()}, _geometry{getDefaultGeometry()},
-      _visible{getDefaultVisible()} {}
+    : _appearance{getDefaultAppearance()}, _castShadow{getDefaultCastShadow()},
+      _geometry{getDefaultGeometry()} {}
 
 X3DShapeNode::~X3DShapeNode() {
   releaseNodeRefs(_appearance);

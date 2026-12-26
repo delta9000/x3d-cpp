@@ -515,7 +515,9 @@ public:
    * SFString; access: inputOutput. Borrows the stored value.
    * @details Author-provided prose that describes intended purpose of the node.
    */
-  const SFString &getDescription() const { return _description; }
+  const SFString &getDescription() const {
+    return X3DSensorNode::getDescription();
+  }
 
   /**
    * Access: inputOutput.
@@ -593,13 +595,13 @@ public:
    * SFBool; access: inputOutput. Borrows the stored value.
    * @details Enables/disables the sensor node.
    */
-  const SFBool &getEnabled() const { return _enabled; }
+  const SFBool &getEnabled() const { return X3DSensorNode::getEnabled(); }
 
   /**
    * Access: inputOutput.
    * @details Enables/disables the sensor node.
    */
-  void setEnabled(const SFBool &value) { _enabled = value; }
+  void setEnabled(const SFBool &value) { X3DSensorNode::setEnabled(value); }
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -921,7 +923,7 @@ public:
    * error to define this transient outputOnly field in an X3D file, instead
    * only use it a source for ROUTE events.
    */
-  const SFBool &getIsActive() const { return _isActive; }
+  const SFBool &getIsActive() const { return X3DSensorNode::getIsActive(); }
 
   /**
    * Access: outputOnly. Runtime output write path.
@@ -929,7 +931,7 @@ public:
    * error to define this transient outputOnly field in an X3D file, instead
    * only use it a source for ROUTE events.
    */
-  void emitIsActive(const SFBool &value) { _isActive = value; }
+  void emitIsActive(const SFBool &value) { X3DSensorNode::emitIsActive(value); }
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
@@ -1580,8 +1582,6 @@ private:
 
   SFInt32 _deadReckoning;
 
-  SFString _description;
-
   SFTime _detonateTime;
 
   SFVec3f _detonationLocation;
@@ -1589,8 +1589,6 @@ private:
   SFVec3f _detonationRelativeLocation;
 
   SFInt32 _detonationResult;
-
-  SFBool _enabled;
 
   SFInt32 _entityCategory;
 
@@ -1635,8 +1633,6 @@ private:
   SFVec3d _geoCoords;
 
   SharedField<MFString> _geoSystem;
-
-  SFBool _isActive;
 
   SFBool _isCollided;
 

@@ -48,39 +48,49 @@ public:
    * SFVec3f; access: initializeOnly. Borrows the stored value.
    * @details
    */
-  const SFVec3f &getBboxCenter() const { return _bboxCenter; }
+  const SFVec3f &getBboxCenter() const {
+    return X3DBoundedObject::getBboxCenter();
+  }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
 
-  void setBboxCenterUnchecked(const SFVec3f &value) { _bboxCenter = value; }
+  void setBboxCenterUnchecked(const SFVec3f &value) {
+    X3DBoundedObject::setBboxCenterUnchecked(value);
+  }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFBool &getBboxDisplay() const { return _bboxDisplay; }
+  const SFBool &getBboxDisplay() const {
+    return X3DBoundedObject::getBboxDisplay();
+  }
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setBboxDisplay(const SFBool &value) { _bboxDisplay = value; }
+  void setBboxDisplay(const SFBool &value) {
+    X3DBoundedObject::setBboxDisplay(value);
+  }
 
   /**
    * SFVec3f; access: initializeOnly. Borrows the stored value.
    * @details
    */
-  const SFVec3f &getBboxSize() const { return _bboxSize; }
+  const SFVec3f &getBboxSize() const { return X3DBoundedObject::getBboxSize(); }
 
   /**
    * initializeOnly fields can be written at parse time, but not by runtime
    * events.
    */
 
-  void setBboxSizeUnchecked(const SFVec3f &value) { _bboxSize = value; }
+  void setBboxSizeUnchecked(const SFVec3f &value) {
+    X3DBoundedObject::setBboxSizeUnchecked(value);
+  }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -98,13 +108,13 @@ public:
    * SFBool; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFBool &getVisible() const { return _visible; }
+  const SFBool &getVisible() const { return X3DBoundedObject::getVisible(); }
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setVisible(const SFBool &value) { _visible = value; }
+  void setVisible(const SFBool &value) { X3DBoundedObject::setVisible(value); }
 
   std::string nodeTypeName() const override;
 
@@ -126,15 +136,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _bboxCenter;
-
-  SFBool _bboxDisplay;
-
-  SFVec3f _bboxSize;
-
   SFBool _enabled;
-
-  SFBool _visible;
 };
 
 } // namespace x3d::nodes

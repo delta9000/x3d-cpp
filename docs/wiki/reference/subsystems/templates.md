@@ -2,7 +2,7 @@
 title: Jinja2 emit templates
 summary: "Jinja2 templates that produce per-node C++ class headers, implementations, and test scaffolding from precomputed FieldDescriptor objects."
 tags: [subsystem, templates, jinja2, codegen]
-updated: 2026-12-23
+updated: 2026-12-26
 related:
   - ../../explanation/architecture.md
   - generator.md
@@ -14,7 +14,7 @@ related:
 
 ## Purpose
 
-The template subsystem is the final rendering stage of the generator pipeline. It holds three Jinja2 templates that are the authoritative source of the text format for every generated C++ binding: a node class header, a node class implementation, and a per-node value-asserting test.
+The template subsystem is the final rendering stage of the generator pipeline. Four Jinja2 templates emit the node header, node implementation, shared field storage and per-node tests.
 
 ## Behavior
 
@@ -33,6 +33,7 @@ This boundary is the design invariant: when a C++ API changes (e.g., adding a mo
 |---|---|
 | `src/x3d_cpp_gen/templates/class_template.hpp.jinja` | Emits the class in `<Node>.hpp` with inline getters, simple assignments and small constant helpers. Declares range validators, accessors for permitted node types, event handlers and reflection methods. |
 | `src/x3d_cpp_gen/templates/class_template.cpp.jinja` | Emits the definitions of `validate<Name>(value)` and `acceptable<Name>NodeTypes()` in `<Node>.cpp`. Each list of permitted node types is a function-local static vector. The template also emits field defaults, event dispatch, the `fields()` table and its thunks, `accept()`, `validateRanges()` and `checkRanges<Name>`. |
+| `src/x3d_cpp_gen/templates/field_storage.hpp.jinja` | Defines the internal virtual storage bases shared by independent interfaces. |
 | `src/x3d_cpp_gen/templates/test_template.cpp.jinja` | Single aggregate test file covering all concrete nodes: default-constructs each node, asserts every getter-with-default matches the static `getDefault<Name>()` using the generated equality operators, and runs a set of well-known explicit literal pins (e.g. `Box.size == {2,2,2}`). |
 | `src/x3d_cpp_gen/backends/cpp_header.py` | `CppHeaderBackend`: loads both class templates into a Jinja2 `Environment`, runs the per-node render loop, calls clang-format in place. Resolves the packaged templates directory as `TEMPLATES_DIR` relative to the package file, never the CWD. |
 | `src/x3d_cpp_gen/smoke_test.py` | `generate_test_file()`: loads the test template into a separate `Environment`, builds per-node context from concrete nodes only, renders `test.cpp`. |
@@ -83,7 +84,10 @@ classes in `x3d::nodes`. They receive a per-node render context assembled in
 | Variable | Type | Source |
 |---|---|---|
 | `class_name` | `str` | `node.name` |
-| `fields()` | `List[FieldDescriptor]` | own fields only — drives accessor emission |
+| `fields` | `List[FieldDescriptor]` | Fields declared on the class, including redeclarations with their own accessors |
+| `local_fields` | `List[FieldDescriptor]` | Members and handlers that the class stores, initializes and releases |
+| `forwarded` | `dict[str, str]` | Maps a redeclared field to the base whose accessors implement it |
+| `shared_fields` | `Iterable[FieldDescriptor]` | Fields stored in virtual bases shared by independent interfaces |
 | `reflection_fields` | `List[FieldDescriptor]` | full field set (own + inherited, phantom fields dropped) — drives `FieldTable` |
 | `is_root` | `bool` | `node.name == "X3DNode"` — controls `virtual` vs `override` on reflection declarations |
 | `emit_reflection` | `bool` | true if node transitively inherits from `X3DNode` (mixin object-types get false) |
@@ -95,7 +99,7 @@ classes in `x3d::nodes`. They receive a per-node render context assembled in
 | `container_field` | object or None | static `getContainerFieldType` / `getDefaultContainerField` / `isValidContainerField` |
 | `component` | object or None | static `componentName` / `componentLevel` |
 
-The `FieldDescriptor` objects passed as `fields()` and `reflection_fields` are produced by `build_descriptors()` in `src/x3d_cpp_gen/emit/descriptors.py`. The template only reads predicate properties (`is_readable`, `is_readonly`, `is_event`, `is_settable`, `is_enum`, `has_member`, `has_default`, `has_constraints`, `has_data_setter`, `has_acceptable_node_types`) and string properties (`getter_name`, `setter_name`, `handler_name`, `emitter_name`, `setter_unchecked_name`, `handler_setter_name`, `handler_member`, `validator_name`, `range_checker_name`, `range_collect_body`, `constraint_checks`, `getter_call`, `reader_setter_call`, `handler_call`, `emitter_call`, `runtime_field_type`, `runtime_access`, `container_field_default`, `enum_cpp_name`) — the template never branches on raw type strings.
+The `FieldDescriptor` objects passed as `fields` and `reflection_fields` are produced by `build_descriptors()` in `src/x3d_cpp_gen/emit/descriptors.py`. The template only reads predicate properties (`is_readable`, `is_readonly`, `is_event`, `is_settable`, `is_enum`, `has_member`, `has_default`, `has_constraints`, `has_data_setter`, `has_acceptable_node_types`) and string properties (`getter_name`, `setter_name`, `handler_name`, `emitter_name`, `setter_unchecked_name`, `handler_setter_name`, `handler_member`, `validator_name`, `range_checker_name`, `range_collect_body`, `constraint_checks`, `getter_call`, `reader_setter_call`, `handler_call`, `emitter_call`, `runtime_field_type`, `runtime_access`, `container_field_default`, `enum_cpp_name`) — the template never branches on raw type strings.
 
 `test_template.cpp.jinja` receives:
 

@@ -8,11 +8,9 @@ namespace x3d::nodes {
 using namespace x3d::core;
 
 LayoutGroup::LayoutGroup() noexcept
-    : _children{}, _layout{getDefaultLayout()},
-      _viewport{getDefaultViewport()} {}
+    : _layout{getDefaultLayout()}, _viewport{getDefaultViewport()} {}
 
 LayoutGroup::~LayoutGroup() {
-  releaseNodeRefs(_children);
   releaseNodeRefs(_layout);
   releaseNodeRefs(_viewport);
 }
@@ -25,13 +23,12 @@ const std::vector<std::string> &LayoutGroup::acceptableAddChildrenNodeTypes() {
 }
 
 void LayoutGroup::onAddChildren(const MFNode &value) {
-  if (_onAddChildrenHandler)
-    _onAddChildrenHandler(value);
+  X3DGroupingNode::onAddChildren(value);
 }
 
 void LayoutGroup::setOnAddChildrenHandler(
     std::function<void(const MFNode &)> handler) {
-  _onAddChildrenHandler = std::move(handler);
+  X3DGroupingNode::setOnAddChildrenHandler(std::move(handler));
 }
 
 const std::vector<std::string> &LayoutGroup::acceptableChildrenNodeTypes() {
@@ -39,9 +36,13 @@ const std::vector<std::string> &LayoutGroup::acceptableChildrenNodeTypes() {
   return types;
 }
 
-void LayoutGroup::setChildren(const MFNode &value) { _children = value; }
+void LayoutGroup::setChildren(const MFNode &value) {
+  X3DGroupingNode::setChildren(value);
+}
 
-void LayoutGroup::setChildren(MFNode &&value) { _children = std::move(value); }
+void LayoutGroup::setChildren(MFNode &&value) {
+  X3DGroupingNode::setChildren(std::move(value));
+}
 
 SFNode LayoutGroup::getDefaultLayout() { return nullptr; }
 
@@ -61,13 +62,12 @@ LayoutGroup::acceptableRemoveChildrenNodeTypes() {
 }
 
 void LayoutGroup::onRemoveChildren(const MFNode &value) {
-  if (_onRemoveChildrenHandler)
-    _onRemoveChildrenHandler(value);
+  X3DGroupingNode::onRemoveChildren(value);
 }
 
 void LayoutGroup::setOnRemoveChildrenHandler(
     std::function<void(const MFNode &)> handler) {
-  _onRemoveChildrenHandler = std::move(handler);
+  X3DGroupingNode::setOnRemoveChildrenHandler(std::move(handler));
 }
 
 SFNode LayoutGroup::getDefaultViewport() { return nullptr; }

@@ -6,7 +6,7 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
-X3DTextureNode::X3DTextureNode() noexcept : _description{} {}
+X3DTextureNode::X3DTextureNode() noexcept = default;
 
 X3DTextureNode::~X3DTextureNode() = default;
 

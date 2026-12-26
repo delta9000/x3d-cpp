@@ -6,10 +6,7 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
-X3DGroupingNode::X3DGroupingNode() noexcept
-    : _bboxCenter{getDefaultBboxCenter()},
-      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
-      _children{}, _visible{getDefaultVisible()} {}
+X3DGroupingNode::X3DGroupingNode() noexcept : _children{} {}
 
 X3DGroupingNode::~X3DGroupingNode() { releaseNodeRefs(_children); }
 

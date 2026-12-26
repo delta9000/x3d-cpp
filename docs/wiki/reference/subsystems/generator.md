@@ -2,7 +2,7 @@
 title: Generator pipeline
 summary: Reads the X3D Unified Object Model (UOM) XML and emits C++ bindings via a parse → model → emit pipeline.
 tags: [subsystem, generator, codegen, python]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - ../../explanation/architecture.md
   - generated-bindings.md
@@ -57,7 +57,7 @@ The pipeline owns everything from the spec XML to the `.hpp`/`.cpp` files in `ge
 | `src/x3d_cpp_gen/model/types.py` | `X3DType` enum, `TypeRegistry`: canonical C++ type mapping, component layout, move-overload eligibility, runtime tag for every X3D field type |
 | `src/x3d_cpp_gen/model/enums.py` | `EnumDef`, `EnumMember`, `parse_enum_defs()`: parse bounded `<SimpleType>` enumerations from the UOM into named C++ `enum class` definitions |
 | `src/x3d_cpp_gen/model/version.py` | `SpecVersion`: auto-detect spec version from the UOM root attribute or fallback comment; threaded through parse → emit |
-| `src/x3d_cpp_gen/templates/` | Jinja2 templates — `class_template.hpp.jinja`, `class_template.cpp.jinja`, `test_template.cpp.jinja` — see [Templates](templates.md) |
+| `src/x3d_cpp_gen/templates/` | Jinja2 templates — `class_template.hpp.jinja`, `class_template.cpp.jinja`, `field_storage.hpp.jinja`, `test_template.cpp.jinja` — see [Templates](templates.md) |
 | `src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.1.xml` | Packaged default UOM spec (ADR-0077); resolved via `importlib.resources`, never relative to CWD |
 | `src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.0.xml` | The 4.0 UOM. Used by 4.0 conformance tests |
 | `src/x3d_cpp_gen/cli.py` | `x3d-cpp-gen` checks the arguments, parses the UOM, applies the errata, generates into a temporary directory, runs the optional smoke test and publishes to `--out`. Options are in `README.generator.md` |
@@ -98,6 +98,17 @@ generate_test_file(nodes, output_dir, enum_defs=enum_defs)  # test.cpp
 `CppHeaderBackend.emit` builds descriptors for each class's own fields.
 `build_reflection_descriptors` also resolves inherited fields to the base that
 declares each accessor, including fields reached through multiple bases.
+
+`_field_storage` compares the wire name, generated type, access, default and
+constraints of a redeclared field with its ancestors. Matching declarations
+keep their public methods and forward them to the base that owns the value.
+This keeps the two meanings of `style` separate on `FontStyle`, where a
+font choice and a CSS string have different types.
+
+Some interfaces declare the same field independently. For example,
+`MovieTexture` receives `description` through four interfaces. Those
+interfaces share one virtual storage base. The X3D interface registry
+continues to describe the original inheritance graph.
 
 Each node header includes its direct bases. `X3Dtypes.hpp` defines the stored
 field types, `X3DVersion` and the `FieldTable` alias. It forward-declares

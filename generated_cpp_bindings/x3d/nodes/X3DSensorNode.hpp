@@ -1,5 +1,6 @@
 #pragma once
 
+#include "x3d/core/X3DFieldStorage.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 #include <string>
@@ -17,7 +18,9 @@ using x3d::core::X3DVersion;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/core.html#X3DSensorNode
  */
-class X3DSensorNode : public virtual X3DChildNode {
+class X3DSensorNode : public virtual X3DChildNode,
+                      protected virtual core::field_storage::DescriptionStorage,
+                      protected virtual core::field_storage::IsActiveStorage {
 public:
   X3DSensorNode() noexcept;
 
@@ -90,11 +93,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _description;
-
   SFBool _enabled;
-
-  SFBool _isActive;
 };
 
 } // namespace x3d::nodes

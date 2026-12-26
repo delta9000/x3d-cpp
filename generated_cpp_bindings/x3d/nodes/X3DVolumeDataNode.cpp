@@ -8,9 +8,7 @@ namespace x3d::nodes {
 using namespace x3d::core;
 
 X3DVolumeDataNode::X3DVolumeDataNode() noexcept
-    : _bboxCenter{getDefaultBboxCenter()},
-      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
-      _dimensions{getDefaultDimensions()}, _visible{getDefaultVisible()} {}
+    : _dimensions{getDefaultDimensions()} {}
 
 X3DVolumeDataNode::~X3DVolumeDataNode() = default;
 
