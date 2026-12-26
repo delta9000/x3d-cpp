@@ -49,6 +49,25 @@ BackendRegistry builtinBackends() {
   return r;
 }
 
+std::vector<std::string> TexturePlanReport::warnings() const {
+  std::vector<std::string> out;
+  for (const auto &k : missing) out.push_back("texture not found: " + k);
+  for (const auto &k : failed) out.push_back("texture not written: " + k);
+  if (!unpacked.empty())
+    out.push_back(std::to_string(unpacked.size()) + " materials keep in separate images what X3D "
+                  "reads from one; this build cannot decode them to pack them");
+  for (const auto &k : notWebSafe) out.push_back("texture copied without conversion (no decoder): " + k);
+  return out;
+}
+
+std::vector<std::string> ImportReport::allWarnings() const {
+  auto out = warnings;
+  out.insert(out.end(), emit.warnings.begin(), emit.warnings.end());
+  const auto images = textures.warnings();
+  out.insert(out.end(), images.begin(), images.end());
+  return out;
+}
+
 ImportResult importScene(ImportScene scene, const std::string &modelDir,
                          const ImportOptions &opts) {
   namespace fs = std::filesystem;

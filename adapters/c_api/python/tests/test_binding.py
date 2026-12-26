@@ -2,6 +2,7 @@
 import ctypes as C
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+import base64
 import gc
 import json
 import math
@@ -583,6 +584,24 @@ class FeatureTests(unittest.TestCase):
             self.assertEqual(scene.write_glb()[:4], b"glTF")
         with LIB.import_gltf(fixture.read_bytes(), name="triangle") as doc, doc.open() as scene:
             self.assertEqual(len(scene.snapshot().added), 1)
+
+    def test_import_reports_dropped_values(self):
+        data = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+        data += struct.pack("<9f", *(0, 0, 1) * 3) + struct.pack("<12f", *(2, 0, 0, 1) * 3)
+        uri = "data:application/octet-stream;base64," + base64.b64encode(data).decode()
+        kinds = [(0, 36, "VEC3"), (36, 36, "VEC3"), (72, 48, "VEC4")]
+        model = {
+            "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "TANGENT": 2}}]}],
+            "buffers": [{"byteLength": len(data), "uri": uri}],
+            "bufferViews": [{"buffer": 0, "byteOffset": at, "byteLength": n} for at, n, _ in kinds],
+            "accessors": [{"bufferView": i, "componentType": 5126, "count": 3, "type": kind}
+                          for i, (_, _, kind) in enumerate(kinds)],
+        }
+        model["accessors"][0].update(min=[0, 0, 0], max=[1, 1, 0])
+        with LIB.import_gltf(json.dumps(model).encode(), name="tangents") as doc:
+            self.assertTrue(any("tangent" in w.message for w in doc.warnings), doc.warnings)
+            self.assertEqual({w.category for w in doc.warnings}, {abi.X3D_DIAGNOSTIC_CATEGORY_IMPORT})
 
     def test_validate_before_starting_a_session(self):
         keys = " ".join(str(i / 1000) for i in range(1001))

@@ -2,7 +2,7 @@
 title: Import a model
 summary: Convert a glTF, BVH, OBJ, FBX, USD or Gaussian splat file to X3D with `x3d import` or importFile().
 tags: [how-to, import, gltf, bvh, usd, assimp, cli]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - ../reference/subsystems/asset-import.md
   - ../reference/subsystems/gltf-export.md
@@ -104,8 +104,7 @@ sdk::ImportOptions opts;
 opts.outputPath = "out/model.x3d";   // texture urls are relative to this
 opts.hanim = true;                   // optional standard joint names and rest frame
 sdk::ImportResult r = sdk::importFile("model.glb", opts);
-for (const auto &w : r.report.warnings) std::cerr << w << "\n";
-for (const auto &w : r.report.emit.warnings) std::cerr << w << "\n";
+for (const auto &w : r.report.allWarnings()) std::cerr << w << "\n";
 std::ofstream("out/model.x3d") << sdk::XmlWriter{}.writeDocument(r.document);
 ```
 
