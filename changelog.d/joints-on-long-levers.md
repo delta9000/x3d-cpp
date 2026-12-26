@@ -8,7 +8,11 @@
 - Four horizontal 4 m links on vertical hinges now stay level under gravity. The tip used to
   drop almost 10 m in six seconds. Solving adjacent joints together also prevents a sudden
   gain in speed when only some of the joints soften. The same fix covers compact branches
-  and loops. A hard impact can still pull anchors apart briefly.
+  and loops.
+- Long rigid loops hold their shape more accurately under load. Closely spaced hinges
+  no longer stretch a soft support enough to launch a swinging chain.
+- Sliding and spinning spheres now correct floor penetration through their centres.
+  This prevents a false turn that could pull a long hinge apart on impact.
 
 ### Changed
 

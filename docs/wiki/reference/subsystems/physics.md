@@ -38,10 +38,12 @@ The implementation is split at the engine boundary.
 | `runtime/physics/jolt/JoltJoints.cpp` | Joint constraints, motors, springs and stops |
 | `runtime/physics/jolt/JoltContacts.cpp` | Contact response, collection and reporting |
 | `runtime/physics/jolt/JointConstraint.cpp` | A joint: its locked rows, suspension and motors (Jolt constraint) |
+| `runtime/physics/jolt/JointGroup.cpp` | Grouping and coupled solves for joints that share dynamic bodies |
 | `runtime/physics/jolt/jolt-soft-contacts.patch` | Soft contacts for the fetched Jolt source |
 | `runtime/physics/jolt/jolt-finite-bodies.patch` | Bodies of the fetched Jolt source that stay finite when the solver overflows |
-| `runtime/physics/jolt/jolt-contact-friction.patch` | Friction direction, second coefficient and slip for the same source, on top of the soft contacts |
-| `runtime/physics/jolt/jolt-contact-impulses.patch` | A listener call with the impulse of each solved contact; applied last, on top of the friction patch |
+| `runtime/physics/jolt/jolt-contact-friction.patch` | Friction direction, second coefficient and slip for the same source |
+| `runtime/physics/jolt/jolt-sphere-contact.patch` | Penetration correction along a sphere's contact normal |
+| `runtime/physics/jolt/jolt-contact-impulses.patch` | A listener call with the impulse of each solved contact; applied last, on top of the others |
 | `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |
 | `cmake/x3d/backends.cmake` | Optional backend build and install |
 
@@ -334,6 +336,14 @@ of its own choice. `runtime/physics/jolt/jolt-contact-friction.patch` adds
 `mFrictionDirection`, `mCombinedFriction2`, `mFrictionSlip1` and
 `mFrictionSlip2` to `ContactSettings`, on top of the first patch.
 
+For a sphere centred on its centre of mass, the normal force acts through the
+centre. During position correction, `jolt-sphere-contact.patch` locates the
+surface along the normal using the radius. Spinning the sphere leaves that
+point unchanged. Using a cached point on the rotating surface could hide
+penetration or turn a sliding sphere as it was lifted out of a floor. Friction
+can still turn the sphere. Compound shapes and shapes with an offset centre
+of mass retain their contact levers.
+
 ## Sleeping
 
 Auto-disable is decided by the system, per body, after each tick's steps. A
@@ -420,16 +430,26 @@ change. Waking one member wakes the connected dynamic bodies.
 Branches and loops use the same solve when the band spans at most eight
 joints in breadth-first order, counting the current joint. A longer open
 chain still spans only two. Wider groups use the per-joint solver and can
-drift under load. In a closed loop, including a chain pinned at both ends,
-several joints can hold the same direction. To avoid amplifying roundoff,
-the solver regularizes the diagonal of the correction matrix at single
-precision and starts each step without replaying the loop's impulses.
-Very large loops can still drift. Nearly coincident hinges can add energy
-when only part of a mechanism is soft.
+drift under load.
 
-Motors, stops and contacts remain separate from the group matrix. A fast
-collision can briefly pull anchors apart because Jolt corrects contact
-penetration after correcting the joints in each position iteration.
+In a closed loop, including a chain pinned at both ends, multiple joints
+can constrain the same direction. The solver starts each step without
+replaying the loop's impulses and adds a small term to the matrix diagonal
+to keep nearly redundant constraints stable. For the velocity solve of a
+rigid loop with stationary supports, that term decreases with the square of
+the joint count. This reduces drift under load as the loop grows. Moving
+supports, springs and position corrections keep the stronger safeguard.
+
+Only errors in rigid constraints drive position correction. A soft joint
+in the same group participates with its usual compliance and zero target
+displacement. This limits how far a neighbouring pair of hinges can stretch
+a spring while correcting their own positions. The spring still corrects
+its own error through the velocity solve.
+
+Motors, stops and contacts remain separate from the group matrix. Jolt
+corrects contact penetration after the joints in each position iteration.
+A fast collision can therefore leave a temporary gap between anchors,
+especially when a body moves a large distance in one step.
 
 A UniversalJoint or DoubleAxisHingeJoint with both axes non-zero is a Hooke's
 joint: one angular row about the cross product of axis1, carried by body1, and
