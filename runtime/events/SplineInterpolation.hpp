@@ -53,6 +53,19 @@ inline float vlen(const SFVec3f &a) {
   return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
 }
 
+// Both splines use the last equal key at an interior jump. Callers have
+// clamped the endpoints of the paired prefix (count >= 2). Keep both indices
+// in range even if malformed times violate upper_bound's partition rule.
+inline std::size_t splineSegment(const MFFloat &key, std::size_t count, float fraction) {
+  std::size_t lo = 0, hi = count - 1;
+  while (hi - lo > 1) {
+    const auto mid = lo + (hi - lo) / 2;
+    if (fraction < key[mid]) hi = mid;
+    else lo = mid;
+  }
+  return lo;
+}
+
 /**
  * @brief §19.2.4 Hermite spline interpolation for Spline{Scalar,Position,
  *        Position2D}Interpolator.
@@ -71,19 +84,13 @@ T hermiteSpline(const MFFloat &key, const std::vector<T> &keyValue,
                 bool normalizeVelocity, float fraction) {
   const std::size_t N = std::min(key.size(), keyValue.size());
   if (N == 0) return T{};
-  if (N == 1) return keyValue[0];
-  if (fraction <= key.front()) return keyValue[0];
+  if (N == 1 || !(fraction > key.front())) return keyValue[0];
   if (fraction >= key[N - 1]) return keyValue[N - 1];
 
-  std::size_t i = 0;
-  for (std::size_t k = 1; k < N; ++k) {
-    if (fraction < key[k]) {
-      i = k - 1;
-      break;
-    }
-  }
+  const std::size_t i = splineSegment(key, N, fraction);
   const float seg = key[i + 1] - key[i];
-  const float s = seg > 0.0f ? (fraction - key[i]) / seg : 0.0f;
+  if (!(seg > 0.0f) || !std::isfinite(seg)) return keyValue[i];
+  const float s = (fraction - key[i]) / seg;
 
   const std::size_t kvN = keyVelocity.size();
   const bool perKey = (kvN == N);
@@ -219,14 +226,8 @@ inline SFRotation squadOrientation(const MFFloat &key,
   if (N == 1 || !(fraction > key.front())) return keyValue[0];
   if (fraction >= key[N - 1]) return keyValue[N - 1];
 
-  // Find the last equal key at a jump. Keep both indices in the paired
-  // prefix even if malformed times violate upper_bound's partition rule.
-  std::size_t lo = 0, hi = N - 1;
-  while (hi - lo > 1) {
-    const auto mid = lo + (hi - lo) / 2;
-    if (fraction < key[mid]) hi = mid;
-    else lo = mid;
-  }
+  const std::size_t lo = splineSegment(key, N, fraction);
+  const std::size_t hi = lo + 1;
   const double seg = static_cast<double>(key[hi]) - key[lo];
   if (!(seg > 0.0) || !std::isfinite(seg)) return keyValue[lo];
   const double s = (static_cast<double>(fraction) - key[lo]) / seg;

@@ -251,6 +251,19 @@ TEST_CASE("interpolator conformance: squad") {
   CHECK_MESSAGE((feq(std::fabs(r.z), 1.0f) || len < kEps), ("squad N=3 f=0.5 axis about Z (finite unit)"));
 }
 
+TEST_CASE("Hermite locates late spans, duplicate keys and the last available value") {
+  MFFloat keys(16000);
+  MFVec3f values(15999);
+  for (std::size_t i = 0; i < keys.size(); ++i) keys[i] = static_cast<float>(i);
+  for (std::size_t i = 0; i < values.size(); ++i) values[i].x = keys[i];
+  auto sample = [&](float t) { return hermiteSpline(keys, values, {}, false, false, t).x; };
+  CHECK(feq(sample(15001.5f), 15001.5f));
+  CHECK(sample(15998.5f) == values.back().x);
+  keys[15002] = keys[15001];
+  CHECK(sample(15001) == values[15002].x);
+  CHECK(sample(std::numeric_limits<float>::quiet_NaN()) == values.front().x);
+}
+
 TEST_CASE("Squad keeps a steady turn through wrapped heading keys") {
   constexpr float pi = 3.14159265f;
   const MFFloat keys{0, 1, 2, 3};

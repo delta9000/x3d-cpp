@@ -2,6 +2,8 @@
 
 - SquadOrientationInterpolator keeps turning smoothly when the heading wraps.
   A lookup converts at most four rotations, even in a track with thousands of keys.
+- Hermite position and scalar splines use the same logarithmic segment search
+  as Squad, preserving jumps at repeated interior keys.
 - Collision and pick sensor reports alone no longer replace every placement in
   a render delta. A ROUTE from a sensor can still change what is drawn.
 - Closing a Python session releases its field callbacks even if the host keeps
