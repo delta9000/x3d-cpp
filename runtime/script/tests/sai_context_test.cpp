@@ -657,4 +657,14 @@ TEST_CASE("the node handle table drops the ids of destroyed nodes") {
   CHECK(table.resolve(last) == nullptr);
   CHECK(table.resolve(last + 1) == nullptr);
   CHECK(table.resolve(NodeHandleTable::kNull) == nullptr);
+
+  // By address: only a live node with an id.
+  CHECK(table.find(nullptr) == nullptr);
+  auto node = std::make_shared<Transform>();
+  const auto *address = node.get();
+  CHECK(table.find(address) == nullptr);
+  table.intern(node);
+  CHECK(table.find(address) == node);
+  node.reset();
+  CHECK(table.find(address) == nullptr);
 }
