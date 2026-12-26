@@ -452,8 +452,8 @@ void JoltBackend::removeConstraint(WorldHandle world, ConstraintHandle handle) {
     w.physics->RemoveConstraint(c);
   }
   w.constraints[i] = nullptr;
-  w.freeConstraints.push_back(i);
   w.jointsChanged = true;
+  w.freeConstraints.push_back(i);
 }
 
 bool JoltBackend::replaceConstraint(WorldHandle world, ConstraintHandle handle,
