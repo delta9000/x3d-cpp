@@ -101,6 +101,7 @@ private:
   float predictionStep_ = 0.0f;
   void setupVelocityRows(float deltaTime);
   bool locksPoint() const;
+  bool canPredictAnchorMotion() const;
   void predictAnchorMotion(float deltaTime);
   void setupMotors();
   bool solveMotors(float deltaTime);

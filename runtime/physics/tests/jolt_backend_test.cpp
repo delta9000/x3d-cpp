@@ -880,7 +880,7 @@ TEST_CASE("joint constantForceMix lets a locked translation give by ODE's spring
   CHECK(softY == doctest::Approx(-1.0f - odeSag(0.1f, 0.8f, kG)).epsilon(0.002));
 }
 
-TEST_CASE("a soft ball joint follows a rotating support along its arc") {
+TEST_CASE("a soft ball joint predicts a rotating support only for small motions") {
   JoltBackend backend;
   const auto world = backend.createWorld(kZero);
   const auto sphere = ShapeDesc::sphere(0.2f);
@@ -897,15 +897,27 @@ TEST_CASE("a soft ball joint follows a rotating support along its arc") {
   d.constantForceMix = 0.05f;
   REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
 
-  // With no initial stretch or velocity the 1 kg ball follows a fraction
-  // 1 / (1 + CFM / h) of the anchor displacement, including its inward part.
-  constexpr float angle = 0.05f;
-  backend.setKinematicTarget(world, support, kZero, {0, 0, 1, angle}, kStep);
-  backend.step(world, kStep);
-  const auto p = bodyPos(backend, world, ball);
   const double fraction = 1.0 / (1.0 + d.constantForceMix / kStep);
-  CHECK(std::fabs(p.x - point.x - fraction * point.x * (std::cos(angle) - 1)) < 1e-5);
-  CHECK(std::fabs(p.y - fraction * point.x * std::sin(angle)) < 1e-4);
+  SUBCASE("the ball follows the inward part of a small arc") {
+    constexpr float angle = 0.05f;
+    backend.setKinematicTarget(world, support, kZero, {0, 0, 1, angle}, kStep);
+    backend.step(world, kStep);
+    const auto p = bodyPos(backend, world, ball);
+    CHECK(std::fabs(p.x - point.x - fraction * point.x * (std::cos(angle) - 1)) < 1e-5);
+    CHECK(std::fabs(p.y - fraction * point.x * std::sin(angle)) < 1e-4);
+  }
+  SUBCASE("large turns and stretched springs keep the current tangent") {
+    float angle = 0.05f;
+    SUBCASE("fast spin") { angle = 0.5f; }
+    SUBCASE("spring recoil") {
+      backend.setBodyTransform(world, ball, {6, 3, 0}, kNoRot);
+    }
+    backend.setKinematicTarget(world, support, kZero, {0, 0, 1, angle}, kStep);
+    backend.step(world, kStep);
+    const auto p = bodyPos(backend, world, ball);
+    CHECK(std::fabs(p.x - point.x) < 1e-5);
+    CHECK(p.y > 0.0f);
+  }
 }
 
 namespace {

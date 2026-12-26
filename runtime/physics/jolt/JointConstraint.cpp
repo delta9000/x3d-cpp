@@ -213,6 +213,30 @@ void JointConstraint::setupVelocityRows(float deltaTime) {
   setupMotors();
 }
 
+bool JointConstraint::canPredictAnchorMotion() const {
+  if (predictionStep_ == 0.0f) return true;
+  // At a turn of 0.2 radians the neglected second-order displacement of
+  // the predicted arm is at most 2% of its length. A large existing gap
+  // can also change the motion substantially as the spring recoils. Stay
+  // in the same small-displacement regime for both, relative to the arms
+  // that can move. The world's local anchor can be an absolute position.
+  constexpr float limit = 0.2f;
+  // Angular springs can also recoil into a neighbouring joint, even if
+  // their own anchors are at the centres of mass.
+  float tilt2 = 0.0f;
+  for (int i = 3; i < system_.count; ++i) tilt2 += system_.rows[i].error * system_.rows[i].error;
+  if (tilt2 > limit * limit) return false;
+  const float a = mBody1->IsStatic() ? 0.0f : local1_.LengthSq();
+  const float b = mBody2->IsStatic() ? 0.0f : local2_.LengthSq();
+  if (a + b == 0.0f) return true;
+  const float spin = std::max(a > 0.0f ? mBody1->GetAngularVelocity().LengthSq() : 0.0f,
+                              b > 0.0f ? mBody2->GetAngularVelocity().LengthSq() : 0.0f);
+  float gap2 = 0.0f;
+  for (int i = 0; i < 3; ++i) gap2 += system_.rows[i].error * system_.rows[i].error;
+  return predictionStep_ * predictionStep_ * spin <= limit * limit &&
+         gap2 <= limit * limit * (a + b);
+}
+
 void JointConstraint::predictAnchorMotion(float deltaTime) {
   // A rotating anchor travels on an arc. Using its initial tangent for the
   // whole step misses the inward displacement and can add energy to a loop.
@@ -337,7 +361,7 @@ void JointConstraint::WarmStartVelocityConstraint(float ratio) {
     return;
   }
   if (predictionStep_ != 0.0f) {
-    predictAnchorMotion(predictionStep_);
+    if (canPredictAnchorMotion()) predictAnchorMotion(predictionStep_);
     system_.factor(*mBody1, *mBody2);
   }
   warmStart(ratio);

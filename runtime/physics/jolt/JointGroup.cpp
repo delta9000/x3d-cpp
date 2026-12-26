@@ -300,9 +300,13 @@ void JointGroup::warmStart(float ratio) {
   // Jolt first permits velocity reads here. Predict before replaying any
   // impulses and factor the same rows that will be used in the solve.
   if (hasSoftAnchors_) {
-    for (const auto &link : links_)
-      if (link.joint->predictionStep_ != 0.0f)
-        link.joint->predictAnchorMotion(link.joint->predictionStep_);
+    // A shared body must use one linearization across its incident joints.
+    if (std::all_of(links_.begin(), links_.end(),
+                    [](const Link &link) { return link.joint->canPredictAnchorMotion(); })) {
+      for (const auto &link : links_)
+        if (link.joint->predictionStep_ != 0.0f)
+          link.joint->predictAnchorMotion(link.joint->predictionStep_);
+    }
     factor(false);
   }
   std::size_t i = 0;
