@@ -221,6 +221,15 @@ bool JointGroup::solve() {
   return applied;
 }
 
+namespace {
+
+// To the nearest float. Jolt's own conversion rounds x and y differently on ARM.
+Vec3 toFloat(DVec3 v) {
+  return Vec3(static_cast<float>(v.GetX()), static_cast<float>(v.GetY()), static_cast<float>(v.GetZ()));
+}
+
+} // namespace
+
 // Sum opposing impulses before rounding to single precision or rotating a
 // body. Applying the two sides separately loses the small net torque.
 void JointGroup::apply(bool position) {
@@ -240,8 +249,8 @@ void JointGroup::apply(bool position) {
   }
   for (Node &n : nodes_) {
     if (!n.body->IsDynamic()) continue;
-    const Vec3 linear(n.linear * n.invMass);
-    const Vec3 angular(n.inverseInertia(n.angular));
+    const Vec3 linear = toFloat(n.linear * n.invMass);
+    const Vec3 angular = toFloat(n.inverseInertia(n.angular));
     if (position) {
       n.body->AddPositionStep(linear);
       n.body->AddRotationStep(angular);

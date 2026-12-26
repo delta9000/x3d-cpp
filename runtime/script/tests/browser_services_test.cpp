@@ -1920,6 +1920,23 @@ TEST_CASE("browser services: a scene made from text imports, exports and loads E
   }
 }
 
+TEST_CASE("browser services: a world that closes starts no Script that a shutdown() adds") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, R"(<WorldInfo DEF='W' title='-'/><ProtoDeclare name='Again'><ProtoBody>
+          <Script directOutput='true'><![CDATA[ecmascript:
+            var S = Browser.currentScene, W = S.getNamedNode('W');
+            function initialize() { W.title += 'i'; }
+            function shutdown() { W.title += 's'; if (W.title.length < 40) S.addRootNode(S.createProto('Again')); }
+          ]]></Script></ProtoBody></ProtoDeclare><ProtoInstance name='Again'/>)");
+    session->tick(0);
+    REQUIRE(title(*session) == "-i");
+    const auto info = std::dynamic_pointer_cast<nodes::WorldInfo>(session->scene().resolve("W"));
+    session.reset();
+    CHECK(info->getTitle() == "-is");
+  }
+}
+
 TEST_CASE("browser services: instances a Script drops leave nothing for later nodes") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
