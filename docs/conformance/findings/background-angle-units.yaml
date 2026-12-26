@@ -14,3 +14,16 @@
     The validate_environment_test.cpp case "validate checks background
     gradients in the declared angle unit" covers degrees, radians and turns
     before and after runtime session creation.
+
+- id: AUTHORED-ANGLE-UNITS
+  nodes: [CylinderSensor, Arc2D, ArcClose2D, ConeEmitter, TextureProjector, SpatialSound, IndexedFaceSet]
+  component: Core
+  clause: "4.3.6"
+  severity: minor
+  status: fixed
+  fields: [CylinderSensor.diskAngle, CylinderSensor.minAngle, CylinderSensor.maxAngle, Arc2D.startAngle, Arc2D.endAngle, ArcClose2D.startAngle, ArcClose2D.endAngle, ConeEmitter.angle, TextureProjector.fieldOfView, SpatialSound.coneInnerAngle, SpatialSound.coneOuterAngle]
+  summary: "Range checks compared angles written in the file's unit with limits in radians, so valid degrees gave warnings and wrong turns passed."
+  note: >-
+    Every authored angle is converted before its generated limits apply, and SpatialSound's cones
+    are compared in radians. The validate_environment_test.cpp case "validate checks every authored
+    angle in the declared angle unit" covers degrees before and after runtime session creation.

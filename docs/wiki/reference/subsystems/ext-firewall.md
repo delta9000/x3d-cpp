@@ -116,7 +116,7 @@ Register host-owned nodes in `x3d::ext` using the following API.
 
 | API | Contract |
 |---|---|
-| `ExtensionNodeSpec{urn, name, factory, fields, access}` | `name` is the PROTO declaration name. `factory` returns a fresh node each time, with a stable native type name distinct from standard node types. `fields` is an optional list of reflected names in interface order. An omitted list selects every field in reflection order. An empty list selects no fields. `access` optionally limits that selection to one `AccessType`. |
+| `ExtensionNodeSpec{urn, name, factory, fields, access}` | `name` is the PROTO declaration name. `factory` returns a fresh node each time, with a stable native type name distinct from standard node types. `fields` is an optional list of reflected names in interface order. An omitted list selects every field in reflection order. An empty list selects no fields. `metadata` is never exposed, because every PROTO instance has it already. `access` optionally limits that selection to one `AccessType`. |
 | `makeExtensionProto(spec)` | Builds a single-node declaration and clone factory. Each selected field mirrors its reflected name, type and access and receives a same-name IS connection. A missing name or factory, null factory result, or unknown or repeated explicit field name throws `std::invalid_argument`. |
 | `ExtensionRegistry::add(spec)` | Registers the literal URN. An empty or duplicate URN throws `std::invalid_argument`. A version suffix is part of the URN. |
 | `install(registry, base)` | Creates fresh declarations for the registry and returns a resolver that reuses them across calls. The first exact registered match in the URL list wins. With no match, the resolver forwards the original URL list and base URL to `base`. To include the built-in extensions, pass `install(base)` as the base. |
@@ -228,6 +228,7 @@ layer are documented in [Room and device input](room-and-device-input.md).
 | `x3d_ext_cave_room_drift` | A float-accumulated navigation matrix with skew and column-length error beyond 1e-5 stays active and places room children within float tolerance; 5e-3 shear and 0.5% non-uniform scale are rejected. |
 | `x3d_ext_cave_placement_fields` | `TransformSensor.targetObject` references, a transformed `Collision.proxy`, and an author sensor reusing the `RoomGroupFrame` DEF do not warn; a `CADFace.shape` Transform and a LayerSet layer do. |
 | `x3d_ext_cave_placement_inline_same_tick` | With the Inline loader installed before CAVE input, a sensor in a freshly loaded Inline activates in its load tick. |
+| `x3d_ext_cave_metadata` | Scenes that use the native or the fallback declarations validate without errors, and `metadata` given to an instance reaches the sensor, also in scenes that declare the field. |
 | `x3d_ext_cave_recursive_resolver` | Native sensor declarations resolve inside an external PROTO loaded through an Inline; only document URLs reach the asset backend. |
 | `x3d_ext_cave_placement_cache` | Ancestry visits across repeated updates and TRS animation; child replacement, reparenting, SFNode `Collision.proxy` edits, same-tick cascade edits, route replacement, detach, and device recovery with cached placement warnings. |
 | `x3d_ext_cave_placement_idle` | An idle tick without CAVE sensors and an update without RoomGroup anchors perform zero ancestry visits. |

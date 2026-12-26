@@ -103,6 +103,9 @@ mutual cycles, lexical aliases, independent siblings, and reload after unload.
 - `ProtoDeclaration::sourceBaseUrl` and
   `ExternProtoDeclaration::sourceBaseUrl` survive cached/fetched declarations;
   body/default clones retain that directory in `Scene::nodeBaseUrls`.
+- A document parsed without a base has an unknown one, so its relative URLs
+  resolve against `SessionOptions::baseUrl`. An included file loaded from an
+  empty base keeps that empty base.
 - URL values forwarded by IS retain the supplying fieldValue's source
   directory.
 - Consequently an imported prototype's body URLs resolve against its library

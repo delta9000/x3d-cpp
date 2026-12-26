@@ -1780,9 +1780,7 @@ struct Server::Impl {
 
   /// What the relative urls of a node resolve against.
   const std::string &urlBase(const X3DNode *node) const {
-    const auto &bases = rt.scene().nodeBaseUrls;
-    const auto own = bases.find(rt.context().sceneNodeRef(node));
-    return own == bases.end() ? rt.baseUrl() : own->second.str();
+    return rt.scene().baseUrlOf(rt.context().sceneNodeRef(node), rt.baseUrl());
   }
 
   /// Execution preflight: generations, ROUTEs added since admission, deferred index bounds against the live

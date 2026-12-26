@@ -22,6 +22,9 @@ RenderItem coordinate-space flag. See [ADR-0068](../../explanation/decisions/006
 
 ## Node interfaces
 
+Every instance also has the `metadata` field of a PROTO instance. X3D 4.0 does
+not allow an ExternProtoDeclare to declare it.
+
 Use these versioned identifiers in an EXTERNPROTO URL list, followed by a
 portable fallback URL:
 
@@ -36,7 +39,6 @@ readable native values, not authored defaults.
 
 | Field | Type | Access | Default or initial value |
 |---|---|---|---|
-| metadata | SFNode | inputOutput | NULL |
 | description | SFString | inputOutput | `""` |
 | enabled | SFBool | inputOutput | TRUE |
 | isActive | SFBool | outputOnly | FALSE |
@@ -59,7 +61,6 @@ RoomGroup exposes standard grouping fields through its Transform primary:
 
 | Field | Type | Access | Default |
 |---|---|---|---|
-| metadata | SFNode | inputOutput | NULL |
 | children | MFNode | inputOutput | `[]` |
 | addChildren | MFNode | inputOnly | — |
 | removeChildren | MFNode | inputOnly | — |

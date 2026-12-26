@@ -220,7 +220,7 @@ At a non-fragment URL, the SDK calls the configured handler:
 |---|---|
 | `anchor` | Borrowed pointer to the activated node |
 | `url`, `parameter`, `description` | Values of the corresponding authored fields. `url` preserves list order |
-| `baseUrl` | Source directory from `Scene::nodeBaseUrls`, with `SessionOptions::baseUrl` as the fallback |
+| `baseUrl` | Source directory from `Scene::nodeBaseUrls`, with `SessionOptions::baseUrl` as the fallback for a document parsed without a base |
 | `requests` | One `ResourceRequest` for each `url` entry, including empty entries. Each has kind `AssetKind::Anchor`, the authoring node and field `url`, the same base, its zero-based list index, and the list size |
 | `checkWorld(scene)` | Candidate handler only, during the call: whether the session's capabilities can present that parsed world. A rejected world adds a diagnostic and moves to the next entry |
 

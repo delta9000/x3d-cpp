@@ -33,6 +33,11 @@ void Scene::recordChildField(const X3DNode *parent, const std::string &field) {
   order.push_back(field);
 }
 
+const std::string &Scene::baseUrlOf(const std::weak_ptr<X3DNode> &node, const std::string &fallback) const {
+  const auto own = nodeBaseUrls.find(node);
+  return own == nodeBaseUrls.end() || !own->second.known() ? fallback : own->second.str();
+}
+
 void Scene::dropDeadNodeRecords() {
   constexpr std::size_t kMinRecords = 64;
   const auto records = [&] {

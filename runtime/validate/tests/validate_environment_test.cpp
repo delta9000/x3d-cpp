@@ -460,6 +460,59 @@ TEST_CASE("validate checks background gradients in the declared angle unit") {
   }
 }
 
+TEST_CASE("validate checks every authored angle in the declared angle unit") {
+  struct Case {
+    const char *element, *field, *valid, *invalid; // in degrees
+  };
+  const auto document = [](const Case &c, const char *degrees, const char *version) {
+    return sdk::parseDocument("<X3D profile='Full' version='" + std::string(version) +
+        "'><head><unit category='angle' name='degree' conversionFactor='0.017453292519943295'/>"
+        "</head><Scene><" + c.element + " " + c.field + "='" + degrees + "'/></Scene></X3D>");
+  };
+  for (const Case &c : {Case{"CylinderSensor", "diskAngle", "15", "120"},
+                        Case{"CylinderSensor", "minAngle", "-90", "-400"},
+                        Case{"CylinderSensor", "maxAngle", "90", "400"},
+                        Case{"Arc2D", "endAngle", "270", "400"},
+                        Case{"ArcClose2D", "startAngle", "-270", "-400"},
+                        Case{"ConeEmitter", "angle", "45", "200"},
+                        Case{"TextureProjector", "fieldOfView", "60", "200"},
+                        Case{"SpatialSound", "coneInnerAngle", "90", "400"},
+                        Case{"SpatialSound", "coneOuterAngle", "300", "400"},
+                        Case{"SpotLight", "cutOffAngle", "45", "100"},
+                        Case{"IndexedFaceSet", "creaseAngle", "30", "-5"}}) {
+    CAPTURE(c.element);
+    CAPTURE(c.field);
+    const auto name = std::string(c.element) + "." + c.field;
+    const auto issues = [&](const sdk::X3DDocument &doc) {
+      auto found = only(doc, Category::Range);
+      std::erase_if(found, [&](const auto &issue) { return !issue.message.starts_with(name + ":"); });
+      return found.size();
+    };
+    auto valid = document(c, c.valid, "4.1");
+    CHECK(issues(valid) == 0);
+    auto invalid = document(c, c.invalid, "4.1");
+    CHECK(issues(invalid) == 1);
+    // A session turns authored angles into radians, and the findings stay.
+    CHECK(issues(sdk::RuntimeSession::create(std::move(valid))->document()) == 0);
+    CHECK(issues(sdk::RuntimeSession::create(std::move(invalid))->document()) == 1);
+  }
+
+  // Defaults are in radians whatever the unit is.
+  for (const char *cone : {"coneInnerAngle='90'", "coneOuterAngle='45' coneInnerAngle='30'",
+                           "coneOuterAngle='6'  coneInnerAngle='5'"}) {
+    CAPTURE(cone);
+    auto doc = sdk::parseDocument("<X3D profile='Full' version='4.0'><head><unit category='angle' "
+        "name='degree' conversionFactor='0.017453292519943295'/></head><Scene><SpatialSound " +
+        std::string(cone) + "/></Scene></X3D>");
+    CHECK(only(doc, Category::Range).empty());
+    CHECK(only(sdk::RuntimeSession::create(std::move(doc))->document(), Category::Range).empty());
+  }
+  const auto narrow = sdk::parseDocument("<X3D profile='Full' version='4.0'><head><unit category='angle' "
+      "name='turn' conversionFactor='6.283185307179586'/></head><Scene>"
+      "<SpatialSound coneOuterAngle='0.25' coneInnerAngle='0.5'/></Scene></X3D>");
+  CHECK(only(narrow, Category::Range).size() == 1);
+}
+
 TEST_CASE("validate checks background gradient cardinality") {
   const auto valid = parse(R"(<X3D version='4.0'><Scene><Background/>)"
                            R"(<TextureBackground skyAngle='1' skyColor='0 0 0 1 1 1')"

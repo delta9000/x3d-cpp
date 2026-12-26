@@ -3,6 +3,9 @@
 #include "X3DProto.hpp"
 #include "X3DProtoExpand.hpp"
 #include "X3DParse.hpp"
+#include "JsonWriter.hpp"
+#include "VrmlWriter.hpp"
+#include "XmlWriter.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "x3d/core/X3DReflection.hpp"
 #include <any>
@@ -1034,4 +1037,39 @@ TEST_CASE("one bad inputOutput IS mapping gives one InterfaceMismatch") {
   for (const auto &w : doc.protoWarnings)
     if (w.kind == ProtoWarning::Kind::InterfaceMismatch) ++mismatches;
   CHECK(mismatches == 1);
+}
+
+// Every prototype instance has a metadata field that no interface declares.
+TEST_CASE("metadata given to a prototype instance reaches its primary node") {
+  const std::string head = R"(<X3D profile="Full" version="4.0"><Scene>)"
+      R"(<ProtoDeclare name="Inner"><ProtoBody><Group/></ProtoBody></ProtoDeclare>)"
+      R"(<ProtoDeclare name="Outer"><ProtoInterface>)"
+      R"(<field name="info" type="SFNode" accessType="initializeOnly"/></ProtoInterface><ProtoBody>)"
+      R"(<ProtoInstance name="Inner"><IS><connect nodeField="metadata" protoField="info"/></IS></ProtoInstance>)"
+      R"(</ProtoBody></ProtoDeclare>)";
+  const auto metadataName = [](const X3DDocument &doc) -> std::string {
+    REQUIRE(doc.protoWarnings.empty());
+    const auto node = doc.scene.resolve("I");
+    REQUIRE(node);
+    const auto value = std::any_cast<std::shared_ptr<X3DNode>>(fieldByName(*node, "metadata")->get(*node));
+    return value ? value->getDEF() : "none";
+  };
+  const auto value = [](const std::string &field, const std::string &def) {
+    return "<fieldValue name='" + field + "'><MetadataString DEF='" + def + "' name='n'/></fieldValue>";
+  };
+  const auto parse = [&](const std::string &instance) {
+    return x3d::codec::parseDocument(head + instance + "</Scene></X3D>", x3d::codec::Encoding::XML);
+  };
+  CHECK(metadataName(parse("<ProtoInstance name='Inner' DEF='I'/>")) == "none");
+  CHECK(metadataName(parse("<ProtoInstance name='Outer' DEF='I'>" + value("info", "B") + "</ProtoInstance>")) == "B");
+  CHECK(metadataName(parse("<ProtoInstance name='Outer' DEF='I'>" + value("info", "B") + value("metadata", "C") +
+                           "</ProtoInstance>")) == "C");
+  const auto doc = parse("<ProtoInstance name='Inner' DEF='I'>" + value("metadata", "A") + "</ProtoInstance>");
+  CHECK(metadataName(doc) == "A");
+  CHECK(metadataName(x3d::codec::parseDocument(x3d::codec::XmlWriter{}.writeDocument(doc),
+                                               x3d::codec::Encoding::XML)) == "A");
+  CHECK(metadataName(x3d::codec::parseDocument(x3d::codec::VrmlWriter{}.writeDocument(doc),
+                                               x3d::codec::Encoding::ClassicVRML)) == "A");
+  CHECK(metadataName(x3d::codec::parseDocument(x3d::codec::JsonWriter{}.writeDocument(doc),
+                                               x3d::codec::Encoding::JSON)) == "A");
 }

@@ -56,3 +56,25 @@
     They now run for 4.0 and later. The profile file limits, HAnimHumanoid.version 2.0, the
     HAnimMotion.loa ceiling of 4 and the HAnimJoint child types stay with 4.0.
     validate_document_test.cpp compares both versions.
+
+- id: VALIDATE-VERTEX-COUNTS
+  nodes: [LineSet, TriangleFanSet, TriangleStripSet]
+  component: Rendering
+  severity: minor
+  status: fixed
+  fields: [LineSet.vertexCount, TriangleFanSet.fanCount, TriangleStripSet.stripCount]
+  summary: "Counts that add up to more vertices than coord has points gave no diagnostic, and the mesh was cut short."
+  note: >-
+    Validation reports an error for X3D 4.0 and later. An empty coord or a ROUTE into the counts or
+    the points turns the check off. validate_geometry_test.cpp covers it.
+
+- id: PROTO-INSTANCE-METADATA
+  interfaces: [X3DPrototypeInstance]
+  component: Core
+  clause: "4.4.4.2"
+  severity: minor
+  status: fixed
+  summary: "Metadata given to a PROTO instance was dropped unless the interface declared the field, which X3D 4.0 does not allow."
+  note: >-
+    It is set on the primary node. The tracking and room extensions no longer declare the field,
+    so scenes that use them validate. proto_expand_test.cpp covers the three encodings.

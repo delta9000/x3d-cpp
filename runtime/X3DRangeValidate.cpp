@@ -1,5 +1,8 @@
 #include "X3DRangeValidate.hpp"
 
+#include "UnitConversion.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
 #include <numbers>
 
 namespace x3d::runtime {
@@ -27,6 +30,45 @@ std::optional<x3d::core::RangeDiagnostic> spotAngleIssue(
       "SPOT_LIGHT_ANGLE: expected an angle above zero and at most pi/2"};
 }
 
+namespace {
+
+/// The generated bounds on angles are in radians. Check the authored angles of
+/// `node` again after conversion, in place of the warnings from `firstWarning`
+/// on that compared the raw values.
+void recheckAuthoredAngles(const nodes::X3DNode &node, const auto &angleScaleOf,
+                           std::vector<core::RangeDiagnostic> &out, std::size_t firstWarning) {
+  const auto type = node.nodeTypeName();
+  core::SFNode converted;
+  std::unordered_set<std::string_view> angles;
+  for (const auto &field : node.fields()) {
+    if (!field.get || !field.set ||
+        (field.type != core::X3DFieldType::SFFloat && field.type != core::X3DFieldType::MFFloat) ||
+        unit_detail::dimension(type, field.x3dName).angle != 1)
+      continue;
+    const double scale = angleScaleOf(field.x3dName.c_str());
+    if (scale == 1.0) continue;
+    if (!converted && !(converted = nodes::X3DNodeFactory::create(type))) return;
+    auto value = field.get(node);
+    unit_detail::convert<float>(value, scale);
+    field.set(*converted, value);
+    angles.insert(field.x3dName);
+  }
+  if (!converted) return;
+  converted->setDEF(node.getDEF());
+  std::erase_if(out, [&, index = std::size_t{0}](const auto &warning) mutable {
+    return index++ >= firstWarning && angles.contains(warning.fieldName);
+  });
+  std::vector<core::RangeDiagnostic> issues;
+  converted->validateRanges(issues);
+  for (auto &issue : issues) {
+    if (!angles.contains(issue.fieldName)) continue;
+    issue.detail += " (radians)";
+    out.push_back(std::move(issue));
+  }
+}
+
+} // namespace
+
 void collect(Walk &walk, const nodes::X3DNode &root, std::vector<core::RangeDiagnostic> &out,
              const core::SFNode &rootOwner,
              const AuthoredScalarFields *authored, double angleScale) {
@@ -38,6 +80,7 @@ void collect(Walk &walk, const nodes::X3DNode &root, std::vector<core::RangeDiag
     const auto angleScaleOf = [&](const char *field) {
       return angleScale != 1.0 && authored && authored->contains(owner, field) ? angleScale : 1.0;
     };
+    if (angleScale != 1.0 && authored) recheckAuthoredAngles(node, angleScaleOf, out, firstWarning);
     validateSpecial(walk.checks(node), out, firstWarning, angleScaleOf);
     for (auto i = firstWarning; i < out.size(); ++i) out[i].line = node.sourceLine();
     walk.children.clear();

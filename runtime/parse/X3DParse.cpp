@@ -188,7 +188,10 @@ struct SourceFeatures {
 // another document, where a bare line number would name the wrong file.
 SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
                                         const std::string &baseUrl, bool included) {
-  const runtime::SharedUrl origin(baseUrl); // one string for the whole document
+  // A host that parses without a base leaves it unknown. For an included
+  // document, an empty one is the working directory it was loaded from.
+  const auto base = included || !baseUrl.empty() ? std::optional(baseUrl) : std::nullopt;
+  const auto origin = base ? runtime::SharedUrl(*base) : runtime::SharedUrl(); // one string for the document
   SourceFeatures features{!doc.scene.protoDeclarations.empty() ||
                           !doc.scene.externProtoDeclarations.empty() ||
                           !doc.scene.protoInstances.empty()};
@@ -200,7 +203,7 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
   std::unordered_set<runtime::ExternProtoDeclaration *> visitedExterns;
   const auto visitExtern = [&](const std::shared_ptr<runtime::ExternProtoDeclaration> &decl) {
     if (!decl || !visitedExterns.insert(decl.get()).second) return;
-    decl->sourceBaseUrl = baseUrl;
+    decl->sourceBaseUrl = base;
     if (included) decl->sourceLine = 0;
     decl->sourceProfile = doc.scene.sourceProfile;
     decl->sourceVersion = doc.scene.sourceVersion;
@@ -233,7 +236,7 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
       visitExtern(wrapper->instance.externDeclaration);
       for (auto &value : wrapper->instance.fieldValues) {
         value.sourceUnits = doc.head.units;
-        value.sourceBaseUrl = baseUrl;
+        value.sourceBaseUrl = base;
         for (const auto &child : value.nodeValue)
           self(self, child, visitDecl);
       }
@@ -255,7 +258,7 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
     decl->sourceProfile = doc.scene.sourceProfile;
     decl->sourceVersion = doc.scene.sourceVersion;
     decl->sourceComponents = doc.scene.sourceComponents;
-    decl->sourceBaseUrl = baseUrl;
+    decl->sourceBaseUrl = base;
     if (included) {
       decl->sourceLine = 0;
       for (auto &route : decl->body.routes) route.sourceLine = 0;
@@ -286,7 +289,7 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
       visitExtern(nested.externDeclaration);
       for (auto &value : nested.fieldValues) {
         value.sourceUnits = doc.head.units;
-        value.sourceBaseUrl = baseUrl;
+        value.sourceBaseUrl = base;
         for (const auto &node : value.nodeValue)
           visitNode(visitNode, node, visitDecl);
       }
@@ -305,7 +308,7 @@ SourceFeatures snapshotSourceProvenance(runtime::X3DDocument &doc,
     auto visitDecl = [&](const auto &nested) { visit(visit, nested); };
     for (auto &value : inst.fieldValues) {
       value.sourceUnits = doc.head.units;
-      value.sourceBaseUrl = baseUrl;
+      value.sourceBaseUrl = base;
       for (const auto &node : value.nodeValue)
         visitNode(visitNode, node, visitDecl);
     }

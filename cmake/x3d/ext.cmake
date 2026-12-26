@@ -83,7 +83,8 @@ if(X3D_CPP_BUILD_EXT)
         # One CTest case per doctest case; each case is in a test suite named
         # after it. The pass expression also fails a filter that matches nothing.
         foreach(_case proto_routes room_same_tick tracking_lifecycle invalid_room room_placement placement_cache placement_idle placement_inline placement_geolod fallback recursive_resolver input_diagnostics
-                room_rotation_order room_drift placement_fields placement_inline_same_tick)
+                room_rotation_order room_drift placement_fields placement_inline_same_tick
+                metadata)
             add_test(NAME x3d_ext_cave_${_case}
                 COMMAND x3d_ext_cave_tests --test-suite=${_case})
             set_tests_properties(x3d_ext_cave_${_case} PROPERTIES

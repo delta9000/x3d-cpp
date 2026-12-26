@@ -285,7 +285,9 @@ Interface event redirects are registered after the primary is known.
 `set_name`. Access and field types are checked before adding routes; the scene
 bridge checks the physical endpoints too. EXTERNPROTO endpoints use the authored
 external interface. Other native primary fields are hidden from external routes,
-except inherited `metadata`, which currently uses the primary's storage.
+except inherited `metadata`, which uses the primary's storage. A `fieldValue`
+or a nested IS connection for `metadata` sets it there without an interface
+field of that name. An outer instance's value wins over a nested one's.
 
 - Every declared interface field exists on the instance as a real field with
   its initial value, whether or not the body IS-connects it (ISO/IEC 19775-1

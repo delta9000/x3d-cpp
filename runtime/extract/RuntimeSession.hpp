@@ -105,7 +105,7 @@ struct SessionOptions {
   std::string baseUrl;
 
   /// Contextual callbacks, used instead of the URL-only resolvers above when set.
-  /// URL stays authored; base is Scene::nodeBaseUrls, or baseUrl if absent.
+  /// URL stays authored; base is Scene::nodeBaseUrls, or baseUrl if not known.
   extract::TextureResolverWithBase textureResolverWithBase;
   extract::AssetResolverWithBase assetResolverWithBase; // LoadSensor and external geometry
   /// Independent SDK pointer systems, all off by default. Each selected system

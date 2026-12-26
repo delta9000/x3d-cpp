@@ -7,6 +7,7 @@
 #include "XmlWriter.hpp"
 #include "X3DParse.hpp"
 #include "InlineRuntimeSystem.hpp"
+#include "Validate.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/Group.hpp"
 
@@ -39,7 +40,6 @@ void near(const SFVec3f &a, const SFVec3f &b) {
 
 const char *declarations = R"(
 <ExternProtoDeclare name='Tracked' url='"urn:x3d-cpp-gen:ext:TrackedDeviceSensor:1" "cave-fallbacks.x3d#TrackedDeviceSensor"'>
-  <field name='metadata' type='SFNode' accessType='inputOutput'/>
   <field name='description' type='SFString' accessType='inputOutput'/>
   <field name='enabled' type='SFBool' accessType='inputOutput'/>
   <field name='device' type='SFString' accessType='initializeOnly'/>
@@ -52,7 +52,6 @@ const char *declarations = R"(
   <field name='joystick_changed' type='SFVec2f' accessType='outputOnly'/>
 </ExternProtoDeclare>
 <ExternProtoDeclare name='RoomFrame' url='"urn:x3d-cpp-gen:ext:RoomFrameSensor:1" "cave-fallbacks.x3d#RoomFrameSensor"'>
-  <field name='metadata' type='SFNode' accessType='inputOutput'/>
   <field name='description' type='SFString' accessType='inputOutput'/>
   <field name='enabled' type='SFBool' accessType='inputOutput'/>
   <field name='isActive' type='SFBool' accessType='outputOnly'/>
@@ -61,7 +60,6 @@ const char *declarations = R"(
   <field name='scale_changed' type='SFVec3f' accessType='outputOnly'/>
 </ExternProtoDeclare>
 <ExternProtoDeclare name='RoomGroup' url='"urn:x3d-cpp-gen:ext:RoomGroup:1" "cave-fallbacks.x3d#RoomGroup"'>
-  <field name='metadata' type='SFNode' accessType='inputOutput'/>
   <field name='children' type='MFNode' accessType='inputOutput'/>
   <field name='addChildren' type='MFNode' accessType='inputOnly'/>
   <field name='removeChildren' type='MFNode' accessType='inputOnly'/>
@@ -763,5 +761,36 @@ TEST_CASE("cave extensions: the fallback URL loads without ext interception" * d
   auto encoded = XmlWriter{}.writeDocument(doc);
   auto again = parseDocument(encoded, Encoding::XML, std::string(X3D_EXT_PROTO_DIR) + "/");
   REQUIRE_MESSAGE((again.protoWarnings.empty()), "fallback round-trip cannot load fallback URL");
+}
+
+TEST_CASE("cave extensions: scenes that use them validate and keep their metadata" * doctest::test_suite("metadata")) {
+  const std::string body = R"(
+    <ProtoInstance name='Tracked' DEF='Wand'><fieldValue name='metadata'>
+      <MetadataString name='owner' value='"lab"'/></fieldValue></ProtoInstance>
+    <ProtoInstance name='RoomFrame' DEF='Frame'/>
+    <ProtoInstance name='RoomGroup' DEF='Room'/>)";
+  const auto errors = [](const X3DDocument &doc) {
+    std::string text;
+    for (const auto &issue : validate(doc).diagnostics)
+      if (issue.severity == DiagnosticSeverity::Error) text += issue.message + "\n";
+    return text;
+  };
+  const auto doc = document(body);
+  CHECK(errors(doc) == "");
+  const auto wand = std::dynamic_pointer_cast<TrackedDeviceSensor>(doc.scene.resolve("Wand"));
+  REQUIRE(wand);
+  CHECK(wand->getMetadata());
+
+  // Older scenes declare metadata. They still load without a warning.
+  auto older = xml(body);
+  const std::string first = "<field name='description'";
+  older.insert(older.find(first), "<field name='metadata' type='SFNode' accessType='inputOutput'/>");
+  const auto old = parseDocument(older, Encoding::XML, "", install());
+  CHECK(old.protoWarnings.empty());
+  CHECK(std::dynamic_pointer_cast<TrackedDeviceSensor>(old.scene.resolve("Wand"))->getMetadata());
+
+  const auto portable = parseDocument(xml(body), Encoding::XML, std::string(X3D_EXT_PROTO_DIR) + "/");
+  CHECK(portable.protoWarnings.empty());
+  CHECK(errors(portable) == "");
 }
 } // namespace

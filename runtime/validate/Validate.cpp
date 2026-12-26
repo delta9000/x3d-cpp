@@ -266,8 +266,7 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
           inlineSource = !std::any_cast<std::string>(field.get(*node)).empty();
       }
       if (!load || inlineSource) continue;
-      const auto origin = scene.nodeBaseUrls.find(node);
-      const std::string base = origin == scene.nodeBaseUrls.end() ? std::string{} : origin->second;
+      const std::string base = scene.baseUrlOf(node, {});
       for (const auto &field : node->fields()) {
         if (field.type != core::X3DFieldType::MFString || !field.get || !field.isReadable() ||
             (field.x3dName != "url" && !field.x3dName.ends_with("Url")))

@@ -33,12 +33,18 @@ It checks each node's generated ranges first, then the rules for its
 interfaces. `validate` reports the stored warnings before checking the
 expanded scene.
 
-For `Background` and `TextureBackground`, the collector applies the declared
-angle unit to each `skyAngle` and `groundAngle` before checking its range.
-The sky spans 0 to π radians and the ground spans 0 to π/2 radians, including
-both endpoints. The upper limits are the UOM's rounded 3.1416 and 1.5708, so an
-angle written to four decimals passes. A warning quotes the value in the file's own unit. Creating
-a runtime session preserves the warnings.
+An authored angle is converted from the document's angle unit before its range
+is checked; a default is already in radians. This covers every angle field, such
+as `CylinderSensor.diskAngle`, `Arc2D.endAngle` and `Background.skyAngle`. The
+limits are the UOM's rounded ones, 3.1416 for π and 1.5708 for π/2, so an angle
+written to four decimals passes, except for the open or exact limits of
+Viewpoint, TextureProjector and SpotLight. A warning about a converted angle
+ends in "(radians)". Creating a runtime session preserves the warnings.
+
+In X3D 4.0 and later, `LineSet.vertexCount`, `TriangleFanSet.fanCount` and
+`TriangleStripSet.stripCount` give an error when they add up to more vertices
+than `coord` has points. An empty `coord`, or a ROUTE into either field, turns
+the check off, since the points can arrive at run time.
 
 The range, scene structure and profile walks reuse C++ interface checks for
 nodes of the same dynamic type. Each walk reads each node's own field values
