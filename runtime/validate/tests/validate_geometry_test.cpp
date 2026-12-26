@@ -495,10 +495,9 @@ TEST_CASE("validate reports vertex counts that ask for more points than coord ha
                       "TriangleFanSet.fanCount asks for 6 vertices, but its coord has 3 point(s)"},
            std::tuple{"TriangleStripSet stripCount='2147483647 2147483647 2147483647'", two,
                       "TriangleStripSet.stripCount asks for 6442450941 vertices, but its coord has 2 point(s)"}}) {
-    CAPTURE(geometry);
     const auto found = issues(shape(geometry, coord));
     REQUIRE(found.size() == 1);
-    CHECK(bare(found.front().message) == message);
+    CHECK(bare(found.front().message) == message); // names the node type
     CHECK(found.front().severity == Severity::Error);
   }
   CHECK(issues(shape("LineSet vertexCount='2'", two)).empty());
