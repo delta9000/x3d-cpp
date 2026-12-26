@@ -37,6 +37,7 @@ PhysicsSystem::PhysicsSystem(PhysicsOptions options)
     throw std::invalid_argument("PhysicsOptions: fixedStep must be > 0, maxSubsteps >= 1 "
                                 "and maxFrame >= 0");
   if (backend_) joints_ = std::make_unique<JointDriver>(*backend_);
+  if (backend_ && options.reportContacts) tracker_.emplace();
 }
 
 PhysicsSystem::~PhysicsSystem() = default;
@@ -315,6 +316,7 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
     // starts from that frame, not from the last step before it stopped. No
     // body touches another, and Contacts sent now have nothing to act on.
     reporter_.report({}, ctx);
+    if (tracker_) tracker_->update({}, ctx);
     for (auto &[collection, state] : collections_) state.contacts.clear();
     haveLast_ = true;
     lastNow_ = now;
@@ -326,7 +328,10 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
   // on every cascade do-while pass (§4.4.8.3 step 4); stepping the integrator
   // N times per tick would desynchronize physics from wall-clock and break
   // determinism. Only the first invocation for a given `now` steps + writes.
-  if (haveStepped_ && now == steppedAt_) return;
+  if (haveStepped_ && now == steppedAt_) {
+    if (tracker_) tracker_->idle();
+    return;
+  }
 
   double dt = 0.0;
   if (haveLast_) dt = now - lastNow_;
@@ -335,7 +340,10 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
   haveStepped_ = true;
   steppedAt_ = now;
   lastSubsteps_ = 0;
-  if (dt <= 0.0) return;  // no time elapsed yet (first frame) -> nothing to do
+  if (dt <= 0.0) {  // no time elapsed yet (first frame) -> nothing to do
+    if (tracker_) tracker_->idle();
+    return;
+  }
   // Bound a huge first/paused frame so the accumulator can't explode.
   if (dt > maxFrame_) dt = maxFrame_;
 
@@ -406,7 +414,10 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
   if (substeps == maxSubsteps_ && accumulator_ >= due)
     accumulator_ = std::fmod(accumulator_, fixedStep_);
   lastSubsteps_ = substeps;
-  if (substeps == 0) return;  // not enough time accumulated to take a step yet
+  if (substeps == 0) {  // not enough time accumulated to take a step yet
+    if (tracker_) tracker_->idle();
+    return;
+  }
   // §37.4.11: a set_contacts set holds for one frame.
   lastAppliedContacts_ = appliedThisTick_;
   appliedThisTick_ = 0;
@@ -466,11 +477,12 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
 
   // §37 contact reporting: drain each world's contacts, resolve handles to the
   // scene's RigidBody/CollidableShape nodes (with a stable pairKey), and let
-  // the reporter emit CollisionSensor.contacts/intersections/isActive. The
+  // the reporter emit CollisionSensor.contacts/intersections/isActive and the
+  // tracker keep them for the host. The
   // response solve already happened inside the backend — this is read-only.
   std::vector<ResolvedContact> resolved;
   std::vector<ContactPoint> buf;
-  const bool reportContacts = reporter_.hasSensors();
+  const bool reportContacts = reporter_.hasSensors() || tracker_;
   // Precondition: bodies_ is grouped by world — attach() pushes all of a
   // collection's bodies contiguously and each collection gets its own world
   // (createWorld per RigidBodyCollection), so a simple lastDrained sentinel
@@ -499,8 +511,10 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
             std::none_of(buf.begin(), buf.begin() + fresh, [&](const ContactPoint &n) {
               return (n.bodyA == cp.bodyA && n.bodyB == cp.bodyB) ||
                      (n.bodyA == cp.bodyB && n.bodyB == cp.bodyA);
-            }))
+            })) {
           buf.push_back(cp);
+          buf.back().impulse = buf.back().approachSpeed = 0.0f;
+        }
       before = buf;
     } else {
       resting_.erase(m.world);
@@ -512,7 +526,7 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
         ++unmappedContacts_;  // a body the collection no longer holds
         continue;
       }
-      // Drain and count unmapped contacts even when no sensor needs the nodes.
+      // Drain and count unmapped contacts even when nothing needs the nodes.
       if (!reportContacts) continue;
       // body1/geometry1 follow the engine's manifold body-A ordering (not the
       // pairKey ordinal order); pairKey below canonicalizes dedupe/emission
@@ -526,6 +540,8 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
       rc.position = cp.position;
       rc.normal = cp.normal;
       rc.depth = cp.depth;
+      rc.impulse = cp.impulse;
+      rc.approachSpeed = cp.approachSpeed;
       const std::uint32_t oa = a->second.ordinal;
       const std::uint32_t ob = b->second.ordinal;
       rc.pairKey = (std::uint64_t(std::min(oa, ob)) << 32) | std::max(oa, ob);
@@ -536,6 +552,7 @@ void PhysicsSystem::step(double now, X3DExecutionContext &ctx) {
     }
   }
   reporter_.report(resolved, ctx);
+  if (tracker_) tracker_->update(resolved, ctx);
 }
 
 std::size_t PhysicsSystem::bodyCount() const {
@@ -556,6 +573,13 @@ std::optional<BodyState> PhysicsSystem::bodyState(const xn::RigidBody &body) con
   state.awake = backend_->isBodyActive(m.world, m.handle);
   return state;
 }
+
+const std::vector<BodyContact> &PhysicsSystem::contacts() const {
+  static const std::vector<BodyContact> none;
+  return tracker_ ? tracker_->contacts() : none;
+}
+
+bool PhysicsSystem::reportsContacts() const { return tracker_.has_value(); }
 
 double PhysicsSystem::fixedStep() const { return fixedStep_; }
 

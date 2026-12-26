@@ -4,6 +4,7 @@
 #include "doctest/doctest.h"
 #include "PhysicsBackend.hpp"
 #include "ContactReporter.hpp"
+#include "ContactTracker.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/CollisionSensor.hpp"
 #include "x3d/nodes/CollisionCollection.hpp"
@@ -180,4 +181,65 @@ TEST_CASE("isactive transition") {
 
   reporter.report({}, ctx); ctx.process();
   CHECK_MESSAGE((sensor->getIsActive() == false), "isActive false after contacts stop");
+}
+
+namespace {
+
+ResolvedContact touch(std::uint64_t pair, float impulse, float depth, float approach = 0.0f) {
+  ResolvedContact c;
+  c.pairKey = pair;
+  c.impulse = impulse;
+  c.depth = depth;
+  c.approachSpeed = approach;
+  c.position = SFVec3f{impulse, 0, 0};
+  return c;
+}
+
+} // namespace
+
+TEST_CASE("ContactTracker: a pair begins, stays and ends once") {
+  using Phase = BodyContact::Phase;
+  X3DExecutionContext ctx;
+  ContactTracker tracker;
+  tracker.update({}, ctx);
+  CHECK(tracker.contacts().empty());
+
+  // Close, but neither pushed apart nor overlapping: not a contact yet.
+  tracker.update({touch(1, 0.0f, -0.01f)}, ctx);
+  CHECK(tracker.contacts().empty());
+
+  // Three steps of one tick are one entry, placed at the strongest contact.
+  tracker.update({touch(1, 2.0f, 0.01f, 3.0f), touch(1, 5.0f, 0.02f, 1.0f), touch(1, 1.0f, 0.0f)}, ctx);
+  REQUIRE(tracker.contacts().size() == 1);
+  CHECK(tracker.contacts()[0].phase == Phase::Began);
+  CHECK(tracker.contacts()[0].impulse == 8.0f);
+  CHECK(tracker.contacts()[0].approachSpeed == 3.0f);
+  CHECK(tracker.contacts()[0].position.x == 5.0f);
+  CHECK(tracker.contacts()[0].depth == 0.02f);
+
+  // A tick without a step does not repeat the impact.
+  tracker.idle();
+  REQUIRE(tracker.contacts().size() == 1);
+  CHECK(tracker.contacts()[0].phase == Phase::Touching);
+  CHECK(tracker.contacts()[0].impulse == 0.0f);
+  CHECK(tracker.contacts()[0].approachSpeed == 0.0f);
+
+  // A pair in touch stays so while the engine still reports it close.
+  tracker.update({touch(1, 0.0f, -0.001f), touch(2, 1.0f, 0.0f)}, ctx);
+  REQUIRE(tracker.contacts().size() == 2);
+  CHECK(tracker.contacts()[0].phase == Phase::Touching);
+  CHECK(tracker.contacts()[1].phase == Phase::Began);
+
+  tracker.update({touch(2, 1.0f, 0.0f)}, ctx);
+  REQUIRE(tracker.contacts().size() == 2);
+  CHECK(tracker.contacts()[0].phase == Phase::Touching);
+  CHECK(tracker.contacts()[1].phase == Phase::Ended);
+  CHECK(tracker.contacts()[1].impulse == 0.0f);
+  tracker.idle();
+  REQUIRE(tracker.contacts().size() == 1);
+  tracker.update({}, ctx);
+  REQUIRE(tracker.contacts().size() == 1);
+  CHECK(tracker.contacts()[0].phase == Phase::Ended);
+  tracker.update({}, ctx);
+  CHECK(tracker.contacts().empty());
 }
