@@ -1,0 +1,78 @@
+diff --git a/Jolt/Physics/Collision/ContactListener.h b/Jolt/Physics/Collision/ContactListener.h
+index 7dc7f42..095d028 100644
+--- a/Jolt/Physics/Collision/ContactListener.h
++++ b/Jolt/Physics/Collision/ContactListener.h
+@@ -56,6 +56,7 @@ public:
+ 	Vec3					mRelativeAngularSurfaceVelocity = Vec3::sZero(); ///< Relative angular surface velocity between the bodies (world space angular surface velocity of body 2 - world space angular surface velocity of body 1). Note that this angular velocity is relative to the center of mass of body 1, so if you want it relative to body 2's center of mass you need to add body 2 angular velocity x (body 1 world space center of mass - body 2 world space center of mass) to mRelativeLinearSurfaceVelocity.
+ 	SpringSettings			mNormalSpringSettings;				///< When this spring has stiffness (SpringSettings::HasStiffness) the contact is soft: the non-penetration constraint resolves penetration beyond PhysicsSettings::mPenetrationSlop with this spring in the velocity solver, and the position solver leaves it alone. The default is a hard contact.
+ 	float					mNormalSpringMaxPenetration = FLT_MAX;	///< Most penetration beyond the slop that the soft contact's spring acts on (m). This caps the speed at which the spring separates the bodies, and with it the load the contact can hold.
++	uint64					mImpulseUserData = 0;				///< When not zero, ContactListener::OnContactSolved is called with this value once the velocity solver has finished with the contact.
+ };
+ 
+ /// Return value for the OnContactValidate callback. Determines if the contact is being processed or not.
+@@ -129,6 +130,14 @@ public:
+ 	/// callbacks are triggered) and resolving the sub shape ID against both the old and new shape to see if they still refer to the same child shape.
+ 	virtual void			OnContactPersisted([[maybe_unused]] const Body &inBody1, [[maybe_unused]] const Body &inBody2, [[maybe_unused]] const ContactManifold &inManifold, [[maybe_unused]] ContactSettings &ioSettings) { /* Do nothing */ }
+ 
++	/// Called after the velocity solver has finished with a contact whose ContactSettings::mImpulseUserData is not zero.
++	///
++	/// Like the other callbacks it can come from multiple threads at the same time while all bodies are locked.
++	///
++	/// @param inUserData ContactSettings::mImpulseUserData as set by OnContactAdded or OnContactPersisted this step
++	/// @param inImpulse Sum of the impulses along the contact normal over the contact points (N s)
++	virtual void			OnContactSolved([[maybe_unused]] uint64 inUserData, [[maybe_unused]] float inImpulse) { /* Do nothing */ }
++
+ 	/// Called whenever a contact was detected last update but is not detected anymore.
+ 	///
+ 	/// You cannot access the bodies at the time of this callback because:
+diff --git a/Jolt/Physics/Constraints/ContactConstraintManager.cpp b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+index c89c5df..4ec4451 100644
+--- a/Jolt/Physics/Constraints/ContactConstraintManager.cpp
++++ b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+@@ -969,6 +969,7 @@ void ContactConstraintManager::GetContactsFromCache(ContactAllocator &ioContactA
+ 			constraint.mInvMass2 = body2->GetMotionPropertiesUnchecked() != nullptr? settings.mInvMassScale2 * body2->GetMotionPropertiesUnchecked()->GetInverseMassUnchecked() : 0.0f;
+ 			constraint.mInvInertiaScale2 = settings.mInvInertiaScale2;
+ 			constraint.mIsSoft = settings.mNormalSpringSettings.HasStiffness();
++			constraint.mImpulseUserData = settings.mImpulseUserData;
+ 			constraint.mContactPoints.resize(output_cm->mNumContactPoints);
+ 			for (uint32 i = 0; i < output_cm->mNumContactPoints; ++i)
+ 			{
+@@ -1154,6 +1155,7 @@ bool ContactConstraintManager::TemplatedAddContactConstraint(ContactAllocator &i
+ 		constraint.mInvMass2 = inBody2.GetMotionPropertiesUnchecked() != nullptr? settings.mInvMassScale2 * inBody2.GetMotionPropertiesUnchecked()->GetInverseMassUnchecked() : 0.0f;
+ 		constraint.mInvInertiaScale2 = settings.mInvInertiaScale2;
+ 		constraint.mIsSoft = settings.mNormalSpringSettings.HasStiffness();
++		constraint.mImpulseUserData = settings.mImpulseUserData;
+ 
+ 		JPH_DET_LOG("TemplatedAddContactConstraint: id1: " << constraint.mBody1->GetID() << " id2: " << constraint.mBody2->GetID() << " key: " << constraint.mSortKey);
+ 
+@@ -1745,12 +1747,18 @@ void ContactConstraintManager::StoreAppliedImpulses(const uint32 *inConstraintId
+ 	{
+ 		const ContactConstraint &constraint = mConstraints[*constraint_idx];
+ 
++		float impulse = 0.0f;
+ 		for (const WorldContactPoint &wcp : constraint.mContactPoints)
+ 		{
+ 			wcp.mContactPoint->mNonPenetrationLambda = wcp.mNonPenetrationConstraint.GetTotalLambda();
+ 			wcp.mContactPoint->mFrictionLambda[0] = wcp.mFrictionConstraint1.GetTotalLambda();
+ 			wcp.mContactPoint->mFrictionLambda[1] = wcp.mFrictionConstraint2.GetTotalLambda();
++			impulse += wcp.mNonPenetrationConstraint.GetTotalLambda();
+ 		}
++
++		// Report the impulse to the contact listener if it asked for it
++		if (constraint.mImpulseUserData != 0 && mContactListener != nullptr)
++			mContactListener->OnContactSolved(constraint.mImpulseUserData, impulse);
+ 	}
+ }
+ 
+diff --git a/Jolt/Physics/Constraints/ContactConstraintManager.h b/Jolt/Physics/Constraints/ContactConstraintManager.h
+index a5a9c16..e819340 100644
+--- a/Jolt/Physics/Constraints/ContactConstraintManager.h
++++ b/Jolt/Physics/Constraints/ContactConstraintManager.h
+@@ -476,6 +476,7 @@ private:
+ 		float					mInvMass2;
+ 		float					mInvInertiaScale2;
+ 		bool					mIsSoft;							///< ContactSettings::mNormalSpringSettings has stiffness: the position solver skips this constraint
++		uint64					mImpulseUserData;					///< ContactSettings::mImpulseUserData
+ 		WorldContactPoints		mContactPoints;
+ 	};
+ 

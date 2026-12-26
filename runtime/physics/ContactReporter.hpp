@@ -33,6 +33,8 @@ struct ResolvedContact {
   SFVec3f position{0, 0, 0};
   SFVec3f normal{0, 1, 0};
   float depth = 0.0f;
+  float impulse = 0.0f;       ///< ContactPoint::impulse
+  float approachSpeed = 0.0f; ///< ContactPoint::approachSpeed
   std::uint64_t pairKey = 0;
   /// The touching parts of the lower- and higher-ordinal body (high << 32 |
   /// low), so two collidables of one body report separately.
