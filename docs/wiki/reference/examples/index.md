@@ -2,7 +2,7 @@
 title: Examples
 summary: Every example program in the repository, what it shows, how it is built and where its page is.
 tags: [reference, examples]
-updated: 2026-12-23
+updated: 2026-12-26
 related:
   - cpu-raster.md
   - poc-renderer.md
@@ -39,6 +39,30 @@ cmake --build build -j4 --target x3d_example_01_load_validate_convert \
 ./build/x3d_example_02_extract_render_feed
 ./build/x3d_example_03_attach_behavior_tick
 ```
+
+## Integration programs
+
+Each program in `examples/integrations/` does one job a host has, checks its
+own result and exits 0 when it holds. The same options as above build them, as
+the target and ctest `x3d_integration_<name>`.
+
+| Program | Links | Shows |
+|---|---|---|
+| `museum` | `x3d_cpp::sdk` | A touchscreen: camera rays from pixels, `pick()`, `pointingSensors()`, and pointer input that toggles a light |
+| `ticket_kiosk` | `x3d_cpp::sdk` | Keyboard input to a StringSensor, and a field listener that collects each entry |
+| `live_scoreboard` | `x3d_cpp::sdk` | A LayoutLayer label pinned in pixels while the surface changes size, its scissor region, and a replaced baseline in `delta()` |
+| `security_monitor` | `x3d_cpp::sdk` | `renderedTextures()`: a RenderedTexture's own camera and scene, when to draw it, and when to save its image |
+| `design_library` | `x3d_cpp::sdk` | EXTERNPROTO urls through host resolvers: a pending url waits, a failed one falls back |
+| `hangar_bay` | `x3d_cpp::sdk` | An Inline whose EXTERNPROTO arrives later, an IMPORTed node, and a node id that stays the same |
+| `gallery_ingest` | `x3d_cpp::sdk` | `loadDocument()` with `ParseLimits`: limits, cancellation, a deadline, and the status of each |
+| `machine_glb` | `x3d_cpp::sdk` | Millimetres through UNIT, `writeGlb()`, and measuring the reloaded glTF. An optional argument saves the GLB |
+| `skylight_undo` | `x3d_cpp::sdk` | `SceneBuilder`: remove a node with a ROUTE, put both back, rename it, write XML and run it |
+| `robot_arm` | `x3d_cpp::sdk` | `solveJointChainIK()` with joint stiffness, applied to the scene and measured in the extracted transform |
+| `js_lost_property` | `x3d_cpp::sdk`, `x3d_cpp::quickjs` | Two ECMAScript Scripts that share data through the scene's metadata |
+| `cabi_pinsetter` | `x3d_cpp::c_api` | The C API render loop: snapshot, deltas, and recovery after a missed tick |
+| `cabi_camp_cache` | `x3d_cpp::c_api` | The C API's list of resource urls, and rewriting them as a document is written |
+
+The last three need `X3D_CPP_BUILD_QUICKJS` or `X3D_CPP_BUILD_C_API`.
 
 ## Source-tree C++ host
 

@@ -12,6 +12,31 @@ if(X3D_CPP_BUILD_EXAMPLES)
         add_test(NAME "x3d_example_${_ex}" COMMAND "x3d_example_${_ex}")
     endforeach()
 
+    # Hosts for one job each. They check their own results, so they also run
+    # in builds without doctest.
+    set(_x3d_integration_targets)
+    function(x3d_integration_examples library)
+        foreach(_host IN LISTS ARGN)
+            set(_target "x3d_integration_${_host}")
+            add_executable(${_target}
+                "${CMAKE_CURRENT_SOURCE_DIR}/examples/integrations/${_host}.cpp")
+            target_link_libraries(${_target} PRIVATE ${library})
+            add_test(NAME ${_target} COMMAND ${_target})
+            list(APPEND _x3d_integration_targets ${_target})
+        endforeach()
+        set(_x3d_integration_targets ${_x3d_integration_targets} PARENT_SCOPE)
+    endfunction()
+    x3d_integration_examples(x3d_cpp::sdk
+        design_library gallery_ingest hangar_bay live_scoreboard machine_glb
+        museum robot_arm security_monitor skylight_undo ticket_kiosk)
+    if(TARGET x3d_cpp::quickjs)
+        x3d_integration_examples(x3d_cpp::quickjs js_lost_property)
+        target_link_libraries(x3d_integration_js_lost_property PRIVATE x3d_cpp::sdk)
+    endif()
+    if(TARGET x3d_cpp::c_api)
+        x3d_integration_examples(x3d_cpp::c_api cabi_camp_cache cabi_pinsetter)
+    endif()
+
     # Corpus smoke — drive the full pipeline over a whole archive of real
     # scenes (parse->context->extract->tick) and report categorized stats.
     # The binary takes a dir + flags; on-demand full sweep via `mise run corpus`.

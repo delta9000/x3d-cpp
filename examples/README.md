@@ -3,6 +3,7 @@
 | Directory or file | What it is |
 |---|---|
 | `01_*.cpp`, `02_*.cpp`, `03_*.cpp` | Headless programs on the public `x3d::sdk` façade; built and run as CTests |
+| `integrations/` | Small hosts that do one job each, such as a kiosk, a glTF export or a C API render loop; built and run as CTests |
 | `embed_minimal/` | A C++ host project that adds the x3d-cpp source tree with `add_subdirectory` |
 | `java_script/` | A Script node written in Java, with its scene |
 | `cpu_raster/`, `poc_renderer/`, `x3d2svg/` | Renderers built on the extraction feed; off by default |
