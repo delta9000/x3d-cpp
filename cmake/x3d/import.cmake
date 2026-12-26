@@ -14,9 +14,13 @@ set(_cgltf_vendor "${_x3d_import_src}/gltf/vendor")
 set(_cgltf_build "${CMAKE_CURRENT_BINARY_DIR}/generated/import/cgltf")
 set(_cgltf_patch "${_cgltf_vendor}/cgltf-draco-ids.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_cgltf_patch}")
-configure_file("${_cgltf_vendor}/cgltf.h" "${_cgltf_build}/cgltf.h" COPYONLY)
+# Stage the patch separately. Rewriting the included header on every
+# configure rebuilds the importer and relinks all SDK consumers.
+set(_cgltf_stage "${_cgltf_build}/stage")
+configure_file("${_cgltf_vendor}/cgltf.h" "${_cgltf_stage}/cgltf.h" COPYONLY)
 execute_process(COMMAND "${GIT_EXECUTABLE}" --git-dir=. --work-tree=. apply "${_cgltf_patch}"
-    WORKING_DIRECTORY "${_cgltf_build}" COMMAND_ERROR_IS_FATAL ANY)
+    WORKING_DIRECTORY "${_cgltf_stage}" COMMAND_ERROR_IS_FATAL ANY)
+file(COPY_FILE "${_cgltf_stage}/cgltf.h" "${_cgltf_build}/cgltf.h" ONLY_IF_DIFFERENT)
 
 option(X3D_CPP_BUILD_DRACO "Decode KHR_draco_mesh_compression with Google Draco 1.5.9" OFF)
 if(X3D_CPP_BUILD_DRACO)
