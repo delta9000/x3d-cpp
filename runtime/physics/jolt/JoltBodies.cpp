@@ -316,6 +316,7 @@ BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
 
   w.bodies.push_back(body->GetID());
   w.bodyPtrs.push_back(body);
+  w.motionQualityChanged = true;
   return static_cast<BodyHandle>(w.bodies.size()); // 1-based handle
 }
 
@@ -383,6 +384,7 @@ bool JoltBackend::rebuildBody(WorldHandle world, BodyHandle body, const ShapeDes
   }
   bi.SetUseManifoldReduction(id, shape.kind != ShapeDesc::Kind::Compound);
   bi.SetObjectLayer(id, settings.mObjectLayer);
+  w.motionQualityChanged = true;
   if (!fixed && bi.IsAdded(id)) bi.ActivateBody(id);
   return true;
 }
@@ -577,6 +579,7 @@ bool JoltBackend::setBodyShape(WorldHandle world, BodyHandle body, const ShapeDe
   bi.SetShape(b->GetID(), next, /*inUpdateMassProperties=*/false,
               bi.IsAdded(b->GetID()) ? EActivation::Activate : EActivation::DontActivate);
   bi.SetUseManifoldReduction(b->GetID(), shape.kind != ShapeDesc::Kind::Compound);
+  w.motionQualityChanged = true;
   // A shape that no longer collides makes the body a ghost, and back.
   bi.SetObjectLayer(b->GetID(), !shape.collides ? Layers::GHOST
                                 : b->IsDynamic() ? Layers::MOVING
