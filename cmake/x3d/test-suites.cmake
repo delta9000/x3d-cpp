@@ -287,6 +287,7 @@ if(X3D_CPP_BUILD_TESTS)
         set_property(TEST ${_x3d_extreme_targets} APPEND PROPERTY LABELS extreme)
         set_property(TEST ${_x3d_frontier_targets} APPEND PROPERTY LABELS frontier)
         set_property(TEST ${_x3d_coverage_targets} APPEND PROPERTY LABELS node-coverage)
+        set_property(TEST ${_x3d_workflow_targets} APPEND PROPERTY LABELS workflow)
     endif()
     if(X3D_CPP_SAN)
         # The cpp-san-test CI job runs this label as one shard and the rest of

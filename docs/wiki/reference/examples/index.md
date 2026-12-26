@@ -8,6 +8,7 @@ related:
   - extremes.md
   - frontiers.md
   - coverage.md
+  - workflows.md
   - cpu-raster.md
   - poc-renderer.md
   - x3d2svg.md
@@ -51,13 +52,14 @@ its scene and any host inputs, prints the results and exits with a nonzero
 status if a check fails. The examples run offline without a window, graphics
 card or sound device. Their small, synthetic datasets are for exercising the SDK.
 
-From the repository root, build and run all 210 with the default example,
-test and QuickJS options enabled. Disabling QuickJS omits `spice_blend`
-and `fossil_gallery`. Use `-V` in place of `--output-on-failure` to see the
-measurements from successful runs too.
+From the repository root, enable the extension layer, C adapter and
+QuickJS for all 410 programs. Disabling extensions omits the ten `ext_`
+programs. Without the C adapter, the ten `cabi_` programs are absent.
+Disabling QuickJS omits `spice_blend`, `fossil_gallery` and the ten
+`js_` programs. Use `-V` to see the successful measurements too.
 
 ```sh
-cmake --preset dev
+cmake --preset dev -DX3D_CPP_BUILD_EXT=ON -DX3D_CPP_BUILD_C_API=ON -DX3D_CPP_BUILD_QUICKJS=ON
 cmake --build build --target x3d_integrations --parallel 4
 ctest --test-dir build -L integration --output-on-failure
 ```
@@ -71,7 +73,7 @@ cmake --build build --target x3d_integration_machine_glb
 ./build/x3d_integration_machine_glb build/vise.glb
 ```
 
-The field table covers the original ten. Each of the next four sets has its own
+The field table covers the original ten. Each of the next five sets has its own
 build target, test label, measurements and reproduction notes.
 
 | Collection | Programs | Build target | CTest label |
@@ -79,7 +81,8 @@ build target, test label, measurements and reproduction notes.
 | [Domain explorations](explorations.md) | 50 | `x3d_explorations` | `exploration` |
 | [Extreme cases](extremes.md) | 50 | `x3d_extremes` | `extreme` |
 | [SDK integrations 111–160](frontiers.md) | 50 | `x3d_frontiers` | `frontier` |
-| [Node coverage and full integration report](coverage.md) | 50 | `x3d_coverage_cases` | `node-coverage` |
+| [Node coverage at 210 programs](coverage.md) | 50 | `x3d_coverage_cases` | `node-coverage` |
+| [Application workflows and full integration report](workflows.md) | 200 | `x3d_workflows` | `workflow` |
 
 | Field | Source | What the host checks |
 |---|---|---|
@@ -94,7 +97,7 @@ build target, test label, measurements and reproduction notes.
 | Traffic engineering | `traffic.cpp` | Samples a ClassicVRML junction every quarter second for two cycles. Checks the two visible signals against their timing plan and prints transitions as CSV. |
 | Logistics | `warehouse.cpp` | Rejects a double booking, checks the rollback, then moves two pallets in one scene edit and verifies their identities and positions. |
 
-All 210 link `x3d_cpp::sdk`. The acoustics target also compiles the
+The examples link `x3d_cpp::sdk`. The acoustics target also compiles the
 [built-in audio backend](../subsystems/sound.md). Each program sets its
 own inputs, so the order of execution does not matter.
 

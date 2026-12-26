@@ -189,7 +189,8 @@ nav:
           - Domain explorations: reference/examples/explorations.md
           - Extreme cases: reference/examples/extremes.md
           - SDK integrations 111–160: reference/examples/frontiers.md
-          - Full integration report: reference/examples/coverage.md
+          - Node coverage at 210 programs: reference/examples/coverage.md
+          - Full integration report: reference/examples/workflows.md
           - Headless CPU rasterizer: reference/examples/cpu-raster.md
           - PoC OpenGL renderer: reference/examples/poc-renderer.md
           - Headless SVG projector: reference/examples/x3d2svg.md

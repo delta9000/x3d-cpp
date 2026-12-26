@@ -1,5 +1,5 @@
 ---
-title: Full integration report
+title: Node coverage at 210 programs
 summary: Measured results across 210 offline X3D applications, including 50 new probes of the remaining node types.
 tags: [reference, examples, runtime]
 updated: 2026-12-26
@@ -10,7 +10,10 @@ related:
   - frontiers.md
 ---
 
-# Full integration report
+# Node coverage at 210 programs
+
+This report records the earlier node survey. The [full integration report](workflows.md)
+includes 200 additional programs and a comparison of authored fields.
 
 All **210 C++ programs passed five runs each**. The 50 new programs
 extended the observed inventory from 186 to 266 concrete node

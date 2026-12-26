@@ -111,17 +111,134 @@ if(X3D_CPP_BUILD_EXAMPLES)
         shop_window sand_timer)
     set(_x3d_coverage_targets ${_x3d_coverage_hosts})
     list(TRANSFORM _x3d_coverage_targets PREPEND "x3d_integration_")
+    set(_x3d_workflow_hosts
+        # Spatial streaming and cartography
+        hilltop_gauge marsh_plugs ice_road_posts
+        dateline_buoys sherd_register fog_octants
+        coral_wall levee_settlement aurora_bands
+        radio_masts
+        # Asset conversion and interchange
+        seat_blocks drum_accents swatch_budget
+        display_filter weir_crest juggling_arc
+        peacock_feather lookbook_zoom decal_atlas
+        ski_flex
+        # Design revisions and scene identity
+        scooter_trial archery_inlay apiary_notes
+        soup_service mask_registration skylight_undo
+        rain_barrel bouldering_reset herb_towers
+        marble_run
+        # Resource loading and recovery
+        lobster_creels tea_withering organ_pipe_bank
+        hangar_bay nest_cams drip_hose
+        tree_quadrat wafer_retest hostel_bunks
+        bank_putt
+        # Acoustic processing and routing
+        aviary_streams bat_replay cricket_loop
+        dark_ride_fade harbor_horn mill_headsets
+        pinball_mixer rink_intercom shutter_delay
+        zipline_doppler
+        # Clocks and event ordering
+        olive_pitter badger_hide night_kites
+        mineral_carousel wax_dipper prism_sweep
+        kayak_slalom ice_revue squid_watch
+        fleece_scale
+        # Camera controls and navigation
+        harmonica_reeds drydock_cradle dressage_replay
+        lanternfish_transect glass_furnace salt_pan_walk
+        tessera_loupe parade_float snowflake_stereo
+        mangrove_canopy
+        # Geometry queries and selection
+        costume_pull float_shell seal_census
+        fm_tuner sweeper_step rain_sail
+        stamp_album seedling_bench drum_head
+        wall_locator
+        # Document fidelity and profiles
+        record_turntable market_coupons bollard_gaps
+        lecture_overlays laundry_shift poetry_zine
+        stereo_reels leaf_scanner bmx_rollers
+        race_bibs
+        # Typesetting and human input
+        crossword_drafts dictation_drill rowing_splits
+        hebrew_tiles scroll_mount aquifer_log
+        sorbet_display parking_tariffs weather_vane
+        photo_booth
+        # Motion, dynamics and force reporting
+        croquet_exchange satin_feed plate_exposure
+        samara_brake orbital_wheels orchard_caster
+        torsion_balance keg_sleeve wave_piston
+        archival_foam
+        # Shader parameters and materials
+        contact_plating moth_wing_mask teleprompter_glare
+        algae_drum picket_aliasing vortex_tank
+        hob_thermogram balloon_haze snell_window
+        drought_overlay
+        # Terrain and environmental effects
+        bust_catalogue caldera_uplift cleanroom_wipe
+        compost_bays equatorial_albedo photodiode_raster
+        pool_lane_reader reef_narrator slate_roof
+        tram_billboard
+        # Articulated movement and ergonomics
+        tactile_glove visor_glint lip_closure
+        stereo_mannequin rope_skipping semaphore_blade
+        dial_stops shop_mannequin seal_press
+        wing_crate
+        # Procedural surfaces and tolerances
+        cider_headspace louver_twist foil_heater
+        mist_runway spectrum_slit yoyo_rims
+        miniature_tracks otter_corridor taco_truck
+        castle_turret
+        # Particles and volume inspection
+        cloud_ceilometer estuary_isohalines snow_mosaic
+        plywood_moisture anaglyph_fusion tube_gate
+        latency_icons arcade_glow scrap_separator
+        shuttle_photometer
+        # Render updates and cache lifetime
+        irrigation_bladder campsite_pitch pressroom_baffles
+        otter_collars squash_replay ravioli_press
+        onion_skin tapestry_exposure mudflat_watch
+        neon_marquee)
+    if(TARGET x3d_cpp::c_api)
+        list(APPEND _x3d_workflow_hosts
+            # C adapter and application boundaries
+            cabi_camp_cache cabi_conference_badge cabi_freeze_frame
+            cabi_herbarium cabi_panorama_join cabi_piano_case
+            cabi_pinsetter cabi_postmark cabi_seed_trays
+            cabi_submersibles)
+    endif()
+    if(X3D_CPP_BUILD_EXT)
+        list(APPEND _x3d_workflow_hosts
+            # Room tracking and external geometry
+            ext_shell_calipers ext_moon_buggy ext_periscope
+            ext_map_ruler ext_caption_rail ext_sand_table
+            ext_film_gate ext_canopy_light ext_roof_membrane
+            ext_medallion_die)
+    endif()
+    if(TARGET x3d_cpp::quickjs)
+        list(APPEND _x3d_workflow_hosts
+            # Interactive scripting
+            js_bead_preview js_bike_docks js_bottle_deposit
+            js_darkroom js_follow_spots js_heron_hide
+            js_lost_property js_putting_mat js_skate_hire
+            js_snowman)
+    endif()
+    set(_x3d_workflow_targets ${_x3d_workflow_hosts})
+    list(TRANSFORM _x3d_workflow_targets PREPEND "x3d_integration_")
     set(_x3d_integration_targets)
     foreach(_host IN ITEMS acoustics catalog flight_deck floodplain machine_glb
                            museum robot_arm survey traffic warehouse
                            ${_x3d_exploration_hosts} ${_x3d_extreme_hosts}
-                           ${_x3d_frontier_hosts} ${_x3d_coverage_hosts})
+                           ${_x3d_frontier_hosts} ${_x3d_coverage_hosts}
+                           ${_x3d_workflow_hosts})
         set(_target "x3d_integration_${_host}")
         add_executable(${_target}
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/integrations/${_host}.cpp")
         target_link_libraries(${_target} PRIVATE x3d_cpp::sdk)
-        if(_host STREQUAL "spice_blend" OR _host STREQUAL "fossil_gallery")
+        if(_host STREQUAL "spice_blend" OR _host STREQUAL "fossil_gallery" OR _host MATCHES "^js_")
             target_link_libraries(${_target} PRIVATE x3d_cpp::quickjs)
+        elseif(_host MATCHES "^ext_")
+            target_link_libraries(${_target} PRIVATE x3d_cpp::ext)
+        elseif(_host MATCHES "^cabi_")
+            target_link_libraries(${_target} PRIVATE x3d_cpp::c_api)
         endif()
         add_test(NAME ${_target} COMMAND ${_target})
         list(APPEND _x3d_integration_targets ${_target})
@@ -132,6 +249,7 @@ if(X3D_CPP_BUILD_EXAMPLES)
     add_custom_target(x3d_extremes DEPENDS ${_x3d_extreme_targets})
     add_custom_target(x3d_frontiers DEPENDS ${_x3d_frontier_targets})
     add_custom_target(x3d_coverage_cases DEPENDS ${_x3d_coverage_targets})
+    add_custom_target(x3d_workflows DEPENDS ${_x3d_workflow_targets})
 
     # Share the SDK parse without making a single-example build depend on
     # another executable. The CI batch preset already shares the CLI's PCH.
@@ -142,7 +260,8 @@ if(X3D_CPP_BUILD_EXAMPLES)
         target_link_libraries(x3d_exploration_headers PRIVATE x3d_cpp::sdk)
         target_precompile_headers(x3d_exploration_headers PRIVATE <x3d/sdk.hpp>)
         foreach(_target IN LISTS _x3d_exploration_targets _x3d_extreme_targets
-                                 _x3d_frontier_targets _x3d_coverage_targets)
+                                 _x3d_frontier_targets _x3d_coverage_targets
+                                 _x3d_workflow_targets)
             target_precompile_headers(${_target} REUSE_FROM x3d_exploration_headers)
         endforeach()
     endif()

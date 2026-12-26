@@ -166,17 +166,34 @@ def test_integration_build_and_test_selection_match_sources(configured_ci: Path)
     extremes = {test["name"] for test in tests if "extreme" in labels_for(test)}
     frontiers = {test["name"] for test in tests if "frontier" in labels_for(test)}
     coverage = {test["name"] for test in tests if "node-coverage" in labels_for(test)}
-    if "x3d_quickjs" not in ninja_targets(configured_ci):
+    workflows = {test["name"] for test in tests if "workflow" in labels_for(test)}
+    targets = ninja_targets(configured_ci)
+    if "x3d_quickjs" not in targets:
         hosts -= {"x3d_integration_spice_blend", "x3d_integration_fossil_gallery"}
-    assert explorations and extremes and frontiers and coverage
+    for dependency, prefix in (
+        ("x3d_quickjs", "js_"),
+        ("x3d_ext_tests", "ext_"),
+        ("x3d_c", "cabi_"),
+    ):
+        optional = {
+            host for host in hosts if host.startswith(f"x3d_integration_{prefix}")
+        }
+        assert optional
+        if dependency not in targets:
+            hosts -= optional
+        else:
+            assert optional <= workflows
+    assert explorations and extremes and frontiers and coverage and workflows
     assert explorations.isdisjoint(extremes)
     assert frontiers.isdisjoint(explorations | extremes)
     assert coverage.isdisjoint(explorations | extremes | frontiers)
-    assert (explorations | extremes | frontiers | coverage) < hosts
+    assert workflows.isdisjoint(explorations | extremes | frontiers | coverage)
+    assert (explorations | extremes | frontiers | coverage | workflows) < hosts
     assert query_target_inputs(configured_ci, "x3d_explorations") == explorations
     assert query_target_inputs(configured_ci, "x3d_extremes") == extremes
     assert query_target_inputs(configured_ci, "x3d_frontiers") == frontiers
     assert query_target_inputs(configured_ci, "x3d_coverage_cases") == coverage
+    assert query_target_inputs(configured_ci, "x3d_workflows") == workflows
     assert query_target_inputs(configured_ci, "x3d_integrations") == selected == hosts
 
 
@@ -199,11 +216,12 @@ def test_compile_contract_aggregate_and_ctest_labels_are_complete(
             assert "behavior" in labels_for(tests[name]), name
 
     commands = ctest_commands(configured_ci)
+    executables = normal_ctest_executable_targets(configured_ci)
+    build_root = configured_ci.resolve()
     for test_name, test in tests.items():
         command = commands[test_name]
         is_normal_executable = (
-            command.parent.resolve() == configured_ci.resolve()
-            and command.name in normal_ctest_executable_targets(configured_ci)
+            command.parent.resolve() == build_root and command.name in executables
         )
         if is_normal_executable or test_name in {
             "x3d_cli_test",
