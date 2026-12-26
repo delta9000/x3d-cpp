@@ -128,8 +128,11 @@ DVec3 JointGroup::Node::inverseInertia(DVec3 torque) const {
 
 // J M^-1 J^T + softness and its LDL^T factor fit in the same band.
 // On an open path only the previous joint and the current one contribute.
-void JointGroup::factor() {
+void JointGroup::factor(bool position) {
+  constexpr double tolerance = 64 * std::numeric_limits<double>::epsilon();
+  bool homogeneous = closed_ && !position;
   for (Node &n : nodes_) {
+    if (n.body->IsKinematic()) homogeneous = false;
     if (!n.body->IsDynamic()) continue;
     const auto &motion = *n.body->GetMotionProperties();
     n.invMass = motion.GetInverseMass();
@@ -137,6 +140,25 @@ void JointGroup::factor() {
     const Vec3 inv = motion.GetInverseInertiaDiagonal();
     for (int i = 0; i < 3; ++i)
       n.axes[i] = DVec3(rotation.GetColumn3(i)) * std::sqrt(double(inv[i]));
+  }
+  if (homogeneous) {
+    for (const auto &link : links_) {
+      const auto &s = link.joint->system_;
+      for (int r = 0; r < s.count; ++r)
+        if (s.rows[r].softness > 0.0f) homogeneous = false;
+    }
+  }
+  // A rigid loop with stationary supports admits zero velocity on every
+  // row. The lever of a reaction can grow with the number of links, and
+  // its contribution to J M^-1 J^T with the square of that number. Scale
+  // the diagonal perturbation down accordingly so the support does not
+  // give under load, keeping it above the pivot cutoff. Position errors,
+  // moving supports and springs can demand incompatible corrections on
+  // nearly redundant rows. Keep the full pose precision guard for those.
+  double regularization = std::numeric_limits<float>::epsilon();
+  if (homogeneous) {
+    const double n = static_cast<double>(links_.size());
+    regularization = std::max(4 * tolerance, regularization / (n * n));
   }
   std::size_t i = 0;
   for (std::size_t index = 0; index < links_.size(); ++index) {
@@ -166,10 +188,8 @@ void JointGroup::factor() {
       }
       lower[0] += row.softness;
       const double diagonal = lower[0];
-      // Closing a loop can duplicate a row to within the accuracy of a pose.
-      // Regularize the correction at that precision. Subsequent iterations
-      // still use the original residual and the authored softness.
-      if (closed_) lower[0] += std::numeric_limits<float>::epsilon() * diagonal;
+      // Subsequent iterations still use the original residual and softness.
+      if (closed_) lower[0] += regularization * diagonal;
       for (std::size_t j = eq.first; j <= i; ++j) {
         double &v = lower[i - j];
         for (std::size_t k = std::max(eq.first, equations_[j].first); k < j; ++k)
@@ -178,7 +198,6 @@ void JointGroup::factor() {
       }
       // A long lever can have a small independent pivot. Test at the
       // precision of the products and discard only dependent rows.
-      constexpr double tolerance = 64 * std::numeric_limits<double>::epsilon();
       const bool held = !(lower[0] > tolerance * diagonal) || !std::isfinite(lower[0]);
       eq.d = held ? 0.0 : lower[0];
       eq.invD = s.invD[r] = held ? 0.0 : 1.0 / lower[0];
@@ -239,7 +258,7 @@ void JointGroup::setup(float deltaTime) {
     joint->system_.count = joint->Rows(deltaTime, joint->system_.rows);
     joint->setupMotors();
   }
-  factor();
+  factor(false);
 }
 
 void JointGroup::warmStart(float ratio) {
@@ -283,24 +302,25 @@ bool JointGroup::solveVelocity(float deltaTime) {
 }
 
 bool JointGroup::solvePosition(float deltaTime, float baumgarte) {
-  // The velocity iterations are over. Reuse the workspace for the current
-  // poses and omit the soft rows, whose bias already corrects their error.
+  // Soft rows correct their own error through velocity bias. In a loop,
+  // nearly redundant hard rows can otherwise rotate a body about its centre
+  // and stretch a soft support at the far end. Keep its compliance in the
+  // projection with zero target displacement. Only hard errors drive it.
   bool moved = false;
   std::size_t i = 0;
   for (const auto &link : links_) {
     auto *joint = link.joint;
     auto &s = joint->system_;
-    const int all = joint->Rows(deltaTime, s.rows);
-    s.count = 0;
-    for (int r = 0; r < all; ++r) {
-      if (s.rows[r].softness > 0.0f) continue;
-      moved |= s.rows[r].error != 0.0f;
-      equations_[i++].x = -double(baumgarte) * s.rows[r].error;
-      s.rows[s.count++] = s.rows[r];
+    s.count = joint->Rows(deltaTime, s.rows);
+    for (int r = 0; r < s.count; ++r) {
+      const auto &row = s.rows[r];
+      const float error = row.softness > 0.0f ? 0.0f : row.error;
+      moved |= error != 0.0f;
+      equations_[i++].x = -double(baumgarte) * error;
     }
   }
   if (!moved) return false;
-  factor();
+  factor(true);
   if (!solve()) return false;
   apply(true);
   return true;

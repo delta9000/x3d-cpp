@@ -29,25 +29,27 @@
   nodes: [SingleAxisHingeJoint, RigidBodyCollection]
   clause: "37.4.11"
   severity: minor
-  status: open
-  summary: "A large closed hinge loop can drift, and almost coincident hinges in a partly soft mechanism can add energy."
+  status: fixed
+  summary: "A long rigid loop drifted under gravity, and two nearby hard hinges could stretch a soft support and add energy."
   note: >-
-    In an oblique frame at 60 Hz, a closed loop of 64 rigid 4 m links under a transverse
-    load drifted by 0.112 m in two seconds. A swinging chain of five 6 m links with an extra
-    hinge 1 mm from the second hinge and constantForceMix 0.01334 gained up to 14.4 J in
-    six seconds. Only the world hinge was soft. The spheres had mass 1 kg and radius 0.2 m.
+    JointGroup reduces velocity regularization for rigid loops with stationary supports.
+    In an oblique frame at 60 Hz the drift of 64 rigid 4 m links fell from 0.112 m to
+    under 0.01 mm in two seconds. Soft rows now participate in position correction with
+    zero target displacement. In jolt_backend_test a swinging chain of five 6 m links
+    with two hinges 1 mm apart at constantForceMix 0.01334 no longer gains 14.4 J.
 - id: CONF-RBP-CHAIN-IMPACT
   component: RigidBodyPhysics
   nodes: [SingleAxisHingeJoint, RigidBodyCollection]
   clause: "37.4.11"
   severity: minor
-  status: open
-  summary: "During a fast collision the last contact correction can briefly pull the anchors of a long hinge apart."
+  status: fixed
+  summary: "Correcting floor penetration turned a sliding sphere and pulled the anchors of a long hinge apart."
   note: >-
-    Four horizontal 6 m links ending in 1 kg spheres of radius 0.2 m swing about parallel
-    horizontal axes into a floor 14.4 m below the pivot. With rigid joints at 60 Hz and ERP
-    0.8 the last anchor gap peaked at 0.46 m and fell below 0.03 m three frames later.
-    Jolt corrects contacts after joints in each position iteration.
+    The Jolt contact patch corrects penetration along the normal through a sphere's centre
+    when the centre of mass coincides with it. Four 6 m links ending in 1 kg spheres of
+    radius 0.2 m swing into a floor 14.4 m below the pivot in jolt_backend_test. At 60 Hz
+    and ERP 0.8 the peak gap fell from 0.46 m to under 0.03 m. Discrete steps can still
+    leave a temporary gap during a fast impact.
 - id: CONF-RBP-DAH-WORLD-SUSPENSION
   component: RigidBodyPhysics
   nodes: [DoubleAxisHingeJoint]

@@ -27,7 +27,7 @@ private:
     JointConstraint *joint;
     std::size_t a, b;       // indices into nodes_, in the joint's own order
     std::size_t firstLink;  // earliest link sharing a dynamic body
-    std::size_t firstRow{}; // recomputed when the set of hard rows changes
+    std::size_t firstRow{}; // recomputed from the current row counts
   };
   struct Equation {
     double d, invD, x;
@@ -41,7 +41,7 @@ private:
   std::size_t width_ = 0, count_ = 0;
   bool active_ = false, closed_ = false;
 
-  void factor();
+  void factor(bool position);
   bool solve();
   void apply(bool position);
   void setup(float deltaTime);
