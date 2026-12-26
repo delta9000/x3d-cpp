@@ -6,8 +6,7 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
-X3DSensorNode::X3DSensorNode() noexcept
-    : _description{}, _enabled{getDefaultEnabled()}, _isActive{} {}
+X3DSensorNode::X3DSensorNode() noexcept : _enabled{getDefaultEnabled()} {}
 
 X3DSensorNode::~X3DSensorNode() = default;
 

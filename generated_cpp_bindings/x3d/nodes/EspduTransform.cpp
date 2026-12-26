@@ -24,11 +24,10 @@ EspduTransform::EspduTransform()
       _articulationParameterValue6_changed{},
       _articulationParameterValue7_changed{}, _center{getDefaultCenter()},
       _collideTime{-1.0}, _collisionType{getDefaultCollisionType()},
-      _deadReckoning{getDefaultDeadReckoning()}, _description{},
-      _detonateTime{-1.0}, _detonationLocation{getDefaultDetonationLocation()},
+      _deadReckoning{getDefaultDeadReckoning()}, _detonateTime{-1.0},
+      _detonationLocation{getDefaultDetonationLocation()},
       _detonationRelativeLocation{getDefaultDetonationRelativeLocation()},
       _detonationResult{getDefaultDetonationResult()},
-      _enabled{getDefaultEnabled()},
       _entityCategory{getDefaultEntityCategory()},
       _entityCountry{getDefaultEntityCountry()},
       _entityDomain{getDefaultEntityDomain()},
@@ -45,10 +44,9 @@ EspduTransform::EspduTransform()
       _firingRange{getDefaultFiringRange()},
       _firingRate{getDefaultFiringRate()}, _forceID{getDefaultForceID()},
       _fuse{getDefaultFuse()}, _geoCoords{getDefaultGeoCoords()},
-      _geoSystem{getDefaultGeoSystem()}, _isActive{}, _isCollided{},
-      _isDetonated{}, _isNetworkReader{}, _isNetworkWriter{},
-      _isRtpHeaderHeard{}, _isStandAlone{},
-      _linearAcceleration{getDefaultLinearAcceleration()},
+      _geoSystem{getDefaultGeoSystem()}, _isCollided{}, _isDetonated{},
+      _isNetworkReader{}, _isNetworkWriter{}, _isRtpHeaderHeard{},
+      _isStandAlone{}, _linearAcceleration{getDefaultLinearAcceleration()},
       _linearVelocity{getDefaultLinearVelocity()}, _marking{},
       _multicastRelayHost{},
       _multicastRelayPort{getDefaultMulticastRelayPort()},
@@ -135,11 +133,11 @@ SFInt32 EspduTransform::getDefaultCollisionType() { return 0; }
 SFInt32 EspduTransform::getDefaultDeadReckoning() { return 0; }
 
 void EspduTransform::setDescription(const SFString &value) {
-  _description = value;
+  X3DSensorNode::setDescription(value);
 }
 
 void EspduTransform::setDescription(SFString &&value) {
-  _description = std::move(value);
+  X3DSensorNode::setDescription(std::move(value));
 }
 
 SFVec3f EspduTransform::getDefaultDetonationLocation() {

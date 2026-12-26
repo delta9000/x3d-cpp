@@ -1,5 +1,6 @@
 #pragma once
 
+#include "x3d/core/X3DFieldStorage.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DChildNode.hpp"
 #include <string>
@@ -19,7 +20,9 @@ using x3d::core::X3DVersion;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/time.html#X3DTimeDependentNode
  */
-class X3DTimeDependentNode : public virtual X3DChildNode {
+class X3DTimeDependentNode : public virtual X3DChildNode,
+                             protected virtual detail::DescriptionStorage,
+                             protected virtual detail::IsActiveStorage {
 public:
   X3DTimeDependentNode() noexcept;
 
@@ -166,11 +169,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _description;
-
   SFTime _elapsedTime;
-
-  SFBool _isActive;
 
   SFBool _isPaused;
 

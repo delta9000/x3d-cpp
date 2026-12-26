@@ -10,7 +10,7 @@ namespace x3d::nodes {
 using namespace x3d::core;
 
 X3DSoundProcessingNode::X3DSoundProcessingNode() noexcept
-    : _channelCount{}, _enabled{getDefaultEnabled()}, _gain{getDefaultGain()},
+    : _channelCount{}, _gain{getDefaultGain()},
       _tailTime{getDefaultTailTime()} {}
 
 X3DSoundProcessingNode::~X3DSoundProcessingNode() = default;

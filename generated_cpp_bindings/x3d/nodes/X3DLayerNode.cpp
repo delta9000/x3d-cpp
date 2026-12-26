@@ -7,8 +7,8 @@ namespace x3d::nodes {
 using namespace x3d::core;
 
 X3DLayerNode::X3DLayerNode()
-    : _objectType{getDefaultObjectType()}, _pickable{getDefaultPickable()},
-      _viewport{getDefaultViewport()}, _visible{getDefaultVisible()} {}
+    : _objectType{getDefaultObjectType()}, _viewport{getDefaultViewport()},
+      _visible{getDefaultVisible()} {}
 
 X3DLayerNode::~X3DLayerNode() { releaseNodeRefs(_viewport); }
 

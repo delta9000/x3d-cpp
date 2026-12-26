@@ -41,7 +41,7 @@ public:
    * space-separated list of classes, reserved for use by Cascading Style Sheets
    * (CSS) and XML stylesheets.
    */
-  const SFString &getClass_() const { return _class_; }
+  const SFString &getClass_() const { return X3DNode::getClass_(); }
 
   /**
    * Access: inputOutput.
@@ -58,7 +58,7 @@ public:
    * @details The id attribute on each X3D node and statement is considered a
    * unique identifier when used as part of an encompassing HTML/DOM context.
    */
-  const SFString &getId() const { return _id; }
+  const SFString &getId() const { return X3DNode::getId(); }
 
   /**
    * Access: inputOutput.
@@ -73,7 +73,7 @@ public:
    * SFNode; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFNode &getIS() const { return _IS; }
+  const SFNode &getIS() const { return X3DNode::getIS(); }
 
   /**
    * @details Permitted X3D node types: "IS"
@@ -92,7 +92,7 @@ public:
    * SFNode; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFNode &getMetadata() const { return _metadata; }
+  const SFNode &getMetadata() const { return X3DNode::getMetadata(); }
 
   /**
    * @details Permitted X3D node types: "X3DMetadataObject"
@@ -127,13 +127,6 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFString _class_;
-
-  SFString _id;
-
-  SFNode _IS;
-
-  SFNode _metadata;
 };
 
 } // namespace x3d::nodes

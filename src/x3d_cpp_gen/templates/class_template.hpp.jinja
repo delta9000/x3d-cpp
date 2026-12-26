@@ -1,5 +1,8 @@
 #pragma once
 
+{% if shared_fields -%}
+#include "x3d/core/X3DFieldStorage.hpp"
+{% endif -%}
 {% if fields or is_root -%}
 #include "x3d/core/X3Dtypes.hpp"
 {% endif -%}
@@ -32,7 +35,10 @@ namespace x3d::nodes {
  * @brief {{ class_description | cpp_comment }}
  * @details {{ specification_url | cpp_comment }}
  */
-class {{ class_name }}{% if virtual_bases %} : {% for base in virtual_bases %}{% if not loop.first %}, {% endif %}public virtual {{ base }}{% endfor %}{% endif %} {
+class {{ class_name }}{% if virtual_bases or shared_fields %} :
+    {%- for base in virtual_bases %} public virtual {{ base }}{{ "," if not loop.last or shared_fields }}{% endfor %}
+    {%- for field in shared_fields %} protected virtual detail::{{ field.name_pascal }}Storage{{ "," if not loop.last }}{% endfor %}
+{%- endif %} {
 public:
     {% if default_overrides %}
     {{ class_name }}() {
@@ -104,7 +110,9 @@ public:
     {% endif %}
 
     {% macro assignment(field, value="value") -%}
-        {% if field.x3d_name in out_of_line_writes %};{% else %} { {{ field.cpp_ident }} = {{ value }}; }{% endif %}
+        {% if field.x3d_name in out_of_line_writes %};
+        {%- elif field.x3d_name in forwarded %} { {{ forwarded[field.x3d_name] }}::{{ field.emitter_name if field.is_readonly else field.reader_setter_call }}({{ value }}); }
+        {%- else %} { {{ field.cpp_ident }} = {{ value }}; }{% endif %}
     {%- endmacro %}
     {% for field in fields %}
     {#- Getters borrow stored values; reflection views share this lifetime (ADR-0049). -#}
@@ -115,7 +123,11 @@ public:
      * @details {{ field.description | cpp_comment }}
      */
     {{ getter_return }} {{ field.getter_name }}() const {
+        {% if field.x3d_name in forwarded -%}
+        return {{ forwarded[field.x3d_name] }}::{{ field.getter_name }}();
+        {%- else -%}
         return {{ field.cpp_ident }}{{ '.get()' if field.shares_storage }};
+        {%- endif %}
     }
     {% endif %}
 
@@ -182,7 +194,9 @@ public:
      * Take the value of `source` without copying it. The nodes store it once
      * until either writes the field.
      */
-    void {{ field.share_name }}(const {{ class_name }}& source){% if class_name == "Convolver" and field.x3d_name == "buffer" %};{% else %} { {{ field.cpp_ident }} = source.{{ field.cpp_ident }}; }{% endif %}
+    void {{ field.share_name }}(const {{ class_name }}& source){% if class_name == "Convolver" and field.x3d_name == "buffer" %};
+    {%- elif field.x3d_name in forwarded %} { {{ forwarded[field.x3d_name] }}::{{ field.share_name }}(source); }
+    {%- else %} { {{ field.cpp_ident }} = source.{{ field.cpp_ident }}; }{% endif %}
     {% endif %}
     {% endfor %}
 
@@ -275,7 +289,7 @@ private:
 
     {#- Scalar enums are constants. An inline inherited-default override also
         needs its own members initialized before the reset. -#}
-    {% for field in fields %}
+    {% for field in local_fields %}
     {% if field.has_member %}
     {% if default_overrides or field.runtime_field_type == "SFEnum" %}
     {{ field.member_type }} {{ field.cpp_ident }}{ {{ field.default_init_expr or field.type_default_expr or "" }} };

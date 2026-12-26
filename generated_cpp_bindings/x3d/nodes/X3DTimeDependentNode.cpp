@@ -7,9 +7,9 @@ namespace x3d::nodes {
 using namespace x3d::core;
 
 X3DTimeDependentNode::X3DTimeDependentNode() noexcept
-    : _description{}, _elapsedTime{-1.0}, _isActive{}, _isPaused{},
-      _pauseTime{getDefaultPauseTime()}, _resumeTime{getDefaultResumeTime()},
-      _startTime{getDefaultStartTime()}, _stopTime{getDefaultStopTime()} {}
+    : _elapsedTime{-1.0}, _isPaused{}, _pauseTime{getDefaultPauseTime()},
+      _resumeTime{getDefaultResumeTime()}, _startTime{getDefaultStartTime()},
+      _stopTime{getDefaultStopTime()} {}
 
 X3DTimeDependentNode::~X3DTimeDependentNode() = default;
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "x3d/core/X3DFieldStorage.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include <string>
 #include <vector>
@@ -21,7 +22,7 @@ using x3d::core::SharedField;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/networking.html#X3DUrlObject
  */
-class X3DUrlObject {
+class X3DUrlObject : protected virtual detail::DescriptionStorage {
 public:
   X3DUrlObject() noexcept;
 
@@ -156,8 +157,6 @@ private:
   SFTime _autoRefresh;
 
   SFTime _autoRefreshTimeLimit;
-
-  SFString _description;
 
   SFBool _load;
 

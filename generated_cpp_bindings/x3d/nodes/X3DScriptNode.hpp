@@ -15,7 +15,6 @@ using x3d::core::SFBool;
 using x3d::core::SFNode;
 using x3d::core::SFString;
 using x3d::core::SFTime;
-using x3d::core::SharedField;
 using x3d::core::X3DVersion;
 
 /**
@@ -51,7 +50,9 @@ public:
    * SFTime; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFTime &getAutoRefresh() const { return _autoRefresh; }
+  const SFTime &getAutoRefresh() const {
+    return X3DUrlObject::getAutoRefresh();
+  }
 
   /**
    * Access: inputOutput.
@@ -73,7 +74,7 @@ public:
    * @details
    */
   const SFTime &getAutoRefreshTimeLimit() const {
-    return _autoRefreshTimeLimit;
+    return X3DUrlObject::getAutoRefreshTimeLimit();
   }
 
   /**
@@ -95,7 +96,9 @@ public:
    * SFString; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFString &getDescription() const { return _description; }
+  const SFString &getDescription() const {
+    return X3DUrlObject::getDescription();
+  }
 
   /**
    * Access: inputOutput.
@@ -109,7 +112,7 @@ public:
    * SFNode; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFNode &getIS() const { return _IS; }
+  const SFNode &getIS() const { return X3DNode::getIS(); }
 
   /**
    * @details Permitted X3D node types: "IS"
@@ -128,19 +131,19 @@ public:
    * SFBool; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFBool &getLoad() const { return _load; }
+  const SFBool &getLoad() const { return X3DUrlObject::getLoad(); }
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setLoad(const SFBool &value) { _load = value; }
+  void setLoad(const SFBool &value) { X3DUrlObject::setLoad(value); }
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFNode &getMetadata() const { return _metadata; }
+  const SFNode &getMetadata() const { return X3DNode::getMetadata(); }
 
   /**
    * @details Permitted X3D node types: "X3DMetadataObject"
@@ -159,7 +162,7 @@ public:
    * MFString; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const MFString &getUrl() const { return _url.get(); }
+  const MFString &getUrl() const { return X3DUrlObject::getUrl(); }
 
   /**
    * Access: inputOutput.
@@ -173,7 +176,7 @@ public:
    * Take the value of `source` without copying it. The nodes store it once
    * until either writes the field.
    */
-  void shareUrl(const X3DScriptNode &source) { _url = source._url; }
+  void shareUrl(const X3DScriptNode &source) { X3DUrlObject::shareUrl(source); }
 
   std::string nodeTypeName() const override;
 
@@ -218,20 +221,6 @@ private:
   static void validateAutoRefresh(const SFTime &value);
 
   static void validateAutoRefreshTimeLimit(const SFTime &value);
-
-  SFTime _autoRefresh;
-
-  SFTime _autoRefreshTimeLimit;
-
-  SFString _description;
-
-  SFNode _IS;
-
-  SFBool _load;
-
-  SFNode _metadata;
-
-  SharedField<MFString> _url;
 };
 
 } // namespace x3d::nodes

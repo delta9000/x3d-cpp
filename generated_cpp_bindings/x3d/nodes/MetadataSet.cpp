@@ -7,14 +7,9 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
-MetadataSet::MetadataSet() noexcept
-    : _IS{getDefaultIS()}, _metadata{getDefaultMetadata()}, _value{} {}
+MetadataSet::MetadataSet() noexcept : _value{} {}
 
-MetadataSet::~MetadataSet() {
-  releaseNodeRefs(_IS);
-  releaseNodeRefs(_metadata);
-  releaseNodeRefs(_value);
-}
+MetadataSet::~MetadataSet() { releaseNodeRefs(_value); }
 
 std::string MetadataSet::getContainerFieldType() {
   return "containerFieldChoicesMetadata";
@@ -27,9 +22,9 @@ const std::vector<std::string> &MetadataSet::acceptableISNodeTypes() {
   return types;
 }
 
-void MetadataSet::setIS(const SFNode &value) { _IS = value; }
+void MetadataSet::setIS(const SFNode &value) { X3DNode::setIS(value); }
 
-void MetadataSet::setIS(SFNode &&value) { _IS = std::move(value); }
+void MetadataSet::setIS(SFNode &&value) { X3DNode::setIS(std::move(value)); }
 
 SFNode MetadataSet::getDefaultMetadata() { return nullptr; }
 
@@ -38,9 +33,13 @@ const std::vector<std::string> &MetadataSet::acceptableMetadataNodeTypes() {
   return types;
 }
 
-void MetadataSet::setMetadata(const SFNode &value) { _metadata = value; }
+void MetadataSet::setMetadata(const SFNode &value) {
+  X3DNode::setMetadata(value);
+}
 
-void MetadataSet::setMetadata(SFNode &&value) { _metadata = std::move(value); }
+void MetadataSet::setMetadata(SFNode &&value) {
+  X3DNode::setMetadata(std::move(value));
+}
 
 const std::vector<std::string> &MetadataSet::acceptableValueNodeTypes() {
   static const std::vector<std::string> types = {"X3DMetadataObject"};

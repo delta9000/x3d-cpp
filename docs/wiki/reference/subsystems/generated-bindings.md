@@ -2,7 +2,7 @@
 title: Generated bindings
 summary: The committed, golden-locked generated C++ node bindings that are the output artifact of the generator pipeline.
 tags: [subsystem, generated, bindings, golden, namespace]
-updated: 2026-12-23
+updated: 2026-12-26
 related:
   - ../../explanation/architecture.md
   - generator.md
@@ -26,6 +26,14 @@ related:
 - Every other runtime subsystem — parse readers, codec writers, the event
   cascade, the extraction pipeline, and the SDK façade — depends on this layer
   as its only representation of X3D nodes.
+- A write through a base interface is visible through the concrete node,
+  the field table and the writers. For example, setting `visible` through
+  `X3DBoundedObject` changes the same value returned by
+  `X3DGroupingNode::getVisible()`. Registering an `addChildren` handler
+  through `X3DGroupingNode` also handles events dispatched to a `CADPart`.
+  The part still restricts its children to `CADFace`.
+- Rebuild C++ consumers when updating to the shared storage layout.
+  The [C ABI](../api-stability.md) uses opaque node handles.
 - Extension nodes are separate from the generated core.
 - A class that stores SFNode/MFNode members defines a destructor that passes
   them to `x3d::core::releaseNodeRefs`. A child whose last owner is the
@@ -77,6 +85,7 @@ The generated types live in two namespaces, mirrored by two header subdirectorie
 | File / directory | Role |
 |---|---|
 | `x3d/core/X3Dtypes.hpp` | Defines the `SF*` and `MF*` field types, `SharedField`, `X3DVersion` and the `FieldTable` alias. The value structs use C++20 defaulted equality for exact member-wise comparison (ADR-0012). |
+| `x3d/core/X3DFieldStorage.hpp` | Internal virtual bases for `description` and `isActive` on nodes that implement multiple interfaces declaring the same field. |
 | `x3d/core/X3Denums.hpp` | Defines the bounded enums, their token lists and inline conversions for enums with at most two values. MF vocabularies listed as tuples in the UOM use one enumerator per distinct token (ADR-0081). |
 | `x3d/nodes/X3Denums.cpp` | Defines the `x3d::core::to_string` and `from_string` overloads for enums with more than two values. |
 | `x3d/core/X3DReflection.hpp` | Defines `X3DFieldType`, `AccessType`, `FieldInfo`, `RangeDiagnostic` and `NodeVisitor`. Declares `releaseNodeRefs`, defined in `X3DNode.cpp`. |
