@@ -661,7 +661,7 @@ TEST_CASE("the node handle table drops the ids of destroyed nodes") {
   // By address: only a live node with an id.
   CHECK(table.find(nullptr) == nullptr);
   auto node = std::make_shared<Transform>();
-  const auto *address = node.get();
+  const X3DNode *address = node.get();
   CHECK(table.find(address) == nullptr);
   table.intern(node);
   CHECK(table.find(address) == node);

@@ -209,8 +209,11 @@ public:
     shutdown();
   }
 
-  /// ISO/IEC 19775-1 §29.2.3: unload scripts while their context is alive.
+  /// ISO/IEC 19775-1 §29.2.3: unload scripts while their context is alive. No
+  /// program starts meanwhile: a shutdown() that adds Scripts with a shutdown()
+  /// like its own would never end.
   void shutdown() {
+    closing_ = true;
     {
       IterationGuard guard(*this);  // shutdown() handlers may re-enter attach/detach
       for (std::size_t i = 0; i < scripts_.size(); ++i) {
@@ -225,6 +228,7 @@ public:
     }
     entries_.clear();
     scripts_.clear();
+    closing_ = false;
   }
 
   // System interface.
@@ -621,7 +625,7 @@ private:
     }
     X3DExecutionContext &ctx = e.sai.context();
     if (scene_) syncProtoPeers(ctx, *scene_);
-    if (!e.urlPending || e.reloading || outOfTime()) return;
+    if (!e.urlPending || e.reloading || closing_ || outOfTime()) return;
     e.reloading = true;
     while (e.urlPending && !e.detached) {
       const std::uint64_t gen = ctx.tickGeneration();
@@ -798,7 +802,7 @@ private:
    *          precedes the script's first event (§29.2.3).
    */
   void loadAndInitialize(Entry &e, X3DExecutionContext &ctx) {
-    if (e.handle != kInvalidScriptHandle) return; // already loaded
+    if (e.handle != kInvalidScriptHandle || closing_) return; // already loaded, or never to be
     if (outOfTime()) {
       e.pendingFetch = true; // retryPendingLoads, next tick
       return;
@@ -1102,6 +1106,7 @@ private:
   // iterator a loop holds is freed under it. Loops walk by index, so entries
   // appended meanwhile are safe too.
   int iterating_ = 0;
+  bool closing_ = false; ///< shutdown() is in progress
   struct IterationGuard {
     explicit IterationGuard(ScriptSystem &s) : sys(s) { ++sys.iterating_; }
     ~IterationGuard() {
