@@ -82,7 +82,7 @@ for item in scene.snapshot().added:
 Name a node by its DEF name. A write takes effect at the next tick:
 
 ```python
-scene.listen("Mover", "translation", lambda value: print("moved to", value))
+scene.listen("Mover", "translation_changed", lambda value: print("moved to", value))
 scene.set_field("Mover", "translation", (2, 0, 0))
 scene.tick(1 / 60)
 for item in scene.delta().updated_transform:
@@ -93,6 +93,10 @@ for item in scene.delta().updated_transform:
 moved to (2.0, 0.0, 0.0)
 placement 0 is at x = 2.0
 ```
+
+The listener accepts the ROUTE source `translation_changed` or the declared
+field `translation`. Use `translation` for reads and writes. Keep literal
+event names such as an interpolator's `value_changed` intact.
 
 A failed call raises `X3DError`, whose `status` you can test:
 
@@ -106,6 +110,43 @@ except X3DError as error:
 ```text
 NOT_FOUND: Material has no field 'diffuseColour'
 ```
+
+## Read a sensor on the same tick
+
+When a Script moves a target, a TransformSensor can report the previous
+pose even after the target has moved. For a host input queued before the tick,
+use an eager input handler to publish the pose before the sensor runs.
+This example enables scripts for the trusted scene below on builds with a
+script engine.
+
+```python
+from x3d_c import abi
+
+TRACK = """<X3D profile="Full" version="4.0"><Scene>
+  <Transform DEF="Mover"><Transform DEF="Tag"/></Transform>
+  <TransformSensor DEF="Sensor" size="10 10 10">
+    <Transform USE="Tag" containerField="targetObject"/>
+  </TransformSensor>
+  <Script DEF="Driver" mustEvaluate="true">
+    <field name="moveTo" accessType="inputOnly" type="SFFloat"/>
+    <field name="pose" accessType="outputOnly" type="SFVec3f"/>
+    <![CDATA[ecmascript: function moveTo(x) { pose = new SFVec3f(x, 0, 0); }]]>
+  </Script>
+  <ROUTE fromNode="Driver" fromField="pose" toNode="Mover" toField="set_translation"/>
+</Scene></X3D>"""
+
+if library.build_info.features & abi.X3D_FEATURE_SCRIPT_ENGINE:
+    options = {"scripts": True, "interaction": abi.X3D_INTERACTION_SENSORS}
+    with library.load_string(TRACK, session=options) as tracking:
+        tracking.tick(0)
+        tracking.post_event("Driver", "moveTo", 1.0)
+        tracking.tick(0.05)
+        assert tracking.get_field("Sensor", "position_changed")[0] == 1.0
+```
+
+Moving the assignment to `eventsProcessed()` postpones the sensor reading
+until the next tick, even with `mustEvaluate="true"`. See the
+[tick-by-tick results](../reference/subsystems/system-script.md#when-a-transformsensor-sees-a-script-output).
 
 ## Edit and save
 

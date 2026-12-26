@@ -605,6 +605,15 @@ class FeatureTests(unittest.TestCase):
         with LIB.load_string(self.MOVER, validate=True) as scene:
             self.assertEqual(scene.node("A").type, "Transform")
 
+    def test_validation_warnings_allow_startup(self):
+        xml = """<X3D version="4.0" profile="Full"><head>
+          <meta name="title" content="test"/><meta name="title" content="test"/>
+          </head><Scene><Transform DEF="A"/></Scene></X3D>"""
+        with LIB.read_string(xml) as doc:
+            self.assertTrue(any(d.severity == abi.X3D_DIAGNOSTIC_SEVERITY_WARNING for d in doc.validate()))
+            with doc.open(validate=True) as scene:
+                self.assertEqual(scene.node("A").type, "Transform")
+
     def test_listener_drops_callbacks_on_close(self):
         class Sink:
             def __call__(self, value):
@@ -824,7 +833,8 @@ class FeatureTests(unittest.TestCase):
                   function moveTo(x) { next = x; }
                   function eventsProcessed() { pose = new SFVec3f(next, 0, 0); }"""
         options = {"scripts": True, "interaction": abi.X3D_INTERACTION_SENSORS}
-        for eager, handler, expected in [("false", direct, 0), ("true", direct, 1), ("true", late, 0)]:
+        for eager, handler, expected in [("false", direct, 0), ("true", direct, 1),
+                                         ("false", late, 0), ("true", late, 0)]:
             with self.subTest(eager=eager, handler=handler), LIB.load_string(
                     xml % (eager, handler), session=options) as scene:
                 scene.tick(0)
