@@ -3,8 +3,12 @@
 #include "QuickJsBackend.hpp"
 #include "ScriptBackendTestCases.hpp"
 
+#include "quickjs.h"
+
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
+#include <string>
 
 using namespace script_backend_tests;
 using x3d::runtime::QuickJsBackend;
@@ -255,6 +259,89 @@ TEST_CASE("quickjs backend: one script at its memory cap leaves others their bud
   backend.shutdown(other);
   ctx.authorFields().erase(otherScript);
   backend.setMemoryLimit(ScriptEngine::kDefaultMemoryLimit);
+}
+
+// The compiler can run out of memory at any of its allocations. It must then
+// throw and leave no damage behind: fail each allocation in turn, alone and
+// with all that follow it.
+namespace {
+struct FailingAllocator {
+  long count = 0;
+  long failAt = 0; // 0: never
+  bool onlyOnce = false;
+  bool fails() {
+    ++count;
+    return failAt != 0 && (onlyOnce ? count == failAt : count >= failAt);
+  }
+  static void *allocate(void *self, std::size_t size) {
+    return static_cast<FailingAllocator *>(self)->fails() ? nullptr : std::malloc(size);
+  }
+  static void *allocateZeroed(void *self, std::size_t count, std::size_t size) {
+    return static_cast<FailingAllocator *>(self)->fails() ? nullptr : std::calloc(count, size);
+  }
+  static void release(void *, void *ptr) { std::free(ptr); }
+  static void *resize(void *self, void *ptr, std::size_t size) {
+    return static_cast<FailingAllocator *>(self)->fails() ? nullptr : std::realloc(ptr, size);
+  }
+  static std::size_t usableSize(const void *) { return 0; }
+};
+} // namespace
+
+TEST_CASE("quickjs backend: a compile that runs out of memory stops cleanly") {
+  std::string source = "function many() {";
+  for (int i = 0; i < 60; ++i) source += "let v" + std::to_string(i) + " = " + std::to_string(i) + ";";
+  source += R"JS( return () => v0 + v30 + v59; }
+    function loops(o) {
+      for (const k in o) { if (k == 'z') continue; else break; }
+      for (var [c, d = 2] of [[1, 2], [3]]) c += d;
+      outer: for (let i = 0, j = 1; i < 3; i++, j += 2) {
+        do { if (j > 9) break outer; j++; } while (j < 5);
+        while (j-- > 3) { continue outer; }
+      }
+      switch (o.length) { case 0: let q = 1; return q; default: o.p = 1; case 2: break; }
+      try { throw 1; } catch ({x = 1, y: [z = 2, ...w] = [1, 2]}) { return w; } finally { o.p = 2; }
+      ({p: o.p, t: o.t = 5} = o);
+      return `${o.p}-${o.t}` + o?.a?.b ?? 7;
+    }
+    class Base { #v = 1; #m() { return 1; } static s = 2; static { this.z = 3; }
+      get v() { return this.#v + this.#m(); } *g() { yield* [1, 2]; } async h() { for await (const x of [1]) await x; } }
+    class Derived extends Base { constructor(...a) { super(...a); } ['c' + 1]() { return super.v; } }
+    function sloppy(a, b = a, {c = 1, ...r} = {}) { eval('var e = a'); with ({h: 1}) { h = 2; } return arguments; }
+  )JS";
+  const JSMallocFunctions functions{&FailingAllocator::allocateZeroed, &FailingAllocator::allocate,
+                                    &FailingAllocator::release, &FailingAllocator::resize,
+                                    &FailingAllocator::usableSize};
+  for (const bool onlyOnce : {true, false}) {
+    bool compiled = false;
+    long failAt = 0;
+    while (!compiled) {
+      ++failAt;
+      FailingAllocator allocator;
+      JSRuntime *rt = JS_NewRuntime2(&functions, &allocator);
+      REQUIRE(rt != nullptr);
+      JSContext *ctx = JS_NewContext(rt);
+      REQUIRE(ctx != nullptr);
+      allocator = {0, failAt, onlyOnce};
+      const JSValue result = JS_Eval(ctx, source.c_str(), source.size(), "<script>",
+                                     JS_EVAL_TYPE_GLOBAL | JS_EVAL_FLAG_COMPILE_ONLY);
+      compiled = allocator.count < failAt; // no allocation failed
+      allocator.failAt = 0;
+      const JSValue thrown = JS_GetException(ctx);
+      if (const char *text = JS_ToCString(ctx, thrown)) {
+        const std::string message = text;
+        // A look-ahead ignores its own errors, so after a single failure the
+        // compiler can take another path and report what it finds there.
+        if (!onlyOnce) CHECK_MESSAGE(message.find("SyntaxError") == std::string::npos, "allocation ", failAt, ": ", message);
+        JS_FreeCString(ctx, text);
+      }
+      if (compiled) CHECK(!JS_IsException(result));
+      JS_FreeValue(ctx, thrown);
+      JS_FreeValue(ctx, result);
+      JS_FreeContext(ctx);
+      JS_FreeRuntime(rt);
+    }
+    CHECK(failAt > 100);
+  }
 }
 
 // QuickJS supports ES2015 Date subclassing; Duktape supports ES5.

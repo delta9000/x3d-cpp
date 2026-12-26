@@ -534,7 +534,7 @@ TEST_CASE("C external geometry: an unresolved EXTERNPROTO instance reaches the h
 #if defined(X3D_HAVE_EXT)
 TEST_CASE("C external geometry: topology, limits and a failed answer") {
   struct Points {
-    x3d_topology topology = 0;
+    x3d_topology topology{};
     uint32_t vertexCount = 2, indexCount = 0;
     x3d_resource_status answer = X3D_RESOURCE_STATUS_READY;
     int asked = 0;
@@ -561,7 +561,7 @@ TEST_CASE("C external geometry: topology, limits and a failed answer") {
     x3d_session *session = nullptr;
     REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
     const auto ids = added(session, true);
-    x3d_topology drawn = 0;
+    x3d_topology drawn{};
     if (!ids.empty()) {
       const Mesh m(session, ids[0]);
       CHECK(m.data.vertex_count == 2);
@@ -580,7 +580,7 @@ TEST_CASE("C external geometry: topology, limits and a failed answer") {
   CHECK(draw(lines) == X3D_TOPOLOGY_LINES);
   dots.topology = X3D_TOPOLOGY_POINTS;
   CHECK(draw(dots) == X3D_TOPOLOGY_POINTS);
-  unnamed.topology = X3D_TOPOLOGY_POINTS + 1;
+  unnamed.topology = x3d_topology(X3D_TOPOLOGY_POINTS + 1);
   CHECK(draw(unnamed) == 0);
   many.vertexCount = 1001;
   CHECK(draw(many) == 0);

@@ -13,12 +13,12 @@ namespace {
 // A shader field's wire tag: that of its GLSL uniform form, 0 without one.
 x3d_field_type uniformTag(x3d::core::X3DFieldType type) {
   const auto uniform = runtime::extract::uniformFieldType(type);
-  return uniform ? typeTag(*uniform) : 0;
+  return uniform ? typeTag(*uniform) : x3d_field_type{};
 }
 
 x3d_field_value uniformValue(const runtime::extract::ShaderFieldBinding &binding) {
   using runtime::extract::X3DFieldValue;
-  const auto none = [] { return x3d_field_value{0, 0, std::vector<uint8_t>{}}; };
+  const auto none = [] { return x3d_field_value{{}, 0, std::vector<uint8_t>{}}; };
   const x3d_field_type tag = uniformTag(binding.type);
   if (!tag) return none();
   const bool multi = tag % 2 == 0; // MF tags are even
@@ -111,7 +111,7 @@ static_assert(int(runtime::extract::ShaderStageDesc::Stage::TessEval) + 1 ==
               X3D_SHADER_STAGE_TESS_EVALUATION);
 
 x3d_shader_stage_data shaderStageView(const runtime::extract::ShaderStageDesc &stage) {
-  return {static_cast<x3d_shader_stage>(stage.stage) + 1,
+  return {fromOne<x3d_shader_stage>(stage.stage),
           {stage.source.data(), stage.source.size()}, stage.entryPoint.c_str()};
 }
 
@@ -237,7 +237,7 @@ x3d_status x3d_shader_translation_attribute_at(const x3d_shader_translation *poi
     const auto &a = attributes[index];
     result.name = a.name.c_str();
     result.location = a.location;
-    result.scalar = static_cast<x3d_shader_scalar>(a.scalar) + 1;
+    result.scalar = fromOne<x3d_shader_scalar>(a.scalar);
     result.columns = a.columns;
     result.rows = a.rows;
     result.stream = static_cast<x3d_shader_stream>(a.stream);
@@ -252,7 +252,7 @@ x3d_status x3d_shader_translation_sampler_at(const x3d_shader_translation *point
     require(index < translation.textures.size(), X3D_ERR_NOT_FOUND, "no such shader sampler");
     const auto &t = translation.text.textures[index];
     result.name = t.name.c_str();
-    result.kind = static_cast<x3d_shader_sampler_kind>(t.dimension) + 1;
+    result.kind = fromOne<x3d_shader_sampler_kind>(t.dimension);
     result.has_texture = translation.textures[index].has_value();
     result.from_field = !t.field.empty();
   });

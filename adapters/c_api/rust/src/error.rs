@@ -29,7 +29,7 @@ pub enum Status {
 
 impl From<x3d_status> for Status {
     fn from(status: x3d_status) -> Self {
-        match status as u32 {
+        match status {
             X3D_ERR_ARGUMENT => Self::Argument,
             X3D_ERR_PARSE => Self::Parse,
             X3D_ERR_LIMIT => Self::Limit,
@@ -46,7 +46,7 @@ impl From<x3d_status> for Status {
             X3D_ERR_IO => Self::Io,
             X3D_PENDING => Self::Pending,
             X3D_ERR_CANCELLED => Self::Cancelled,
-            _ => Self::Other(status),
+            _ => Self::Other(status as i32),
         }
     }
 }
@@ -85,7 +85,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// The error of a `sys` call made just before on this thread.
 pub fn check(status: x3d_status) -> Result<()> {
-    if status == X3D_OK as x3d_status {
+    if status == X3D_OK {
         return Ok(());
     }
     // SAFETY: never NULL, and copied before another call can replace it.

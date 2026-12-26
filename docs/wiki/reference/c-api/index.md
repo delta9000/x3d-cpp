@@ -210,10 +210,23 @@ constants have, such as `X3D_ITEM_KIND_MESH` and `X3D_ITEM_ROLE_VISUAL`.
 (`X3D_SF*`, `X3D_MF*`) have more than one. `tests/test_c_api_layout.py` checks
 the rule.
 
-Most enumeration typedefs, such as `x3d_item_kind`, are fixed-width integers.
-C and C++ compilers therefore accept a constant of another enumeration in a
-comparison, assignment or argument without a warning. The prefix makes such a
-mistake visible in the source.
+Each enumeration is a type of its own, 32 bits wide. What a compiler says about
+a constant of another one, such as `x3d_item_info.role` against
+`X3D_ITEM_KIND_MESH`:
+
+| Compiler | Assignment or argument | Comparison |
+|---|---|---|
+| C++ | Error | Warning by default |
+| C, GCC | Warning with `-Wextra` | Warning with `-Wall` |
+| C, Clang | Warning by default | None |
+
+C++ also rejects a plain integer: write `x3d_nav_mode(value)`. Every 32-bit value is
+valid in these types, and a newer library may give one the header does not name,
+so a `switch` needs a `default`. A C compiler that shrinks enumerations
+(`-fshort-enums`) cannot compile the header.
+
+The bit sets `x3d_feature`, `x3d_interaction` and `x3d_modifiers` and the 16-bit
+`x3d_component_type` are integers.
 
 ## Struct growth
 

@@ -57,7 +57,7 @@ TEST_CASE("C API reads the HAnim 2.0 name tables") {
     if (text(n.name) == "l_elbow") elbow = text(n.parent) == "l_shoulder";
   }
   CHECK(elbow);
-  CHECK(x3d_hanim_name_count(9, &count) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_hanim_name_count(x3d_hanim_table(9), &count) == X3D_ERR_ARGUMENT);
 }
 
 TEST_CASE("C API combines humanoid segment mass and solves a joint chain") {

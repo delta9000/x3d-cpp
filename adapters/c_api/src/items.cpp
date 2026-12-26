@@ -156,8 +156,8 @@ static_assert(X3D_REPLACEMENT_VIEW_CHANGE == static_cast<int>(ReplacementReason:
 static_assert(X3D_REPLACEMENT_VISIBILITY_HINT == static_cast<int>(ReplacementReason::VisibilityHint) + 1);
 static_assert(X3D_REPLACEMENT_VISIBILITY_HINT == x3d::runtime::extract::kReplacementReasonCount);
 
-std::uint32_t replacementOf(std::optional<ReplacementReason> reason) {
-  return reason ? static_cast<std::uint32_t>(*reason) + 1 : 0;
+x3d_replacement_reason replacementOf(std::optional<ReplacementReason> reason) {
+  return reason ? fromOne<x3d_replacement_reason>(*reason) : X3D_REPLACEMENT_NONE;
 }
 
 runtime::extract::SplatLodView lodView(const x3d_splat_lod *lod) {

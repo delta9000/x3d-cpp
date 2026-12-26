@@ -1,5 +1,9 @@
 ### Changed
 
+- C API: the enumeration types are C enumerations and not `uint32_t`, so C++ rejects a constant of
+  another one in an assignment or argument, and GCC and Clang can warn about it in C. Sizes and
+  values are the same. C++ hosts cast where they pass a plain integer. In Swift the constants have
+  their enumeration's type, and in Rust `sys::x3d_status` is unsigned.
 - C API: each enumeration's constants have a prefix no other enumeration shares. The values are
   the same, so built hosts keep working; source that names an old constant no longer compiles. The
   Python `x3d_c.abi`, Rust `sys` and browser `C` constants have the new names too.
