@@ -6,9 +6,7 @@ build=build-browser
 source apps/browser/env.sh
 # All that is missing at once, not a part of it after each ten minutes.
 missing=()
-python=python3
-if [[ ${OS:-} == Windows_NT ]]; then python=python; fi
-for tool in cmake ninja cargo curl patch node "$python" "${SLANGC:-slangc}"; do
+for tool in cmake ninja cargo curl patch; do
   command -v "$tool" > /dev/null || missing+=("$tool")
 done
 if [[ $(uname) == Linux ]]; then

@@ -3,8 +3,11 @@
 #include "DynamicField.hpp"
 #include "FieldRead.hpp"
 #include "x3d/core/X3DReflection.hpp"
+#include "x3d/nodes/CADPart.hpp"
 #include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/MovieTexture.hpp"
 #include "x3d/nodes/Script.hpp"
+#include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "doctest/doctest.h"
@@ -44,6 +47,70 @@ TEST_CASE("every readable generated field has a view typed like its get") {
     }
   }
   CHECK(checked > 1000);
+}
+
+TEST_CASE("base metadata writes and reflection agree on every concrete node") {
+  using Factory = x3d::nodes::X3DNodeFactory;
+  const SFNode first = Factory::create("MetadataString");
+  const SFNode second = Factory::create("MetadataSet");
+  for (const auto &entry : Factory::registry()) {
+    INFO(entry.first);
+    auto node = entry.second();
+    const auto &metadata = fieldNamed(*node, "metadata");
+    node->setMetadata(first);
+    CHECK(std::any_cast<SFNode>(metadata.get(*node)) == first);
+    metadata.set(*node, second);
+    CHECK(node->getMetadata() == second);
+    CHECK(fieldPtr<SFNode>(*node, metadata) == &node->getMetadata());
+  }
+}
+
+TEST_CASE("redeclared fields and event handlers use the inherited value") {
+  using namespace x3d::nodes;
+  CADPart part;
+  X3DBoundedObject &bounds = part;
+  bounds.setVisible(false);
+  const auto &visible = fieldNamed(part, "visible");
+  CHECK_FALSE(std::any_cast<SFBool>(visible.get(part)));
+  visible.set(part, true);
+  CHECK(bounds.getVisible());
+  bounds.setBboxSizeUnchecked({1, 2, 3});
+  CHECK(part.getBboxSize() == SFVec3f{1, 2, 3});
+
+  X3DGroupingNode &group = part;
+  const MFNode faces{X3DNodeFactory::create("CADFace")};
+  group.setChildren(faces);
+  CHECK(std::any_cast<MFNode>(fieldNamed(part, "children").get(part)) == faces);
+  CHECK(CADPart::acceptableChildrenNodeTypes() == std::vector<std::string>{"CADFace"});
+  MFNode received;
+  group.setOnAddChildrenHandler([&](const MFNode &nodes) { received = nodes; });
+  fieldNamed(part, "addChildren").set(part, faces);
+  CHECK(received == faces);
+
+  Script script;
+  script.X3DUrlObject::setUrl({"first.js"});
+  CHECK(script.getUrl() == MFString{"first.js"});
+  script.setUrl({"second.js"});
+  CHECK(script.X3DUrlObject::getUrl() == MFString{"second.js"});
+}
+
+TEST_CASE("independent interfaces on the same node share one reflected value") {
+  using namespace x3d::nodes;
+  MovieTexture movie;
+  movie.X3DSoundNode::setDescription("caption");
+  CHECK(movie.X3DTextureNode::getDescription() == "caption");
+  const auto &description = fieldNamed(movie, "description");
+  CHECK(std::any_cast<SFString>(description.get(movie)) == "caption");
+  description.set(movie, SFString{"updated"});
+  CHECK(movie.X3DTimeDependentNode::getDescription() == "updated");
+  CHECK(movie.X3DUrlObject::getDescription() == "updated");
+  CHECK(movie.X3DSoundNode::getDescription() == "updated");
+
+  TimeSensor clock;
+  clock.X3DSensorNode::emitIsActive(true);
+  CHECK(clock.X3DTimeDependentNode::getIsActive());
+  fieldNamed(clock, "isActive").set(clock, false);
+  CHECK_FALSE(clock.X3DSensorNode::getIsActive());
 }
 
 TEST_CASE("fieldPtr borrows the stored member") {

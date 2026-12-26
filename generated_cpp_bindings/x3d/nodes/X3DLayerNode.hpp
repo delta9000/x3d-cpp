@@ -69,13 +69,15 @@ public:
    * SFBool; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFBool &getPickable() const { return _pickable; }
+  const SFBool &getPickable() const { return X3DPickableObject::getPickable(); }
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setPickable(const SFBool &value) { _pickable = value; }
+  void setPickable(const SFBool &value) {
+    X3DPickableObject::setPickable(value);
+  }
 
   /**
    * SFNode; access: inputOutput. Borrows the stored value.
@@ -129,8 +131,6 @@ public:
 
 private:
   SharedField<MFString> _objectType;
-
-  SFBool _pickable;
 
   SFNode _viewport;
 

@@ -161,3 +161,23 @@ def test_unconstrained_node_has_no_bare_protected(rendered):
     assert "protected:" not in raw
     raw2, _ = _read(rendered, "Group.hpp")
     assert "protected:" not in raw2
+
+
+def test_redeclarations_forward_but_keep_child_restrictions(rendered):
+    _, header = _read(rendered, "CADPart.hpp")
+    _, source = _read(rendered, "CADPart.cpp")
+    assert "return X3DGroupingNode::getChildren();" in header
+    assert "X3DGroupingNode::setChildren(std::move(value));" in source
+    assert 'types = { "CADFace" }' in source
+    # The CSS string and the bounded font-style choice have different types.
+    _, font = _read(rendered, "FontStyle.hpp")
+    assert "const FontStyleChoices& getStyle() const { return _style; }" in font
+
+
+def test_sibling_storage_only_where_interfaces_meet(rendered):
+    for owner in ("X3DSoundNode", "X3DTimeDependentNode", "X3DUrlObject", "X3DTextureNode"):
+        _, header = _read(rendered, owner + ".hpp")
+        assert "protected virtual core::field_storage::DescriptionStorage" in header
+    _, header = _read(rendered, "X3DViewpointNode.hpp")
+    assert "SFString _description;" in header
+    assert "DescriptionStorage" not in header

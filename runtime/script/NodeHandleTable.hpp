@@ -59,6 +59,13 @@ public:
     return slot == slots_.end() ? nullptr : slot->second.lock();
   }
 
+  /// The owning reference of a node with an id, by address. Null if it has no
+  /// id, or if the node that had this address has been destroyed.
+  std::shared_ptr<x3d::nodes::X3DNode> find(const x3d::nodes::X3DNode *node) const {
+    const auto id = ids_.find(node);
+    return id == ids_.end() ? nullptr : resolve(id->second);
+  }
+
   bool alive(Id id) const {
     const auto slot = slots_.find(id);
     return slot != slots_.end() && !slot->second.expired();

@@ -137,7 +137,7 @@ SEAM_PATTERNS = {
     # built from.
     "browser": (
         r"^apps/browser/",
-        r"^examples/wgpu_host/(?:src/|Cargo\.|build\.rs$|extract\.mjs$)",
+        r"^examples/wgpu_host/(?:src/|generated/|Cargo\.|build\.rs$)",
         r"^adapters/c_api/(?:include|src|rust)/",
         r"^examples/web/shaders/",
     ),

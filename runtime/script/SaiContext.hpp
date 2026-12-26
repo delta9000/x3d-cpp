@@ -742,6 +742,7 @@ private:
   SFNode ownerOf(const X3DNode *node) const {
     if (!node) return nullptr;
     if (auto owner = ctx_.sceneNodeRef(node)) return owner;
+    if (auto owner = nodeHandles_.find(node)) return owner; // most nodes a script passes; the walk is slow
     SFNode found;
     std::unordered_set<const X3DNode *> seen;
     const std::function<void(const SFNode &, std::size_t)> walk = [&](const SFNode &n,

@@ -26,7 +26,10 @@
 //   - no file descriptor or thread is left over
 //   - over the run, neither the heap nor the resident set keeps growing
 //     (soak_memory.hpp), apart from what a session keeps for its host by
-//     contract: a handle of each node asked for, and each load warning. A run that seems to grow goes on for four times as long
+//     contract: a handle of each node asked for, and each load warning. The
+//     first 60 visits, in which the tables of a session fill, do not count, and
+//     a run of fewer than 120 does not judge the memory. A run that seems to
+//     grow goes on for four times as long
 // --leak drops BYTES per tick, to show that the check can fail.
 //
 // Exit code: 0 clean, 1 a leak or a broken rule, 2 usage.
@@ -785,6 +788,14 @@ long entries(const char *directory) {
 // Pages move in larger steps than allocations do.
 constexpr long kResidentNoise = 2 * 1024 * 1024;
 
+// The session's change logs and tables fill during the first visits.
+constexpr std::size_t kWarmUp = 60;
+constexpr std::size_t kFewest = 2 * kWarmUp; // visits that a verdict on memory takes
+
+long growthAfterWarmUp(const std::vector<long> &samples) {
+  return x3d::soak::laterGrowth({samples.begin() + kWarmUp, samples.end()});
+}
+
 bool run(long ticks, std::size_t leak, bool physics) {
   Kiosk kiosk(physics);
   std::vector<long> heap, resident;
@@ -805,7 +816,12 @@ bool run(long ticks, std::size_t leak, bool physics) {
         expect(entries("/proc/self/task") <= threads, "threads are left over");
       }
     }
-    heapGrowth = x3d::soak::laterGrowth(heap), residentGrowth = x3d::soak::laterGrowth(resident);
+    if (heap.size() < kFewest) {
+      std::printf("ok   kiosk: %ld ticks in %zu visits, too few to judge the memory; %zu items, ids up to %u, %ld replacements\n",
+                  kiosk.ticks(), heap.size(), kiosk.feed().size(), kiosk.feed().highest, kiosk.feed().replacements);
+      return true;
+    }
+    heapGrowth = growthAfterWarmUp(heap), residentGrowth = growthAfterWarmUp(resident);
     leaks = heapGrowth > x3d::soak::kNoise || residentGrowth > kResidentNoise;
     if (!leaks) break;
   }

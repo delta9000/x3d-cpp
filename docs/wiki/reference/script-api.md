@@ -24,7 +24,7 @@ side of these calls, and their limits, are in
 | `currentTime`, `currentFrameRate`, `getCurrentFrameRate()` | Read-only; `currentTime` is the execution context's clock, the frame rate is 1 / the last tick interval |
 | `currentSpeed`, `getCurrentSpeed()` | Bound viewpoint travel over the last tick interval, in m/s |
 | `getWorldURL()` | `ScriptOptions::worldUrl` (C ABI `world_url`); empty when unset |
-| `print(…)`, `println(…)` | Append the arguments, joined by spaces, to the script's captured log. `println` ends the line |
+| `print(…)`, `println(…)` | Append the arguments, joined by spaces, to the script's captured log. `println` ends the line; `print` does not, so successive calls continue it (ISO/IEC 19777-1) |
 | `description`, `getDescription()`, `setDescription(text)` | One text for the running world, shared by its Scripts and the host, which can show it as the window's title. Empty at first; at most 64 KiB |
 | `changeViewpoint(action[, layer])` | `action` is `FIRST`, `LAST`, `NEXT` or `PREVIOUS`, in any case. Goes to that usable viewpoint in the layer's list (0 is the base layer, 1 on are the LayerSet's; without `layer`, the active layer). Next and previous wrap around. The viewpoint it leaves is not kept on the binding stack. Another layer throws INVALID_OPERATION_TIMING |
 | `firstViewpoint([layer])`, `lastViewpoint`, `nextViewpoint`, `previousViewpoint` | `changeViewpoint` with that action |

@@ -41,7 +41,7 @@ public:
    * SFNode; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFNode &getIS() const { return _IS; }
+  const SFNode &getIS() const { return X3DNode::getIS(); }
 
   /**
    * @details Permitted X3D node types: "IS"
@@ -60,7 +60,7 @@ public:
    * SFNode; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFNode &getMetadata() const { return _metadata; }
+  const SFNode &getMetadata() const { return X3DNode::getMetadata(); }
 
   /**
    * @details Permitted X3D node types: "X3DMetadataObject"
@@ -95,9 +95,6 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFNode _IS;
-
-  SFNode _metadata;
 };
 
 } // namespace x3d::nodes

@@ -12,8 +12,8 @@ use std::{
 };
 use wgpu::{util::DeviceExt, *};
 
-include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
-include!(concat!(env!("OUT_DIR"), "/layout.rs"));
+include!("../generated/shaders.rs");
+include!("../generated/layout.rs");
 pub const COLOR: TextureFormat = TextureFormat::Rgba8Unorm;
 pub const TARGET: TextureFormat = TextureFormat::Rgba32Float;
 
@@ -379,11 +379,7 @@ impl Gpu {
             tex
         };
         let white = upload(1, 1, &[255; 4]);
-        let glyphs = upload(
-            128,
-            64,
-            include_bytes!(concat!(env!("OUT_DIR"), "/atlas.rgba")),
-        );
+        let glyphs = upload(128, 64, include_bytes!("../generated/atlas.rgba"));
         let empty_depth = texture(&device, [1; 3], DEPTH, 1, 1);
         let empty = device.create_buffer(&BufferDescriptor {
             label: None,
@@ -955,4 +951,24 @@ fn extent([width, height, depth_or_array_layers]: [u32; 3]) -> Extent3d {
 }
 pub fn origin3d([x, y, z]: [u32; 3]) -> Origin3d {
     Origin3d { x, y, z }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Some shaders are only compiled when a scene needs them.
+    #[test]
+    fn shaders_are_valid() {
+        for (name, code) in SHADERS {
+            let module = naga::front::wgsl::parse_str(code)
+                .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(code)));
+            naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::default(),
+            )
+            .validate(&module)
+            .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(code)));
+        }
+    }
 }

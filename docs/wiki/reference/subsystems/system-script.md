@@ -277,6 +277,7 @@ A small Script that uses one or two field types holds about 0.3 MB on QuickJS (6
 | Limit | Set with | Default | On breach |
 |---|---|---|---|
 | Time per call into script code (load, initialize, one invoke, prepareEvents, eventsProcessed, shutdown) | `ScriptEngine::setCallBudget()` | 2 s | Interrupted and logged as a script error; the script stays loaded. A load whose top level times out fails. Covers the inside of the engines' built-in functions; one that works through tens of megabytes in a single call can run about a second over |
+| Time of one Script's event functions together in one tick | The same value as the time per call | 2 s | The Script's other events [wait for the next tick](#time-of-one-tick), and its log says so once |
 | Time of all Scripts together in one tick | `ScriptSystem::setTickBudget()`, `ScriptOptions::tickBudget` | None | The rest of their work [waits for the next tick](#time-of-one-tick) |
 | Heap per script | `ScriptEngine::setMemoryLimit()` | 256 MiB | The allocation fails and becomes a contained out-of-memory error. One script at its cap leaves the others their full budget |
 | Heaps of all one engine's scripts together | `ScriptEngine::setTotalMemoryLimit()` | 1 GiB | The same, in whichever script allocates past it. Takes effect at once; `totalMemoryUsed()` reports the sum |
@@ -303,6 +304,13 @@ unloads. It covers Scripts of every engine, Java and the browser's own included.
 the host or a ROUTE makes is not charged.
 
 #### Time of one tick
+
+The event functions of one Script get one call budget together in each tick.
+Its other events wait for the next tick, in order, and at most 1024 of them
+(`kMaxCarried`) are kept. A Script can send itself events without end, for example when each
+event adds a new TimeSensor with a ROUTE back to the Script: the limit of one event per
+field and timestamp (§4.4.8.3) applies to each new node separately. A zero call budget disables
+this limit too.
 
 `ScriptSystem::setTickBudget` limits the time of all Scripts of one tick
 together. No call starts once the time is used, so a tick runs over by one call

@@ -6,9 +6,7 @@ namespace x3d::nodes {
 using namespace x3d::core;
 
 X3DNBodyCollisionSpaceNode::X3DNBodyCollisionSpaceNode() noexcept
-    : _bboxCenter{getDefaultBboxCenter()},
-      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
-      _enabled{getDefaultEnabled()}, _visible{getDefaultVisible()} {}
+    : _enabled{getDefaultEnabled()} {}
 
 X3DNBodyCollisionSpaceNode::~X3DNBodyCollisionSpaceNode() = default;
 

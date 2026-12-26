@@ -2,6 +2,7 @@
 # From the repository root. The native executable can also use a hardware ICD.
 set -euo pipefail
 build="build-wgpu"
+python3 examples/wgpu_host/generate.py --check
 cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DX3D_CPP_WERROR=OFF \
   -DX3D_CPP_BUILD_TESTS=OFF -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_C_API=ON -DX3D_CPP_BUILD_PLMPEG=ON
 cmake --build "$build" --target x3d_c x3d_cpu_raster
@@ -25,7 +26,7 @@ python3 scripts/gen_bench_scenes.py "$X3D_BENCH_DIR" city100 inline80 animated50
 # The CAVE frames (exact and live) draw the same retained pipeline over 10k-object scenes;
 # under the layer one scene alone takes 25 minutes on lavapipe.
 env -u X3D_VULKAN_VALIDATION cargo test --locked --release --manifest-path examples/wgpu_host/Cargo.toml \
-  -- --ignored --nocapture --test-threads=1 retained_cave_views live_cave_views room_targets \
+  -- --include-ignored --nocapture --test-threads=1 shaders_are_valid retained_cave_views live_cave_views room_targets \
   headlight_follows_head small_edits draw_into_host_targets skinned_poses shadowed_cave_views host_driven_frame \
   mixed_cave_views dependent_cave_views cube_light_switched_on unflagged_edits undrawn_frames mirrored_shapes undrawn_captures program_edits \
   draw_order_after_edits \

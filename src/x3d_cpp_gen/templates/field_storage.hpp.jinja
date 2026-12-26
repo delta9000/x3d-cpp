@@ -1,0 +1,15 @@
+#pragma once
+
+#include "x3d/core/X3Dtypes.hpp"
+
+// Separate X3D interfaces can declare the same field. Inherit its storage
+// virtually so even a node implementing several interfaces owns one value.
+namespace x3d::core::field_storage {
+{% for field in fields %}
+class {{ field.name_pascal }}Storage {
+protected:
+    {{ field.cpp_type }} {{ field.cpp_ident }}{};
+};
+{% endfor %}
+} // namespace x3d::core::field_storage
+{# Preserve the final newline in generated C++. #}

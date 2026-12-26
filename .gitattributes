@@ -14,6 +14,9 @@ third_party/**            linguist-vendored
 # Generated from the X3D Unified Object Model by the code generator
 generated_cpp_bindings/** linguist-generated
 
+# The native wgpu host's copy of the compiled shaders (examples/wgpu_host/generate.py)
+examples/wgpu_host/generated/** linguist-generated
+
 # Golden files & test fixtures (committed per ADR-0005)
 tests/fixtures/**         linguist-generated
 

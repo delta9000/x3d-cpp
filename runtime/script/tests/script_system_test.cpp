@@ -945,6 +945,36 @@ TEST_CASE("a Script that never keeps up drops its oldest events and says so") {
   CHECK(log.find("events dropped: more than 1024 wait for this Script\n") != std::string::npos);
 }
 
+TEST_CASE("events a Script keeps sending itself stop at one call budget per tick") {
+  for (const bool mustEvaluate : {true, false}) {
+    CAPTURE(mustEvaluate);
+    X3DExecutionContext ctx;
+    auto engine = std::make_shared<MockScriptEngine>();
+    engine->setCallBudget(std::chrono::milliseconds(20));
+    auto sys = std::make_shared<ScriptSystem>(engine, "b", "v");
+    ctx.addScriptSystem(sys);
+    Script a = makeScript(mustEvaluate, false);
+    std::vector<double> ran;
+    engine->on("work", [&](SaiContext &, const std::any &value, double) {
+      const double n = std::any_cast<double>(value);
+      ran.push_back(n);
+      std::this_thread::sleep_for(std::chrono::milliseconds(25));
+      sys->deliverInputEvent(&a, "work", std::any(n + 1), X3DFieldType::SFTime, 1.0);
+    });
+    sys->attach(&a, ctx);
+    ctx.tick(1);
+    sys->deliverInputEvent(&a, "work", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    for (int tick = 2; tick < 6; ++tick) ctx.tick(tick);
+    REQUIRE(ran.size() >= 4);
+    CHECK(ran.size() <= 5); // one call uses up a tick
+    for (std::size_t i = 0; i < ran.size(); ++i) CHECK(ran[i] == static_cast<double>(i + 1));
+    const std::string &log = sys->saiFor(&a)->log();
+    const std::string line = "event functions used 20 ms of one tick; the other events wait for the next\n";
+    CHECK(log.find(line) != std::string::npos);
+    CHECK(log.find(line) == log.rfind(line)); // said once
+  }
+}
+
 TEST_CASE("detaching a Script discards what waited for it") {
   Slow s;
   Script a = makeScript(false, false);

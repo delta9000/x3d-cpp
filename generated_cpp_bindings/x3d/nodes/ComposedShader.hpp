@@ -65,7 +65,7 @@ public:
    * SFNode; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFNode &getIS() const { return _IS; }
+  const SFNode &getIS() const { return X3DNode::getIS(); }
 
   /**
    * @details Permitted X3D node types: "IS"
@@ -86,7 +86,7 @@ public:
    * MetadataDouble, MetadataFloat, MetadataInteger, MetadataString or
    * MetadataSet node.
    */
-  const SFNode &getMetadata() const { return _metadata; }
+  const SFNode &getMetadata() const { return X3DNode::getMetadata(); }
 
   /**
    * @details Permitted X3D node types: "X3DMetadataObject"
@@ -145,10 +145,6 @@ public:
 
 private:
   MFNode _field;
-
-  SFNode _IS;
-
-  SFNode _metadata;
 
   MFNode _parts;
 };

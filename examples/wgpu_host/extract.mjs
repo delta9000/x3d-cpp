@@ -1,17 +1,16 @@
 // Read the page modules' glyph atlas, buffer layout and stage modes. No browser,
-// wasm runtime or GPU is involved. Only the build directory gets a JS tree.
+// wasm runtime or GPU is involved. generate.py runs this: extract.mjs SITE OUT.
 import { cpSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const out = process.argv[2];
-const site = join(out, 'web');
+const [site, out] = process.argv.slice(2);
 const source = '../web/web';
 cpSync(join(source, 'webgpu'), join(site, 'webgpu'), { recursive: true });
 for (const file of ['x3d-webgpu.js', 'builtin-font.js'])
   cpSync(join(source, file), join(site, file));
 writeFileSync(join(site, 'package.json'), '{"type":"module"}');
-// The page modules import the browser's shaders. build.rs compiles this host's own.
+// The page modules import the browser's shaders. generate.py compiles this host's own.
 writeFileSync(join(site, 'webgpu/shaders.js'), 'export const SHADERS = {};\n');
 const load = file => import(pathToFileURL(join(site, file)));
 const { builtinFont } = await load('builtin-font.js');

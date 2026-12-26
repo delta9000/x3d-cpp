@@ -6,10 +6,8 @@ namespace x3d::nodes {
 using namespace x3d::core;
 
 X3DNBodyCollidableNode::X3DNBodyCollidableNode() noexcept
-    : _bboxCenter{getDefaultBboxCenter()},
-      _bboxDisplay{getDefaultBboxDisplay()}, _bboxSize{getDefaultBboxSize()},
-      _enabled{getDefaultEnabled()}, _rotation{getDefaultRotation()},
-      _translation{getDefaultTranslation()}, _visible{getDefaultVisible()} {}
+    : _enabled{getDefaultEnabled()}, _rotation{getDefaultRotation()},
+      _translation{getDefaultTranslation()} {}
 
 X3DNBodyCollidableNode::~X3DNBodyCollidableNode() = default;
 

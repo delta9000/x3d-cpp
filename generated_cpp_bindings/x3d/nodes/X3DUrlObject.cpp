@@ -9,7 +9,7 @@ using namespace x3d::core;
 
 X3DUrlObject::X3DUrlObject() noexcept
     : _autoRefresh{getDefaultAutoRefresh()},
-      _autoRefreshTimeLimit{getDefaultAutoRefreshTimeLimit()}, _description{},
+      _autoRefreshTimeLimit{getDefaultAutoRefreshTimeLimit()},
       _load{getDefaultLoad()}, _url{} {}
 
 X3DUrlObject::~X3DUrlObject() = default;
