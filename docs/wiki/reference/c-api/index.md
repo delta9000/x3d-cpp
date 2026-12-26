@@ -115,6 +115,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | 3D Tiles in a running scene | `x3d::tiles::frameOf`, `placedDocumentOf`, `x3d::runtime::ManagedChildren` | `x3d_tileset_frame_of`, `x3d_session_show_tiles` | [3D Tiles](tiles.md#tiles-in-a-running-scene) |
 | 3D Tiles projections and documents | `x3d::tiles::Tileset::tick`, `View::worldToClip`, `depth`, `tiles::documentOf` | `x3d_tileset_tick`, `x3d_tile_view.world_to_clip`, `clip_depth`, `x3d_tile_selection_document` | [3D Tiles](tiles.md) |
 | Rigid-body state | `PhysicsSystem::bodyState` | `x3d_session_body_state` | [Services](services.md#rigid-body-physics) |
+| Rigid-body contacts and their strength | `PhysicsOptions::reportContacts`, `PhysicsSystem::contacts` | `x3d_session_options.report_contacts`, `x3d_session_contact_count`, `x3d_session_contact_at` | [Services](services.md#contacts) |
 | H-Anim name tables, mass and IK | `standardJointNames`, `humanoidMassProperties`, `solveJointChainIK` | `x3d_hanim_name_at`, `x3d_session_hanim_mass`, `x3d_session_hanim_ik` | [Services](services.md#h-anim) |
 
 ## C++ SDK features without a C entry point
@@ -289,6 +290,7 @@ What each minor added. A struct that came with a call is not listed.
 | 28 | `scope` in `x3d_glyph_request` and `x3d_text_request`, `scopes` and `scope_count` in `x3d_font_library_data` | [Render feed](render-feed.md#fonts-of-the-scene) |
 | 29 | `x3d_last_error_line`; `line` in `x3d_diagnostic` and `x3d_resource_diagnostic` | [Documents](documents.md#lines-of-problems) |
 | 30 | `x3d_mesh_texcoord_weights_at` | [Render feed](render-feed.md) |
+| 31 | `x3d_session_contact_count`, `x3d_session_contact_at`; `x3d_session_options.report_contacts` | [Services](services.md#contacts) |
 
 ## Related
 

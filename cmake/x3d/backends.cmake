@@ -85,12 +85,14 @@ if(X3D_CPP_BUILD_PHYSICS)
     # apply: a normal spring in Jolt's ContactSettings, so a contact can be soft
     # (§37 constantForceMix); bodies that stay finite when the solver overflows;
     # friction with its own direction, a second coefficient and slip (§37
-    # frictionCoefficients, slipFactors); and sphere contact correction along
-    # the normal through the centre. The newest patch already in the tree
-    # tells which ones a populated source still needs.
+    # frictionCoefficients, slipFactors); sphere contact correction along the
+    # normal through the centre; and the impulse of each solved contact. The
+    # newest patch already in the tree tells which ones a populated source
+    # still needs.
     set(_x3d_jolt_missing "")
-    foreach(_x3d_jolt_patch IN ITEMS jolt-sphere-contact jolt-contact-friction
-                                     jolt-finite-bodies jolt-soft-contacts)
+    foreach(_x3d_jolt_patch IN ITEMS jolt-contact-impulses jolt-sphere-contact
+                                     jolt-contact-friction jolt-finite-bodies
+                                     jolt-soft-contacts)
         set(_x3d_jolt_patch "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/${_x3d_jolt_patch}.patch")
         execute_process(
             COMMAND "${GIT_EXECUTABLE}" apply --reverse --check "${_x3d_jolt_patch}"

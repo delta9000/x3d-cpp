@@ -166,6 +166,13 @@ struct ContactPoint {
   SFVec3f position{0, 0, 0};
   SFVec3f normal{0, 1, 0};
   float depth = 0.0f;
+  /** @brief Impulse along the normal that the step applied to keep the bodies
+   *         apart (N s); 0 from a backend that does not report it. */
+  float impulse = 0.0f;
+  /** @brief Speed at which the touching points closed along the normal before
+   *         the step resolved the contact (m/s, never negative); 0 from a
+   *         backend that does not report it. */
+  float approachSpeed = 0.0f;
 };
 
 /**

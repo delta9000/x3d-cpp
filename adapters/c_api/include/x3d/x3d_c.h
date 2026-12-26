@@ -36,7 +36,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 30u
+#define X3D_C_API_MINOR 31u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -2818,6 +2818,9 @@ typedef struct x3d_session_options {
    * the session starts: what a Script's initialize() reads, and the earliest
    * time of a tick. Not finite is X3D_ERR_ARGUMENT. */
   double start_time;
+  /* Added in minor 31. Nonzero: each tick keeps the contacts of the rigid
+   * bodies for x3d_session_contact_at. */
+  uint8_t report_contacts;
 } x3d_session_options;
 /* A session that runs the document. NULL options keep every default.
  *
@@ -2916,6 +2919,44 @@ typedef struct x3d_body_state {
  * RigidBodyCollection, disabled, or dropped. */
 X3D_C_API x3d_status x3d_session_body_state(const x3d_session *session, const x3d_node *body,
                                            x3d_body_state *out, size_t out_size);
+
+/* Whether two collidables met in the last tick. */
+typedef uint32_t x3d_contact_phase;
+enum {
+  X3D_CONTACT_PHASE_BEGAN = 1,    /* They touched for the first time, or again after parting. */
+  X3D_CONTACT_PHASE_TOUCHING = 2, /* They touched in an earlier tick and have not parted. */
+  X3D_CONTACT_PHASE_ENDED = 3     /* They parted. impulse and approach_speed are 0; the rest is
+                                   * that of their last contact. */
+};
+/* One pair of CollidableShapes in the last tick. bodies[i] is the RigidBody
+ * that holds shapes[i], NULL for a shape that no body holds. A pair of bodies
+ * with several shapes can have several entries. World coordinates. */
+typedef struct x3d_contact_data {
+  const x3d_node *bodies[2];
+  const x3d_node *shapes[2];
+  x3d_contact_phase phase;
+  float point[3];             /* Where they touched; of several places, the strongest contact. */
+  float normal[3];            /* Unit vector from bodies[0] to bodies[1]. */
+  float depth;                /* Penetration along the normal, in metres. */
+  /* The impulse along the normal that kept them apart, in newton seconds, summed
+   * over the tick's physics steps and without friction. At rest it is the
+   * supported weight times the time stepped. */
+  float impulse;
+  /* The highest speed at which the touching points closed along the normal
+   * before a step stopped them, in metres per second. */
+  float approach_speed;
+} x3d_contact_data;
+/* The contacts of the last tick, with or without a CollisionSensor: pairs that
+ * touch, then pairs that parted. The list lasts until the next tick. A tick
+ * that takes no physics step lists what still touches as TOUCHING with impulse
+ * 0. Bodies that a joint holds together do not collide and have no entry.
+ * ERR_UNSUPPORTED unless the session has physics and
+ * x3d_session_options.report_contacts. A node that has left the scene since its
+ * contact keeps its entry, and its handle reports ERR_DETACHED. Added in minor
+ * 31. */
+X3D_C_API x3d_status x3d_session_contact_count(const x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_contact_at(const x3d_session *session, size_t index,
+                                           x3d_contact_data *out, size_t out_size);
 /* The host changed atlas `atlas` (new glyphs drawn into it): the next delta
  * lists the Text placements using it in updated_geometry, even without a tick. */
 X3D_C_API x3d_status x3d_session_invalidate_glyphs(x3d_session *session, uint64_t atlas);
