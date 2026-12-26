@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -103,6 +103,25 @@ engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
 | `decodeInlineSource(url)` (static) | Body of the first `ecmascript:`, `javascript:` or `vrmlscript:` entry |
 | `scriptSource(script)` (static) | `Script.sourceCode` if set, otherwise `decodeInlineSource(url)` |
 | `shutdown()` | Unloads every script while the context is alive. An engine that throws does not stop the rest |
+
+### When a TransformSensor sees a Script output
+
+A host queues one input per tick to move a Transform from x = 0 to 1, 2 and
+3 metres, then ticks once without an input. The Transform stays inside the
+sensor throughout. Its final x values are 1, 2, 3, 3 in all four cases.
+
+| Where the Script writes the routed translation | Sensor x at the end of each tick |
+|---|---|
+| Input handler, default `mustEvaluate="false"` | 0, 1, 2, 3 |
+| Input handler, `mustEvaluate="true"` | 1, 2, 3, 3 |
+| `eventsProcessed()`, either setting | 0, 1, 2, 3 |
+
+For same-tick sensing, set `mustEvaluate="true"` on the driving Script
+and publish the pose directly in the input handler. This works when the input
+arrives before the [sensor pass](execution-context.md#what-one-tick-does).
+An input received in a post-cascade hook is already too late for that pass.
+For a downstream consumer that needs the commanded pose immediately, route
+the driver's output to it directly. Use the sensor to check the resolved pose.
 
 ### Engine selection
 

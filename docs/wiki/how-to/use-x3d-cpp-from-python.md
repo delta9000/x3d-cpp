@@ -2,7 +2,7 @@
 title: Use x3d-cpp from Python
 summary: Install the x3d_c package, run a scene in a Python process, read what to draw, change fields, react to events, supply resources and save.
 tags: [how-to, python, c-api, sdk]
-updated: 2026-12-23
+updated: 2026-12-26
 related:
   - ../reference/python-api.md
   - ../reference/subsystems/python-c-api.md
@@ -135,6 +135,29 @@ with library.read_string(WORLD) as document:
     with open("world.json", "wb") as file:
         file.write(document.write("json"))
 ```
+
+To reject an invalid export before its first tick, use `validate=True`.
+A Full 4.0 `PositionInterpolator` with 1,001 keys can run even though the
+profile permits at most 1,000. The validation pass catches this.
+
+```python
+from x3d_c import ValidationError
+
+try:
+    with library.load_string(WORLD, validate=True) as checked:
+        for route in checked.rejected_routes():
+            print(route.message)
+except ValidationError as error:
+    for problem in error.diagnostics:
+        print(problem.message)
+```
+
+For longer position or rotation tracks consider `SplinePositionInterpolator`
+or `SquadOrientationInterpolator`. Check the curve between keys as well as
+at the keys. For example, to hold position B between two moves, the pairs
+`(0,A), (1,B), (1,B), (2,B), (2,B), (3,C)` give each end of the hold an
+equal neighbor. This keeps the inferred tangent flat across the stop.
+See [interpolators](../reference/subsystems/system-interpolators.md).
 
 ## Supply resources yourself
 
