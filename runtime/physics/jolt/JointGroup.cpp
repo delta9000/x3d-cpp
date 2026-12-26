@@ -131,6 +131,11 @@ DVec3 JointGroup::Node::inverseInertia(DVec3 torque) const {
 void JointGroup::factor(bool position) {
   constexpr double tolerance = 64 * std::numeric_limits<double>::epsilon();
   bool homogeneous = closed_ && !position;
+  // A first-order rotation misses a point on a long arm by O(angle^2).
+  // These errors can all add in a taut span. For pose projection only,
+  // limit the response at each anchor due to rotation to 1/sqrt(N) of
+  // its translational response, bounding the sum of the quadratic terms.
+  const double span = position && fixedSpan_ ? std::sqrt(double(links_.size())) : 0.0;
   for (Node &n : nodes_) {
     if (n.body->IsKinematic()) homogeneous = false;
     if (!n.body->IsDynamic()) continue;
@@ -138,8 +143,10 @@ void JointGroup::factor(bool position) {
     n.invMass = motion.GetInverseMass();
     const Mat44 rotation = Mat44::sRotation(n.body->GetRotation() * motion.GetInertiaRotation());
     const Vec3 inv = motion.GetInverseInertiaDiagonal();
+    const double limit = span > 0 && n.reachSq > 0 ? n.invMass / (span * n.reachSq)
+                                                   : std::numeric_limits<double>::max();
     for (int i = 0; i < 3; ++i)
-      n.axes[i] = DVec3(rotation.GetColumn3(i)) * std::sqrt(double(inv[i]));
+      n.axes[i] = DVec3(rotation.GetColumn3(i)) * std::sqrt(std::min(double(inv[i]), limit));
   }
   if (homogeneous) {
     for (const auto &link : links_) {
@@ -252,22 +259,50 @@ void JointGroup::apply(bool position) {
   }
 }
 
+// A span between stationary supports can run out of slack. Only use the
+// point-anchor predictor when all three translations are hard locks, with
+// the original anchor levers (no slider, welded frame or suspension).
+bool JointGroup::prepareFixedSpan() {
+  // A path starting at one support has only adjacent joint blocks. A
+  // branch has at least three sharing a body. Exclude single bodies and
+  // pairs with no interior body between the two supported ones.
+  if (!closed_ || width_ > 2 * JointConstraint::kMaxRows || links_.size() < 4) return false;
+  int supports = 0;
+  for (Node &n : nodes_) {
+    n.reachSq = 0;
+    if (n.body->IsKinematic()) return false;
+    if (n.body->IsStatic()) ++supports;
+  }
+  if (supports != 2) return false;
+  for (const auto &link : links_) {
+    const auto &joint = *link.joint;
+    if (!joint.locksPoint() || joint.system_.rows[0].softness > 0.0f) return false;
+    auto &a = nodes_[link.a], &b = nodes_[link.b];
+    a.reachSq = std::max(a.reachSq, DVec3(joint.local1_).LengthSq());
+    b.reachSq = std::max(b.reachSq, DVec3(joint.local2_).LengthSq());
+  }
+  return true;
+}
+
 void JointGroup::setup(float deltaTime) {
-  predictAnchors_ = false;
+  hasSoftAnchors_ = false;
   for (const auto &link : links_) {
     auto *joint = link.joint;
     joint->setupVelocityRows(deltaTime);
-    predictAnchors_ |= joint->predictionStep_ != 0.0f;
+    hasSoftAnchors_ |= joint->predictionStep_ != 0.0f;
   }
-  if (!predictAnchors_) factor(false);
+  fixedSpan_ = prepareFixedSpan();
+  velocityIteration_ = 0;
+  if (!hasSoftAnchors_) factor(false);
 }
 
 void JointGroup::warmStart(float ratio) {
   // Jolt first permits velocity reads here. Predict before replaying any
   // impulses and factor the same rows that will be used in the solve.
-  if (predictAnchors_) {
+  if (hasSoftAnchors_) {
     for (const auto &link : links_)
-      if (link.joint->predictionStep_ != 0.0f) link.joint->predictAnchorMotion();
+      if (link.joint->predictionStep_ != 0.0f)
+        link.joint->predictAnchorMotion(link.joint->predictionStep_);
     factor(false);
   }
   std::size_t i = 0;
@@ -283,6 +318,13 @@ void JointGroup::warmStart(float ratio) {
 }
 
 bool JointGroup::solveVelocity(float deltaTime) {
+  // A straight span admits instantaneous transverse velocities that extend
+  // it over a finite step. Predict the mid-step arms from the first solved
+  // rates, then use those arms for all remaining velocity iterations.
+  if (fixedSpan_ && velocityIteration_++ == 1) {
+    for (const auto &link : links_) link.joint->predictAnchorMotion(deltaTime);
+    factor(false);
+  }
   bool applied = false;
   for (const auto &link : links_) applied |= link.joint->solveMotors(deltaTime);
   std::size_t i = 0;

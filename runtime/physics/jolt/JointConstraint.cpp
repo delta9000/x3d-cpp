@@ -202,21 +202,24 @@ int JointConstraint::Rows(float deltaTime, Row (&out)[kMaxRows]) const {
   return count;
 }
 
+bool JointConstraint::locksPoint() const {
+  // Only a point lock uses the body's own arm on all three translation rows.
+  return rotation_ != Rotation::Locked && lock_[0] && lock_[1] && lock_[2];
+}
+
 void JointConstraint::setupVelocityRows(float deltaTime) {
   system_.count = Rows(deltaTime, system_.rows);
-  // Only a point lock uses the body's own arm on all three translation rows.
-  const bool point = rotation_ != Rotation::Locked && lock_[0] && lock_[1] && lock_[2];
-  predictionStep_ = point && system_.rows[0].softness > 0.0f ? deltaTime : 0.0f;
+  predictionStep_ = locksPoint() && system_.rows[0].softness > 0.0f ? deltaTime : 0.0f;
   setupMotors();
 }
 
-void JointConstraint::predictAnchorMotion() {
+void JointConstraint::predictAnchorMotion(float deltaTime) {
   // A rotating anchor travels on an arc. Using its initial tangent for the
   // whole step misses the inward displacement and can add energy to a loop.
   // Predict the arm at mid-step, r + h/2 (w x r). Use the same lever for
-  // the spring's displacement and for the torque of its reaction.
-  const auto shift = [this](const Body &body, Vec3 local) {
-    return (0.5f * predictionStep_) * body.GetAngularVelocity().Cross(body.GetRotation() * local);
+  // anchor displacement and for the torque of its reaction.
+  const auto shift = [deltaTime](const Body &body, Vec3 local) {
+    return (0.5f * deltaTime) * body.GetAngularVelocity().Cross(body.GetRotation() * local);
   };
   const Vec3 a = shift(*mBody1, local1_), b = shift(*mBody2, local2_);
   for (int i = 0; i < 3; ++i) {
@@ -334,7 +337,7 @@ void JointConstraint::WarmStartVelocityConstraint(float ratio) {
     return;
   }
   if (predictionStep_ != 0.0f) {
-    predictAnchorMotion();
+    predictAnchorMotion(predictionStep_);
     system_.factor(*mBody1, *mBody2);
   }
   warmStart(ratio);

@@ -100,7 +100,8 @@ private:
   JointGroup *group_ = nullptr;
   float predictionStep_ = 0.0f;
   void setupVelocityRows(float deltaTime);
-  void predictAnchorMotion();
+  bool locksPoint() const;
+  void predictAnchorMotion(float deltaTime);
   void setupMotors();
   bool solveMotors(float deltaTime);
   void warmStart(float ratio);

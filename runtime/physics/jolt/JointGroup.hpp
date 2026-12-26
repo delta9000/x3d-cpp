@@ -19,6 +19,7 @@ private:
   struct Node {
     JPH::Body *body;
     float invMass{};
+    double reachSq{}; // longest arm squared for a span between fixed supports
     JPH::DVec3 axes[3]{}; // principal axes scaled by the square root of inverse inertia
     JPH::DVec3 inverseInertia(JPH::DVec3 torque) const;
     JPH::DVec3 linear{}, angular{}; // accumulated impulse from all incident joints
@@ -39,13 +40,16 @@ private:
   std::vector<Equation> equations_;
   std::vector<double> lower_; // unit lower triangle, stored by distance from diagonal
   std::size_t width_ = 0, count_ = 0;
-  bool active_ = false, closed_ = false, predictAnchors_ = false;
+  bool active_ = false, closed_ = false;
+  bool hasSoftAnchors_ = false, fixedSpan_ = false;
+  int velocityIteration_ = 0;
 
   void factor(bool position);
   bool solve();
   void apply(bool position);
   void setup(float deltaTime);
   void warmStart(float ratio);
+  bool prepareFixedSpan();
   bool solveVelocity(float deltaTime);
   bool solvePosition(float deltaTime, float baumgarte);
 };

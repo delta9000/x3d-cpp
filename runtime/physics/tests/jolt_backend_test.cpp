@@ -1267,6 +1267,73 @@ TEST_CASE("a long loop stays supported against gravity parallel to its hinge axe
   }
 }
 
+TEST_CASE("a long span holds its anchors under transverse gravity and moves with slack") {
+  // A 0.01 rad bend in just one link leaves only 0.2 mm of slack in
+  // 512 m. The first-order hinge velocities alone allow a much larger
+  // fall. Repeat with a larger bend so a genuinely free swing is tested.
+  constexpr int count = 128;
+  const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
+  for (float bend : {0.01f, 0.5f}) {
+    CAPTURE(bend);
+    JoltBackend backend;
+    const auto world = backend.createWorld({0, 0, -kG});
+    backend.setSolverSettings(world, SolverSettings{10, 0.8f});
+    const auto hinge = [&](BodyHandle a, BodyHandle b, SFVec3f point) {
+      ConstraintDesc d;
+      d.kind = ConstraintDesc::Kind::Hinge;
+      d.bodyA = a;
+      d.bodyB = b;
+      d.anchor = point;
+      d.axis = {0, 1, 0};
+      d.minLimit = -3.14159265f;
+      d.maxLimit = 3.14159265f;
+      d.constantForceMix = 0.0001f;
+      REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    };
+
+    SFVec3f rest[count + 1] = {};
+    BodyHandle bodies[count];
+    for (int i = 0; i < count; ++i) {
+      const float a = i == 2 ? bend : 0.0f;
+      rest[i + 1] = {rest[i].x + 4 * std::cos(a), 0, rest[i].z + 4 * std::sin(a)};
+      bodies[i] = backend.addBody(world, ShapeDesc::sphere(kChainRadius), MassProperties{1},
+                                  false, rest[i + 1], kNoRot, kZero, kZero);
+      REQUIRE(bodies[i] != kInvalidBodyHandle);
+      hinge(bodies[i], i ? bodies[i - 1] : kInvalidBodyHandle, rest[i]);
+    }
+    hinge(bodies[count - 1], kInvalidBodyHandle, rest[count]);
+
+    float maxGap = 0, drop = 0;
+    for (int step = 0; step < 120; ++step) {
+      backend.step(world, kStep);
+      SFVec3f previous = kZero;
+      double energy = 0;
+      for (int i = 0; i < count; ++i) {
+        SFVec3f p, v, w;
+        SFRotation q;
+        backend.getBodyTransform(world, bodies[i], p, q);
+        backend.getBodyVelocity(world, bodies[i], v, w);
+        const auto &end = rest[i + 1];
+        const auto arm = turned(q, {rest[i].x - end.x, 0, rest[i].z - end.z});
+        const float gap = std::hypot(p.x - previous.x + arm.x, p.y - previous.y + arm.y,
+                                     p.z - previous.z + arm.z);
+        REQUIRE(std::isfinite(gap));
+        maxGap = std::max(maxGap, gap);
+        drop = std::max(drop, end.z - p.z);
+        energy += 0.5 * squared(v) + 0.2 * kChainRadius * kChainRadius * squared(w) +
+                  kG * (p.z - end.z);
+        previous = p;
+      }
+      maxGap = std::max(maxGap, std::hypot(previous.x - rest[count].x, previous.y,
+                                           previous.z - rest[count].z));
+      REQUIRE(energy < 0.01);
+    }
+    CHECK(maxGap < 0.005f);
+    if (bend < 0.1f) CHECK(drop < 1.0f);
+    else CHECK(drop > 4.0f);
+  }
+}
+
 TEST_CASE("a hinge chain splits, rejoins and takes a new world hinge at the other end") {
   JoltBackend backend(2);
   const auto world = backend.createWorld({0, -kG, 0});
