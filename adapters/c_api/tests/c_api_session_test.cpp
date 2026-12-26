@@ -515,7 +515,7 @@ TEST_CASE("C API listeners accept output aliases and report the declared field n
   const char xml[] = R"(<X3D version='4.0' profile='Full'><Scene>
     <Transform DEF='T'/>
     <Script DEF='S'>
-      <field name='level' type='SFInt32' accessType='inputOutput' value='0'/>
+      <field name='level' type='SFInt32' accessType='initializeOnly' value='0'/>
       <field name='level_changed' type='SFFloat' accessType='inputOutput' value='0'/>
     </Script></Scene></X3D>)";
   x3d_doc *doc = nullptr;
