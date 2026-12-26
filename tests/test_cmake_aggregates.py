@@ -167,6 +167,7 @@ def test_integration_build_and_test_selection_match_sources(configured_ci: Path)
     frontiers = {test["name"] for test in tests if "frontier" in labels_for(test)}
     coverage = {test["name"] for test in tests if "node-coverage" in labels_for(test)}
     workflows = {test["name"] for test in tests if "workflow" in labels_for(test)}
+    atlas = {test["name"] for test in tests if "atlas" in labels_for(test)}
     targets = ninja_targets(configured_ci)
     if "x3d_quickjs" not in targets:
         hosts -= {"x3d_integration_spice_blend", "x3d_integration_fossil_gallery"}
@@ -188,12 +189,15 @@ def test_integration_build_and_test_selection_match_sources(configured_ci: Path)
     assert frontiers.isdisjoint(explorations | extremes)
     assert coverage.isdisjoint(explorations | extremes | frontiers)
     assert workflows.isdisjoint(explorations | extremes | frontiers | coverage)
-    assert (explorations | extremes | frontiers | coverage | workflows) < hosts
+    previous = explorations | extremes | frontiers | coverage | workflows
+    assert atlas and atlas.isdisjoint(previous)
+    assert (previous | atlas) < hosts
     assert query_target_inputs(configured_ci, "x3d_explorations") == explorations
     assert query_target_inputs(configured_ci, "x3d_extremes") == extremes
     assert query_target_inputs(configured_ci, "x3d_frontiers") == frontiers
     assert query_target_inputs(configured_ci, "x3d_coverage_cases") == coverage
     assert query_target_inputs(configured_ci, "x3d_workflows") == workflows
+    assert query_target_inputs(configured_ci, "x3d_atlas") == atlas
     assert query_target_inputs(configured_ci, "x3d_integrations") == selected == hosts
 
 

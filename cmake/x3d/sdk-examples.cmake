@@ -223,12 +223,115 @@ if(X3D_CPP_BUILD_EXAMPLES)
     endif()
     set(_x3d_workflow_targets ${_x3d_workflow_hosts})
     list(TRANSFORM _x3d_workflow_targets PREPEND "x3d_integration_")
+    set(_x3d_atlas_hosts
+        # Broadcasts and receiver logs
+        caption_splice festival_dial ferry_arrow
+        rainfall_section lending_radios parade_van
+        relay_archive drive_in_rows exhibit_preset
+        beacon_rollover
+        # Signal processing and acoustic measurements
+        turnstile_clicks pneumatic_post impeller_blades
+        flume_beads wax_rumble thunder_sheet
+        stylus_lift popcorn_counter domino_hall
+        teleprinter_clatter
+        # Assemblies and manufacturing
+        wall_bed rack_heat foil_capacitor
+        iris_scan futsal_goal silo_tag
+        trundle_wheel maquette_export cork_underlay
+        varnish_tins
+        # Offline motion and telemetry
+        snow_tube bellows_stroke swan_boat_loop
+        salt_flat_profile bumper_cars bakery_placards
+        scroll_wings monorail_cut orchard_relay
+        tram_figures
+        # Capture, routing and sound output
+        story_pods whisper_dome loom_knocks
+        polishing_pass foley_slate skittle_lane
+        pebble_sorter press_balance lockside_postcard
+        luge_markers
+        # Triangle meshes and surface attributes
+        laminate_strain wreck_mosaic strata_dip
+        pennant_sheen web_pinholes radial_registration
+        vent_backflow canoe_shuttle steam_room_panel
+        rust_bounds
+        # Playback, scheduling and loading
+        winch_encoder cream_separator photometer_chopper
+        clue_trail inkjet_dose lighthouse_battery
+        spelling_bee mars_thermogram sign_dictionary
+        billiard_sync
+        # Materials and texture mappings
+        domino_bank courtyard_bounce bowling_lane
+        tower_curtain marquetry_cut carton_flute
+        ribbed_skylight dune_aspect freezer_curtain
+        silver_assay
+        # Layers, viewports and navigation
+        wheel_truing shuffleboard_call grille_sampling
+        comic_pan vinyl_weeding sudoku_candidates
+        chandelier_handles firewood_stack barbershop_queue
+        cyclorama_blend
+        # Geographic reference frames
+        snow_water rally_pacenotes picnic_vacancy
+        trench_permit chalk_labyrinth marina_frontage
+        long_jump capstone_imaging atlas_credits
+        string_art
+        # Mechanical limits and constraints
+        caravan_hitch zoetrope_phase abacus_carry
+        ferry_tray motion_pod letter_flap
+        levitation_cue resin_trophy sand_yacht
+        rain_chain
+        # Collision material and contact response
+        pasture_fences key_rebound penny_jar
+        eraser_creep snow_globe_fill cuckoo_cam
+        rug_sweeps icehouse_sawdust grate_rainfall
+        glass_bubbles
+        # Volume styles and sampling
+        flux_stripe origami_keyline direction_beads
+        dust_lane duotone_marble arcade_lux
+        cork_pallet charging_tariff cube_maze
+        balcony_sales
+        # Lighting, shadows and projections
+        ring_toss train_harvest paver_whitening
+        postcard_mosaic photo_finish_strip foam_inserts
+        maze_beacons pan_dent dart_quadrants
+        toast_pattern
+        # Shaders and script interfaces
+        diving_judges scratch_foil coaster_speed
+        turn_rations chalkboard_cache fan_banner
+        piano_roll_gauge dowel_orders washer_spin
+        rope_verdict
+        # Engineering drawing and point clouds
+        glyph_kerning boardwalk_studs pedway_interchange
+        comet_plates tangram_flip cash_buffer
+        tumbling_review parking_guides fondant_dots
+        grout_budget
+        # Gestures, motion curves and controls
+        causeway_clock grip_spring cookie_stamp
+        bond_wire dome_slit thumb_shifter
+        mug_handle roof_shadow hideout_bonus
+        hex_socket
+        # Splats and image-based lighting
+        pinwheel_bead wool_pilling bifacial_yield
+        submarine_set bridge_inlay beacon_sweep
+        vellum_balance observatory_aperture velvet_seam
+        beanbag_tiles
+        # Asset refresh and resource policies
+        gem_girdle lathe_runout bowling_blacklight
+        banquet_leaf springboard_camera wallpaper_repeat
+        nesting_dolls tart_counter cadastral_levy
+        times_table
+        # Curved surfaces, forces and emitters
+        glaze_curtain chaff_duct air_table_puck
+        relief_glazing tidal_gate stipple_cam
+        tunnel_spoil sand_sculpture clepsydra_marks
+        mobile_balance)
+    set(_x3d_atlas_targets ${_x3d_atlas_hosts})
+    list(TRANSFORM _x3d_atlas_targets PREPEND "x3d_integration_")
     set(_x3d_integration_targets)
     foreach(_host IN ITEMS acoustics catalog flight_deck floodplain machine_glb
                            museum robot_arm survey traffic warehouse
                            ${_x3d_exploration_hosts} ${_x3d_extreme_hosts}
                            ${_x3d_frontier_hosts} ${_x3d_coverage_hosts}
-                           ${_x3d_workflow_hosts})
+                           ${_x3d_workflow_hosts} ${_x3d_atlas_hosts})
         set(_target "x3d_integration_${_host}")
         add_executable(${_target}
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/integrations/${_host}.cpp")
@@ -250,6 +353,7 @@ if(X3D_CPP_BUILD_EXAMPLES)
     add_custom_target(x3d_frontiers DEPENDS ${_x3d_frontier_targets})
     add_custom_target(x3d_coverage_cases DEPENDS ${_x3d_coverage_targets})
     add_custom_target(x3d_workflows DEPENDS ${_x3d_workflow_targets})
+    add_custom_target(x3d_atlas DEPENDS ${_x3d_atlas_targets})
 
     # Share the SDK parse without making a single-example build depend on
     # another executable. The CI batch preset already shares the CLI's PCH.
@@ -261,7 +365,7 @@ if(X3D_CPP_BUILD_EXAMPLES)
         target_precompile_headers(x3d_exploration_headers PRIVATE <x3d/sdk.hpp>)
         foreach(_target IN LISTS _x3d_exploration_targets _x3d_extreme_targets
                                  _x3d_frontier_targets _x3d_coverage_targets
-                                 _x3d_workflow_targets)
+                                 _x3d_workflow_targets _x3d_atlas_targets)
             target_precompile_headers(${_target} REUSE_FROM x3d_exploration_headers)
         endforeach()
     endif()

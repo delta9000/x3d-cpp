@@ -9,6 +9,7 @@ related:
   - frontiers.md
   - coverage.md
   - workflows.md
+  - atlas.md
   - cpu-raster.md
   - poc-renderer.md
   - x3d2svg.md
@@ -53,7 +54,7 @@ status if a check fails. The examples run offline without a window, graphics
 card or sound device. Their small, synthetic datasets are for exercising the SDK.
 
 From the repository root, enable the extension layer, C adapter and
-QuickJS for all 410 programs. Disabling extensions omits the ten `ext_`
+QuickJS for all 610 programs. Disabling extensions omits the ten `ext_`
 programs. Without the C adapter, the ten `cabi_` programs are absent.
 Disabling QuickJS omits `spice_blend`, `fossil_gallery` and the ten
 `js_` programs. Use `-V` to see the successful measurements too.
@@ -73,7 +74,7 @@ cmake --build build --target x3d_integration_machine_glb
 ./build/x3d_integration_machine_glb build/vise.glb
 ```
 
-The field table covers the original ten. Each of the next five sets has its own
+The field table covers the original ten. Each of the next six sets has its own
 build target, test label, measurements and reproduction notes.
 
 | Collection | Programs | Build target | CTest label |
@@ -82,7 +83,8 @@ build target, test label, measurements and reproduction notes.
 | [Extreme cases](extremes.md) | 50 | `x3d_extremes` | `extreme` |
 | [SDK integrations 111–160](frontiers.md) | 50 | `x3d_frontiers` | `frontier` |
 | [Node coverage at 210 programs](coverage.md) | 50 | `x3d_coverage_cases` | `node-coverage` |
-| [Application workflows and full integration report](workflows.md) | 200 | `x3d_workflows` | `workflow` |
+| [Application workflows at 410 programs](workflows.md) | 200 | `x3d_workflows` | `workflow` |
+| [Field coverage and full integration report](atlas.md) | 200 | `x3d_atlas` | `atlas` |
 
 | Field | Source | What the host checks |
 |---|---|---|

@@ -1,15 +1,19 @@
 ---
-title: Full integration report
+title: Application workflows at 410 programs
 summary: Results from 410 standalone applications, including 200 new tests of the runtime, exchange formats and optional adapters.
 tags: [reference, examples, runtime]
 updated: 2026-12-26
 related:
   - index.md
   - coverage.md
+  - atlas.md
   - frontiers.md
 ---
 
-# Full integration report
+# Application workflows at 410 programs
+
+These results cover the first 410 programs. The [full integration report](atlas.md)
+includes 200 more programs, the updated field inventory and new findings.
 
 This round adds **200 new applications** to the original 210. The earlier
 work already observed 266 of the 267 generated concrete node types in
