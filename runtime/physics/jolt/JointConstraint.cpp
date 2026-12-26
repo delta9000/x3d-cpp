@@ -1,5 +1,6 @@
-#include "JointConstraint.hpp"
+#include "JointGroup.hpp"
 
+#include <Jolt/Physics/LargeIslandSplitter.h>
 #include <Jolt/Physics/StateRecorder.h>
 #ifdef JPH_DEBUG_RENDERER
 #include <Jolt/Renderer/DebugRenderer.h>
@@ -257,10 +258,30 @@ void JointConstraint::ResetWarmStart() {
   for (JPH::AngleConstraintPart &m : motor_) m.Deactivate();
 }
 
+bool JointConstraint::IsActive() const {
+  // All the edges must enter the same island, including a sleeping tail.
+  return group_ ? group_->active_ : TwoBodyConstraint::IsActive();
+}
+
+JPH::uint JointConstraint::BuildIslandSplits(JPH::LargeIslandSplitter &splitter) const {
+  if (!group_) return TwoBodyConstraint::BuildIslandSplits(splitter);
+  // The first edge writes every body, so contacts on any edge must wait.
+  splitter.AssignToNonParallelSplit(mBody1);
+  return splitter.AssignToNonParallelSplit(mBody2);
+}
+
 void JointConstraint::SetupVelocityConstraint(float deltaTime) {
+  if (group_) {
+    if (group_->links_.front().joint == this) group_->setup(deltaTime);
+    return;
+  }
   system_ = {};
   system_.count = Rows(deltaTime, system_.rows);
   system_.factor(*mBody1, *mBody2);
+  setupMotors();
+}
+
+void JointConstraint::setupMotors() {
   for (int i = 0; i < 2; ++i) {
     if (motorTorque_[i] > 0.0f) {
       motorAxis_[i] = i == 0 ? axis1World() : axis2World();
@@ -284,7 +305,16 @@ void JointConstraint::applyImpulse(const double (&impulse)[kMaxRows]) {
   }
 }
 
-void JointConstraint::WarmStartVelocityConstraint(float warmStartImpulseRatio) {
+void JointConstraint::WarmStartVelocityConstraint(float ratio) {
+  if (group_) {
+    if (group_->links_.front().joint == this) group_->warmStart(ratio);
+    return;
+  }
+  warmStart(ratio);
+  applyImpulse(total_);
+}
+
+void JointConstraint::warmStart(float warmStartImpulseRatio) {
   for (JPH::AngleConstraintPart &m : motor_) m.WarmStart(*mBody1, *mBody2, warmStartImpulseRatio);
   for (int i = 0; i < system_.count; ++i) {
     const Row &row = system_.rows[i];
@@ -294,10 +324,9 @@ void JointConstraint::WarmStartVelocityConstraint(float warmStartImpulseRatio) {
                 : warmStartImpulseRatio *
                       (linear ? linearImpulse_.Dot(row.lin2) : angularImpulse_.Dot(row.ang2));
   }
-  applyImpulse(total_);
 }
 
-bool JointConstraint::SolveVelocityConstraint(float deltaTime) {
+bool JointConstraint::solveMotors(float deltaTime) {
   bool applied = false;
   // The motors first, the rows last, as Jolt solves its motors before the
   // limits they push against.
@@ -306,6 +335,12 @@ bool JointConstraint::SolveVelocityConstraint(float deltaTime) {
     const float limit = deltaTime * motorTorque_[i];
     applied |= motor_[i].SolveVelocityConstraint(*mBody1, *mBody2, motorAxis_[i], -limit, limit);
   }
+  return applied;
+}
+
+bool JointConstraint::SolveVelocityConstraint(float deltaTime) {
+  if (group_) return group_->links_.front().joint == this && group_->solveVelocity(deltaTime);
+  bool applied = solveMotors(deltaTime);
   const Vec3 v1 = mBody1->GetLinearVelocity(), w1 = mBody1->GetAngularVelocity();
   const Vec3 v2 = mBody2->GetLinearVelocity(), w2 = mBody2->GetAngularVelocity();
   double impulse[kMaxRows] = {};
@@ -315,19 +350,26 @@ bool JointConstraint::SolveVelocityConstraint(float deltaTime) {
     impulse[i] = -(rate + double(row.bias) * row.error + row.softness * total_[i]);
   }
   system_.solve(impulse);
-  linearImpulse_ = angularImpulse_ = Vec3::sZero();
   for (int i = 0; i < system_.count; ++i) {
     applied |= impulse[i] != 0.0;
     total_[i] += impulse[i];
-    const Row &row = system_.rows[i];
-    if (row.lin2 != Vec3::sZero()) linearImpulse_ += static_cast<float>(total_[i]) * row.lin2;
-    else angularImpulse_ += static_cast<float>(total_[i]) * row.ang2;
   }
+  saveImpulse();
   applyImpulse(impulse);
   return applied;
 }
 
+void JointConstraint::saveImpulse() {
+  linearImpulse_ = angularImpulse_ = Vec3::sZero();
+  for (int i = 0; i < system_.count; ++i) {
+    const Row &row = system_.rows[i];
+    if (row.lin2 != Vec3::sZero()) linearImpulse_ += static_cast<float>(total_[i]) * row.lin2;
+    else angularImpulse_ += static_cast<float>(total_[i]) * row.ang2;
+  }
+}
+
 bool JointConstraint::SolvePositionConstraint(float deltaTime, float baumgarte) {
+  if (group_) return group_->links_.front().joint == this && group_->solvePosition(deltaTime, baumgarte);
   // A soft row closes its error through its velocity bias alone.
   Row rows[kMaxRows];
   const int all = Rows(deltaTime, rows);

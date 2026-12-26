@@ -28,6 +28,8 @@ pub struct SessionOptions {
     /// Run ECMAScript Scripts. Needs `sys::X3D_FEATURE_SCRIPT_ENGINE`.
     pub scripts: bool,
     pub physics: bool,
+    /// Keep each tick's rigid-body contacts for [`Session::contacts`].
+    pub contacts: bool,
     /// Mix sound for [`Session::render_audio`].
     pub audio: bool,
     /// What microphones and streams sound like. It runs in
@@ -57,6 +59,7 @@ impl Default for SessionOptions {
             interactive: true,
             scripts: crate::has_feature(X3D_FEATURE_SCRIPT_ENGINE),
             physics: true,
+            contacts: false,
             audio: false,
             audio_input: None,
             dis: None,
@@ -431,6 +434,7 @@ impl Session {
             world_url: url.as_ptr(),
             cancel: doc.cancel_ptr(),
             disable_physics: (!options.physics).into(),
+            report_contacts: options.contacts.into(),
             enable_audio: options.audio.into(),
             audio_input_handler: Some(on_audio_input),
             audio_input_user: callbacks.cast(),

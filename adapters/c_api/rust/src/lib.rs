@@ -33,6 +33,7 @@ mod fields;
 mod input;
 mod movie;
 mod nodes;
+mod physics;
 mod resource;
 mod session;
 mod tiles;
@@ -44,6 +45,7 @@ pub use fields::{BodyState, Element, FieldInput, FieldOutput, Image, Item};
 pub use input::{Key, Modifiers, NavKey, Pointer, StringKey, Target};
 pub use movie::{Movie, MovieFrame, MovieInfo, MovieSource, MovieTexture};
 pub use nodes::{Access, Field, Node, Outline, OutlineRow};
+pub use physics::{Contact, ContactPhase, Touch};
 pub use resource::{Answer, NoResolver, Resolver, ResourceKind, ResourceRequest};
 pub use session::{
     AudioInput, AudioRequest, DisEndpoint, DisHandler, Event, FontLibrary, LoadProblem, NavMode,

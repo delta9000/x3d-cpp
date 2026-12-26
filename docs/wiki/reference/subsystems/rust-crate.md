@@ -85,6 +85,7 @@ ABI major differs from the header's or its minor is older.
 | `Session` | Ticks, surface size, camera, viewpoints, navigation, sound, FontLibrary list, Script output and time limit, the description, browser options and rendering properties that Scripts share with the program, Inline load problems, and `serve` for [remote control](../c-api/sessions.md#x3drc) |
 | `Session`, fields | `find_def`, `field`, `set_field` and `post_event` [with Rust values](#fields-every-frame), and `body_state` of a RigidBody |
 | `audio_queue` | [Sound for a device's callback](#sound) |
+| `Contact`, `ContactPhase`, `Touch` | [Rigid-body contacts](../c-api/services.md#contacts) of the last tick, with `SessionOptions::contacts` and `Session::contacts`. `Session::follow_body` keeps a Transform on a body |
 | `Movie`, `MovieTexture` | [Movies](../c-api/render-feed.md#movies): opening and decoding one on any thread, the ones a world shows, `Session::set_movie` |
 | `Session`, input | Pointer, zoom, pan, travel, look, direction keys, KeySensor and StringSensor keys, what is under the pointer |
 | `Node`, `Outline`, `Field` | Looking into a world: `Session::outline` lists the [open part of the scene](../c-api/sessions.md#outline), `fields` and `field_text` give a node's fields and their values as text, `set_field_text` changes one (`Document::set_field_text` does so in a document), `nodes_at_pointer` the nodes down to the object under the pointer, `node_path` and `find_path` find a node again after a reload, `child_counts` of a session and of a document tells whether a path can lead to different nodes in the two, and `write` gives the running world as text |
@@ -103,13 +104,12 @@ Find a node once and keep the `Node`: it can be copied and stays valid as long a
 let drone = session.find_def("DroneBody")?;
 let model = session.find_def("DroneModel")?;
 let score = session.find_def("ScoreScript")?;
+session.follow_body(model, drone)?;
 loop {
     session.set_field(drone, "forces", &[[0.0, lift, 0.0]])?;
     session.post_event(score, "add", 1)?;
     session.tick(seconds)?;
-    let state = session.body_state(drone)?;
-    session.set_field(model, "translation", state.position)?;
-    session.set_field(model, "rotation", state.orientation)?;
+    let speed = session.body_state(drone)?.linear_velocity;
     let battery: f32 = session.field(score, "battery")?;
 }
 ```
