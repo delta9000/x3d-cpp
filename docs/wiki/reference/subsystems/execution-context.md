@@ -155,7 +155,8 @@ TimeSensor's ingress `cycleInterval` governs its first `fraction_changed` in the
   subtrees. Any other node-field write walks the scene from its roots.
 - A node removed during a tick or a cascade drain is kept alive until its
   systems detach after the drain, even when the edit (such as
-  `removeRootNode`) dropped its last owner.
+  `removeRootNode`) dropped its last owner. So is a new node that such an edit
+  removes before its turn to attach: it attaches, then detaches.
 - The context owns every scene node from `buildSceneGraph` (or its later
   attach) until its systems detach it, or until the context is destroyed.
   Systems keep raw node pointers between attach and detach, so those stay

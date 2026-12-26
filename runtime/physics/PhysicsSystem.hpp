@@ -5,6 +5,7 @@
 
 #include "BodyShape.hpp"
 #include "ContactReporter.hpp"
+#include "ContactTracker.hpp"
 #include "CoreTypes.hpp"
 #include "OrderedNodeMap.hpp"
 #include "PhysicsBackend.hpp"
@@ -41,6 +42,8 @@ struct PhysicsOptions {
   /// The longest elapsed time one tick integrates (a paused or stalled host
   /// does not queue a burst of steps).
   double maxFrame = 0.25;
+  /// Keep each tick's contacts for PhysicsSystem::contacts().
+  bool reportContacts = false;
 };
 
 /// A rigid body's state as the engine holds it now.
@@ -95,6 +98,18 @@ public:
    *         RigidBodyCollection, disabled, or dropped).
    */
   std::optional<BodyState> bodyState(const xn::RigidBody &body) const;
+
+  /**
+   * @brief The pairs of collidables that touched during the last tick, and
+   *        those that parted in it, with the strength of each contact.
+   * @details Every enabled collection's contacts, whether or not a
+   *          CollisionSensor watches them. Two bodies a joint holds do not
+   *          collide and have none. Valid until the next tick; empty unless
+   *          PhysicsOptions::reportContacts was set.
+   */
+  const std::vector<BodyContact> &contacts() const;
+  /// PhysicsOptions::reportContacts, with an engine to report them.
+  bool reportsContacts() const;
 
   /// The step clock this system was built with.
   double fixedStep() const;
@@ -290,11 +305,12 @@ private:
     SFNode part(std::uint32_t i) const;
   };
   std::unordered_map<WorldHandle, std::unordered_map<BodyHandle, BodyRef>> bodyRefs_;
-  /// Each world's contacts of the last step, kept while a CollisionSensor
-  /// listens: the engine does not report those of sleeping bodies again.
+  /// Each world's contacts of the last step, kept while a CollisionSensor or
+  /// the tracker listens: the engine does not report those of sleeping bodies again.
   std::unordered_map<WorldHandle, std::vector<ContactPoint>> resting_;
   std::uint32_t nextOrdinal_ = 0;
   ContactReporter reporter_;
+  std::optional<ContactTracker> tracker_; // with PhysicsOptions::reportContacts
   std::size_t unmappedContacts_ = 0;  // contacts whose body wasn't enrolled
 };
 

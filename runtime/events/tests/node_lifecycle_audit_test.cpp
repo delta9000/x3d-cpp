@@ -258,3 +258,42 @@ TEST_CASE("node lifecycle audit: an enrolled node outlives a direct-setter drop 
   CHECK(probe->detached);
   CHECK_MESSAGE((weak.expired()), ("detach releases the node"));
 }
+
+// Takes a new root node out of the scene while another one leaves it, and
+// lists what it is attached to.
+namespace {
+struct RootRemover final : System {
+  Scene *scene = nullptr;
+  const X3DNode *leaving = nullptr, *arriving = nullptr;
+  std::string log;
+  void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (node == leaving) CHECK(ctx.removeRootNode(*scene, arriving));
+  }
+  void attach(X3DNode *node, X3DExecutionContext &) override { log += node->nodeTypeName() + "+ "; }
+  void detach(X3DNode *node, X3DExecutionContext &) override { log += node->nodeTypeName() + "- "; }
+};
+} // namespace
+
+TEST_CASE("node lifecycle audit: a new node that leaves again before it attaches lives until it is detached") {
+  auto group = createX3DNode("Group");
+  const auto layers = createX3DNode("LayerSet");
+  Scene scene;
+  scene.addRootNode(layers);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  const auto remover = std::make_shared<RootRemover>();
+  remover->scene = &scene;
+  remover->leaving = layers.get();
+  remover->arriving = group.get();
+  ctx.addSystem(remover);
+  remover->log.clear();
+
+  const std::weak_ptr<X3DNode> alive = group;
+  // The next root edit finds the LayerSet gone, which makes the context read the
+  // whole scene again. Only the scene holds the Group.
+  scene.rootNodes.clear();
+  CHECK(ctx.addRootNode(scene, std::move(group), 0));
+  CHECK(remover->log == "LayerSet- Group+ Group- ");
+  CHECK(ctx.sceneNodes().empty());
+  CHECK(alive.expired());
+}

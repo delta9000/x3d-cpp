@@ -803,3 +803,39 @@ fn the_running_world_as_text() {
     let refused = s.write(None, Encoding::Vrml97).unwrap_err();
     assert_eq!(refused.status, Status::Argument);
 }
+
+#[test]
+fn a_landing_body_is_reported_and_followed() {
+    let scene = "<Transform DEF='Visual'/><RigidBodyCollection>\
+        <RigidBody DEF='Floor' containerField='bodies' fixed='true' position='0 -0.5 0'>\
+        <CollidableShape containerField='geometry'><Shape containerField='shape'>\
+        <Box size='20 1 20'/></Shape></CollidableShape></RigidBody>\
+        <RigidBody DEF='Ball' containerField='bodies' position='0 1 0'>\
+        <CollidableShape containerField='geometry'><Shape containerField='shape'>\
+        <Sphere radius='0.5'/></Shape></CollidableShape></RigidBody></RigidBodyCollection>";
+    let quiet = start(world(scene));
+    assert_eq!(quiet.contacts().unwrap_err().status, Status::Unsupported);
+    if !has_feature(sys::X3D_FEATURE_PHYSICS) {
+        return;
+    }
+    let options = SessionOptions {
+        contacts: true,
+        ..Default::default()
+    };
+    let mut s = world(scene).start(options).unwrap();
+    let [ball, floor, visual] = ["Ball", "Floor", "Visual"].map(|def| s.find_path(def).unwrap());
+    s.follow_body(visual, ball).unwrap();
+    let mut landings = Vec::new();
+    for frame in 0..60 {
+        s.tick(f64::from(frame) / 60.).unwrap();
+        let began = |c: &Contact| c.phase == ContactPhase::Began;
+        landings.extend(s.contacts().unwrap().into_iter().filter(began));
+    }
+    assert_eq!(landings.len(), 1, "{landings:?}");
+    let (_, hit) = landings[0].of(ball).unwrap();
+    assert_eq!(hit.body, Some(floor));
+    assert!(landings[0].approach_speed > 2.5 && landings[0].impulse > 0.);
+    let (at, _) = s.field_text(visual, "translation", 100).unwrap();
+    let height: f32 = at.split_whitespace().nth(1).unwrap().parse().unwrap();
+    assert!((height - 0.5).abs() < 0.05, "{at}");
+}

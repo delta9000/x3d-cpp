@@ -25,14 +25,21 @@ void ContactCollector::OnContactAdded(const Body &b1, const Body &b2,
                                       const ContactManifold &manifold,
                                       ContactSettings &ioSettings) {
   applyResponse(b1, b2, manifold, ioSettings);
-  record(b1, b2, manifold);
+  record(b1, b2, manifold, ioSettings);
 }
 
 void ContactCollector::OnContactPersisted(const Body &b1, const Body &b2,
                                           const ContactManifold &manifold,
                                           ContactSettings &ioSettings) {
   applyResponse(b1, b2, manifold, ioSettings);
-  record(b1, b2, manifold);
+  record(b1, b2, manifold, ioSettings);
+}
+
+// `contact` is the buffer position record() gave the contact, plus one.
+void ContactCollector::OnContactSolved(uint64 contact, float impulse) {
+  std::lock_guard<std::mutex> lk(mutex_);
+  if (contact <= buffer_.size())
+    buffer_[contact - 1].impulse = std::max(bounded(impulse, kMaxImpulse), 0.0f);
 }
 
 void ContactCollector::refreshSpring(float h) {
@@ -89,7 +96,7 @@ void ContactCollector::applyResponse(const Body &b1, const Body &b2,
 }
 
 void ContactCollector::record(const Body &b1, const Body &b2,
-                              const ContactManifold &manifold) {
+                              const ContactManifold &manifold, ContactSettings &ioSettings) {
   ContactPoint cp;
   cp.bodyA = b1.GetUserData();
   cp.bodyB = b2.GetUserData();
@@ -110,8 +117,14 @@ void ContactCollector::record(const Body &b1, const Body &b2,
   Vec3 n = manifold.mWorldSpaceNormal;
   cp.normal = SFVec3f{n.GetX(), n.GetY(), n.GetZ()};
   cp.depth = manifold.mPenetrationDepth;
+  for (uint i = 0; i < manifold.mRelativeContactPointsOn1.size(); ++i) {
+    const RVec3 at = manifold.GetWorldSpaceContactPointOn1(i);
+    const float closing = n.Dot(b1.GetPointVelocity(at) - b2.GetPointVelocity(at));
+    cp.approachSpeed = std::max(cp.approachSpeed, bounded(closing, kMaxImpulse));
+  }
   std::lock_guard<std::mutex> lk(mutex_);
   buffer_.push_back(cp);
+  ioSettings.mImpulseUserData = buffer_.size();
 }
 
 } // namespace x3d::runtime::jolt

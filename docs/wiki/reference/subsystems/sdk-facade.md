@@ -49,7 +49,8 @@ Low-level `X3DExecutionContext` and
 and [extraction](extract.md) for lifetime, mutation, and delta contracts.
 
 `sdk::PhysicsOptions` (`SessionOptions::physics`) attaches §37 physics, and
-`sdk::PhysicsSystem::bodyState` returns an `sdk::BodyState`. The Jolt engine
+`sdk::PhysicsSystem::bodyState` returns an `sdk::BodyState` and `contacts` the
+`sdk::BodyContact`s of the last tick. The Jolt engine
 is in `x3d/physics.hpp` (`sdk::JoltBackend`, `sdk::JoltOptions`,
 `sdk::makeJoltBackend`), linked through `x3d_cpp::physics_jolt`. See
 [Physics](physics.md#in-a-session).

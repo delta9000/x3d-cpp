@@ -39,8 +39,44 @@ world coordinates: position, axis-angle orientation, linear and angular
 velocity, and `awake` (0 while the engine has put it to sleep). A node that is
 not a RigidBody is `X3D_ERR_TYPE`; a body the engine does not simulate (no
 backend, physics disabled, not in an enabled collection, disabled or dropped)
-is `X3D_ERR_NOT_FOUND`. A build without physics ignores `disable_physics`. The
+is `X3D_ERR_NOT_FOUND`. To keep a model on a body, add ROUTEs from the body's `position` and
+`orientation` to a Transform's `translation` and `rotation`, in the file or with
+`x3d_session_add_route`; no per-frame copying is needed
+([Drawing a body](../subsystems/physics.md#drawing-a-body)). A build without physics ignores `disable_physics`. The
 browser WebAssembly build omits Jolt. See [Physics](../subsystems/physics.md).
+
+### Contacts
+
+With `x3d_session_options.report_contacts` nonzero, `x3d_session_contact_count` and
+`x3d_session_contact_at` list the pairs of CollidableShapes that touched or parted in the last
+tick. They need no CollisionSensor in the scene. Without the option, or without physics, both are
+`X3D_ERR_UNSUPPORTED`.
+
+```c
+size_t count = 0;
+x3d_session_tick(session, now);
+x3d_session_contact_count(session, &count);
+for (size_t i = 0; i < count; ++i) {
+  x3d_contact_data hit;
+  if (x3d_session_contact_at(session, i, &hit, sizeof hit) != X3D_OK) break;
+  if (hit.phase != X3D_CONTACT_PHASE_BEGAN) continue;
+  if (hit.bodies[0] != drone && hit.bodies[1] != drone) continue;
+  const int other = hit.bodies[0] == drone ? 1 : 0;
+  if (hit.approach_speed > 3.0f) damage(hit.shapes[other], hit.impulse);
+}
+```
+
+| `x3d_contact_data` member | Meaning |
+|---|---|
+| `bodies`, `shapes` | The RigidBody (NULL for a shape no body holds, such as scenery) and the CollidableShape of each side. A handle from `x3d_session_find_def` compares equal to the one here |
+| `phase` | `X3D_CONTACT_PHASE_BEGAN`, `_TOUCHING`, or `_ENDED` in the one tick after the pair parted |
+| `point`, `normal`, `depth` | The strongest contact, in world coordinates; the normal points from `bodies[0]` to `bodies[1]` |
+| `impulse` | Newton seconds along the normal, summed over the tick's steps. Divide by the time stepped for a mean force |
+| `approach_speed` | Metres per second at which they closed before the contact stopped them |
+
+The list lasts until the next tick. A node that has left the scene since it was hit keeps its
+entry, and its handle reports `X3D_ERR_DETACHED`. See
+[Contacts for the host](../subsystems/physics.md#contacts-for-the-host) for how a pair is counted.
 
 ## H-Anim
 

@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 30
+X3D_C_API_MINOR = 31
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -311,6 +311,9 @@ X3D_INTERACTION_ALL = 7
 X3D_HANIM_JOINTS = 1
 X3D_HANIM_SEGMENTS = 2
 X3D_HANIM_SITES = 3
+X3D_CONTACT_PHASE_BEGAN = 1
+X3D_CONTACT_PHASE_TOUCHING = 2
+X3D_CONTACT_PHASE_ENDED = 3
 X3D_MODIFIER_SHIFT = 1
 X3D_MODIFIER_CTRL = 2
 X3D_MODIFIER_ALT = 4
@@ -1637,9 +1640,10 @@ class x3d_session_options(C.Structure):
         ("dis_handler", x3d_dis_handler),
         ("dis_user", C.c_void_p),
         ("start_time", C.c_double),
+        ("report_contacts", C.c_uint8),
     ]
 
-_verify(x3d_session_options, 376, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312, 320, 328, 336, 344, 352, 360, 368))
+_verify(x3d_session_options, 384, 8, (0, 4, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144, 145, 152, 160, 168, 176, 184, 188, 192, 200, 208, 216, 224, 232, 240, 244, 248, 256, 264, 268, 272, 276, 280, 288, 296, 304, 312, 320, 328, 336, 344, 352, 360, 368, 376))
 
 
 class x3d_hanim_name(C.Structure):
@@ -1673,6 +1677,21 @@ class x3d_body_state(C.Structure):
     ]
 
 _verify(x3d_body_state, 56, 4, (0, 12, 28, 40, 52))
+
+
+class x3d_contact_data(C.Structure):
+    _fields_ = [
+        ("bodies", C.c_void_p * 2),
+        ("shapes", C.c_void_p * 2),
+        ("phase", C.c_uint32),
+        ("point", C.c_float * 3),
+        ("normal", C.c_float * 3),
+        ("depth", C.c_float),
+        ("impulse", C.c_float),
+        ("approach_speed", C.c_float),
+    ]
+
+_verify(x3d_contact_data, 72, 8, (0, 16, 32, 36, 48, 60, 64, 68))
 
 
 class x3d_font_library_data(C.Structure):
@@ -2243,6 +2262,8 @@ FUNCTIONS = {
     "x3d_session_hanim_mass": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(x3d_mass_properties), C.c_size_t]),
     "x3d_session_hanim_ik": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p), C.c_size_t, C.POINTER(C.c_float), C.POINTER(C.c_float), C.c_int32, C.c_float, C.POINTER(C.c_float)]),
     "x3d_session_body_state": (C.c_int32, [C.c_void_p, C.c_void_p, C.POINTER(x3d_body_state), C.c_size_t]),
+    "x3d_session_contact_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),
+    "x3d_session_contact_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_contact_data), C.c_size_t]),
     "x3d_session_invalidate_glyphs": (C.c_int32, [C.c_void_p, C.c_uint64]),
     "x3d_session_invalidate_text": (C.c_int32, [C.c_void_p]),
     "x3d_session_font_library_count": (C.c_int32, [C.c_void_p, C.POINTER(C.c_size_t)]),

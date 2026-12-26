@@ -58,3 +58,23 @@ def test_the_minors_table_ends_at_the_header_minor() -> None:
     named = set(re.findall(r"`(x3d_\w+)`", " ".join(added for _, added in rows)))
     known = set(re.findall(r"\bx3d_\w+", _header()))
     assert named <= known, sorted(named - known)
+
+
+def test_type_info_exception_is_limited_to_rtti(monkeypatch, tmp_path) -> None:
+    from scripts import check_c_exports as check
+
+    header = tmp_path / "x3d_c.h"
+    header.write_text("X3D_C_API int x3d_test(void);\n")
+    symbols = ["100 T x3d_test@@X3D_C_7", "200 V _ZTI3Foo@@X3D_C_7", "300 V _ZTS3Foo@@X3D_C_7"]
+
+    def nm(*args, **kwargs):
+        return check.subprocess.CompletedProcess(args, 0, stdout="\n".join(symbols))
+
+    monkeypatch.setattr(check.subprocess, "run", nm)
+    argv = ["check_c_exports.py", "libx3d_c.so", str(header)]
+    monkeypatch.setattr(check.sys, "argv", argv)
+    assert check.main() == 1
+    argv.insert(1, "--type-info")
+    assert check.main() == 0
+    symbols.append("400 V other_weak_object@@X3D_C_7")
+    assert check.main() == 1

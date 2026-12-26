@@ -1,0 +1,42 @@
+diff --git a/Jolt/Physics/Constraints/ContactConstraintManager.cpp b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+--- a/Jolt/Physics/Constraints/ContactConstraintManager.cpp
++++ b/Jolt/Physics/Constraints/ContactConstraintManager.cpp
+@@ -39,6 +39,13 @@ void ContactConstraintManager::WorldContactPoint::CalculateNonPenetrationConstraintProperties
+ {
+-	// Calculate collision points relative to body
+-	RVec3 p = 0.5_r * (inWorldSpacePosition1 + inWorldSpacePosition2);
+-	Vec3 r1 = Vec3(p - inBody1.GetCenterOfMassPosition());
+-	Vec3 r2 = Vec3(p - inBody2.GetCenterOfMassPosition());
++	// For a bare sphere the normal passes through its centre, even after
++	// tangential motion separates the two cached points. Their midpoint would
++	// turn the sphere during penetration correction. Offset centres of mass
++	// and compound shapes retain their levers, as do the friction rows.
++	const bool sphere1 = inBody1.GetShape()->GetSubType() == EShapeSubType::Sphere;
++	const bool sphere2 = inBody2.GetShape()->GetSubType() == EShapeSubType::Sphere;
++	RVec3 p = sphere1? inBody1.GetCenterOfMassPosition() :
++			  sphere2? inBody2.GetCenterOfMassPosition() :
++			  0.5_r * (inWorldSpacePosition1 + inWorldSpacePosition2);
++	Vec3 r1 = sphere1? Vec3::sZero() : Vec3(p - inBody1.GetCenterOfMassPosition());
++	Vec3 r2 = sphere2? Vec3::sZero() : Vec3(p - inBody2.GetCenterOfMassPosition());
+
+@@ -1780,7 +1787,14 @@ bool ContactConstraintManager::SolvePositionConstraints
+
+-		for (WorldContactPoint &wcp : constraint.mContactPoints)
+-		{
+-			// Calculate new contact point positions in world space (the bodies may have moved)
+-			RVec3 p1 = transform1 * Vec3::sLoadFloat3Unsafe(wcp.mContactPoint->mPosition1);
+-			RVec3 p2 = transform2 * Vec3::sLoadFloat3Unsafe(wcp.mContactPoint->mPosition2);
++		const bool sphere1 = body1.GetShape()->GetSubType() == EShapeSubType::Sphere;
++		const bool sphere2 = body2.GetShape()->GetSubType() == EShapeSubType::Sphere;
++		for (WorldContactPoint &wcp : constraint.mContactPoints)
++		{
++			// A sphere's support along the contact normal is independent of its spin.
++			// Rotating the cached point can hide an overlap that still needs correction.
++			RVec3 p1 = sphere1?
++				body1.GetCenterOfMassPosition() + ws_normal * body1.GetShape()->GetInnerRadius() :
++				transform1 * Vec3::sLoadFloat3Unsafe(wcp.mContactPoint->mPosition1);
++			RVec3 p2 = sphere2?
++				body2.GetCenterOfMassPosition() - ws_normal * body2.GetShape()->GetInnerRadius() :
++				transform2 * Vec3::sLoadFloat3Unsafe(wcp.mContactPoint->mPosition2);
+
+base-commit: 23dadd0e603f1b321142d4c74df07fce85064989

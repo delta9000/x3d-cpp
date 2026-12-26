@@ -75,6 +75,7 @@ sys->attach(timeSensorNode, ctx);
 | A `stopTime` after `startTime` that passed before the node was read | The node stays inactive and sends no events | §8.2.4.3 |
 | Enabling a node | Activity is decided from the fields as they are then; an earlier completed run does not block it | §8.4.1 |
 | A non-looping cycle end and a `stopTime` both passed since the last tick | The node ends at the earlier of the two, with the final `time` and `elapsedTime` of that instant | §8.4.1 |
+| A tick reaches the end of a non-looping cycle and a pause is due | The cycle completes at its boundary. A pause that already took effect on an earlier tick shifts the boundary by the time spent paused | §8.2.4.3, §8.2.4.4 |
 | A scheduled stop at a cycle boundary | The cycle counts as complete, including when the tick overshoots the stop. A looping sensor reports the latest cycle completed through `stopTime` | 4.1 §8.4.1 |
 | A tick exactly at `cycleBase + N × cycleInterval` for positive N | The cycle count advances and the fraction reaches 1 even if dividing elapsed time by the interval rounds above or below N. The next representable tick is already in the next cycle | §8.4.1 |
 | A stop or disable once a later cycle has begun | The final `fraction_changed` is the cycle fraction, whatever `loop` is then | §8.4.1 |

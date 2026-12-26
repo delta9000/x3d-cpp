@@ -294,12 +294,13 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
     }
   }
 
-  // pause / resume edges (only meaningful while active)
+  // A resume shifts the end of the current cycle by the frozen span.
+  // Apply it before checking completion, but only start a new pause if
+  // the clock is still active after that check.
   const bool wasPaused = st.paused;
-  handlePauseResume(node, st, now, ctx);
-
-  if (st.paused) {
-    return; // frozen: no continuous outputs while paused
+  if (wasPaused) {
+    handlePauseResume(node, st, now, ctx);
+    if (st.paused) return;
   }
 
   // non-looping completion: run to the end of the current cycle
@@ -325,6 +326,11 @@ void X3DTimeDependentSystem::advance(x3d::nodes::X3DTimeDependentNode *node, Sta
       deactivate(node, st, ctx);
       return;
     }
+  }
+
+  if (!wasPaused) {
+    handlePauseResume(node, st, now, ctx);
+    if (st.paused) return;
   }
 
   // cycle boundary detection (loop): announce each new cycle once
@@ -373,8 +379,8 @@ void X3DTimeDependentSystem::activate(x3d::nodes::X3DTimeDependentNode *node, St
   st.lastCycleAnnounced = 0;
   const bool loop = readLoop(node);
   // If the single shot completes at its first sample, announce its
-  // completion once. A pause at this sample can keep the run active.
-  const bool completes = !loop && now >= startTime + std::max(0.0, cycle) && !pauseDue(node, now);
+  // completion once.
+  const bool completes = !loop && now >= startTime + std::max(0.0, cycle);
   if (!completes) emit<SFBool>(ctx, node, "isActive", true);
   // A late first sample of a looping run announces the current cycle
   // below. Earlier cycles have already elapsed before this timestamp.

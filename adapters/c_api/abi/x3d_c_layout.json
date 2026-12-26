@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 30,
+ "minor": 31,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -121,6 +121,8 @@
   "x3d_session_check_anchor_world",
   "x3d_session_child_at",
   "x3d_session_child_count",
+  "x3d_session_contact_at",
+  "x3d_session_contact_count",
   "x3d_session_create",
   "x3d_session_create_diagnostics",
   "x3d_session_create_nodes",
@@ -3423,7 +3425,7 @@
   },
   "x3d_session_options": {
    "growth": "struct_size",
-   "size": 376,
+   "size": 384,
    "align": 8,
    "members": [
     [
@@ -3637,6 +3639,10 @@
     [
      "start_time",
      368
+    ],
+    [
+     "report_contacts",
+     376
     ]
    ]
   },
@@ -3706,6 +3712,45 @@
     [
      "awake",
      52
+    ]
+   ]
+  },
+  "x3d_contact_data": {
+   "growth": "size_argument",
+   "size": 72,
+   "align": 8,
+   "members": [
+    [
+     "bodies",
+     0
+    ],
+    [
+     "shapes",
+     16
+    ],
+    [
+     "phase",
+     32
+    ],
+    [
+     "point",
+     36
+    ],
+    [
+     "normal",
+     48
+    ],
+    [
+     "depth",
+     60
+    ],
+    [
+     "impulse",
+     64
+    ],
+    [
+     "approach_speed",
+     68
     ]
    ]
   },

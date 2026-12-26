@@ -7,6 +7,8 @@
 
 namespace x3d::runtime::jolt {
 
+class JointGroup;
+
 /// What a joint holds, given in world space at the bodies' current poses.
 class JointConstraintSettings final : public JPH::TwoBodyConstraintSettings {
 public:
@@ -55,6 +57,8 @@ public:
   JointConstraint(JPH::Body &body1, JPH::Body &body2, const JointConstraintSettings &settings);
 
   JPH::EConstraintSubType GetSubType() const override { return JPH::EConstraintSubType::User1; }
+  bool IsActive() const override;
+  JPH::uint BuildIslandSplits(JPH::LargeIslandSplitter &splitter) const override;
   void NotifyShapeChanged(const JPH::BodyID &body, JPH::Vec3Arg deltaCom) override;
   void ResetWarmStart() override;
   void SetupVelocityConstraint(float deltaTime) override;
@@ -92,6 +96,13 @@ public:
   int Rows(float deltaTime, Row (&out)[kMaxRows]) const;
 
 private:
+  friend class JointGroup;
+  JointGroup *group_ = nullptr;
+  void setupMotors();
+  bool solveMotors(float deltaTime);
+  void warmStart(float ratio);
+  void saveImpulse();
+
   /// The rows and the factored matrix J M^-1 J^T + softness.
   struct System {
     Row rows[kMaxRows];

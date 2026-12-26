@@ -663,6 +663,50 @@ TEST_CASE("timesensor: turning off loop while paused finishes the actual current
   CHECK(deq(r.ts->getElapsedTime(), 5.25));
 }
 
+TEST_CASE("timesensor: a late pause cannot revive an expired single shot") {
+  for (double pause : {1.0, 2.25}) {
+    CAPTURE(pause);
+    Rig r;
+    r.ts->setCycleInterval(1.0);
+    r.ts->setLoop(false);
+    r.ts->setPauseTime(pause);
+    r.ctx.tick(0.0);
+    r.ctx.tick(0.5);
+    r.ctx.tick(pause);
+    CHECK_FALSE(active(r.ts));
+    CHECK_FALSE(paused(r.ts));
+    CHECK(r.ts->getCycleCount() == 1);
+    CHECK(deq(r.ts->getTime(), 1.0));
+    // The interval change must not rebase an already finished clock.
+    r.ts->setCycleInterval(4.0);
+    r.ctx.tick(2.5);
+    r.ts->setResumeTime(3.0);
+    r.ctx.tick(3.0);
+    CHECK_FALSE(active(r.ts));
+    CHECK(deq(r.ts->getTime(), 1.0));
+    CHECK(deq(r.ts->getElapsedTime(), 1.0));
+    CHECK(deq(r.ts->getCycleCompleteTime(), 1.0));
+  }
+}
+
+TEST_CASE("timesensor: an earlier pause shifts a single shot's end past resume") {
+  Rig r;
+  r.ts->setCycleInterval(1.0);
+  r.ts->setLoop(false);
+  r.ts->setPauseTime(0.75);
+  r.ctx.tick(0.0);
+  r.ctx.tick(0.75);
+  REQUIRE(paused(r.ts));
+  r.ts->setResumeTime(3.0);
+  r.ctx.tick(3.0);
+  CHECK(active(r.ts));
+  CHECK(deq(r.ts->getElapsedTime(), 0.75));
+  r.ctx.tick(3.5);
+  CHECK_FALSE(active(r.ts));
+  CHECK(deq(r.ts->getTime(), 3.25));
+  CHECK(deq(r.ts->getElapsedTime(), 1.0));
+}
+
 TEST_CASE("timesensor: a denormal cycleInterval still sends a finite fraction") {
   Rig r;
   r.ts->setCycleInterval(1e-310);
