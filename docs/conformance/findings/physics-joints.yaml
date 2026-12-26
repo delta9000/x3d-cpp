@@ -16,14 +16,40 @@
   nodes: [SingleAxisHingeJoint, SliderJoint, UniversalJoint, DoubleAxisHingeJoint]
   clause: "37.4.11"
   severity: minor
-  status: open
-  summary: "A chain of three or more hinges, sliders or universal joints whose links are about ten or more times longer than their bodies can gain speed, most of all with a constantForceMix that softens the joints (about 0.02 to 0.2 for 1 kg bodies)."
+  status: fixed
+  summary: "A chain of long links could drift under a transverse load and gain energy as constantForceMix softened the first joint."
   note: >-
-    Joints that share a body are solved in turn, iterations times a step, and these chains need more
-    turns to converge. Chains of BallJoints and chains of planar hinges with links five times their
-    bodies' radius are stable at the default settings (joint_engine_test). Measuring each anchor's
-    own velocity prevents energy gain on four horizontal 4 m hinges under a transverse load at
-    default settings (jolt_backend_test). Link lengths can still drift under this load.
+    JointGroup solves the locked and suspension rows of an open chain together. The Jolt
+    backend tests check anchor separation, tip displacement and mechanical energy over six
+    seconds on four 4 m and 6 m links, including both softness thresholds. A horizontal-axis
+    control still swings. Branches and loops also use the coupled solve when the matrix band
+    spans at most eight joints. Wider graphs keep the iterative per-joint solve.
+- id: CONF-RBP-CLOSED-LOOP
+  component: RigidBodyPhysics
+  nodes: [SingleAxisHingeJoint, RigidBodyCollection]
+  clause: "37.4.11"
+  severity: minor
+  status: fixed
+  summary: "A long rigid loop drifted under gravity, and two nearby hard hinges could stretch a soft support and add energy."
+  note: >-
+    JointGroup reduces velocity regularization for rigid loops with stationary supports.
+    In an oblique frame at 60 Hz the drift of 64 rigid 4 m links fell from 0.112 m to
+    under 0.01 mm in two seconds. Soft rows now participate in position correction with
+    zero target displacement. In jolt_backend_test a swinging chain of five 6 m links
+    with two hinges 1 mm apart at constantForceMix 0.01334 no longer gains 14.4 J.
+- id: CONF-RBP-CHAIN-IMPACT
+  component: RigidBodyPhysics
+  nodes: [SingleAxisHingeJoint, RigidBodyCollection]
+  clause: "37.4.11"
+  severity: minor
+  status: fixed
+  summary: "Correcting floor penetration turned a sliding sphere and pulled the anchors of a long hinge apart."
+  note: >-
+    The Jolt contact patch corrects penetration along the normal through a sphere's centre
+    when the centre of mass coincides with it. Four 6 m links ending in 1 kg spheres of
+    radius 0.2 m swing into a floor 14.4 m below the pivot in jolt_backend_test. At 60 Hz
+    and ERP 0.8 the peak gap fell from 0.46 m to under 0.03 m. Discrete steps can still
+    leave a temporary gap during a fast impact.
 - id: CONF-RBP-DAH-WORLD-SUSPENSION
   component: RigidBodyPhysics
   nodes: [DoubleAxisHingeJoint]

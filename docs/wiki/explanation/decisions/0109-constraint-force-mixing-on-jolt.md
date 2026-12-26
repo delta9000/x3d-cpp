@@ -57,9 +57,9 @@ while its spring has no stiffness.
 - Jolt's six-DOF constraint solves soft rows one after another. A small body on
   a long lever then never converges and gains energy without bound: a 1 kg ball
   on a 4 m BallJoint reached 100,000 m/s at the default settings. Solving the
-  rows together removes this for one joint. Joints that share a body are still
-  solved in turn, so long chains of hinges, sliders or universal joints with
-  small bodies can gain speed.
+  rows together removes this for one joint. The backend now extends the solve
+  across [chains of joints](../../reference/subsystems/physics.md#joints)
+  because adjacent joints on long levers can oppose one another in the same way.
 - Jolt's own joint constraints are not used; a backend
   other than Jolt maps the same `ConstraintDesc` fields.
 

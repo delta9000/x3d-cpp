@@ -254,11 +254,11 @@ fn strings(text: &str) -> Result<Vec<String>> {
 }
 
 impl Session {
-    fn node(&self, raw: *const x3d_node) -> Node {
+    pub(crate) fn node(&self, raw: *const x3d_node) -> Node {
         let session = self.number;
         Node { raw, session }
     }
-    fn raw(&self, node: Node) -> Result<*const x3d_node> {
+    pub(crate) fn raw(&self, node: Node) -> Result<*const x3d_node> {
         if node.session != self.number {
             let text = "the node belongs to another session";
             return Err(Error::new(Status::Argument, text));

@@ -27,6 +27,7 @@ mod error;
 mod input;
 mod movie;
 mod nodes;
+mod physics;
 mod resource;
 mod session;
 mod tiles;
@@ -36,6 +37,7 @@ pub use error::{Error, Result, Status, check, out, sized};
 pub use input::{Key, Modifiers, NavKey, Pointer, StringKey, Target};
 pub use movie::{Movie, MovieFrame, MovieInfo, MovieSource, MovieTexture};
 pub use nodes::{Access, Field, Node, Outline, OutlineRow};
+pub use physics::{Contact, ContactPhase, Touch};
 pub use resource::{Answer, NoResolver, Resolver, ResourceKind, ResourceRequest};
 pub use session::{
     AudioInput, AudioRequest, DisEndpoint, DisHandler, Event, FontLibrary, LoadProblem, NavMode,
