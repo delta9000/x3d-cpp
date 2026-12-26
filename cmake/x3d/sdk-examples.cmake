@@ -60,14 +60,45 @@ if(X3D_CPP_BUILD_EXAMPLES)
         cavern_echo ballast_trim)
     set(_x3d_extreme_targets ${_x3d_extreme_hosts})
     list(TRANSFORM _x3d_extreme_targets PREPEND "x3d_integration_")
+    set(_x3d_frontier_hosts
+        spice_blend fossil_gallery
+        pottery_wheel canal_sluice planet_globe
+        casting_voids glacier_tomography parcel_scanner
+        turbine_service train_clearance auction_gavel
+        dye_bath coffee_roaster calligraphy
+        porthole candy_nozzle lantern_shade
+        translation_booth canyon_delay compressor_meter
+        orchard_map border_ferry coastal_atlas
+        grain_chute pollen_drift waterfall
+        embroidery zoning_hatch
+        security_monitor wayfinding
+        canyon_walk property_tour
+        jewel_case sky_dome
+        tram_braking camera_dolly
+        stenography freight_manifest
+        fruit_grader chess_reach
+        radio_studio telemetry_words
+        ceramic_tiles loom_shader
+        festival_stalls backstage_tree
+        baggage_belt bell_hinge
+        puppetry ergonomics)
+    if(NOT TARGET x3d_cpp::quickjs)
+        list(REMOVE_ITEM _x3d_frontier_hosts spice_blend fossil_gallery)
+    endif()
+    set(_x3d_frontier_targets ${_x3d_frontier_hosts})
+    list(TRANSFORM _x3d_frontier_targets PREPEND "x3d_integration_")
     set(_x3d_integration_targets)
     foreach(_host IN ITEMS acoustics catalog flight_deck floodplain machine_glb
                            museum robot_arm survey traffic warehouse
-                           ${_x3d_exploration_hosts} ${_x3d_extreme_hosts})
+                           ${_x3d_exploration_hosts} ${_x3d_extreme_hosts}
+                           ${_x3d_frontier_hosts})
         set(_target "x3d_integration_${_host}")
         add_executable(${_target}
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/integrations/${_host}.cpp")
         target_link_libraries(${_target} PRIVATE x3d_cpp::sdk)
+        if(_host STREQUAL "spice_blend" OR _host STREQUAL "fossil_gallery")
+            target_link_libraries(${_target} PRIVATE x3d_cpp::quickjs)
+        endif()
         add_test(NAME ${_target} COMMAND ${_target})
         list(APPEND _x3d_integration_targets ${_target})
     endforeach()
@@ -75,6 +106,7 @@ if(X3D_CPP_BUILD_EXAMPLES)
     add_custom_target(x3d_integrations DEPENDS ${_x3d_integration_targets})
     add_custom_target(x3d_explorations DEPENDS ${_x3d_exploration_targets})
     add_custom_target(x3d_extremes DEPENDS ${_x3d_extreme_targets})
+    add_custom_target(x3d_frontiers DEPENDS ${_x3d_frontier_targets})
 
     # Share the SDK parse without making a single-example build depend on
     # another executable. The CI batch preset already shares the CLI's PCH.
@@ -84,7 +116,7 @@ if(X3D_CPP_BUILD_EXAMPLES)
         add_library(x3d_exploration_headers OBJECT EXCLUDE_FROM_ALL "${_pch_source}")
         target_link_libraries(x3d_exploration_headers PRIVATE x3d_cpp::sdk)
         target_precompile_headers(x3d_exploration_headers PRIVATE <x3d/sdk.hpp>)
-        foreach(_target IN LISTS _x3d_exploration_targets _x3d_extreme_targets)
+        foreach(_target IN LISTS _x3d_exploration_targets _x3d_extreme_targets _x3d_frontier_targets)
             target_precompile_headers(${_target} REUSE_FROM x3d_exploration_headers)
         endforeach()
     endif()

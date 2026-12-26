@@ -36,7 +36,8 @@ cmake --build build --target x3d_integration_fiber_trace
 ```
 
 The [full suite](index.md#domain-integrations) also includes the original
-ten hosts and [50 other domain explorations](explorations.md).
+ten hosts, [50 domain explorations](explorations.md) and the
+[50 cases in the SDK integration report](frontiers.md).
 
 ## Where to start
 

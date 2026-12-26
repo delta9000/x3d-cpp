@@ -164,10 +164,16 @@ def test_integration_build_and_test_selection_match_sources(configured_ci: Path)
         test["name"] for test in tests if "exploration" in labels_for(test)
     }
     extremes = {test["name"] for test in tests if "extreme" in labels_for(test)}
-    assert explorations and extremes and explorations.isdisjoint(extremes)
-    assert (explorations | extremes) < hosts
+    frontiers = {test["name"] for test in tests if "frontier" in labels_for(test)}
+    if "x3d_quickjs" not in ninja_targets(configured_ci):
+        hosts -= {"x3d_integration_spice_blend", "x3d_integration_fossil_gallery"}
+    assert explorations and extremes and frontiers
+    assert explorations.isdisjoint(extremes)
+    assert frontiers.isdisjoint(explorations | extremes)
+    assert (explorations | extremes | frontiers) < hosts
     assert query_target_inputs(configured_ci, "x3d_explorations") == explorations
     assert query_target_inputs(configured_ci, "x3d_extremes") == extremes
+    assert query_target_inputs(configured_ci, "x3d_frontiers") == frontiers
     assert query_target_inputs(configured_ci, "x3d_integrations") == selected == hosts
 
 

@@ -6,6 +6,7 @@ updated: 2026-12-26
 related:
   - explorations.md
   - extremes.md
+  - frontiers.md
   - cpu-raster.md
   - poc-renderer.md
   - x3d2svg.md
@@ -49,8 +50,9 @@ its scene and any host inputs, prints the results and exits with a nonzero
 status if a check fails. The examples run offline without a window, graphics
 card or sound device. Their small, synthetic datasets are for exercising the SDK.
 
-From the repository root, build and run all 110 with the default example and
-test options enabled. Use `-V` in place of `--output-on-failure` to see the
+From the repository root, build and run all 160 with the default example,
+test and QuickJS options enabled. Disabling QuickJS omits `spice_blend`
+and `fossil_gallery`. Use `-V` in place of `--output-on-failure` to see the
 measurements from successful runs too.
 
 ```sh
@@ -68,13 +70,14 @@ cmake --build build --target x3d_integration_machine_glb
 ./build/x3d_integration_machine_glb build/vise.glb
 ```
 
-The table covers the original ten. Each of the next two sets has its own
+The field table covers the original ten. Each of the next three sets has its own
 build target, test label, measurements and reproduction notes.
 
 | Collection | Programs | Build target | CTest label |
 |---|---:|---|---|
 | [Domain explorations](explorations.md) | 50 | `x3d_explorations` | `exploration` |
 | [Extreme cases](extremes.md) | 50 | `x3d_extremes` | `extreme` |
+| [SDK integration report](frontiers.md) | 50 | `x3d_frontiers` | `frontier` |
 
 | Field | Source | What the host checks |
 |---|---|---|
