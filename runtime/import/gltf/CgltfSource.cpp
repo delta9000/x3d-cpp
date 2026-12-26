@@ -1,7 +1,7 @@
 // CgltfSource.cpp — glTF 2.0 -> ImportScene.
 //
 // Read: every scene root, node TRS / matrices, EXT_mesh_gpu_instancing,
-// triangle / strip / fan / line / point primitives, POSITION, NORMAL, every
+// triangle / strip / fan / line / point primitives, POSITION, NORMAL, TANGENT, every
 // TEXCOORD_n (flipped to X3D's bottom-left origin), COLOR_0, JOINTS_n /
 // WEIGHTS_n, morph targets, metallic-roughness and unlit materials with their
 // extension values, samplers, KHR_texture_transform (baked into texture
@@ -1178,6 +1178,28 @@ private:
       out[k] = {f[k * comp], f[k * comp + 1], f[k * comp + 2]};
   }
 
+  // Attribute order is arbitrary. Check the topology and the NORMAL
+  // stream before decoding TANGENT (glTF §3.7.2.1).
+  void readTangents(const cgltf_accessor &a, ImportMesh &mesh) {
+    const auto skip = [&](const char *why) { warn("glTF mesh " + mesh.name + ": TANGENT " + why); };
+    if (mesh.topology != ImportMesh::Topology::Triangles) return skip("on lines or points is not read");
+    if (a.type != cgltf_type_vec4 || a.count != mesh.positions.size()) return skip("requires one VEC4 per position");
+    if (mesh.flatNormals) return skip("without NORMAL is not read");
+    const bool snorm = a.normalized && (a.component_type == cgltf_component_type_r_8 ||
+                                        a.component_type == cgltf_component_type_r_16);
+    if (!snorm && (a.component_type != cgltf_component_type_r_32f || a.normalized))
+      return skip("requires floats or normalized signed bytes or shorts");
+    auto f = floats(&a);
+    // cgltf divides by 127 or 32767. The most negative signed value also
+    // decodes to -1 in KHR_mesh_quantization.
+    if (snorm)
+      for (float &v : f) v = std::max(v, -1.0f);
+    charge(a.count, sizeof(Vec4));
+    mesh.tangents.reserve(a.count);
+    for (std::size_t k = 0; k + 3 < f.size(); k += 4)
+      mesh.tangents.push_back({f[k], f[k + 1], f[k + 2], f[k + 3]});
+  }
+
   // KHR_gaussian_splatting on a point primitive: SCALE, ROTATION, OPACITY
   // and the spherical-harmonic coefficients of every complete degree. None
   // when the extension is absent or a required attribute is missing or short.
@@ -1248,6 +1270,7 @@ private:
         mesh.materialIndex = prim.material ? indexOf(d_->materials, prim.material)
                              : splatExtension(prim) ? -1 : defaultMaterial_;
         std::vector<std::vector<Vec2>> raw;
+        const cgltf_accessor *tangent = nullptr;
         std::vector<std::pair<int, std::vector<cgltf_uint>>> joints; // by set
         std::vector<std::pair<int, std::vector<float>>> weights;
         for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
@@ -1257,6 +1280,7 @@ private:
           switch (at.type) {
             case cgltf_attribute_type_position: readVec3(at.data, mesh.positions); break;
             case cgltf_attribute_type_normal: readVec3(at.data, mesh.normals); break;
+            case cgltf_attribute_type_tangent: tangent = at.data; break;
             case cgltf_attribute_type_texcoord: {
               if (at.index < 0 || at.index >= kMaxTexcoordSets) {
                 warn("glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
@@ -1400,6 +1424,7 @@ private:
             break;
           default: break;
         }
+        if (tangent) readTangents(*tangent, mesh);
         meshPrims_[&gmesh].push_back(static_cast<int>(s_.meshes.size()));
         s_.meshes.push_back(std::move(mesh));
       }

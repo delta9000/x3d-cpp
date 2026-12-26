@@ -22,3 +22,17 @@
     Not imported: transmission textures (the material is opaque), refraction, sheen, specular,
     iridescence, anisotropy and animated texture transforms. A thickness texture counts as half its
     factor. Tests: cgltf_source_test, emit_test, gltf_writer_materials_test.
+
+- id: GLTF-IMPORT-BASE-TANGENTS
+  component: Rendering
+  nodes: [Tangent, IndexedTriangleSet]
+  fields: [Tangent.vector, IndexedTriangleSet.tangent]
+  clause: "glTF 2.0 §3.7.2.1, ISO/IEC 19775-1 v4.1 §11.4.13"
+  severity: minor
+  status: fixed
+  summary: "Import discarded authored glTF tangents on unskinned triangles even when the normals and positions survived."
+  note: >-
+    cgltf_source_test.cpp checks all four components after GLB and XML reload,
+    signed quantization limits and the warnings for a missing NORMAL, an
+    unusable TANGENT accessor or an invalid vector.
+    The mapping covers base vectors. It excludes skinning and tangent morph deltas.

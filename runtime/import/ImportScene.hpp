@@ -234,6 +234,8 @@ struct ImportMesh {
   std::optional<ImportSplats> splats;
   /// Feature ID sets and their shared structural property tables.
   std::shared_ptr<nodes::MetadataSet> featureMetadata;
+  /// Optional base tangent per vertex, with the bitangent sign in w.
+  std::vector<Vec4> tangents;
 };
 
 struct ImportCamera {

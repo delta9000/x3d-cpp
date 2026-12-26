@@ -56,8 +56,8 @@ struct EmitReport {
 };
 
 /// Builds a Full-profile document. The version is 4.0, or 4.1 when it holds
-/// GaussianSplats or an LOA 5 humanoid. Never throws on content it cannot
-/// map; that is reported in `report`.
+/// GaussianSplats, Tangent or an LOA 5 humanoid. Records unmappable
+/// content in `report` without throwing.
 x3d::runtime::X3DDocument emitDocument(const ImportScene &scene,
                                        const EmitOptions &opts = {},
                                        EmitReport *report = nullptr);

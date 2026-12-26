@@ -96,6 +96,20 @@ std::string triangleGltf(Buffer &b, const std::string &primitiveExtra, const std
          rest + "}";
 }
 
+// Supply the tangent bytes first, followed by normals and the usual triangle.
+std::string tangentGltf(Buffer &b, int component, bool normal = true, int mode = 4) {
+  const auto offset = std::to_string(b.floats({0, 0, 1, 0, 0, 1, 0, 0, 1}));
+  const std::string extensions = component == 5126 ? "" :
+      R"(,"extensionsUsed":["KHR_mesh_quantization"],"extensionsRequired":["KHR_mesh_quantization"])";
+  std::string json = triangleGltf(b, R"(,"mode":)" + std::to_string(mode), extensions,
+      R"(,{"bufferView":3,"componentType":)" + std::to_string(component) +
+      R"(,"normalized":)" + (component == 5126 ? "false" : "true") + R"(,"count":3,"type":"VEC4"},)"
+      R"({"bufferView":4,"componentType":5126,"count":3,"type":"VEC3"})",
+      R"(,{"buffer":0,"byteLength":)" + offset + R"(},{"buffer":0,"byteOffset":)" + offset + R"(,"byteLength":36})");
+  json.insert(json.find("\"POSITION\":0"), normal ? "\"TANGENT\":3,\"NORMAL\":4," : "\"TANGENT\":3,");
+  return json;
+}
+
 struct MeshoptFixture {
   std::string extension;
   bool required = true;
@@ -794,6 +808,84 @@ TEST_CASE("cgltf: an ordinary skin sharing a marked frame keeps its palette join
   const auto *joint = dynamic_cast<const x3d::nodes::HAnimJoint *>(result.document.scene.resolve("Knee").get());
   REQUIRE(joint);
   CHECK(joint->getName() == "Knee");
+}
+
+TEST_CASE("cgltf: TANGENT directions and handedness survive GLB and X3D reload") {
+  auto source = sdk::RuntimeSession::create(sdk::parseDocument(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Shape><IndexedTriangleSet index='0 1 2'>
+      <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+      <Normal vector='0 0 1  0 0 1  0 0 1'/>
+      <Tangent vector='1 0 0 1  0 1 0 -1  -1 0 0 1'/>
+    </IndexedTriangleSet></Shape></Scene></X3D>)", sdk::Encoding::XML));
+  auto &ex = source->extractor();
+  const auto glb = sdk::writeGlb(ex, ex.fullSnapshot().added);
+  const auto out = imp::importGltf({reinterpret_cast<const std::uint8_t *>(glb.data()), glb.size()},
+                                   "tangent.glb", "", {});
+  CHECK(out.document.version == "4.1");
+  const auto xml = sdk::XmlWriter{}.writeDocument(out.document);
+  auto reloaded = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
+  auto &back = reloaded->extractor();
+  const auto frame = back.fullSnapshot();
+  REQUIRE(frame.added.size() == 1);
+  const auto &mesh = *back.item(frame.added.front()).mesh;
+  REQUIRE(mesh.hasTangents);
+  CHECK(mesh.tangents == std::vector<x3d::core::SFVec4f>{{1, 0, 0, 1}, {0, 1, 0, -1}, {-1, 0, 0, 1}});
+}
+
+TEST_CASE("cgltf: unsupported TANGENT is reported without discarding geometry") {
+  Buffer b;
+  std::string json;
+  SUBCASE("VEC3 instead of VEC4") {
+    json = triangleGltf(b, "", "");
+    json.insert(json.find("\"POSITION\":0"), "\"TANGENT\":0,\"NORMAL\":0,");
+  }
+  SUBCASE("VEC4 without a normal") {
+    b.floats({1, 0, 0, 1, 0, 1, 0, -1, -1, 0, 0, 1});
+    json = tangentGltf(b, 5126, false);
+  }
+  SUBCASE("non-triangle topology") {
+    b.floats({1, 0, 0, 1, 0, 1, 0, -1, -1, 0, 0, 1});
+    json = tangentGltf(b, 5126, true, 0);
+  }
+  const auto out = imp::importFile(write("bad-tangent.gltf", json));
+  CHECK(out.report.emit.shapes == 1);
+  CHECK(out.document.version == "4.0");
+  CHECK(std::any_of(out.report.warnings.begin(), out.report.warnings.end(),
+                    [](const auto &w) { return w.find("TANGENT") != std::string::npos; }));
+}
+
+TEST_CASE("cgltf: one bad TANGENT drops the whole stream but preserves the triangle") {
+  float y = 1, w = -1;
+  SUBCASE("out of range") { y = 2; }
+  SUBCASE("not finite") { y = std::numeric_limits<float>::quiet_NaN(); }
+  SUBCASE("zero direction") { y = 0; }
+  SUBCASE("invalid handedness") { w = 0; }
+  Buffer b;
+  b.floats({1, 0, 0, 1, 0, y, 0, w, -1, 0, 0, 1});
+  const auto out = imp::importFile(write("bad-vector.gltf", tangentGltf(b, 5126)));
+  CHECK(out.report.emit.shapes == 1);
+  CHECK(out.document.version == "4.0");
+  CHECK(sdk::XmlWriter{}.writeDocument(out.document).find("<Tangent") == std::string::npos);
+  CHECK(std::any_of(out.report.emit.warnings.begin(), out.report.emit.warnings.end(),
+                    [](const auto &s) { return s.find("tangent") != std::string::npos; }));
+}
+
+TEST_CASE("cgltf: normalized signed TANGENT includes the most negative integer") {
+  Buffer b;
+  int component = 5120;
+  SUBCASE("signed byte") { b.bytes = {128, 0, 0, 128, 0, 127, 0, 127, 127, 0, 0, 127}; }
+  SUBCASE("signed short") {
+    component = 5122;
+    b.shorts({32768, 0, 0, 32768, 0, 32767, 0, 32767, 32767, 0, 0, 32767});
+  }
+  auto out = imp::importFile(write("quantized.gltf", tangentGltf(b, component)));
+  CHECK(out.document.version == "4.1");
+  auto reloaded = sdk::RuntimeSession::create(std::move(out.document));
+  auto &ex = reloaded->extractor();
+  const auto frame = ex.fullSnapshot();
+  REQUIRE(frame.added.size() == 1);
+  const auto &mesh = *ex.item(frame.added.front()).mesh;
+  CHECK(mesh.tangents == std::vector<x3d::core::SFVec4f>{{-1, 0, 0, -1}, {0, 1, 0, 1}, {1, 0, 0, 1}});
 }
 
 TEST_CASE("cgltf: KHR_gaussian_splatting round-trips as an X3D 4.1 GaussianSplats node") {
