@@ -7,6 +7,7 @@ related:
   - explorations.md
   - extremes.md
   - frontiers.md
+  - coverage.md
   - cpu-raster.md
   - poc-renderer.md
   - x3d2svg.md
@@ -50,7 +51,7 @@ its scene and any host inputs, prints the results and exits with a nonzero
 status if a check fails. The examples run offline without a window, graphics
 card or sound device. Their small, synthetic datasets are for exercising the SDK.
 
-From the repository root, build and run all 160 with the default example,
+From the repository root, build and run all 210 with the default example,
 test and QuickJS options enabled. Disabling QuickJS omits `spice_blend`
 and `fossil_gallery`. Use `-V` in place of `--output-on-failure` to see the
 measurements from successful runs too.
@@ -70,14 +71,15 @@ cmake --build build --target x3d_integration_machine_glb
 ./build/x3d_integration_machine_glb build/vise.glb
 ```
 
-The field table covers the original ten. Each of the next three sets has its own
+The field table covers the original ten. Each of the next four sets has its own
 build target, test label, measurements and reproduction notes.
 
 | Collection | Programs | Build target | CTest label |
 |---|---:|---|---|
 | [Domain explorations](explorations.md) | 50 | `x3d_explorations` | `exploration` |
 | [Extreme cases](extremes.md) | 50 | `x3d_extremes` | `extreme` |
-| [SDK integration report](frontiers.md) | 50 | `x3d_frontiers` | `frontier` |
+| [SDK integrations 111–160](frontiers.md) | 50 | `x3d_frontiers` | `frontier` |
+| [Node coverage and full integration report](coverage.md) | 50 | `x3d_coverage_cases` | `node-coverage` |
 
 | Field | Source | What the host checks |
 |---|---|---|
@@ -92,7 +94,7 @@ build target, test label, measurements and reproduction notes.
 | Traffic engineering | `traffic.cpp` | Samples a ClassicVRML junction every quarter second for two cycles. Checks the two visible signals against their timing plan and prints transitions as CSV. |
 | Logistics | `warehouse.cpp` | Rejects a double booking, checks the rollback, then moves two pallets in one scene edit and verifies their identities and positions. |
 
-All 60 link `x3d_cpp::sdk`. The acoustics target also compiles the
+All 210 link `x3d_cpp::sdk`. The acoustics target also compiles the
 [built-in audio backend](../subsystems/sound.md). Each program sets its
 own inputs, so the order of execution does not matter.
 

@@ -21,7 +21,8 @@ to investigate a symptom. The tables below list the programs by application.
 
 Run the 50 explorations from the repository root. The [full suite](index.md#domain-integrations)
 also runs the ten earlier integrations, [50 extreme cases](extremes.md)
-and the [50 cases in the SDK integration report](frontiers.md).
+and the two groups covering [SDK integrations 111–160](frontiers.md)
+and [node coverage](coverage.md).
 
 ```sh
 cmake --preset dev

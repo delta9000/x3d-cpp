@@ -9,7 +9,10 @@ related:
   - extremes.md
 ---
 
-# SDK integration report
+# SDK integrations 111–160
+
+This report records the results at 160 programs. The [full integration
+report](coverage.md) covers all 210 and includes the latest format checks.
 
 The 50 additions bring this collection to 160 runnable C++ applications.
 They exercise scripting, metrology, particle transport, audio graphs, authoring
@@ -249,7 +252,7 @@ Printed equality covers only the observed quantities and their displayed precisi
 
 From the repository root, use Git, Ninja, CMake 3.21 or newer and a C++20
 compiler. The default configuration includes QuickJS. Disabling it omits
-`spice_blend` and `fossil_gallery`, leaving 48 in the new group and 158 total.
+`spice_blend` and `fossil_gallery`, leaving 48 in this group and 208 total.
 
 ```sh
 cmake --preset dev
