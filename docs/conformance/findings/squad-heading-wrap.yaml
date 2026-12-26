@@ -1,0 +1,12 @@
+- id: INTERP-SQUAD-HEADING-WRAP
+  nodes: [SquadOrientationInterpolator]
+  component: Interpolation
+  clause: "19.4.13"
+  severity: major
+  status: fixed
+  fields: [SquadOrientationInterpolator.value_changed]
+  summary: "A uniform turn could reverse between keys when the heading wrapped through zero or ±π."
+  note: >-
+    The cubic controls now use the same short relative turns as spherical
+    interpolation. The wrapped heading case in interpolator_conformance_test.cpp
+    checks both directions inside and beside the wrap, including off-centre samples.

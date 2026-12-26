@@ -2,7 +2,7 @@
 title: Interpolators
 summary: Linear and spline interpolator systems for animating field values driven by TimeSensor fractions.
 tags: [subsystem, interpolators, animation, spline, linear]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - ../../explanation/architecture.md
   - system-time.md
@@ -131,7 +131,7 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 - Hermite spline (`SplineInterpolation.hpp`): implements the §19.2.4 algorithm — Hermite basis (h00, h01, h10, h11), per-segment F+/F- non-uniform-interval tangent scaling, optional author `keyVelocity` (size 2 = endpoints only, size N = per-key), `normalizeVelocity` chord-length scaling, closed-loop key/value wrap (closed is ignored when both end velocities are given or the end values differ, §19.2.3), and open-curve zero-tangent endpoint overrides.
 
-- SquadOrientationInterpolator: Shoemake Squad in quaternion space (§19.4.13). `normalizeVelocity` is stored and changes nothing: §19.2.4 normalizes `keyVelocity` values, and this node has none. N=2 reduces to plain SLERP.
+- SquadOrientationInterpolator: Shoemake Squad in quaternion space (§19.4.13). `normalizeVelocity` is stored and changes nothing: §19.2.4 normalizes `keyVelocity` values, and this node has none. N=2 reduces to plain SLERP. The segment search is logarithmic. Each evaluation converts at most four rotations, even when the track changes between ticks. At each interior key the two relative quaternions use the short arc before the logarithm. A heading that wraps through zero or ±π therefore has the same controls as its continuous representation.
 
 - NURBS interpolators (§27.4.6, §27.4.8, §27.4.10): `NurbsInterpolatorSystem.hpp` reads their coordinate-node control points and reuses the evaluator in `runtime/geometry/NurbsEval.cpp`. A curve fraction is the knot parameter itself (§27.4.7: the knot vector plays the role of `key`), clamped to the valid domain `[knot[order-1], knot[n]]`; with knots `-2 0 2 4 6`, fraction 1 is halfway along the first span and 3 is valid. Surface `SFVec2f` fractions are the u and v parameters, clamped the same way. Invalid or degenerate definitions emit no output. Orientation maps local +Z to the increasing-parameter curve tangent, the analytic derivative (`nurbs::evalCurveTangentAt`): from above at an interior knot, from below at the domain's end, and no event where it vanishes. A surface point is sent wherever the net is usable; `normal_changed` is withheld where dS/du x dS/dv vanishes.
 
