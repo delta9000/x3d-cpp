@@ -28,16 +28,15 @@ inline bool isValidDefName(std::string_view name) {
 /// cannot start a DEF gains a leading '_', and repeats get "_2", "_3", ...
 class NameAllocator {
 public:
-  /// A valid DEF name based on `wanted`, or on `fallback` when `wanted` has
-  /// no usable characters. Never returns a name it returned before.
+  /// A valid DEF name based on `wanted`, or on `fallback` when `wanted` is
+  /// empty. Never returns a name it returned before.
   std::string make(const std::string &wanted, const std::string &fallback) {
-    std::string s;
-    for (char c : wanted) {
+    std::string s = wanted.empty() ? fallback : wanted;
+    for (char &c : s) {
       const auto u = static_cast<unsigned char>(c);
       const bool alnum = (u >= 'A' && u <= 'Z') || (u >= 'a' && u <= 'z') || (u >= '0' && u <= '9');
-      s += (alnum || c == '_' || c == '-' || u >= 0x80) ? c : '_';
+      if (!alnum && c != '_' && c != '-' && u < 0x80) c = '_';
     }
-    if (s.empty()) s = fallback;
     if (!isValidDefName(s)) s = "_" + s;
     std::string out = s;
     if (used_.count(out)) {

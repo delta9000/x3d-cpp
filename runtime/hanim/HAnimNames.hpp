@@ -23,6 +23,12 @@ std::span<const HAnimName> standardSegmentNames();
 /// Feature-point base names. A Site name appends _pt, _tip, or _view.
 std::span<const HAnimName> standardSiteNames();
 
+/// The entry of `table` for a joint or segment of the humanoid named
+/// `humanoid`, or null. The exact name wins; otherwise a leading
+/// "<humanoid>_" is ignored (ISO/IEC 19774-1 Annex E.4).
+const HAnimName *findStandardName(std::span<const HAnimName> table, std::string_view name,
+                                  std::string_view humanoid);
+
 struct HAnimDiagnostic {
   enum class Kind {
     NonStandardJointName,

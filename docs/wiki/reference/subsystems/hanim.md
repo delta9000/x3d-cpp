@@ -204,8 +204,9 @@ weight change reports a pose update and does not recompile the binding.
 - A geometry under two Segments that share one Coordinate therefore gets each
   Segment's displacement, and `delta()` and `fullSnapshot()` agree.
 - Undisplaced geometry stays shared.
-- `PickSystem` builds meshes without a Segment and picks against the
-  undisplaced points.
+- Picks, avatar collision and pick sensors meet the displaced points of the
+  placement they reach. Humanoid and Joint displacers belong to the skin, which
+  picks do not deform.
 
 ## Sites
 
@@ -368,7 +369,7 @@ model's field descriptions.
 | `set_fraction` | SFFloat (a UOM erratum: the UOM says SFTime, the draft SFFloat). Blends from the joints' values when the first fraction arrived (0) to the pose (1); a TimeSensor's `fraction_changed` routes to it. |
 | `resetAllJoints` | TRUE returns every skeleton joint to the binding pose: translation 0, rotation and scaleOrientation identity, scale 1. |
 | `enabled` | FALSE ignores the inputs and stops a running transition. |
-| `loa` | -1 applies every pose joint; otherwise only joints whose standard name's level of articulation is at most `loa`. |
+| `loa` | -1 applies every pose joint; otherwise only joints whose standard name's level of articulation is at most `loa`. The name may carry the humanoid's name as a prefix, as in `bob_l_knee`. |
 
 Starting a pose (by any input) stops the other poses of the same humanoid.
 When either list changes, the system re-syncs on the next tick.

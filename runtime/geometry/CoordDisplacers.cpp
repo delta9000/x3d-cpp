@@ -1,5 +1,6 @@
 #include "CoordDisplacers.hpp"
 
+#include "GeometryFields.hpp"
 #include "Vec3.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/CoordinateDouble.hpp"
@@ -53,6 +54,17 @@ bool displaceCoordOwnerPoints(const X3DNode &owner, const X3DNode &coordNode,
       }
   }
   return changed;
+}
+
+Aabb displacedPointBounds(const X3DNode &geom, const X3DNode &owner,
+                          const geo::GeoProjection &projection) {
+  Aabb box;
+  const auto coord=geombounds::getNode(geom,"coord");
+  if (!coord) return box;
+  auto points=geombounds::getPointsLenient(*coord,"point",projection);
+  displaceCoordOwnerPoints(owner,*coord,points);
+  for (const auto &p : points) box.expand(p);
+  return box;
 }
 
 } // namespace x3d::runtime::extract

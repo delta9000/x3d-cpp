@@ -72,6 +72,8 @@ enum NodeKindBits : std::uint64_t {
   kKindLayoutFrameSource = 1ull << 47,
   /// Appearance, LineProperties, PointProperties: how wide lines and points are.
   kKindDrawnWidth = 1ull << 48,
+  /// HAnimSegment and HAnimSite: its displacers can offset the points of its coord.
+  kKindDisplacerOwner = 1ull << 49,
 };
 
 /// Classification bits of `n`'s dynamic type; 0 for null. Each distinct C++

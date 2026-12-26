@@ -52,6 +52,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/pick_index_equivalence_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/pick_index_perf_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/pick_surface_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/displaced_pick_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/box_tree_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/collision_index_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/tests/interface_registry_test.cpp"

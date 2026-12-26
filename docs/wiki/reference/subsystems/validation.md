@@ -90,7 +90,7 @@ the same number.
 | Category (token) | Severity | Option | Source |
 |---|---|---|---|
 | `Range` (`range`) | warning or error | always | A warning for an out-of-range value (`collectRangeWarnings`); an error for a value a node's rules or a profile's file limits exclude |
-| `Proto` (`proto`) | warning or error | always | A warning for an unresolved EXTERNPROTO or a reused built-in name; an error for an interface mismatch (a field the interface does not declare, a type or access type that differs, an IS or ROUTE in a PROTO body that names something missing), a cyclic or malformed declaration, a repeated field name and, in X3D 4.0, an instance without a declaration |
+| `Proto` (`proto`) | warning or error | always | A warning for an unresolved EXTERNPROTO or a reused built-in name; an error for an interface mismatch (a field the interface does not declare, a type or access type that differs, an IS or ROUTE in a PROTO body that names something missing), a cyclic or malformed declaration, a repeated field name and, from X3D 4.0 on, an instance without a declaration |
 | `Inline` (`inline`) | warning | always | An Inline that did not load |
 | `UnknownNode` (`node`), `UnknownField` (`field`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)). The XML reader keeps an unknown element as opaque content; a USE inside the node it names is dropped |
 | `Value` (`value`) | warning or error | always | A warning for an authored value the reader coerced (an unparsable number, the wrong tuple size, a token an enumerated field does not allow), PROTO and Script default values included; an error for field values that contradict each other, such as an index past the coordinates |
@@ -130,7 +130,7 @@ for `--assets`), the resolver is also asked for texture, movie and Script url
 lists, in any profile. A list of local candidates that resolves none of them is
 an `asset` warning (`DiagnosticCategory::Asset`).
 
-For X3D 4.0 documents, `Value` errors also cover NURBS trimming contours and CAD
+For documents of X3D 4.0 or later, `Value` errors also cover NURBS trimming contours and CAD
 faces:
 
 | Node | Error |

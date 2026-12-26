@@ -1,10 +1,12 @@
 #include "CollisionIndex.hpp"
 
+#include "CoordDisplacers.hpp"
 #include "DirtyTracker.hpp"
 #include "GeometryBounds.hpp"
 #include "GeometryFields.hpp"
 #include "Layering.hpp"
 #include "NodeKind.hpp"
+#include "PlacementTraversal.hpp"
 #include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
 
@@ -151,7 +153,7 @@ bool CollisionIndex::refresh(const std::vector<X3DNode *> &roots, const Scene::I
           world = world * (cached ? *cached : TransformSystem::localMatrix(node, projection));
         }
         if (world.m == entry.world.m) continue;
-        tree_.set(i, worldBox(*entry.path.back(), world, projection));
+        tree_.set(i, worldBox(entry.path, world, projection));
         entry.world = world;
       }
       done = std::max(done, last);
@@ -161,7 +163,7 @@ bool CollisionIndex::refresh(const std::vector<X3DNode *> &roots, const Scene::I
     written_.erase(std::unique(written_.begin(), written_.end()), written_.end());
     for (const X3DNode *geometry : written_)
       for (const std::size_t i : placementsOf_.at(geometry))
-        tree_.set(i, worldBox(*entries_[i].path.back(), entries_[i].world, projection));
+        tree_.set(i, worldBox(entries_[i].path, entries_[i].world, projection));
     written_.clear();
   }
   if (complete_) tree_.update();
@@ -170,11 +172,14 @@ bool CollisionIndex::refresh(const std::vector<X3DNode *> &roots, const Scene::I
 
 // The box of the local surface, as the narrow phase bounds it. An authored
 // Shape.bboxSize is a hint for culling and does not limit what collides.
-Aabb CollisionIndex::worldBox(const X3DNode &placed, const Mat4 &world,
+Aabb CollisionIndex::worldBox(const extract::PathKey &path, const Mat4 &world,
                               const geo::GeoProjection &projection) const {
+  const X3DNode &placed = *path.back();
   const X3DNode *geometry = collidingGeometry(placed);
   if (!geometry || geometry == &placed || untracked_.contains(geometry)) return Aabb::everywhere();
-  const Aabb local = localGeometryBounds(geometry, projection, fontMetrics_, fontShaper_);
+  const X3DNode *owner = displacedCoordOwner(geometry, path);
+  const Aabb local = owner ? extract::displacedPointBounds(*geometry, *owner, projection)
+                           : localGeometryBounds(geometry, projection, fontMetrics_, fontShaper_);
   if (local.empty) return Aabb::everywhere();
   const Aabb box = padded(padded(local).transformed(world));
   for (const float v : {box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z})
@@ -200,10 +205,13 @@ void CollisionIndex::enumerate(const X3DNode *node, const Mat4 &world, Build &bu
       return;
     }
     auto &placements = placementsOf_[geometry];
-    if (placements.empty()) indexSources(geometry, build.inlines);
+    if (placements.empty()) indexSources(geometry, *geometry, build.inlines);
+    if (const auto *owner = displacedCoordOwner(geometry, path))
+      for (const auto &displacer : geombounds::getField<MFNode>(*owner, "displacers", {}))
+        if (displacer) indexSources(geometry, *displacer, build.inlines);
     placements.push_back(entries_.size());
     entries_.push_back({path, world});
-    build.boxes.push_back(worldBox(*node, world, build.projection));
+    build.boxes.push_back(worldBox(path, world, build.projection));
   }
   const std::size_t under = entries_.size();
   // §40: a ParticleSystem's emitter, physics and template geometry are
@@ -237,9 +245,11 @@ std::vector<const X3DNode *> CollisionIndex::geometrySources(const X3DNode &geom
   return sources;
 }
 
-void CollisionIndex::indexSources(const X3DNode *geometry, const Scene::InlineScenes &inlines) {
+// `geometry` is measured from `read`, which is itself or a displacer.
+void CollisionIndex::indexSources(const X3DNode *geometry, const X3DNode &read,
+                                  const Scene::InlineScenes &inlines) {
   bool complete = true;
-  for (const X3DNode *source : geometrySources(*geometry, inlines, complete))
+  for (const X3DNode *source : geometrySources(read, inlines, complete))
     readers_[source].push_back(geometry);
   if (!complete) untracked_.insert(geometry);
 }

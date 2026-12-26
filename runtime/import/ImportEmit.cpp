@@ -1297,6 +1297,13 @@ private:
 
   // ---------------------------------------------------------- cameras, lights
 
+  static bool portrait(const ImportCamera &c) { return c.aspectRatio > 0 && c.aspectRatio < 1; }
+
+  // X3D fieldOfView spans the smaller viewport side; glTF yfov the height.
+  static float smallerSideFov(const ImportCamera &c, float yfov) {
+    return portrait(c) ? 2.0f * std::atan(std::tan(yfov * 0.5f) * c.aspectRatio) : yfov;
+  }
+
   NodePtr buildCamera(int index) {
     const ImportCamera &c = s_.cameras[static_cast<std::size_t>(index)];
     const Trs t = decompose(c.local);
@@ -1314,10 +1321,7 @@ private:
       auto vp = std::make_shared<Viewpoint>();
       vp->setPosition(vec3(t.translation));
       vp->setOrientation(rotationOf(t.rotation));
-      // X3D fieldOfView spans the smaller viewport side; glTF yfov the height.
-      float fov = c.yfov;
-      if (c.aspectRatio > 0 && c.aspectRatio < 1)
-        fov = 2.0f * std::atan(std::tan(c.yfov * 0.5f) * c.aspectRatio);
+      float fov = smallerSideFov(c, c.yfov);
       if (!(fov > 0) || fov >= kPi) {
         clamped("camera fields of view outside (0, pi) replaced by pi/4");
         fov = kPi / 4;
@@ -2428,7 +2432,10 @@ private:
       case P::CameraYfov: {
         auto it = cameraNodes_.find(ch.target);
         if (it == cameraNodes_.end()) break;
-        const Track tr = track(ch, 1, ctx.duration, false, false, steps);
+        const ImportCamera &camera = s_.cameras[static_cast<std::size_t>(ch.target)];
+        // The conversion is not linear in yfov, so sample between the keys.
+        Track tr = track(ch, 1, ctx.duration, false, portrait(camera), steps);
+        for (auto &value : tr.values) value[0] = smallerSideFov(camera, value[0]);
         bool any = false;
         for (const NodePtr &v : it->second)
           if (dynamic_cast<Viewpoint *>(v.get())) {

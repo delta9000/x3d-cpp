@@ -11,6 +11,7 @@
 #include "x3d/nodes/PointSet.hpp"
 #include "x3d/nodes/HAnimSite.hpp"
 #include "x3d/nodes/PhysicalMaterial.hpp"
+#include "x3d/nodes/ScalarInterpolator.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/UnlitMaterial.hpp"
@@ -169,6 +170,42 @@ TEST_CASE("emit: cameras keep the smaller-side field of view") {
   CHECK(has(xml, "fieldOfView=\"" + std::to_string(fov).substr(0, 5)));
   CHECK(has(xml, "<OrthoViewpoint"));
   CHECK(has(xml, "fieldOfView=\"-2 -1 2 1\""));
+}
+
+TEST_CASE("emit: an animated portrait camera keeps the smaller-side field of view") {
+  imp::ImportScene s;
+  imp::ImportCamera camera;
+  camera.yfov = 2 * std::atan(0.75f);
+  camera.aspectRatio = 0.5f;
+  s.cameras = {camera};
+  s.nodes.resize(1);
+  s.nodes[0].camera = 0;
+  s.roots = {0};
+  imp::AnimationChannel zoom;
+  zoom.path = imp::AnimationChannel::Path::CameraYfov;
+  zoom.target = 0;
+  zoom.times = {0, 1};
+  zoom.values = {camera.yfov, 2 * std::atan(0.25f)};
+  s.animations.push_back({"zoom", {zoom}});
+  imp::EmitOptions options;
+  options.samplesPerInterval = 4;
+  const auto track = [&] {
+    const auto doc = imp::emitDocument(s, options);
+    for (const auto &node : doc.scene.rootNodes)
+      if (const auto *in = dynamic_cast<const x3d::nodes::ScalarInterpolator *>(node.get()))
+        return std::pair{in->getKey(), in->getKeyValue()};
+    return std::pair<std::vector<float>, std::vector<float>>{};
+  };
+  const auto [keys, values] = track();
+  REQUIRE(keys.size() == 5);
+  REQUIRE(values.size() == 5);
+  for (std::size_t i = 0; i < keys.size(); ++i) {
+    const float yfov = zoom.values[0] + keys[i] * (zoom.values[1] - zoom.values[0]);
+    CHECK(values[i] == doctest::Approx(2 * std::atan(std::tan(yfov / 2) * 0.5f)));
+  }
+  // The height is the smaller side of a landscape view.
+  s.cameras[0].aspectRatio = 2;
+  CHECK(track().second == zoom.values);
 }
 
 TEST_CASE("emit: light intensity passes through; values X3D cannot hold are reported") {

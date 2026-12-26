@@ -75,6 +75,23 @@ TEST_CASE("Convolver applies a mono impulse response across render blocks") {
   }
 }
 
+TEST_CASE("Convolver fields load the same in either order") {
+  // Writers put buffer before normalize.
+  auto convolver = std::make_shared<Convolver>();
+  convolver->setBuffer({0.5f});
+  convolver->setNormalize(true);
+  CHECK(convolver->bufferNormalization());
+  convolver->setNormalize(false);
+  CHECK_FALSE(convolver->bufferNormalization());
+
+  // Once it plays, a change waits for the next buffer write.
+  SoundScene rig({destination({convolver})});
+  convolver->setNormalize(true);
+  CHECK_FALSE(convolver->bufferNormalization());
+  convolver->setBuffer({0.5f});
+  CHECK(convolver->bufferNormalization());
+}
+
 TEST_CASE("Convolver normalization calibrates to power and render rate on every channel") {
   for (const float sampleRate : {44100.0f, 48000.0f}) {
     CAPTURE(sampleRate);

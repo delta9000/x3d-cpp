@@ -63,12 +63,26 @@ private:
   enum class Kind { Line, Point, Primitive, Volume, Other };
   enum class Sort { Any, Closest, All, AllSorted };
 
+  // A geometry and the node whose displacers offset its points here, if any.
+  struct Surface {
+    const X3DNode *geometry = nullptr;
+    const X3DNode *owner = nullptr;
+    bool operator==(const Surface &) const = default;
+  };
+  struct SurfaceHash {
+    std::size_t operator()(const Surface &s) const {
+      return std::hash<const X3DNode *>{}(s.geometry) * 31 + std::hash<const X3DNode *>{}(s.owner);
+    }
+  };
+
   // A shape under a pickTarget, placed in the world.
   struct Candidate {
     X3DNode *geometry = nullptr;
     std::shared_ptr<X3DNode> report; // pickedGeometry entry: the geometry, or its Inline
     Mat4 world;                // geometry local -> world
     std::vector<const X3DNode *> groups; // enclosing PickableGroups and layer, outermost first
+    const X3DNode *owner = nullptr; // see Surface
+    Surface surface() const { return {geometry, owner}; }
   };
 
   // Where a pickTarget sits: the frame of its parent and the PickableGroups
@@ -114,8 +128,8 @@ private:
   static bool isPrimitive(const std::string &t);
   static Kind kindOf(const X3DNode &s);
   static convex::Volume primitiveVolume(const X3DNode &g, const Mat4 &world);
-  const extract::MeshData &meshOf(const X3DNode *geom, X3DExecutionContext &ctx);
-  Aabb boundsOf(const X3DNode *geom, X3DExecutionContext &ctx);
+  const extract::MeshData &meshOf(const Surface &surface, X3DExecutionContext &ctx);
+  Aabb boundsOf(const Surface &surface, X3DExecutionContext &ctx);
 
   // ── Scene walk ───────────────────────────────────────────────────────────
 
@@ -150,12 +164,12 @@ private:
       const SFVec3f &p2);
   static bool barycentric(const SFVec3f &p, const SFVec3f &p0, const SFVec3f &p1,
                           const SFVec3f &p2, float &u, float &v);
-  std::vector<SegmentHit> segmentHits(const X3DNode *geom, const SFVec3f &a, const SFVec3f &b,
+  std::vector<SegmentHit> segmentHits(const Surface &surface, const SFVec3f &a, const SFVec3f &b,
                                       X3DExecutionContext &ctx);
 
   // ── Point tests ──────────────────────────────────────────────────────────
 
-  bool pointInside(const X3DNode *geom, const SFVec3f &p, X3DExecutionContext &ctx);
+  bool pointInside(const Surface &surface, const SFVec3f &p, X3DExecutionContext &ctx);
   static bool insideBox(const Aabb &b, const SFVec3f &p);
 
   // ── Volume tests ─────────────────────────────────────────────────────────
@@ -190,7 +204,7 @@ private:
   std::unordered_map<X3DNode *, Outputs> last_;
   const Scene *scene_;
   std::unordered_map<const X3DNode *, std::vector<Placement>> placements_;
-  std::unordered_map<const X3DNode *, std::shared_ptr<const extract::MeshData>> meshes_;
+  std::unordered_map<Surface, std::shared_ptr<const extract::MeshData>, SurfaceHash> meshes_;
   std::vector<SFVec3f> pointsOf_; // the PointPickSensor being evaluated: its local points
 };
 

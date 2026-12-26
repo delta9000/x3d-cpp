@@ -2,6 +2,7 @@
 
 #include "Billboard.hpp"
 #include "BoundsSystem.hpp"
+#include "CoordDisplacers.hpp"
 #include "DirtyTracker.hpp"
 #include "GeoFrame.hpp"
 #include "GeometryBounds.hpp"
@@ -12,6 +13,7 @@
 #include "LayoutFrames.hpp"
 #include "MeshBuilder.hpp"
 #include "NodeKind.hpp"
+#include "PlacementTraversal.hpp"
 #include "Ray.hpp"
 #include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
@@ -136,6 +138,9 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
       setBox(i, placements_[i].frame == Frame::Surface ? surfaceBox(placements_[i], bounds)
                                                        : reachBox(placements_[i], bounds));
   particlesMoved_ = false;
+  if (displacedMoved_)
+    for (const std::size_t i : displaced_) setBox(i, boxOf(placements_[i], bounds));
+  displacedMoved_ = false;
   refitUnsettled(bounds, unsettled);
 
   // §35.4.2: listed, pickable layers take part, also while not visible
@@ -199,7 +204,7 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
       if (!mesh) return;
       for (const SFVec3f &v : mesh->positions) local.expand(v);
     } else {
-      local = bounds.localBounds(p.node);
+      local = localBox(p, bounds);
     }
     const Aabb box = local.transformed(wm);
     if (p.thin == kNone) solid.add(box, static_cast<std::uint32_t>(i));
@@ -225,7 +230,7 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     ++lastCandidateTests_;
     PickResult hit;
     const ThinPlacement *line = p.thin == kNone ? nullptr : &thin_[p.thin];
-    evaluate(worldRay, p.node, p.frame == Frame::Turning ? live.at(found->box) : p.worldM, p.path, cameraPos, cameraUp, hit,
+    evaluate(worldRay, p, p.frame == Frame::Turning ? live.at(found->box) : p.worldM, cameraPos, cameraUp, hit,
              layerSelect.levels ? layerSelect.levels : forcedLodLevels_, frames,
              line ? &line->width : nullptr, line ? pixels[line->region] : RayReach{});
     if (hit.hit) {
@@ -254,6 +259,7 @@ void PickSystem::invalidateMeshes(const X3DNode *written) const {
     widthsValid_ = false;
     for (SurfacePlacements &of : surfaces_) of.valid = false;
   }
+  displacedMoved_ = true;
   particlesMoved_ = true; // or their template geometry changed
   if (!written) {
     clearMeshes();
@@ -280,11 +286,13 @@ void PickSystem::forgetMesh(const X3DNode *geometry) const {
     }
     meshBudget_.startPass();
   }
+  if (displacedMeshes_.erase(geometry)) meshBudget_.startPass();
   scanned_.erase(geometry);
 }
 
 void PickSystem::clearMeshes() const {
   meshCache_.clear();
+  displacedMeshes_.clear();
   meshesByContent_.clear();
   scanned_.clear();
   meshReaders_.clear();
@@ -412,7 +420,7 @@ PickResult PickSystem::castIndexed(const Ray &worldRay, float maxDist,
     bool underLod = false;
     if (!CollisionIndex::onCollisionPath(path, enclosing, underLod)) return;
     if (underLod && !shownTo(viewer, path)) return;
-    const auto hit = measureAvatarSurface(*path.back(), world, worldRay, sweep);
+    const auto hit = measureAvatarSurface(path, world, worldRay, sweep);
     if (!hit || !(sweep || hit->distance <= maxDist)) return;
     if (best.hit && !(hit->distance < best.distance ||
                       (hit->distance == best.distance && index < bestIndex))) return;
@@ -614,12 +622,38 @@ extract::MeshBuildOptions PickSystem::meshOptions() const {
   return options;
 }
 
-const PickMesh &PickSystem::meshOf(const X3DNode &geom) const {
+// Two placements can displace one geometry differently, and a weight changes
+// every frame, so these are kept by owner and never shared by content.
+const PickMesh &PickSystem::displacedMeshOf(const X3DNode &geom, const X3DNode &owner) const {
+  auto &slot = displacedMeshes_[&geom][&owner];
+  if (!slot) {
+    trackSources(geom, geom);
+    for (const auto &displacer : geombounds::getField<MFNode>(owner, "displacers", {}))
+      if (displacer) trackSources(geom, *displacer);
+    auto options = meshOptions();
+    options.hanimCoordOwner = &owner;
+    extract::MeshBudget::Charge charge;
+    const auto build = [&] {
+      if (meshBudget_.refuses(&geom, options)) return PickMesh(extract::droppedMesh());
+      PickMesh made(extract::buildLocalMesh(&geom, geoProjection(), options));
+      const auto size = std::max(made.data().positions.size(), made.data().indices.size());
+      if (!meshBudget_.charge(size, meshLimit_, charge)) return PickMesh(extract::droppedMesh());
+      return made;
+    };
+    PickMesh mesh = build();
+    slot = std::make_shared<const SharedMesh>(SharedMesh{std::move(mesh), nullptr, 0, std::move(charge)});
+  }
+  meshDropped_ |= slot->mesh.data().droppedForSize;
+  return slot->mesh;
+}
+
+const PickMesh &PickSystem::meshOf(const X3DNode &geom, const X3DNode *owner) const {
+  if (owner) return displacedMeshOf(geom, *owner);
   if (const auto it = meshCache_.find(&geom); it != meshCache_.end()) {
     meshDropped_ |= it->second->mesh.data().droppedForSize;
     return it->second->mesh;
   }
-  trackSources(geom);
+  trackSources(geom, geom);
 
   extract::geometry_content::ValueHashes values;
   // A Text can be meshed again once the host has its glyphs: keep it per node.
@@ -655,9 +689,10 @@ const PickMesh &PickSystem::meshOf(const X3DNode &geom) const {
   return meshCache_.emplace(&geom, std::move(built)).first->second->mesh;
 }
 
-void PickSystem::trackSources(const X3DNode &geom) const {
+// A mesh of `geom` is built from `read`: itself, or a displacer.
+void PickSystem::trackSources(const X3DNode &geom, const X3DNode &read) const {
   bool complete = true;
-  for (const X3DNode *source : CollisionIndex::geometrySources(geom, inlineScenes_, complete))
+  for (const X3DNode *source : CollisionIndex::geometrySources(read, inlineScenes_, complete))
     meshReaders_[source].insert(&geom);
   if (!complete) untrackedMeshes_.insert(&geom);
 }
@@ -668,21 +703,22 @@ bool PickSystem::scanInstead(const X3DNode &geom, std::size_t triangles) const {
   if (meshCache_.contains(&geom)) return false;
   if (triangles <= kScanBlock) return true;
   if (!scanned_.insert(&geom).second) return false;
-  trackSources(geom);
+  trackSources(geom, geom);
   return true;
 }
 
 std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
                                                  const geo::GeoProjection &projection,
                                                  const Ray &local, NurbsWeightMode mode,
-                                                 const PickSystem *cache) {
+                                                 const PickSystem *cache, const X3DNode *owner) {
   NarrowHit hit;
   const std::string t = geom->nodeTypeName();
   std::optional<PickMesh> own;
   const auto meshOf = [&]() -> const PickMesh & {
-    if (cache) return cache->meshOf(*geom);
+    if (cache) return cache->meshOf(*geom, owner);
     extract::MeshBuildOptions options;
     options.nurbsWeightMode = mode;
+    options.hanimCoordOwner = owner;
     return own.emplace(extract::buildLocalMesh(geom, projection, options));
   };
   if (t == "Sphere") {
@@ -768,7 +804,7 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
   // Every other surface is its triangles. A Box and a volume are their bounds,
   // and lines and points are picked by theirs.
   if (t != "Box" && !isSelfPlaced(geom) && !CollisionIndex::isLineOrPointGeometry(t)) {
-    if (const auto list = triangleListOf(*geom);
+    if (const auto list = owner ? std::nullopt : triangleListOf(*geom);
         list && (!cache || cache->scanInstead(*geom, list->count))) {
       std::optional<NarrowHit> found;
       if (scanTriangles(*list, local, found)) return found;
@@ -780,7 +816,8 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
   // The bounds of what has no triangles (exact for Box). Best-effort normal from
   // the AABB face the local hit lands on; texcoord (0,0). For Box this yields
   // the spec §13.3.1 per-face parameterization (size = full extents).
-  const Aabb bb = cache ? localGeometryBounds(geom, projection, cache->fontMetrics_, cache->fontShaper_)
+  const Aabb bb = owner ? extract::displacedPointBounds(*geom, *owner, projection)
+                : cache ? localGeometryBounds(geom, projection, cache->fontMetrics_, cache->fontShaper_)
                         : localGeometryBounds(geom, projection);
   if (auto h = rayAabb(local, bb)) {
     hit.t = *h;
@@ -837,12 +874,15 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
     p.node = const_cast<X3DNode *>(n);
     p.frame = particles && childFrame == Frame::Still ? Frame::Turning : childFrame;
     if (particles) particles_.push_back(placements_.size());
+    const auto geometry = particles || isSelfPlaced(n) ? nullptr : geombounds::sfGeometry(*n);
+    if (geometry && (p.owner = displacedCoordOwner(geometry.get(), path)))
+      displaced_.push_back(placements_.size());
     Aabb box;
     if (p.frame == Frame::Still) {
       // The walk resolves a geometry-bearing node's own world frame with the
       // accumulated world (not its own TRS) — mirror that exactly.
       p.worldM = worldM;
-      box = bounds.localBounds(n).transformed(worldM);
+      box = localBox(p, bounds).transformed(worldM);
     } else if (p.frame == Frame::Turning) {
       box = reachBox(p, bounds);
     } else { // refitSurface() finds the box
@@ -851,7 +891,6 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
     }
     hasLive_ |= p.frame != Frame::Still;
     placementsOf_[n].push_back(placements_.size());
-    const auto geometry = particles || isSelfPlaced(n) ? nullptr : geombounds::sfGeometry(*n);
     if (geometry && CollisionIndex::isLineOrPointGeometry(geometry->nodeTypeName())) {
       p.thin = static_cast<std::uint32_t>(thin_.size());
       thin_.push_back({placements_.size(), thinRegionOf(path), {}});
@@ -959,7 +998,7 @@ std::uint32_t PickSystem::surfaceOf(const extract::PathKey &path) const {
 }
 
 Aabb PickSystem::surfaceBox(const Placement &p, const BoundsSystem &bounds) const {
-  if (!isParticles(p.node)) return bounds.localBounds(p.node).transformed(p.worldM);
+  if (!isParticles(p.node)) return localBox(p, bounds).transformed(p.worldM);
   if (!particleSource_) return {};
   const auto box = bounds.particleBounds(p.node);
   return box ? box->transformed(p.worldM) : Aabb::everywhere();
@@ -1041,6 +1080,16 @@ void PickSystem::setBox(std::size_t i, const Aabb &box) const {
   else thinTree_.set(thin, box);
 }
 
+Aabb PickSystem::localBox(const Placement &p, const BoundsSystem &bounds) const {
+  if (!p.owner) return bounds.localBounds(p.node);
+  const auto geometry = geombounds::sfGeometry(*p.node);
+  return geometry ? extract::displacedPointBounds(*geometry, *p.owner, geoProjection()) : Aabb{};
+}
+
+Aabb PickSystem::boxOf(const Placement &p, const BoundsSystem &bounds) const {
+  return p.frame == Frame::Turning ? reachBox(p, bounds) : surfaceBox(p, bounds);
+}
+
 // §10.4.3/§23.4.3: picking follows the active transformation path (ADR-0034).
 // Check live selection so Switch and camera-driven LOD changes do not require
 // rebuilding the geometry-placement index. Only an LOD needs the world frame
@@ -1096,12 +1145,13 @@ bool PickSystem::pathActive(const extract::PathKey &path, const SFVec3f &cameraP
 }
 
 // Narrow-phase one placement whose world box the ray meets.
-void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &worldM,
-                          const extract::PathKey &path,
+void PickSystem::evaluate(const Ray &worldRay, const Placement &placement, const Mat4 &worldM,
                           const SFVec3f &cameraPos, const SFVec3f &cameraUp,
                           PickResult &hit, const ForcedLodLevels *levels,
                           const layout::FrameSource *frames, const PickWidth *width,
                           const RayReach &pixel) const {
+  X3DNode *const shape = placement.node;
+  const extract::PathKey &path = placement.path;
   if (!pathActive(path, cameraPos, cameraUp, levels, frames)) return;
   // Layer.pickable is inputOutput: inspect the retained path on every pick so
   // toggling it takes effect without invalidating the geometry placement cache.
@@ -1129,7 +1179,7 @@ void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &world
   }
   if (!geom && !particleHit) return;
   if (width)
-    if (const PickMesh &mesh = meshOf(*geom); mesh.thin()) {
+    if (const PickMesh &mesh = meshOf(*geom, placement.owner); mesh.thin()) {
       const auto thin = mesh.closestThin(worldRay, worldM, pixel, *width);
       if (!thin) return;
       hit.hit = true;
@@ -1141,7 +1191,7 @@ void PickSystem::evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &world
       hit.normal = vec3::normalize(vec3::scale(worldRay.direction, -1));
       return;
     }
-  auto h = particleHit ? particleHit : narrowPhase(geom.get(), geoProjection(), local, nurbsWeightMode_, this);
+  auto h = particleHit ? particleHit : narrowPhase(geom.get(), geoProjection(), local, nurbsWeightMode_, this, placement.owner);
   if (!h) return;
   SFVec3f wp = worldM.transformPoint(local.pointAt(h->t));
   float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
@@ -1166,6 +1216,7 @@ void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits)
   thinRegions_.clear();
   widthsValid_ = false;
   particles_.clear();
+  displaced_.clear();
   unsettledBoxes_.clear();
   hasLive_ = false;
   movedBy_.clear();
@@ -1234,7 +1285,7 @@ bool readsGeoOrigin(const X3DNode *n) {
 Aabb PickSystem::reachBox(const Placement &p, const BoundsSystem &bounds) const {
   Aabb box;
   if (!isParticles(p.node)) {
-    box = bounds.localBounds(p.node);
+    box = localBox(p, bounds);
   } else if (particleSource_) {
     box = bounds.particleBounds(p.node).value_or(Aabb::everywhere());
   }
@@ -1319,7 +1370,7 @@ void PickSystem::refitWorld(const BoundsSystem &bounds, bool boundsChanged,
       stack.push_back({n, m});
     }
     if (!boundsChanged && m.m == p.worldM.m) continue;
-    setBox(index, refitBox(bounds.localBounds(p.node), m));
+    setBox(index, refitBox(localBox(p, bounds), m));
     p.worldM = m;
   }
 }
@@ -1351,14 +1402,13 @@ bool PickSystem::refitChanged(const BoundsSystem &bounds, const TransformSystem 
   for (const std::size_t i : resized)
     setBox(i, placements_[i].frame == Frame::Turning   ? reachBox(placements_[i], bounds)
               : placements_[i].frame == Frame::Surface ? surfaceBox(placements_[i], bounds)
-                                                       : refitBox(bounds.localBounds(placements_[i].node), placements_[i].worldM));
+                                                       : refitBox(localBox(placements_[i], bounds), placements_[i].worldM));
   return true;
 }
 
 void PickSystem::refitAabbs(const BoundsSystem &bounds) const {
   for (std::size_t i = 0; i < placements_.size(); ++i) {
-    const Placement &p = placements_[i];
-    setBox(i, p.frame == Frame::Turning ? reachBox(p, bounds) : surfaceBox(p, bounds));
+    setBox(i, boxOf(placements_[i], bounds));
   }
 }
 
@@ -1437,7 +1487,8 @@ bool PickSystem::worldsOfRec(const X3DNode *n, const Mat4 &worldM, WorldSearch &
 }
 
 std::optional<PickSystem::CollisionSurfaceHit> PickSystem::measureAvatarSurface(
-    const X3DNode &node, const Mat4 &world, const Ray &ray, const AvatarSweep *sweep) const {
+    const extract::PathKey &path, const Mat4 &world, const Ray &ray, const AvatarSweep *sweep) const {
+  const X3DNode &node = *path.back();
   const auto measureRay = [&](const NarrowHit &hit, const Ray &local, const Mat4 &inverse) {
     const auto point = world.transformPoint(local.pointAt(hit.t));
     return CollisionSurfaceHit{point, vec3::length(vec3::sub(point, ray.origin)),
@@ -1466,11 +1517,12 @@ std::optional<PickSystem::CollisionSurfaceHit> PickSystem::measureAvatarSurface(
   // A volume is placed directly and exposes its box for avatar collision.
   if (!geom && dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&node)) geom = &node;
   if (!geom || CollisionIndex::isLineOrPointGeometry(geom->nodeTypeName())) return std::nullopt;
-  if (sweep) return measureSweep(sweepGeometry(*sweep, *geom, world));
+  const X3DNode *owner = displacedCoordOwner(geom, path);
+  if (sweep) return measureSweep(sweepGeometry(*sweep, *geom, owner, world));
   const auto inverse = world.tryInverse();
   if (!inverse) return std::nullopt;
   const Ray local{inverse->transformPoint(ray.origin), inverse->transformDirection(ray.direction)};
-  const auto hit = narrowPhase(geom, geoProjection(), local, nurbsWeightMode_, this);
+  const auto hit = narrowPhase(geom, geoProjection(), local, nurbsWeightMode_, this, owner);
   return hit && hit->t >= 0.0f ? std::optional{measureRay(*hit, local, *inverse)} : std::nullopt;
 }
 
@@ -1493,7 +1545,7 @@ void PickSystem::collideWalk(const X3DNode *n, const Mat4 &worldM, const Ray &wo
   const Mat4 childM =
       TransformSystem::isTransform(n) ? worldM * TransformSystem::localMatrix(n, geoProjection()) : worldM;
 
-  if (const auto hit = measureAvatarSurface(*n, worldM, worldRay, sweep);
+  if (const auto hit = measureAvatarSurface(path, worldM, worldRay, sweep);
       hit && (sweep || hit->distance <= maxDist) && (!best.hit || hit->distance < best.distance)) {
     best.hit = true;
     best.node = const_cast<X3DNode *>(n);
