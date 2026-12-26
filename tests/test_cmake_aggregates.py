@@ -163,8 +163,11 @@ def test_integration_build_and_test_selection_match_sources(configured_ci: Path)
     explorations = {
         test["name"] for test in tests if "exploration" in labels_for(test)
     }
-    assert explorations and explorations < hosts
+    extremes = {test["name"] for test in tests if "extreme" in labels_for(test)}
+    assert explorations and extremes and explorations.isdisjoint(extremes)
+    assert (explorations | extremes) < hosts
     assert query_target_inputs(configured_ci, "x3d_explorations") == explorations
+    assert query_target_inputs(configured_ci, "x3d_extremes") == extremes
     assert query_target_inputs(configured_ci, "x3d_integrations") == selected == hosts
 
 

@@ -20,7 +20,7 @@ Start with the [findings and workarounds](#what-to-check-when-integrating)
 to investigate a symptom. The tables below list the programs by application.
 
 Run the 50 explorations from the repository root. The [full suite](index.md#domain-integrations)
-also runs the ten earlier integrations.
+also runs the ten earlier integrations and the [50 extreme cases](extremes.md).
 
 ```sh
 cmake --preset dev

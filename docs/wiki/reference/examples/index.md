@@ -5,6 +5,7 @@ tags: [reference, examples]
 updated: 2026-12-26
 related:
   - explorations.md
+  - extremes.md
   - cpu-raster.md
   - poc-renderer.md
   - x3d2svg.md
@@ -48,7 +49,7 @@ its scene and any host inputs, prints the results and exits with a nonzero
 status if a check fails. The examples run offline without a window, graphics
 card or sound device. Their small, synthetic datasets are for exercising the SDK.
 
-From the repository root, build and run all 60 with the default example and
+From the repository root, build and run all 110 with the default example and
 test options enabled. Use `-V` in place of `--output-on-failure` to see the
 measurements from successful runs too.
 
@@ -67,8 +68,13 @@ cmake --build build --target x3d_integration_machine_glb
 ./build/x3d_integration_machine_glb build/vise.glb
 ```
 
-The table covers the original ten. The [50 additional integrations](explorations.md)
-have their own build target, test label, measurements and reproduction notes.
+The table covers the original ten. Each of the next two sets has its own
+build target, test label, measurements and reproduction notes.
+
+| Collection | Programs | Build target | CTest label |
+|---|---:|---|---|
+| [Domain explorations](explorations.md) | 50 | `x3d_explorations` | `exploration` |
+| [Extreme cases](extremes.md) | 50 | `x3d_extremes` | `extreme` |
 
 | Field | Source | What the host checks |
 |---|---|---|

@@ -36,10 +36,34 @@ if(X3D_CPP_BUILD_EXAMPLES)
         restoration_cutaway mural_projection)
     set(_x3d_exploration_targets ${_x3d_exploration_hosts})
     list(TRANSFORM _x3d_exploration_targets PREPEND "x3d_integration_")
+    set(_x3d_extreme_hosts
+        muon_chamber fiber_trace
+        ice_core polar_day glacier_rift
+        yield_curve auction_floor trade_flows
+        eclipse_strip pulsar_clock lunar_crater
+        braille_press palimpsest vowel_chart
+        paper_fold escapement kiln_shrinkage
+        cave_section seismograph karst_drain
+        ship_log coin_hoard microfilm
+        curling_house high_wire velodrome
+        mobius_band klein_map
+        pepper_ghost shadow_theatre
+        ballot_transfer district_access
+        chocolate_mold cheese_wheel
+        prism_spectrum film_polarizer
+        sundial aqueduct
+        solar_sail orbital_handoff
+        book_spine split_flap
+        punch_tape sorting_network
+        weather_balloon hail_radar
+        moth_flight penguin_huddle
+        cavern_echo ballast_trim)
+    set(_x3d_extreme_targets ${_x3d_extreme_hosts})
+    list(TRANSFORM _x3d_extreme_targets PREPEND "x3d_integration_")
     set(_x3d_integration_targets)
     foreach(_host IN ITEMS acoustics catalog flight_deck floodplain machine_glb
                            museum robot_arm survey traffic warehouse
-                           ${_x3d_exploration_hosts})
+                           ${_x3d_exploration_hosts} ${_x3d_extreme_hosts})
         set(_target "x3d_integration_${_host}")
         add_executable(${_target}
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/integrations/${_host}.cpp")
@@ -50,6 +74,7 @@ if(X3D_CPP_BUILD_EXAMPLES)
     target_sources(x3d_integration_acoustics PRIVATE ${_x3d_builtin_dsp_sources})
     add_custom_target(x3d_integrations DEPENDS ${_x3d_integration_targets})
     add_custom_target(x3d_explorations DEPENDS ${_x3d_exploration_targets})
+    add_custom_target(x3d_extremes DEPENDS ${_x3d_extreme_targets})
 
     # Share the SDK parse without making a single-example build depend on
     # another executable. The CI batch preset already shares the CLI's PCH.
@@ -59,7 +84,7 @@ if(X3D_CPP_BUILD_EXAMPLES)
         add_library(x3d_exploration_headers OBJECT EXCLUDE_FROM_ALL "${_pch_source}")
         target_link_libraries(x3d_exploration_headers PRIVATE x3d_cpp::sdk)
         target_precompile_headers(x3d_exploration_headers PRIVATE <x3d/sdk.hpp>)
-        foreach(_target IN LISTS _x3d_exploration_targets)
+        foreach(_target IN LISTS _x3d_exploration_targets _x3d_extreme_targets)
             target_precompile_headers(${_target} REUSE_FROM x3d_exploration_headers)
         endforeach()
     endif()

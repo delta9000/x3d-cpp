@@ -187,6 +187,7 @@ nav:
       - Examples:
           - reference/examples/index.md
           - Domain explorations: reference/examples/explorations.md
+          - Extreme cases: reference/examples/extremes.md
           - Headless CPU rasterizer: reference/examples/cpu-raster.md
           - PoC OpenGL renderer: reference/examples/poc-renderer.md
           - Headless SVG projector: reference/examples/x3d2svg.md
