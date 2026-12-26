@@ -77,6 +77,9 @@ bool X3DExecutionContext::removedNode(const X3DNode *node) {
 }
 
 void X3DExecutionContext::purgeParkedRoutes() {
+  // Deliveries set aside may name a destroyed node; keep its entry until they
+  // are queued again.
+  if (cascade_.heldQueues_ != 0) return;
   constexpr std::size_t kParkedPurgeMin = 64;
   // Amortized past kParkedPurgeMin entries: scan once the parked set has
   // doubled since the last scan, so a host that retains many removed nodes

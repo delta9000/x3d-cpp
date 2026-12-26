@@ -383,6 +383,42 @@ TEST_CASE("a removed node keeps its ROUTEs until it is destroyed") {
   CHECK(replacement->getIntegerKey() == -1); // its default, untouched
 }
 
+// A listener destroys a node outside the scene that an event is queued for,
+// then edits a child list, which drops the destroyed node's ROUTEs.
+TEST_CASE("an event queued for a destroyed node outside the scene is dropped") {
+  alignas(IntegerTrigger) unsigned char storage[sizeof(IntegerTrigger)];
+  const auto construct = [&] {
+    return std::shared_ptr<IntegerTrigger>(new (storage) IntegerTrigger,
+        [](IntegerTrigger *p) { p->~IntegerTrigger(); });
+  };
+  auto source = std::make_shared<IntegerTrigger>();
+  auto first = std::make_shared<IntegerTrigger>();
+  auto group = createX3DNode("Group");
+  auto child = createX3DNode("Transform");
+  addChild(group, child);
+  Scene scene;
+  scene.rootNodes = {source, first, group};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  auto loose = construct();
+  ctx.addRoute({source.get(), "integerKey"}, {first.get(), "integerKey"});
+  ctx.addRoute({source.get(), "integerKey"}, {loose.get(), "integerKey"}, source, loose);
+  std::shared_ptr<IntegerTrigger> next;
+  const auto listener = ctx.observe(first.get(), "integerKey", [&](const auto &) {
+    loose.reset();
+    next = construct(); // at the destroyed node's address
+    next->setIntegerKey(3);
+    CHECK(ctx.writeField(group.get(), "children", std::any(MFNode{})) == FieldWriteResult::Ok);
+    CHECK(ctx.graph().routeCount() == 1);
+  });
+  ctx.postEvent(source.get(), "integerKey", SFInt32{7});
+  ctx.tick(1);
+  REQUIRE(next);
+  CHECK(first->getIntegerKey() == 7);
+  CHECK(next->getIntegerKey() == 3); // it does not get the old node's event
+  ctx.removeListener(listener);
+}
+
 // Many host-retained removed nodes: the scan for destroyed ones is amortized,
 // yet a new node at a destroyed node's address still starts clean.
 TEST_CASE("many retained removed nodes: a destroyed one's ROUTEs still do not pass on") {

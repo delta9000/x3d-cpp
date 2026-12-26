@@ -11,3 +11,5 @@
 - `Convolver.bufferNormalization()` no longer depends on whether `buffer` or `normalize` was set first.
 - `PickResult::budgetExceeded` is set when a mesh over the pick mesh limit was left out.
 - `NameAllocator` cleans its fallback name too. A fallback such as `Scope A` came back with its space.
+- An event queued for a node that a Script or listener has since dropped is discarded. Editing a child list in the same
+  cascade could deliver it to freed memory.
