@@ -2,7 +2,7 @@
 title: Use x3d-cpp from Python
 summary: Install the x3d_c package, run a scene in a Python process, read what to draw, change fields, react to events, supply resources and save.
 tags: [how-to, python, c-api, sdk]
-updated: 2026-12-23
+updated: 2026-12-26
 related:
   - ../reference/python-api.md
   - ../reference/subsystems/python-c-api.md
@@ -82,7 +82,7 @@ for item in scene.snapshot().added:
 Name a node by its DEF name. A write takes effect at the next tick:
 
 ```python
-scene.listen("Mover", "translation", lambda value: print("moved to", value))
+scene.listen("Mover", "translation_changed", lambda value: print("moved to", value))
 scene.set_field("Mover", "translation", (2, 0, 0))
 scene.tick(1 / 60)
 for item in scene.delta().updated_transform:
@@ -93,6 +93,10 @@ for item in scene.delta().updated_transform:
 moved to (2.0, 0.0, 0.0)
 placement 0 is at x = 2.0
 ```
+
+The listener accepts the ROUTE source `translation_changed` or the declared
+field `translation`. Use `translation` for reads and writes. Keep literal
+event names such as an interpolator's `value_changed` intact.
 
 A failed call raises `X3DError`, whose `status` you can test:
 
@@ -106,6 +110,43 @@ except X3DError as error:
 ```text
 NOT_FOUND: Material has no field 'diffuseColour'
 ```
+
+## Read a sensor on the same tick
+
+When a Script moves a target, a TransformSensor can report the previous
+pose even after the target has moved. For a host input queued before the tick,
+use an eager input handler to publish the pose before the sensor runs.
+This example enables scripts for the trusted scene below on builds with a
+script engine.
+
+```python
+from x3d_c import abi
+
+TRACK = """<X3D profile="Full" version="4.0"><Scene>
+  <Transform DEF="Mover"><Transform DEF="Tag"/></Transform>
+  <TransformSensor DEF="Sensor" size="10 10 10">
+    <Transform USE="Tag" containerField="targetObject"/>
+  </TransformSensor>
+  <Script DEF="Driver" mustEvaluate="true">
+    <field name="moveTo" accessType="inputOnly" type="SFFloat"/>
+    <field name="pose" accessType="outputOnly" type="SFVec3f"/>
+    <![CDATA[ecmascript: function moveTo(x) { pose = new SFVec3f(x, 0, 0); }]]>
+  </Script>
+  <ROUTE fromNode="Driver" fromField="pose" toNode="Mover" toField="set_translation"/>
+</Scene></X3D>"""
+
+if library.build_info.features & abi.X3D_FEATURE_SCRIPT_ENGINE:
+    options = {"scripts": True, "interaction": abi.X3D_INTERACTION_SENSORS}
+    with library.load_string(TRACK, session=options) as tracking:
+        tracking.tick(0)
+        tracking.post_event("Driver", "moveTo", 1.0)
+        tracking.tick(0.05)
+        assert tracking.get_field("Sensor", "position_changed")[0] == 1.0
+```
+
+Moving the assignment to `eventsProcessed()` postpones the sensor reading
+until the next tick, even with `mustEvaluate="true"`. See the
+[tick-by-tick results](../reference/subsystems/system-script.md#when-a-transformsensor-sees-a-script-output).
 
 ## Edit and save
 
@@ -135,6 +176,29 @@ with library.read_string(WORLD) as document:
     with open("world.json", "wb") as file:
         file.write(document.write("json"))
 ```
+
+To reject an invalid export before its first tick, use `validate=True`.
+A Full 4.0 `PositionInterpolator` with 1,001 keys can run even though the
+profile permits at most 1,000. The validation pass catches this.
+
+```python
+from x3d_c import ValidationError
+
+try:
+    with library.load_string(WORLD, validate=True) as checked:
+        for route in checked.rejected_routes():
+            print(route.message)
+except ValidationError as error:
+    for problem in error.diagnostics:
+        print(problem.message)
+```
+
+For longer position or rotation tracks consider `SplinePositionInterpolator`
+or `SquadOrientationInterpolator`. Check the curve between keys as well as
+at the keys. For example, to hold position B between two moves, the pairs
+`(0,A), (1,B), (1,B), (2,B), (2,B), (3,C)` give each end of the hold an
+equal neighbor. This keeps the inferred tangent flat across the stop.
+See [interpolators](../reference/subsystems/system-interpolators.md).
 
 ## Supply resources yourself
 

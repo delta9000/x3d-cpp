@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -103,6 +103,25 @@ engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
 | `decodeInlineSource(url)` (static) | Body of the first `ecmascript:`, `javascript:` or `vrmlscript:` entry |
 | `scriptSource(script)` (static) | `Script.sourceCode` if set, otherwise `decodeInlineSource(url)` |
 | `shutdown()` | Unloads every script while the context is alive. An engine that throws does not stop the rest |
+
+### When a TransformSensor sees a Script output
+
+A host queues one input per tick to move a Transform from x = 0 to 1, 2 and
+3 metres, then ticks once without an input. The Transform stays inside the
+sensor throughout. Its final x values are 1, 2, 3, 3 in all four cases.
+
+| Where the Script writes the routed translation | Sensor x at the end of each tick |
+|---|---|
+| Input handler, default `mustEvaluate="false"` | 0, 1, 2, 3 |
+| Input handler, `mustEvaluate="true"` | 1, 2, 3, 3 |
+| `eventsProcessed()`, either setting | 0, 1, 2, 3 |
+
+For same-tick sensing, set `mustEvaluate="true"` on the driving Script
+and publish the pose directly in the input handler. This works when the input
+arrives before the [sensor pass](execution-context.md#what-one-tick-does).
+An input received in a post-cascade hook is already too late for that pass.
+For a downstream consumer that needs the commanded pose immediately, route
+the driver's output to it directly. Use the sensor to check the resolved pose.
 
 ### Engine selection
 
@@ -277,6 +296,7 @@ A small Script that uses one or two field types holds about 0.3 MB on QuickJS (6
 | Limit | Set with | Default | On breach |
 |---|---|---|---|
 | Time per call into script code (load, initialize, one invoke, prepareEvents, eventsProcessed, shutdown) | `ScriptEngine::setCallBudget()` | 2 s | Interrupted and logged as a script error; the script stays loaded. A load whose top level times out fails. Covers the inside of the engines' built-in functions; one that works through tens of megabytes in a single call can run about a second over |
+| Time of one Script's event functions together in one tick | The same value as the time per call | 2 s | The Script's other events [wait for the next tick](#time-of-one-tick), and its log says so once |
 | Time of all Scripts together in one tick | `ScriptSystem::setTickBudget()`, `ScriptOptions::tickBudget` | None | The rest of their work [waits for the next tick](#time-of-one-tick) |
 | Heap per script | `ScriptEngine::setMemoryLimit()` | 256 MiB | The allocation fails and becomes a contained out-of-memory error. One script at its cap leaves the others their full budget |
 | Heaps of all one engine's scripts together | `ScriptEngine::setTotalMemoryLimit()` | 1 GiB | The same, in whichever script allocates past it. Takes effect at once; `totalMemoryUsed()` reports the sum |
@@ -303,6 +323,13 @@ unloads. It covers Scripts of every engine, Java and the browser's own included.
 the host or a ROUTE makes is not charged.
 
 #### Time of one tick
+
+The event functions of one Script get one call budget together in each tick.
+Its other events wait for the next tick, in order, and at most 1024 of them
+(`kMaxCarried`) are kept. A Script can send itself events without end, for example when each
+event adds a new TimeSensor with a ROUTE back to the Script: the limit of one event per
+field and timestamp (§4.4.8.3) applies to each new node separately. A zero call budget disables
+this limit too.
 
 `ScriptSystem::setTickBudget` limits the time of all Scripts of one tick
 together. No call starts once the time is used, so a tick runs over by one call

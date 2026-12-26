@@ -157,6 +157,7 @@ if(X3D_CPP_BUILD_TESTS AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND TARGET x3d_qui
         AND TARGET x3d_c AND TARGET x3drc)
     add_executable(x3d_kiosk_soak "${CMAKE_CURRENT_SOURCE_DIR}/tools/kiosk_soak.cpp")
     target_link_libraries(x3d_kiosk_soak PRIVATE x3d_cpp::c_api)
+    target_compile_features(x3d_kiosk_soak PRIVATE cxx_std_20)
     if(NOT X3D_CPP_SAN)
         add_test(NAME x3d_kiosk_soak_smoke COMMAND x3d_kiosk_soak --ticks 6000)
     endif()

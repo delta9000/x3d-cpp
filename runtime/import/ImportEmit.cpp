@@ -45,6 +45,7 @@
 #include "x3d/nodes/ScalarInterpolator.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/SpotLight.hpp"
+#include "x3d/nodes/Tangent.hpp"
 #include "x3d/nodes/TextureBackground.hpp"
 #include "x3d/nodes/TextureCoordinate.hpp"
 #include "x3d/nodes/TextureProperties.hpp"
@@ -946,6 +947,7 @@ private:
 
   static std::size_t sizeOf(const ImportMesh &m) {
     std::size_t n = (m.positions.size() + m.normals.size()) * sizeof(SFVec3f) +
+                    m.tangents.size() * sizeof(SFVec4f) +
                     m.colors.size() * sizeof(SFColorRGBA) + m.indices.size() * 2 * sizeof(int);
     for (const auto &uv : m.uvSets) n += uv.size() * sizeof(SFVec2f);
     for (const auto &v : m.influences) n += v.size() * (sizeof(int) + sizeof(float));
@@ -1027,6 +1029,37 @@ private:
     return multi;
   }
 
+  NodePtr tangentNode(const ImportMesh &mesh) {
+    if (mesh.tangents.empty()) return nullptr;
+    if (mesh.tangents.size() != mesh.positions.size()) {
+      clamped("incomplete tangent vectors dropped");
+      return nullptr;
+    }
+    // The glTF validator allows this much error in a unit vector's length.
+    // X3D limits each component to [-1, 1], so clamp the excess.
+    constexpr float kLimit = 1.0005f;
+    const auto unit = [](float v) { return std::abs(v) <= kLimit ? std::clamp(v, -1.0f, 1.0f) : v; };
+    MFVec4f vectors;
+    vectors.reserve(mesh.tangents.size());
+    for (auto t : mesh.tangents) {
+      t.x = unit(t.x);
+      t.y = unit(t.y);
+      t.z = unit(t.z);
+      // A partial stream would associate the remaining vectors with the
+      // wrong vertices. Check before calling the range-checked X3D setter.
+      if (!(std::abs(t.x) <= 1 && std::abs(t.y) <= 1 && std::abs(t.z) <= 1 && std::abs(t.w) == 1) ||
+          (t.x == 0 && t.y == 0 && t.z == 0)) {
+        clamped("invalid tangent vectors dropped");
+        return nullptr;
+      }
+      vectors.push_back({t.x, t.y, t.z, t.w});
+    }
+    auto tangent = std::make_shared<Tangent>();
+    tangent->setVector(std::move(vectors));
+    doc_.version = "4.1";
+    return tangent;
+  }
+
   NodePtr colorNode(const ImportMesh &mesh) {
     if (mesh.colors.size() != mesh.positions.size() || mesh.colors.empty()) return nullptr;
     const Vec4 f = colorFactor(mesh.materialIndex);
@@ -1088,8 +1121,10 @@ private:
         }
         its->setIndexUnchecked(idx);
         its->setCoord(coord);
-        if (normal) its->setNormal(normal);
-        else if (mesh.flatNormals) its->setNormalPerVertexUnchecked(false);
+        if (normal) {
+          its->setNormal(normal);
+          if (auto tangent = tangentNode(mesh)) its->setTangent(tangent);
+        } else if (mesh.flatNormals) its->setNormalPerVertexUnchecked(false);
         if (auto tc = texCoordFor(mesh, mesh.materialIndex)) its->setTexCoord(tc);
         if (auto c = colorNode(mesh)) its->setColor(c);
         its->setSolidUnchecked(!doubleSided(mesh.materialIndex));
@@ -2047,6 +2082,7 @@ private:
         ifs->setNormal(normal);
         ifs->setNormalIndexUnchecked(ci);
       }
+      if (!m.tangents.empty()) clamped("tangents on skinned meshes dropped");
       if (auto tc = texCoordFor(m, m.materialIndex)) {
         ifs->setTexCoord(tc);
         ifs->setTexCoordIndexUnchecked(li);

@@ -16,21 +16,20 @@ without a package. The first build compiles the runtime and takes about half an 
 
 ## 1. Install the tools
 
-Every system needs [mise](https://mise.jdx.dev/getting-started.html), which runs the build and fetches the
-[Slang](https://github.com/shader-slang/slang) shader compiler, and the current stable Rust from
+Every system needs [mise](https://mise.jdx.dev/getting-started.html), which runs the build, and the current stable Rust from
 [rustup](https://rustup.rs/). The Rust that Linux distributions package is mostly too old. The rest depends on the system.
 
 ### Debian and Ubuntu
 
 ```sh
-sudo apt install g++ cmake ninja-build git curl patch python3 nodejs pkg-config \
+sudo apt install g++ cmake ninja-build git curl patch python3 pkg-config \
   libclang-dev libasound2-dev libudev-dev mesa-vulkan-drivers
 ```
 
 ### Fedora
 
 ```sh
-sudo dnf install gcc-c++ cmake ninja-build git curl patch python3 nodejs pkgconf-pkg-config \
+sudo dnf install gcc-c++ cmake ninja-build git curl patch python3 pkgconf-pkg-config \
   clang-devel alsa-lib-devel systemd-devel mesa-vulkan-drivers
 ```
 
@@ -38,12 +37,12 @@ sudo dnf install gcc-c++ cmake ninja-build git curl patch python3 nodejs pkgconf
 
 ```sh
 xcode-select --install
-brew install cmake ninja node
+brew install cmake ninja
 ```
 
 ### Windows
 
-Install Visual Studio 2022 with the C++ desktop workload, Git for Windows, CMake, Ninja, Python, Node.js
+Install Visual Studio 2022 with the C++ desktop workload, Git for Windows, CMake, Ninja, Python
 and LLVM. Do the next steps in Git Bash, started from the x64 Native Tools Command Prompt:
 
 ```bat

@@ -102,13 +102,13 @@ public:
    * SFBool; access: inputOutput. Borrows the stored value.
    * @details
    */
-  const SFBool &getEnabled() const { return _enabled; }
+  const SFBool &getEnabled() const { return X3DSoundNode::getEnabled(); }
 
   /**
    * Access: inputOutput.
    * @details
    */
-  void setEnabled(const SFBool &value) { _enabled = value; }
+  void setEnabled(const SFBool &value) { X3DSoundNode::setEnabled(value); }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -183,8 +183,6 @@ private:
 
   ChannelInterpretationChoices _channelInterpretation{
       ChannelInterpretationChoices::SPEAKERS};
-
-  SFBool _enabled;
 
   SFFloat _gain;
 

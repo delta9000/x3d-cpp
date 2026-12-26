@@ -20,10 +20,9 @@ wgpu on Vulkan. It runs worlds with the [`x3d` crate](../subsystems/rust-crate.m
 
 ## Build and render
 
-The Linux build needs CMake, Ninja, a C++20 compiler, Rust with Cargo,
-libclang for bindgen, Python 3, Node and the [Slang](https://github.com/shader-slang/slang/releases)
-compiler `slangc` (on `PATH`, or named by `SLANGC`; `mise install` provides the
-pinned version). Rendering needs the Vulkan loader
+The Linux build needs CMake, Ninja, a C++20 compiler, Rust 1.90 or later with
+Cargo and libclang for bindgen. The shaders are committed as WGSL
+([generated files](#generated-files)). Rendering needs the Vulkan loader
 and a driver that supports blending into RGBA32Float attachments and, for
 four samples, multisampling that format. The pixel gate also needs the
 Khronos validation layer (`vulkan-validation-layers` on Fedora,
@@ -95,7 +94,7 @@ to one and use a less-than test with positive slope bias.
 | `src/lib.rs`, `src/main.rs` | The `x3d_wgpu` library and the `x3d-wgpu` executable over it |
 | `src/cave.rs`, `src/cave/cache.rs` | Room frames, host deltas, eyes, visibility, retained targets and live and exact drawing |
 | `src/world_view.rs` | A world in a window, through its own cameras |
-| `build.rs`, `extract.mjs` | Compile the shared shaders with `examples/web/gen_shaders.py`, validate the modules, read the layout sizes and build the glyph atlas in Cargo’s output directory |
+| `generated/`, `generate.py`, `extract.mjs`, `build.rs` | [Generated files](#generated-files) and the check that they are current |
 | `src/feed.rs`, `src/camera.rs` | Session and handle lifetimes, snapshot, camera fitting, layer and clip rectangles |
 | `src/gpu.rs`, `src/render.rs` | Resource layouts, pipelines, per-item uniforms, nested RenderedTexture passes, generated cube faces, colour and depth passes, MSAA resolve and padded readback |
 | `src/mesh.rs`, `src/material.rs`, `src/images.rs`, `src/decoding.rs` | Deformed mesh and particle uploads, lines, points, glyphs, front and back materials, hatch settings, texture stages, 3D slices, cube maps, mipmaps and image decoding |
@@ -103,6 +102,27 @@ to one and use a less-than test with positive slope bias.
 | `src/program.rs` | [Author shader programs](#author-shader-programs): the session's shader callbacks, compiled programs, their textures, samplers and uniforms |
 | `src/lighting.rs`, `src/shadow.rs`, `src/occluders.rs` | Background and fog, scoped lights, projectors and the tree of their casters, shadow depth layers, environment maps and irradiance projection |
 | `src/volume.rs`, `src/splats.rs` | Packed voxel and transfer tables, style operations and isosurfaces, splat covariances, spherical harmonics, compute sorting, tile lists and the batches kept between frames |
+
+### Generated files
+
+`generated/` holds what the host takes from the browser renderer: the WGSL of
+the `vulkan` modules in `examples/web/shaders/modules.json`, the buffer
+layout, the MultiTexture mode order and the glyph atlas. It is committed, so a
+Cargo build runs no other tool. After a change to one of the sources, run
+
+```sh
+mise run wgpu-gen    # python3 examples/wgpu_host/generate.py
+```
+
+This needs Python 3, Node and the [Slang](https://github.com/shader-slang/slang/releases)
+compiler `slangc` in the version `mise.toml` pins, on `PATH` or named by
+`SLANGC`. Another version can write different WGSL.
+
+| Check | Finds |
+|---|---|
+| `build.rs` | A `.slang` file or `modules.json` that changed without `generated/`. The build stops. |
+| `generate.py --check`, at the start of `mise run wgpu-pixels` | Any difference from what the sources give now |
+| `shaders_are_valid` | WGSL that naga refuses |
 
 ### Movies
 
@@ -357,6 +377,34 @@ picture of each option.
 `window_views` compares both modes with the snapshot renderer over a resize, and
 measures that a ball in a narrow viewport is round. `corner_views` does the
 same comparison for corners.
+
+### With egui
+
+`x3d-wgpu` uses wgpu 31. A device can only be shared between crates with the
+same wgpu major, and eframe 0.38, the latest release on 2026-12-25, uses
+wgpu 30. The [desktop browser](../desktop-browser.md) builds egui with a small patch that
+moves it to wgpu 31. An application can use the same copies:
+
+1. Run `apps/browser/egui/fetch.sh` in the x3d-cpp checkout. It needs `curl`
+   and `patch`, and writes `apps/browser/egui/crates/`.
+2. Point Cargo at them in the application's own `Cargo.toml`. Cargo ignores
+   `[patch]` in a dependency.
+
+```toml
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "wayland", "wgpu", "x11"] }
+wgpu = "31"
+x3d-wgpu = { path = "x3d-cpp/examples/wgpu_host" }
+
+[patch.crates-io]
+eframe = { path = "x3d-cpp/apps/browser/egui/crates/eframe-0.38.1" }
+egui-wgpu = { path = "x3d-cpp/apps/browser/egui/crates/egui-wgpu-0.38.1" }
+```
+
+eframe 0.38 needs Rust 1.95 or later. An application that keeps the released
+eframe can give the renderer a device of its own (`Gpu::new`), read the
+picture back and upload it as an egui texture, at the cost of a copy
+through main memory per frame.
 
 ### Drawing into host targets
 

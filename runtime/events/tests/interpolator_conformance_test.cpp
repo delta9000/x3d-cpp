@@ -28,6 +28,7 @@
 #include <any>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -248,6 +249,67 @@ TEST_CASE("interpolator conformance: squad") {
   r = sq3->getValue_changed();
   float len = std::sqrt(r.x * r.x + r.y * r.y + r.z * r.z);
   CHECK_MESSAGE((feq(std::fabs(r.z), 1.0f) || len < kEps), ("squad N=3 f=0.5 axis about Z (finite unit)"));
+}
+
+TEST_CASE("Hermite locates late spans, duplicate keys and the last available value") {
+  MFFloat keys(16000);
+  MFVec3f values(15999);
+  for (std::size_t i = 0; i < keys.size(); ++i) keys[i] = static_cast<float>(i);
+  for (std::size_t i = 0; i < values.size(); ++i) values[i].x = keys[i];
+  auto sample = [&](float t) { return hermiteSpline(keys, values, {}, false, false, t).x; };
+  CHECK(feq(sample(15001.5f), 15001.5f));
+  CHECK(sample(15998.5f) == values.back().x);
+  keys[15002] = keys[15001];
+  CHECK(sample(15001) == values[15002].x);
+  CHECK(sample(std::numeric_limits<float>::quiet_NaN()) == values.front().x);
+}
+
+TEST_CASE("Squad keeps a steady turn through wrapped heading keys") {
+  constexpr float pi = 3.14159265f;
+  const MFFloat keys{0, 1, 2, 3};
+  for (float direction : {-1.0f, 1.0f}) {
+    for (float wrap : {pi, 2 * pi}) {
+      // Express the second half of a uniform turn one revolution away.
+      // This flips quaternion signs both inside and beside the active span.
+      MFRotation values;
+      for (int i = 0; i < 4; ++i) {
+        const float angle = wrap + 0.2f * (i - 1.5f) - (i >= 2 ? 2 * pi : 0);
+        values.push_back({0, 1, 0, direction * angle});
+      }
+      for (float t : {0.25f, 0.75f, 1.25f, 1.5f, 1.75f, 2.25f, 2.75f}) {
+        const auto r = squadOrientation(keys, values, t);
+        const float heading = direction * (wrap + 0.2f * (t - 1.5f));
+        // The equivalent axis-angle may use either sign for the axis.
+        CHECK(feq(r.y * std::sin(r.angle), std::sin(heading)));
+        CHECK(feq(std::cos(r.angle), std::cos(heading)));
+      }
+    }
+  }
+}
+
+TEST_CASE("Squad uses local cubic controls late in a long track") {
+  MFFloat keys(16000);
+  for (std::size_t i = 0; i < keys.size(); ++i) keys[i] = static_cast<float>(i);
+  MFRotation values(keys.size(), {1, 0, 0, 2});
+  values[15000] = {0, 0, 1, 0};
+  values[15001] = {0, 0, 1, 0.2f};
+  values[15002] = {0, 0, 1, 0.8f};
+  values[15003] = {0, 0, 1, 1.6f};
+  // The control angles are 0.1 and 0.75. Blend their midpoint equally
+  // with the keys' midpoint at s = 1/2.
+  const auto r = squadOrientation(keys, values, 15001.5f);
+  CHECK(feq(r.z * r.angle, 0.4625f));
+}
+
+TEST_CASE("Squad bounds the search to available key-value pairs") {
+  const MFRotation values{{0, 1, 0, 0}, {0, 1, 0, 0.2f}, {0, 1, 0, 0.6f}, {0, 1, 0, 1}};
+  CHECK(feq(squadOrientation({0, 1, 1, 2}, values, 1).angle, 0.6f));
+  CHECK(squadOrientation({0, 1, 2}, values, 3) == values[2]);
+  CHECK(squadOrientation({0, 1, 2, 3, 4}, values, 3.5f) == values.back());
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  CHECK(std::isfinite(squadOrientation({0, nan, 1}, values, 0.25f).angle));
+  CHECK(std::isfinite(squadOrientation({0, 2, 1, 3}, values, 1.5f).angle));
+  CHECK(std::isfinite(squadOrientation({0, 1, 2}, values, nan).angle));
 }
 
 // EaseInEaseOut (§19.4.4 algorithm)

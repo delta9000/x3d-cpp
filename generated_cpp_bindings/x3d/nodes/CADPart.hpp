@@ -86,7 +86,7 @@ public:
    * MFNode; access: inputOutput. Borrows the stored value.
    * @details Grouping nodes contain an ordered list of children nodes.
    */
-  const MFNode &getChildren() const { return _children; }
+  const MFNode &getChildren() const { return X3DGroupingNode::getChildren(); }
 
   /**
    * @details Permitted X3D node types: "CADFace"
@@ -207,19 +207,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const MFNode &)> _onAddChildrenHandler;
-
   SFVec3f _center;
-
-  MFNode _children;
-
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const MFNode &)> _onRemoveChildrenHandler;
 
   SFRotation _rotation;
 

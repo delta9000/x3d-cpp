@@ -100,6 +100,8 @@ public:
    *          is interrupted and treated as a script error; the script stays
    *          loaded and later calls get a fresh budget. Zero disables the limit.
    *          A backend without an interrupt mechanism may ignore it.
+   *          ScriptSystem gives the event functions of one Script the same time
+   *          together in one tick; the events left over wait for the next tick.
    */
   void setCallBudget(std::chrono::milliseconds budget) { callBudget_ = budget; }
   std::chrono::milliseconds callBudget() const { return callBudget_; }

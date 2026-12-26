@@ -81,11 +81,22 @@ const char *accessName(AccessType access) {
   return "inputOutput";
 }
 
-FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name) {
+FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name,
+                    bool listener = false) {
   require(name && *name, X3D_ERR_ARGUMENT, "field name is empty");
   auto &context = session.runtime->context();
   if (auto iface = context.protoFieldInfo(node, name)) return std::move(*iface);
   if (auto field = runtime::findEffectiveField(node, context.authorFields(), name)) return std::move(*field);
+  // An outputOnly field or a Script can have a literal name ending in
+  // _changed. Only try the ROUTE source alias after exact lookup failed.
+  constexpr std::string_view suffix = "_changed";
+  std::string_view source(name);
+  if (listener && source.size() > suffix.size() && source.ends_with(suffix)) {
+    source.remove_suffix(suffix.size());
+    if (auto field = runtime::findEffectiveField(node, context.authorFields(), source);
+        field && field->access == AccessType::InputOutput)
+      return std::move(*field);
+  }
   throw OwnedError{X3D_ERR_NOT_FOUND, node.nodeTypeName() + " has no field '" + name + "'"};
 }
 
@@ -193,7 +204,7 @@ x3d_status x3d_session_add_field_listener(x3d_session *pointer, const x3d_node *
     auto &session = checkedSession(pointer);
     require(callback, X3D_ERR_ARGUMENT, "listener callback is null");
     const auto node = checkedNode(session, handle);
-    auto info = findField(session, *node, field);
+    auto info = findField(session, *node, field, true);
     if (info.access != AccessType::InputOutput && info.access != AccessType::OutputOnly)
       throw OwnedError{X3D_ERR_NOT_READABLE, node->nodeTypeName() + "." + info.x3dName + " is " +
                                                  accessName(info.access) + ", which sends no events to hear"};

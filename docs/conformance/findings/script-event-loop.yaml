@@ -1,0 +1,9 @@
+- id: SCRIPT-SELF-EVENT-LOOP
+  nodes: [Script]
+  clause: "4.4.8.3, 29.2"
+  severity: major
+  status: fixed
+  summary: "A Script that answered each event with a new node and a ROUTE back to itself received events without end, and the tick never returned."
+  note: >-
+    ScriptSystem gives the event functions of one Script one call budget together per tick and keeps the
+    rest for the next. script_system_test.cpp, browser_services_test.cpp.

@@ -2,7 +2,7 @@
 title: Mesh import
 summary: How glTF, BVH, Gaussian splats and, with optional backends, OBJ, FBX, Collada and USD become X3D documents, from code or with `x3d import`.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -176,6 +176,7 @@ warning in the report.
 | Hidden node | `Transform.visible FALSE`; lights below it get `on FALSE`, and skinned meshes `Shape.visible FALSE` |
 | Animated visibility | `BooleanSequencer` routed to the same fields |
 | Triangles without normals | `normalPerVertex FALSE` (glTF, and polygonal USD meshes) |
+| Unskinned glTF triangles with `NORMAL` and `TANGENT` | X3D 4.1 `Tangent` on the `IndexedTriangleSet`. The fourth component keeps the bitangent sign, including for normalized signed bytes and shorts from `KHR_mesh_quantization`. |
 | Mesh | `Shape` with `IndexedTriangleSet`, `IndexedLineSet` or `PointSet`; `Coordinate`, `Normal`, `ColorRGBA` |
 | `KHR_gaussian_splatting` points, splat captures | X3D 4.1 `GaussianSplats` (DEF/USE shared; the document version becomes 4.1), counted in `EmitReport::splats` ([Gaussian splats](extract-splats.md)) |
 | UV sets | `TextureCoordinate`, or `MultiTextureCoordinate` with `mapping` `uv<n>` when a material uses more than one set |
@@ -190,6 +191,13 @@ warning in the report.
 | Skin | `HAnimHumanoid` (version 2.0 by default): `HAnimJoint` tree, `HAnimSegment`, skin `Coordinate` and `Normal`, per-joint `skinCoordIndex`/`skinCoordWeight`, scaled to add to 1 for each vertex |
 | Animation | one `TimeSensor` per animation (loops); `PositionInterpolator`, `OrientationInterpolator`, `ScalarInterpolator`, `ColorInterpolator` and `ROUTE`s to the target fields |
 | Morph weights | `CoordinateInterpolator` and `NormalInterpolator` over the morphed points, keyed at the weight keys |
+
+The glTF reader warns about tangents on points or lines, a missing normal
+stream or an unsupported tangent accessor. If a direction is zero, a component
+is nonfinite or more than 0.0005 outside [−1, 1], or the sign differs from ±1, the emitter
+drops the whole tangent stream and keeps the triangles. `EmitReport` lists these
+drops and tangents omitted from skinned meshes. Smaller excesses are clamped. The importer ignores
+tangent morph deltas.
 
 `ImportOptions::autoplay` (`--autoplay`) picks which TimeSensors start enabled:
 the first (default), all or none. A host starts another by setting its

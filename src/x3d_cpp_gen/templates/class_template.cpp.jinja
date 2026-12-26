@@ -1,4 +1,4 @@
-{% set _node_members = fields | selectattr('has_member') | selectattr('runtime_field_type', 'in', ['SFNode', 'MFNode']) | list -%}
+{% set _node_members = local_fields | selectattr('has_member') | selectattr('runtime_field_type', 'in', ['SFNode', 'MFNode']) | list -%}
 #include "x3d/nodes/{{ class_name }}.hpp"
 
 {% if emit_reflection or _node_members or fields | selectattr('has_range_diagnostics') | list -%}
@@ -116,7 +116,7 @@ namespace x3d::nodes {
 using namespace x3d::core;
 {% endif %}
 {% if not default_overrides %}
-{% set members = fields | selectattr('has_member') | rejectattr('runtime_field_type', 'equalto', 'SFEnum') | list %}
+{% set members = local_fields | selectattr('has_member') | rejectattr('runtime_field_type', 'equalto', 'SFEnum') | list %}
 {{ class_name }}::{{ class_name }}(){{ " noexcept" if nothrow else "" }}{% if members %}
     : {% for field in members -%}
         {{ field.cpp_ident }}{ {% if field.has_default %}getDefault{{ field.name_pascal }}(){% else %}{{ field.type_default_expr or "" }}{% endif %} }{{ ", " if not loop.last else "" }}
@@ -187,11 +187,19 @@ const std::vector<std::string>& {{ class_name }}::acceptable{{ field.name_pascal
 {% endif %}
 {% if field.is_event %}
 void {{ class_name }}::{{ field.handler_name }}(const {{ field.cpp_type }}& value) {
+    {% if field.x3d_name in forwarded -%}
+    {{ forwarded[field.x3d_name] }}::{{ field.handler_name }}(value);
+    {%- else -%}
     if ({{ field.handler_member }}) {{ field.handler_member }}(value);
+    {%- endif %}
 }
 
 void {{ class_name }}::{{ field.handler_setter_name }}(std::function<void(const {{ field.cpp_type }}&)> handler) {
+    {% if field.x3d_name in forwarded -%}
+    {{ forwarded[field.x3d_name] }}::{{ field.handler_setter_name }}(std::move(handler));
+    {%- else -%}
     {{ field.handler_member }} = std::move(handler);
+    {%- endif %}
 }
 {% elif field.x3d_name in out_of_line_writes %}
 {% if field.has_constraints %}
@@ -211,7 +219,11 @@ void {{ class_name }}::{{ field.setter_name }}(const {{ field.cpp_type }}& value
 {% endif %}
 {% set writer = field.emitter_name if field.is_readonly else field.reader_setter_call %}
 void {{ class_name }}::{{ writer }}(const {{ field.cpp_type }}& value) {
+    {% if field.x3d_name in forwarded -%}
+    {{ forwarded[field.x3d_name] }}::{{ writer }}(value);
+    {%- else -%}
     {{ field.cpp_ident }} = value;
+    {%- endif %}
     {%- if class_name == "HAnimMotion" and field.x3d_name == "frameCount" %}
     if (!_hasExplicitEndFrame) _endFrame = value > 0 ? value - 1 : 0;
     {%- elif class_name == "HAnimMotion" and field.x3d_name in ["endFrame", "frameIndex"] %}
@@ -222,10 +234,14 @@ void {{ class_name }}::{{ writer }}(const {{ field.cpp_type }}& value) {
 }
 {% if field.needs_move_overload %}
 void {{ class_name }}::{{ field.setter_name }}({{ field.cpp_type }}&& value) {
-    {%- if field.has_constraints %}
+    {%- if field.has_constraints and field.x3d_name not in forwarded %}
     {{ field.validator_name }}(value);
     {%- endif %}
+    {% if field.x3d_name in forwarded -%}
+    {{ forwarded[field.x3d_name] }}::{{ field.setter_name }}(std::move(value));
+    {%- else -%}
     {{ field.cpp_ident }} = std::move(value);
+    {%- endif %}
     {%- if class_name == "Convolver" and field.x3d_name == "buffer" %}
     recordBufferWrite();
     {%- endif %}

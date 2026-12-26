@@ -68,6 +68,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["examples/web/CMakeLists.txt"], {"cpp", "examples", "wasm", "webgpu"}),
         (["examples/web/web/x3d-webgpu.js"], {"cpp", "examples", "wasm", "webgpu", "wgpu"}),
         (["examples/web/tests/harness.mjs"], {"cpp", "examples", "wasm", "webgpu"}),
+        (["examples/wgpu_host/generated/surface.wgsl"], {"cpp", "examples", "wgpu", "browser"}),
         (["examples/wgpu_host/src/cave/cache.rs"], {"cpp", "examples", "wgpu", "browser"}),
         (["examples/web/web/webgpu/meshes.js"], {"cpp", "examples", "webgpu", "wgpu"}),
         (["examples/web/shaders/surface/shade.slang"], {"cpp", "examples", "wasm", "webgpu", "wgpu", "browser"}),

@@ -76,10 +76,10 @@ void ScriptSystem::runEventsProcessed(X3DExecutionContext &ctx) {
       // Flush deferred (lazy / mustEvaluate=FALSE) inputs.
       if (runDeferred(e, index)) ran = true;
       if (e.handle == kInvalidScriptHandle) continue;
-      if (!e.deferred.empty()) ran = true; // handled in the next pass
+      if (!e.deferred.empty() && !overTime(e)) ran = true; // handled in the next pass
       if (e.receivedEventThisTick && !processed.contains(&e)) {
-        if (outOfTime()) {
-          stopAt(index);
+        if (outOfTime() || (overTime(e) && !e.deferred.empty())) {
+          if (outOfTime()) stopAt(index);
           e.owesProcessed = true;
           carry(e);
         } else {
@@ -96,14 +96,14 @@ void ScriptSystem::runEventsProcessed(X3DExecutionContext &ctx) {
   }
   for (std::size_t i = 0; i < scripts_.size(); ++i) {
     scripts_[i]->sai.clearSelfPosts();
-    if (!scripts_[i]->deferred.empty() && outOfTime()) carry(*scripts_[i]);
+    if (!scripts_[i]->deferred.empty() && (outOfTime() || overTime(*scripts_[i]))) carry(*scripts_[i]);
   }
 }
 
 bool ScriptSystem::outOfTime() const {
   auto limit = tickBudget_;
   if (limit.count() <= 0) return false;
-  if (!ticked_) // the Scripts of a new session start
+  if (ticks_ == 0) // the Scripts of a new session start
     for (const auto &engine : engines_) {
       if (engine->callBudget().count() <= 0) return false;
       limit = std::max(limit, engine->callBudget());
@@ -122,6 +122,31 @@ void ScriptSystem::stopAt(std::size_t index) {
                              " ms of this tick; the rest runs in the next ones\n");
 }
 
+bool ScriptSystem::overTime(const Entry &e) const {
+  if (!e.engine || e.eventTick != ticks_) return false;
+  const auto limit = e.engine->callBudget();
+  return limit.count() > 0 && e.eventTime >= limit;
+}
+
+void ScriptSystem::noteOverTime(Entry &e) {
+  if (std::exchange(e.overTimeLogged, true)) return;
+  e.sai.print("event functions used " + std::to_string(e.engine->callBudget().count()) +
+              " ms of one tick; the other events wait for the next\n");
+}
+
+void ScriptSystem::runEvent(Entry &e, const std::string &name, const std::any &value, X3DFieldType type,
+                            double timestamp) {
+  if (std::exchange(e.eventTick, ticks_) != ticks_) e.eventTime = {};
+  // `e` can be erased by its own call unless a walk is in progress.
+  const IterationGuard guard(*this);
+  const struct Timed {
+    Entry &e;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    ~Timed() { e.eventTime += std::chrono::steady_clock::now() - start; }
+  } timed{e};
+  runScript(e, [&] { e.engine->invoke(e.handle, name, value, type, timestamp); });
+}
+
 // Run the inputs waiting for `e`, in arrival order, while there is time.
 // Returns whether any ran.
 bool ScriptSystem::runDeferred(Entry &e, std::size_t index) {
@@ -129,10 +154,11 @@ bool ScriptSystem::runDeferred(Entry &e, std::size_t index) {
   auto batch = std::exchange(e.deferred, {});
   for (std::size_t i = 0; i < batch.size(); ++i) {
     if (e.handle == kInvalidScriptHandle) return true; // retired mid-flush
-    if (outOfTime()) {
+    if (outOfTime() || overTime(e)) {
       e.deferred.insert(e.deferred.begin(), std::make_move_iterator(batch.begin() + static_cast<std::ptrdiff_t>(i)),
                         std::make_move_iterator(batch.end()));
-      stopAt(index);
+      if (outOfTime()) stopAt(index);
+      else noteOverTime(e);
       return i > 0;
     }
     auto &ev = batch[i];
@@ -140,7 +166,7 @@ bool ScriptSystem::runDeferred(Entry &e, std::size_t index) {
       e.engine->updateField(e.handle, ev.updateField, ev.value, ev.type);
       if (e.handle == kInvalidScriptHandle) return true;
     }
-    runScript(e, [&] { e.engine->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp); });
+    runEvent(e, ev.eventName, ev.value, ev.type, ev.timestamp);
     e.receivedEventThisTick = true;
     e.lastEventTimestamp = ev.timestamp;
   }
@@ -171,7 +197,7 @@ void ScriptSystem::awaitProgram(Entry &e, DeferredEvent event) {
 
 // A new tick has its full time, and what the last one left goes first.
 void ScriptSystem::startTick() {
-  ticked_ = true;
+  ++ticks_;
   spent_ = {};
   first_ = std::exchange(stopped_, std::nullopt).value_or(0);
   if (!std::exchange(carrying_, false)) return;

@@ -2148,3 +2148,37 @@ TEST_CASE("browser services: EnableInlineViewpoints takes an Inline's viewpoints
     CHECK(bound(*session) == "C");
   }
 }
+
+TEST_CASE("a Script that adds a node and a ROUTE back to itself on each event lets the tick end") {
+  // One event per field and timestamp does not end these: each event comes from a new node.
+  const std::string viaSensor =
+      "var s = Browser.currentScene.createNode('TimeSensor'); s.cycleInterval = 100;"
+      "Browser.addRoute(s, 'fraction_changed', self, 'go'); Browser.currentScene.addRootNode(s);";
+  const std::string viaWrite =
+      "var s = Browser.currentScene.createNode('Transform');"
+      "Browser.addRoute(s, 'visible_changed', self, 'on'); s.visible = false;";
+  for (const auto &engine : engines()) {
+    for (const auto &code : {viaSensor, viaWrite}) {
+      CAPTURE(engine.name);
+      CAPTURE(code);
+      const Engine quick{engine.name, [&] {
+                           auto made = engine.make();
+                           made->setCallBudget(std::chrono::milliseconds(200));
+                           return made;
+                         }};
+      auto session = start(quick, "<Script DEF='S' directOutput='true' mustEvaluate='true'>"
+                                  "<field name='self' type='SFNode' accessType='initializeOnly'><Script USE='S'/></field>"
+                                  "<field name='go' type='SFFloat' accessType='inputOnly'/>"
+                                  "<field name='on' type='SFBool' accessType='inputOnly'/>"
+                                  "<![CDATA[ecmascript:"
+                                  "function initialize() { more(); } function go() { more(); } function on() { more(); }"
+                                  "function more() { " + code + " }]]></Script>");
+      session->tick(1); // returns
+      session->tick(2);
+      const auto script = std::dynamic_pointer_cast<nodes::Script>(session->scene().resolve("S"));
+      REQUIRE(script);
+      CHECK(session->scripts()->saiFor(script.get())->log().find(
+                "event functions used 200 ms of one tick; the other events wait for the next\n") != std::string::npos);
+    }
+  }
+}

@@ -155,7 +155,7 @@ public:
    * @details Optional single contained geometry node provides geometry used for
    * each particle when geometryType=GEOMETRY.
    */
-  const SFNode &getGeometry() const { return _geometry; }
+  const SFNode &getGeometry() const { return X3DShapeNode::getGeometry(); }
 
   /**
    * @details Permitted X3D node types: "X3DGeometryNode"
@@ -433,8 +433,6 @@ private:
   SFNode _emitter;
 
   SFBool _enabled;
-
-  SFNode _geometry;
 
   SFString _geometryType;
 

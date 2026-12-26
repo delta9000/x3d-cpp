@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - extract.md
   - ../native-host-contract.md
@@ -124,12 +124,19 @@ Selection deltas are decided in
 
 ## Structural deltas
 
-A structural tick is one with `DirtyChildren` (SFNode/MFNode writes, Inline
+A structural tick is one with `DirtyChildren` (node reference edits, Inline
 loads and unloads, `visible` changes, `LayerSet.order` edits), a scalar
-`HAnimHumanoid` configuration edit, or a scene topology revision. The
+`HAnimHumanoid` configuration edit, or a topology revision that may affect placements. The
 extractor checks the whole edit against its last topology revision in
 `SceneExtractor::Impl::refreshStructureScoped`. If any site fails a check,
 the extractor takes one replacement snapshot for the whole scene.
+
+`CollisionSensor.contacts`, `CollisionSensor.intersections` and pick results
+can change on every tick without changing any placement. The extractor checks
+the structure log since its baseline. These reports alone leave the baseline
+intact. Their ROUTEs still fire, and the destination of each write can change
+the render feed. A change to `GeoLOD.children` still changes the displayed
+tiles. If the log has lost the baseline revision, the structural check runs.
 
 ### Scoped structural deltas
 
@@ -223,7 +230,7 @@ and is empty otherwise, including for the first delta. C hosts read
 |---|---|
 | `ViewChange` | `delta()` was asked for another view than the last one. |
 | `MissedTick` | A tick that changed the scene was cleared before any delta read it. |
-| `NodeEdit` | An SFNode write, an MFNode write that is not a scoped child edit, a `visible` change a `LayerSet.order` edit, or edits of several child lists in one tick. |
+| `NodeEdit` | A non-reporting SFNode or MFNode write outside a scoped child edit, a `visible` change, a `LayerSet.order` edit, or edits of several child lists in one tick. |
 | `StructureEdit` | An Inline edit, child edit or other topology change that fails a [scoped check](#scoped-structural-deltas). |
 | `DescriptorSource` | A source of a clip plane, LocalFog, shadow flag or humanoid configuration changed. |
 | `ZeroScale` | A Transform's scale became zero or stopped being zero. |

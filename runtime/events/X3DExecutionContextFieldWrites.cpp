@@ -719,6 +719,11 @@ constexpr std::uint64_t kPickSources = kKindPickMeshSource | kKindLayoutFrameSou
 
 FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, const FieldInfo *info) {
   const bool isNodeField = info && info->isNode();
+  // Sensor reports still own references and deliver events. Neither spatial
+  // index follows these edges. GeoLOD.children, which places tiles, is excluded
+  // by reportsOnly(). Any ROUTE destination gets its own write effects.
+  if (isNodeField && reportsOnly(*info))
+    return {DirtyField, true, true, true, bool(kind & kKindTransform), bool(kind & kPickSources)};
   // X3D 4.1 load reports describe the loaded image without changing what is drawn.
   if ((kind & kKindTextureLoad) &&
       (field == "width" || field == "height" || field == "depth" ||
@@ -736,7 +741,7 @@ FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, const 
   const bool isTransformNode = kind & kKindTransform;
   for (std::string_view f : kChildren)
     if (field == f) { flags = DirtyChildren; nodeReferencesChanged = true; }
-  // Every node-valued field participates in the scene indexes, not just
+  // Other node-valued fields participate in the scene indexes, not just
   // grouping children. Shape.geometry and geometry.coord replacements can
   // release their old node immediately and must refresh both indexes.
   if (isNodeField) {
@@ -776,7 +781,7 @@ FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, const 
     for (std::string_view f : kBounds)
       if (field == f) { flags |= DirtyBounds; break; }
   if (flags & DirtyChildren) flags |= DirtyBounds;
-  return {flags, isNodeField, isNodeField && reportsOnly(*info), nodeReferencesChanged, isTransformNode,
+  return {flags, isNodeField, false, nodeReferencesChanged, isTransformNode,
           bool(kind & kPickSources)};
 }
 

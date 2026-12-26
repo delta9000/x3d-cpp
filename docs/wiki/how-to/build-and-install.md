@@ -121,7 +121,9 @@ needs `sudo`. The prefix can be moved after installing.
 | Extension nodes | `X3D_CPP_BUILD_EXT` | [`x3d_load_options.extensions`](../reference/c-api/render-feed.md#external-geometry); off unless a load asks |
 
 - Rigid-body physics is left out. Add it with
-  `cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON`, which downloads Jolt.
+  `cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON`, which downloads Jolt at
+  configure time. For a machine without network access, see
+  [local copies](../reference/build-and-tasks.md#build-without-network-access).
 - `x3d view` needs the browser viewer. Run `mise run web` (needs emsdk and Rust) before
   `cmake --install`, or run both again later: the install picks up
   `build-web/site/` when it is there and says so when it is not

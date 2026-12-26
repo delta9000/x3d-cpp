@@ -10,10 +10,9 @@ using namespace x3d::core;
 MovieTexture::MovieTexture() noexcept
     : _colorDepth{}, _duration_changed{-1.0}, _hasSound{}, _height{},
       _loop{getDefaultLoop()}, _pitch{getDefaultPitch()},
-      _speed{getDefaultSpeed()},
-      _textureProperties{getDefaultTextureProperties()}, _width{} {}
+      _speed{getDefaultSpeed()}, _width{} {}
 
-MovieTexture::~MovieTexture() { releaseNodeRefs(_textureProperties); }
+MovieTexture::~MovieTexture() = default;
 
 std::string MovieTexture::getContainerFieldType() {
   return "containerFieldChoicesX3dUrlObjectTexture";
@@ -46,7 +45,7 @@ MovieTexture::acceptableTexturePropertiesNodeTypes() {
 }
 
 void MovieTexture::setTexturePropertiesUnchecked(const SFNode &value) {
-  _textureProperties = value;
+  X3DTexture2DNode::setTexturePropertiesUnchecked(value);
 }
 
 std::string MovieTexture::nodeTypeName() const { return "MovieTexture"; }

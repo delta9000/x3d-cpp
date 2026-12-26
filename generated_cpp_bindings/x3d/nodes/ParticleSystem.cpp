@@ -12,8 +12,8 @@ ParticleSystem::ParticleSystem()
     : _color{getDefaultColor()}, _colorKey{},
       _createParticles{getDefaultCreateParticles()},
       _emitter{getDefaultEmitter()}, _enabled{getDefaultEnabled()},
-      _geometry{getDefaultGeometry()}, _geometryType{getDefaultGeometryType()},
-      _isActive{}, _lifetimeVariation{getDefaultLifetimeVariation()},
+      _geometryType{getDefaultGeometryType()}, _isActive{},
+      _lifetimeVariation{getDefaultLifetimeVariation()},
       _maxParticles{getDefaultMaxParticles()},
       _particleLifetime{getDefaultParticleLifetime()},
       _particleSize{getDefaultParticleSize()}, _physics{},
@@ -22,7 +22,6 @@ ParticleSystem::ParticleSystem()
 ParticleSystem::~ParticleSystem() {
   releaseNodeRefs(_color);
   releaseNodeRefs(_emitter);
-  releaseNodeRefs(_geometry);
   releaseNodeRefs(_physics);
   releaseNodeRefs(_texCoord);
 }
@@ -64,10 +63,12 @@ const std::vector<std::string> &ParticleSystem::acceptableGeometryNodeTypes() {
   return types;
 }
 
-void ParticleSystem::setGeometry(const SFNode &value) { _geometry = value; }
+void ParticleSystem::setGeometry(const SFNode &value) {
+  X3DShapeNode::setGeometry(value);
+}
 
 void ParticleSystem::setGeometry(SFNode &&value) {
-  _geometry = std::move(value);
+  X3DShapeNode::setGeometry(std::move(value));
 }
 
 SFString ParticleSystem::getDefaultGeometryType() { return "QUAD"; }

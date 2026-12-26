@@ -371,13 +371,14 @@ public:
     // function never starts inside another of the same Script.
     const bool wait = mustWait(*e);
     if (script->getMustEvaluate() && !e->running && !wait) {
-      runScript(*e, [&] { e->engine->invoke(e->handle, eventName, value, type, timestamp); });
+      runEvent(*e, eventName, value, type, timestamp);
       e->receivedEventThisTick = true;
       e->lastEventTimestamp = timestamp;
     } else {
       e->deferred.push_back(DeferredEvent{eventName, std::move(value), type,
                                           timestamp});
       if (wait) carry(*e);
+      if (overTime(*e)) noteOverTime(*e);
     }
   }
 
@@ -543,6 +544,9 @@ private:
     bool carried = false;       ///< `deferred` or `owesProcessed` is from an earlier tick
     bool owesProcessed = false; ///< an earlier tick's eventsProcessed() has not run
     bool dropped = false;       ///< "events dropped" printed
+    std::chrono::steady_clock::duration eventTime{}; ///< its event functions took this in tick `eventTick`
+    std::uint64_t eventTick = 0;
+    bool overTimeLogged = false;
     bool detached = false;  ///< detached during a walk; erased when it ends
     int running = 0;        ///< engine calls in progress (load or a function)
     bool urlPending = false; ///< url changed while running; reload on return
@@ -1117,15 +1121,22 @@ private:
   std::chrono::steady_clock::duration spent_{};
   std::chrono::steady_clock::time_point callsStart_{};
   int calls_ = 0;          ///< engine calls in progress, all Scripts
-  bool ticked_ = false;    ///< past session creation
+  std::uint64_t ticks_ = 0; ///< 0 while a session is created
   bool carrying_ = false;  ///< some Entry is carried
   bool lateLogged_ = false;
   std::size_t first_ = 0;  ///< the Script this tick's walks start at
   std::optional<std::size_t> stopped_; ///< the one it stopped at, where the next starts
 
   bool outOfTime() const;
+  /// The event functions of `e` have used a whole call budget in this tick. A
+  /// function that adds nodes and ROUTEs back to its own Script could otherwise
+  /// receive events forever: the limit of one event per field and timestamp
+  /// (§4.4.8.3) only ends a loop between nodes that already exist.
+  bool overTime(const Entry &e) const;
+  void noteOverTime(Entry &e);
+  void runEvent(Entry &e, const std::string &name, const std::any &value, X3DFieldType type, double timestamp);
   /// `e` has events waiting that the next one must not overtake.
-  bool mustWait(const Entry &e) const { return e.carried || outOfTime(); }
+  bool mustWait(const Entry &e) const { return e.carried || outOfTime() || overTime(e); }
   /// Entries in walk order: from first_ on, then the ones before it.
   std::size_t walkIndex(std::size_t i) const;
   void stopAt(std::size_t index);

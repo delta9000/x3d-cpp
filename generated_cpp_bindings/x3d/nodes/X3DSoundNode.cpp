@@ -6,8 +6,7 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
-X3DSoundNode::X3DSoundNode() noexcept
-    : _description{}, _enabled{getDefaultEnabled()} {}
+X3DSoundNode::X3DSoundNode() noexcept : _enabled{getDefaultEnabled()} {}
 
 X3DSoundNode::~X3DSoundNode() = default;
 

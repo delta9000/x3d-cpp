@@ -752,6 +752,47 @@ TEST_CASE("snapshot: a TransformSensor's targetObject is not drawn again") {
   CHECK(s->extractor().item(d.added.front()).path.front() == defOf(*s, "M"));
 }
 
+TEST_CASE("delta contract: contact reports keep the baseline but their ROUTEs can change it") {
+  auto s = sessionOf("<Transform DEF='T'><Shape DEF='S'><Box/></Shape></Transform>"
+                     "<CollisionSensor DEF='Probe'/>"
+                     "<ROUTE fromNode='Probe' fromField='isActive' toNode='S' toField='set_visible'/>");
+  auto &ctx = s->context();
+  auto *probe = defOf(*s, "Probe");
+  REQUIRE(probe);
+  const auto snap = s->fullSnapshot();
+  REQUIRE(snap.added.size() == 1);
+  int reports = 0;
+  ctx.observe(probe, "contacts", [&](const X3DExecutionContext::FieldEvent &event) {
+    CHECK(std::any_cast<const MFNode &>(event.value).size() == 1);
+    ++reports;
+  });
+  const auto report = [&] {
+    REQUIRE(ctx.postPhysicalEvent(probe, "contacts", MFNode{createX3DNode("Contact")}) == FieldWriteResult::Ok);
+    REQUIRE(ctx.postPhysicalEvent(probe, "intersections", MFNode{createX3DNode("CollidableShape")}) ==
+            FieldWriteResult::Ok);
+  };
+  for (int tick = 1; tick <= 3; ++tick) {
+    report();
+    if (tick == 2) write(*s, "T", "translation", SFVec3f{1, 0, 0});
+    s->tick(tick);
+    const auto delta = s->delta();
+    CHECK(reports == tick);
+    CHECK_FALSE(delta.replacement);
+    CHECK(delta.removed.empty());
+    CHECK(delta.added.empty());
+    if (tick == 2) CHECK(delta.updatedTransform == snap.added);
+    else CHECK(delta.updatedTransform.empty());
+  }
+  report();
+  REQUIRE(ctx.postPhysicalEvent(probe, "isActive", false) == FieldWriteResult::Ok);
+  s->tick(4);
+  const auto hidden = s->delta();
+  CHECK(reports == 4);
+  CHECK(hidden.replacement == ReplacementReason::NodeEdit);
+  CHECK(hidden.removed == snap.added);
+  CHECK(hidden.added.empty());
+}
+
 TEST_CASE("delta contract: a replacement names its reason") {
   auto s = sessionOf("<Transform DEF='T'><Shape DEF='S'><Box/></Shape></Transform><Group DEF='G'/>");
   CHECK_FALSE(s->delta().replacement); // the first delta is a baseline

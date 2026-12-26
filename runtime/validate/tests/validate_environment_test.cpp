@@ -425,6 +425,41 @@ TEST_CASE("validate reports a ninth simultaneous authored light in X3D 4.0 annex
   CHECK(over.front().message.starts_with("Interchange allows"));
 }
 
+TEST_CASE("validate checks background gradients in the declared angle unit") {
+  for (const std::string node : {"Background", "TextureBackground"}) {
+    CAPTURE(node);
+    const auto check = [&](const std::string &unit, const std::string &factor,
+                           const std::string &sky, const std::string &ground, bool valid) {
+      CAPTURE(unit);
+      CAPTURE(sky);
+      CAPTURE(ground);
+      auto doc = sdk::parseDocument(
+          "<X3D profile='Full' version='4.0'><head><unit category='angle' name='" + unit +
+          "' conversionFactor='" + factor + "'/></head><Scene><" + node +
+          " skyAngle='" + sky + "' skyColor='0 0 0 1 0 0 1 1 1' groundAngle='" + ground +
+          "' groundColor='0 0 0 1 0 0 1 1 1'/></Scene></X3D>");
+      const auto issues = only(doc, Category::Range);
+      REQUIRE(issues.size() == (valid ? 0 : 2));
+      if (!valid) {
+        CHECK(issues[0].message.starts_with(node + ".groundAngle"));
+        CHECK(issues[1].message.starts_with(node + ".skyAngle"));
+      }
+      const auto session = sdk::RuntimeSession::create(std::move(doc));
+      CHECK(only(session->document(), Category::Range).size() == issues.size());
+    };
+    check("degree", "0.017453292519943295", "45 180", "0 90", true);
+    check("radian", "1", "0.785398 3.14159265", "0 1.57079633", true);
+    check("turn", "6.283185307179586", "0.125 0.5", "0 0.25", true);
+    check("radian", "1", "0.785398 3.1416", "0 1.5708", true);
+    check("degree", "0.0174533", "45 180", "0 90", true);
+    check("radian", "1", "0.785398 3.142", "0 1.571", false);
+    check("degree", "0.0174533", "45 180.1", "0 90.1", false);
+    check("degree", "0.017453292519943295", "45 270", "0 135", false);
+    check("radian", "1", "0.785398 4.712389", "0 2.356194", false);
+    check("turn", "6.283185307179586", "0.125 0.75", "0 0.375", false);
+  }
+}
+
 TEST_CASE("validate checks background gradient cardinality") {
   const auto valid = parse(R"(<X3D version='4.0'><Scene><Background/>)"
                            R"(<TextureBackground skyAngle='1' skyColor='0 0 0 1 1 1')"

@@ -7,14 +7,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
-ComposedShader::ComposedShader() noexcept
-    : _field{}, _IS{getDefaultIS()}, _metadata{getDefaultMetadata()}, _parts{} {
-}
+ComposedShader::ComposedShader() noexcept : _field{}, _parts{} {}
 
 ComposedShader::~ComposedShader() {
   releaseNodeRefs(_field);
-  releaseNodeRefs(_IS);
-  releaseNodeRefs(_metadata);
   releaseNodeRefs(_parts);
 }
 
@@ -36,9 +32,9 @@ const std::vector<std::string> &ComposedShader::acceptableISNodeTypes() {
   return types;
 }
 
-void ComposedShader::setIS(const SFNode &value) { _IS = value; }
+void ComposedShader::setIS(const SFNode &value) { X3DNode::setIS(value); }
 
-void ComposedShader::setIS(SFNode &&value) { _IS = std::move(value); }
+void ComposedShader::setIS(SFNode &&value) { X3DNode::setIS(std::move(value)); }
 
 SFNode ComposedShader::getDefaultMetadata() { return nullptr; }
 
@@ -47,10 +43,12 @@ const std::vector<std::string> &ComposedShader::acceptableMetadataNodeTypes() {
   return types;
 }
 
-void ComposedShader::setMetadata(const SFNode &value) { _metadata = value; }
+void ComposedShader::setMetadata(const SFNode &value) {
+  X3DNode::setMetadata(value);
+}
 
 void ComposedShader::setMetadata(SFNode &&value) {
-  _metadata = std::move(value);
+  X3DNode::setMetadata(std::move(value));
 }
 
 const std::vector<std::string> &ComposedShader::acceptablePartsNodeTypes() {

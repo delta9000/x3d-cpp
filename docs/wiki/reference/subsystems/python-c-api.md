@@ -2,7 +2,7 @@
 title: Python C API binding
 summary: How the x3d_c package loads the C library, guards its handles and callbacks, and gives access to every C function.
 tags: [reference, subsystem, python, c-api]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - ../python-api.md
   - ../../how-to/use-x3d-cpp-from-python.md
@@ -39,6 +39,9 @@ Before minor 29, the library supplies no parse error line, so `X3DError.line` is
   collected one releases it on whichever thread collects it. Closing twice is harmless.
 - Any thread may use a session or tileset, one at a time. A call that meets another
   thread's call raises `X3DError` with `Status.BUSY`, and so does `close()` while one runs.
+- On successful session close the binding releases all registered callbacks.
+  A retained `Listener` can then be removed harmlessly. A failed close leaves
+  the callbacks installed.
 - Using a closed handle, or a node of a closed session, raises `RuntimeError`.
 - What a method returns is a Python copy and outlives the tick and the session. A `Node`
   does not: it needs its session.

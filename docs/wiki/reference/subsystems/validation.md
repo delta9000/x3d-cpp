@@ -2,7 +2,7 @@
 title: Validation
 summary: Look up sdk::validate, its diagnostic categories, the profile and version fit, and non-throwing document loads.
 tags: [subsystem, validate, diagnostics, profile, version, load]
-updated: 2026-12-23
+updated: 2026-12-26
 related:
   - cli-suite.md
   - parse-readers.md
@@ -32,6 +32,13 @@ The parser calls `collectRangeWarnings` before PROTO and Inline expansion.
 It checks each node's generated ranges first, then the rules for its
 interfaces. `validate` reports the stored warnings before checking the
 expanded scene.
+
+For `Background` and `TextureBackground`, the collector applies the declared
+angle unit to each `skyAngle` and `groundAngle` before checking its range.
+The sky spans 0 to π radians and the ground spans 0 to π/2 radians, including
+both endpoints. The upper limits are the UOM's rounded 3.1416 and 1.5708, so an
+angle written to four decimals passes. A warning quotes the value in the file's own unit. Creating
+a runtime session preserves the warnings.
 
 The range, scene structure and profile walks reuse C++ interface checks for
 nodes of the same dynamic type. Each walk reads each node's own field values

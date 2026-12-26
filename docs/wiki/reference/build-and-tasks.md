@@ -168,7 +168,8 @@ JDK 17 or newer (`openjdk-17-jdk` on Debian and Ubuntu) on `PATH` or in
 `JAVA_HOME`. The summary says when it does not.
 
 These options download pinned sources into `<build directory>/_deps`. Without
-network access at configure time, pass a local copy of the sources:
+network access at configure time, pass a
+[local copy](#build-without-network-access) of the sources:
 
 | Option | Fetches | Local copy |
 |---|---|---|
@@ -179,8 +180,24 @@ network access at configure time, pass a local copy of the sources:
 | `X3D_CPP_BUILD_USD` | tinyusdz, at the commit in `cmake/x3d/import.cmake` | `FETCHCONTENT_SOURCE_DIR_TINYUSDZ` |
 | `X3D_CPP_FETCH_TILES_SAMPLES` | Cesium 3D Tiles samples | `X3D_TILES_SAMPLE_DIR` |
 
-Use a git clone for Jolt and tinyusdz: configure applies x3d-cpp's patch to
-that copy.
+### Build without network access
+
+Fetch the sources of the options in use on a connected machine, copy them
+over, and name them at configure time. For Jolt:
+
+```sh
+git clone --depth 1 --branch v5.5.0 https://github.com/jrouwe/JoltPhysics.git
+cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON \
+  -DFETCHCONTENT_SOURCE_DIR_JOLTPHYSICS="$PWD/JoltPhysics" -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+```
+
+- `FETCHCONTENT_FULLY_DISCONNECTED` makes CMake stop instead of trying a
+  download.
+- Use a git clone for Jolt and tinyusdz: configure applies x3d-cpp's patches to
+  that copy. Later configures find them applied.
+- A build directory that has already fetched its sources configures again
+  without network access.
+- The default build and the `install` preset download nothing.
 
 ## Compiled libraries
 
@@ -348,7 +365,10 @@ snapshot, item ids stay small and are never added twice, handles of nodes that
 stayed are unchanged, those of removed nodes report `X3D_ERR_DETACHED`, and no
 file descriptor or thread is left over. Over the run neither the heap nor the
 resident set may keep growing, apart from the node handles and load warnings
-that a session keeps until it is destroyed. `ctest` runs 6,000 ticks as `x3d_kiosk_soak_smoke`.
+that a session keeps until it is destroyed. The first
+60 visits, in which the tables of a session fill, do not count, and a run of
+fewer than 120 visits does not judge the memory at all. `ctest` runs 6,000 ticks
+as `x3d_kiosk_soak_smoke`, for the other checks.
 
 ## Floating-point determinism
 

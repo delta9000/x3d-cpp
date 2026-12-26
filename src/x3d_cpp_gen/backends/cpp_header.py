@@ -17,7 +17,7 @@ from jinja2 import Environment, FileSystemLoader
 from x3d_cpp_gen.conformance.node_floor import X3D_VERSIONS
 from x3d_cpp_gen.emit.core_names import core_names, used_core_names
 from x3d_cpp_gen.emit.core_types import gen_types_header
-from x3d_cpp_gen.emit.descriptors import build_descriptors, build_reflection_descriptors
+from x3d_cpp_gen.emit.descriptors import FieldDescriptor, build_descriptors, build_reflection_descriptors
 from x3d_cpp_gen.emit.enums import gen_enums_header, gen_enums_source
 from x3d_cpp_gen.emit.naming import cpp_comment, cpp_str, pascal
 from x3d_cpp_gen.emit.reflection import gen_reflection_header
@@ -62,6 +62,9 @@ class CppHeaderBackend:
         env.filters['cpp_comment'] = cpp_comment
         self._template = env.get_template('class_template.hpp.jinja')
         self._source_template = env.get_template('class_template.cpp.jinja')
+        # A custom template directory may predate the shared storage header.
+        storage_loader = FileSystemLoader([self.templates_dir, str(TEMPLATES_DIR)])
+        self._storage_template = env.overlay(loader=storage_loader).get_template('field_storage.hpp.jinja')
 
     @staticmethod
     def _reaches_root(name: str, graph: Dict[str, List[str]], root: str) -> bool:
@@ -98,6 +101,44 @@ class CppHeaderBackend:
             stack.extend(graph.get(base, []))
         return seen
 
+    def _field_storage(self, own_fields: Dict[str, List[FieldDescriptor]], graph):
+        """Resolve repeated declarations without changing the X3D interface graph.
+
+        A derived declaration keeps its accessor signatures and accepted child
+        types, but forwards reads and writes to its base. Independent interfaces
+        that meet on a node need one virtual base for their common value.
+        Match the generated type too: FontStyle.style and X3DNode.style differ.
+        """
+        ancestors = {name: self._ancestors(name, graph) for name in own_fields}
+        # A different default or validation contract needs its own implementation.
+        # The permitted child types can still differ (CADPart takes CADFace).
+        declarations = {
+            name: {(d.x3d_name, d.member_type, d.access_type, d.default_init_expr,
+                    d.constraint_checks): d for d in fields}
+            for name, fields in own_fields.items()
+        }
+        forwarded = {name: {} for name in own_fields}
+        for name, fields in declarations.items():
+            for key in fields:
+                for base in ancestors[name]:
+                    if key in declarations.get(base, {}):
+                        forwarded[name][key[0]] = base
+                        break
+
+        # These are the two value fields independently declared by sibling
+        # interfaces in 4.0 and 4.1. Neither needs a custom initializer,
+        # copy-on-write wrapper, release queue or event handler.
+        shared = {name: {} for name in own_fields}
+        for key in (("description", "SFString", "inputOutput", None, None),
+                    ("isActive", "SFBool", "outputOnly", None, None)):
+            for bases in ancestors.values():
+                roots = [base for base in bases if key in declarations.get(base, {})
+                         and key[0] not in forwarded[base]]
+                if len(roots) > 1:
+                    for root in roots:
+                        shared[root][key[0]] = declarations[root][key]
+        return forwarded, shared
+
     def emit(self, nodes: Dict[str, X3DNode],
              dependency_graph: Dict[str, List[str]], out_dir: str) -> None:
         # Node headers/sources land under x3d/nodes/ so the include spelling is
@@ -121,6 +162,12 @@ class CppHeaderBackend:
             n.name: build_descriptors(get_own_fields(n), self.enum_defs)
             for n in nodes.values()
         }
+        forwarded, shared = self._field_storage(own_fields, dependency_graph)
+        common = {key: field for group in shared.values() for key, field in group.items()}
+        if common:
+            path = os.path.join(out_dir, "x3d", "core", "X3DFieldStorage.hpp")
+            write_text(path, self._storage_template.render(fields=common.values()))
+            emitted_files.append(path)
         own_field_names = {name: {d.x3d_name for d in fields}
                            for name, fields in own_fields.items()}
         own_defaults = {(name, d.x3d_name): d.default_init_expr
@@ -182,6 +229,10 @@ class CppHeaderBackend:
             context = dict(
                 class_name=node.name,
                 fields=descriptors,
+                forwarded=forwarded[node.name],
+                shared_fields=shared[node.name].values(),
+                local_fields=[d for d in descriptors if d.x3d_name not in forwarded[node.name]
+                              and d.x3d_name not in shared[node.name]],
                 reflection_fields=reflection_descriptors,
                 default_overrides=default_overrides,
                 is_root=is_root,

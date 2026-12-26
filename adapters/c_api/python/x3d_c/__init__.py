@@ -36,7 +36,7 @@ __all__ = [
     "Layer", "Environment", "SceneEdit", "View", "ViewEye", "PickHit", "PickStep",
     "PointerTarget", "Navigation",
     "Viewpoint", "Field", "FieldType", "Image", "Diagnostic", "Meta", "BuildInfo",
-    "X3DError", "Status", "ResourceKind", "ResourceStatus", "PENDING", "X3D_C_API_VERSION", "abi",
+    "X3DError", "ValidationError", "Status", "ResourceKind", "ResourceStatus", "PENDING", "X3D_C_API_VERSION", "abi",
 ]
 
 PENDING = ResourceStatus.PENDING
@@ -172,6 +172,17 @@ Diagnostic = record("Diagnostic", abi.x3d_diagnostic,
 Meta = record("Meta", abi.x3d_meta_data, "One <meta> statement.")
 BuildInfo = record("BuildInfo", abi.x3d_build_info,
                    "The loaded library. `features` holds X3D_FEATURE_* bits.")
+
+
+class ValidationError(ValueError):
+    """A document failed validation before session creation. `diagnostics` includes warnings."""
+
+    def __init__(self, diagnostics: tuple[Diagnostic, ...]):
+        super().__init__(diagnostics)
+        self.diagnostics = diagnostics
+
+    def __str__(self):
+        return "\n".join(d.message for d in self.diagnostics)
 
 
 @dataclass(frozen=True)
@@ -372,20 +383,23 @@ class Library:
         return Cancel(self)
 
     def load_file(self, path: str | os.PathLike, *, resolver: Resolver | None = None,
-                  load: Options | None = None, session: Options | None = None) -> Session:
+                  load: Options | None = None, session: Options | None = None,
+                  validate: bool = False) -> Session:
         """Run a file. The document and the Inline and EXTERNPROTO files it names load from disk;
         the resolver serves what the session requests later. `load` and `session` set
-        x3d_load_options and x3d_session_options members by name."""
+        x3d_load_options and x3d_session_options members by name. With `validate=True`,
+        raise ValidationError before starting a document with validation errors."""
         with self.read_file(path, load=load) as doc:
-            return doc.open(resolver=resolver, session=session)
+            return doc.open(resolver=resolver, session=session, validate=validate)
 
     def load_string(self, source: str | bytes, *, base_dir: str | os.PathLike | None = None,
                     resolver: Resolver | None = None, load: Options | None = None,
-                    session: Options | None = None) -> Session:
+                    session: Options | None = None, validate: bool = False) -> Session:
         """Run XML, Classic VRML or JSON text or bytes. The resolver serves the load and the ticks.
-        Relative urls resolve from `base_dir`, by default the current directory."""
+        Relative urls resolve from `base_dir`, by default the current directory.
+        With `validate=True`, validation errors raise ValidationError before the session starts."""
         with self.read_string(source, base_dir=base_dir, resolver=resolver, load=load) as doc:
-            return doc.open(session=session)
+            return doc.open(session=session, validate=validate)
 
     def read_file(self, path: str | os.PathLike, *, load: Options | None = None) -> Document:
         """Parse a file, and the Inline and EXTERNPROTO files it names, without running it.
@@ -594,8 +608,11 @@ class _Handle:
             if status:
                 self._lib.put(pointer)
             else:
-                self._handlers = self._keep = ()
+                self._closed()
             self._check(status)
+
+    def _closed(self):
+        self._handlers = self._keep = ()
 
     def _count(self, function, *args):
         n = C.c_size_t()
@@ -658,11 +675,17 @@ class Document(_Handle):
         finally:
             self.warnings = self._diagnostics(warnings)
 
-    def open(self, *, resolver: Resolver | None = None, session: Options | None = None) -> Session:
+    def open(self, *, resolver: Resolver | None = None, session: Options | None = None,
+             validate: bool = False) -> Session:
         """Run the document, which becomes closed. Without a resolver of its own the session uses
         the one the document was read with. `session` sets x3d_session_options members by name.
-        Options the library refuses leave the document open."""
+        Options the library refuses leave the document open. With `validate=True`, validation
+        errors raise ValidationError and also leave the document open. Warnings allow startup."""
         self._handle  # Open, and not from its resolver.
+        if validate:
+            diagnostics = self.validate()
+            if any(d.severity == abi.X3D_DIAGNOSTIC_SEVERITY_ERROR for d in diagnostics):
+                raise ValidationError(diagnostics)
         scene = Session(self._lib, resolver)
         # A document's own handler may still be asked for deferred EXTERNPROTOs.
         scene._guards += (self._guard,)
@@ -757,7 +780,7 @@ class Listener:
         self._id = native_id
 
     def remove(self):
-        """End the callback. Removing it again does nothing."""
+        """End the callback. Repeated removal or removal after session close does nothing."""
         scene = self._session
         if self._token in scene._listeners:
             scene._check(scene._lib.x3d_session_remove_field_listener(scene._handle, self._id))
@@ -777,6 +800,11 @@ class Session(_Handle):
         self._tokens = itertools.count(1)
         # One callback for every listener: ctypes must not free one that is running.
         self._listener = self._guard.native(abi.x3d_field_listener, self._heard)
+
+    def _closed(self):
+        # Only after native destruction succeeds. A busy session still owns its listeners.
+        self._listeners.clear()
+        super()._closed()
 
     def tick(self, now_seconds: float):
         """Advance to this absolute time and deliver the queued writes, events and input."""
@@ -1181,7 +1209,8 @@ class Session(_Handle):
 
     def listen(self, node: str | Node, field: str, callback: Callable[[Any], None]) -> Listener:
         """Call `callback(value)` for each event of the field, inside the tick that delivers it.
-        An exception from it is raised by that tick, after the tick completes."""
+        An exception from it is raised by that tick, after the tick completes. An inputOutput
+        field can also be named by its ROUTE source alias, such as translation_changed."""
         if not callable(callback):
             raise TypeError(f"expected a callable, not {type(callback).__name__}")
         token, native = next(self._tokens), C.c_uint64()
