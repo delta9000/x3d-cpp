@@ -34,10 +34,11 @@ TEST_CASE("C API file paths are UTF-8 on every platform") {
   std::ofstream(dir / u8"\u68ee.gltf")
       << R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
          R"("buffers":[{"uri":"donn%C3%A9es.bin","byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],)"
-         R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],)"
+         R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},)"
+         R"({"bufferView":0,"componentType":5126,"count":3,"type":"VEC2"}],)"
          "\"images\":[{\"uri\":\"\xe6\xa3\xae.png\"}],"
          R"("textures":[{"source":0}],"materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],)"
-         R"("meshes":[{"primitives":[{"material":0,"attributes":{"POSITION":0}}]}]})";
+         R"("meshes":[{"primitives":[{"material":0,"attributes":{"POSITION":0,"TEXCOORD_0":1}}]}]})";
   const float points[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
   std::ofstream(dir / u8"donn\u00e9es.bin", std::ios::binary).write(reinterpret_cast<const char *>(points), sizeof points);
   std::ofstream(dir / u8"\u68ee.png", std::ios::binary) << "\x89PNG\r\n\x1a\n";

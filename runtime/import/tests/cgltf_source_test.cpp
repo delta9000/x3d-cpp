@@ -884,6 +884,20 @@ TEST_CASE("cgltf: a TANGENT component just above 1 from float rounding is clampe
   CHECK(mesh.tangents == std::vector<x3d::core::SFVec4f>{{1, 0, 0, 1}, {0, -1, 0, -1}, {-1, 0, 0, 1}});
 }
 
+TEST_CASE("import: allWarnings holds the backend's, the emitter's and the textures' warnings") {
+  imp::ImportReport report;
+  report.warnings = {"backend"};
+  report.emit.warnings = {"emitter"};
+  report.textures.missing = {"gone.png"};
+  report.textures.unpacked = {"a", "b"};
+  const auto all = report.allWarnings();
+  REQUIRE(all.size() == 4);
+  CHECK(all[0] == "backend");
+  CHECK(all[1] == "emitter");
+  CHECK(all[2] == "texture not found: gone.png");
+  CHECK(all[3].starts_with("2 materials keep in separate images"));
+}
+
 TEST_CASE("cgltf: normalized signed TANGENT includes the most negative integer") {
   Buffer b;
   int component = 5120;

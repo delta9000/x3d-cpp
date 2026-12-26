@@ -63,6 +63,9 @@ struct ImportReport {
   std::vector<std::string> warnings; ///< from the backend
   TexturePlanReport textures;
   EmitReport emit;
+
+  /// Every warning: the backend's, the emitter's, then the textures'.
+  std::vector<std::string> allWarnings() const;
 };
 
 struct ImportResult {

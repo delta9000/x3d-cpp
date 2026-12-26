@@ -460,8 +460,9 @@ typedef struct x3d_import_options {
 /* A glTF (.gltf, .glb) or BVH model or a Gaussian splat capture (.spz, .ply)
  * as a document. File import writes the
  * model's texture images below the output directory. `warnings` (optional)
- * receives X3D_DIAGNOSTIC_CATEGORY_IMPORT warnings for content the backend
- * could not map. ERR_IO when the file cannot be read, ERR_PARSE when no backend reads it.
+ * receives X3D_DIAGNOSTIC_CATEGORY_IMPORT warnings for content X3D or this
+ * build cannot hold, values that were clamped or dropped, and textures that
+ * could not be read or written. ERR_IO when the file cannot be read, ERR_PARSE when no backend reads it.
  * The caller frees both results. */
 X3D_C_API x3d_status x3d_doc_import_file(const char *path, const x3d_import_options *options,
                                         x3d_doc **out, x3d_diagnostics **warnings);

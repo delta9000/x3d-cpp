@@ -194,13 +194,7 @@ int cmdImport(const std::vector<std::string> &args) {
     }
     for (const auto &w : r.report.warnings) std::cerr << "warning: " << r.report.backend << ": " << printable(w) << "\n";
     for (const auto &w : r.report.emit.warnings) std::cerr << "warning: emit: " << printable(w) << "\n";
-    for (const auto &k : r.report.textures.missing) std::cerr << "warning: texture not found: " << printable(k) << "\n";
-    for (const auto &k : r.report.textures.failed) std::cerr << "warning: texture not written: " << printable(k) << "\n";
-    if (!r.report.textures.unpacked.empty())
-        std::cerr << "warning: " << r.report.textures.unpacked.size()
-                  << " materials keep in separate images what X3D reads from one; this build cannot decode them to pack them\n";
-    for (const auto &k : r.report.textures.notWebSafe)
-        std::cerr << "warning: texture copied without conversion (no decoder): " << printable(k) << "\n";
+    for (const auto &w : r.report.textures.warnings()) std::cerr << "warning: " << printable(w) << "\n";
 
     // The narrowest general-purpose profile (Interchange, Interactive,
     // Immersive, Full) that holds every node, unless one was forced.
