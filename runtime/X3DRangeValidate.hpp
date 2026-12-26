@@ -144,8 +144,9 @@ inline void validateSpecial(SpecialChecks::Match match,
       add(node, "fieldOfView", "PROJECTOR_FIELD_OF_VIEW", "expected an angle between zero and pi", out);
   }
   if (const auto *bg = match.as<nodes::X3DBackgroundNode>()) {
-    // §4.3.6, §24.3.1: generated checks compare raw values to rounded
-    // radian limits. Replace just this node's angle warnings.
+    // §4.3.6, §24.3.1: generated checks compare raw values to radian
+    // limits. Replace just this node's angle warnings, keeping the UOM's
+    // rounded limits: files write 1.5708, or 90 in a unit of 0.0174533.
     const auto first = out.begin() + firstWarning;
     out.erase(std::remove_if(first, out.end(), [](const auto &warning) {
       return warning.fieldName == "groundAngle" || warning.fieldName == "skyAngle";
@@ -159,9 +160,9 @@ inline void validateSpecial(SpecialChecks::Match match,
           out.push_back({node.nodeTypeName(), node.getDEF(), field, core::rangeDetail(field, value, rule)});
       }
     };
-    check("groundAngle", bg->getGroundAngle(), std::numbers::pi_v<float> / 2.0f,
+    check("groundAngle", bg->getGroundAngle(), 1.5708f,
           "expected an angle in [0, pi/2] radians");
-    check("skyAngle", bg->getSkyAngle(), std::numbers::pi_v<float>,
+    check("skyAngle", bg->getSkyAngle(), 3.1416f,
           "expected an angle in [0, pi] radians");
 
     // §24.2.1: sky and ground angles must be non-decreasing.

@@ -9,7 +9,8 @@
   summary: The reader compared background gradient angles in the declared unit directly to radian limits.
   note: >-
     The range collector checks each authored angle in radians, including
-    zero and the upper limits of pi for the sky and pi/2 for the ground.
+    zero and the upper limits of pi for the sky and pi/2 for the ground,
+    as the UOM rounds them (3.1416 and 1.5708).
     The validate_environment_test.cpp case "validate checks background
     gradients in the declared angle unit" covers degrees, radians and turns
     before and after runtime session creation.

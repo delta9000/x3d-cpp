@@ -36,7 +36,8 @@ expanded scene.
 For `Background` and `TextureBackground`, the collector applies the declared
 angle unit to each `skyAngle` and `groundAngle` before checking its range.
 The sky spans 0 to π radians and the ground spans 0 to π/2 radians, including
-both endpoints. A warning quotes the value in the file's own unit. Creating
+both endpoints. The upper limits are the UOM's rounded 3.1416 and 1.5708, so an
+angle written to four decimals passes. A warning quotes the value in the file's own unit. Creating
 a runtime session preserves the warnings.
 
 The range, scene structure and profile walks reuse C++ interface checks for

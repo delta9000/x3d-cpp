@@ -12,6 +12,7 @@
 #include "doctest/doctest.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -868,6 +869,19 @@ TEST_CASE("cgltf: one bad TANGENT drops the whole stream but preserves the trian
   CHECK(sdk::XmlWriter{}.writeDocument(out.document).find("<Tangent") == std::string::npos);
   CHECK(std::any_of(out.report.emit.warnings.begin(), out.report.emit.warnings.end(),
                     [](const auto &s) { return s.find("tangent") != std::string::npos; }));
+}
+
+TEST_CASE("cgltf: a TANGENT component just above 1 from float rounding is clamped") {
+  Buffer b;
+  b.floats({std::nextafter(1.0f, 2.0f), 0, 0, 1, 0, -1.0004f, 0, -1, -1, 0, 0, 1});
+  auto out = imp::importFile(write("rounded.gltf", tangentGltf(b, 5126)));
+  CHECK(out.report.emit.warnings.empty());
+  auto reloaded = sdk::RuntimeSession::create(std::move(out.document));
+  auto &ex = reloaded->extractor();
+  const auto frame = ex.fullSnapshot();
+  REQUIRE(frame.added.size() == 1);
+  const auto &mesh = *ex.item(frame.added.front()).mesh;
+  CHECK(mesh.tangents == std::vector<x3d::core::SFVec4f>{{1, 0, 0, 1}, {0, -1, 0, -1}, {-1, 0, 0, 1}});
 }
 
 TEST_CASE("cgltf: normalized signed TANGENT includes the most negative integer") {

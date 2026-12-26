@@ -450,6 +450,10 @@ TEST_CASE("validate checks background gradients in the declared angle unit") {
     check("degree", "0.017453292519943295", "45 180", "0 90", true);
     check("radian", "1", "0.785398 3.14159265", "0 1.57079633", true);
     check("turn", "6.283185307179586", "0.125 0.5", "0 0.25", true);
+    check("radian", "1", "0.785398 3.1416", "0 1.5708", true);
+    check("degree", "0.0174533", "45 180", "0 90", true);
+    check("radian", "1", "0.785398 3.142", "0 1.571", false);
+    check("degree", "0.0174533", "45 180.1", "0 90.1", false);
     check("degree", "0.017453292519943295", "45 270", "0 135", false);
     check("radian", "1", "0.785398 4.712389", "0 2.356194", false);
     check("turn", "6.283185307179586", "0.125 0.75", "0 0.375", false);

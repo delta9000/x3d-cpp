@@ -1035,9 +1035,16 @@ private:
       clamped("incomplete tangent vectors dropped");
       return nullptr;
     }
+    // The glTF validator allows this much error in a unit vector's length.
+    // X3D limits each component to [-1, 1], so clamp the excess.
+    constexpr float kLimit = 1.0005f;
+    const auto unit = [](float v) { return std::abs(v) <= kLimit ? std::clamp(v, -1.0f, 1.0f) : v; };
     MFVec4f vectors;
     vectors.reserve(mesh.tangents.size());
-    for (const auto &t : mesh.tangents) {
+    for (auto t : mesh.tangents) {
+      t.x = unit(t.x);
+      t.y = unit(t.y);
+      t.z = unit(t.z);
       // A partial stream would associate the remaining vectors with the
       // wrong vertices. Check before calling the range-checked X3D setter.
       if (!(std::abs(t.x) <= 1 && std::abs(t.y) <= 1 && std::abs(t.z) <= 1 && std::abs(t.w) == 1) ||

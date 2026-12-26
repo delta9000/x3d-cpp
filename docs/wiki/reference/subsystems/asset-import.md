@@ -194,9 +194,9 @@ warning in the report.
 
 The glTF reader warns about tangents on points or lines, a missing normal
 stream or an unsupported tangent accessor. If a direction is zero, a component
-is nonfinite or outside [−1, 1], or the sign differs from ±1, the emitter
+is nonfinite or more than 0.0005 outside [−1, 1], or the sign differs from ±1, the emitter
 drops the whole tangent stream and keeps the triangles. `EmitReport` lists these
-drops and tangents omitted from skinned meshes. The importer ignores
+drops and tangents omitted from skinned meshes. Smaller excesses are clamped. The importer ignores
 tangent morph deltas.
 
 `ImportOptions::autoplay` (`--autoplay`) picks which TimeSensors start enabled:
