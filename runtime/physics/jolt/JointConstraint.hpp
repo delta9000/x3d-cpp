@@ -98,6 +98,9 @@ public:
 private:
   friend class JointGroup;
   JointGroup *group_ = nullptr;
+  float predictionStep_ = 0.0f;
+  void setupVelocityRows(float deltaTime);
+  void predictAnchorMotion();
   void setupMotors();
   bool solveMotors(float deltaTime);
   void warmStart(float ratio);

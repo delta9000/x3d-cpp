@@ -880,6 +880,34 @@ TEST_CASE("joint constantForceMix lets a locked translation give by ODE's spring
   CHECK(softY == doctest::Approx(-1.0f - odeSag(0.1f, 0.8f, kG)).epsilon(0.002));
 }
 
+TEST_CASE("a soft ball joint follows a rotating support along its arc") {
+  JoltBackend backend;
+  const auto world = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(0.2f);
+  const auto support = backend.addBody(world, sphere, MassProperties{1}, true, kZero, kNoRot,
+                                       kZero, kZero);
+  const SFVec3f point{6, 0, 0};
+  const auto ball = backend.addBody(world, sphere, MassProperties{1}, false, point, kNoRot,
+                                    kZero, kZero);
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::Ball;
+  d.bodyA = ball;
+  d.bodyB = support;
+  d.anchor = point;
+  d.constantForceMix = 0.05f;
+  REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+
+  // With no initial stretch or velocity the 1 kg ball follows a fraction
+  // 1 / (1 + CFM / h) of the anchor displacement, including its inward part.
+  constexpr float angle = 0.05f;
+  backend.setKinematicTarget(world, support, kZero, {0, 0, 1, angle}, kStep);
+  backend.step(world, kStep);
+  const auto p = bodyPos(backend, world, ball);
+  const double fraction = 1.0 / (1.0 + d.constantForceMix / kStep);
+  CHECK(std::fabs(p.x - point.x - fraction * point.x * (std::cos(angle) - 1)) < 1e-5);
+  CHECK(std::fabs(p.y - fraction * point.x * std::sin(angle)) < 1e-4);
+}
+
 namespace {
 
 SFVec3f turned(const SFRotation &r, const SFVec3f &v);
@@ -1117,6 +1145,77 @@ TEST_CASE("nearby hinges keep a swinging chain's soft support stable") {
   CHECK(peakGap > 0.01f);
   CHECK(peakGap < 0.1f);
   CHECK(peakEnergy < 1.0f); // The chain starts at rest at zero height, with no spring preload.
+}
+
+TEST_CASE("a compliant hinge loop swings without gaining mechanical energy") {
+  // A straight row of five 6 m links starts at rest at zero height. The
+  // last centre also attaches to the first body on a 24 m arm. All motion
+  // is in the XY plane, so the angular springs stay at their rest angles.
+  const auto swing = [](float cfm) {
+    CAPTURE(cfm);
+    JoltBackend backend;
+    const auto world = backend.createWorld({0, -kG, 0});
+    backend.setSolverSettings(world, SolverSettings{10, 0.8f});
+    BodyHandle bodies[5];
+    const auto hinge = [&](BodyHandle a, BodyHandle b, float x) {
+      ConstraintDesc d;
+      d.kind = ConstraintDesc::Kind::Hinge;
+      d.bodyA = a;
+      d.bodyB = b;
+      d.anchor = {x, 0, 0};
+      d.axis = {0, 0, 1};
+      d.minLimit = -3.14159265f;
+      d.maxLimit = 3.14159265f;
+      d.constantForceMix = cfm;
+      REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    };
+    for (int i = 0; i < 5; ++i) {
+      bodies[i] = backend.addBody(world, ShapeDesc::sphere(kChainRadius), MassProperties{1},
+                                  false, {6.0f * (i + 1), 0, 0}, kNoRot, kZero, kZero);
+      REQUIRE(bodies[i] != kInvalidBodyHandle);
+      hinge(bodies[i], i ? bodies[i - 1] : kInvalidBodyHandle, 6.0f * i);
+    }
+    hinge(bodies[4], bodies[0], 30.0f);
+
+    const double stiffness = 0.8 / (kStep * cfm);
+    const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
+    double peakEnergy = 0;
+    float maxGap = 0, drop = 0;
+    for (int step = 0; step < 360; ++step) {
+      backend.step(world, kStep);
+      double energy = 0;
+      const auto spring = [&](SFVec3f a, SFVec3f b) {
+        const float gap2 = squared({a.x - b.x, a.y - b.y, a.z - b.z});
+        energy += 0.5 * stiffness * gap2;
+        maxGap = std::max(maxGap, std::sqrt(gap2));
+      };
+      SFVec3f previous = kZero, closure = kZero;
+      for (auto body : bodies) {
+        SFVec3f p, v, w;
+        SFRotation q;
+        backend.getBodyTransform(world, body, p, q);
+        backend.getBodyVelocity(world, body, v, w);
+        energy += 0.5 * squared(v) + 0.2 * kChainRadius * kChainRadius * squared(w) + kG * p.y;
+        const auto anchor = [&](float arm) {
+          const auto r = turned(q, {arm, 0, 0});
+          return SFVec3f{p.x + r.x, p.y + r.y, p.z + r.z};
+        };
+        spring(anchor(-6), previous);
+        if (body == bodies[0]) closure = anchor(24);
+        previous = p;
+      }
+      spring(closure, previous);
+      REQUIRE(std::isfinite(energy));
+      peakEnergy = std::max(peakEnergy, energy);
+      drop = std::max(drop, -previous.y);
+    }
+    CHECK(drop > 25.0f);
+    CHECK(peakEnergy < 0.25);
+    return maxGap;
+  };
+  const float gap = swing(0.02668f), softer = swing(0.05f);
+  CHECK(gap > 0.03f);
+  CHECK(softer > 1.5f * gap);
 }
 
 TEST_CASE("a long loop stays supported against gravity parallel to its hinge axes") {

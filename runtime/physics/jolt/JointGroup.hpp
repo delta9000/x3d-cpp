@@ -39,7 +39,7 @@ private:
   std::vector<Equation> equations_;
   std::vector<double> lower_; // unit lower triangle, stored by distance from diagonal
   std::size_t width_ = 0, count_ = 0;
-  bool active_ = false, closed_ = false;
+  bool active_ = false, closed_ = false, predictAnchors_ = false;
 
   void factor(bool position);
   bool solve();

@@ -253,15 +253,23 @@ void JointGroup::apply(bool position) {
 }
 
 void JointGroup::setup(float deltaTime) {
+  predictAnchors_ = false;
   for (const auto &link : links_) {
     auto *joint = link.joint;
-    joint->system_.count = joint->Rows(deltaTime, joint->system_.rows);
-    joint->setupMotors();
+    joint->setupVelocityRows(deltaTime);
+    predictAnchors_ |= joint->predictionStep_ != 0.0f;
   }
-  factor(false);
+  if (!predictAnchors_) factor(false);
 }
 
 void JointGroup::warmStart(float ratio) {
+  // Jolt first permits velocity reads here. Predict before replaying any
+  // impulses and factor the same rows that will be used in the solve.
+  if (predictAnchors_) {
+    for (const auto &link : links_)
+      if (link.joint->predictionStep_ != 0.0f) link.joint->predictAnchorMotion();
+    factor(false);
+  }
   std::size_t i = 0;
   for (const auto &link : links_) {
     auto *joint = link.joint;

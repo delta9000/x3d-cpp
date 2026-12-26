@@ -202,6 +202,30 @@ int JointConstraint::Rows(float deltaTime, Row (&out)[kMaxRows]) const {
   return count;
 }
 
+void JointConstraint::setupVelocityRows(float deltaTime) {
+  system_.count = Rows(deltaTime, system_.rows);
+  // Only a point lock uses the body's own arm on all three translation rows.
+  const bool point = rotation_ != Rotation::Locked && lock_[0] && lock_[1] && lock_[2];
+  predictionStep_ = point && system_.rows[0].softness > 0.0f ? deltaTime : 0.0f;
+  setupMotors();
+}
+
+void JointConstraint::predictAnchorMotion() {
+  // A rotating anchor travels on an arc. Using its initial tangent for the
+  // whole step misses the inward displacement and can add energy to a loop.
+  // Predict the arm at mid-step, r + h/2 (w x r). Use the same lever for
+  // the spring's displacement and for the torque of its reaction.
+  const auto shift = [this](const Body &body, Vec3 local) {
+    return (0.5f * predictionStep_) * body.GetAngularVelocity().Cross(body.GetRotation() * local);
+  };
+  const Vec3 a = shift(*mBody1, local1_), b = shift(*mBody2, local2_);
+  for (int i = 0; i < 3; ++i) {
+    Row &row = system_.rows[i];
+    row.ang1 += a.Cross(row.lin1);
+    row.ang2 += b.Cross(row.lin2);
+  }
+}
+
 // L D L^T of the rows' matrix. A row that the earlier ones hold already, or
 // that neither body can answer, gets no impulse.
 void JointConstraint::System::factor(const Body &body1, const Body &body2) {
@@ -276,9 +300,8 @@ void JointConstraint::SetupVelocityConstraint(float deltaTime) {
     return;
   }
   system_ = {};
-  system_.count = Rows(deltaTime, system_.rows);
-  system_.factor(*mBody1, *mBody2);
-  setupMotors();
+  setupVelocityRows(deltaTime);
+  if (predictionStep_ == 0.0f) system_.factor(*mBody1, *mBody2);
 }
 
 void JointConstraint::setupMotors() {
@@ -309,6 +332,10 @@ void JointConstraint::WarmStartVelocityConstraint(float ratio) {
   if (group_) {
     if (group_->links_.front().joint == this) group_->warmStart(ratio);
     return;
+  }
+  if (predictionStep_ != 0.0f) {
+    predictAnchorMotion();
+    system_.factor(*mBody1, *mBody2);
   }
   warmStart(ratio);
   applyImpulse(total_);
