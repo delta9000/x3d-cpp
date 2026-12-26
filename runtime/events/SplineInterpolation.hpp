@@ -10,8 +10,8 @@
 //     normalizeVelocity scaling, closed-loop key/value wrap, and the open-curve
 //     endpoint overrides (zero tangents when no author velocity).
 //   - squadOrientation: Shoemake Squad in quaternion space (§19.4.13, [SHOE]);
-//     intermediate quaternions auto-computed, clamped at the ends. N=2 reduces
-//     to plain SLERP (== OrientationInterpolator).
+//     local controls follow the same short arcs as SLERP, clamped at the
+//     ends. N=2 reduces to plain SLERP (== OrientationInterpolator).
 //   - easeInEaseOut: the §19.4.4 ten-step algorithm; the eased *local* fraction
 //     is remapped to the global key domain, so the output is directly usable as
 //     a downstream interpolator's set_fraction (finding INTERP-EASE-DOMAIN).
@@ -53,6 +53,19 @@ inline float vlen(const SFVec3f &a) {
   return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
 }
 
+// Both splines use the last equal key at an interior jump. Callers have
+// clamped the endpoints of the paired prefix (count >= 2). Keep both indices
+// in range even if malformed times violate upper_bound's partition rule.
+inline std::size_t splineSegment(const MFFloat &key, std::size_t count, float fraction) {
+  std::size_t lo = 0, hi = count - 1;
+  while (hi - lo > 1) {
+    const auto mid = lo + (hi - lo) / 2;
+    if (fraction < key[mid]) hi = mid;
+    else lo = mid;
+  }
+  return lo;
+}
+
 /**
  * @brief §19.2.4 Hermite spline interpolation for Spline{Scalar,Position,
  *        Position2D}Interpolator.
@@ -71,19 +84,13 @@ T hermiteSpline(const MFFloat &key, const std::vector<T> &keyValue,
                 bool normalizeVelocity, float fraction) {
   const std::size_t N = std::min(key.size(), keyValue.size());
   if (N == 0) return T{};
-  if (N == 1) return keyValue[0];
-  if (fraction <= key.front()) return keyValue[0];
+  if (N == 1 || !(fraction > key.front())) return keyValue[0];
   if (fraction >= key[N - 1]) return keyValue[N - 1];
 
-  std::size_t i = 0;
-  for (std::size_t k = 1; k < N; ++k) {
-    if (fraction < key[k]) {
-      i = k - 1;
-      break;
-    }
-  }
+  const std::size_t i = splineSegment(key, N, fraction);
   const float seg = key[i + 1] - key[i];
-  const float s = seg > 0.0f ? (fraction - key[i]) / seg : 0.0f;
+  if (!(seg > 0.0f) || !std::isfinite(seg)) return keyValue[i];
+  const float s = (fraction - key[i]) / seg;
 
   const std::size_t kvN = keyVelocity.size();
   const bool perKey = (kvN == N);
@@ -190,8 +197,16 @@ inline Quat quatExp(const Quat &q) {
 /** @brief Shoemake intermediate (control) quaternion at key i. */
 inline Quat squadIntermediate(const Quat &qprev, const Quat &qi, const Quat &qnext) {
   const Quat qinv = quatConj(qi);
-  const Quat l1 = quatLog(quatMul(qinv, qnext));
-  const Quat l2 = quatLog(quatMul(qinv, qprev));
+  // q and -q encode the same rotation. The relative quaternion's scalar
+  // component is dot(qi, neighbour). Match SLERP's hemisphere before taking
+  // the logarithm, or a wrapped heading gives the tangent an extra turn.
+  const auto logDelta = [&](const Quat &neighbour) {
+    Quat d = quatMul(qinv, neighbour);
+    if (d.w < 0.0) d = {-d.x, -d.y, -d.z, -d.w};
+    return quatLog(d);
+  };
+  const Quat l1 = logDelta(qnext);
+  const Quat l2 = logDelta(qprev);
   const Quat e{-(l1.x + l2.x) / 4.0, -(l1.y + l2.y) / 4.0, -(l1.z + l2.z) / 4.0, 0.0};
   return quatMul(qi, quatExp(e));
 }
@@ -208,31 +223,23 @@ inline SFRotation squadOrientation(const MFFloat &key,
                                    float fraction) {
   const std::size_t N = std::min(key.size(), keyValue.size());
   if (N == 0) return SFRotation{0.0f, 0.0f, 1.0f, 0.0f};
-  if (N == 1) return keyValue[0];
-  if (fraction <= key.front()) return keyValue[0];
+  if (N == 1 || !(fraction > key.front())) return keyValue[0];
   if (fraction >= key[N - 1]) return keyValue[N - 1];
 
-  std::size_t i = 0;
-  for (std::size_t k = 1; k < N; ++k) {
-    if (fraction < key[k]) {
-      i = k - 1;
-      break;
-    }
-  }
-  const float seg = key[i + 1] - key[i];
-  const float s = seg > 0.0f ? (fraction - key[i]) / seg : 0.0f;
+  const std::size_t lo = splineSegment(key, N, fraction);
+  const std::size_t hi = lo + 1;
+  const double seg = static_cast<double>(key[hi]) - key[lo];
+  if (!(seg > 0.0) || !std::isfinite(seg)) return keyValue[lo];
+  const double s = (static_cast<double>(fraction) - key[lo]) / seg;
 
-  std::vector<Quat> q(N);
-  for (std::size_t k = 0; k < N; ++k) q[k] = quatFromRotation(keyValue[k]);
-
-  auto inter = [&](std::size_t j) -> Quat {
-    if (j == 0 || j == N - 1) return q[j]; // clamp at the ends
-    return squadIntermediate(q[j - 1], q[j], q[j + 1]);
-  };
-  const Quat a0 = inter(i), a1 = inter(i + 1);
-  const Quat r = slerp(slerp(q[i], q[i + 1], s), slerp(a0, a1, s),
-                       2.0 * s * (1.0 - s));
-  return rotationFromQuat(r);
+  // Only the two endpoints and their immediate neighbours affect this span.
+  const Quat q0 = quatFromRotation(keyValue[lo]);
+  const Quat q1 = quatFromRotation(keyValue[hi]);
+  const Quat arc = slerp(q0, q1, s);
+  if (N == 2) return rotationFromQuat(arc);
+  const Quat a0 = lo == 0 ? q0 : squadIntermediate(quatFromRotation(keyValue[lo - 1]), q0, q1);
+  const Quat a1 = hi == N - 1 ? q1 : squadIntermediate(q0, q1, quatFromRotation(keyValue[hi + 1]));
+  return rotationFromQuat(slerp(arc, slerp(a0, a1, s), 2.0 * s * (1.0 - s)));
 }
 
 /**

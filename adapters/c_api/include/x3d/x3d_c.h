@@ -674,7 +674,9 @@ typedef void (*x3d_field_listener)(void *user, const x3d_node *node,
                                     const char *field, const x3d_value *value);
 typedef uint64_t x3d_listener_id;
 /* Call back for every write to an inputOutput or outputOnly field, in
- * registration order, until removed or the session is destroyed. Keep `user`
+ * registration order, until removed or the session is destroyed. For inputOutput
+ * a listener also accepts the ROUTE source alias (translation_changed). An exact
+ * field name wins. The callback receives the declared name (translation). Keep `user`
  * valid until then. ERR_NOT_FOUND for an unknown field, ERR_NOT_READABLE for one
  * of another access, ERR_UNSUPPORTED for a node field. Both calls work inside a
  * callback: a removal takes effect at once, a new listener with the next write.

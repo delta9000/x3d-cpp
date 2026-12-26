@@ -29,6 +29,11 @@ public:
     entries_.clear();
   }
 
+  /// Like since(), but only ask whether the reader might need a refresh.
+  bool changedSince(std::uint64_t revision) const {
+    return revision < floor_ || (!entries_.empty() && entries_.back().revision > revision);
+  }
+
   /// Visit the nodes changed after `revision`. False when the log no longer
   /// reaches that far back. Visited pointers are keys only: a node may be gone.
   template <class Visit> bool since(std::uint64_t revision, Visit &&visit) const {

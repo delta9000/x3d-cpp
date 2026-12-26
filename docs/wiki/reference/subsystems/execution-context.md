@@ -2,7 +2,7 @@
 title: Execution context
 summary: The object that runs a scene. Input, field writes, events, the tick, and what to read afterwards.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-23
+updated: 2026-12-26
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -341,6 +341,7 @@ its path is written.
 - `classifyDirty` (private) — the cascade's field-delivery observer; maps any delivered `FieldAddress` to dirty flags (`DirtyField`, `DirtyLocalTransform`, `DirtyChildren`, `DirtyBounds`, `DirtyActiveChild`) on the owning node.
     - `writeField` mirrors this classification for direct writes.
     - `DirtyChildren` (a `children`/`addChildren`/`removeChildren` write) is what drives `TransformSystem`'s structural re-walk each tick.
+    - A node-valued output that only reports other nodes (such as `CollisionSensor.contacts`) uses `DirtyField`. Reference ownership and the topology revision still advance. The [structure log](extract-deltas.md#structural-deltas) excludes these reports. `GeoLOD.children` places tiles and remains structural.
     - `Switch.whichChoice` uses `DirtyActiveChild`, as does computed LOD selection through `markActiveChildChanged`, so the transform and bounds indexes stay in place; a field named `whichChoice` on any other node (a PROTO interface or Script field) stays `DirtyField`.
     - `markContentRefreshed(node)` marks a url node `DirtyField` without a field write when its [autoRefresh](system-asset-io.md#autorefresh) falls due, so the next delta re-reads the materials that use it.
     - A `geoSystem` write on GeoLocation/GeoTransform adds `DirtyLocalTransform`, since it changes the node's local frame.

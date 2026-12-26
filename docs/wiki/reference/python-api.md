@@ -2,7 +2,7 @@
 title: Python API
 summary: Every class, method and record of the x3d_c Python package, which runs X3D scenes in a Python process.
 tags: [reference, python, c-api, sdk]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - ../how-to/use-x3d-cpp-from-python.md
   - subsystems/python-c-api.md
@@ -27,8 +27,8 @@ Matrices are column-major tuples of 16 floats, angles are radians and colours ar
 
 | Member | Result |
 |---|---|
-| `load_file(path, *, resolver=None, load=None, session=None)` | A running `Session`. The document and its first Inline and EXTERNPROTO files load from disk; the [resolver](#resolvers) serves what the session requests later. |
-| `load_string(source, *, base_dir=None, resolver=None, load=None, session=None)` | A running `Session` from XML, ClassicVRML, VRML97 or JSON, as `str` or `bytes`. The resolver serves the load and the ticks. Relative urls resolve from `base_dir`, by default the current directory. |
+| `load_file(path, *, resolver=None, load=None, session=None, validate=False)` | A running `Session`. The document and its first Inline and EXTERNPROTO files load from disk; the [resolver](#resolvers) serves what the session requests later. |
+| `load_string(source, *, base_dir=None, resolver=None, load=None, session=None, validate=False)` | A running `Session` from XML, ClassicVRML, VRML97 or JSON, as `str` or `bytes`. The resolver serves the load and the ticks. Relative urls resolve from `base_dir`, by default the current directory. |
 | `read_file(path, *, load=None)` | A `Document`, parsed and not running. |
 | `read_string(source, *, base_dir=None, resolver=None, load=None)` | The same from text or bytes. |
 | `import_file(path, **options)` | A `Document` from a glTF, BVH or splat file. Keywords set [`x3d_import_options`](c-api/documents.md#documents-and-diagnostics) members. Textures are written below the `output_path` directory unless `no_textures` is set. |
@@ -41,6 +41,12 @@ Matrices are column-major tuples of 16 floats, angles are radians and colours ar
 
 `load` and `session` are [option mappings](#options).
 
+With `validate=True`, `load_file`, `load_string` and `Document.open` validate
+the document before starting the session. Errors raise `ValidationError`.
+Warnings alone allow startup. If validation fails in `Document.open` the
+document stays open. The default skips this extra check. `Session.rejected_routes()`
+reports runtime binding failures separately.
+
 ## `Document`
 
 A parsed scene that is not running. Close it, or use it in a `with` block.
@@ -49,7 +55,7 @@ A parsed scene that is not running. Close it, or use it in a `with` block.
 |---|---|
 | `validate()` | A tuple of `Diagnostic`, empty for a valid document. |
 | `write(encoding='xml')` | Bytes in `"xml"`, `"classic"` or `"json"`. Another name raises `ValueError`. |
-| `open(*, resolver=None, session=None)` | A running `Session`. The document is then closed, unless the library refuses an option. Without a resolver the session keeps the one the document was read with. |
+| `open(*, resolver=None, session=None, validate=False)` | A running `Session`. The document is then closed, unless the library refuses an option. Without a resolver the session keeps the one the document was read with. |
 | `meta` | The head's `Meta` records. |
 | `warnings` | `Diagnostic` records for what a model import could not map. |
 | `close()` | Releases it. |
@@ -71,7 +77,7 @@ Writes, events and input are queued, and the next tick delivers them.
 | `get_field(node, field)` | The field's [value](#field-values). |
 | `set_field(node, field, value)` | Queues a write to an `inputOutput` field. |
 | `post_event(node, field, value)` | Queues an event to an `inputOutput` or `inputOnly` field. |
-| `listen(node, field, callback)` | Calls `callback(value)` for each event of the field, inside the tick that delivers it. Returns a `Listener`. An exception from the callback comes out of that tick, after the tick completes. |
+| `listen(node, field, callback)` | Accepts the declared name or an `inputOutput` ROUTE source alias like `translation_changed`. Calls `callback(value)` for each event of the field, inside the tick that delivers it. Returns a `Listener`. An exception from the callback comes out of that tick, after the tick completes. |
 | `script_log()` | What Scripts printed and the errors they raised since the last call. |
 | `close()` | Releases the session. |
 | `handle` | The native pointer. |
@@ -180,7 +186,7 @@ child of that name or raises `KeyError`.
 
 | Member | Result |
 |---|---|
-| `remove()` | Ends the callback. |
+| `remove()` | Ends the callback. Safe to repeat, including after successful session close. |
 
 ## `Cancel`
 
@@ -237,6 +243,7 @@ An exception from a resolver comes out of the call that ran it.
 
 | Name | Content |
 |---|---|
+| `ValidationError` | A `ValueError` raised on opt-in validation failure. `diagnostics` contains all the document's `Diagnostic` records. |
 | `X3DError` | A failed native call. `status` is a `Status`, `message` the library's text and `line` where a text did not parse, otherwise `None`. |
 | `Status` | The [C status codes](c-api/calling-rules.md#status-codes) without `X3D_` and `ERR_`, such as `Status.NOT_FOUND`. |
 | `TypeError`, `ValueError`, `OverflowError` | An argument Python can check before the call: its type, its length, or a number out of range. |

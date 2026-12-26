@@ -418,7 +418,11 @@ class SquadOrientationInterpolator(Model):
             x, y, z, _ = random_rotation(rng)
             turns.append(xm.quat_mul(turns[-1], xm.quat((x, y, z, rng.uniform(0.1, 1.2)))))
         self.value = []
-        for q in turns:
+        for i, q in enumerate(turns):
+            # Change the representation at some keys without changing the
+            # turn. The relative quaternions then cross hemispheres.
+            if i % 3 == 2:
+                q = xm.scale(q, -1.0)
             axis = xm.scale(q[1:], 1 / max(xm.norm(q[1:]), 1e-9))
             self.value.append(tuple(map(xm.f32, (*axis, 2 * math.atan2(xm.norm(q[1:]), q[0])))))
         self.key = [i / 8 for i in range(len(turns))]

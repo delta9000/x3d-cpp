@@ -192,7 +192,10 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   if (replaceView) return replacementSnapshot(ReplacementReason::ViewChange);
 
   const auto revision = ctx_.sceneTopologyRevision();
-  const bool structural = topologyRevision_ != revision;
+  // Transient node reports (e.g. CollisionSensor.contacts) advance the
+  // reference graph without changing any placement. The structure log leaves
+  // them out and answers conservatively when it no longer covers the baseline.
+  const bool structural = topologyRevision_ != revision && ctx_.structureChanges().changedSince(topologyRevision_);
   const std::uint64_t gen = ctx_.tickGeneration();
   if (gen == lastDeltaGen_) {
     if (structural) return replacementSnapshot(ReplacementReason::StructureEdit);
