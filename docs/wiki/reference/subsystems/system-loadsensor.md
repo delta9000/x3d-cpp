@@ -22,8 +22,8 @@ Design rationale is in
 
 - The optional `AssetResolverWithBase(url, kind, baseUrl)` callback receives
   each watched child's source directory from `Scene::nodeBaseUrls` (an
-  ownership lookup, not a scan), or the configured fallback when no entry
-  exists.
+  ownership lookup, not a scan), or the configured fallback when that is not
+  known.
 - `SessionOptions::assetResolverWithBase` wires it through the standard
   runtime; it takes precedence over `assetResolver`.
 - Ready memoization distinguishes base, URL, and kind so equal relative URLs

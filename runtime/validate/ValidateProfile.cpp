@@ -492,8 +492,7 @@ void audioClipFileLimits(const extract::ResourceResolver &resolver, Profile prof
 }
 
 std::string assetBase(const Scene &scene, const core::SFNode &node, const std::string &fallback = {}) {
-  const auto origin = scene.nodeBaseUrls.find(node);
-  return origin == scene.nodeBaseUrls.end() ? fallback : origin->second;
+  return scene.baseUrlOf(node, fallback);
 }
 
 std::string urlListProfileIssue(Profile profile, std::string_view field, const core::MFString &urls) {

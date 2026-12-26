@@ -453,13 +453,11 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       return;
     }
     std::vector<std::string> urls = readUrl(*inl);
-    const auto origin = scene.nodeBaseUrls.find(inl);
     const auto retained = scene.deferredInlineResolvers.find(inl);
     const auto &load = retained == scene.deferredInlineResolvers.end()
         ? resolver : retained->second;
     std::shared_ptr<Scene> child;
-    const std::string &sourceBase =
-        origin == scene.nodeBaseUrls.end() ? baseUrl : origin->second;
+    const std::string &sourceBase = scene.baseUrlOf(inl, baseUrl);
     // ADR-0079: the typed form of this Inline's own load failures.
     const auto typed = [&](extract::ResourceDiagnostic::Reason reason,
                            std::string url) {
@@ -599,12 +597,10 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       return;
     }
     const std::vector<std::string> urls = readUrl(*ig);
-    const auto origin = scene.nodeBaseUrls.find(ig);
     const auto retained = scene.deferredInlineResolvers.find(ig);
     const auto &load = retained == scene.deferredInlineResolvers.end()
         ? resolver : retained->second;
-    const std::string &sourceBase =
-        origin == scene.nodeBaseUrls.end() ? baseUrl : origin->second;
+    const std::string &sourceBase = scene.baseUrlOf(ig, baseUrl);
     const auto warn = [&](InlineWarning::Kind kind, extract::ResourceDiagnostic::Reason reason,
                           std::string url, std::string detail) {
       extract::ResourceDiagnostic d;

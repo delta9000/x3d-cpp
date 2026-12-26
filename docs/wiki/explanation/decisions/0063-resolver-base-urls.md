@@ -2,7 +2,7 @@
 title: "ADR-0063: Resolver base URLs"
 summary: Optional resolver callbacks receive the base URL of the file a node came from, so hosts need not rewrite urls.
 tags: [adr, textures, io, sdk]
-updated: 2026-12-23
+updated: 2026-12-26
 related:
   - ../../reference/subsystems/extract-textures.md
   - ../../reference/subsystems/system-asset-io.md
@@ -29,6 +29,8 @@ node came from.
   given, they replace the plain callback, which is unchanged.
 - The url arrives as authored. The base is the node's entry in
   `Scene::nodeBaseUrls`, even if empty, and otherwise the session's `baseUrl`.
+  A document the host parses without a base has an unknown one, which counts as
+  no entry.
 - Results are remembered per base and url.
 - `TextureRef` also exposes `baseUrl`, for hosts that fetch movies themselves.
 - The host still joins urls, performs I/O and confines paths. A base does not make a

@@ -335,10 +335,7 @@ void LoadSensorSystem::evaluate(double now, X3DExecutionContext &ctx, bool after
       if (resolverWithBase_ && scene_) {
         // O(log n) ownership lookup, not a scan of every recorded node.
         auto owner = owners.find(c);
-        if (owner != owners.end()) {
-          auto origin = scene_->nodeBaseUrls.find(std::weak_ptr<X3DNode>(owner->second));
-          if (origin != scene_->nodeBaseUrls.end()) base = origin->second;
-        }
+        if (owner != owners.end()) base = scene_->baseUrlOf(owner->second, baseUrl_);
       }
       // The decode of a texture candidate whose bytes are here, when the
       // session decodes textures; nullopt otherwise.

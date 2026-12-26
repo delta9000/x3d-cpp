@@ -86,8 +86,7 @@ void InlineRuntimeSystem::attach(X3DNode *node, X3DExecutionContext &ctx) {
               !lod->getChild2Url().empty() || !lod->getChild3Url().empty() ||
               !lod->getChild4Url().empty()))
     if (auto [state, inserted] = geoLods_.try_emplace(lod); inserted) {
-      const auto base = scene_.nodeBaseUrls.find(ctx.sceneNodeRef(node));
-      state->second.baseUrl = base == scene_.nodeBaseUrls.end() ? baseUrl_ : std::string(base->second);
+      state->second.baseUrl = scene_.baseUrlOf(ctx.sceneNodeRef(node), baseUrl_);
     }
 }
 
@@ -125,10 +124,9 @@ void InlineRuntimeSystem::expandSite(const SFNode &node, const auto &expanded) {
   site.sourceComponents = scene_.sourceComponents;
   site.authorFields = scene_.authorFields;
   site.pendingInlineFallbacks.insert(scene_.pendingInlineFallbacks.extract(node.get()));
-  auto origin = scene_.nodeBaseUrls.find(node);
   auto retained = scene_.deferredInlineResolvers.find(node);
   expandInlines(site, retained == scene_.deferredInlineResolvers.end() ? resolver_ : retained->second,
-                origin == scene_.nodeBaseUrls.end() ? baseUrl_ : origin->second,
+                scene_.baseUrlOf(node, baseUrl_),
                 scene_.pendingInlineWarnings, expanded,
                 [&](const X3DNode *candidate) { return candidate == node.get(); });
 

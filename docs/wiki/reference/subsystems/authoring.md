@@ -30,7 +30,7 @@ through reflection. It supports every generated node type. Link
 | Call | Does | Throws `std::invalid_argument` when |
 |---|---|---|
 | `b.add<T>()`, `b.add("Type")`, `b.create<T>()` | Creates a root node, or a detached one. | The type name is unknown. |
-| `node.add<C>(field = "")`, `node.add("Type", field)`, `node.add(child, field)` | Attaches a child; an empty `field` means the child's default containerField. SFNode fields are replaced, MFNode fields appended. A node attached a second time (or already in a continued document) is shared: one with no DEF gets a generated `_Type<n>` DEF, so the writers emit DEF/USE. | The parent has no such field, or it is not a node field. |
+| `node.add<C>(field = "")`, `node.add("Type", field)`, `node.add(child, field)` | Attaches a child; an empty `field` means the child's default containerField. SFNode fields are replaced, with the same cleanup of names and statements as `remove`, and MFNode fields appended. A node attached a second time (or already in a continued document) is shared: one with no DEF gets a generated `_Type<n>` DEF, so the writers emit DEF/USE. | The parent has no such field, or it is not a node field. |
 | `node.set(field, "text")` | Parses the text as the field's XML attribute value: an SFString is raw (`set("description", "Front door")`), an MFString is quoted (`set("url", "\"a.png\" \"b.png\"")`); without quotes the text is one string. | The field is unknown or a node field, the text has the wrong arity or a bad number (not finite, or outside float range for a float-typed field), or an enum token is unknown (SFEnum and MFEnum). |
 | `node.set(field, value)` | Stores a typed value. | `value` is not the field's exact C++ type. |
 | `node.with(fn)` | Runs `fn(T&)` for the typed setters. | |

@@ -313,6 +313,26 @@ int main() {
     ed.undefine(shared.shared());
     check(!scene.resolve("Paint") && shared->getDEF().empty(), "undefine drops the name");
 
+    // replacing the node in an SFNode slot frees its names, except for a node
+    // that still has a place in the scene
+    other.add<Box>().def("Block");
+    other.add<Sphere>();
+    check(!scene.resolve("Block"), "a replaced node's DEF is unbound");
+    auto block = other.add<Box>().def("Block");
+    check(scene.resolve("Block") == other->getGeometry(), "the freed name can be used again");
+    first.add(block);
+    other.add<Sphere>();
+    check(scene.resolve("Block") == first->getGeometry(), "a replaced node used elsewhere keeps its DEF");
+    // The new node may hold the old one's children, even in a detached parent.
+    auto loose = ed.create<Shape>();
+    auto paint = ed.create<Material>().def("Kept");
+    ed.insert(loose.shared(), "appearance", 0, ed.create<Appearance>().shared());
+    ed.insert(loose->getAppearance(), "material", 0, paint.shared());
+    auto next = ed.create<Appearance>();
+    ed.insert(next.shared(), "material", 0, paint.shared());
+    loose.add(next);
+    check(scene.resolve("Kept") == paint.shared(), "a node moved under the replacement keeps its DEF");
+
     // unroute
     ed.unroute(0);
     check(scene.routes.empty(), "unroute deletes the ROUTE");

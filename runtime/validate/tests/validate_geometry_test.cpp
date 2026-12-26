@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 using namespace validate_test_detail;
@@ -477,6 +478,37 @@ TEST_CASE("validate checks minimum line, fan and strip counts") {
                                          "TriangleFanSet.fanCount requires each count to be at least 3",
                                          "TriangleStripSet.stripCount requires each count to be at least 3"})
     CHECK(std::ranges::any_of(issues, [&](const auto &issue) { return bare(issue.message) == expected; }));
+}
+
+TEST_CASE("validate reports vertex counts that ask for more points than coord has") {
+  const auto issues = [](const std::string &nodes) {
+    return only(parse(("<X3D version='4.0' profile='Full'><Scene>" + nodes + "</Scene></X3D>").c_str()), Category::Value);
+  };
+  const std::string two = "<Coordinate DEF='P' point='0 0 0 1 0 0'/>";
+  const auto shape = [](const std::string &geometry, const std::string &coord) {
+    const auto name = geometry.substr(0, geometry.find(' '));
+    return "<Shape><" + geometry + ">" + coord + "</" + name + "></Shape>";
+  };
+  for (const auto &[geometry, coord, message] : {
+           std::tuple{"LineSet vertexCount='3'", two, "LineSet.vertexCount asks for 3 vertices, but its coord has 2 point(s)"},
+           std::tuple{"TriangleFanSet fanCount='3 3'", std::string("<CoordinateDouble point='0 0 0 1 0 0 0 1 0'/>"),
+                      "TriangleFanSet.fanCount asks for 6 vertices, but its coord has 3 point(s)"},
+           std::tuple{"TriangleStripSet stripCount='2147483647 2147483647 2147483647'", two,
+                      "TriangleStripSet.stripCount asks for 6442450941 vertices, but its coord has 2 point(s)"}}) {
+    CAPTURE(geometry);
+    const auto found = issues(shape(geometry, coord));
+    REQUIRE(found.size() == 1);
+    CHECK(bare(found.front().message) == message);
+    CHECK(found.front().severity == Severity::Error);
+  }
+  CHECK(issues(shape("LineSet vertexCount='2'", two)).empty());
+  CHECK(issues(shape("LineSet vertexCount='2'", "<Coordinate point='0 0 0 1 0 0 2 0 0'/>")).empty());
+  // Points can arrive after the document is read.
+  CHECK(issues(shape("LineSet vertexCount='3'", "")).empty());
+  CHECK(issues(shape("LineSet vertexCount='3'", "<Coordinate/>")).empty());
+  CHECK(issues(shape("LineSet vertexCount='3'", two) +
+               "<CoordinateInterpolator DEF='Move' key='0' keyValue='0 0 0 1 0 0 2 0 0'/>"
+               "<ROUTE fromNode='Move' fromField='value_changed' toNode='P' toField='point'/>").empty());
 }
 
 TEST_CASE("validate enforces geometry index and primitive limits by profile") {

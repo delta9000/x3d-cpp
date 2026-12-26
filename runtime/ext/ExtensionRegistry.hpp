@@ -51,6 +51,7 @@ makeExtensionProto(const ExtensionNodeSpec &spec) {
   decl->body.nodes.push_back(body);
   const auto expose = [&](const FieldInfo &info) {
     if (spec.access && info.access != *spec.access) return;
+    if (info.x3dName == "metadata") return; // every prototype instance has it already
     ProtoField field;
     field.name = info.x3dName;
     field.type = info.type;

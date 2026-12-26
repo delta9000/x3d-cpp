@@ -137,7 +137,7 @@ inline void validateSpecial(SpecialChecks::Match match,
       add(node, "farDistance", "PROJECTOR_DISTANCE", "expected -1 or a positive distance", out);
   }
   if (const auto *projector = match.as<nodes::TextureProjector>()) {
-    const float angle = projector->getFieldOfView();
+    const auto angle = static_cast<float>(projector->getFieldOfView() * angleScaleOf("fieldOfView"));
     // §42.4.1 specifies an open interval. The generated bounds include zero
     // and round the upper limit up to 3.1416.
     if (angle == 0.0f || (angle >= std::numbers::pi_v<float> && angle <= 3.1416f))

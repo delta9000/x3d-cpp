@@ -29,7 +29,8 @@ namespace x3d::runtime {
 enum class Profile;
 
 /// A base URL shared by the nodes that came from one document: copies share the
-/// characters. Reads convert to `const std::string &`.
+/// characters. Reads convert to `const std::string &`. A default one is unknown,
+/// which is not the same as a base known to be empty (the working directory).
 class SharedUrl {
 public:
   SharedUrl() = default;
@@ -42,6 +43,7 @@ public:
   }
   operator const std::string &() const { return str(); }
   bool empty() const { return str().empty(); }
+  bool known() const { return url_ != nullptr; }
   friend bool operator==(const SharedUrl &a, const SharedUrl &b) { return a.str() == b.str(); }
   friend bool operator==(const SharedUrl &a, const std::string &b) { return a.str() == b; }
 
@@ -259,6 +261,10 @@ public:
   // PROTO clones and retained Inline scenes preserve their source directory.
   std::map<std::weak_ptr<X3DNode>, SharedUrl,
            std::owner_less<std::weak_ptr<X3DNode>>> nodeBaseUrls;
+
+  /// What the relative urls of `node` resolve against: its document's base, or
+  /// `fallback` when it is not known, as for a document parsed without one.
+  const std::string &baseUrlOf(const std::weak_ptr<X3DNode> &node, const std::string &fallback) const;
 
   // Asset-loaded Inline nodes retain a value-owned loader with their source
   // ancestry. Deferred runtime loads therefore use the same policy/cycle guard.

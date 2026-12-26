@@ -1827,7 +1827,7 @@ TEST_CASE("browser services: an EXTERNPROTO loads when a Script asks") {
     session->tick(0);
     CAPTURE(scriptLog(*session));
     CHECK(title(*session) == "0,Pulse,true,1,new,loading,InvalidNodeExceptiontrue");
-    host.files["lib.x3d"] = scene(kPulse); // the document has no base url
+    host.files["http://example.test/lib.x3d"] = scene(kPulse); // the session has the base
     session->tick(1);
     CHECK(title(*session) == "0,Pulse,true,1,new,loading,InvalidNodeExceptiontrue,ready,3,ready");
   }
@@ -2148,7 +2148,7 @@ TEST_CASE("browser services: EnableInlineViewpoints takes an Inline's viewpoints
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);
     Host host;
-    host.files["more.x3d"] = host.files["http://example.test/more.x3d"] =
+    host.files["http://example.test/more.x3d"] =
         scene("<Viewpoint DEF='I' description='inline'/>");
     auto session = start(engine, kThreeViews + std::string("<Inline url='\"more.x3d\"'/>") + probe(
         "function initialize() { out = String(Browser.getBrowserOption('EnableInlineViewpoints')); }"), &host);

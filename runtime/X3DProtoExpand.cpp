@@ -348,6 +348,7 @@ static void checkExternInterface(const ProtoInstance &instance, const ProtoDecla
                                  const std::string &base, std::vector<ProtoWarning> &warnings) {
   const auto &external = *instance.externDeclaration;
   for (const auto &field : external.interface) {
+    if (field.name == "metadata") continue; // every prototype instance has this field
     const auto *provided = proto_detail::interfaceField(definition, field.name);
     if (provided && sameWireType(field.type, provided->type)) continue;
     const std::string prefix = "EXTERNPROTO field '" + field.name + "'";
@@ -651,6 +652,10 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     return nullptr;
   }
   const std::string bodyBaseUrl = decl->sourceBaseUrl.value_or(baseUrl);
+  // Without a recorded base, an empty fallback says nothing about the source.
+  const auto recordedBase = [&](const std::optional<std::string> &own, const std::string &fallback) {
+    return own || !fallback.empty() ? context->sharedUrl(own.value_or(fallback)) : SharedUrl{};
+  };
   const auto &bodyStatements = primaryChain.front().body;
   const auto firstNode = firstBodyNode(bodyStatements);
   if (firstNode == bodyStatements.end()) {
@@ -839,7 +844,10 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
       const ProtoField *nestedPf = innerFields
           ? proto_detail::findNestedIsField(*innerFields, is.nodeField, outerPf->access)
           : nullptr;
-      if (innerFields && !nestedPf) {
+      // Every prototype instance has a metadata field, declared or not.
+      const bool inherited = !nestedPf && is.nodeField == "metadata" &&
+                             outerPf->type == X3DFieldType::SFNode;
+      if (innerFields && !nestedPf && !inherited) {
         warnings.push_back({ProtoWarning::Kind::UnknownField, inst.name,
                             is.nodeField + " IS " + is.protoField + ": " + nested.name +
                                 " has no field '" + is.nodeField + "'"});
@@ -861,7 +869,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
         continue;
       if (!outerOverride) {
         forwarded.sourceUnits = decl->sourceUnits;
-        forwarded.sourceBaseUrl = bodyBaseUrl;
+        if (decl->sourceBaseUrl || !baseUrl.empty()) forwarded.sourceBaseUrl = bodyBaseUrl;
       }
       if (!outerOverride && (outerPf->type == X3DFieldType::SFNode ||
                              outerPf->type == X3DFieldType::MFNode))
@@ -907,7 +915,7 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
   decl->authoredScalarFields.copyClonesTo(cloneMap, scene.authoredScalarFields);
   for (const auto &[source, clone] : cloneMap) {
     if (!clone) continue;
-    scene.nodeBaseUrls.try_emplace(clone, context->sharedUrl(bodyBaseUrl));
+    scene.nodeBaseUrls.try_emplace(clone, recordedBase(decl->sourceBaseUrl, baseUrl));
     for (const FieldInfo &field : clone->fields())
       if (scene.authoredScalarFields.contains(clone, field.x3dName))
         scene.unitFieldSources[clone].try_emplace(field.x3dName, decl->sourceUnits);
@@ -1024,7 +1032,8 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
             scene.protoInitialValueProfiles.try_emplace(cit->second, *decl->sourceProfile);
           if (is.nodeField == "url")
             scene.nodeBaseUrls[cit->second] =
-                eff.sourceBaseUrl.value_or(override_ ? baseUrl : bodyBaseUrl);
+                recordedBase(eff.sourceBaseUrl ? eff.sourceBaseUrl
+                                               : override_ ? std::nullopt : decl->sourceBaseUrl, baseUrl);
           scene.unitFieldSources[cit->second][is.nodeField] =
               eff.sourceUnits.value_or(override_ ? scene.sourceUnits : decl->sourceUnits);
         }
@@ -1320,6 +1329,14 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     scene.deferredProtoRoutes.push_back(std::move(route));
   }
   primary->setDEF(inst.DEF);
+  // The metadata that every prototype instance has is the primary's. An outer
+  // instance is applied last, so its value wins over a nested one's.
+  if (const auto *metadata = proto_detail::instanceValue(inst, "metadata");
+      metadata && !metadata->nodeValue.empty() && !proto_detail::interfaceField(*decl, "metadata")) {
+    const auto value = withoutReceiver({metadata->nodeValue.front()}, *primary, "metadata");
+    const auto *field = findField(*primary, "metadata");
+    if (field && field->set && !value.empty()) field->set(*primary, std::any(value.front()));
+  }
   // Interface redirects: an interface field maps to the IS-connected body
   // field(s). An initializeOnly one says where its value went (handled above).
   InterfaceTargets outerTargets;

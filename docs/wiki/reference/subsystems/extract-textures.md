@@ -177,7 +177,7 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
 - When set, the contextual callback takes precedence.
 - Each ref keeps weak source-node identity and receives that node's
   `Scene::nodeBaseUrls` entry in `TextureRef::baseUrl`, or the fallback base
-  when the node has none.
+  when the node has none or it is not known.
 - This covers MultiTexture stages, cube faces, shader texture fields,
   projectors, and the six `background()` panorama faces (a Background's
   `*Url` faces take the Background node's base).

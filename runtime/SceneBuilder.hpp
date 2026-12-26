@@ -255,8 +255,10 @@ private:
   std::size_t uses(const std::shared_ptr<X3DNode> &node) const;
 
   // After `taken` left a slot: unbind the DEFs of the nodes under it that are
-  // in the scene nowhere else, and delete the statements that name them.
-  void forgetUnreachable(const std::shared_ptr<X3DNode> &taken);
+  // in the scene nowhere else, and delete the statements that name them. Nodes
+  // under `kept`, which took the slot, stay named even in a detached parent.
+  void forgetUnreachable(const std::shared_ptr<X3DNode> &taken,
+                         const std::shared_ptr<X3DNode> &kept = nullptr);
 
   // A node attached a second time is shared: give it a DEF so the writers
   // emit DEF/USE and a reparse keeps one node.

@@ -38,7 +38,7 @@ inline std::shared_ptr<ProtoDeclaration> makeTrackedDeviceSensorProto() {
       .urn = kTrackedDeviceSensorUrn,
       .name = "TrackedDeviceSensor",
       .factory = [] { return std::make_shared<TrackedDeviceSensor>(); },
-      .fields = std::vector<std::string>{"metadata", "description", "enabled", "device",
+      .fields = std::vector<std::string>{"description", "enabled", "device",
           "isActive", "position_changed", "orientation_changed", "roomPosition_changed",
           "roomOrientation_changed", "buttons_changed", "joystick_changed"},
   });
@@ -49,7 +49,7 @@ inline std::shared_ptr<ProtoDeclaration> makeRoomFrameSensorProto() {
       .urn = kRoomFrameSensorUrn,
       .name = "RoomFrameSensor",
       .factory = [] { return std::make_shared<RoomFrameSensor>(); },
-      .fields = std::vector<std::string>{"metadata", "description", "enabled", "isActive",
+      .fields = std::vector<std::string>{"description", "enabled", "isActive",
           "position_changed", "orientation_changed", "scale_changed"},
   });
 }
@@ -65,7 +65,7 @@ inline std::shared_ptr<ProtoDeclaration> makeRoomGroupProto() {
         transform->setDEF("RoomTransform");
         return transform;
       },
-      .fields = std::vector<std::string>{"metadata", "children", "addChildren",
+      .fields = std::vector<std::string>{"children", "addChildren",
           "removeChildren", "visible", "bboxDisplay", "bboxCenter", "bboxSize"},
   });
   // The private sensor type, not this DEF, marks the anchor (CaveInputSystem).

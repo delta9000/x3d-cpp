@@ -318,7 +318,9 @@ void SceneBuilder::attach(X3DNode &parent, std::shared_ptr<X3DNode> child, std::
   const auto *f = nodeField(parent, field, "add");
   share(child);
   if (f->type == x3d::core::X3DFieldType::SFNode) {
-    f->set(parent, std::any(x3d::core::SFNode(std::move(child))));
+    const auto replaced = std::any_cast<x3d::core::SFNode>(f->get(parent));
+    f->set(parent, std::any(child));
+    if (replaced && replaced != child) forgetUnreachable(replaced, child);
   } else {
     auto list = std::any_cast<x3d::core::MFNode>(f->get(parent));
     list.insert(list.begin() + static_cast<std::ptrdiff_t>(std::min(index, list.size())),
@@ -382,8 +384,9 @@ std::size_t SceneBuilder::uses(const std::shared_ptr<X3DNode> &node) const {
   return count;
 }
 
-void SceneBuilder::forgetUnreachable(const std::shared_ptr<X3DNode> &taken) {
-  std::unordered_set<const X3DNode *> under, seen;
+void SceneBuilder::forgetUnreachable(const std::shared_ptr<X3DNode> &taken,
+                                     const std::shared_ptr<X3DNode> &kept) {
+  std::unordered_set<const X3DNode *> under, stillUsed, seen;
   auto collect = [&](const std::shared_ptr<X3DNode> &n) { under.insert(n.get()); };
   detail::walkNodes(taken, seen, collect);
   reachable_.clear();
@@ -391,11 +394,18 @@ void SceneBuilder::forgetUnreachable(const std::shared_ptr<X3DNode> &taken) {
   auto mark = [this](const std::shared_ptr<X3DNode> &n) { reachable_[n.get()] = n; };
   for (const auto &root : doc_.scene.rootNodes)
     if (root) detail::walkNodes(root, seen, mark);
+  if (kept) {
+    seen.clear();
+    auto keep = [&](const std::shared_ptr<X3DNode> &n) { stillUsed.insert(n.get()); };
+    detail::walkNodes(kept, seen, keep);
+  }
+  const auto unused = [&](const X3DNode *n) {
+    return under.count(n) && !reachable_.count(n) && !stillUsed.count(n);
+  };
   std::unordered_set<std::string> gone;
   auto &defs = doc_.scene.defs;
   for (auto it = defs.begin(); it != defs.end();) {
-    const X3DNode *n = it->second.get();
-    if (under.count(n) && !reachable_.count(n)) {
+    if (unused(it->second.get())) {
       gone.insert(it->first);
       it = defs.erase(it);
     } else {
@@ -403,7 +413,7 @@ void SceneBuilder::forgetUnreachable(const std::shared_ptr<X3DNode> &taken) {
     }
   }
   const auto left = [&](const std::weak_ptr<X3DNode> &end, const std::string &def) {
-    if (const auto n = end.lock()) return under.count(n.get()) && !reachable_.count(n.get());
+    if (const auto n = end.lock()) return unused(n.get());
     return gone.count(def) > 0;
   };
   std::erase_if(doc_.scene.routes, [&](const x3d::runtime::Route &r) {

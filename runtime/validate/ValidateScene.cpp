@@ -649,7 +649,7 @@ void cadFaceShape(const nodes::CADFace &face, Diagnostics &out) {
   }
 }
 
-bool hasInterpolatorArrayInput(const Scene &scene, const X3DNode *node, std::string_view field) {
+bool hasArrayInput(const Scene &scene, const X3DNode *node, std::string_view field) {
   const std::string setter = "set_" + std::string(field);
   const auto accepts = [&](const auto &route) {
     return route.toField == field || route.toField == setter;
@@ -711,6 +711,31 @@ void validateExpandedSpotAngles(const Scene &scene, const std::shared_ptr<X3DNod
   };
   check("beamWidth", spot->getBeamWidth());
   check("cutOffAngle", spot->getCutOffAngle());
+}
+
+/// Radians per unit of an angle field. An authored value stays in its file's
+/// unit until a session normalizes it; a default is always in radians.
+double angleScale(const Scene &root, const SFNode &node, const std::string &field) {
+  const Scene &scene = inline_detail::containingScene(root, node);
+  if (!scene.authoredScalarFields.contains(node, field) ||
+      scene.normalizedUnitFields.contains(node, field))
+    return 1.0;
+  const auto source = scene.unitFieldSources.find(node);
+  if (source != scene.unitFieldSources.end())
+    if (const auto units = source->second.find(field); units != source->second.end())
+      return unit_detail::factor(units->second, {0, 1});
+  return unit_detail::factor(scene.sourceUnits, {0, 1});
+}
+
+/// Points held by a Coordinate, CoordinateDouble or GeoCoordinate, or nullopt
+/// for anything else.
+std::optional<std::size_t> pointCount(const X3DNode *coordinate) {
+  const auto *field = coordinate ? findField(*coordinate, "point") : nullptr;
+  if (!field || !field->get) return std::nullopt;
+  const std::any value = field->get(*coordinate);
+  if (const auto *points = std::any_cast<core::MFVec3f>(&value)) return points->size();
+  if (const auto *points = std::any_cast<core::MFVec3d>(&value)) return points->size();
+  return std::nullopt;
 }
 
 // Annex file limits count enabled placements in an authored presentation
@@ -891,7 +916,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
               "PeriodicWave CUSTOM requires equally sized supplied coefficient arrays of at least two entries");
         if (match.is<nodes::X3DInterpolatorNode>())
           interpolatorValues(ownedNode, scene.authoredScalarFields, [&](std::string_view field) {
-            return hasInterpolatorArrayInput(scene, ownedNode.get(), field);
+            return hasArrayInput(scene, ownedNode.get(), field);
           }, out);
         // A concrete node may store bboxSize separately from its abstract
         // interfaces. Read the same field that the document reader writes.
@@ -1034,21 +1059,35 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
             add(out, Category::Range, Severity::Error, "Sound.minBack must not exceed maxBack");
         }
         if (const auto *sound = match.as<nodes::SpatialSound>();
-            sound && sound->getConeInnerAngle() > sound->getConeOuterAngle())
+            sound && static_cast<float>(sound->getConeInnerAngle() * angleScale(scene, ownedNode, "coneInnerAngle")) >
+                         static_cast<float>(sound->getConeOuterAngle() * angleScale(scene, ownedNode, "coneOuterAngle")))
           add(out, Category::Range, Severity::Error,
               "SpatialSound.coneInnerAngle must not exceed coneOuterAngle");
-        const auto checkCounts = [&](const auto &counts, std::string_view field, int minimum) {
-          if (std::ranges::any_of(counts, [minimum](int count) { return count < minimum; }))
+        const auto checkCounts = [&](const auto &counts, std::string_view field, int minimum,
+                                     const core::SFNode &coordinate) {
+          if (std::ranges::any_of(counts, [minimum](int count) { return count < minimum; })) {
             add(out, Category::Value, Severity::Error,
                 node->nodeTypeName() + "." + std::string(field) +
                     " requires each count to be at least " + std::to_string(minimum));
+            return;
+          }
+          std::uint64_t vertices = 0;
+          for (const int count : counts) vertices += static_cast<std::uint64_t>(count);
+          // An empty point field, or a ROUTE into either array, can be filled at run time.
+          const auto points = pointCount(coordinate.get());
+          if (!points || *points == 0 || vertices <= *points ||
+              hasArrayInput(scene, node, field) || hasArrayInput(scene, coordinate.get(), "point"))
+            return;
+          add(out, Category::Value, Severity::Error,
+              node->nodeTypeName() + "." + std::string(field) + " asks for " + std::to_string(vertices) +
+                  " vertices, but its coord has " + std::to_string(*points) + " point(s)");
         };
         if (const auto *line = match.as<nodes::LineSet>())
-          checkCounts(line->getVertexCount(), "vertexCount", 2);
+          checkCounts(line->getVertexCount(), "vertexCount", 2, line->getCoord());
         if (const auto *fan = match.as<nodes::TriangleFanSet>())
-          checkCounts(fan->getFanCount(), "fanCount", 3);
+          checkCounts(fan->getFanCount(), "fanCount", 3, fan->getCoord());
         if (const auto *strip = match.as<nodes::TriangleStripSet>())
-          checkCounts(strip->getStripCount(), "stripCount", 3);
+          checkCounts(strip->getStripCount(), "stripCount", 3, strip->getCoord());
         if (const auto *joint = match.as<nodes::HAnimJoint>()) {
           const auto checkTriplet = [&](std::string_view field, const core::MFFloat &values) {
             if (!hanim::validJointHintLength(values))

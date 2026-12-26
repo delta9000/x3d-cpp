@@ -666,7 +666,7 @@ attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions opt
           // The map is keyed by shared ownership; the picked node is borrowed.
           // Read the live map so deferred Inline loads supply their own source.
           for (const auto &[owner, base] : scene.nodeBaseUrls)
-            if (owner.lock().get() == &node) return base;
+            if (owner.lock().get() == &node) return base.known() ? base.str() : baseUrl;
           return baseUrl;
         });
     system->setWorldCompatibility([&scene](const auto &anchor, const Scene &model) {

@@ -493,6 +493,45 @@ TEST_CASE("resolver base: LoadSensor memo separates node bases and uses fallback
   CHECK(bases == std::set<std::string>{"", "/a", "/fallback"});
 }
 
+TEST_CASE("resolver base: a document read without a base uses the session's") {
+  auto doc = sdk::parseDocument(document(R"(
+    <ProtoDeclare name='Poster'><ProtoBody><Shape><Appearance><ImageTexture url='"proto.png"'/></Appearance>
+      <Box/></Shape></ProtoBody></ProtoDeclare>
+    <Transform translation='9 0 0'><ProtoInstance name='Poster'/>
+      <Shape><Appearance><ImageTexture url='"root.png"'/></Appearance><Box/></Shape></Transform>
+    <Anchor DEF='Link' url='"next.x3d"'><Shape><Box/></Shape></Anchor>
+    <Inline DEF='Late' load='false' url='"late.x3d"'/>)"));
+  std::map<std::string, std::string> bases;
+  sdk::SessionOptions options;
+  options.baseUrl = "/world";
+  options.interaction.anchors = true;
+  options.textureResolverWithBase = [&](const auto &url, const auto &base) {
+    bases[url] = base;
+    return pixel();
+  };
+  options.inlineResolver = [&](const x3d::core::MFString &urls, const std::string &base) {
+    bases[urls.front()] = base;
+    return std::make_shared<Scene>(sdk::parseDocument(document("")).scene);
+  };
+  options.anchorActivationHandler = [&](const sdk::AnchorActivation &activation) {
+    bases[activation.url.front()] = activation.baseUrl;
+  };
+  auto session = sdk::RuntimeSession::create(std::move(doc), options);
+  auto &ctx = session->context();
+  REQUIRE(ctx.writeField(session->scene().resolve("Late").get(), "load", true) == FieldWriteResult::Ok);
+  session->tick(0);
+  session->fullSnapshot();
+  const sdk::Ray ray{{0, 0, 10}, {0, 0, -1}};
+  ctx.setPointerPresent(true);
+  ctx.setPointer(ray);
+  ctx.setPointerButton(true);
+  session->tick(0.1);
+  ctx.setPointerButton(false);
+  session->tick(0.2);
+  CHECK(bases == std::map<std::string, std::string>{{"proto.png", "/world"}, {"root.png", "/world"},
+                                                    {"next.x3d", "/world"}, {"late.x3d", "/world"}});
+}
+
 TEST_CASE("resolver base: Pending retries and Ready memo is scoped by base") {
   std::vector<TextureRef> refs(3);
   for (auto &ref : refs) ref.url = {"same.png"};
