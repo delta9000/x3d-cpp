@@ -4,6 +4,10 @@
 //! between threads and are used by one at a time. The bytes a world asks for
 //! come from the [`Resolver`] it was loaded with.
 //!
+//! A program that moves things each frame finds a node once with
+//! [`Session::find_def`] and then writes with [`Session::set_field`] and reads with
+//! [`Session::field`] and [`Session::body_state`].
+//!
 //! Calls without a method here, such as the render feed, are in [`sys`]: pass
 //! [`Session::as_ptr`] and turn the status into a [`Result`] with [`check`],
 //! [`out`] or [`sized`].
@@ -22,8 +26,10 @@ pub mod sys {
     include!(concat!(env!("OUT_DIR"), "/sys.rs"));
 }
 
+mod audio;
 mod document;
 mod error;
+mod fields;
 mod input;
 mod movie;
 mod nodes;
@@ -32,8 +38,10 @@ mod resource;
 mod session;
 mod tiles;
 
+pub use audio::{AudioFeed, AudioPump, audio_queue};
 pub use document::{Cancel, Diagnostic, Document, Encoding, LoadOptions, Severity};
 pub use error::{Error, Result, Status, check, out, sized};
+pub use fields::{BodyState, Element, FieldInput, FieldOutput, Image, Item};
 pub use input::{Key, Modifiers, NavKey, Pointer, StringKey, Target};
 pub use movie::{Movie, MovieFrame, MovieInfo, MovieSource, MovieTexture};
 pub use nodes::{Access, Field, Node, Outline, OutlineRow};

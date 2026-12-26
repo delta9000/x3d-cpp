@@ -114,7 +114,7 @@ error. All must print the header's ABI version and then `expected.txt`.
 |---|---|
 | `dlopen` | `dlopen` and `dlsym`, with nothing linked |
 | `python` | The `x3d_c` package installed by pip, and `X3D_C_LIBRARY` |
-| `rust` | A copy of the `x3d` crate outside the repository, and `X3D_C_PREFIX` |
+| `rust` | A copy of the `x3d` crate outside the repository: with `X3D_C_PREFIX` and a run path, then with `cargo run`, pkg-config and no build script |
 | `swift` | The installed Clang module, `import CX3D` |
 | `node` | A Node-API addon in C |
 

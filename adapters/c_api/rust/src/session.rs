@@ -751,8 +751,17 @@ impl Session {
     pub fn set_view_offset(&mut self, matrix: &[f32; 16]) -> Result<()> {
         check(unsafe { x3d_session_set_view_offset(self.raw, matrix.as_ptr()) })
     }
-    /// Places the viewer: a rigid column-major camera-to-world matrix. `None`
-    /// returns to the bound viewpoint.
+    /// Places the viewer, as a head tracker or a chase camera does, until the next
+    /// pose. `None` returns to the bound viewpoint.
+    ///
+    /// The matrix takes camera coordinates to world coordinates, in metres. The
+    /// camera looks along its -Z, with +Y up and +X to the right. The matrix is
+    /// column-major: `[0..3]`, `[4..7]` and `[8..11]` are the camera's right, up and
+    /// backward directions in the world, `[12..15]` is the eye, and `[3]`, `[7]`,
+    /// `[11]` and `[15]` are 0, 0, 0 and 1. That is `glam`'s
+    /// `Mat4::from_rotation_translation(turn, eye).to_cols_array()`, and the inverse
+    /// of a view matrix. One that scales, mirrors or shears is
+    /// [`Status::Argument`](crate::Status::Argument), and the pose stays.
     pub fn set_viewer_pose(&mut self, matrix: Option<&[f32; 16]>) -> Result<()> {
         let matrix = matrix.map_or(ptr::null(), |m| m.as_ptr());
         check(unsafe { x3d_session_set_viewer_pose(self.raw, matrix) })

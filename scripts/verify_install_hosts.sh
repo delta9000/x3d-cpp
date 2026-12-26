@@ -77,6 +77,14 @@ run_rust() {
   (cd "$work/rust/host" &&
     X3D_C_PREFIX="$prefix" CARGO_TARGET_DIR="$work/rust/target" cargo build --quiet --locked >&2)
   "$work/rust/target/debug/x3d-install-host" "$src"
+  # The same with what pkg-config says, and with Cargo in place of the run path.
+  rm "$work/rust/host/build.rs"
+  (cd "$work/rust/host" &&
+    env -u X3D_C_PREFIX -u X3D_C_LIB_DIR -u X3D_C_INCLUDE_DIR PKG_CONFIG_PATH="$libdir/pkgconfig" \
+      CARGO_TARGET_DIR="$work/rust/target" cargo run --quiet --locked -- "$src") >"$work/rust/cargo_run.txt"
+  "$work/rust/target/debug/x3d-install-host" "$src" >/dev/null 2>&1 &&
+    fail "the program without a run path starts without Cargo, so cargo run proves nothing"
+  diff -u "$work/rust.txt" "$work/rust/cargo_run.txt"
 }
 run_swift() {
   swiftc -warnings-as-errors -module-cache-path "$work/swift-modules" "$src/swift/main.swift" -o "$work/host_swift" \
