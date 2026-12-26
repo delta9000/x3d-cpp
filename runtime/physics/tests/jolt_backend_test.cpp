@@ -23,6 +23,23 @@ using namespace x3d::runtime;
 static const SFRotation kNoRot{0, 0, 1, 0};
 static const SFVec3f kZero{0, 0, 0};
 
+TEST_CASE("small turns of a long link survive axis-angle readback") {
+  JoltBackend backend;
+  auto world = backend.createWorld(kZero);
+  auto body = backend.addBody(world, ShapeDesc::sphere(0.2f), MassProperties{1.0f},
+                              false, kZero, kNoRot, kZero, kZero);
+  REQUIRE(body != kInvalidBodyHandle);
+  for (float angle : {0.0f, 0.0002f, -0.0002f, 0.001f}) {
+    backend.setBodyTransform(world, body, kZero, {0, 0, 1, angle});
+    SFVec3f position;
+    SFRotation q;
+    backend.getBodyTransform(world, body, position, q);
+    // At four metres a turn of 0.0002 rad moves the anchor by 0.8 mm.
+    CHECK(std::abs(4.0f * (q.z * std::sin(q.angle) - std::sin(angle))) < 1e-6f);
+    CHECK(std::abs(q.z) == 1.0f);
+  }
+}
+
 // Run a free-fall sim and return the final y of the single body.
 static float freeFallFinalY() {
   JoltBackend backend;

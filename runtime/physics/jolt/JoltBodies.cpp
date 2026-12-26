@@ -59,11 +59,13 @@ inline Quat toQuat(const SFRotation &r) {
 
 // Convert a Jolt quaternion to an X3D axis-angle SFRotation.
 inline SFRotation toRotation(const Quat &q) {
-  Quat n = q.Normalized();
-  Vec3 axis;
-  float angle = 0.0f;
-  n.GetAxisAngle(axis, angle);
-  if (axis.LengthSq() < 1e-12f) return SFRotation{0, 0, 1, 0};
+  // For a small turn the cosine of the half-angle rounds to one while
+  // the sine still resolves millimetres of motion at a distant anchor.
+  const Quat n = q.EnsureWPositive();
+  const float sine = n.GetXYZ().Length();
+  if (!(sine > 0.0f)) return SFRotation{0, 0, 1, 0};
+  const Vec3 axis = n.GetXYZ() / sine;
+  const float angle = 2.0f * std::atan2(sine, n.GetW());
   return SFRotation{axis.GetX(), axis.GetY(), axis.GetZ(), angle};
 }
 
