@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="World" gravity="0 0 0">
+      <RigidBody DEF="Floor" containerField="bodies" fixed="true" position="0 -0.01 0">
+        <CollidableShape DEF="FloorShape" containerField="geometry">
+          <Shape containerField="shape"><Box size="10 0.02 10"/></Shape>
+        </CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="Ball" containerField="bodies" position="0 0.65 0" linearVelocity="0 -72 0">
+        <CollidableShape DEF="BallShape" containerField="geometry">
+          <Shape containerField="shape"><Sphere radius="0.2"/></Shape>
+        </CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="Ghost" containerField="bodies" position="3 0.65 0" linearVelocity="0 -72 0"/>
+      <CollisionCollection DEF="Pair" containerField="collider" appliedParameters='"BOUNCE"' bounce="0.5">
+        <CollidableShape USE="FloorShape" containerField="collidables"/>
+        <CollidableShape USE="BallShape" containerField="collidables"/>
+      </CollisionCollection>
+    </RigidBodyCollection>
+    <CollisionSensor DEF="Sensor">
+      <CollisionCollection USE="Pair" containerField="collider"/>
+    </CollisionSensor>
+  </Scene>
+</X3D>
