@@ -59,11 +59,13 @@ inline Quat toQuat(const SFRotation &r) {
 
 // Convert a Jolt quaternion to an X3D axis-angle SFRotation.
 inline SFRotation toRotation(const Quat &q) {
-  Quat n = q.Normalized();
-  Vec3 axis;
-  float angle = 0.0f;
-  n.GetAxisAngle(axis, angle);
-  if (axis.LengthSq() < 1e-12f) return SFRotation{0, 0, 1, 0};
+  // For a small turn the cosine of the half-angle rounds to one while
+  // the sine still resolves millimetres of motion at a distant anchor.
+  const Quat n = q.EnsureWPositive();
+  const float sine = n.GetXYZ().Length();
+  if (!(sine > 0.0f)) return SFRotation{0, 0, 1, 0};
+  const Vec3 axis = n.GetXYZ() / sine;
+  const float angle = 2.0f * std::atan2(sine, n.GetW());
   return SFRotation{axis.GetX(), axis.GetY(), axis.GetZ(), angle};
 }
 
@@ -314,6 +316,7 @@ BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
 
   w.bodies.push_back(body->GetID());
   w.bodyPtrs.push_back(body);
+  w.motionQualityChanged = true;
   return static_cast<BodyHandle>(w.bodies.size()); // 1-based handle
 }
 
@@ -381,6 +384,7 @@ bool JoltBackend::rebuildBody(WorldHandle world, BodyHandle body, const ShapeDes
   }
   bi.SetUseManifoldReduction(id, shape.kind != ShapeDesc::Kind::Compound);
   bi.SetObjectLayer(id, settings.mObjectLayer);
+  w.motionQualityChanged = true;
   if (!fixed && bi.IsAdded(id)) bi.ActivateBody(id);
   return true;
 }
@@ -575,6 +579,7 @@ bool JoltBackend::setBodyShape(WorldHandle world, BodyHandle body, const ShapeDe
   bi.SetShape(b->GetID(), next, /*inUpdateMassProperties=*/false,
               bi.IsAdded(b->GetID()) ? EActivation::Activate : EActivation::DontActivate);
   bi.SetUseManifoldReduction(b->GetID(), shape.kind != ShapeDesc::Kind::Compound);
+  w.motionQualityChanged = true;
   // A shape that no longer collides makes the body a ghost, and back.
   bi.SetObjectLayer(b->GetID(), !shape.collides ? Layers::GHOST
                                 : b->IsDynamic() ? Layers::MOVING

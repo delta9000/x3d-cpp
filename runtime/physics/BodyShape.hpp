@@ -39,8 +39,8 @@ inline constexpr std::size_t kMaxCollidableNesting = 64;
 
 /// A RigidBody's collision shape and the CollidableShape behind each part.
 struct BodyShape {
-  /// One primitive or mesh when the body has one part at the identity
-  /// offset; a Compound otherwise.
+  /// One primitive or mesh for a single part at the identity offset or a
+  /// centred sphere at any rotation. Otherwise a Compound.
   ShapeDesc shape;
   /// The CollidableShape of each part, in ShapeDesc::parts order (one entry
   /// for a single shape). A contact's part index selects Contact.geometry.

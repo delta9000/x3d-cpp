@@ -54,9 +54,11 @@ Placement compose(const Placement &parent, const SFVec3f &translation,
   return out;
 }
 
-bool isIdentity(const Placement &p) {
+// A centred sphere's collision shape is invariant under rotation. Keep it
+// eligible for a sphere sweep, leaving the authored collidable pose intact.
+bool canUseSingleShape(const Placement &p, ShapeDesc::Kind kind) {
   return p.translation.x == 0.0f && p.translation.y == 0.0f && p.translation.z == 0.0f &&
-         std::abs(p.rotation.w) >= 1.0 - 1e-12;
+         (kind == ShapeDesc::Kind::Sphere || std::abs(p.rotation.w) >= 1.0 - 1e-12);
 }
 
 // The box bounding one CollidableShape's geometry in its own frame, and its
@@ -221,7 +223,7 @@ bool buildBodyShape(const MFNode &collidables, const geo::GeoProjection &project
   for (const SFNode &g : collidables) w.walk(g, Placement{}, 0);
   if (w.parts.empty()) return false;
   out.partNodes = std::move(w.nodes);
-  if (w.parts.size() == 1 && isIdentity(w.placements.front())) {
+  if (w.parts.size() == 1 && canUseSingleShape(w.placements.front(), w.parts.front().shape.kind)) {
     out.shape = std::move(w.parts.front().shape);
   } else {
     out.shape.kind = ShapeDesc::Kind::Compound;

@@ -341,6 +341,21 @@ penetration or turn a sliding sphere as it was lifted out of a floor. Friction
 can still turn the sphere. Compound shapes and shapes with an offset centre
 of mass retain their contact levers.
 
+## Fast spheres
+
+When a sphere travels more than its diameter in one step, it can cross a
+thin floor between collision checks. For a single sphere centred on its
+centre of mass, Jolt can sweep the sphere along its path and report the
+first hit during that step. Jolt tests the displacement after applying
+forces and solving for velocity. Other bodies still take one full step.
+
+The sweep supports rigid contacts with restitution and ordinary friction.
+If the sphere could have a soft contact against a fixed surface, or the
+collection specifies slip, a moving surface or a second friction coefficient,
+the backend keeps the discrete solver for those settings. A soft joint
+does not by itself make a contact soft. The backend rechecks eligibility
+when the step length, body or contact settings change.
+
 ## Sleeping
 
 Auto-disable is decided by the system, per body, after each tick's steps. A
@@ -437,11 +452,35 @@ rigid loop with stationary supports, that term decreases with the square of
 the joint count. This reduces drift under load as the loop grows. Moving
 supports, springs and position corrections keep the stronger safeguard.
 
+When a rigid chain runs between two stationary supports, it can run out of
+slack. A nearly straight chain allows transverse velocities that would pull
+it longer over a finite step. For chains of three or more bodies joined at
+points, the second velocity iteration uses the first iteration's angular
+rates to predict each arm at mid-step. The remaining iterations reuse those
+arms. During position correction the solver limits how far a rotation can
+move a distant anchor relative to a translation. This keeps small errors
+from adding up to a large separation. It leaves the bodies' physical
+inertias unchanged. Very long, taut chains can still sag as small errors
+accumulate along the span.
+
 Only errors in rigid constraints drive position correction. A soft joint
 in the same group participates with its usual compliance and zero target
 displacement. This limits how far a neighbouring pair of hinges can stretch
 a spring while correcting their own positions. The spring still corrects
 its own error through the velocity solve.
+
+The velocity of a rotating anchor changes direction during a step. For a
+soft point constraint the solver estimates the arm at the middle
+of the step, using the angular velocity before replaying impulses. It uses
+that arm both to predict spring displacement and to apply the reaction
+torque. Using the initial tangent for the full step could add energy to a
+swinging loop as its springs stretched. The prediction assumes a small turn
+and a small spring displacement. If a soft joint would turn by more than
+0.2 radians, its angular error exceeds 0.2 radians, or the gap exceeds 20%
+of the root sum of squares of the moving arms’ lengths, the group uses the
+current tangent instead.
+Fast spins can still add energy when a body travels several link lengths
+in a step.
 
 Motors, stops and contacts remain separate from the group matrix. Jolt
 corrects contact penetration after the joints in each position iteration.

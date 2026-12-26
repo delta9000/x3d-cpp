@@ -174,6 +174,15 @@ JoltBackend::~JoltBackend() {
   releaseJoltGlobals();
 }
 
+// A sphere can cross an entire thin surface in a single step once its
+// centre travels a diameter. Jolt tests the actual displacement after
+// forces and constraints and only casts above this threshold.
+static PhysicsSettings solverDefaults() {
+  PhysicsSettings settings;
+  settings.mLinearCastThreshold = 2.0f;
+  return settings;
+}
+
 // Per-world body / pair / contact capacity is JoltOptions::maxBodiesPerWorld;
 // the temp allocator scales with it. A body past it is not added (addBody
 // returns the invalid handle) and PhysicsSystem counts it.
@@ -190,6 +199,7 @@ WorldHandle JoltBackend::createWorld(const SFVec3f &gravity) {
                       cMaxContactConstraints, impl_->broadPhaseLayerInterface,
                       impl_->objectVsBroadPhaseLayerFilter,
                       impl_->objectVsObjectLayerFilter);
+  world.physics->SetPhysicsSettings(solverDefaults());
   world.physics->SetGravity(boundedLength(gravity, kMaxAcceleration));
 
   world.contacts = std::make_unique<ContactCollector>();
@@ -235,7 +245,7 @@ void JoltBackend::setSolverSettings(WorldHandle world,
   // supplied (each sentinel means "leave Jolt's default"), so each call
   // replaces the last: a run-time change back to a §37 default restores
   // Jolt's value, and preferAccuracy doubles the default steps only once.
-  PhysicsSettings js;
+  PhysicsSettings js = solverDefaults();
   if (settings.velocityIterations > 0) {
     // §37 iterations -> Jolt's velocity-solver iteration count. Jolt's default
     // (10) equals the §37 default, so the spec default is a no-op.
@@ -265,6 +275,27 @@ void JoltBackend::setSolverSettings(WorldHandle world,
   capCorrection(it->second);
 }
 
+static void refreshMotionQuality(JoltWorld &w) {
+  // Jolt's swept hit supports restitution and isotropic friction, but
+  // bypasses the discrete solver's spring, slip and surface velocity.
+  // If a sphere's contact with a fixed surface is rigid, its contact
+  // with a dynamic body is too. Adding inverse mass can only make the
+  // spring stiffer relative to the reduced mass.
+  const auto &contacts = *w.contacts;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  for (const Body *body : w.bodyPtrs) {
+    if (!body) continue;
+    const auto *motion = body->GetMotionPropertiesUnchecked();
+    if (!motion) continue;
+    const bool sweep = body->IsDynamic() && body->GetObjectLayer() == Layers::MOVING &&
+                       body->GetShape()->GetSubType() == EShapeSubType::Sphere &&
+                       contacts.surface == ContactSurface{} &&
+                       !contacts.softContact(motion->GetInverseMass());
+    const auto quality = sweep ? EMotionQuality::LinearCast : EMotionQuality::Discrete;
+    if (motion->GetMotionQuality() != quality) bi.SetMotionQuality(body->GetID(), quality);
+  }
+}
+
 void JoltBackend::step(WorldHandle world, double dt) {
   auto it = impl_->worlds.find(world);
   if (it == impl_->worlds.end()) return;
@@ -280,8 +311,10 @@ void JoltBackend::step(WorldHandle world, double dt) {
     // ODE's softness is per step: recompute the springs for this length.
     w.springStep = h;
     w.contacts->refreshSpring(h);
+    w.motionQualityChanged = true;
     capCorrection(w);
   }
+  if (std::exchange(w.motionQualityChanged, false)) refreshMotionQuality(w);
   if (w.jointsChanged) {
     refreshJointedPairs(w);
     JointGroup::rebuild(w.groups, w.constraints);

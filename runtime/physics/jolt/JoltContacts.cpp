@@ -43,6 +43,15 @@ void ContactCollector::refreshSpring(float h) {
     normalSpringMaxPenetration = softness.maxCorrectionSpeed * h / softness.errorCorrection;
 }
 
+bool ContactCollector::softContact(float inverseMass) const {
+  // The step resolves the spring only while it is no stiffer than m / h^2
+  // (m the pair's reduced mass). A stiffer one stays rigid: the implicit
+  // step would turn its penetration into a rebound in one step, and the
+  // pair's own weight would sink it less than g h^2.
+  return normalSpring.HasStiffness() && inverseMass > 0.0f &&
+         normalSpring.mStiffness * springStep * springStep * inverseMass <= 1.0f;
+}
+
 void ContactCollector::drain(std::vector<ContactPoint> &out) {
   std::lock_guard<std::mutex> lk(mutex_);
   // Move-assign (not append) — replaces out's contents; the caller need not
@@ -57,16 +66,11 @@ void ContactCollector::applyResponse(const Body &b1, const Body &b2,
   if (combinedFriction >= 0.0f) ioSettings.mCombinedFriction = combinedFriction;
   if (combinedRestitution >= 0.0f)
     ioSettings.mCombinedRestitution = combinedRestitution;
-  // The step resolves the spring only while it is no stiffer than m / h^2
-  // (m the pair's reduced mass). A stiffer one stays rigid: the implicit
-  // step would turn its penetration into a rebound in one step, and the
-  // pair's own weight would sink it less than g h^2.
   auto inverseMass = [](const Body &b) {
     return b.IsDynamic() ? b.GetMotionProperties()->GetInverseMass() : 0.0f;
   };
   const float invMass = inverseMass(b1) + inverseMass(b2);
-  if (normalSpring.HasStiffness() && invMass > 0.0f &&
-      normalSpring.mStiffness * springStep * springStep * invMass <= 1.0f) {
+  if (softContact(invMass)) {
     ioSettings.mNormalSpringSettings = normalSpring;
     ioSettings.mNormalSpringMaxPenetration = normalSpringMaxPenetration;
   }
@@ -135,12 +139,14 @@ void JoltBackend::setContactSoftness(WorldHandle world, const ContactSoftness &s
   contacts.softness.errorCorrection = std::clamp(softness.errorCorrection, 0.0f, 1.0f);
   contacts.softness.maxCorrectionSpeed = softness.maxCorrectionSpeed;
   contacts.refreshSpring(it->second.springStep);
+  it->second.motionQualityChanged = true;
 }
 
 void JoltBackend::setContactSurface(WorldHandle world, const ContactSurface &surface) {
   auto it = impl_->worlds.find(world);
   if (it == impl_->worlds.end() || !it->second.contacts) return;
   auto slip = [](float v) { return std::max(jolt::bounded(v, jolt::kMaxSlip), 0.0f); };
+  it->second.motionQualityChanged = true;
   it->second.contacts->surface = ContactSurface{
       SFVec2f{jolt::bounded(surface.speed.x, jolt::kMaxLinearSpeed),
               jolt::bounded(surface.speed.y, jolt::kMaxLinearSpeed)},

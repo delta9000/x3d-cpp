@@ -23,6 +23,23 @@ using namespace x3d::runtime;
 static const SFRotation kNoRot{0, 0, 1, 0};
 static const SFVec3f kZero{0, 0, 0};
 
+TEST_CASE("small turns of a long link survive axis-angle readback") {
+  JoltBackend backend;
+  auto world = backend.createWorld(kZero);
+  auto body = backend.addBody(world, ShapeDesc::sphere(0.2f), MassProperties{1.0f},
+                              false, kZero, kNoRot, kZero, kZero);
+  REQUIRE(body != kInvalidBodyHandle);
+  for (float angle : {0.0f, 0.0002f, -0.0002f, 0.001f}) {
+    backend.setBodyTransform(world, body, kZero, {0, 0, 1, angle});
+    SFVec3f position;
+    SFRotation q;
+    backend.getBodyTransform(world, body, position, q);
+    // At four metres a turn of 0.0002 rad moves the anchor by 0.8 mm.
+    CHECK(std::abs(4.0f * (q.z * std::sin(q.angle) - std::sin(angle))) < 1e-6f);
+    CHECK(std::abs(q.z) == 1.0f);
+  }
+}
+
 // Run a free-fall sim and return the final y of the single body.
 static float freeFallFinalY() {
   JoltBackend backend;
@@ -580,6 +597,93 @@ float restingSphereY(float cfm, float erp, float maxCorrectionSpeed = -1.0f, flo
 
 } // namespace
 
+TEST_CASE("a fast sphere hits a thin floor in the step an applied force sends it across") {
+  // A 30 Hz step carries this sphere a full metre. The floor would be
+  // entirely behind it if we tested only at the beginning and end.
+  JoltBackend backend;
+  const auto world = backend.createWorld(kZero);
+  backend.setContactResponse(world, 0.4f, 0.5f);
+  const auto floor = backend.addBody(world, ShapeDesc::box({5, 0.01f, 5}), MassProperties{1}, true,
+                                     {0, -0.01f, 0}, kNoRot, kZero, kZero);
+  const auto ball = backend.addBody(world, ShapeDesc::sphere(0.2f), MassProperties{1}, false,
+                                    {0, 0.65f, 0}, kNoRot, {3, 0, 0}, kZero);
+  // An unrelated body must still take one full step under its own force.
+  const auto box = backend.addBody(world, ShapeDesc::box({1, 1, 1}), MassProperties{2}, false,
+                                   {20, 0, 0}, kNoRot, kZero, kZero);
+  REQUIRE(floor != kInvalidBodyHandle);
+  REQUIRE(ball != kInvalidBodyHandle);
+  REQUIRE(box != kInvalidBodyHandle);
+  backend.applyForce(world, ball, {0, -900, 0}, kZero);
+  backend.applyForce(world, box, {0, 180, 0}, kZero);
+  backend.step(world, 1.0 / 30.0);
+  std::vector<ContactPoint> contacts;
+  backend.drainContacts(world, contacts);
+  REQUIRE(contacts.size() == 1);
+  const auto &hit = contacts.front();
+  CHECK(hit.bodyA == floor);
+  CHECK(hit.bodyB == ball);
+  CHECK(hit.normal.y > 0.999f);
+  CHECK(std::fabs(hit.position.y) < 0.001f);
+  CHECK(std::fabs(hit.depth) < 0.001f);
+  CHECK(bodyPos(backend, world, ball).y > 0.17f);
+  SFVec3f v, w;
+  backend.getBodyVelocity(world, ball, v, w);
+  CHECK(v.y == doctest::Approx(15.0f).epsilon(0.001));
+  CHECK(v.x < 3);
+  CHECK(w.z < -1);
+  CHECK(bodyPos(backend, world, box).y == doctest::Approx(0.1f));
+  backend.step(world, 1.0 / 30.0);
+  CHECK(bodyPos(backend, world, box).y == doctest::Approx(0.2f));
+}
+
+TEST_CASE("sphere sweeps follow live changes to shape, mass and contact response") {
+  JoltBackend backend;
+  const auto world = backend.createWorld(kZero);
+  backend.addBody(world, ShapeDesc::box({5, 1, 5}), MassProperties{1}, true,
+                  {0, -1, 0}, kNoRot, kZero, kZero);
+  const auto shape = ShapeDesc::sphere(0.2f);
+  const SFVec3f start{0, 0.65f, 0};
+  const auto ball = backend.addBody(world, shape, MassProperties{1}, false, start,
+                                    kNoRot, kZero, kZero);
+  REQUIRE(ball != kInvalidBodyHandle);
+  // Travel 0.5 m each time. A rigid sweep reports contact in this step.
+  // The discrete solver sees the 0.05 m overlap on the next step and
+  // retains its spring and surface rows instead of a rigid impact.
+  const auto swept = [&](int hz) {
+    backend.setBodyTransform(world, ball, start, kNoRot);
+    backend.setBodyVelocity(world, ball, {0, -0.5f * hz, 0}, kZero);
+    backend.step(world, 1.0 / hz);
+    std::vector<ContactPoint> contacts;
+    backend.drainContacts(world, contacts);
+    return !contacts.empty();
+  };
+  backend.setContactSoftness(world, {0.02f, 0.8f, -1});
+  CHECK(swept(30)); // Too stiff to resolve on 1 kg at 30 Hz.
+  CHECK_FALSE(swept(60)); // Now a spring.
+  REQUIRE(backend.rebuildBody(world, ball, shape, MassProperties{0.25f}, false));
+  CHECK(swept(60));
+  for (const auto &surface : {ContactSurface{{1, 0}, {0, 0}, -1},
+                              ContactSurface{{0, 0}, {0, 0.2f}, -1},
+                              ContactSurface{{0, 0}, {0, 0}, 0.1f}}) {
+    backend.setContactSurface(world, surface);
+    CHECK_FALSE(swept(60));
+    backend.setContactSurface(world, {});
+    CHECK(swept(60));
+  }
+  REQUIRE(backend.setBodyShape(world, ball, ShapeDesc::box({0.2f, 0.2f, 0.2f})));
+  CHECK_FALSE(swept(60));
+  REQUIRE(backend.setBodyShape(world, ball, shape));
+  CHECK(swept(60));
+  auto ghost = shape;
+  ghost.collides = false;
+  REQUIRE(backend.setBodyShape(world, ball, ghost));
+  CHECK_FALSE(swept(60));
+  MassProperties offset{0.25f};
+  offset.centerOfMass = {0.1f, 0, 0};
+  REQUIRE(backend.rebuildBody(world, ball, shape, offset, false));
+  CHECK_FALSE(swept(60));
+}
+
 TEST_CASE("sphere penetration correction is independent of sliding and spin") {
   // In one step the ball slides 0.1 m and may spin by 1.5 rad. Both motions
   // leave its support point directly below its centre. The normal correction
@@ -776,12 +880,52 @@ TEST_CASE("joint constantForceMix lets a locked translation give by ODE's spring
   CHECK(softY == doctest::Approx(-1.0f - odeSag(0.1f, 0.8f, kG)).epsilon(0.002));
 }
 
+TEST_CASE("a soft ball joint predicts a rotating support only for small motions") {
+  JoltBackend backend;
+  const auto world = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(0.2f);
+  const auto support = backend.addBody(world, sphere, MassProperties{1}, true, kZero, kNoRot,
+                                       kZero, kZero);
+  const SFVec3f point{6, 0, 0};
+  const auto ball = backend.addBody(world, sphere, MassProperties{1}, false, point, kNoRot,
+                                    kZero, kZero);
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::Ball;
+  d.bodyA = ball;
+  d.bodyB = support;
+  d.anchor = point;
+  d.constantForceMix = 0.05f;
+  REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+
+  const double fraction = 1.0 / (1.0 + d.constantForceMix / kStep);
+  SUBCASE("the ball follows the inward part of a small arc") {
+    constexpr float angle = 0.05f;
+    backend.setKinematicTarget(world, support, kZero, {0, 0, 1, angle}, kStep);
+    backend.step(world, kStep);
+    const auto p = bodyPos(backend, world, ball);
+    CHECK(std::fabs(p.x - point.x - fraction * point.x * (std::cos(angle) - 1)) < 1e-5);
+    CHECK(std::fabs(p.y - fraction * point.x * std::sin(angle)) < 1e-4);
+  }
+  SUBCASE("large turns and stretched springs keep the current tangent") {
+    float angle = 0.05f;
+    SUBCASE("fast spin") { angle = 0.5f; }
+    SUBCASE("spring recoil") {
+      backend.setBodyTransform(world, ball, {6, 3, 0}, kNoRot);
+    }
+    backend.setKinematicTarget(world, support, kZero, {0, 0, 1, angle}, kStep);
+    backend.step(world, kStep);
+    const auto p = bodyPos(backend, world, ball);
+    CHECK(std::fabs(p.x - point.x) < 1e-5);
+    CHECK(p.y > 0.0f);
+  }
+}
+
 namespace {
 
 SFVec3f turned(const SFRotation &r, const SFVec3f &v);
 
 struct ChainPeaks {
-  float energy = 0, speed = 0, tipTravel = 0, anchorGap = 0, penetration = 0;
+  float energy = 0, speed = 0, tipTravel = 0, anchorGap = 0, interiorGap = 0, penetration = 0;
   bool hitFloor = false;
 };
 
@@ -819,7 +963,7 @@ ConstraintHandle addHingeChain(JoltBackend &backend, WorldHandle world, BodyHand
   return root;
 }
 
-ChainPeaks runHingeChain(float link, float cfm, SFVec3f axis, bool floor = false) {
+ChainPeaks runHingeChain(float link, float cfm, SFVec3f axis, bool floor = false, int hz = 60) {
   JoltBackend backend;
   const auto world = backend.createWorld({0, -kG, 0});
   BodyHandle bodies[4];
@@ -836,9 +980,9 @@ ChainPeaks runHingeChain(float link, float cfm, SFVec3f axis, bool floor = false
   std::vector<ContactPoint> contacts;
   ChainPeaks peak;
   const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
-  for (int step = 0; step < 360; ++step) {
+  for (int step = 0; step < 6 * hz; ++step) {
     CAPTURE(step);
-    backend.step(world, kStep);
+    backend.step(world, 1.0 / hz);
     if (floor) {
       backend.drainContacts(world, contacts);
       for (const auto &c : contacts)
@@ -861,6 +1005,7 @@ ChainPeaks runHingeChain(float link, float cfm, SFVec3f axis, bool floor = false
       const float distance = std::sqrt(squared(gap));
       REQUIRE(std::isfinite(distance));
       peak.anchorGap = std::max(peak.anchorGap, distance);
+      if (body != bodies[0]) peak.interiorGap = std::max(peak.interiorGap, distance);
       previous = p;
     }
     REQUIRE(std::isfinite(energy));
@@ -938,6 +1083,28 @@ TEST_CASE("a swinging hinge chain stays together on impact with the floor") {
   }
 }
 
+TEST_CASE("fast links cannot pass through the floor on a coarse step") {
+  // At 30 Hz the third sphere used to travel 0.375 m before the floor
+  // could stop it, sinking more than its radius. Check the final geometry
+  // of every link including the step of first contact.
+  constexpr float link = 6.0f;
+  for (int hz : {30, 120}) {
+    for (float cfm : {0.0f, 0.02f, 0.04f}) {
+      CAPTURE(hz);
+      CAPTURE(cfm);
+      const auto peak = runHingeChain(link, cfm, {0, 0, 1}, true, hz);
+      CHECK(peak.hitFloor);
+      CHECK(peak.tipTravel > 2 * link);
+      CHECK(peak.penetration < 0.08f);
+      // At 30 Hz CFM 0.04 allows the root spring to stretch while all
+      // three interior joints remain rigid.
+      if (cfm < 1.6f / hz) CHECK(peak.interiorGap < 0.03f);
+      CHECK(peak.anchorGap < (cfm < 0.8f / hz ? 0.03f : 0.15f));
+      CHECK(peak.energy < 0.01f * fullDrop(link));
+    }
+  }
+}
+
 TEST_CASE("nearby hinges keep a swinging chain's soft support stable") {
   // Five 6 m links start horizontally in a rotated frame. At 60 Hz only
   // the world hinge is soft. The first two spheres share two hard hinges
@@ -992,6 +1159,77 @@ TEST_CASE("nearby hinges keep a swinging chain's soft support stable") {
   CHECK(peakEnergy < 1.0f); // The chain starts at rest at zero height, with no spring preload.
 }
 
+TEST_CASE("a compliant hinge loop swings without gaining mechanical energy") {
+  // A straight row of five 6 m links starts at rest at zero height. The
+  // last centre also attaches to the first body on a 24 m arm. All motion
+  // is in the XY plane, so the angular springs stay at their rest angles.
+  const auto swing = [](float cfm) {
+    CAPTURE(cfm);
+    JoltBackend backend;
+    const auto world = backend.createWorld({0, -kG, 0});
+    backend.setSolverSettings(world, SolverSettings{10, 0.8f});
+    BodyHandle bodies[5];
+    const auto hinge = [&](BodyHandle a, BodyHandle b, float x) {
+      ConstraintDesc d;
+      d.kind = ConstraintDesc::Kind::Hinge;
+      d.bodyA = a;
+      d.bodyB = b;
+      d.anchor = {x, 0, 0};
+      d.axis = {0, 0, 1};
+      d.minLimit = -3.14159265f;
+      d.maxLimit = 3.14159265f;
+      d.constantForceMix = cfm;
+      REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    };
+    for (int i = 0; i < 5; ++i) {
+      bodies[i] = backend.addBody(world, ShapeDesc::sphere(kChainRadius), MassProperties{1},
+                                  false, {6.0f * (i + 1), 0, 0}, kNoRot, kZero, kZero);
+      REQUIRE(bodies[i] != kInvalidBodyHandle);
+      hinge(bodies[i], i ? bodies[i - 1] : kInvalidBodyHandle, 6.0f * i);
+    }
+    hinge(bodies[4], bodies[0], 30.0f);
+
+    const double stiffness = 0.8 / (kStep * cfm);
+    const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
+    double peakEnergy = 0;
+    float maxGap = 0, drop = 0;
+    for (int step = 0; step < 360; ++step) {
+      backend.step(world, kStep);
+      double energy = 0;
+      const auto spring = [&](SFVec3f a, SFVec3f b) {
+        const float gap2 = squared({a.x - b.x, a.y - b.y, a.z - b.z});
+        energy += 0.5 * stiffness * gap2;
+        maxGap = std::max(maxGap, std::sqrt(gap2));
+      };
+      SFVec3f previous = kZero, closure = kZero;
+      for (auto body : bodies) {
+        SFVec3f p, v, w;
+        SFRotation q;
+        backend.getBodyTransform(world, body, p, q);
+        backend.getBodyVelocity(world, body, v, w);
+        energy += 0.5 * squared(v) + 0.2 * kChainRadius * kChainRadius * squared(w) + kG * p.y;
+        const auto anchor = [&](float arm) {
+          const auto r = turned(q, {arm, 0, 0});
+          return SFVec3f{p.x + r.x, p.y + r.y, p.z + r.z};
+        };
+        spring(anchor(-6), previous);
+        if (body == bodies[0]) closure = anchor(24);
+        previous = p;
+      }
+      spring(closure, previous);
+      REQUIRE(std::isfinite(energy));
+      peakEnergy = std::max(peakEnergy, energy);
+      drop = std::max(drop, -previous.y);
+    }
+    CHECK(drop > 25.0f);
+    CHECK(peakEnergy < 0.25);
+    return maxGap;
+  };
+  const float gap = swing(0.02668f), softer = swing(0.05f);
+  CHECK(gap > 0.03f);
+  CHECK(softer > 1.5f * gap);
+}
+
 TEST_CASE("a long loop stays supported against gravity parallel to its hinge axes") {
   // Rotate the whole mechanism off the coordinate axes. Each link extends
   // 4 m perpendicular to gravity. None of the hinges permits it to sag.
@@ -1038,6 +1276,73 @@ TEST_CASE("a long loop stays supported against gravity parallel to its hinge axe
       }
     }
     CHECK(peak < 0.002f);
+  }
+}
+
+TEST_CASE("a long span holds its anchors under transverse gravity and moves with slack") {
+  // A 0.01 rad bend in just one link leaves only 0.2 mm of slack in
+  // 512 m. The first-order hinge velocities alone allow a much larger
+  // fall. Repeat with a larger bend so a genuinely free swing is tested.
+  constexpr int count = 128;
+  const auto squared = [](SFVec3f v) { return v.x * v.x + v.y * v.y + v.z * v.z; };
+  for (float bend : {0.01f, 0.5f}) {
+    CAPTURE(bend);
+    JoltBackend backend;
+    const auto world = backend.createWorld({0, 0, -kG});
+    backend.setSolverSettings(world, SolverSettings{10, 0.8f});
+    const auto hinge = [&](BodyHandle a, BodyHandle b, SFVec3f point) {
+      ConstraintDesc d;
+      d.kind = ConstraintDesc::Kind::Hinge;
+      d.bodyA = a;
+      d.bodyB = b;
+      d.anchor = point;
+      d.axis = {0, 1, 0};
+      d.minLimit = -3.14159265f;
+      d.maxLimit = 3.14159265f;
+      d.constantForceMix = 0.0001f;
+      REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+    };
+
+    SFVec3f rest[count + 1] = {};
+    BodyHandle bodies[count];
+    for (int i = 0; i < count; ++i) {
+      const float a = i == 2 ? bend : 0.0f;
+      rest[i + 1] = {rest[i].x + 4 * std::cos(a), 0, rest[i].z + 4 * std::sin(a)};
+      bodies[i] = backend.addBody(world, ShapeDesc::sphere(kChainRadius), MassProperties{1},
+                                  false, rest[i + 1], kNoRot, kZero, kZero);
+      REQUIRE(bodies[i] != kInvalidBodyHandle);
+      hinge(bodies[i], i ? bodies[i - 1] : kInvalidBodyHandle, rest[i]);
+    }
+    hinge(bodies[count - 1], kInvalidBodyHandle, rest[count]);
+
+    float maxGap = 0, drop = 0;
+    for (int step = 0; step < 120; ++step) {
+      backend.step(world, kStep);
+      SFVec3f previous = kZero;
+      double energy = 0;
+      for (int i = 0; i < count; ++i) {
+        SFVec3f p, v, w;
+        SFRotation q;
+        backend.getBodyTransform(world, bodies[i], p, q);
+        backend.getBodyVelocity(world, bodies[i], v, w);
+        const auto &end = rest[i + 1];
+        const auto arm = turned(q, {rest[i].x - end.x, 0, rest[i].z - end.z});
+        const float gap = std::hypot(p.x - previous.x + arm.x, p.y - previous.y + arm.y,
+                                     p.z - previous.z + arm.z);
+        REQUIRE(std::isfinite(gap));
+        maxGap = std::max(maxGap, gap);
+        drop = std::max(drop, end.z - p.z);
+        energy += 0.5 * squared(v) + 0.2 * kChainRadius * kChainRadius * squared(w) +
+                  kG * (p.z - end.z);
+        previous = p;
+      }
+      maxGap = std::max(maxGap, std::hypot(previous.x - rest[count].x, previous.y,
+                                           previous.z - rest[count].z));
+      REQUIRE(energy < 0.01);
+    }
+    CHECK(maxGap < 0.005f);
+    if (bend < 0.1f) CHECK(drop < 1.0f);
+    else CHECK(drop > 4.0f);
   }
 }
 

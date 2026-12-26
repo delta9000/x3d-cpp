@@ -202,6 +202,57 @@ int JointConstraint::Rows(float deltaTime, Row (&out)[kMaxRows]) const {
   return count;
 }
 
+bool JointConstraint::locksPoint() const {
+  // Only a point lock uses the body's own arm on all three translation rows.
+  return rotation_ != Rotation::Locked && lock_[0] && lock_[1] && lock_[2];
+}
+
+void JointConstraint::setupVelocityRows(float deltaTime) {
+  system_.count = Rows(deltaTime, system_.rows);
+  predictionStep_ = locksPoint() && system_.rows[0].softness > 0.0f ? deltaTime : 0.0f;
+  setupMotors();
+}
+
+bool JointConstraint::canPredictAnchorMotion() const {
+  if (predictionStep_ == 0.0f) return true;
+  // At a turn of 0.2 radians the neglected second-order displacement of
+  // the predicted arm is at most 2% of its length. A large existing gap
+  // can also change the motion substantially as the spring recoils. Stay
+  // in the same small-displacement regime for both, relative to the arms
+  // that can move. The world's local anchor can be an absolute position.
+  constexpr float limit = 0.2f;
+  // Angular springs can also recoil into a neighbouring joint, even if
+  // their own anchors are at the centres of mass.
+  float tilt2 = 0.0f;
+  for (int i = 3; i < system_.count; ++i) tilt2 += system_.rows[i].error * system_.rows[i].error;
+  if (tilt2 > limit * limit) return false;
+  const float a = mBody1->IsStatic() ? 0.0f : local1_.LengthSq();
+  const float b = mBody2->IsStatic() ? 0.0f : local2_.LengthSq();
+  if (a + b == 0.0f) return true;
+  const float spin = std::max(a > 0.0f ? mBody1->GetAngularVelocity().LengthSq() : 0.0f,
+                              b > 0.0f ? mBody2->GetAngularVelocity().LengthSq() : 0.0f);
+  float gap2 = 0.0f;
+  for (int i = 0; i < 3; ++i) gap2 += system_.rows[i].error * system_.rows[i].error;
+  return predictionStep_ * predictionStep_ * spin <= limit * limit &&
+         gap2 <= limit * limit * (a + b);
+}
+
+void JointConstraint::predictAnchorMotion(float deltaTime) {
+  // A rotating anchor travels on an arc. Using its initial tangent for the
+  // whole step misses the inward displacement and can add energy to a loop.
+  // Predict the arm at mid-step, r + h/2 (w x r). Use the same lever for
+  // anchor displacement and for the torque of its reaction.
+  const auto shift = [deltaTime](const Body &body, Vec3 local) {
+    return (0.5f * deltaTime) * body.GetAngularVelocity().Cross(body.GetRotation() * local);
+  };
+  const Vec3 a = shift(*mBody1, local1_), b = shift(*mBody2, local2_);
+  for (int i = 0; i < 3; ++i) {
+    Row &row = system_.rows[i];
+    row.ang1 += a.Cross(row.lin1);
+    row.ang2 += b.Cross(row.lin2);
+  }
+}
+
 // L D L^T of the rows' matrix. A row that the earlier ones hold already, or
 // that neither body can answer, gets no impulse.
 void JointConstraint::System::factor(const Body &body1, const Body &body2) {
@@ -276,9 +327,8 @@ void JointConstraint::SetupVelocityConstraint(float deltaTime) {
     return;
   }
   system_ = {};
-  system_.count = Rows(deltaTime, system_.rows);
-  system_.factor(*mBody1, *mBody2);
-  setupMotors();
+  setupVelocityRows(deltaTime);
+  if (predictionStep_ == 0.0f) system_.factor(*mBody1, *mBody2);
 }
 
 void JointConstraint::setupMotors() {
@@ -309,6 +359,10 @@ void JointConstraint::WarmStartVelocityConstraint(float ratio) {
   if (group_) {
     if (group_->links_.front().joint == this) group_->warmStart(ratio);
     return;
+  }
+  if (predictionStep_ != 0.0f) {
+    if (canPredictAnchorMotion()) predictAnchorMotion(predictionStep_);
+    system_.factor(*mBody1, *mBody2);
   }
   warmStart(ratio);
   applyImpulse(total_);

@@ -13,6 +13,13 @@
   no longer stretch a soft support enough to launch a swinging chain.
 - Sliding and spinning spheres now correct floor penetration through their centres.
   This prevents a false turn that could pull a long hinge apart on impact.
+- A fast sphere can now hit a thin floor even when it would cross the whole
+  floor in one step. The sweep applies to single, centred spheres with rigid
+  contacts and ordinary friction.
+- A long chain pinned at both ends holds together under a sideways load.
+  Small rotations now survive conversion to X3D axis-angle values.
+- A swinging loop of soft hinges no longer gains energy from treating the
+  path of each rotating anchor as a straight line over the whole step.
 
 ### Changed
 

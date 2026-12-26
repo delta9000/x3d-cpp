@@ -99,6 +99,7 @@ public:
   float normalSpringMaxPenetration = FLT_MAX;
   float springStep = 0.0f;
   void refreshSpring(float h);
+  bool softContact(float inverseMass) const;
   void drain(std::vector<ContactPoint> &out);
   // The bodies a joint holds together, each pair's lower handle first. Read
   // while a step runs, changed only between steps.
@@ -125,6 +126,7 @@ struct JoltWorld {
   std::vector<JointGroup> groups;
   bool jointsChanged = false;               // refresh jointed pairs and groups before stepping
   std::unique_ptr<ContactCollector> contacts;  // per-world contact buffer
+  bool motionQualityChanged = false; // recheck sphere sweeps after mass, shape or contact edits
   bool optimized = false;           // broadphase optimized after bulk insertion
   // The step length the soft contacts were computed for (ODE's softness
   // depends on it); step() recomputes them when a step's length differs.

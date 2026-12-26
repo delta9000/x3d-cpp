@@ -1,7 +1,9 @@
 // §37 physics integration: body poses and ROUTE events through PhysicsSystem.
 #include "doctest/doctest.h"
+#include "BodyShape.hpp"
 #include "JoltBackend.hpp"
 #include "Mat4.hpp"
+#include "MeshBuilder.hpp"
 #include "PhysicsSystem.hpp"
 
 #include "X3DExecutionContext.hpp"
@@ -38,6 +40,43 @@ using namespace x3d::runtime;
 
 static const SFRotation kNoRot{0, 0, 1, 0};
 static const SFVec3f    kZero{0, 0, 0};
+
+TEST_CASE("a centred rotated sphere stays a sphere for continuous collision detection") {
+  auto shape = std::make_shared<Shape>();
+  shape->setGeometry(std::make_shared<Sphere>());
+  auto ball = std::make_shared<CollidableShape>();
+  ball->setShapeUnchecked(shape);
+  ball->setRotation(SFRotation{0, 0, 1, 0.3f});
+
+  X3DExecutionContext ctx;
+  BodyShape out;
+  REQUIRE(buildBodyShape(MFNode{ball}, ctx.geoProjection(), {}, out));
+  CHECK(out.shape.kind == ShapeDesc::Kind::Sphere);
+  CHECK(out.partNodes == MFNode{ball});
+  CHECK(ball->getRotation().angle == doctest::Approx(0.3));
+
+  // The bounds-only representation is a box, so the same rotation matters.
+  ColliderFilter bounds;
+  bounds.boundsOnly.insert(ball.get());
+  REQUIRE(buildBodyShape(MFNode{ball}, ctx.geoProjection(), {}, out, &bounds));
+  REQUIRE(out.shape.kind == ShapeDesc::Kind::Compound);
+  REQUIRE(out.shape.parts.size() == 1);
+  CHECK(out.shape.parts[0].shape.kind == ShapeDesc::Kind::Box);
+  CHECK(out.shape.parts[0].rotation.angle == doctest::Approx(0.3));
+
+  auto other = std::make_shared<CollidableShape>();
+  other->setShapeUnchecked(shape);
+  other->setTranslation(SFVec3f{1, 0, 0});
+  REQUIRE(buildBodyShape(MFNode{other}, ctx.geoProjection(), {}, out));
+  CHECK(out.shape.kind == ShapeDesc::Kind::Compound);
+  const MFNode pair{ball, other};
+  REQUIRE(buildBodyShape(pair, ctx.geoProjection(), {}, out));
+  REQUIRE(out.shape.kind == ShapeDesc::Kind::Compound);
+  REQUIRE(out.shape.parts.size() == 2);
+  CHECK(out.partNodes == pair);
+  CHECK(out.shape.parts[0].rotation.angle == doctest::Approx(0.3));
+  CHECK(out.shape.parts[1].translation.x == 1.0f);
+}
 
 TEST_CASE("a falling box updates its position and the routed Transform") {
   // Build a §37 scene programmatically: a single dynamic box falling.
