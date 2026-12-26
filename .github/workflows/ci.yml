@@ -804,9 +804,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
-        with:
-          install_args: conda:shader-slang
       - name: Install build tools and Mesa
         run: |
           sudo apt-get update
@@ -828,13 +825,13 @@ jobs:
           key: cargo-browser-${{ hashFiles('apps/browser/Cargo.lock', 'apps/browser/egui/*') }}
       - name: Build and test
         run: |
-          SLANGC="$(mise where conda:shader-slang)/bin/slangc" bash apps/browser/check.sh
+          bash apps/browser/check.sh
           ccache --evict-older-than 3600s
       - name: Package, and open a world from the packages
         run: |
           sudo apt-get install -y desktop-file-utils dpkg-dev imagemagick libglib2.0-bin lintian shared-mime-info \
             xdotool xvfb libwayland-client0 libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0
-          SLANGC="$(mise where conda:shader-slang)/bin/slangc" bash apps/browser/package/package.sh
+          bash apps/browser/package/package.sh
           bash apps/browser/package/test.sh
       - name: Upload the packages
         if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
@@ -877,9 +874,6 @@ jobs:
       X3D_BROWSER_SCREENS: ${{ github.workspace }}/screens
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
-        with:
-          install_args: conda:shader-slang
       - name: Restore cargo build
         id: cargo
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -894,10 +888,7 @@ jobs:
           rustup update stable --no-self-update
           if [[ $RUNNER_OS == macOS ]]; then
             brew install ninja
-            echo "SLANGC=$(mise where conda:shader-slang)/bin/slangc" >> "$GITHUB_ENV"
           else
-            slangc=$(find "$(mise where conda:shader-slang)" -name slangc.exe | head -1)
-            echo "SLANGC=$(cygpath -m "$slangc")" >> "$GITHUB_ENV"
             # The Direct3D software renderer in Windows can crash when several
             # tests draw at once. Microsoft has a newer one, for tests only.
             package=https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.warp/1.0.21/microsoft.direct3d.warp.1.0.21.nupkg

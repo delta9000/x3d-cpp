@@ -2,7 +2,7 @@ use crate::{feed::*, ffi::*, gpu::*, images::*, mesh::Mesh, program::Author};
 use anyhow::Result;
 use std::{collections::HashMap, sync::Arc};
 use wgpu::{BindGroup, BindingResource, Texture};
-include!(concat!(env!("OUT_DIR"), "/modes.rs"));
+include!("../generated/modes.rs");
 pub type Captures = HashMap<u64, Texture>;
 /// Targets whose image the runtime asked for and nobody has drawn yet.
 pub type Requests = std::collections::HashSet<u64>;
