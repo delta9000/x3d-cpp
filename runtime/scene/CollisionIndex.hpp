@@ -84,8 +84,8 @@ private:
   void drop();
   void enumerate(const x3d::nodes::X3DNode *node, const Mat4 &world, Build &build);
   using X3DNode = x3d::nodes::X3DNode;
-  void indexSources(const x3d::nodes::X3DNode *geometry, const Scene::InlineScenes &inlines);
-  Aabb worldBox(const X3DNode &placed, const Mat4 &world, const geo::GeoProjection &projection) const;
+  void indexSources(const x3d::nodes::X3DNode *geometry, const X3DNode &read, const Scene::InlineScenes &inlines);
+  Aabb worldBox(const extract::PathKey &path, const Mat4 &world, const geo::GeoProjection &projection) const;
 
   extract::FontMetrics fontMetrics_;
   extract::FontShaper fontShaper_;

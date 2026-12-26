@@ -73,7 +73,7 @@ public:
       if (!joint || !seen.insert(node).second) return;
       const auto it = joints.find(joint->getName());
       if (it != joints.end() && it->second && it->second != joint &&
-          withinLoa(joint->getName(), loa))
+          withinLoa(joint->getName(), loa, humanoid.getName()))
         out.push_back({it->second, joint->getTranslation(), joint->getRotation(),
                        joint->getScale()});
       for (const auto &child : joint->getChildren()) self(self, child.get());
@@ -82,13 +82,13 @@ public:
     return out;
   }
 
-  /// Whether a joint named `name` belongs to level of articulation `loa`
-  /// (-1: every joint; a non-standard name only then).
-  static bool withinLoa(std::string_view name, int loa) {
+  /// Whether a joint named `name` in the humanoid named `humanoid` belongs to
+  /// level of articulation `loa` (-1: every joint; a non-standard name only
+  /// then).
+  static bool withinLoa(std::string_view name, int loa, std::string_view humanoid = {}) {
     if (loa < 0) return true;
-    for (const HAnimName &entry : standardJointNames())
-      if (entry.name == name) return entry.loa <= loa;
-    return false;
+    const auto *entry = findStandardName(standardJointNames(), name, humanoid);
+    return entry && entry->loa <= loa;
   }
 
   /// `from` blended toward `to` by `t` in [0, 1] (rotation by slerp).

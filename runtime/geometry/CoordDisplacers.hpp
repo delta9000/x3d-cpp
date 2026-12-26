@@ -2,9 +2,12 @@
 #ifndef X3D_RUNTIME_GEOMETRY_COORD_DISPLACERS_HPP
 #define X3D_RUNTIME_GEOMETRY_COORD_DISPLACERS_HPP
 
+#include "Aabb.hpp"
 #include "CoreTypes.hpp"
 
 #include <vector>
+
+namespace x3d::runtime::geo { class GeoProjection; }
 
 namespace x3d::runtime::extract {
 
@@ -18,6 +21,11 @@ namespace x3d::runtime::extract {
 /// mesh under a Segment, Site or skin; the authored Coordinate is never modified.
 bool displaceCoordOwnerPoints(const X3DNode &owner, const X3DNode &coordNode,
                               std::vector<SFVec3f> &points);
+
+/// The box of the points displaceCoordOwnerPoints() gives `geom`'s coord. It
+/// holds the displaced mesh.
+Aabb displacedPointBounds(const X3DNode &geom, const X3DNode &owner,
+                          const geo::GeoProjection &projection);
 
 } // namespace x3d::runtime::extract
 

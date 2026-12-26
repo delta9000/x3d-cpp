@@ -169,6 +169,23 @@ TEST_CASE("loa limits a pose to joints of that level of articulation") {
   CHECK(f.knee->getRotation().angle == doctest::Approx(0)); // LOA 1 joint skipped
 }
 
+TEST_CASE("loa reads a joint name without its humanoid's prefix") {
+  using hanim::HAnimPoseSystem;
+  CHECK(HAnimPoseSystem::withinLoa("bob_l_knee", 1, "bob"));
+  CHECK_FALSE(HAnimPoseSystem::withinLoa("bob_l_knee", 0, "bob"));
+  CHECK_FALSE(HAnimPoseSystem::withinLoa("bob_l_knee", 1, "bo"));
+  CHECK_FALSE(HAnimPoseSystem::withinLoa("bob_l_knee", 1));
+  CHECK(HAnimPoseSystem::withinLoa("l_knee", 1, "l")); // the exact name wins
+  Fixture f;
+  f.human->setName("bob");
+  f.knee->setName("bob_l_knee");
+  f.poseKnee->setName("bob_l_knee");
+  f.pose->setLoa(1);
+  f.send("commencePose", std::any(SFBool{true}));
+  f.ctx.tick(1);
+  CHECK(f.knee->getRotation().angle == doctest::Approx(kHalfPi));
+}
+
 TEST_CASE("starting a pose stops another pose of the same humanoid") {
   Fixture f(2.0);
   auto other = std::make_shared<HAnimPose>();

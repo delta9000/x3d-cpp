@@ -724,13 +724,19 @@ std::any EventCascade::editNodeList(const FieldAddress &addr, const std::any &va
 // timestamp guards survive if the same live instance is put back.
 void EventCascade::suspendNodes(const std::unordered_set<const X3DNode *> &nodes) {
   removed_.insert(nodes.begin(), nodes.end());
-  pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Delivery &d) {
-    return nodes.count(endpoints_[d.target].address.node) != 0;
-  }), pending_.end());
+  dropPending(nodes);
 }
 
+void EventCascade::dropPending(const std::unordered_set<const X3DNode *> &nodes) {
+  std::erase_if(pending_, [&](const Delivery &d) {
+    return nodes.contains(endpoints_[d.target].address.node);
+  });
+}
+
+// The caller stops tracking these nodes, so nothing queued may still name them.
 void EventCascade::forgetDispatchHistory(const std::unordered_set<const X3DNode *> &nodes) {
   if (nodes.empty()) return;
+  dropPending(nodes);
   for (std::size_t i = 0; i < endpoints_.size(); ++i) {
     auto &entry = endpoints_.dispatch(i);
     if (entry.produced == timestamp_ && nodes.contains(entry.node)) {

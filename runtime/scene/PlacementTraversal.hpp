@@ -31,6 +31,11 @@ bool zeroScale(const X3DNode *n);
 /// its skinCoord (ISO/IEC 19774-1 §6.2), else null.
 const X3DNode *displacingCoordOwner(const X3DNode *geom, const extract::PathKey &path);
 
+/// The HAnimSegment or HAnimSite on `path` that offsets `geom`'s points with
+/// displacers (§26.3.1), else null. What picks and collides at this placement
+/// is then the displaced surface.
+const X3DNode *displacedCoordOwner(const X3DNode *geom, const extract::PathKey &path);
+
 } // namespace x3d::runtime
 
 #endif

@@ -289,6 +289,10 @@ void geoMetadataValues(const X3DNode &node, Diagnostics &out) {
   }
 }
 
+bool declaresX3D4(const Scene &scene) {
+  return scene.sourceVersion && *scene.sourceVersion >= core::X3DVersion{4, 0};
+}
+
 struct ProtoUse {
   std::unordered_set<const ProtoDeclaration *> local;
   std::unordered_set<const ExternProtoDeclaration *> external;
@@ -359,7 +363,7 @@ void nestedIsReferences(const ProtoDeclaration &declaration, const ProtoInstance
 ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
                                   Diagnostics *profileLimits, Diagnostics &interfaceNames) {
   ProtoUse used;
-  const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
+  const bool x3d4 = declaresX3D4(scene);
   struct Pending {
     const ProtoDeclaration *declaration;
     const ProtoDeclaration *externalRoot = nullptr;
@@ -407,8 +411,8 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
     const auto firstLimit = profileLimits ? profileLimits->size() : 0;
     if (!externalRoot && profileLimits)
       profileFieldLimits(fieldChecks(*node), *scene.sourceProfile, *profileLimits);
-    if (!externalRoot && statements && x3d40) geoMetadataValues(*node, *statements);
-    if (!externalRoot && statements && x3d40 && declaration) {
+    if (!externalRoot && statements && x3d4) geoMetadataValues(*node, *statements);
+    if (!externalRoot && statements && x3d4 && declaration) {
       const auto hasInput = [&](std::string_view field) {
         const std::string setter = "set_" + std::string(field);
         return std::ranges::any_of(declaration->body.isConnections, [&](const auto &connection) {
@@ -826,6 +830,9 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       const auto peer = placement.peer.lock();
       if (primary && peer) prototypePeers.emplace(primary.get(), peer);
     }
+    // The node rules hold from 4.0 on. The profile limits are the 4.0 annexes',
+    // and 4.1 relaxes a few H-Anim rules.
+    const bool x3d4 = declaresX3D4(scene);
     const bool x3d40 = scene.sourceVersion == core::X3DVersion{4, 0};
     const auto profile = x3d40 ? scene.sourceProfile :
         (&scene == &rootScene && !scene.sourceVersion ? apiProfile : std::nullopt);
@@ -835,7 +842,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       unusedProtos(scene, profileLimits, out);
     else
       inspectProtoDeclarations(scene, nullptr, profileLimits ? &out : nullptr, out);
-    if (x3d40) {
+    if (x3d4) {
       for (const auto &entry : scene.exports)
         if (scene_names::isImportAlias(scene, entry.localDEF))
           addAt(out, entry.sourceLine, Category::Syntax, Severity::Error,
@@ -871,7 +878,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         if (source != scene.protoInitialValueProfiles.end())
           checkProfileInitialValues(scene, ownedNode, source->second, options.resourceResolver, out);
       }
-      if (x3d40) {
+      if (x3d4) {
         if (match.is<nodes::GeoMetadata>()) geoMetadataValues(*node, out);
         if (match.is<nodes::X3DSoundProcessingNode>())
           if (const auto *processor = fixedZeroTailProcessor(*node);
@@ -1062,10 +1069,10 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
             displacer && !hanim::validCoordinateIndices(displacer->getCoordIndex()))
           add(out, Category::Range, Severity::Error, "HAnimDisplacer.coordIndex requires nonnegative indices");
         if (const auto *motion = match.as<nodes::HAnimMotion>();
-            motion && motion->getLoa() > hanim::maxLoa40)
+            x3d40 && motion && motion->getLoa() > hanim::maxLoa40)
           add(out, Category::Range, Severity::Error, "HAnimMotion.loa exceeds the X3D 4.0 maximum of 4");
         if (const auto *human = match.as<nodes::HAnimHumanoid>()) {
-          if (human->getVersion() != core::HanimVersionChoices::_2_0)
+          if (x3d40 && human->getVersion() != core::HanimVersionChoices::_2_0)
             add(out, Category::Value, Severity::Error, "X3D 4.0 requires HAnimHumanoid.version 2.0");
           validateHumanoidBinding(*human, out);
         }
@@ -1084,13 +1091,13 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
                     " angle(s)");
         }
       }
-      const bool staticGroup = x3d40 && match.is<nodes::StaticGroup>();
-      const bool grouping = x3d40 && (match.is<nodes::X3DGroupingNode>() || staticGroup);
-      const bool loadSensor = x3d40 && match.is<nodes::LoadSensor>();
-      const bool humanoid = x3d40 && match.is<nodes::HAnimHumanoid>();
-      const bool layoutContainer = x3d40 &&
+      const bool staticGroup = x3d4 && match.is<nodes::StaticGroup>();
+      const bool grouping = x3d4 && (match.is<nodes::X3DGroupingNode>() || staticGroup);
+      const bool loadSensor = x3d4 && match.is<nodes::LoadSensor>();
+      const bool humanoid = x3d4 && match.is<nodes::HAnimHumanoid>();
+      const bool layoutContainer = x3d4 &&
           (node->nodeTypeName() == "LayoutGroup" || node->nodeTypeName() == "LayoutLayer");
-      const bool appearance = x3d40 && match.is<nodes::Appearance>();
+      const bool appearance = x3d4 && match.is<nodes::Appearance>();
       std::unordered_set<const X3DNode *> childPlacements;
       forEachChildNode(*node, [&](const auto &field, const core::SFNode &child) {
         if (field.access == core::AccessType::OutputOnly) return;
@@ -1111,7 +1118,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           add(out, Category::Value, Severity::Error,
               node->nodeTypeName() + ".texture requires X3DTexture2DNode, got " +
                   child->nodeTypeName());
-        if (x3d40 && field.x3dName == "targetObject" &&
+        if (x3d4 && field.x3dName == "targetObject" &&
             dynamic_cast<const nodes::TransformSensor *>(node) &&
             !dynamic_cast<const UnknownNode *>(child.get()) &&
             !dynamic_cast<const ProtoInstanceTemplate *>(child.get()) &&
@@ -1119,7 +1126,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
           add(out, Category::Value, Severity::Error,
               "TransformSensor.targetObject requires X3DGroupingNode or X3DShapeNode, got " +
                   child->nodeTypeName());
-        if (x3d40 && child->nodeTypeName() == "LayoutGroup" &&
+        if (x3d4 && child->nodeTypeName() == "LayoutGroup" &&
             (field.x3dName != "children" ||
              (node->nodeTypeName() != "LayoutGroup" && node->nodeTypeName() != "LayoutLayer")))
           add(out, Category::Syntax, Severity::Error,
@@ -1134,7 +1141,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
             add(out, Category::Value, Severity::Error,
                 node->nodeTypeName() + ".viewport requires X3DViewportNode, got " + child->nodeTypeName());
         }
-        if (x3d40 && field.x3dName == "fontStyle" && dynamic_cast<const nodes::Text *>(node) &&
+        if (x3d4 && field.x3dName == "fontStyle" && dynamic_cast<const nodes::Text *>(node) &&
             !dynamic_cast<const nodes::X3DFontStyleNode *>(child.get()) &&
             !dynamic_cast<const UnknownNode *>(child.get()) &&
             !dynamic_cast<const ProtoInstanceTemplate *>(child.get()))
@@ -1145,7 +1152,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
             !checks(*child).is<nodes::X3DMetadataObject>())
           add(out, Category::Value, Severity::Error,
               node->nodeTypeName() + "." + field.x3dName + " requires X3DMetadataObject");
-        const bool jointChild = x3d40 && checks(*child).is<nodes::HAnimJoint>();
+        const bool jointChild = x3d4 && checks(*child).is<nodes::HAnimJoint>();
         if (humanoid && !hanim::validHumanoidReference(field.x3dName, *child) &&
             !dynamic_cast<const UnknownNode *>(child.get()) &&
             !dynamic_cast<const ProtoInstanceTemplate *>(child.get()))
@@ -1154,7 +1161,8 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         if (jointChild && !hanim::allowsJointInField(*node, field.x3dName))
           add(out, Category::Syntax, Severity::Error, std::string(hanim::jointPlacementDiagnostic));
         if (grouping && field.x3dName == "children") {
-          const auto *jointParent = match.as<nodes::HAnimJoint>();
+          // X3D 4.1 allows any X3DChildNode.
+          const auto *jointParent = x3d40 ? match.as<nodes::HAnimJoint>() : nullptr;
           if (jointParent && !jointChild &&
               !dynamic_cast<const nodes::HAnimSegment *>(child.get()) &&
               !dynamic_cast<const UnknownNode *>(child.get()) &&
@@ -1189,21 +1197,21 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
     for (const auto &root : scene.rootNodes) {
       if (!root) continue;
       const auto firstIssue = out.size();
-      if (x3d40 && checks(*root).is<nodes::HAnimJoint>())
+      if (x3d4 && checks(*root).is<nodes::HAnimJoint>())
         add(out, Category::Syntax, Severity::Error, std::string(hanim::jointPlacementDiagnostic));
-      if (x3d40 && root->nodeTypeName() == "LayoutGroup")
+      if (x3d4 && root->nodeTypeName() == "LayoutGroup")
         add(out, Category::Syntax, Severity::Error,
             "LayoutGroup must be a child of LayoutLayer or LayoutGroup");
       // §4.3.2. Unknown nodes and unresolved PROTOs already have reader
       // diagnostics, and their eventual interfaces cannot be checked here.
-      if (x3d40 &&
+      if (x3d4 &&
           !checks(*root).is<nodes::X3DChildNode>() &&
           !checks(*root).is<nodes::X3DMetadataObject>() &&
           !dynamic_cast<const UnknownNode *>(root.get()) &&
           !dynamic_cast<const ProtoInstanceTemplate *>(root.get()) &&
           !layering::isLayerSet(root.get()) && root->nodeTypeName() != "GeoOrigin")
         add(out, Category::Syntax, Severity::Error,
-            root->nodeTypeName() + " cannot be a root node in X3D 4.0");
+            root->nodeTypeName() + " cannot be a root node in X3D " + scene.sourceVersion->str());
       locate(out, firstIssue, *root);
       scan(root, nullptr);
     }

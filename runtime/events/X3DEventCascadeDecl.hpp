@@ -312,6 +312,7 @@ private:
   std::any editNodeList(const FieldAddress &addr, const std::any &value,
                         bool publish, const std::any &owner = {});
   void suspendNodes(const std::unordered_set<const X3DNode *> &nodes);
+  void dropPending(const std::unordered_set<const X3DNode *> &nodes);
   void forgetDispatchHistory(const std::unordered_set<const X3DNode *> &nodes);
   template <class Sample> void sampleBeforePending(Sample sample);
   // Runs `run` with the queued deliveries set aside, then queues them again.

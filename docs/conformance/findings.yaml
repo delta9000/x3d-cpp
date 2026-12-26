@@ -2218,8 +2218,8 @@
     ADR-0055 resolves the policy: displacement is applied to the mesh built for the Segment's coord,
     never written back into Coordinate.point, so no point_changed event is emitted (superseding the
     ADR-0032 mutation policy). The extractor passes the nearest enclosing HAnimSegment to the mesh
-    builder. PickSystem builds meshes without a Segment and so picks against the undisplaced
-    points. (2026-09-27)
+    builder. Picks, avatar collision and pick sensors do the same for each placement
+    (HANIM-DISP-PICK). (2026-09-27)
 - id: TDN-8
   nodes: [TimeSensor]
   interfaces: [X3DTimeDependentNode]

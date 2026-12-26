@@ -178,10 +178,12 @@ int main() {
     const std::string c = alloc.make("1abc", "Node");
     const std::string d = alloc.make("", "Node");
     const std::string e = alloc.make("a#b{c}", "Node");
+    const std::string f = alloc.make("", "Scope A");
     check(a == "my_cube" && b2 == "my_cube_2", "repeats get a suffix");
     check(c == "_1abc", "a leading digit gains '_'");
     check(d == "Node", "an empty name falls back");
-    for (const auto &n : {a, b2, c, d, e})
+    check(f == "Scope_A", "a fallback is cleaned like a wanted name");
+    for (const auto &n : {a, b2, c, d, e, f})
       check(x3d::authoring::isValidDefName(n), "allocated names are valid");
   }
 

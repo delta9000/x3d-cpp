@@ -13,6 +13,47 @@ using namespace validate_test_detail;
 
 TEST_SUITE_BEGIN("validate_document");
 
+TEST_CASE("X3D 4.1 documents get the node checks of 4.0") {
+  const auto errors = [](const std::string &version, const std::string &body) {
+    const auto doc = parse(("<X3D version='" + version + "' profile='Full'><Scene>" + body +
+                            "</Scene></X3D>").c_str());
+    std::vector<std::string> out;
+    for (const auto &d : sdk::validate(doc).diagnostics)
+      if (d.severity == Severity::Error) out.push_back(bare(d.message));
+    return out;
+  };
+  for (const std::string body : {
+           "<Transform bboxSize='-2 1 1'/>",
+           "<Background skyColor='0 0 1, 1 1 1'/>",
+           "<PeriodicWave type='CUSTOM' optionsReal='0 1' optionsImag='0'/>",
+           "<Anchor parameter='&quot;target&quot;'/>",
+           "<LOD range='5 2'><Group/><Group/><Group/></LOD>",
+           "<Shape><Disk2D innerRadius='2' outerRadius='1'/></Shape>",
+           "<Shape><LineSet vertexCount='1'><Coordinate point='0 0 0'/></LineSet></Shape>",
+           "<Viewpoint nearDistance='5' farDistance='2'/>",
+           "<Box/>",
+           "<HAnimJoint name='l_knee'/>",
+           "<HAnimHumanoid name='a' version='2.0'><HAnimJoint name='x' containerField='skeleton' ulimit='1 2'/></HAnimHumanoid>"}) {
+    CAPTURE(body);
+    const auto expected = errors("4.0", body);
+    CHECK_FALSE(expected.empty());
+    const auto actual = errors("4.1", body);
+    REQUIRE(actual.size() == expected.size());
+    for (std::size_t i = 0; i < actual.size(); ++i)
+      if (body != "<Box/>") CHECK(actual[i] == expected[i]);
+  }
+  CHECK(errors("4.1", "<Box/>").back() == "Box cannot be a root node in X3D 4.1");
+  CHECK(errors("3.3", "<Transform bboxSize='-2 1 1'/>").empty());
+
+  // 4.1 changed these H-Anim rules.
+  const std::string human = "<HAnimHumanoid name='a' version='2.1'>"
+      "<HAnimMotion loa='5' containerField='motions'/>"
+      "<HAnimPose name='sit' containerField='poses'><HAnimJoint name='humanoid_root'/></HAnimPose>"
+      "<HAnimJoint name='humanoid_root' containerField='skeleton'><Transform/></HAnimJoint></HAnimHumanoid>";
+  for (const auto &message : errors("4.1", human)) CHECK(message == "");
+}
+
+
 namespace {
 
 std::vector<sdk::Diagnostic> routeDiags(const char *xml) {

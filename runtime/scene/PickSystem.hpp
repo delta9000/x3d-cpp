@@ -252,15 +252,18 @@ private:
   static SFVec2f boxTexCoord(const SFVec3f &p, const SFVec3f &half, SFVec3f &n);
 
   extract::MeshBuildOptions meshOptions() const;
-  // The cached mesh of a geometry node, tessellated on first use.
-  const PickMesh &meshOf(const X3DNode &geom) const;
+  // The cached mesh of a geometry node, tessellated on first use. With `owner`
+  // (see displacedCoordOwner), the surface its displacers give it.
+  const PickMesh &meshOf(const X3DNode &geom, const X3DNode *owner = nullptr) const;
+  const PickMesh &displacedMeshOf(const X3DNode &geom, const X3DNode &owner) const;
   // With `cache`, through its meshes and Text glyphs.
   static std::optional<NarrowHit> narrowPhase(const X3DNode *geom,
                                              const geo::GeoProjection &projection,
                                              const Ray &local, NurbsWeightMode mode,
-                                             const PickSystem *cache = nullptr);
+                                             const PickSystem *cache = nullptr,
+                                             const X3DNode *owner = nullptr);
 
-  void trackSources(const X3DNode &geom) const;
+  void trackSources(const X3DNode &geom, const X3DNode &read) const;
   // Whether to scan an IndexedFaceSet of `triangles` triangles for this pick,
   // rather than index it.
   bool scanInstead(const X3DNode &geom, std::size_t triangles) const;
@@ -279,6 +282,7 @@ private:
   struct Placement {
     extract::PathKey path; // root→geometry-bearing node chain
     X3DNode *node = nullptr;
+    const X3DNode *owner = nullptr; // whose displacers offset the geometry's points
     Mat4 worldM;           // cached, except for Turning
     Frame frame = Frame::Still;
     std::uint32_t surface = kNone; // Frame::Surface: in surfaces_
@@ -317,6 +321,10 @@ private:
   std::uint32_t surfaceOf(const extract::PathKey &path) const;
   std::uint32_t thinRegionOf(const extract::PathKey &path) const;
   void setBox(std::size_t i, const Aabb &box) const;
+  // The box of a placement that is no ParticleSystem, in its own frame.
+  Aabb localBox(const Placement &p, const BoundsSystem &bounds) const;
+  // Its world box, wherever its frame comes from.
+  Aabb boxOf(const Placement &p, const BoundsSystem &bounds) const;
   Aabb surfaceBox(const Placement &p, const BoundsSystem &bounds) const;
   // Bring the layout frames of a layer up to date for this viewer.
   void refitSurface(SurfacePlacements &of, const BoundsSystem &bounds, const extract::CameraDesc &camera,
@@ -328,8 +336,7 @@ private:
   bool pathActive(const extract::PathKey &path, const SFVec3f &cameraPos,
                   const SFVec3f &cameraUp, const ForcedLodLevels *levels,
                   const layout::FrameSource *frames) const;
-  void evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &worldM,
-                const extract::PathKey &path,
+  void evaluate(const Ray &worldRay, const Placement &placement, const Mat4 &worldM,
                 const SFVec3f &cameraPos, const SFVec3f &cameraUp,
                 PickResult &hit, const ForcedLodLevels *levels,
                 const layout::FrameSource *frames, const PickWidth *width,
@@ -361,9 +368,10 @@ private:
   };
 
   std::optional<CollisionSurfaceHit> measureAvatarSurface(
-      const X3DNode &node, const Mat4 &world, const Ray &ray, const AvatarSweep *sweep) const;
+      const extract::PathKey &path, const Mat4 &world, const Ray &ray, const AvatarSweep *sweep) const;
   std::optional<AvatarSurfaceHit> sweepGeometry(const AvatarSweep &sweep,
                                                 const X3DNode &geometry,
+                                                const X3DNode *owner,
                                                 const Mat4 &world) const;
   /// Is the end of `path` in the levels its LODs display to the viewer?
   bool shownTo(const CollisionViewer &viewer, const extract::PathKey &path) const {
@@ -402,7 +410,9 @@ private:
   mutable std::vector<SurfacePlacements> surfaces_;
   mutable std::vector<std::size_t> surfaceMoved_; // to work out again
   mutable std::vector<std::size_t> particles_;
+  mutable std::vector<std::size_t> displaced_; // the placements with an owner
   mutable std::vector<std::size_t> unsettledBoxes_; // hold writes not yet propagated
+  mutable bool displacedMoved_ = false;
   mutable bool particlesMoved_ = true, hasLive_ = false; // some frame is not Still
   // The placements under one placement of a transform node are a contiguous
   // range; a DEF/USE node has several.
@@ -428,6 +438,10 @@ private:
   std::size_t meshLimit_ = extract::MeshBuildOptions{}.maxSceneVertices;
   mutable bool meshDropped_ = false; // the pick in progress met one left out
   mutable std::unordered_map<const X3DNode *, std::shared_ptr<const SharedMesh>> meshCache_;
+  // The displaced meshes of a geometry, by owner.
+  mutable std::unordered_map<const X3DNode *,
+                             std::unordered_map<const X3DNode *, std::shared_ptr<const SharedMesh>>>
+      displacedMeshes_;
   // The meshes above that can be shared, by content hash.
   mutable std::unordered_multimap<std::size_t, std::weak_ptr<const SharedMesh>> meshesByContent_;
   mutable std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> meshReaders_;

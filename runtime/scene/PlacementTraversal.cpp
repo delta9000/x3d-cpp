@@ -126,4 +126,12 @@ const X3DNode *displacingCoordOwner(const X3DNode *geom, const extract::PathKey 
   return nullptr;
 }
 
+const X3DNode *displacedCoordOwner(const X3DNode *geom, const extract::PathKey &path) {
+  if (std::ranges::none_of(path, [](const X3DNode *n) { return hasNodeKind(n, kKindDisplacerOwner); }))
+    return nullptr;
+  const X3DNode *owner = displacingCoordOwner(geom, path);
+  if (!owner || !hasNodeKind(owner, kKindDisplacerOwner)) return nullptr;
+  return geombounds::getField<MFNode>(*owner, "displacers", {}).empty() ? nullptr : owner;
+}
+
 } // namespace x3d::runtime

@@ -124,6 +124,7 @@ std::uint64_t classify(const X3DNode &n) {
       dynamic_cast<const x3d::nodes::X3DLayerNode *>(&n) ||
       dynamic_cast<const x3d::nodes::X3DViewportNode *>(&n))
     k |= kKindLayoutFrameSource;
+  if (t == "HAnimSegment" || t == "HAnimSite") k |= kKindDisplacerOwner;
   if (t == "Appearance" || t == "LineProperties" || t == "PointProperties") k |= kKindDrawnWidth;
   if (t == "DirectionalLight" || t == "PointLight" || t == "SpotLight") k |= kKindLight;
   if (t == "EnvironmentLight") k |= kKindEnvironmentLight;

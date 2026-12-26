@@ -99,6 +99,7 @@ PickMesh::PickMesh(extract::MeshData mesh) {
   mesh_.texcoords = std::move(mesh.texcoords);
   mesh_.texcoordWeights = std::move(mesh.texcoordWeights);
   mesh_.splats = std::move(mesh.splats);
+  mesh_.droppedForSize = mesh.droppedForSize;
   buildBoxes();
 }
 

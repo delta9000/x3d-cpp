@@ -111,8 +111,9 @@ NodeHandle SoundSystem::buildChild(X3DNode *node, NodeHandle parent) {
     handle = backend_->createNode(NodeKind::Analyser, p);
   } else if (auto *convolver = dynamic_cast<x3d::nodes::Convolver *>(node)) {
     auto p = channelParams(*convolver);
+    convolver->commitBuffer();
     p.impulseResponse = convolver->getBuffer();
-    p.normalize = convolver->getNormalize();
+    p.normalize = convolver->bufferNormalization();
     p.enabled = convolver->getEnabled();
     handle = backend_->createNode(NodeKind::Convolver, p);
     if (handle != kInvalidNodeHandle)

@@ -1,6 +1,7 @@
 #include "AvatarSweep.hpp"
 
 #include "Aabb.hpp"
+#include "CoordDisplacers.hpp"
 #include "GeometryBounds.hpp"
 #include "MeshBuilder.hpp"
 #include "PickMesh.hpp"
@@ -308,20 +309,22 @@ std::optional<AvatarSurfaceHit> sweepAvatarBounds(const AvatarSweep &sweep,
 
 std::optional<AvatarSurfaceHit> PickSystem::sweepGeometry(const AvatarSweep &sweep,
                                                           const X3DNode &geometry,
+                                                          const X3DNode *owner,
                                                           const Mat4 &world) const {
   // Measuring a large geometry costs far more than searching its boxes.
-  if (const auto it = meshCache_.find(&geometry);
+  if (const auto it = owner ? meshCache_.end() : meshCache_.find(&geometry);
       it != meshCache_.end() && !it->second->mesh.data().indices.empty())
     return sweepAvatar(sweep, it->second->mesh, world);
 
-  const auto bounds = localGeometryBounds(&geometry, geoProjection(), fontMetrics_, fontShaper_);
+  const auto bounds = owner ? extract::displacedPointBounds(geometry, *owner, geoProjection())
+                            : localGeometryBounds(&geometry, geoProjection(), fontMetrics_, fontShaper_);
   if (!bounds.empty && !avatarMayReach(sweep, bounds.transformed(world))) return std::nullopt;
 
   const auto type = geometry.nodeTypeName();
   if (type == "Box" || dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(&geometry))
     return sweepAvatarBounds(sweep, bounds, world);
 
-  const PickMesh &mesh = meshOf(geometry);
+  const PickMesh &mesh = meshOf(geometry, owner);
   // Geometry that has no SDK surface representation collides as its bounds.
   // An empty trimmed surface has no contact.
   if (mesh.data().indices.empty() && type != "NurbsTrimmedSurface")

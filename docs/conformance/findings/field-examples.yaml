@@ -1,0 +1,58 @@
+- id: HANIM-DISP-PICK
+  nodes: [HAnimDisplacer, HAnimSegment, HAnimSite, LinePickSensor, PointPickSensor, PrimitivePickSensor, VolumePickSensor]
+  component: HAnim
+  clause: "26.3.1"
+  severity: major
+  status: fixed
+  summary: "Picks, avatar collision and pick sensors met a Segment's or Site's surface at its undisplaced points."
+  note: >-
+    Each placement now uses the points its own Segment or Site displaces, so one geometry under
+    two of them has two surfaces. displaced_pick_test.cpp checks picks, collision and pick sensors.
+
+- id: HANIM-POSE-LOA-PREFIX
+  nodes: [HAnimPose, HAnimHumanoid]
+  component: HAnim
+  clause: "ISO/IEC 19775-1 v4.1 CD 26.3.5"
+  severity: major
+  status: fixed
+  fields: [HAnimPose.loa]
+  summary: "A pose with a loa skipped every joint whose name carries the humanoid's name as a prefix."
+  note: >-
+    The level is looked up under the standard name, as validation does: bob_l_knee in the
+    humanoid bob is l_knee. The hanim pose test covers it.
+
+- id: SOUND-CONVOLVER-FIELD-ORDER
+  nodes: [Convolver]
+  component: Sound
+  clause: "16.4.9"
+  severity: minor
+  status: fixed
+  fields: [Convolver.buffer, Convolver.normalize]
+  summary: "Before the first render, the captured normalization depended on whether buffer or normalize was set first."
+  note: >-
+    Until the audio graph installs the response, normalize applies to the buffer already set.
+    After that a change waits for the next buffer write (SOUND-CONVOLVER-NORMALIZE-LATCH).
+    sound_convolver_test.cpp checks both orders.
+
+- id: IMPORT-PORTRAIT-CAMERA-ZOOM
+  nodes: [Viewpoint]
+  component: Navigation
+  clause: "23.4.6"
+  severity: minor
+  status: fixed
+  fields: [Viewpoint.fieldOfView]
+  summary: "An imported field-of-view animation of a portrait camera kept the vertical angle, so the view jumped when it began."
+  note: >-
+    Every key is converted to the smaller side, as the camera's still angle is, and a linear
+    track is sampled between keys because the conversion is not linear. emit_test.cpp checks it.
+
+- id: VALIDATE-X3D-4.1-NODE-RULES
+  interfaces: [X3DInterpolatorNode, X3DBoundedObject]
+  component: Core
+  severity: major
+  status: fixed
+  summary: "Node checks for X3D 4.0, such as interpolator key counts, bounding box sizes and root nodes, were skipped in 4.1 documents."
+  note: >-
+    They now run for 4.0 and later. The profile file limits, HAnimHumanoid.version 2.0, the
+    HAnimMotion.loa ceiling of 4 and the HAnimJoint child types stay with 4.0.
+    validate_document_test.cpp compares both versions.

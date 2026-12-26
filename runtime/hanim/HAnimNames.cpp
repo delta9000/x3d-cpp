@@ -444,6 +444,15 @@ const HAnimName *findName(std::span<const HAnimName> table, std::string_view nam
   return it == table.end() ? nullptr : &*it;
 }
 
+// ISO/IEC 19774-1 Annex E.4 permits a humanoid-name prefix when several
+// figures share a file.
+std::string_view unqualified(std::string_view name, std::string_view humanoid) {
+  if (!humanoid.empty() && name.size() > humanoid.size() && name.starts_with(humanoid) &&
+      name[humanoid.size()] == '_')
+    name.remove_prefix(humanoid.size() + 1);
+  return name;
+}
+
 bool isStandardSite(std::string_view name) {
   for (std::string_view suffix : {"_pt", "_tip", "_view"}) {
     if (name.ends_with(suffix)) {
@@ -460,6 +469,14 @@ std::span<const HAnimName> standardJointNames() { return kJoints; }
 std::span<const HAnimName> standardSegmentNames() { return kSegments; }
 std::span<const HAnimName> standardSiteNames() { return kSites; }
 
+const HAnimName *findStandardName(std::span<const HAnimName> table, std::string_view name,
+                                  std::string_view humanoid) {
+  // Even a humanoid named "l" or "r" keeps the exact name.
+  const auto *entry = findName(table, name);
+  const auto base = unqualified(name, humanoid);
+  return entry || name == base ? entry : findName(table, base);
+}
+
 std::vector<HAnimDiagnostic> validateHAnim(const HAnimHumanoid &humanoid) {
   using Kind = HAnimDiagnostic::Kind;
   std::vector<HAnimDiagnostic> diagnostics;
@@ -468,17 +485,8 @@ std::vector<HAnimDiagnostic> validateHAnim(const HAnimHumanoid &humanoid) {
   std::unordered_set<std::string_view> reportedDuplicates;
   std::vector<std::pair<const HAnimJoint *, const HAnimJoint *>> placements;
 
-  // ISO/IEC 19774-1 Annex E.4 permits a humanoid-name prefix when
-  // several figures share a file. Prefer an exact name (even for a
-  // humanoid named "l" or "r").
-  const auto prefix = humanoid.getName().empty() ? std::string{} : humanoid.getName() + "_";
-  auto unqualified = [&](std::string_view name) {
-    return !prefix.empty() && name.starts_with(prefix) ? name.substr(prefix.size()) : name;
-  };
   auto anatomicalName = [&](std::span<const HAnimName> table, std::string_view name) {
-    const auto *entry = findName(table, name);
-    const auto base = unqualified(name);
-    return entry || name == base ? entry : findName(table, base);
+    return findStandardName(table, name, humanoid.getName());
   };
 
   auto checkName = [&](const X3DNode *node) {
@@ -495,7 +503,7 @@ std::vector<HAnimDiagnostic> validateHAnim(const HAnimHumanoid &humanoid) {
         diagnostics.push_back({Kind::NonStandardSegmentName, name, "non-standard segment name '" + name + "'"});
     } else if (const auto *site = dynamic_cast<const HAnimSite *>(node)) {
       const auto &name = site->getName();
-      if (!isStandardSite(name) && !isStandardSite(unqualified(name)))
+      if (!isStandardSite(name) && !isStandardSite(unqualified(name, humanoid.getName())))
         diagnostics.push_back({Kind::NonStandardSiteName, name, "non-standard site name '" + name + "'"});
     }
   };

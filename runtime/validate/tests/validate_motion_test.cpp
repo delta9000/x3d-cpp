@@ -11,7 +11,7 @@ using namespace validate_test_detail;
 
 TEST_SUITE_BEGIN("validate_motion");
 
-TEST_CASE("validate checks authored interpolator cardinality in X3D 4.0") {
+TEST_CASE("validate checks authored interpolator cardinality from X3D 4.0 on") {
   struct Example {
     const char *node;
     const char *valid;
@@ -33,8 +33,10 @@ TEST_CASE("validate checks authored interpolator cardinality in X3D 4.0") {
            Example{"SquadOrientationInterpolator", "0 0 1 0 0 0 1 1", "0 0 1 0"},
        }) {
     CAPTURE(std::string_view(example.node));
+    for (const std::string version : {"4.0", "4.1"}) {
+    CAPTURE(version);
     const auto diagnostics = [&](std::string_view attributes) {
-      const std::string xml = std::string{R"(<X3D version="4.0" profile="Full"><Scene><)"} +
+      const std::string xml = "<X3D version=\"" + version + "\" profile=\"Full\"><Scene><" +
           example.node + " " + std::string(attributes) + "/></Scene></X3D>";
       return only(parse(xml.c_str()), Category::Value);
     };
@@ -48,6 +50,7 @@ TEST_CASE("validate checks authored interpolator cardinality in X3D 4.0") {
       REQUIRE(malformed.size() == 1);
       CHECK(malformed.front().severity == Severity::Error);
       CHECK(malformed.front().message.starts_with(std::string(example.node) + ".keyValue"));
+    }
     }
   }
 

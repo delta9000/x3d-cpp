@@ -20,6 +20,7 @@ inline bool allowsJointInField(const nodes::X3DNode &parent, std::string_view fi
   const auto type = parent.nodeTypeName();
   return (type == "HAnimJoint" && (field == "children" || field == "addChildren")) ||
          (type == "HAnimHumanoid" && (field == "skeleton" || field == "joints")) ||
+         (type == "HAnimPose" && field == "children") || // X3D 4.1
          (type == "GeoMetadata" && field == "data");
 }
 

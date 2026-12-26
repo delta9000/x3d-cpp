@@ -1,6 +1,7 @@
 #include "PickSensorSystem.hpp"
 
 #include "ConvexOverlap.hpp"
+#include "CoordDisplacers.hpp"
 #include "FieldRead.hpp"
 #include "GeometryBounds.hpp"
 #include "GeometryFields.hpp"
@@ -8,6 +9,7 @@
 #include "MeshBuilder.hpp"
 #include "NodeKind.hpp"
 #include "PickSystem.hpp"
+#include "PlacementTraversal.hpp"
 #include "Ray.hpp"
 #include "SceneEdge.hpp"
 #include "TransformSystem.hpp"
@@ -89,8 +91,9 @@ convex::Volume PickSensorSystem::primitiveVolume(const X3DNode &g, const Mat4 &w
   return convex::Volume::box({size.x * 0.5f, size.y * 0.5f, size.z * 0.5f}, world);
 }
 
-const extract::MeshData &PickSensorSystem::meshOf(const X3DNode *geom, X3DExecutionContext &ctx) {
-  auto &slot = meshes_[geom];
+const extract::MeshData &PickSensorSystem::meshOf(const Surface &surface, X3DExecutionContext &ctx) {
+  const X3DNode *geom = surface.geometry;
+  auto &slot = meshes_[surface];
   if (!slot && dynamic_cast<const x3d::nodes::ParticleSystem *>(geom)) {
     // §40.2.5: a particle system is its current particle surface.
     slot = ctx.particlePickMesh(geom);
@@ -99,6 +102,7 @@ const extract::MeshData &PickSensorSystem::meshOf(const X3DNode *geom, X3DExecut
   if (!slot) {
     extract::MeshBuildOptions options;
     options.nurbsWeightMode = ctx.nurbsWeightMode();
+    options.hanimCoordOwner = surface.owner;
     slot = std::make_shared<const extract::MeshData>(
         extract::buildLocalMesh(geom, ctx.geoProjection(), options));
   }
@@ -107,11 +111,13 @@ const extract::MeshData &PickSensorSystem::meshOf(const X3DNode *geom, X3DExecut
 
 // The local bounds of a target geometry (a particle system's are those of
 // its current particle surface).
-Aabb PickSensorSystem::boundsOf(const X3DNode *geom, X3DExecutionContext &ctx) {
+Aabb PickSensorSystem::boundsOf(const Surface &surface, X3DExecutionContext &ctx) {
+  const X3DNode *geom = surface.geometry;
+  if (surface.owner) return extract::displacedPointBounds(*geom, *surface.owner, ctx.geoProjection());
   if (!dynamic_cast<const x3d::nodes::ParticleSystem *>(geom))
     return localGeometryBounds(geom, ctx.geoProjection());
   Aabb b;
-  for (const SFVec3f &p : meshOf(geom, ctx).positions) b.expand(p);
+  for (const SFVec3f &p : meshOf(surface, ctx).positions) b.expand(p);
   return b;
 }
 
@@ -240,7 +246,8 @@ void PickSensorSystem::gatherWalk(const std::shared_ptr<X3DNode> &node, const Ma
   }
   if (geombounds::hasField(*n, "geometry")) {
     if (auto g = geombounds::sfGeometry(*n))
-      out.push_back(Candidate{g.get(), inlineWrapper ? inlineWrapper : g, here, groups});
+      out.push_back(Candidate{g.get(), inlineWrapper ? inlineWrapper : g, here, groups,
+                              displacedCoordOwner(g.get(), path)});
   }
   path.push_back(n);
   forEachPickChild(n, path, ctx, [&](const std::shared_ptr<X3DNode> &c) {
@@ -321,12 +328,13 @@ bool PickSensorSystem::barycentric(const SFVec3f &p, const SFVec3f &p0, const SF
 }
 
 // Every crossing of the local segment a + t·(b − a), t in [0, 1], with `geom`.
-std::vector<PickSensorSystem::SegmentHit> PickSensorSystem::segmentHits(const X3DNode *geom, const SFVec3f &a, const SFVec3f &b,
+std::vector<PickSensorSystem::SegmentHit> PickSensorSystem::segmentHits(const Surface &surface, const SFVec3f &a, const SFVec3f &b,
                                                                         X3DExecutionContext &ctx) {
+  const X3DNode *geom = surface.geometry;
   std::vector<SegmentHit> hits;
   const SFVec3f dir = vec3::sub(b, a);
   const std::string &t = geom->nodeTypeName();
-  const extract::MeshData *mesh = isPrimitive(t) ? nullptr : &meshOf(geom, ctx);
+  const extract::MeshData *mesh = isPrimitive(t) ? nullptr : &meshOf(surface, ctx);
   if (mesh && mesh->topology == extract::Topology::Triangles && !mesh->indices.empty()) {
     const bool smooth = mesh->normals.size() == mesh->positions.size();
     const bool uv = mesh->texcoords.size() == mesh->positions.size();
@@ -440,13 +448,14 @@ std::vector<PickSensorSystem::SegmentHit> PickSensorSystem::segmentHits(const X3
 
 // True when local point `p` lies inside `geom` (a primitive, or a closed
 // triangle mesh by the parity of a ray's crossings).
-bool PickSensorSystem::pointInside(const X3DNode *geom, const SFVec3f &p, X3DExecutionContext &ctx) {
+bool PickSensorSystem::pointInside(const Surface &surface, const SFVec3f &p, X3DExecutionContext &ctx) {
+  const X3DNode *geom = surface.geometry;
   const std::string &t = geom->nodeTypeName();
   if (isPrimitive(t)) return convex::contains(primitiveVolume(*geom, Mat4::identity()), p);
-  const extract::MeshData &mesh = meshOf(geom, ctx);
+  const extract::MeshData &mesh = meshOf(surface, ctx);
   if (mesh.topology != extract::Topology::Triangles) return false;
   if (mesh.indices.empty()) {
-    const Aabb b = localGeometryBounds(geom, ctx.geoProjection());
+    const Aabb b = boundsOf(surface, ctx);
     return !b.empty && p.x >= b.min.x && p.x <= b.max.x && p.y >= b.min.y &&
            p.y <= b.max.y && p.z >= b.min.z && p.z <= b.max.z;
   }
@@ -473,9 +482,9 @@ bool PickSensorSystem::volumeOverlapsGeometry(const convex::Volume &v, const Can
                                               X3DExecutionContext &ctx) {
   const std::string &t = c.geometry->nodeTypeName();
   if (isPrimitive(t)) return convex::intersects(v, primitiveVolume(*c.geometry, c.world));
-  const extract::MeshData &mesh = meshOf(c.geometry, ctx);
+  const extract::MeshData &mesh = meshOf(c.surface(), ctx);
   if (mesh.positions.empty()) {
-    const Aabb b = boundsOf(c.geometry, ctx);
+    const Aabb b = boundsOf(c.surface(), ctx);
     return !b.empty && convex::intersects(v, convex::Volume::aabb(b, c.world));
   }
   const std::size_t stride = mesh.topology == extract::Topology::Triangles ? 3
@@ -491,7 +500,7 @@ bool PickSensorSystem::volumeOverlapsGeometry(const convex::Volume &v, const Can
   // Wholly inside a closed mesh: no element touches, but the volume does.
   if (mesh.topology == extract::Topology::Triangles) {
     if (auto inv = c.world.tryInverse())
-      return pointInside(c.geometry, inv->transformPoint(v.center()), ctx);
+      return pointInside(c.surface(), inv->transformPoint(v.center()), ctx);
   }
   return false;
 }
@@ -499,7 +508,7 @@ bool PickSensorSystem::volumeOverlapsGeometry(const convex::Volume &v, const Can
 // The picking geometry of a VolumePickSensor as its convex hull (§38.4.5).
 convex::Volume PickSensorSystem::hullOf(const X3DNode &geom, const Mat4 &world, X3DExecutionContext &ctx) {
   if (isPrimitive(geom.nodeTypeName())) return primitiveVolume(geom, world);
-  const extract::MeshData &mesh = meshOf(&geom, ctx);
+  const extract::MeshData &mesh = meshOf({&geom}, ctx);
   if (!mesh.positions.empty()) return convex::Volume::hull(mesh.positions, world);
   const Aabb b = localGeometryBounds(&geom, ctx.geoProjection());
   if (b.empty) return {};
@@ -509,13 +518,13 @@ convex::Volume PickSensorSystem::hullOf(const X3DNode &geom, const Mat4 &world, 
 // The vertices a VolumePickSensor tests, in world space.
 std::vector<SFVec3f> PickSensorSystem::verticesOf(const Candidate &c, X3DExecutionContext &ctx) {
   std::vector<SFVec3f> out;
-  const extract::MeshData &mesh = meshOf(c.geometry, ctx);
+  const extract::MeshData &mesh = meshOf(c.surface(), ctx);
   if (!mesh.positions.empty()) {
     out.reserve(mesh.positions.size());
     for (const SFVec3f &p : mesh.positions) out.push_back(c.world.transformPoint(p));
     return out;
   }
-  const Aabb b = boundsOf(c.geometry, ctx);
+  const Aabb b = boundsOf(c.surface(), ctx);
   if (b.empty) return out;
   for (int i = 0; i < 8; ++i)
     out.push_back(c.world.transformPoint({(i & 1) ? b.max.x : b.min.x, (i & 2) ? b.max.y : b.min.y,
@@ -649,13 +658,13 @@ void PickSensorSystem::post(X3DNode *s, Kind kind, Outputs &last, const Outputs 
 void PickSensorSystem::pickLine(const X3DNode &geom, const Mat4 &sensorWorld, const Mat4 &sensorInv, bool bounds,
                                 const std::vector<Candidate> &candidates, std::vector<Picked> &picked,
                                 X3DExecutionContext &ctx) {
-  const extract::MeshData &lines = meshOf(&geom, ctx);
+  const extract::MeshData &lines = meshOf({&geom}, ctx);
   if (lines.topology != extract::Topology::Lines) return;
   for (const Candidate &c : candidates) {
     const auto invOpt = c.world.tryInverse();
     if (!invOpt) continue;
     const Mat4 &inv = *invOpt;
-    const Aabb box = bounds ? boundsOf(c.geometry, ctx) : Aabb{};
+    const Aabb box = bounds ? boundsOf(c.surface(), ctx) : Aabb{};
     for (std::size_t i = 0; i + 1 < lines.indices.size(); i += 2) {
       const SFVec3f wa = sensorWorld.transformPoint(lines.positions[lines.indices[i]]);
       const SFVec3f wb = sensorWorld.transformPoint(lines.positions[lines.indices[i + 1]]);
@@ -667,7 +676,7 @@ void PickSensorSystem::pickLine(const X3DNode &geom, const Mat4 &sensorWorld, co
           hits.push_back(SegmentHit{*t, boxFaceNormal(box, ray.pointAt(*t), ray.direction), {0, 0, 0}});
         }
       } else {
-        hits = segmentHits(c.geometry, la, lb, ctx);
+        hits = segmentHits(c.surface(), la, lb, ctx);
       }
       for (const SegmentHit &h : hits) {
         const SFVec3f world = c.world.transformPoint(vec3::add(la, vec3::scale(vec3::sub(lb, la), h.t)));
@@ -706,16 +715,16 @@ SFVec3f PickSensorSystem::boxFaceNormal(const Aabb &b, const SFVec3f &p, const S
 void PickSensorSystem::pickPoint(const X3DNode &geom, const Mat4 &sensorWorld, bool bounds,
                                  const std::vector<Candidate> &candidates, std::vector<Picked> &picked,
                                  X3DExecutionContext &ctx) {
-  const extract::MeshData &pts = meshOf(&geom, ctx);
+  const extract::MeshData &pts = meshOf({&geom}, ctx);
   if (pts.topology != extract::Topology::Points) return;
   pointsOf_ = pts.positions;
   for (const Candidate &c : candidates) {
     const auto invOpt = c.world.tryInverse();
     if (!invOpt) continue;
-    const Aabb box = bounds ? boundsOf(c.geometry, ctx) : Aabb{};
+    const Aabb box = bounds ? boundsOf(c.surface(), ctx) : Aabb{};
     for (std::size_t i = 0; i < pts.positions.size(); ++i) {
       const SFVec3f local = invOpt->transformPoint(sensorWorld.transformPoint(pts.positions[i]));
-      const bool in = bounds ? insideBox(box, local) : pointInside(c.geometry, local, ctx);
+      const bool in = bounds ? insideBox(box, local) : pointInside(c.surface(), local, ctx);
       if (!in) continue;
       entryFor(picked, c.report, 0.0f).pointIndices.push_back(i);
     }
@@ -734,7 +743,7 @@ void PickSensorSystem::pickPrimitive(const X3DNode &geom, const Mat4 &sensorWorl
           ? sensorWorld.transformPoint({0, prim.height * 0.5f, 0})
           : sensorWorld.transformPoint({0, 0, 0});
   for (const Candidate &c : candidates) {
-    const Aabb box = boundsOf(c.geometry, ctx);
+    const Aabb box = boundsOf(c.surface(), ctx);
     if (box.empty && !isPrimitive(c.geometry->nodeTypeName())) continue;
     const convex::Volume boxVolume = convex::Volume::aabb(box, c.world);
     if (!box.empty && !convex::intersects(prim, boxVolume)) continue;
@@ -753,7 +762,7 @@ void PickSensorSystem::pickVolume(const X3DNode &geom, const Mat4 &sensorWorld, 
   if (hull.empty()) return;
   const SFVec3f origin = center(hull.bounds());
   for (const Candidate &c : candidates) {
-    const Aabb box = boundsOf(c.geometry, ctx);
+    const Aabb box = boundsOf(c.surface(), ctx);
     if (box.empty) continue;
     if (!convex::intersects(hull, convex::Volume::aabb(box, c.world))) continue;
     if (!bounds) {

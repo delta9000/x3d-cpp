@@ -22,6 +22,13 @@ void Convolver::recordBufferWrite() noexcept {
   _bufferNormalization = _normalize;
 }
 
+void Convolver::commitBuffer() noexcept {
+  if (_bufferCommitted)
+    return;
+  _bufferNormalization = _normalize;
+  _bufferCommitted = true;
+}
+
 void Convolver::shareBuffer(const Convolver &source) {
   _buffer = source._buffer;
   recordBufferWrite();
