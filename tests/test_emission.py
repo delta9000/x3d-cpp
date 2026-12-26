@@ -177,7 +177,7 @@ def test_redeclarations_forward_but_keep_child_restrictions(rendered):
 def test_sibling_storage_only_where_interfaces_meet(rendered):
     for owner in ("X3DSoundNode", "X3DTimeDependentNode", "X3DUrlObject", "X3DTextureNode"):
         _, header = _read(rendered, owner + ".hpp")
-        assert "protected virtual detail::DescriptionStorage" in header
+        assert "protected virtual core::field_storage::DescriptionStorage" in header
     _, header = _read(rendered, "X3DViewpointNode.hpp")
     assert "SFString _description;" in header
     assert "DescriptionStorage" not in header

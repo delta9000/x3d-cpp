@@ -17,8 +17,9 @@ using x3d::core::X3DVersion;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#X3DTextureNode
  */
-class X3DTextureNode : public virtual X3DAppearanceChildNode,
-                       protected virtual detail::DescriptionStorage {
+class X3DTextureNode
+    : public virtual X3DAppearanceChildNode,
+      protected virtual core::field_storage::DescriptionStorage {
 public:
   X3DTextureNode() noexcept;
 

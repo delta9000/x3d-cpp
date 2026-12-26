@@ -19,7 +19,7 @@ using x3d::core::X3DVersion;
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#X3DSoundNode
  */
 class X3DSoundNode : public virtual X3DChildNode,
-                     protected virtual detail::DescriptionStorage {
+                     protected virtual core::field_storage::DescriptionStorage {
 public:
   X3DSoundNode() noexcept;
 

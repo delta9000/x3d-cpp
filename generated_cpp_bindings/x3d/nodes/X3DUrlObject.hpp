@@ -22,7 +22,7 @@ using x3d::core::SharedField;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/networking.html#X3DUrlObject
  */
-class X3DUrlObject : protected virtual detail::DescriptionStorage {
+class X3DUrlObject : protected virtual core::field_storage::DescriptionStorage {
 public:
   X3DUrlObject() noexcept;
 

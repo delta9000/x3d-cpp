@@ -37,7 +37,7 @@ namespace x3d::nodes {
  */
 class {{ class_name }}{% if virtual_bases or shared_fields %} :
     {%- for base in virtual_bases %} public virtual {{ base }}{{ "," if not loop.last or shared_fields }}{% endfor %}
-    {%- for field in shared_fields %} protected virtual detail::{{ field.name_pascal }}Storage{{ "," if not loop.last }}{% endfor %}
+    {%- for field in shared_fields %} protected virtual core::field_storage::{{ field.name_pascal }}Storage{{ "," if not loop.last }}{% endfor %}
 {%- endif %} {
 public:
     {% if default_overrides %}

@@ -20,9 +20,10 @@ using x3d::core::X3DVersion;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/time.html#X3DTimeDependentNode
  */
-class X3DTimeDependentNode : public virtual X3DChildNode,
-                             protected virtual detail::DescriptionStorage,
-                             protected virtual detail::IsActiveStorage {
+class X3DTimeDependentNode
+    : public virtual X3DChildNode,
+      protected virtual core::field_storage::DescriptionStorage,
+      protected virtual core::field_storage::IsActiveStorage {
 public:
   X3DTimeDependentNode() noexcept;
 
