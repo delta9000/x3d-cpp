@@ -21,6 +21,7 @@ if(X3D_CPP_BUILD_EXAMPLES)
             add_executable(${_target}
                 "${CMAKE_CURRENT_SOURCE_DIR}/examples/integrations/${_host}.cpp")
             target_link_libraries(${_target} PRIVATE ${library})
+            target_compile_features(${_target} PRIVATE cxx_std_17) # the C API asks for no C++ version
             add_test(NAME ${_target} COMMAND ${_target})
             list(APPEND _x3d_integration_targets ${_target})
         endforeach()
