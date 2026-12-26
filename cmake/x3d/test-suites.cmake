@@ -283,6 +283,7 @@ if(X3D_CPP_BUILD_TESTS)
     set_tests_properties(${_x3d_behavior_tests} PROPERTIES LABELS behavior)
     if(X3D_CPP_BUILD_EXAMPLES)
         set_property(TEST ${_x3d_integration_targets} APPEND PROPERTY LABELS integration)
+        set_property(TEST ${_x3d_exploration_targets} APPEND PROPERTY LABELS exploration)
     endif()
     if(X3D_CPP_SAN)
         # The cpp-san-test CI job runs this label as one shard and the rest of

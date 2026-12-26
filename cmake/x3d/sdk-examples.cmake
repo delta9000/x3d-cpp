@@ -13,9 +13,33 @@ if(X3D_CPP_BUILD_EXAMPLES)
     endforeach()
 
     # Each host checks its own results, including in builds without doctest.
+    set(_x3d_exploration_hosts
+        modular_housing stage_rig library_archive
+        broadcast_clock crane_motion wind_farm
+        pipe_shop sail_loft laser_cut
+        travel_portal rail_yard design_library
+        theater_lights greenhouse_sun weather_fog
+        accessible_path platform_gap forklift_zone
+        dance_capture sports_balance tailoring
+        paint_lab woven_label weld_inspection
+        planetarium airport_signs live_scoreboard
+        water_fountain volcanic_cloud quarry_lidar
+        district_tiles trail_lod
+        ticket_kiosk elevator_dispatch
+        telescope_tracking sonar_fan
+        sculpture_scan road_marking
+        cinema_sync print_proof
+        kitchen_layout circuit_editor
+        marine_chart funicular_grade
+        regatta_tracking substation_alarm
+        gallery_ingest mobile_delivery
+        restoration_cutaway mural_projection)
+    set(_x3d_exploration_targets ${_x3d_exploration_hosts})
+    list(TRANSFORM _x3d_exploration_targets PREPEND "x3d_integration_")
     set(_x3d_integration_targets)
     foreach(_host IN ITEMS acoustics catalog flight_deck floodplain machine_glb
-                           museum robot_arm survey traffic warehouse)
+                           museum robot_arm survey traffic warehouse
+                           ${_x3d_exploration_hosts})
         set(_target "x3d_integration_${_host}")
         add_executable(${_target}
             "${CMAKE_CURRENT_SOURCE_DIR}/examples/integrations/${_host}.cpp")
@@ -25,6 +49,20 @@ if(X3D_CPP_BUILD_EXAMPLES)
     endforeach()
     target_sources(x3d_integration_acoustics PRIVATE ${_x3d_builtin_dsp_sources})
     add_custom_target(x3d_integrations DEPENDS ${_x3d_integration_targets})
+    add_custom_target(x3d_explorations DEPENDS ${_x3d_exploration_targets})
+
+    # Share the SDK parse without making a single-example build depend on
+    # another executable. The CI batch preset already shares the CLI's PCH.
+    if(NOT _x3d_ci_batches AND NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
+        set(_pch_source "${CMAKE_CURRENT_BINARY_DIR}/generated/explorations.cpp")
+        file(GENERATE OUTPUT "${_pch_source}" CONTENT "// SDK precompiled header owner.\n")
+        add_library(x3d_exploration_headers OBJECT EXCLUDE_FROM_ALL "${_pch_source}")
+        target_link_libraries(x3d_exploration_headers PRIVATE x3d_cpp::sdk)
+        target_precompile_headers(x3d_exploration_headers PRIVATE <x3d/sdk.hpp>)
+        foreach(_target IN LISTS _x3d_exploration_targets)
+            target_precompile_headers(${_target} REUSE_FROM x3d_exploration_headers)
+        endforeach()
+    endif()
 
     # Corpus smoke — drive the full pipeline over a whole archive of real
     # scenes (parse->context->extract->tick) and report categorized stats.

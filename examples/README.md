@@ -3,7 +3,7 @@
 | Directory or file | What it is |
 |---|---|
 | `01_*.cpp`, `02_*.cpp`, `03_*.cpp` | Headless programs on the public `x3d::sdk` façade; built and run as CTests |
-| [`integrations/`](integrations/) | Ten independent C++ hosts with built-in data and result checks. [Build and run them](../docs/wiki/reference/examples/index.md#domain-integrations) |
+| [`integrations/`](integrations/) | [60 independent C++ hosts](../docs/wiki/reference/examples/index.md#domain-integrations) with built-in data and result checks, including [50 explorations and their findings](../docs/wiki/reference/examples/explorations.md) |
 | `embed_minimal/` | A C++ host project that adds the x3d-cpp source tree with `add_subdirectory` |
 | `java_script/` | A Script node written in Java, with its scene |
 | `cpu_raster/`, `poc_renderer/`, `x3d2svg/` | Renderers built on the extraction feed; off by default |

@@ -154,12 +154,17 @@ def test_integration_build_and_test_selection_match_sources(configured_ci: Path)
         f"x3d_integration_{source.stem}"
         for source in (REPO_ROOT / "examples" / "integrations").glob("*.cpp")
     }
+    tests = ctest_model(configured_ci)["tests"]
     selected = {
         test["name"]
-        for test in ctest_model(configured_ci)["tests"]
+        for test in tests
         if "integration" in labels_for(test)
     }
-    assert hosts
+    explorations = {
+        test["name"] for test in tests if "exploration" in labels_for(test)
+    }
+    assert explorations and explorations < hosts
+    assert query_target_inputs(configured_ci, "x3d_explorations") == explorations
     assert query_target_inputs(configured_ci, "x3d_integrations") == selected == hosts
 
 

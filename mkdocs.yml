@@ -186,6 +186,7 @@ nav:
           - Python client and MCP adapter: reference/x3drc-python.md
       - Examples:
           - reference/examples/index.md
+          - Domain explorations: reference/examples/explorations.md
           - Headless CPU rasterizer: reference/examples/cpu-raster.md
           - PoC OpenGL renderer: reference/examples/poc-renderer.md
           - Headless SVG projector: reference/examples/x3d2svg.md
