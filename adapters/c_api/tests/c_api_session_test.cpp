@@ -511,6 +511,38 @@ TEST_CASE("An active TimeSensor can reject queued C host input without notifying
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API listeners accept output aliases and report the declared field name") {
+  const char xml[] = R"(<X3D version='4.0' profile='Full'><Scene>
+    <Transform DEF='T'/>
+    <Script DEF='S'>
+      <field name='level' type='SFInt32' accessType='initializeOnly' value='0'/>
+      <field name='level_changed' type='SFFloat' accessType='inputOutput' value='0'/>
+    </Script></Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, nullptr, &session) == X3D_OK);
+  const x3d_node *t = nullptr, *s = nullptr;
+  REQUIRE(x3d_session_find_def(session, "T", &t) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "S", &s) == X3D_OK);
+  const auto hear = [](void *out, const x3d_node *, const char *field, const x3d_value *) {
+    *static_cast<std::string *>(out) = field;
+  };
+  std::string moved, level;
+  x3d_listener_id id = 0;
+  CHECK(x3d_session_add_field_listener(session, t, "set_translation", hear, &moved, &id) == X3D_ERR_NOT_FOUND);
+  REQUIRE(x3d_session_add_field_listener(session, t, "translation_changed", hear, &moved, &id) == X3D_OK);
+  REQUIRE(x3d_session_add_field_listener(session, s, "level_changed", hear, &level, &id) == X3D_OK);
+  float xyz[] = {1, 2, 3};
+  const x3d_value position{X3D_SFVEC3F, 1, xyz}, reading{X3D_SFFLOAT, 1, xyz};
+  REQUIRE(x3d_session_set_field(session, t, "translation", &position) == X3D_OK);
+  REQUIRE(x3d_session_set_field(session, s, "level_changed", &reading) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(moved == "translation");
+  CHECK(level == "level_changed");
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C API describes node types and fields") {
   const char xml[] =
       "<X3D><Scene><Transform DEF='T'/><Viewpoint DEF='V'/>"

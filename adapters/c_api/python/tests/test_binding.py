@@ -10,9 +10,11 @@ import pickle
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 from unittest.mock import patch
+import weakref
 
 PYTHON = Path(__file__).resolve().parents[1]
 ROOT = PYTHON.parents[2]
@@ -20,7 +22,7 @@ sys.path.insert(0, str(PYTHON))
 sys.path.insert(0, str(ROOT))
 from tests.spec_models.multiview import stereo_cases, wall_cases
 from x3d_c import (Image, Library, OriginFrame, PENDING, ResourceKind, SceneEdit, Status, TileLimits, TileView,
-                   View, ViewEye, X3D_C_API_VERSION, X3DError)
+                   ValidationError, View, ViewEye, X3D_C_API_VERSION, X3DError)
 from x3d_c import _layout, abi
 
 FIXTURES = PYTHON.parent / "tests/fixtures"
@@ -582,6 +584,87 @@ class FeatureTests(unittest.TestCase):
         with LIB.import_gltf(fixture.read_bytes(), name="triangle") as doc, doc.open() as scene:
             self.assertEqual(len(scene.snapshot().added), 1)
 
+    def test_validate_before_starting_a_session(self):
+        keys = " ".join(str(i / 1000) for i in range(1001))
+        xml = f"""<X3D version="4.0" profile="Full"><Scene>
+          <PositionInterpolator DEF="P" key="{keys}" keyValue="{'0 0 0 ' * 1001}"/>
+          </Scene></X3D>"""
+        with LIB.read_string(xml) as doc:
+            with self.assertRaisesRegex(ValidationError, "1,000") as rejected:
+                doc.open(validate=True)
+            self.assertEqual(rejected.exception.diagnostics, doc.validate())
+            with doc.open() as scene:
+                self.assertEqual(scene.rejected_routes(), ())
+        with self.assertRaises(ValidationError):
+            LIB.load_string(xml, validate=True)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "long.x3d"
+            path.write_text(xml, encoding="utf-8")
+            with self.assertRaises(ValidationError):
+                LIB.load_file(path, validate=True)
+        with LIB.load_string(self.MOVER, validate=True) as scene:
+            self.assertEqual(scene.node("A").type, "Transform")
+
+    def test_validation_warnings_allow_startup(self):
+        xml = """<X3D version="4.0" profile="Full"><head>
+          <meta name="title" content="test"/><meta name="title" content="test"/>
+          </head><Scene><Transform DEF="A"/></Scene></X3D>"""
+        with LIB.read_string(xml) as doc:
+            self.assertTrue(any(d.severity == abi.X3D_DIAGNOSTIC_SEVERITY_WARNING for d in doc.validate()))
+            with doc.open(validate=True) as scene:
+                self.assertEqual(scene.node("A").type, "Transform")
+
+    def test_listener_drops_callbacks_on_close(self):
+        class Sink:
+            def __call__(self, value):
+                pass
+
+        sink = Sink()
+        ref = weakref.ref(sink)
+        with LIB.load_string(self.MOVER) as scene:
+            listener = scene.listen("A", "translation", sink)
+            del sink
+            self.assertIsNotNone(ref())
+        gc.collect()
+        self.assertIsNone(ref())
+        listener.remove()
+        listener.remove()
+
+    def test_failed_close_keeps_listeners(self):
+        with LIB.load_string(self.MOVER) as scene:
+            heard = []
+
+            def receive(value):
+                with self.assertRaises(X3DError) as busy:
+                    scene.close()
+                self.assertEqual(busy.exception.status, Status.BUSY)
+                heard.append(value)
+
+            listener = scene.listen("A", "translation", receive)
+            for i in (1, 2):
+                scene.set_field("A", "translation", (i, 0, 0))
+                scene.tick(i)
+            self.assertEqual(heard, [(1, 0, 0), (2, 0, 0)])
+            listener.remove()
+
+    def test_listen_with_route_source_names(self):
+        xml = """<X3D><Scene><Transform DEF="T"/>
+          <PositionInterpolator DEF="P" key="0 1" keyValue="0 0 0 4 0 0"/>
+          <ROUTE fromNode="P" fromField="value_changed" toNode="T" toField="set_translation"/>
+          </Scene></X3D>"""
+        with LIB.load_string(xml) as scene:
+            moved, interpolated = [], []
+            scene.listen("T", "translation_changed", moved.append)
+            scene.listen("P", "value_changed", interpolated.append)
+            scene.post_event("P", "set_fraction", 0.5)
+            scene.tick(0)
+            self.assertEqual(moved, [(2, 0, 0)])
+            self.assertEqual(interpolated, moved)
+            for node, name in [("P", "value_changed_changed"), ("T", "set_translation")]:
+                with self.assertRaises(X3DError) as problem:
+                    scene.listen(node, name, print)
+                self.assertEqual(problem.exception.status, Status.NOT_FOUND)
+
     def test_listeners_and_events(self):
         heard = []
         with LIB.load_string(self.MOVER) as scene:
@@ -728,6 +811,40 @@ class FeatureTests(unittest.TestCase):
             scene.bind_viewpoint(1)
             scene.tick(1)
             self.assertEqual(scene.navigation().bound_viewpoint, 1)
+
+    def test_transform_sensor_reads_writes_before_its_pass(self):
+        if not LIB.build_info.features & abi.X3D_FEATURE_SCRIPT_ENGINE:
+            self.skipTest("needs a Script engine")
+        # A host input can reach an eager handler before the sensor pass.
+        # Outputs from eventsProcessed are always delivered after that pass.
+        xml = """<X3D profile="Full" version="4.0"><Scene>
+          <Transform DEF="Mover"><Transform DEF="Tag"/></Transform>
+          <TransformSensor DEF="Sensor" size="10 10 10">
+            <Transform USE="Tag" containerField="targetObject"/>
+          </TransformSensor>
+          <Script DEF="Driver" mustEvaluate="%s">
+            <field name="moveTo" accessType="inputOnly" type="SFFloat"/>
+            <field name="pose" accessType="outputOnly" type="SFVec3f"/>
+            <![CDATA[ecmascript: %s]]></Script>
+          <ROUTE fromNode="Driver" fromField="pose" toNode="Mover" toField="set_translation"/>
+          </Scene></X3D>"""
+        direct = "function moveTo(x) { pose = new SFVec3f(x, 0, 0); }"
+        late = """var next;
+                  function moveTo(x) { next = x; }
+                  function eventsProcessed() { pose = new SFVec3f(next, 0, 0); }"""
+        options = {"scripts": True, "interaction": abi.X3D_INTERACTION_SENSORS}
+        for eager, handler, expected in [("false", direct, 0), ("true", direct, 1),
+                                         ("false", late, 0), ("true", late, 0)]:
+            with self.subTest(eager=eager, handler=handler), LIB.load_string(
+                    xml % (eager, handler), session=options) as scene:
+                scene.tick(0)
+                scene.post_event("Driver", "moveTo", 1.0)
+                scene.tick(0.05)
+                self.assertEqual(scene.get_field("Mover", "translation")[0], 1)
+                self.assertEqual(scene.get_field("Sensor", "position_changed")[0], expected)
+                scene.tick(0.10)
+                self.assertEqual(scene.get_field("Sensor", "position_changed")[0], 1)
+                self.assertFalse(scene.script_log())
 
     def test_pointer_keys_scripts_and_audio(self):
         xml = """<X3D profile="Full" version="4.0"><Scene><Group><TouchSensor DEF="Touch"/>

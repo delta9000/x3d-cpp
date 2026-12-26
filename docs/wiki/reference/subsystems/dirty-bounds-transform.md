@@ -2,7 +2,7 @@
 title: Dirty tracking, transforms and bounds
 summary: Dirty-flag propagation, world-transform accumulation, and bounding-volume computation across the scene graph.
 tags: [subsystem, dirty-tracking, transforms, bounds, cycle-breaker]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - ../../explanation/architecture.md
   - scene-graph.md
@@ -93,7 +93,7 @@ Key properties:
 - When scene capture produces a verified forest, `X3DExecutionContext::indexSceneTree` passes the same preorder to the transform and bounds indexes. `BoundsSystem::buildSubtree` visits each placement once. It passes field dependencies down from geometry and geographic frames, then computes each local box in child order and assigns its postorder position. Late Inline mounts sort just before their Inline without renumbering existing entries.
 - Incremental propagation — `TransformSystem::propagate` visits two kinds of change.
     - For a `DirtyLocalTransform` it finds the minimal set of subtree roots (dirtied, no dirtied ancestor) and re-accumulates world matrices down from each.
-    - For a `DirtyChildren` (any `SFNode`/`MFNode` field, including `Shape.geometry`, or `visible` changing active traversal) it re-walks only that node's changed direct children: new children (and their whole subtrees, across every DEF/USE edge) are indexed and their worlds computed, removed children are dropped when no other parent still reaches them, and unchanged children are left untouched — `reindexChildren` (`runtime/scene/TransformSystem.cpp`).
+    - For a `DirtyChildren` (a non-reporting `SFNode`/`MFNode` field such as `Shape.geometry`, or `visible` changing active traversal) it re-walks only that node's changed direct children: new children (and their whole subtrees, across every DEF/USE edge) are indexed and their worlds computed, removed children are dropped when no other parent still reaches them, and unchanged children are left untouched — `reindexChildren` (`runtime/scene/TransformSystem.cpp`).
     - The render-item extractor separately takes a scoped walk or one replacement snapshot for structural dirtiness (see [structural deltas](extract-deltas.md#structural-deltas)).
     - Removing an edge to a still-shared subtree triggers one transform-index rebuild from live roots, so non-Transform descendants and flattened Transform edges also get current ancestor frames.
     - Switch/LOD selection changes are marked `DirtyActiveChild`, which leaves the transform and bounds indexes in place.

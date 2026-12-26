@@ -2,7 +2,7 @@
 title: "C API: sessions"
 summary: "Create and tick a session through the C ABI, read and write fields, listen for changes, drive interaction and pick placements."
 tags: [reference, c-api, sdk]
-updated: 2026-12-25
+updated: 2026-12-26
 related:
   - index.md
   - views.md
@@ -105,6 +105,12 @@ for a PositionInterpolator's actual `inputOnly` field. Input calls copy
 their data before returning. Delivery goes through the SDK cascade on the
 next tick. A successful call confirms queueing. An input filter can reject
 delivery, or a binding can detach before delivery.
+
+A field listener also accepts the ROUTE source name of an `inputOutput`
+field. For example, registering for `translation_changed` on a Transform
+reports `translation` to the callback. A declared field wins over an alias,
+so an interpolator's `value_changed` keeps its name. Use the reflected names
+for field lookup and reads.
 
 Each listener receives the value the write delivered. A callback may read
 fields, enqueue inputs for the following tick, and add or remove listeners. For each write, callbacks run in
