@@ -209,3 +209,35 @@ TEST_CASE("nurbs_swept_swung_bounds") {
   CHECK(std::fabs(wb.min.z + 2.0f) < 1e-4f);
   CHECK(std::fabs(wb.max.z - 2.0f) < 1e-4f);
 }
+
+TEST_CASE("translating an open NurbsSwungSurface profile preserves its end normals") {
+  for (const double y : {0.0, 2097152.0}) {
+    CAPTURE(y);
+    auto profile = createX3DNode("NurbsCurve2D");
+    setF(profile, "controlPoint", std::any(MFVec2d{{1, y}, {2, y}, {2, y + 1}}));
+    setF(profile, "tessellation", std::any(SFInt32{2}));
+    auto trajectory = createX3DNode("NurbsCurve2D");
+    setF(trajectory, "controlPoint", std::any(MFVec2d{{1, 0}, {1, 1}, {0, 1}}));
+    setF(trajectory, "tessellation", std::any(SFInt32{2}));
+    auto surface = createX3DNode("NurbsSwungSurface");
+    setF(surface, "profileCurve", std::any(profile));
+    setF(surface, "trajectoryCurve", std::any(trajectory));
+    const auto mesh = buildLocalMesh(surface.get(), geo::builtinProjection());
+    REQUIRE(mesh.normals.size() == mesh.texcoords.size());
+    bool sawStart = false, sawEnd = false;
+    for (std::size_t i = 0; i < mesh.texcoords.size(); ++i) {
+      // The profile starts radially and ends vertically. At the trajectory's
+      // first point the corresponding normals are +Y and -X.
+      if (mesh.texcoords[i].x != 0) continue;
+      if (mesh.texcoords[i].y == 0) {
+        CHECK(mesh.normals[i].y > 0.9999f);
+        sawStart = true;
+      } else if (mesh.texcoords[i].y == 1) {
+        CHECK(mesh.normals[i].x < -0.9999f);
+        sawEnd = true;
+      }
+    }
+    CHECK(sawStart);
+    CHECK(sawEnd);
+  }
+}

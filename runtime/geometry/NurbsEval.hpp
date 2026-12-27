@@ -263,7 +263,8 @@ std::vector<SFVec2f> tessellateCurve2D(const Curve2DDef &in, int segments);
 // The unit tangent at each point tessellateCurve2D returns, towards the last
 // knot. A corner takes the mean of its two directions, as do the ends of a
 // curve that closes on itself. Zero where no direction exists.
-std::vector<SFVec2f> curveTangents2D(const Curve2DDef &in, int segments);
+std::vector<SFVec2f> curveTangents2D(const Curve2DDef &in,
+                                    const std::vector<SFVec2f> &samples);
 
 // Row-major (profN rows x trajN cols) position grid of a swung surface.
 std::vector<SFVec3f> swungSurfaceGrid(const std::vector<SFVec2f> &profile,

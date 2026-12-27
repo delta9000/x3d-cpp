@@ -1,0 +1,12 @@
+- id: NURBS-SWUNG-OPEN-PROFILE
+  nodes: [NurbsSwungSurface]
+  component: NURBS
+  clause: "27.4.11"
+  severity: minor
+  status: fixed
+  fields: [NurbsSwungSurface.profileCurve, NurbsSwungSurface.trajectoryCurve]
+  summary: "Moving an open profile far from the origin could make its end normals tilt as though its ends met."
+  note: >-
+    The gap between endpoints is measured relative to the size of the sampled curve.
+    The translated profile in mesh_builder_nurbs_swept_test.cpp checks the normals
+    at both ends against the tangents of a quadratic profile.
