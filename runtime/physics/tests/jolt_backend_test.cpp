@@ -1815,3 +1815,61 @@ TEST_CASE("native linear speeds include kinematic motion and share the ordinary 
   CHECK(contacts.empty());
   CHECK(speeds.empty());
 }
+
+TEST_CASE("native segment cast resolves small distant spheres before selecting the nearest body") {
+  JoltBackend backend;
+  auto &api = backend.nativePhysics();
+  for (float scale : {1.f, 0.125f, 128.f}) {
+    CAPTURE(scale);
+    const auto w = backend.createWorld(kZero);
+    const float center = 100 * scale, radius = 0.01f * scale;
+    const auto sphere = backend.addBody(w, ShapeDesc::sphere(radius), {}, true,
+                                        {center, 0, 0}, kNoRot, kZero, kZero);
+    const SFVec3f ray{2 * center, 0, 0};
+    SegmentHit hit;
+    REQUIRE(api.castSegment(w, kZero, ray, hit));
+    CHECK(hit.body == sphere);
+    CHECK(std::abs(hit.position.x - (center - radius)) < radius * 0.002f);
+    CHECK(hit.normal.x == doctest::Approx(-1));
+    CHECK(hit.normal.y == doctest::Approx(0));
+    CHECK_FALSE(api.castSegment(w, {0, radius * 1.01f, 0}, ray, hit));
+    REQUIRE(api.castSegment(w, {0, radius * 0.6f, 0}, ray, hit));
+    CHECK(hit.normal.x == doctest::Approx(-0.8));
+    CHECK(hit.normal.y == doctest::Approx(0.6));
+    const auto box = backend.addBody(w, ShapeDesc::box({scale, scale, scale}), {}, true,
+                                    {center + scale - radius / 2, 0, 0}, kNoRot, kZero, kZero);
+    REQUIRE(api.castSegment(w, kZero, ray, hit));
+    CHECK(hit.body == sphere);
+    REQUIRE(api.castSegment(w, kZero, ray, hit, sphere));
+    CHECK(hit.body == box);
+    backend.destroyWorld(w);
+  }
+}
+
+TEST_CASE("native segment cast retains sphere detail at large coordinates and inside compounds") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  auto &api = backend.nativePhysics();
+  SegmentHit hit;
+  // The returned float world point rounds to the centre. Its normal and
+  // angular velocity contribution still depend on the physical radius.
+  const auto small = backend.addBody(w, ShapeDesc::sphere(0.01f), {}, false,
+                                     {1000000, 0, 0}, kNoRot, kZero, {0, 0, 2});
+  REQUIRE(api.castSegment(w, {1000100, 0, 0}, {-200, 0, 0}, hit));
+  CHECK(hit.body == small);
+  CHECK(hit.normal.x == doctest::Approx(1));
+  CHECK(hit.pointVelocity.y == doctest::Approx(0.02));
+
+  ShapeDesc compound;
+  compound.kind = ShapeDesc::Kind::Compound;
+  compound.parts = {{ShapeDesc::box({1, 1, 1}), {0.995f, 0, 0}},
+                    {ShapeDesc::sphere(0.01f), {0, 0, 0}}};
+  const auto mixed = backend.addBody(w, compound, {}, true, {100, 0, 0}, kNoRot, kZero, kZero);
+  REQUIRE(api.castSegment(w, kZero, {200, 0, 0}, hit));
+  CHECK(hit.body == mixed);
+  CHECK(hit.part == 1);
+  CHECK(hit.normal.x == doctest::Approx(-1));
+  CHECK_FALSE(api.castSegment(w, kZero, {99.989f, 0, 0}, hit));
+  REQUIRE(api.castSegment(w, {0, 0.01f, 0}, {200, 0, 0}, hit));
+  CHECK(hit.part == 0); // box starts before the tangent
+}
