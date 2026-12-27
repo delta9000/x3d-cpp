@@ -4,6 +4,7 @@
 #define X3D_RUNTIME_EXTRACT_MESH_CACHE_HPP
 
 #include "GeometryContent.hpp"
+#include "TextureTransform2D.hpp"
 #include "MeshBudget.hpp"
 #include "MeshBuilder.hpp"
 #include "RenderItemRefs.hpp"
@@ -15,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -98,6 +100,9 @@ public:
   MeshRef baked(const X3DNode *geom, MeshRef raw, const std::vector<TextureCoordinateBake> &plan,
                 std::size_t maxSceneVertices);
 
+  using Frames = std::vector<SFVec4f>;
+  std::shared_ptr<const Frames> normalMapFrames(const MeshRef &mesh, std::size_t channel);
+
   /// Swap a raw mesh of `geom` for its published copy. Before the first
   /// publication, leave it and return the slot that will finish it.
   std::shared_ptr<MeshPublication> publish(const X3DNode *geom, MeshRef &mesh) const;
@@ -169,6 +174,22 @@ private:
   };
   std::map<std::pair<const MeshData *, std::string>, SharedBake> sharedBakes_;
   std::size_t sharedBakesSweep_ = 64; // drop expired bakes at this size
+
+  // A rounded bake need not retain even the rank of its source. Keep the
+  // source relationship without extending the lifetime of either mesh.
+  using WeakMesh = std::weak_ptr<const MeshData>;
+  struct Chart {
+    WeakMesh raw;
+    std::vector<std::pair<std::size_t, TextureTransform2DParams>> mapping;
+    std::map<std::size_t, std::shared_ptr<const Frames>> channels;
+    // On a raw mesh, permit different bakes with equal linear effects to
+    // share coefficients. The active channels above own those coefficients.
+    using Key = std::tuple<std::size_t, double, double, int>;
+    std::map<Key, std::weak_ptr<const Frames>> variants;
+  };
+  std::map<WeakMesh, Chart, std::owner_less<>> charts_;
+  std::size_t chartSweep_ = 64;
+  void sweepCharts();
 
   // Each Text's Ready atlases, including empty meshes suppressed by
   // conflicting atlas IDs.

@@ -195,6 +195,12 @@ MeshRef MeshCache::baked(const X3DNode *geom, MeshRef raw,
     bakeTextureCoordinates(baked, plan);
     mesh = std::make_shared<const MeshData>(std::move(baked));
   }
+  if (auto [chart, inserted] = charts_.try_emplace(mesh); inserted) {
+    chart->second.raw = raw;
+    for (const auto &[source, transform] : plan)
+      chart->second.mapping.emplace_back(source, transform);
+    sweepCharts();
+  }
   shared = {raw, mesh, charge};
   mesh = variants.emplace(std::move(key), Bake{std::move(mesh), std::move(charge)}).first->second.mesh;
   if (sharedBakes_.size() >= sharedBakesSweep_) {
@@ -202,6 +208,126 @@ MeshRef MeshCache::baked(const X3DNode *geom, MeshRef raw,
     sharedBakesSweep_ = std::max<std::size_t>(64, 2 * sharedBakes_.size());
   }
   return mesh;
+}
+
+void MeshCache::sweepCharts() {
+  if (charts_.size() < chartSweep_)
+    return;
+  std::erase_if(charts_, [](const auto &row) { return row.first.expired(); });
+  chartSweep_ = std::max<std::size_t>(64, charts_.size() * 2);
+}
+
+namespace {
+// Exact sign of the determinant of three finite binary32 pairs. The six
+// products of two float inputs are exact doubles. A grow-expansion with
+// error-free TwoSum handles cancellation. No fast-math reassociation.
+inline double area(double a, double b, double c, double u, double v, double w) {
+  double left = (b - a) * (w - u), right = (c - a) * (v - u), d = left - right;
+  if (std::abs(d) > 8 * std::numeric_limits<double>::epsilon() *
+                        (std::abs(left) + std::abs(right)))
+    return d;
+  if ((a == b && u == v) || (a == c && u == w) || (b == c && v == w) ||
+      (a == b && a == c) || (u == v && u == w))
+    return 0;
+  double e[6];
+  int n = 0;
+  for (double q : {a * v, b * w, c * u, -a * w, -b * u, -c * v}) {
+    int j = 0;
+    for (int i = 0; i < n; ++i) {
+      double x = e[i], s = q + x, h = s - q, r = (q - (s - h)) + (x - h);
+      if (r != 0)
+        e[j++] = r;
+      q = s;
+    }
+    if (q != 0)
+      e[j++] = q;
+    n = j;
+  }
+  return n ? e[n - 1] : 0;
+}
+
+// Only the linear part affects the tangent. Compose differences before
+// rounding the samples, even if translation moved both to the same float.
+struct LinearMap {
+  double c, d, orientation;
+  static std::optional<LinearMap> of(const TextureTransform2DParams &p) {
+    if (p.hasMatrix) {
+      const auto &a = p.matrix;
+      if (a[6] != 0 || a[7] != 0 || a[8] == 0)
+        return {};
+      return LinearMap{double(a[3]) / a[8], double(a[4]) / a[8],
+                       double(a[0]) * a[4] - double(a[1]) * a[3]};
+    }
+    return LinearMap{double(std::sin(p.rotation)) * p.scaleT,
+                     double(std::cos(p.rotation)) * p.scaleT,
+                     double(p.scaleS) * p.scaleT};
+  }
+
+  SFVec4f coefficients(SFVec2f p, SFVec2f q, SFVec2f r) const {
+    const double det = area(p.x, q.x, r.x, p.y, q.y, r.y);
+    if (!det || !orientation)
+      return {};
+    const double s = (det < 0) == (orientation < 0) ? 1 : -1;
+    const auto delta = [&](SFVec2f a, SFVec2f b) {
+      return c * (double(a.x) - b.x) + d * (double(a.y) - b.y);
+    };
+    const double a = delta(r, p), b = delta(p, q);
+    const double mag = std::max(std::abs(a), std::abs(b));
+    if (!(mag > 0) || !std::isfinite(mag))
+      return {};
+    return {float(s * a / mag), float(s * b / mag), float(s), 0};
+  }
+};
+} // namespace
+
+std::shared_ptr<const MeshCache::Frames>
+MeshCache::normalMapFrames(const MeshRef &mesh, std::size_t channel) {
+  channel = std::min(channel,
+                     std::max<std::size_t>(mesh->texcoordSets.size(), 1) - 1);
+  auto &chart = charts_[mesh];
+  if (auto it = chart.channels.find(channel); it != chart.channels.end())
+    return it->second;
+  sweepCharts();
+  auto raw = mesh;
+  auto source = channel;
+  TextureTransform2DParams transform;
+  if (!chart.mapping.empty()) {
+    if (channel >= chart.mapping.size())
+      return {};
+    raw = chart.raw.lock();
+    if (!raw)
+      return {};
+    std::tie(source, transform) = chart.mapping[channel];
+  }
+  const auto &uv =
+      raw->texcoordSets.empty() ? raw->texcoords : raw->texcoordSets[source];
+  const auto &weights = raw->texcoordSetWeights.empty()
+                            ? raw->texcoordWeights
+                            : raw->texcoordSetWeights[std::min(
+                                  source, raw->texcoordSetWeights.size() - 1)];
+  const auto map = LinearMap::of(transform);
+  if (!map || !weights.empty() || uv.size() != raw->positions.size() ||
+      raw->indices.empty() || raw->indices.size() % 3)
+    return {};
+  if (!std::isfinite(map->c) || !std::isfinite(map->d) ||
+      !std::isfinite(map->orientation))
+    return {};
+  auto &variants = charts_[raw].variants;
+  const int sign = (map->orientation > 0) - (map->orientation < 0);
+  auto &cached = variants[{source, map->c, map->d, sign}];
+  if (auto held = cached.lock())
+    return chart.channels[channel] = std::move(held);
+  auto frames = std::make_shared<Frames>();
+  frames->reserve(raw->indices.size() / 3);
+  for (std::size_t i = 0; i < raw->indices.size(); i += 3) {
+    const auto a = raw->indices[i], b = raw->indices[i + 1],
+               c = raw->indices[i + 2];
+    if (std::max({a, b, c}) >= uv.size())
+      return {};
+    frames->push_back(map->coefficients(uv[a], uv[b], uv[c]));
+  }
+  cached = frames;
+  return chart.channels[channel] = std::move(frames);
 }
 
 std::shared_ptr<MeshPublication> MeshCache::publish(const X3DNode *geom, MeshRef &mesh) const {
@@ -255,6 +381,7 @@ void MeshCache::clear() {
   raw_.clear();
   contents_.clear();
   valueHashes_.clear();
+  charts_.clear();
   sharedBakes_.clear();
   displaced_.clear();
   baked_.clear();

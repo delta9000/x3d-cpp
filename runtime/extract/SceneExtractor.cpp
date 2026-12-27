@@ -1464,6 +1464,21 @@ const RenderItem &SceneExtractor::item(RenderItemId id) const {
   return rec;
 }
 
+std::shared_ptr<const std::vector<SFVec4f>>
+SceneExtractor::normalMapFrames(RenderItemId id) const {
+  const auto &it = item(id);
+  if (it.particles || it.material.backMaterial || it.geometry_ext.is_packed() ||
+      !it.mesh || it.mesh->isGlyphMesh || it.mesh->topology != Topology::Triangles)
+    return {};
+  for (const auto &texture : it.material.textures) {
+    if (texture.slot != TextureRef::Slot::Normal) continue;
+    if (texture.hasTexCoordGen || texture.source == TextureRef::Source::Cube ||
+        texture.source == TextureRef::Source::Tex3D) return {};
+    return impl_->meshes_.normalMapFrames(it.mesh, std::max(0, texture.channel));
+  }
+  return {};
+}
+
 void SceneExtractor::Impl::evictMeshCache(const X3DNode *geom) {
   meshes_.evict(geom);
   pendingGeometry_.erase(geom);

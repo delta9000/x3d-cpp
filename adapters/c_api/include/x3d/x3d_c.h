@@ -36,7 +36,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 31u
+#define X3D_C_API_MINOR 32u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -818,6 +818,11 @@ X3D_C_API x3d_status x3d_session_item_transform(const x3d_session *session, uint
  * with x3d_mesh_free. ERR_NOT_FOUND for a placement without a mesh, such as
  * particles. */
 X3D_C_API x3d_status x3d_session_item_mesh(const x3d_session *session, uint32_t id, x3d_mesh **out);
+
+/* Experimental. Borrows (a,b,orientation,0) per triangle until the next session
+ * change. Null for no applicable normal map. See SceneExtractor::normalMapFrames. */
+X3D_C_API x3d_status x3d_session_item_normal_frames(const x3d_session *session, uint32_t id,
+                                                    const float **out, size_t *count);
 /* The placement's mesh after skin deformation (HAnim). For an unskinned
  * placement this is the same data as x3d_session_item_mesh. */
 X3D_C_API x3d_status x3d_session_item_deformed_mesh(const x3d_session *session, uint32_t id,

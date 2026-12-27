@@ -229,7 +229,22 @@ x3d_status x3d_session_item_transform(const x3d_session *pointer, uint32_t id, f
   });
 }
 
-x3d_status x3d_session_item_mesh(const x3d_session *pointer, uint32_t id, x3d_mesh **out) {
+x3d_status x3d_session_item_normal_frames(const x3d_session *pointer,
+                                          uint32_t id, const float **out,
+                                          size_t *count) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &total = output(count);
+    const auto &session = checkedSession(pointer);
+    checkedItem(session, id);
+    const auto frames = session.runtime->extractor().normalMapFrames(id);
+    total = frames ? frames->size() : 0;
+    result = frames ? floatsOf(*frames) : nullptr;
+  });
+}
+
+x3d_status x3d_session_item_mesh(const x3d_session *pointer, uint32_t id,
+                                 x3d_mesh **out) {
   return boundary([&] {
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);
