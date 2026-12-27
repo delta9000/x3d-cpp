@@ -41,7 +41,7 @@ X3D Geospatial nodes (§25) author positions in a spatial reference frame named 
 - Axis order: GD defaults to latitude first (`longitude_first` swaps), UTM
   to northing first (`easting_first` swaps).
 - Local frames: +X east, +Y up (the ellipsoid normal), −Z north (§25.3.3).
-- GeoOrigin: world = geocentric − origin, rotated so the origin's up is +Y
+- GeoOrigin: world = geocentric − origin, rotated so the normal of the origin's ellipsoid is +Y
   when `rotateYUp` is TRUE. Without a GeoOrigin the world is geocentric.
 - Precision: double until the point is relative to its GeoOrigin, then
   float.

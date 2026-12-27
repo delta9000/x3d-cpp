@@ -171,7 +171,7 @@ inline bool makeOriginFrame(const GeoSystem &sys, const SFVec3d &coords, bool ro
   out.rotateYUp = rotateYUp;
   if (rotateYUp) {
     double lat, lon, h;
-    if (!p.geocentricToGeodetic(Ellipsoid{}, gc, lat, lon, h)) return false;
+    if (!p.geocentricToGeodetic(sys.ellipsoid, gc, lat, lon, h)) return false;
     out.basis = localBasis(lat, lon);
   }
   return true;

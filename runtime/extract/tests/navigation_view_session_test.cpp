@@ -70,6 +70,22 @@ void lookat(const Session &s, const SFVec3f &from, double time) {
 
 TEST_SUITE("navigation_view_session") {
 
+TEST_CASE("GeoOrigin rotateYUp follows the authored ellipsoid normal") {
+  // §25.3.6: changing only the height moves along the ellipsoid normal.
+  // At mid-latitudes Clarke 1866 (CC) and WGS84 (WE) have different normals
+  // at the same geocentric point.
+  for (const std::string code : {"CC", "WE"}) {
+    CAPTURE(code);
+    const auto s = open(
+        "<GeoViewpoint geoSystem='\"GD\" \"" + code + "\" \"longitude_first\"' position='30 45 1000'>"
+        "<GeoOrigin geoSystem='\"GD\" \"" + code + "\"' geoCoords='45 30 0' rotateYUp='true'/>"
+        "</GeoViewpoint>");
+    CHECK(near(eye(s), {0, 1000, 0}));
+    CHECK(near(up(s), {0, 1, 0}, 1e-6f));
+    CHECK(near(forward(s), {0, 0, -1}, 1e-6f));
+  }
+}
+
 TEST_CASE("a transition ends at a viewpoint that moved during it") {
   // §23.3.1: the transition leads to the bound viewpoint, wherever it is then.
   const auto s = open(R"(<NavigationInfo type='"NONE"' transitionTime='1'/><Viewpoint/>

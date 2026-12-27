@@ -1,0 +1,8 @@
+- id: GEO-ORIGIN-ELLIPSOID
+  nodes: [GeoOrigin, GeoViewpoint]
+  component: Geospatial
+  clause: "25.2.3, 25.3.6, 25.3.11"
+  severity: minor
+  status: closed
+  summary: GeoOrigin rotated up using WGS84 even when geoSystem specified another ellipsoid.
+  note: "The origin uses its own ellipsoid for both position and tangent orientation. Regression: GeoOrigin rotateYUp follows the authored ellipsoid normal."
