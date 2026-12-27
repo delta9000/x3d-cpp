@@ -147,6 +147,42 @@ by itself; the system decides (see [Sleeping](#sleeping)).
 A zero `centerOfMass` keeps the shape's own centre of mass (the volume centroid
 of a hull or compound); a non-zero one places it at that body-local point.
 
+## Native world queries
+
+For worlds the host steps directly, keep the optional `NativePhysics`
+interface alongside `PhysicsBackend`. Both belong to the same engine. For
+example, with `x3d/physics.hpp` and a world created by `backend`:
+
+```cpp
+x3d::sdk::JoltBackend backend;
+x3d::runtime::NativePhysics &native = backend.nativePhysics();
+auto world = backend.createWorld({0, -9.81f, 0});
+// Add bodies, then query between steps.
+x3d::runtime::SegmentHit hit;
+if (native.castSegment(world, {0, 2, 0}, {0, -3, 0}, hit)) {
+  // hit.fraction * 3 is the distance in metres along this segment.
+}
+```
+
+The cast tests physical shapes in world space. Pass a body handle after
+`hit` to ignore it. A start inside a solid returns fraction zero with a
+zero normal. On a miss the previous output remains intact.
+
+Call `native.setConstraintContacts(world, joint, true)` on **each** joint
+joining a pair to allow normal collision response. A slider can then carry
+a transverse load while contact stops motion along the free axis.
+`native.getConstraintImpulse(world, joint, impulse)` reports the last
+velocity solve's reaction on body A in N s, including stops. Divide by
+that step's duration to obtain the mean force. A sleeping step has no
+sample. Contact impulses are reported separately.
+
+Use `native.drainContactsWithLinearSpeeds(world, contacts, speeds)` in
+place of the regular drain when comparing impact speeds. A rotating box
+can have positive `contacts[i].approachSpeed` while its centre of mass
+is stationary and `speeds[i]` is zero. Both drains consume the same
+records, so leave draining to `PhysicsSystem` for session-managed worlds.
+These operations add no X3D fields.
+
 ## Node mapping
 
 `PhysicsSystem::attach` creates a backend world per RigidBodyCollection and
