@@ -34,13 +34,15 @@ namespace x3d::runtime {
 // value-type vector ops for the spline value types
 inline float vadd(float a, float b) { return a + b; }
 inline float vsub(float a, float b) { return a - b; }
-inline float vscale(float a, float s) { return a * s; }
-inline float vlen(float a) { return std::fabs(a); }
+inline float vscale(float a, double s) { return static_cast<float>(a * s); }
+inline double vlen(float a) { return std::fabs(a); }
 
 inline SFVec2f vadd(const SFVec2f &a, const SFVec2f &b) { return {a.x + b.x, a.y + b.y}; }
 inline SFVec2f vsub(const SFVec2f &a, const SFVec2f &b) { return {a.x - b.x, a.y - b.y}; }
-inline SFVec2f vscale(const SFVec2f &a, float s) { return {a.x * s, a.y * s}; }
-inline float vlen(const SFVec2f &a) { return std::sqrt(a.x * a.x + a.y * a.y); }
+inline SFVec2f vscale(const SFVec2f &a, double s) {
+  return {vscale(a.x, s), vscale(a.y, s)};
+}
+inline double vlen(const SFVec2f &a) { return std::sqrt(double(a.x) * a.x + double(a.y) * a.y); }
 
 inline SFVec3f vadd(const SFVec3f &a, const SFVec3f &b) {
   return {a.x + b.x, a.y + b.y, a.z + b.z};
@@ -48,9 +50,11 @@ inline SFVec3f vadd(const SFVec3f &a, const SFVec3f &b) {
 inline SFVec3f vsub(const SFVec3f &a, const SFVec3f &b) {
   return {a.x - b.x, a.y - b.y, a.z - b.z};
 }
-inline SFVec3f vscale(const SFVec3f &a, float s) { return {a.x * s, a.y * s, a.z * s}; }
-inline float vlen(const SFVec3f &a) {
-  return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+inline SFVec3f vscale(const SFVec3f &a, double s) {
+  return {vscale(a.x, s), vscale(a.y, s), vscale(a.z, s)};
+}
+inline double vlen(const SFVec3f &a) {
+  return std::sqrt(double(a.x) * a.x + double(a.y) * a.y + double(a.z) * a.z);
 }
 
 // Both splines use the last equal key at an interior jump. Callers have
@@ -101,7 +105,7 @@ T hermiteSpline(const MFFloat &key, const std::vector<T> &keyValue,
   // are specified, and when the first and last keyValue are not identical.
   if (closed && (hasVel || vlen(vsub(keyValue[0], keyValue[N - 1])) != 0.0f)) closed = false;
 
-  float dtot = 0.0f;
+  double dtot = 0.0;
   if (hasVel && normalizeVelocity) {
     for (std::size_t k = 0; k + 1 < N; ++k)
       dtot += vlen(vsub(keyValue[k], keyValue[k + 1]));
@@ -126,8 +130,10 @@ T hermiteSpline(const MFFloat &key, const std::vector<T> &keyValue,
       base = vscale(vsub(vnext, vprev), 0.5f);
     }
     if (author && normalizeVelocity) {
-      const float len = vlen(base);
-      if (len > 1e-12f) base = vscale(base, dtot / len);
+      // §19.2.3 discards the magnitude of every nonzero velocity.
+      // Its square or the scale factor can exceed the float range.
+      const double len = vlen(base);
+      if (len > 0.0) base = vscale(base, dtot / len);
     }
     return base;
   };
