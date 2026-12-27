@@ -365,6 +365,9 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
   }
   appendAtlasInvalidations(dirtyGeometry);
   appendOutdated(dirtyGeometry);
+  // A first emission already resolves its textures. Retry only materials
+  // pending before the geometry pass, including placements it reactivates.
+  const auto pendingMaterials = pendingMaterials_;
   refreshGeometries(dirtyGeometry, delta, localXf);
   std::unordered_set<RenderItemId> geometrySeen(delta.updatedGeometry.begin(),
                                                 delta.updatedGeometry.end());
@@ -453,19 +456,18 @@ RenderDelta SceneExtractor::Impl::deltaWalk(std::optional<std::size_t> index) {
     }
   }
 
-  const auto pendingMaterials = pendingMaterials_;
-  for (RenderItemId id : pendingMaterials) {
-    if (!liveIds_.count(id) || !materialSeen.insert(id).second) continue;
-    refreshMaterial(id, delta, geometrySeen);
-    delta.updatedMaterial.push_back(id);
-  }
-
   // Geometry refresh can replace many records. Build membership indices once,
   // after those replacements, without changing publication order.
   const std::unordered_set<RenderItemId> geometryRemoved(
       delta.removed.begin(), delta.removed.end());
   const std::unordered_set<RenderItemId> geometryAdded(
       delta.added.begin(), delta.added.end());
+
+  for (RenderItemId id : pendingMaterials) {
+    if ((!liveIds_.count(id) && !geometryAdded.count(id)) || !materialSeen.insert(id).second) continue;
+    refreshMaterial(id, delta, geometrySeen);
+    delta.updatedMaterial.push_back(id);
+  }
 
   // Billboards depend on the tracked eye/up as well as scene fields. A camera
   // change does not dirty a scene node, so compare the affected placements

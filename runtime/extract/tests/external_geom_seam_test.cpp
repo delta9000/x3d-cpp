@@ -312,12 +312,15 @@ TEST_CASE("external geom seam: an answer that arrives during a delta places ever
   // The waiting Shape is asked for first, then the one the Switch brings in.
   pendingAnswers = 1;
   session->context().postEvent(choice.get(), "whichChoice", SFInt32{0});
-  std::size_t placed = 0;
-  for (double now = 2; now < 5; ++now) {
-    session->tick(now);
-    placed += session->delta().added.size();
-  }
-  CHECK(placed == 2);
+  session->tick(2);
+  const auto placed = session->delta();
+  REQUIRE(placed.added.size() == 2);
+  const auto &ex = session->extractor();
+  CHECK(ex.item(placed.added[0]).geometry == ex.item(placed.added[1]).geometry);
+  session->tick(3);
+  const auto idle = session->delta();
+  CHECK(idle.added.empty());
+  CHECK(idle.updatedGeometry.empty());
 }
 
 TEST_CASE("external geom seam: an empty PackedMesh is pending and not emitted") {
@@ -649,4 +652,206 @@ TEST_CASE("external geom seam: a packed placement carries the same state as a bu
   REQUIRE(boxes.size() == 2);
   CHECK(boxes[0].size == boxes[1].size);
   CHECK(boxes[0].center == boxes[1].center);
+}
+
+TEST_CASE("external geom seam: a new packed answer cannot alias an earlier upload on a Switch edit") {
+  float x = 0;
+  SessionOptions options;
+  SUBCASE("scoped selection") {}
+  SUBCASE("full selection walk") { options.meshOptions.scopedSelectionRefresh = false; }
+  options.meshOptions.externalGeometryResolver = [&](const ExternalGeometryRequest &) {
+    auto mesh = makeTrianglePacked();
+    std::memcpy(mesh.attribute_data[0].data(), &x, sizeof x);
+    return mesh;
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.1'><Scene>
+      <Switch DEF='Choice' whichChoice='0'>
+        <Group>
+          <Shape><InlineGeometry DEF='G' url='"triangle"'/></Shape>
+          <Transform translation='2 0 0'><Shape><InlineGeometry USE='G'/></Shape></Transform>
+        </Group>
+      </Switch>
+    </Scene></X3D>)"), options);
+  auto &ex = session->extractor();
+  const auto initial = session->fullSnapshot();
+  REQUIRE(initial.added.size() == 2);
+  const auto first = ex.item(initial.added[0]);
+  REQUIRE(first.geometry_ext.is_packed());
+  CHECK(ex.item(initial.added[1]).geometry == first.geometry);
+  const auto choice = session->scene().resolve("Choice");
+  session->context().postEvent(choice.get(), "whichChoice", SFInt32{-1});
+  session->tick(1);
+  REQUIRE(session->delta().removed.size() == 2);
+
+  x = 5; // the same URL now returns a different triangle
+  session->context().postEvent(choice.get(), "whichChoice", SFInt32{0});
+  session->tick(2);
+  const auto next = session->delta();
+  REQUIRE(next.added.size() == 2);
+  const auto &second = ex.item(next.added[0]);
+  REQUIRE(second.geometry_ext.is_packed());
+  CHECK(ex.item(next.added[1]).geometry == second.geometry);
+  CHECK(ex.item(next.added[1]).geometry_ext.packed == second.geometry_ext.packed);
+  REQUIRE(second.geometry_ext.packed->attribute_data != first.geometry_ext.packed->attribute_data);
+  SceneExtractor fresh(session->context(), session->scene(), options.meshOptions);
+  const auto snapshot = fresh.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 2);
+  // A host reuses the upload on a GeomId hit, including across a deselection.
+  const auto &upload = first.geometry == second.geometry ? first : second;
+  CHECK(upload.geometry_ext.packed->attribute_data ==
+        fresh.item(snapshot.added[0]).geometry_ext.packed->attribute_data);
+}
+
+TEST_CASE("external geom seam: a Switch refreshes a packed USE outside its branch") {
+  float x = 0;
+  bool solid = true, ready = true;
+  SessionOptions options;
+  SUBCASE("scoped selection") {}
+  SUBCASE("full selection walk") { options.meshOptions.scopedSelectionRefresh = false; }
+  options.meshOptions.externalGeometryResolver = [&](const ExternalGeometryRequest &) {
+    if (!ready) return PackedMesh{};
+    auto mesh = makeTrianglePacked();
+    mesh.solid = solid;
+    std::memcpy(mesh.attribute_data[0].data(), &x, sizeof x);
+    return mesh;
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.1'><Scene>
+      <Switch DEF='Choice' whichChoice='0'>
+        <Shape><InlineGeometry DEF='G' url='"triangle"'/></Shape>
+      </Switch>
+      <Shape DEF='Outside'><InlineGeometry USE='G'/></Shape>
+    </Scene></X3D>)"), options);
+  auto &ex = session->extractor();
+  const auto initial = session->fullSnapshot();
+  REQUIRE(initial.added.size() == 2);
+  const auto survivor = initial.added.back();
+  REQUIRE(ex.item(survivor).path.back() == session->scene().resolve("Outside").get());
+  auto retained = ex.item(survivor);
+  const auto choice = session->scene().resolve("Choice");
+  double time = 0;
+  const auto select = [&](int index) {
+    session->context().postEvent(choice.get(), "whichChoice", SFInt32{index});
+    session->tick(++time);
+    return session->delta();
+  };
+  // Changed bytes, an identical answer, a culling-only edit, then
+  // the original payload again.
+  struct Answer { float x; bool solid; };
+  for (auto next : {Answer{1, true}, Answer{1, true}, Answer{1, false}, Answer{0, true}}) {
+    CAPTURE(next.x);
+    CAPTURE(next.solid);
+    const auto hide = select(-1);
+    REQUIRE(hide.removed == std::vector<RenderItemId>{initial.added.front()});
+    if (!hide.updatedGeometry.empty()) retained = ex.item(survivor);
+    const auto previous = retained.geometry;
+    const bool changed = x != next.x || solid != next.solid;
+    x = next.x;
+    solid = next.solid;
+    const auto show = select(0);
+    REQUIRE(show.added == std::vector<RenderItemId>{initial.added.front()});
+    CHECK(show.removed.empty());
+    if (changed) {
+      CHECK(show.updatedGeometry == std::vector<RenderItemId>{survivor});
+      CHECK(ex.item(survivor).geometry != previous);
+    } else if (options.meshOptions.scopedSelectionRefresh) {
+      CHECK(show.updatedGeometry.empty());
+      CHECK(ex.item(survivor).geometry == previous);
+    }
+    if (!show.updatedGeometry.empty()) retained = ex.item(survivor);
+    const auto &inside = ex.item(show.added.front());
+    CHECK(inside.geometry == retained.geometry);
+    CHECK(retained.geometry_ext.packed->solid == solid);
+    CHECK(inside.geometry_ext.packed == retained.geometry_ext.packed);
+    SceneExtractor fresh(session->context(), session->scene(), options.meshOptions);
+    const auto snapshot = fresh.fullSnapshot();
+    REQUIRE(snapshot.added.size() == 2);
+    for (auto id : snapshot.added)
+      CHECK(fresh.item(id).geometry_ext.packed->attribute_data == retained.geometry_ext.packed->attribute_data);
+  }
+
+  // The next answer can also be Pending. Both placements must disappear
+  // until one retry can republish the shared payload.
+  select(-1);
+  ready = false;
+  const auto pending = select(0);
+  CHECK(pending.removed == std::vector<RenderItemId>{survivor});
+  CHECK(pending.added.empty());
+  ready = true;
+  session->tick(++time);
+  const auto retry = session->delta();
+  REQUIRE(retry.added.size() == 2);
+  CHECK(ex.item(retry.added.front()).geometry == ex.item(retry.added.back()).geometry);
+}
+
+TEST_CASE("external geom seam: a ready Switch answer restores two refused outside USEs") {
+  SessionOptions options;
+  bool pending = false;
+  SUBCASE("scoped failed") {}
+  SUBCASE("scoped pending") { pending = true; }
+  SUBCASE("full failed") { options.meshOptions.scopedSelectionRefresh = false; }
+  SUBCASE("full pending") { options.meshOptions.scopedSelectionRefresh = false; pending = true; }
+  int tick = 0, polls = 0;
+  options.meshOptions.externalGeometryResolver = [&](const ExternalGeometryRequest &) -> ExternalGeometryResult {
+    if (tick >= 2 && tick <= 4) {
+      if (pending) {
+        if (++polls <= 3) return ExternalGeometryResult::pending();
+      } else if (tick < 4) {
+        return ExternalGeometryResult::failed();
+      }
+    }
+    return makeTrianglePacked();
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.1'><Scene>
+      <Switch DEF='Choice' whichChoice='0'>
+        <Shape><InlineGeometry DEF='G' url='"triangle"'/></Shape>
+      </Switch>
+      <Shape><InlineGeometry USE='G'/></Shape>
+      <Transform DEF='Move'><Shape><InlineGeometry USE='G'/></Shape></Transform>
+      <Shape><Box/></Shape>
+    </Scene></X3D>)"), options);
+  auto &ex = session->extractor();
+  const auto ids = session->fullSnapshot().added;
+  REQUIRE(ids.size() == 4);
+  const auto fixed = ex.item(ids[3]).mesh;
+  const auto old = ex.item(ids[0]).geometry;
+  const auto choice = session->scene().resolve("Choice");
+  const auto step = [&](int index) {
+    session->context().postEvent(choice.get(), "whichChoice", SFInt32{index});
+    session->tick(++tick);
+    return session->delta();
+  };
+  REQUIRE(step(-1).removed == std::vector<RenderItemId>{ids[0]});
+  const auto refused = step(0);
+  REQUIRE(refused.removed == std::vector<RenderItemId>{ids[1], ids[2]});
+  CHECK(refused.added.empty());
+  session->context().postEvent(session->scene().resolve("Move").get(), "translation", SFVec3f{5, 0, 0});
+  const auto hidden = step(-1);
+  CHECK(hidden.removed.empty());
+  CHECK(hidden.added.empty());
+  const auto restored = step(0);
+  CHECK(restored.removed.empty());
+  CHECK(restored.updatedGeometry.empty());
+  CHECK(restored.updatedTransform.empty());
+  CHECK(ex.item(ids[3]).mesh == fixed);
+  REQUIRE(restored.added == std::vector<RenderItemId>{ids[0], ids[1], ids[2]});
+  const auto &inside = ex.item(ids[0]);
+  CHECK(inside.geometry != old);
+  SceneExtractor fresh(session->context(), session->scene(), options.meshOptions);
+  const auto snapshot = fresh.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 4);
+  for (auto id : restored.added) {
+    const auto &item = ex.item(id);
+    CHECK(item.geometry == inside.geometry);
+    CHECK(item.geometry_ext.packed == inside.geometry_ext.packed);
+    CHECK(item.path == fresh.item(id).path);
+    CHECK(item.worldTransform.m == fresh.item(id).worldTransform.m);
+  }
+  session->tick(++tick);
+  const auto idle = session->delta();
+  CHECK(idle.added.empty());
+  CHECK(idle.removed.empty());
+  CHECK(idle.updatedGeometry.empty());
 }
