@@ -43,6 +43,8 @@ inline constexpr ConstraintHandle kInvalidConstraintHandle = 0;
 /// RigidBodyCollection.iterations asks for.
 inline constexpr int kMaxSolverIterations = 1000;
 
+struct ContactPoint;
+
 /** Nearest segment intersection. All vectors are world space. */
 struct SegmentHit {
   BodyHandle body = kInvalidBodyHandle;
@@ -63,6 +65,16 @@ struct SegmentHit {
 class NativePhysics {
 public:
   virtual ~NativePhysics() = default;
+
+  /**
+   * Consume the same buffer as PhysicsBackend::drainContacts, replacing both
+   * outputs. linearApproachSpeeds[i] is max(0, (vA - vB) dot normal) in m/s
+   * for contacts[i], sampled before resolution with the A-to-B normal and
+   * centre-of-mass velocities (static zero, kinematic as driven). No angular
+   * contribution. False for unsupported or invalid world, true even if empty.
+   */
+  virtual bool drainContactsWithLinearSpeeds(WorldHandle, std::vector<ContactPoint> &,
+                                              std::vector<float> &) { return false; }
 
   /**
    * Nearest physical hit from origin to origin + displacement (metres),

@@ -100,7 +100,7 @@ public:
   float normalSpringMaxPenetration = FLT_MAX;
   float springStep = 0.0f;
   void refreshSpring(float h);
-  void drain(std::vector<ContactPoint> &out);
+  void drain(std::vector<ContactPoint> &out, std::vector<float> *speeds = nullptr);
   // The bodies a joint holds together, each pair's lower handle first. Read
   // while a step runs, changed only between steps.
   std::set<std::pair<BodyHandle, BodyHandle>> jointed;
@@ -112,6 +112,7 @@ private:
   void record(const JPH::Body &b1, const JPH::Body &b2, const JPH::ContactManifold &manifold,
               JPH::ContactSettings &ioSettings);
   std::vector<ContactPoint> buffer_;
+  std::vector<float> linearSpeeds_;
   std::mutex mutex_;
 };
 
@@ -171,6 +172,8 @@ void applyJointStops(JoltWorld &w, float h);
 //    outlive every JPH::PhysicsSystem). Globals (Factory, types) are init'd once
 //    per process here; refcounted so multiple backends don't double-init.
 struct JoltBackend::Impl final : NativePhysics {
+  bool drainContactsWithLinearSpeeds(WorldHandle, std::vector<ContactPoint> &,
+                                     std::vector<float> &) override;
   bool castSegment(WorldHandle, const SFVec3f &, const SFVec3f &, SegmentHit &,
                    BodyHandle) const override;
   JPH::TempAllocatorImpl tempAllocator;

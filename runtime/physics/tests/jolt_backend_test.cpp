@@ -1613,3 +1613,40 @@ TEST_CASE("native segment cast identifies a rotated compound's part") {
   CHECK(hit.position.y == doctest::Approx(2));
   CHECK(hit.normal.y == doctest::Approx(-1));
 }
+
+TEST_CASE("native contact speeds distinguish translation from rotation before resolution") {
+  JoltBackend backend;
+  for (bool reverse : {false, true}) {
+    for (auto [closing, spin] : {std::pair{2.f, 0.f}, {0.f, 3.f}, {2.f, 3.f}, {-1.f, 0.f}}) {
+      CAPTURE(reverse);
+      CAPTURE(closing);
+      CAPTURE(spin);
+      const auto w = backend.createWorld(kZero);
+      const auto box = ShapeDesc::box({1, 1, 1});
+      const auto floor = [&] {
+        backend.addBody(w, box, {}, true, {0, -1, 0}, kNoRot, kZero, kZero);
+      };
+      if (!reverse) floor();
+      const auto moving = backend.addBody(w, box, {}, false, {0, 0.99f, 0}, kNoRot,
+                                          {0, -closing, 0}, {0, 0, spin});
+      if (reverse) floor();
+      backend.step(w, 1.0 / 60);
+      std::vector<ContactPoint> contacts;
+      std::vector<float> speeds;
+      REQUIRE(backend.nativePhysics().drainContactsWithLinearSpeeds(w, contacts, speeds));
+      REQUIRE(contacts.size() == 1);
+      REQUIRE(speeds.size() == contacts.size());
+      CHECK(speeds[0] == doctest::Approx(std::max(closing, 0.f)).epsilon(0.002));
+      CHECK(contacts[0].approachSpeed ==
+            doctest::Approx(std::max(closing + spin, 0.f)).epsilon(0.002));
+      if (closing > 0 && spin == 0) {
+        SFVec3f linear, angular;
+        backend.getBodyVelocity(w, moving, linear, angular);
+        CHECK(linear.y > -0.1f);
+      }
+      backend.drainContacts(w, contacts);
+      CHECK(contacts.empty());
+      backend.destroyWorld(w);
+    }
+  }
+}

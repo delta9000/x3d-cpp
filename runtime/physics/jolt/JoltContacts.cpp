@@ -50,12 +50,14 @@ void ContactCollector::refreshSpring(float h) {
     normalSpringMaxPenetration = softness.maxCorrectionSpeed * h / softness.errorCorrection;
 }
 
-void ContactCollector::drain(std::vector<ContactPoint> &out) {
+void ContactCollector::drain(std::vector<ContactPoint> &out, std::vector<float> *speeds) {
   std::lock_guard<std::mutex> lk(mutex_);
   // Move-assign (not append) — replaces out's contents; the caller need not
   // pre-clear. clear() then normalises the moved-from buffer back to empty.
   out = std::move(buffer_);
   buffer_.clear();
+  if (speeds) speeds->swap(linearSpeeds_);
+  linearSpeeds_.clear();
 }
 
 void ContactCollector::applyResponse(const Body &b1, const Body &b2,
@@ -124,6 +126,8 @@ void ContactCollector::record(const Body &b1, const Body &b2,
   }
   std::lock_guard<std::mutex> lk(mutex_);
   buffer_.push_back(cp);
+  const float linear = n.Dot(b1.GetLinearVelocity() - b2.GetLinearVelocity());
+  linearSpeeds_.push_back(std::max(0.0f, bounded(linear, kMaxImpulse)));
   ioSettings.mImpulseUserData = buffer_.size();
 }
 
@@ -159,6 +163,15 @@ void JoltBackend::setContactSurface(WorldHandle world, const ContactSurface &sur
               jolt::bounded(surface.speed.y, jolt::kMaxLinearSpeed)},
       SFVec2f{slip(surface.slip.x), slip(surface.slip.y)},
       surface.friction2 < 0.0f ? -1.0f : jolt::bounded(surface.friction2, jolt::kMaxFriction)};
+}
+
+bool JoltBackend::Impl::drainContactsWithLinearSpeeds(WorldHandle world,
+                                                       std::vector<ContactPoint> &out,
+                                                       std::vector<float> &speeds) {
+  auto it = worlds.find(world);
+  if (it == worlds.end()) return false;
+  it->second.contacts->drain(out, &speeds);
+  return true;
 }
 
 void JoltBackend::drainContacts(WorldHandle world,
