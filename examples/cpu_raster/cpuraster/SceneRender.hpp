@@ -725,7 +725,12 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
   // Partition opaque and transparent items.
   std::vector<ex::RenderItemId> opaque;
-  std::vector<std::pair<float, ex::RenderItemId>> blended; // (eyeZ, id)
+  struct Blended {
+    float eyeZ;
+    ex::RenderItemId id;
+    std::unique_ptr<ex::MeshData> skin;
+  };
+  std::vector<Blended> blended;
   std::vector<const ex::RenderItem *> splats;              // X3D 4.1 GaussianSplats
   std::vector<const ex::RenderItem *> volumes;             // §41 volume data
   for (ex::RenderItemId id : pass.items) {
@@ -742,16 +747,19 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (!blendedForView(extractor, id, it)) { // §12.4.2: OPAQUE and MASK are never mixed
       opaque.push_back(id);
     } else {
-      const SFVec3f local = it.particles ? SFVec3f{0, 0, 0} : centroid(*it.mesh).toSF();
+      // A skin can move past another surface without changing its placement.
+      // Draw the same pose used for sorting, deforming only once per view.
+      auto skin = it.skin ? std::make_unique<ex::MeshData>(extractor.deformedMesh(id)) : nullptr;
+      const SFVec3f local = it.particles ? SFVec3f{0, 0, 0} : centroid(skin ? *skin : *it.mesh).toSF();
       glsl::vec3 wc = it.worldTransform.transformPoint(local);
       glsl::vec3 ec = viewRT.transformPoint(wc.toSF());
-      blended.emplace_back(ec.z, id);
+      blended.push_back({ec.z, id, std::move(skin)});
     }
   }
   std::stable_sort(blended.begin(), blended.end(),
-                   [](const auto &a, const auto &b) { return a.first < b.first; });
+                   [](const auto &a, const auto &b) { return a.eyeZ < b.eyeZ; });
 
-  auto drawOne = [&](ex::RenderItemId id, BlendMode blend) {
+  auto drawOne = [&](ex::RenderItemId id, BlendMode blend, std::unique_ptr<ex::MeshData> skin = {}) {
     const auto &source = extractor.item(id);
     if (usesGeneratedCube(source, exclude)) return;
     // Keep the full blended list through the sort: dropping an invisible
@@ -760,7 +768,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (itemRegion.empty()) return;
     const glsl::mat4 projG(hostProjection ? projection : reverseProjection(camera, itemRegion.aspect));
     ex::MeshData deformed;
-    const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
+    const auto &mesh = skin ? *skin : meshForView(extractor, id, cameraToWorld, deformed);
     if (mesh.positions.empty() || mesh.indices.empty()) return;
     if (culling::culled(source, mesh, meshBounds.get(source, mesh), viewG, projG,
                         itemRegion, fb.samples())) return;
@@ -882,7 +890,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       Rasterizer(fb, region).drawLines(corners, edges, glsl::mat4(box), viewG,
                                        glsl::mat4(projection), glsl::vec4(1), false);
   }
-  for (const auto &kv : blended) drawOne(kv.second, BlendMode::Blend);
+  for (auto &item : blended) drawOne(item.id, BlendMode::Blend, std::move(item.skin));
   drawVolumes(fb, volumes, pass.lights, pass.layer.headlight, pass.layer.fog, localFogs, viewRT, projection, region);
   drawSplats(fb, splats, viewRT, projection, region);
 }

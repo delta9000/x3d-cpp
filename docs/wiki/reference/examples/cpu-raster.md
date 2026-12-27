@@ -66,6 +66,10 @@ at full shadow intensity and (0.4, 0.2, 0.1) at half intensity. With the
 shadow near plane beyond the receiver it is (0.8, 0.4, 0.2). Pixel (43, 31)
 sees the point directly below the light and receives (1, 0.5, 0.25).
 
+Blended surfaces draw back to front by the eye-space depth of each mesh
+centroid. For a skin the renderer uses the current deformed vertices.
+This ordering is per placement and cannot resolve intersecting triangles.
+
 ### Camera depth
 
 [ADR-0119](../../explanation/decisions/0119-reverse-z.md) defines the
