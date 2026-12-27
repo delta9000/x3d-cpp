@@ -1,0 +1,12 @@
+- id: IFS-THIN-FACES
+  nodes: [IndexedFaceSet]
+  component: Geometry3D
+  clause: "13.3.6"
+  severity: major
+  status: fixed
+  fields: [IndexedFaceSet.convex]
+  summary: "A narrow face with convex set to false could lose triangles when the tolerance for points on an edge exceeded the width of the face."
+  note: >-
+    The ear clipper retries at double precision before dropping a corner.
+    The thin concave face in mesh_builder_normals_triangulation_test.cpp checks
+    the area and winding in both directions.
