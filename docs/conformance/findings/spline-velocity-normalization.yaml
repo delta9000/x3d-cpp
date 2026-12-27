@@ -1,0 +1,12 @@
+- id: INTERP-SPLINE-VELOCITY-NORMALIZATION
+  nodes: [SplineScalarInterpolator, SplinePositionInterpolator2D, SplinePositionInterpolator]
+  component: Interpolation
+  clause: "19.2.3, 19.2.4"
+  severity: minor
+  status: fixed
+  fields: [SplineScalarInterpolator.normalizeVelocity, SplinePositionInterpolator2D.normalizeVelocity, SplinePositionInterpolator.normalizeVelocity]
+  summary: "Small nonzero velocities and large vector velocities could flatten a normalized spline."
+  note: >-
+    The normalized spline velocities test in interpolator_conformance_test.cpp checks that
+    changing the magnitudes of opposite tangents preserves the Hermite midpoint in all
+    three interpolators. Zero velocity stays zero.
