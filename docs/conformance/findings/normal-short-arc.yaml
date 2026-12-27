@@ -1,0 +1,12 @@
+- id: INTERP-NORMAL-SHORT-ARC
+  nodes: [NormalInterpolator]
+  component: Interpolation
+  clause: "19.4.5"
+  severity: major
+  status: fixed
+  fields: [NormalInterpolator.value_changed]
+  summary: "Nearly opposite normals could turn almost entirely at the midpoint of a key interval."
+  note: >-
+    The equal angles test in slerp_normal_test.cpp checks both turn directions at
+    quarter intervals. The cross product still identifies the arc when the dot
+    product rounds to -1. Exactly opposite directions have no unique shortest arc.
