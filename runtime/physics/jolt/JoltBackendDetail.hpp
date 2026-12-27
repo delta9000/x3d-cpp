@@ -170,7 +170,9 @@ void applyJointStops(JoltWorld &w, float h);
 // pImpl: all Jolt-owning state. The filter interfaces are members (they must
 //    outlive every JPH::PhysicsSystem). Globals (Factory, types) are init'd once
 //    per process here; refcounted so multiple backends don't double-init.
-struct JoltBackend::Impl {
+struct JoltBackend::Impl final : NativePhysics {
+  bool castSegment(WorldHandle, const SFVec3f &, const SFVec3f &, SegmentHit &,
+                   BodyHandle) const override;
   JPH::TempAllocatorImpl tempAllocator;
   JPH::uint maxBodies;
   std::unique_ptr<JPH::JobSystem> jobSystem;

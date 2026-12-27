@@ -1,6 +1,8 @@
 #include "JoltBackendDetail.hpp"
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
@@ -20,6 +22,48 @@ using namespace JPH;
 
 namespace x3d::runtime {
 using namespace jolt;
+
+NativePhysics &JoltBackend::nativePhysics() { return *impl_; }
+
+bool JoltBackend::Impl::castSegment(WorldHandle world, const SFVec3f &origin,
+                                    const SFVec3f &displacement, SegmentHit &out,
+                                    BodyHandle ignored) const {
+  const auto it = worlds.find(world);
+  if (it == worlds.end()) return false;
+  const auto valid = [](const SFVec3f &v) {
+    return std::abs(v.x) <= kMaxDistance && std::abs(v.y) <= kMaxDistance &&
+           std::abs(v.z) <= kMaxDistance;
+  };
+  if (!valid(origin) || !valid(displacement)) return false;
+  const Vec3 direction(displacement.x, displacement.y, displacement.z);
+  if (!(direction.LengthSq() > 0)) return false;
+  const RRayCast ray(RVec3(origin.x, origin.y, origin.z), direction);
+  struct Filter final : BodyFilter {
+    BodyHandle ignored;
+    bool ShouldCollideLocked(const Body &body) const override {
+      return body.GetUserData() != ignored && body.GetObjectLayer() != Layers::GHOST &&
+             !body.IsSensor();
+    }
+  } filter;
+  filter.ignored = ignored;
+  const auto &physics = *it->second.physics;
+  RayCastResult hit;
+  if (!physics.GetNarrowPhaseQuery().CastRay(ray, hit, {}, {}, filter) ||
+      !(hit.mFraction >= 0 && hit.mFraction <= 1)) return false;
+  BodyLockRead lock(physics.GetBodyLockInterface(), hit.mBodyID);
+  if (!lock.Succeeded()) return false;
+  const Body &body = lock.GetBody();
+  const RVec3 point = ray.GetPointOnRay(hit.mFraction);
+  const Vec3 normal = hit.mFraction == 0 ? Vec3::sZero()
+      : body.GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, point);
+  const Vec3 velocity = body.GetPointVelocity(point);
+  out = {body.GetUserData(),
+         static_cast<std::uint32_t>(body.GetShape()->GetSubShapeUserData(hit.mSubShapeID2)),
+         hit.mFraction, {point.GetX(), point.GetY(), point.GetZ()},
+         {normal.GetX(), normal.GetY(), normal.GetZ()},
+         {velocity.GetX(), velocity.GetY(), velocity.GetZ()}};
+  return true;
+}
 
 void JoltBackend::removeBody(WorldHandle world, BodyHandle body) {
   auto it = impl_->worlds.find(world);

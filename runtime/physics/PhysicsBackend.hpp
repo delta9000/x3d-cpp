@@ -43,6 +43,45 @@ inline constexpr ConstraintHandle kInvalidConstraintHandle = 0;
 /// RigidBodyCollection.iterations asks for.
 inline constexpr int kMaxSolverIterations = 1000;
 
+/** Nearest segment intersection. All vectors are world space. */
+struct SegmentHit {
+  BodyHandle body = kInvalidBodyHandle;
+  std::uint32_t part = 0; // as in ContactPoint
+  float fraction = 0;    // [0, 1]
+  SFVec3f position{0, 0, 0};
+  SFVec3f normal{0, 0, 0};
+  SFVec3f pointVelocity{0, 0, 0}; // m/s, includes angular motion
+};
+
+/**
+ * Optional native companion to PhysicsBackend, for use between steps.
+ * Obtain it from the concrete backend (JoltBackend::nativePhysics()) and
+ * pass it alongside the backend. It shares the backend's lifetime and handle
+ * domains. Defaults report unsupported without changing outputs. Keeping this
+ * separate preserves existing backend vtables and descriptor layouts.
+ */
+class NativePhysics {
+public:
+  virtual ~NativePhysics() = default;
+
+  /**
+   * Nearest physical hit from origin to origin + displacement (metres),
+   * endpoints included. False on miss, invalid input or unsupported, leaving
+   * out unchanged. Jolt accepts finite components up to 1e9 in magnitude and
+   * nonzero displacement with representable squared length. A solid containing
+   * the origin gives fraction zero and a zero normal (also for boundary hits
+   * at zero). Otherwise the normal is the shape's surface normal. Mesh
+   * triangles are two-sided. Equal fractions may return any tied hit.
+   * Skip ignored, disabled, noncolliding and sensor bodies. No body-pair
+   * filters apply. Handles are local to world.
+   */
+  virtual bool castSegment(WorldHandle, const SFVec3f &, const SFVec3f &,
+                           SegmentHit &, BodyHandle ignored = kInvalidBodyHandle) const {
+    (void)ignored;
+    return false;
+  }
+};
+
 struct ShapePart;
 
 /**

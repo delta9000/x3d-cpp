@@ -1553,3 +1553,63 @@ TEST_CASE("a DoubleAxisHinge motor1 turns about axis1 as its body carries it") {
   std::fprintf(stderr, "DAH motor1 under spin: phi1 after 1 s = %.3f (expect 1)\n", phi1);
   CHECK(phi1 == doctest::Approx(1.0f).epsilon(0.05));
 }
+
+TEST_CASE("native segment cast selects the nearest enabled solid in one world") {
+  JoltBackend backend;
+  NativePhysics &query = backend.nativePhysics();
+  const auto w = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(1);
+  const auto far = backend.addBody(w, sphere, {}, true, {6, 0, 0}, kNoRot, kZero, kZero);
+  const auto near = backend.addBody(w, sphere, {}, false, {3, 0, 0}, kNoRot,
+                                    {1, 0, 0}, {0, 0, 2});
+  auto ghost = sphere;
+  ghost.collides = false;
+  backend.addBody(w, ghost, {}, false, kZero, kNoRot, kZero, kZero);
+  SegmentHit hit;
+  const SFVec3f ray{8, 0, 0};
+  REQUIRE(query.castSegment(w, kZero, ray, hit));
+  CHECK(hit.body == near);
+  CHECK(hit.fraction == doctest::Approx(0.25));
+  CHECK(hit.position.x == doctest::Approx(2));
+  CHECK(hit.normal.x == doctest::Approx(-1));
+  CHECK(hit.pointVelocity.x == doctest::Approx(1));
+  CHECK(hit.pointVelocity.y == doctest::Approx(-2));
+  REQUIRE(query.castSegment(w, kZero, {2, 0, 0}, hit));
+  CHECK(hit.fraction == doctest::Approx(1));
+  REQUIRE(query.castSegment(w, {3, 0, 0}, ray, hit));
+  CHECK(hit.fraction == 0);
+  CHECK(hit.normal == kZero);
+  REQUIRE(query.castSegment(w, kZero, ray, hit, near));
+  CHECK(hit.body == far);
+  CHECK(hit.fraction == doctest::Approx(0.625));
+  CHECK_FALSE(query.castSegment(w, kZero, {1.99f, 0, 0}, hit));
+  CHECK_FALSE(query.castSegment(w, kZero, kZero, hit));
+  CHECK_FALSE(query.castSegment(w, {NAN, 0, 0}, ray, hit));
+  CHECK_FALSE(query.castSegment(w, kZero, {INFINITY, 0, 0}, hit));
+  CHECK_FALSE(query.castSegment(backend.createWorld(kZero), kZero, ray, hit));
+  CHECK_FALSE(query.castSegment(0, kZero, ray, hit));
+  CHECK_FALSE(NativePhysics{}.castSegment(w, kZero, ray, hit));
+  CHECK(hit.body == far);
+  CHECK(hit.position.x == doctest::Approx(5));
+  backend.setBodyEnabled(w, near, false);
+  REQUIRE(query.castSegment(w, kZero, ray, hit));
+  CHECK(hit.body == far);
+  backend.removeBody(w, far);
+  CHECK_FALSE(query.castSegment(w, kZero, ray, hit));
+}
+
+TEST_CASE("native segment cast identifies a rotated compound's part") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  ShapeDesc shape;
+  shape.kind = ShapeDesc::Kind::Compound;
+  shape.parts = {{ShapeDesc::sphere(1), {-3, 0, 0}}, {ShapeDesc::sphere(1), {3, 0, 0}}};
+  const auto body = backend.addBody(w, shape, {}, true, kZero, {0, 0, 1, 1.5707963f},
+                                    kZero, kZero);
+  SegmentHit hit;
+  REQUIRE(backend.nativePhysics().castSegment(w, kZero, {0, 4, 0}, hit));
+  CHECK(hit.body == body);
+  CHECK(hit.part == 1);
+  CHECK(hit.position.y == doctest::Approx(2));
+  CHECK(hit.normal.y == doctest::Approx(-1));
+}
