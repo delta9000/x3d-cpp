@@ -637,6 +637,7 @@ pub fn apply_delta(
             };
             if let Content::Surface(surface) = &mut scene.items[i].content {
                 if let Some(material) = scene.session.material(g, id, surface) {
+                    surface.0.refresh_frames(g, &scene.session, id)?;
                     surface.1 = material;
                 }
             } else {

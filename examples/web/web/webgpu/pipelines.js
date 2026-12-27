@@ -44,6 +44,10 @@ export function sharedPipelines(device) {
     lazy('instancedModule', () => device.createShaderModule({ label: 'surface-instanced', code: SHADERS['surface-instanced'] }));
     lazy('itemArrayLayout', () => device.createBindGroupLayout({ entries: [{ binding: 0,
       visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage', minBindingSize: ITEM_BYTES } }] }));
+    shared.mappedInstances = shared.instancing &&
+      Math.min(limits.maxStorageBuffersPerShaderStage, limits.maxStorageBuffersInFragmentStage ?? Infinity) >= FRAME_STORAGE_BUFFERS + 2 &&
+      (limits.maxStorageBuffersInVertexStage ?? limits.maxStorageBuffersPerShaderStage) >= 4;
+    lazy('mappedLayout', () => device.createPipelineLayout({ bindGroupLayouts: [frameLayout, shared.itemArrayLayout, texLayout, primLayout] }));
     lazy('instancedLayout', () => device.createPipelineLayout({ bindGroupLayouts: [frameLayout, shared.itemArrayLayout, texLayout] }));
     const bgModule = device.createShaderModule({ label: 'background', code: SHADERS.background });
     shared.bgLayout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} },
@@ -141,12 +145,12 @@ export const pipelineMethods = {
       ? this.device.createBindGroup({ layout: this.shared.itemArrayLayout, entries: [{ binding: 0, resource: { buffer: this.itemBuf } }] }) : null;
   },
 
-  _pipeline(topology, solid, ccw, blend, wideLine, format, samples, captureCoordinates, environmentLighting, instanced = false, wideVertex = false) {
+  _pipeline(topology, solid, ccw, blend, wideLine, format, samples, captureCoordinates, environmentLighting, instanced = false, wideVertex = false, mapped = false) {
     let variants = this.pipelines.get(format);
     if (!variants) this.pipelines.set(format, variants = new Map());
     // The three primitive topologies occupy the low two bits. Avoid a string per draw.
     const key = topology | (solid << 2) | (ccw << 3) | (blend << 4) | (wideLine << 5) |
-      ((samples === 4) << 6) | (captureCoordinates << 7) | (environmentLighting << 8) | (instanced << 9) | (wideVertex << 10);
+      ((samples === 4) << 6) | (captureCoordinates << 7) | (environmentLighting << 8) | (instanced << 9) | (wideVertex << 10) | (mapped << 11);
     let p = variants.get(key);
     if (p) return p;
     const tris = topology === C.X3D_TOPOLOGY_TRIANGLES;
@@ -172,8 +176,9 @@ export const pipelineMethods = {
       { shaderLocation: 10, offset: wideVertex ? 4 * TC_WEIGHTS : 0, format: 'float32x4' }] };
     const slots = { arrayStride: 4, stepMode: 'instance', attributes: [{ shaderLocation: 11, offset: 0, format: 'uint32' }] };
     p = this.device.createRenderPipeline({
-      layout: instanced ? this.shared.instancedLayout : captureCoordinates ? this.shared.primPipelineLayout : this.layout, multisample: { count: samples },
+      layout: instanced ? (mapped ? this.shared.mappedLayout : this.shared.instancedLayout) : captureCoordinates || mapped ? this.shared.primPipelineLayout : this.layout, multisample: { count: samples },
       vertex: captureCoordinates ? { module: this.module, entryPoint: 'vsCapture', constants: { environmentLighting, wideVertex } } :
+        mapped ? { module, entryPoint: 'vsMapped', constants: { environmentLighting, wideVertex, shadowPass }, buffers: instanced ? [null, slots] : [] } :
         instanced ? { module, entryPoint: 'vsInstanced', buffers: [vertices, slots] } :
         { module, entryPoint: 'vs', constants: { environmentLighting, shadowPass }, buffers: [vertices] },
       fragment: { module, entryPoint: shadowPass ? 'fsShadow' : captureCoordinates ? 'fsCapture' : 'fs',

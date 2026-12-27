@@ -295,7 +295,12 @@ fn pieces(
 }
 
 /// Packed vertices and indices with their buffers. Equal meshes share one.
+struct NormalFrames {
+    words: Vec<f32>,
+    groups: Vec<BindGroup>,
+}
 pub struct Upload {
+    mappings: std::sync::Mutex<Vec<Weak<NormalFrames>>>,
     pub vertices: Vertices,
     pub indices: Vec<u32>,
     // Hash of the packed vertices and indices, taken once per immutable
@@ -333,7 +338,11 @@ impl Upload {
         };
         let mut parts = Vec::new();
         let stride = vertices.stride;
-        let most = [cap / (4 * stride), cap / 4];
+        // A triangle's optional coefficients take four floats for three indices.
+        let most = [
+            cap / (4 * stride),
+            if corners == 3 { cap / 16 * 3 } else { cap / 4 },
+        ];
         pieces(&vertices, &indices, corners, most, |vertices, indices| {
             parts.push(Part::new(g, vertices, stride, indices, usage));
         });
@@ -344,6 +353,7 @@ impl Upload {
             topology,
             chain,
             parts: parts.into(),
+            mappings: Default::default(),
             whole: OnceLock::new(),
         }
     }
@@ -421,6 +431,7 @@ impl Uploads {
 }
 
 pub struct Mesh {
+    frames: Option<Arc<NormalFrames>>,
     pub bounds: (Vec3, Vec3),
     pub topology: u32,
     pub solid: bool,
@@ -477,6 +488,11 @@ impl Mesh {
     pub fn same_data(&self, other: &Mesh) -> bool {
         self.skin.is_none()
             && other.skin.is_none()
+            && match (&self.frames, &other.frames) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
             && (Arc::ptr_eq(&self.upload, &other.upload)
                 || self.fingerprint == other.fingerprint
                     && self.holds(&other.vertices, &other.indices, other.upload.topology))
@@ -507,6 +523,7 @@ impl Mesh {
             colors: 0,
             fog_depths: false,
             attributes: None,
+            frames: None,
             upload: Uploads::share(&g.uploads, g, vertices, segments.to_vec(), topology),
             skin: None,
             triangle_order: OnceLock::new(),
@@ -674,11 +691,15 @@ impl Mesh {
                 fog_depths: !fog.is_empty(),
                 attributes: Attributes::read(g, &mesh, &m)?,
                 upload,
+                frames: None,
                 skin,
                 triangle_order: OnceLock::new(),
                 triangles: OnceLock::new(),
             };
             this.pose(g, s, id)?;
+            if particle.is_none() {
+                this.refresh_frames(g, s, id)?;
+            }
             Ok(this)
         }
     }
@@ -783,6 +804,56 @@ impl Mesh {
         }
         Ok(())
     }
+    pub fn mapped(&self) -> bool {
+        self.frames.is_some()
+    }
+    pub fn refresh_frames(&mut self, g: &Gpu, s: &Session, id: u32) -> Result<()> {
+        let mut data = std::ptr::null();
+        let mut count = 0;
+        // The session keeps these words until a mutation. Compare or copy before returning.
+        let words = unsafe {
+            check(x3d_session_item_normal_frames(
+                s.raw, id, &mut data, &mut count,
+            ))?;
+            slice(s, data, count * 4)
+        };
+        if words.is_empty() {
+            self.frames = None;
+            return Ok(());
+        }
+        ensure!(
+            count * 3 == self.count() as usize,
+            "normal mapping has different topology"
+        );
+        let mut variants = self.upload.mappings.lock().unwrap();
+        variants.retain(|entry| entry.strong_count() != 0);
+        if let Some(shared) = variants
+            .iter()
+            .filter_map(Weak::upgrade)
+            .find(|f| f.words == words)
+        {
+            self.frames = Some(shared);
+            return Ok(());
+        }
+        let mut rest = words;
+        let groups = self
+            .upload
+            .parts
+            .iter()
+            .map(|part| {
+                let own;
+                (own, rest) = rest.split_at(part.count as usize / 3 * 4);
+                part.primitive(g, Some(own))
+            })
+            .collect();
+        let frames = Arc::new(NormalFrames {
+            words: words.to_vec(),
+            groups,
+        });
+        variants.push(Arc::downgrade(&frames));
+        self.frames = Some(frames);
+        Ok(())
+    }
     pub fn count(&self) -> u32 {
         corners(self.vertices.len(), &self.indices)
     }
@@ -815,6 +886,9 @@ impl Mesh {
         m: &x3d_material_data,
         screen: Option<Screen>,
     ) -> Vec<BindGroup> {
+        if let Some(frames) = &self.frames {
+            return frames.groups.clone();
+        }
         if !self.dashed(m) {
             return (self.parts.iter().map(|part| part.primitive(g, None))).collect();
         }

@@ -405,7 +405,7 @@ export class X3DWebGPUView {
     }
     for (const id of d.skin) {
       const it = this.items.get(id);
-      if (it && !changedMeshes.has(id)) it.mesh = this._mesh(id, it.mesh);
+      if (it && !changedMeshes.has(id)) it.mesh = this._normalMesh(id, this._mesh(id, it.mesh.baseMesh ?? it.mesh));
     }
     // A light change moves no mesh, material or texture: re-read which lights reach each item.
     if (d.lights) for (const [id, it] of this.items) {
@@ -438,7 +438,7 @@ export class X3DWebGPUView {
       const old = this.items.get(id);
       if (old) this._releaseItem(old);
       const lights = this._itemLights(id);
-      const mesh = !old || changedMeshes.has(id) ? this._mesh(id) : old.mesh;
+      const mesh = this._normalMesh(id, !old || changedMeshes.has(id) ? this._mesh(id) : old.mesh);
       if (this.fitShadows && !particles) mesh.positions ??= br.itemMesh(id, true).positions;
       const surface = this._readMaterial(id, particles || mesh.topology === C.X3D_TOPOLOGY_TRIANGLES && !mesh.solid);
       const m = surface.material;

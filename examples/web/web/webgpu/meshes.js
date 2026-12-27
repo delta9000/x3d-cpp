@@ -46,11 +46,44 @@ export const meshMethods = {
     return { key, bytes, data: data.map(a => a && a.slice()) };
   },
 
-  _destroyMesh(g) { g.vb.destroy(); g.ib?.destroy(); g.ab?.destroy(); this._releaseSkin(g.skin); },
+  // A material edit can change the mapping without a geometry delta.
+  // Give each distinct coefficient stream its own batch identity, sharing
+  // the underlying vertex/index buffers and the current skin pose.
+  _normalMesh(id, mesh) {
+    const base = mesh.baseMesh ?? mesh;
+    if (base.topology !== C.X3D_TOPOLOGY_TRIANGLES) return base;
+    const br = this.browser, b = br.b;
+    return b.scoped(a => {
+      const out = a.out(), len = a.out();
+      br._check(b.fn.x3d_session_item_normal_frames(br.session, id, out, len));
+      const count = b.u32(len), first = b.u32(out) >> 2;
+      if (!count || count * 3 !== base.count || count * 16 > this.device.limits.maxStorageBufferBindingSize) return base;
+      const data = br.M.HEAPF32.subarray(first, first + count * 4);
+      const mappings = base.mappings ??= [];
+      const held = mappings.find(m => sameWords(m.coefficients, data));
+      if (held) return held;
+      const buffer = this.device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      this.device.queue.writeBuffer(buffer, 0, data);
+      const mapped = Object.assign(Object.create(base), { baseMesh: base, coefficients: data.slice(), frameBuffer: buffer,
+        primGroup: this._primGroup(base.vb, base.ib, buffer) });
+      mappings.push(mapped);
+      return mapped;
+    });
+  },
+
+  _destroyMesh(g) { for (const m of g.mappings ?? []) m.frameBuffer.destroy(); g.vb.destroy(); g.ib?.destroy(); g.ab?.destroy(); this._releaseSkin(g.skin); },
 
   // Free the uploads no item draws.
   _sweepMeshes() {
-    const live = new Set(Array.from(this.items.values(), it => it.mesh));
+    const drawn = new Set(Array.from(this.items.values(), it => it.mesh));
+    const live = new Set(Array.from(drawn, m => m?.baseMesh ?? m));
+    for (const base of live) if (base?.mappings) {
+      base.mappings = base.mappings.filter(m => {
+        if (drawn.has(m)) return true;
+        m.frameBuffer.destroy();
+        return false;
+      });
+    }
     for (const [key, g] of this.meshes) if (!live.has(g)) {
       this._destroyMesh(g); this.meshes.delete(key);
       if (!g.identity) continue;

@@ -199,6 +199,7 @@ struct Selection {
     draws: Vec<(usize, Range<u32>)>,
 }
 struct Placement {
+    mapped: bool,
     slot: u32,
     id: u32,
     flipped: bool,
@@ -225,6 +226,9 @@ impl Placement {
                 pass.set_bind_group(3, group, &[]);
             }
             match self.shape {
+                Shape::Triangles { mapped: true, .. } => {
+                    pass.draw(0..part.count, instances.clone())
+                }
                 Shape::Triangles { .. } => {
                     pass.set_vertex_buffer(0, Some(part.vb.slice(..)));
                     if let Some(ib) = &part.ib {
@@ -582,7 +586,7 @@ impl Cache {
             self.ensure_quantize(g);
         }
         let primitives = match shape {
-            Shape::Triangles { .. } => Vec::new(),
+            Shape::Triangles { mapped: false, .. } => Vec::new(),
             _ => mesh.primitives(g, &mat.front, None),
         };
         let slot = match self.index(it.id) {
@@ -633,6 +637,7 @@ impl Cache {
             wide: mesh.wide(),
         };
         let placement = Placement {
+            mapped: mesh.mapped(),
             slot,
             id: it.id,
             flipped,
@@ -699,6 +704,7 @@ impl Cache {
         if self.mode != Mode::Exact && shape == Shape::Capture && it.env_range[1] == 0 && mat.live()
         {
             Shape::Triangles {
+                mapped: mesh.mapped(),
                 classic: mat.classic && it.projectors == 0,
                 full_coverage: !mat.blended(mesh)
                     && it.info.clip_plane_count == 0
@@ -723,6 +729,8 @@ impl Cache {
         if mat.blended(mesh)
             || mat.captured()
             || mat.program.is_some()
+            || mesh.mapped()
+            || p.mapped
             || p.blend
             || mesh.topology == X3D_TOPOLOGY_LINES
             || self.shape(g, it, mesh, mat) != p.shape
@@ -1829,6 +1837,7 @@ fn live_cave_views() -> Result<()> {
     // wide. Stand inside them, as retained_cave_views does, for real surfaces.
     let inside = Some(glam::Vec3::new(49., 1., -49.));
     for (path, inside) in [
+        (std::path::PathBuf::from("tests/normal-frames.x3d"), None),
         (std::path::PathBuf::from("tests/live.x3d"), None),
         (std::path::PathBuf::from("tests/mixed.x3d"), None),
         (dir.join("animated50.x3d"), inside),
@@ -1853,6 +1862,19 @@ fn live_cave_views() -> Result<()> {
             cache: Cache::new(&g, &scene, &images, Mode::Live, [SIDE; 2], COLOR)?,
         }];
         let live = targets[0].cache.as_ref().expect("expected live rendering");
+        if path.ends_with("normal-frames.x3d") {
+            assert!(
+                live.placements
+                    .iter()
+                    .all(|p| matches!(p.shape, Shape::Triangles { mapped: true, .. }))
+            );
+            assert!(scene.items.len() == 2);
+            let get = |i: usize| match &scene.items[i].content {
+                Content::Surface(surface) => &surface.0,
+                _ => unreachable!(),
+            };
+            assert!(get(0).same_data(get(1)));
+        }
         assert!(
             live.placements
                 .iter()
@@ -3189,8 +3211,19 @@ fn draw_into_host_targets() -> Result<()> {
 #[test]
 #[ignore = "requires Vulkan"]
 fn skinned_poses() -> Result<()> {
+    check_poses("tests/skin.x3d", false)
+}
+
+#[test]
+#[ignore = "requires Vulkan"]
+fn skinned_normal_frames() -> Result<()> {
+    check_poses("tests/skin-normal.x3d", true)
+}
+
+#[cfg(test)]
+fn check_poses(file: &str, mapped: bool) -> Result<()> {
     let g = Gpu::new()?;
-    let path = std::path::Path::new("tests/skin.x3d");
+    let path = std::path::Path::new(file);
     let read = |buffer: &Buffer| -> Result<Vec<f32>> {
         crate::gpu::record_creation();
         let copy = g.device.create_buffer(&wgpu::BufferDescriptor {
@@ -3258,6 +3291,7 @@ fn skinned_poses() -> Result<()> {
                 let Some(skin) = &mesh.skin else {
                     continue;
                 };
+                assert_eq!(mesh.mapped(), mapped);
                 skins += 1;
                 assert!(
                     skin.normals && skin.displacers,

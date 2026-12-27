@@ -4,6 +4,7 @@ implementing surface;
 // silhouette the nearest face at a sample can differ from the one at the centre.
 struct Triangle {
   float4 clip : SV_Position;
+  [[vk::location(8)]] nointerpolation float4 frame;
   [[vk::location(0)]] nointerpolation uint3 ids;
   [[vk::location(1)]] nointerpolation uint sampleIndex;
 #ifdef INSTANCE_SLOTS
@@ -18,6 +19,52 @@ struct Triangle {
   [[vk::location(6)]] nointerpolation float4 screen2;
 #endif
 };
+// Triangle draws reuse the line-pattern binding for per-triangle coefficients.
+// Read positions after deformation. Subtract before applying the linear map.
+float3 localPosition(uint id) {
+  let k = vertexFloat(id, 0u);
+  return float3(verts[k], verts[k+1u], verts[k+2u]);
+}
+float4 frameOf(uint primitive, uint3 ids) {
+  let k = 4u * primitive;
+  let orientation = dash[k+2u];
+  if (orientation == 0.0) { return float4(2.0); }
+  let a = localPosition(ids.x);
+  let mv = mul(itemModel(), F.view);
+  let x = mul(float4(localPosition(ids.y) - a, 0.0), mv).xyz;
+  let y = mul(float4(localPosition(ids.z) - a, 0.0), mv).xyz;
+  let t = x * dash[k] + y * dash[k+1u];
+  let n = cross(x,y) * orientation;
+  if (all(t == 0.0) || all(n == 0.0)) { return float4(2.0); }
+  return float4(encodeOct(t), encodeOct(n));
+}
+uint3 triangleIds(uint first) {
+  let ids = uint3(first, first + 1u, first + 2u);
+  if ((I.indexed & 1u) != 0u) { return uint3(indices[ids.x], indices[ids.y], indices[ids.z]); }
+  return ids;
+}
+[shader("vertex")]
+VOut vsMapped(uint i : SV_VertexID
+#ifdef INSTANCE_SLOTS
+              , uint instance : SV_InstanceID
+#elif defined(INSTANCED)
+              , [[vk::location(11)]] uint slot
+#endif
+              ) {
+#ifdef INSTANCE_SLOTS
+  placement = slots[instance];
+#elif defined(INSTANCED)
+  placement = slot;
+#endif
+  let ids = triangleIds(i - i % 3u);
+  var o = captureVertex(ids[i % 3u]);
+  o.frame = frameOf(i / 3u, ids);
+#ifdef INSTANCED
+  o.slot = placement;
+#endif
+  return o;
+}
+
 [shader("vertex")]
 Triangle vsCapture(uint i : SV_VertexID, uint instance : SV_InstanceID) {
   Triangle t = {};
@@ -33,8 +80,8 @@ Triangle vsCapture(uint i : SV_VertexID, uint instance : SV_InstanceID) {
 #else
   let first = i - i % 3u;
 #endif
-  var ids = uint3(first, first + 1u, first + 2u);
-  if (I.indexed != 0u) { ids = uint3(indices[ids.x], indices[ids.y], indices[ids.z]); }
+  let ids = triangleIds(first);
+  if ((I.indexed & 2u) != 0u) { t.frame = frameOf(first / 3u, ids); }
 #ifdef SNAPPED_COVERAGE
   clipTriangle(ids, i, t);
 #else
@@ -151,17 +198,17 @@ Fragment capture(Triangle t, bool front) {
   let iw = r.x + r.y + r.z;
   let w = select(abs(iw) > 1e-12, 1.0 / iw, 0.0);
   VOut v = {};
+  v.frame = t.frame;
   v.clip = float4(pixel, t.clip.zw);
   v.posEye = (A.posEye * r.x + B.posEye * r.y + C.posEye * r.z) * w;
   v.normalEye = (A.normalEye * r.x + B.normalEye * r.y + C.normalEye * r.z) * w;
   v.color = (A.color * r.x + B.color * r.y + C.color * r.z) * w;
   v.posWorld = (A.posWorld * r.x + B.posWorld * r.y + C.posWorld * r.z) * w;
-  v.fogDepth = (A.fogDepth * r.x + B.fogDepth * r.y + C.fogDepth * r.z) * w;
   v.uv01 = (A.uv01 * r.x + B.uv01 * r.y + C.uv01 * r.z) * w;
   v.uv23 = (A.uv23 * r.x + B.uv23 * r.y + C.uv23 * r.z) * w;
   v.posLocal = (A.posLocal * r.x + B.posLocal * r.y + C.posLocal * r.z) * w;
   v.normalLocal = (A.normalLocal * r.x + B.normalLocal * r.y + C.normalLocal * r.z) * w;
-  v.tc3a = (A.tc3a * r.x + B.tc3a * r.y + C.tc3a * r.z) * w;
+  v.tc3aFog = (A.tc3aFog * r.x + B.tc3aFog * r.y + C.tc3aFog * r.z) * w;
   v.tc3b = (A.tc3b * r.x + B.tc3b * r.y + C.tc3b * r.z) * w;
   v.tc3c = (A.tc3c * r.x + B.tc3c * r.y + C.tc3c * r.z) * w;
   v.tc3d = (A.tc3d * r.x + B.tc3d * r.y + C.tc3d * r.z) * w;

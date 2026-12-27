@@ -45,7 +45,7 @@ VOut primOut(float2 px, float z, Prim a, Prim b, float t) {
   VOut o = {};
   o.clip = float4(px / F.viewport * 2.0 - float2(1.0), z, 1.0);
   o.posEye = lerp(a.posEye, b.posEye, t); o.normalEye = lerp(a.normalEye, b.normalEye, t);
-  o.color = lerp(a.color, b.color, t); o.fogDepth = lerp(a.fog, b.fog, t); o.posWorld = lerp(a.world, b.world, t);
+  o.color = lerp(a.color, b.color, t); o.tc3aFog.w = lerp(a.fog, b.fog, t); o.posWorld = lerp(a.world, b.world, t);
   o.normalLocal = float3(0.0, 0.0, 1.0);
   return o;
 }

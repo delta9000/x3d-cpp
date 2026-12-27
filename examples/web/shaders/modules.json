@@ -23,7 +23,7 @@
     "browser": {
       "options": [],
       "modules": {
-        "surface-instanced": { "source": "surface.slang", "options": ["INSTANCED"], "entries": ["vsInstanced", "fs"], "header": "// All fragments of a triangle carry one slot, so derivatives after a branch\n// on an item field stay within one item.\ndiagnostic(off, derivative_uniformity);\n" }
+        "surface-instanced": { "source": "surface.slang", "options": ["INSTANCED"], "entries": ["vsInstanced", "vsMapped", "fs"], "header": "// All fragments of a triangle carry one slot, so derivatives after a branch\n// on an item field stay within one item.\ndiagnostic(off, derivative_uniformity);\n" }
       }
     },
     "vulkan": {

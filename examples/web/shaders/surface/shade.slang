@@ -37,7 +37,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
   if ((I.coords3 & WEIGHTED_COORDS) != 0u) {
     let q = select(v.weights != 0.0, v.weights, float4(1.0));
     v.uv01 /= q.xxyy; v.uv23 /= q.zzww;
-    v.tc3a /= q.x; v.tc3b /= q.y; v.tc3c /= q.z; v.tc3d /= q.w;
+    v.tc3aFog.xyz /= q.x; v.tc3b /= q.y; v.tc3c /= q.z; v.tc3d /= q.w;
   }
   // Coordinates and their screen derivatives, in uniform control flow.
   let ddx01 = ddx_fine(v.uv01); let ddy01 = ddy_fine(v.uv01); let ddx23 = ddx_fine(v.uv23); let ddy23 = ddy_fine(v.uv23);
@@ -58,7 +58,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
   let dMx = ddx_fine(v.normalLocal); let dMy = ddy_fine(v.normalLocal);
   var eyeToWorld = transpose(float3x3(F.view[0].xyz, F.view[1].xyz, F.view[2].xyz));
   if (shadowPass) { eyeToWorld = F.eyeToWorld; }
-  float3 tc3[4] = { v.tc3a, v.tc3b, v.tc3c, v.tc3d };
+  float3 tc3[4] = { v.tc3aFog.xyz, v.tc3b, v.tc3c, v.tc3d };
   float4 texels[SLOTS] = {};
   let nc = min(T.t[4].channel, 3u);
   var duvx = dxs[nc]; var duvy = dys[nc];         // of the normal texture's coordinates
@@ -126,7 +126,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
   if (!fullCoverage && I.alphaMode == 2u && alpha < I.alphaCutoff) { discard; }    // §12.4.2 MASK
   if (shadowPass) { return float4(0.0); }
   if (unlit) {
-    return float4(clamp(applyFog(base, v.posEye, v.fogDepth), float3(0.0), float3(1.0)), alpha);
+    return float4(clamp(applyFog(base, v.posEye, v.tc3aFog.w), float3(0.0), float3(1.0)), alpha);
   }
   var Ngeo = normalize(v.normalEye);
   if (!front) { Ngeo = -Ngeo; }
@@ -137,7 +137,17 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
     var tsN = texels[4].xyz * 2.0 - float3(1.0);
     tsN = normalize(float3(tsN.xy * m.normalScale, tsN.z));
     let det = duvx.x * duvy.y - duvx.y * duvy.x;
-    if (abs(det) > 1e-6) {
+    if (any(v.frame != 0.0)) {
+      if (v.frame.x <= 1.0) {
+        let raw = decodeOct(v.frame.xy);
+        let projected = raw - dot(raw, Ngeo) * Ngeo;
+        if (dot(projected, projected) > 0.0) {
+          let T = normalize(projected);
+          let B = cross(Ngeo, T) * sign(dot(Ngeo, decodeOct(v.frame.zw)));
+          N = normalize(T * tsN.x + B * tsN.y + Ngeo * tsN.z);
+        }
+      }
+    } else if (abs(det) > 1e-6) {
       var Tg = normalize((dPx * duvy.y - dPy * duvx.y) / det);
       Tg = normalize(Tg - dot(Tg, Ngeo) * Ngeo);
       let uvB = (dPy * duvx.x - dPx * duvy.x) / det;
@@ -201,7 +211,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
   if (mapped(7u)) { lit *= lerp(1.0, texels[7].x, m.occlusionStrength); }
   lit += emissive;
   if (physical) { lit = linearToSrgb(lit); }      // shaded in linear, written encoded
-  lit = applyFog(lit, v.posEye, v.fogDepth);
+  lit = applyFog(lit, v.posEye, v.tc3aFog.w);
 #ifndef FLOAT_TARGET
   lit = clamp(lit, float3(0.0), float3(1.0));
 #endif

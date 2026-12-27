@@ -29,7 +29,7 @@ float4 fsSegment(VOut v) : SV_Target {
 float4 triangleColor(VOut v, bool front) {
   let color = shade(v, front, false);
   if (I.hatched != 0u && hatchAt(v.clip.xy, I.framebufferHeight)) {
-    return float4(applyFog(I.hatchColor, v.posEye, v.fogDepth), color.a);
+    return float4(applyFog(I.hatchColor, v.posEye, v.tc3aFog.w), color.a);
   }
   if (!fullCoverage && I.filled == 0u) { discard; }
   return color;
