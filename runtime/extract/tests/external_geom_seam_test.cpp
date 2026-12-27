@@ -650,3 +650,52 @@ TEST_CASE("external geom seam: a packed placement carries the same state as a bu
   CHECK(boxes[0].size == boxes[1].size);
   CHECK(boxes[0].center == boxes[1].center);
 }
+
+TEST_CASE("external geom seam: a new packed answer cannot alias an earlier upload on a Switch edit") {
+  float x = 0;
+  SessionOptions options;
+  SUBCASE("scoped selection") {}
+  SUBCASE("full selection walk") { options.meshOptions.scopedSelectionRefresh = false; }
+  options.meshOptions.externalGeometryResolver = [&](const ExternalGeometryRequest &) {
+    auto mesh = makeTrianglePacked();
+    std::memcpy(mesh.attribute_data[0].data(), &x, sizeof x);
+    return mesh;
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.1'><Scene>
+      <Switch DEF='Choice' whichChoice='0'>
+        <Group>
+          <Shape><InlineGeometry DEF='G' url='"triangle"'/></Shape>
+          <Transform translation='2 0 0'><Shape><InlineGeometry USE='G'/></Shape></Transform>
+        </Group>
+      </Switch>
+    </Scene></X3D>)"), options);
+  auto &ex = session->extractor();
+  const auto initial = session->fullSnapshot();
+  REQUIRE(initial.added.size() == 2);
+  const auto first = ex.item(initial.added[0]);
+  REQUIRE(first.geometry_ext.is_packed());
+  CHECK(ex.item(initial.added[1]).geometry == first.geometry);
+  const auto choice = session->scene().resolve("Choice");
+  session->context().postEvent(choice.get(), "whichChoice", SFInt32{-1});
+  session->tick(1);
+  REQUIRE(session->delta().removed.size() == 2);
+
+  x = 5; // the same URL now returns a different triangle
+  session->context().postEvent(choice.get(), "whichChoice", SFInt32{0});
+  session->tick(2);
+  const auto next = session->delta();
+  REQUIRE(next.added.size() == 2);
+  const auto &second = ex.item(next.added[0]);
+  REQUIRE(second.geometry_ext.is_packed());
+  CHECK(ex.item(next.added[1]).geometry == second.geometry);
+  CHECK(ex.item(next.added[1]).geometry_ext.packed == second.geometry_ext.packed);
+  REQUIRE(second.geometry_ext.packed->attribute_data != first.geometry_ext.packed->attribute_data);
+  SceneExtractor fresh(session->context(), session->scene(), options.meshOptions);
+  const auto snapshot = fresh.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 2);
+  // A host reuses the upload on a GeomId hit, including across a deselection.
+  const auto &upload = first.geometry == second.geometry ? first : second;
+  CHECK(upload.geometry_ext.packed->attribute_data ==
+        fresh.item(snapshot.added[0]).geometry_ext.packed->attribute_data);
+}

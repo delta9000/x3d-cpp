@@ -868,6 +868,9 @@ void SceneExtractor::Impl::walkExternalGeometry(const X3DNode &shape, const X3DN
     auto result = resolveExternalGeometry(geom);
     answer.status = result.status;
     if (result.ready()) {
+      // A selection walk can resolve new bytes for the same URL. Give the
+      // answer one fresh upload key shared by every USE on this walk.
+      versions_.advance(geom);
       answer.firstItem = emitPacked(shape, path, world, geom,
                                     std::make_shared<const PackedMesh>(std::move(result.mesh)),
                                     delta);

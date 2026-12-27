@@ -2,7 +2,7 @@
 title: Geometry extraction
 summary: Look up built-in mesh extraction, the host external geometry resolver, and checked reads of packed mesh slabs.
 tags: [subsystem, extract, mesh-builder, nurbs]
-updated: 2026-12-25
+updated: 2026-12-27
 related:
   - extract.md
   - extract-topology.md
@@ -145,6 +145,10 @@ the attempt. A geometry edit or new full extraction can ask again. Full walks
 rebuild the diagnostics and counts. Placements sharing a geometry node use
 one resolver answer per walk, and each refused placement contributes to the
 counts. Unknown geometry without a resolver also counts as skipped.
+
+A new Ready answer gets a fresh `GeomId`, even when the URL is unchanged.
+A host can retain uploads across Switch and LOD changes. Placements sharing
+the same answer share its upload key.
 
 ## Checked packed mesh access
 
