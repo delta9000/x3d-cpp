@@ -142,7 +142,10 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
     let span = max(max(abs(duvx), abs(duvy)), float2(1e-37));
     let dx = duvx / span;
     let dy = duvy / span;
-    let error = (1e-6 * abs(normalUV)) / span;
+    // Estimate the scale of the interpolation terms even when they cancel
+    // at a zero crossing. Two float epsilons for the differenced samples.
+    let variation = abs(dx) * F.viewport.x + abs(dy) * F.viewport.y;
+    let error = (1e-6 * abs(normalUV)) / span + 0x1p-22 * variation;
     let det = dx.x * dy.y - dx.y * dy.x;
     if (abs(det) > 1e-6 + error.x + error.y) {
       var Tg = normalize((dPx * dy.y - dPy * dx.y) * sign(det));

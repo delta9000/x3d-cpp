@@ -610,10 +610,16 @@ inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
   const float sv = std::max({std::fabs(dx.y), std::fabs(dy.y), 1e-37f});
   const glsl::vec2 u{dx.x / su, dy.x / su}, v{dx.y / sv, dy.y / sv};
   const float det = u.x * v.y - u.y * v.x;
-  // Differencing two interpolated UVs inherits rounding error from their
-  // values, including any offset. Allow a few ulps in each scaled gradient.
-  const float error = 1e-6f + 1e-6f * std::fabs(coordinates.uv.x) / su +
-                      1e-6f * std::fabs(coordinates.uv.y) / sv;
+  // A varying can cancel to zero while its interpolation terms are large.
+  // Estimate the variation along each axis from its scaled gradient over
+  // the projected triangle. Allow two float epsilons for the difference
+  // of two interpolants, in addition to roundoff in any constant offset.
+  const auto errorOf = [&](float value, float scale, glsl::vec2 gradient) {
+    const float variation = std::fabs(gradient.x) * f.triangleSpan.x +
+                            std::fabs(gradient.y) * f.triangleSpan.y;
+    return 1e-6f * std::fabs(value) / scale + 0x1p-22f * variation;
+  };
+  const float error = 1e-6f + errorOf(coordinates.uv.x, su, u) + errorOf(coordinates.uv.y, sv, v);
   if (!(std::fabs(det) > error)) return Ngeo;
   const float orientation = det < 0 ? -1.0f : 1.0f;
   glsl::vec3 T = glsl::normalize((f.dPosEyeDx * v.y - f.dPosEyeDy * v.x) * orientation);

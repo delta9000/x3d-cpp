@@ -10,6 +10,11 @@ def check_normal_maps(render):
         scene, output = Path(tmp, "normal.x3d"), Path(tmp, "normal.ppm")
         for material in ("Material", "PhysicalMaterial"):
             for uv, lit in (
+                ("-.5 -.75 0 0 .5 .75 0 0", False),
+                ("-.375 -.8125 .125 -.0625 .625 .6875 .125 -.0625", False),
+                ("-.005 -.005 .005 -.005 .005 .005 -.005 .005", True),
+                ("1 1 1.01 1 1.01 1.01 1 1.01", True),
+                (".005 -.005 -.005 -.005 -.005 .005 .005 .005", False),
                 ("0 0 .01 0 .01 .01 0 .01", True),
                 ("0 0 1 0 1 1e22 0 1e22", True),
                 ("0 0 1e-20 0 1e-20 1e-20 0 1e-20", True),

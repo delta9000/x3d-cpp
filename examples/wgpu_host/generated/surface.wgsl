@@ -3276,7 +3276,7 @@ fn surfaceColor_0( v_3 : VOut_0,  front_2 : bool,  sprite_0 : bool) -> vec4<f32>
         var _S515 : vec2<f32> = max(max(abs(duvx_0), abs(duvy_0)), vec2<f32>(9.99999991097578965e-38f));
         var _S516 : vec2<f32> = duvx_0 / _S515;
         var _S517 : vec2<f32> = duvy_0 / _S515;
-        var _S518 : vec2<f32> = vec2<f32>(9.99999997475242708e-07f) * abs(normalUV_0) / _S515;
+        var _S518 : vec2<f32> = vec2<f32>(9.99999997475242708e-07f) * abs(normalUV_0) / _S515 + vec2<f32>(2.384185791015625e-07f) * (abs(_S516) * vec2<f32>(F_0.viewport_0.x) + abs(_S517) * vec2<f32>(F_0.viewport_0.y));
         var _S519 : f32 = _S516.x;
         var _S520 : f32 = _S517.y;
         var _S521 : f32 = _S516.y;

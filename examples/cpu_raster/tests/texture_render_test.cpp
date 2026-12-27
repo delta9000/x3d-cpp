@@ -80,6 +80,15 @@ int main() {
     checkArea(normalMapFrame(material, "0 0 1e-20 0 1e-20 1e-20 0 1e-20"), true);
     checkArea(normalMapFrame(material, "0 0 -.01 0 -.01 .01 0 .01"), false);
     checkArea(normalMapFrame(material, "0 0 1 1 2 2 1 1"), false);
+    checkArea(normalMapFrame(material, "-.005 -.005 .005 -.005 .005 .005 -.005 .005"), true);
+    checkArea(normalMapFrame(material, ".005 -.005 -.005 -.005 -.005 .005 .005 .005"), false);
+    checkArea(normalMapFrame(material, "1 1 1.01 1 1.01 1.01 1 1.01"), true);
+    // V = 1.5 U, also translated by (.125, -.0625). Cancellation hides
+    // the scale of the vertices from a check based on local UV alone.
+    for (int n : {64, 256, 512}) {
+      checkArea(normalMapFrame(material, "-.5 -.75 0 0 .5 .75 0 0", n), false);
+      checkArea(normalMapFrame(material, "-.375 -.8125 .125 -.0625 .625 .6875 .125 -.0625", n), false);
+    }
     const char *offset = ".25 .5 .5 .75 .75 1 .5 .75";
     checkArea(normalMapFrame(material, offset), false);
     checkArea(normalMapFrame(material, offset, 256, ".625 1.625 2"), false);

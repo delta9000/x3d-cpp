@@ -79,6 +79,7 @@ uniform int       uHasBaseColorTex;
 uniform sampler2D uBaseColorTex;    // unit 0.
 
 uniform int       uHasNormalTex;
+uniform vec2 uNormalViewport; // projected span for UV interpolation error
 uniform sampler2D uNormalTex;       // unit 1.
 
 uniform int       uHasEmissiveTex;
@@ -253,7 +254,10 @@ void main() {
         vec2 span = max(max(abs(dUVdx), abs(dUVdy)), vec2(1e-37));
         vec2 dx = dUVdx / span;
         vec2 dy = dUVdy / span;
-        vec2 error = (1e-6 * abs(nuv)) / span;
+        // At a zero crossing, include the variation over the viewport.
+        // Two float epsilons account for the pair of interpolated samples.
+        vec2 variation = abs(dx) * uNormalViewport.x + abs(dy) * uNormalViewport.y;
+        vec2 error = (1e-6 * abs(nuv)) / span + 2.3841858e-7 * variation;
         float det = dx.x * dy.y - dx.y * dy.x;
         if (abs(det) > 1e-6 + error.x + error.y) {
             vec3 T = normalize((dPdx * dy.y - dPdy * dx.y) * sign(det));

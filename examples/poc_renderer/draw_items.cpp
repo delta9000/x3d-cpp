@@ -630,6 +630,8 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
     } else if (wantPhong) {
       if (boundProg != phongProg) {
         glUseProgram(phongProg);
+        glUniform2f(glGetUniformLocation(phongProg, "uNormalViewport"),
+                    static_cast<float>(itemRegion.width), static_cast<float>(itemRegion.height));
         glUniformMatrix4fv(uView, 1, GL_FALSE, view.m.data());
         glUniformMatrix4fv(uProj, 1, GL_FALSE, proj.m.data());
         lighting.uploadLights(phongProg, uNumLights, uLightDirEye, uLightColor, uLightAmbient);
@@ -735,6 +737,8 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
     } else if (wantPbr) {
       if (boundProg != pbrProg) {
         glUseProgram(pbrProg);
+        glUniform2f(glGetUniformLocation(pbrProg, "uNormalViewport"),
+                    static_cast<float>(itemRegion.width), static_cast<float>(itemRegion.height));
         glUniformMatrix4fv(uPbrView, 1, GL_FALSE, view.m.data());
         glUniformMatrix4fv(uPbrProj, 1, GL_FALSE, proj.m.data());
         lighting.uploadLights(pbrProg, uPbrNumLights, uPbrLightDirEye, uPbrLightColor, uPbrLightAmbient);

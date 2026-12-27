@@ -48,6 +48,7 @@ struct FragmentInput {
   glsl::vec3 texcoord3{0, 0, 0}; // §33 3D texture coordinate
   glsl::vec3 dPosEyeDx{0, 0, 0}, dPosEyeDy{0, 0, 0}; // dFdx/dFdy(vPosEye)
   glsl::vec2 dTexDx{0, 0}, dTexDy{0, 0};             // dFdx/dFdy(vTexCoord)
+  glsl::vec2 triangleSpan{};      // projected extent before viewport clipping, in pixels
   bool frontFacing = true;       // gl_FrontFacing
   bool pointSprite = false;      // texcoord addresses the point footprint
   bool hatch = false;            // FillProperties overlay at this window pixel
@@ -580,7 +581,11 @@ private:
     const auto sets = std::min({a.texcoordSets.size(), b.texcoordSets.size(), c.texcoordSets.size()});
     const auto sets3 = std::min({a.texcoordSets3.size(), b.texcoordSets3.size(), c.texcoordSets3.size()});
     std::array<FragmentInput, 4> q; // (0,0)(1,0)(0,1)(1,1)
+    const glsl::vec2 triangleSpan{
+        std::max({x[0], x[1], x[2]}) - std::min({x[0], x[1], x[2]}),
+        std::max({y[0], y[1], y[2]}) - std::min({y[0], y[1], y[2]})};
     for (auto &f : q) {
+      f.triangleSpan = triangleSpan;
       f.texcoordSets.resize(sets);
       f.dTexSetsDx.resize(sets);
       f.dTexSetsDy.resize(sets);
