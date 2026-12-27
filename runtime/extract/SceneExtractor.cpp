@@ -889,37 +889,50 @@ void SceneExtractor::Impl::walkExternalGeometry(const X3DNode &shape, const X3DN
     // Only a scoped walk can still have active USEs outside the subtree.
     // Outgoing paths have already lost their reverse dependencies. Compare
     // once against the shared survivor payload before assigning a new key.
+    const auto &users = depsOf(geomDeps_, geom);
     PackedMeshRef packed;
-    for (auto id : depsOf(geomDeps_, geom)) {
+    if (result.ready()) {
+      for (auto id : users) {
+        const auto &item = items_[id];
+        if (item.geometry.node != geom || !item.geometry_ext.is_packed() ||
+            item.geometry_ext.packed->empty()) continue;
+        if (samePackedMesh(*item.geometry_ext.packed, result.mesh)) packed = item.geometry_ext.packed;
+        break;
+      }
+    }
+    if (!packed && (result.ready() || !users.empty())) {
+      versions_.advance(geom);
+      packed = std::make_shared<const PackedMesh>(std::move(result.mesh));
+    }
+    for (auto id : users) {
       auto &item = items_[id];
       if (item.geometry.node != geom || !item.geometry_ext.is_packed() ||
-          item.geometry_ext.packed->empty()) continue;
-      if (!packed) {
-        if (result.ready() && samePackedMesh(*item.geometry_ext.packed, result.mesh)) {
-          packed = item.geometry_ext.packed;
-          break;
-        }
-        versions_.advance(geom);
-        packed = std::make_shared<const PackedMesh>(std::move(result.mesh));
-      }
+          item.geometry_ext.packed == packed) continue;
+      const bool empty = item.geometry_ext.packed->empty();
+      if (empty && !result.ready()) continue;
       item.geometry.contentVersion = versions_.current(geom);
       item.geometry_ext.packed = packed;
-      if (result.ready()) {
-        delta.updatedGeometry.push_back(id);
-      } else {
+      if (!result.ready()) {
         countGeometryRefusal(geom, result.status);
         delta.removed.push_back(id);
+      } else if (empty) {
+        // A refused USE keeps its id and dependencies. It returns on its
+        // own path, outside the selector's cached light and fog scope.
+        item.worldTransform = worldAlongPath(item.path, deltaLocalXf_);
+        item.beyondVisibilityLimit = isBeyondVisibilityLimit(item.worldTransform, visibility_, item.path);
+        item.lights = lightsAlong(item.path);
+        item.localFog = localFogAlong(item.path, item.renderedTexture != nullptr);
+        if (pendingMaterials_.contains(id)) {
+          std::unordered_set<RenderItemId> geometrySeen;
+          refreshMaterial(id, delta, geometrySeen);
+        }
+        delta.added.push_back(id);
+      } else {
+        delta.updatedGeometry.push_back(id);
       }
     }
     if (result.ready()) {
-      if (!packed) {
-        versions_.advance(geom);
-        packed = std::make_shared<const PackedMesh>(std::move(result.mesh));
-      }
       answer.firstItem = emitPacked(shape, path, world, geom, std::move(packed), delta);
-      // A subtree walk can meet the answer first. Placements that still wait
-      // for it are not on this walk, so the next delta() asks again for them.
-      if (unplacedGeometry_.contains(geom)) pendingGeometry_.insert(geom);
       return;
     }
   } else if (answer.status == ExternalGeometryStatus::Ready) {
