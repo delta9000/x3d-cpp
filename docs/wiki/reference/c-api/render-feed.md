@@ -105,6 +105,12 @@ existing coordinate path in that case. The experimental cache retains up to
 host copies and GPU buffers. Shared placements can reuse a stream.
 This accessor leaves authored tangents and packed mesh layouts unchanged.
 
+Use the stream only for the texture coordinate set actually sampled. For
+example, the WebGPU hosts upload sets 0 through 3. For a higher normal map
+index their shared shader clamps sampling to set 3 and derives the frame
+from that set's derivatives. The supplied stream still describes the
+requested mapping and cannot be used for this fallback.
+
 ### Placement facts
 
 | `x3d_item_info` member | Meaning |

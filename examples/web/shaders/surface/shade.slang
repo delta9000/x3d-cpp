@@ -137,7 +137,9 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
     var tsN = texels[4].xyz * 2.0 - float3(1.0);
     tsN = normalize(float3(tsN.xy * m.normalScale, tsN.z));
     let det = duvx.x * duvy.y - duvx.y * duvy.x;
-    if (any(v.frame != 0.0)) {
+    // The four-channel layout samples set 3 for higher indices. In that
+    // case derive the frame from the same clamped coordinates.
+    if (T.t[4].channel == nc && any(v.frame != 0.0)) {
       if (v.frame.x <= 1.0) {
         let raw = decodeOct(v.frame.xy);
         let projected = raw - dot(raw, Ngeo) * Ngeo;

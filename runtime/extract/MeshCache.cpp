@@ -230,20 +230,14 @@ void MeshCache::sweepCharts(bool force) {
 }
 
 namespace {
-// Exact sign of the determinant of three finite binary32 pairs. The six
-// products of two float inputs are exact doubles. A grow-expansion with
-// error-free TwoSum handles cancellation. No fast-math reassociation.
-inline double area(double a, double b, double c, double u, double v, double w) {
-  double left = (b - a) * (w - u), right = (c - a) * (v - u), d = left - right;
-  if (std::abs(d) > 8 * std::numeric_limits<double>::epsilon() *
-                        (std::abs(left) + std::abs(right)))
-    return d;
-  if ((a == b && u == v) || (a == c && u == w) || (b == c && v == w) ||
-      (a == b && a == c) || (u == v && u == w))
-    return 0;
-  double e[6];
+// Float products are exact in binary64. Error-free TwoSum preserves
+// residuals through cancellation. Return the leading nonzero component
+// (exact sign, double precision magnitude). Requires no reassociation.
+template <std::size_t N>
+double leading(const double (&terms)[N]) {
+  double e[N];
   int n = 0;
-  for (double q : {a * v, b * w, c * u, -a * w, -b * u, -c * v}) {
+  for (double q : terms) {
     int j = 0;
     for (int i = 0; i < n; ++i) {
       double x = e[i], s = q + x, h = s - q, r = (q - (s - h)) + (x - h);
@@ -258,6 +252,18 @@ inline double area(double a, double b, double c, double u, double v, double w) {
   return n ? e[n - 1] : 0;
 }
 
+// Exact sign of the determinant of three finite binary32 pairs.
+inline double area(double a, double b, double c, double u, double v, double w) {
+  double left = (b - a) * (w - u), right = (c - a) * (v - u), d = left - right;
+  if (std::abs(d) > 8 * std::numeric_limits<double>::epsilon() *
+                        (std::abs(left) + std::abs(right)))
+    return d;
+  if ((a == b && u == v) || (a == c && u == w) || (b == c && v == w) ||
+      (a == b && a == c) || (u == v && u == w))
+    return 0;
+  return leading({a * v, b * w, c * u, -a * w, -b * u, -c * v});
+}
+
 // Only the linear part affects the tangent. Compose differences before
 // rounding the samples, even if translation moved both to the same float.
 struct LinearMap {
@@ -267,11 +273,14 @@ struct LinearMap {
       const auto &a = p.matrix;
       if (a[6] != 0 || a[7] != 0 || a[8] == 0)
         return {};
-      return LinearMap{double(a[3]) / a[8], double(a[4]) / a[8],
+      // A common positive factor cancels on normalization. Keep only
+      // the divisor sign so both coefficients are still binary32.
+      const double sign = a[8] < 0 ? -1 : 1;
+      return LinearMap{sign * a[3], sign * a[4],
                        double(a[0]) * a[4] - double(a[1]) * a[3]};
     }
-    return LinearMap{double(std::sin(p.rotation)) * p.scaleT,
-                     double(std::cos(p.rotation)) * p.scaleT,
+    const double sign = p.scaleT < 0 ? -1 : 1;
+    return LinearMap{sign * std::sin(p.rotation), sign * std::cos(p.rotation),
                      double(p.scaleS) * p.scaleT};
   }
 
@@ -281,7 +290,10 @@ struct LinearMap {
       return {};
     const double s = (det < 0) == (orientation < 0) ? 1 : -1;
     const auto delta = [&](SFVec2f a, SFVec2f b) {
-      return c * (double(a.x) - b.x) + d * (double(a.y) - b.y);
+      // Subtraction before rotation can lose the entire difference.
+      if (c == 0) return d * (double(a.y) - b.y);
+      if (d == 0) return c * (double(a.x) - b.x);
+      return leading({c * a.x, d * a.y, -c * b.x, -d * b.y});
     };
     const double a = delta(r, p), b = delta(p, q);
     const double mag = std::max(std::abs(a), std::abs(b));

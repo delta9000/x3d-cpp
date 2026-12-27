@@ -76,6 +76,31 @@ parser.add_argument(
 args = parser.parse_args()
 app = args.app
 samples = args.samples
+# A directly baked control and two equivalent V rows. All cyclic
+# permutations must yield the same tangent (1,-1/2) after clipping.
+charts = {}
+for transform, points in [
+    ("", "-1 0 0 1e-18 2e-18 2e-18"),
+    (
+        '<TextureTransformMatrix3D matrix="1 1 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/>',
+        "-1 1 0 1e-18 2e-18 0",
+    ),
+    (
+        '<TextureTransform rotation="0.7853981633974483" scale="1 3"/>',
+        "-1e20 1e20 0 1 2 0",
+    ),
+]:
+    for order in ("0 1 2", "1 2 0", "2 0 1"):
+        name = f"cyclic-{len(charts)}"
+        charts[name] = (order, transform)
+        tests.append((points, True, 64, "1 1 1", "", "-1 0 0", None, name))
+if app == "wgpu":
+    # WebGPU clamps sampling to set 3. Set 4 has opposite handedness.
+    for selected in (3, 4):
+        for direction, lit in [("-1 0 0", False), ("1 0 0", True)]:
+            tests.append(
+                ("", lit, 64, "1 1 1", "", direction, None, f"channel-{selected}")
+            )
 failures = 0
 if app == "wgpu":
     proc = subprocess.Popen(
@@ -99,14 +124,28 @@ with TemporaryDirectory() as tmp:
                 if expected
                 else (f"<TextureTransform {tx}/>" if "=" in tx else "")
             )
+            coords = "-2 -2 0 2 -2 0 2 2 0 -2 2 0"
+            tex = f'<TextureCoordinate point="{uv}"/>'
+            mapping = ""
+            if case in charts:
+                order, tr = charts[case]
+                geom = f'IndexedTriangleSet index="{order}"'
+                coords = "-3 -3 0 5 -3 0 -3 5 0"
+            if case.startswith("channel-"):
+                mapping = f' normalTextureMapping="{case}"'
+                tex = "<MultiTextureCoordinate>"
+                for k in range(5):
+                    u = -1 if k == 3 else 1
+                    tex += f'<TextureCoordinate mapping="channel-{k}" point="0 0 {u} 0 {u} 1 0 1"/>'
+                tex += "</MultiTextureCoordinate>"
             p.write_text(f"""<X3D profile="Full" version="4.0"><Scene>
 <NavigationInfo headlight="false"/><Viewpoint position="0 0 5"/>
 <DirectionalLight direction="{d}"/>
-<Transform scale="{s}"><Shape><Appearance><{mat}>
+<Transform scale="{s}"><Shape><Appearance><{mat}{mapping}>
 <PixelTexture containerField="normalTexture" image="1 1 3 0xDA80DA"/>
 </{mat}>{tr}</Appearance>
-<{geom}><Coordinate point="-2 -2 0 2 -2 0 2 2 0 -2 2 0"/>
-<TextureCoordinate point="{uv}"/></{geom.split()[0]}></Shape></Transform></Scene></X3D>""")
+<{geom}><Coordinate point="{coords}"/>
+{tex}</{geom.split()[0]}></Shape></Transform></Scene></X3D>""")
             if app == "wgpu":
                 print(p, out, n, n, samples, sep="\t", file=proc.stdin, flush=True)
                 assert proc.stdout.readline().strip() == "ok"
@@ -128,6 +167,11 @@ with TemporaryDirectory() as tmp:
                 if expected
                 else (min(vals) > 32 if lit else max(vals) < 2)
             )
+            if case == "cyclic-0":
+                reference = vals
+                assert min(reference) > 32
+            if case in charts:
+                passed = max(abs(a - b) for a, b in zip(vals, reference)) <= 1
             failures += int(not passed)
             print(
                 "PASS" if passed else "FAIL",

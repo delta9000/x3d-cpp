@@ -3297,7 +3297,15 @@ fn surfaceColor_0( v_3 : VOut_0,  front_2 : bool,  sprite_0 : bool) -> vec4<f32>
         var _S520 : f32 = duvx_0.y;
         var _S521 : f32 = duvy_0.x;
         var _S522 : f32 = _S518 * _S519 - _S520 * _S521;
-        if((any(((_S451.frame_0) != vec4<f32>(0.0f)))))
+        if((T_0.t_0.data_5[i32(4)].channel_0) == _S481)
+        {
+            _S450 = (any(((_S451.frame_0) != vec4<f32>(0.0f))));
+        }
+        else
+        {
+            _S450 = false;
+        }
+        if(_S450)
         {
             if(((_S451.frame_0.x) <= 1.0f))
             {

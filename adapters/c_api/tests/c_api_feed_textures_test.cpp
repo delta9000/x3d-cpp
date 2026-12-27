@@ -12,6 +12,38 @@ using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_textures");
 
+TEST_CASE("C feed: cyclic corner order preserves a nearly cancelled transformed V row") {
+  for (const auto *transform : {
+           "<TextureTransformMatrix3D matrix='1 1 0 0  0 1 0 0  0 0 1 0  0 0 0 1'/>",
+           "<TextureTransform rotation='0.7853981633974483' scale='1 3'/>"}) {
+    for (const auto *uv : {"-1 1 0 1e-18 2e-18 0", "-1e20 1e20 0 1 2 0",
+                           "-1e-12 1e-12 0 1e-32 2e-32 0"}) {
+      CAPTURE(std::string(transform));
+      CAPTURE(std::string(uv));
+      Session s(std::string(R"(<X3D profile='Full' version='4.0'><Scene>
+        <Shape><Appearance>
+          <Material><PixelTexture containerField='normalTexture' image='1 1 3 0xDA80DA'/></Material>)") +
+                transform + R"(</Appearance>
+        <IndexedTriangleSet index='0 1 2 1 2 0 2 0 1'>
+          <Coordinate point='0 0 0 1 0 0 0 1 0'/>
+          <TextureCoordinate point=')" + uv + "'/></IndexedTriangleSet></Shape></Scene></X3D>");
+      REQUIRE(s.items.size() == 1);
+      size_t count = 0;
+      const float *frames = nullptr;
+      REQUIRE(x3d_session_item_normal_frames(s.session, s.items[0], &frames, &count) == X3D_OK);
+      REQUIRE(count == 3);
+      REQUIRE(frames != nullptr);
+      // V values proportional to 0,1,2. Each cyclic pair describes the
+      // same tangent (1,-1/2) in a different two-edge basis.
+      const float expected[] = {1, -.5f, 1, 0, -1, -1, 1, 0, -.5f, 1, 1, 0};
+      for (int i = 0; i < 12; ++i) {
+        CAPTURE(i);
+        CHECK(frames[i] == expected[i]);
+      }
+    }
+  }
+}
+
 TEST_CASE("C feed: normal frames are optional, shared and follow original triangle order") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
     <Shape DEF='Mapped'><Appearance>
