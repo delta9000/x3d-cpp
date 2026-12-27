@@ -820,9 +820,14 @@ X3D_C_API x3d_status x3d_session_item_transform(const x3d_session *session, uint
 X3D_C_API x3d_status x3d_session_item_mesh(const x3d_session *session, uint32_t id, x3d_mesh **out);
 
 /* Experimental. Borrows (a,b,orientation,0) per triangle until the next session
- * change. Null for no applicable normal map. See SceneExtractor::normalMapFrames. */
+ * change. Zero count for no applicable map. For a positive count with null
+ * data, read the same coefficients in ranges using caller-owned storage. */
 X3D_C_API x3d_status x3d_session_item_normal_frames(const x3d_session *session, uint32_t id,
                                                     const float **out, size_t *count);
+/* Writes exactly count triangles beginning at first to 4*count floats.
+ * ERR_ARGUMENT for a range outside the stream or missing destination. */
+X3D_C_API x3d_status x3d_session_item_normal_frame_range(const x3d_session *session, uint32_t id,
+                                                         size_t first, size_t count, float *out);
 /* The placement's mesh after skin deformation (HAnim). For an unskinned
  * placement this is the same data as x3d_session_item_mesh. */
 X3D_C_API x3d_status x3d_session_item_deformed_mesh(const x3d_session *session, uint32_t id,

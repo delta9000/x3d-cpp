@@ -67,3 +67,31 @@ test('material edits release superseded frames after the last user', () => {
   view.sync();
   assert.equal(active, 0);
 });
+
+test('an uncached frame stream uses bounded scratch and the correct last upload offset', () => {
+  const heap = new ArrayBuffer(300000), sizes = [], writes = [];
+  const M = {
+    HEAPU32: new Uint32Array(heap), HEAPF32: new Float32Array(heap),
+    _malloc(n) { sizes.push(n); return sizes.length * 8; }, _free() {}, _x3d_abi_minor: () => 32,
+    _x3d_session_item_normal_frames(_, id, out, len) {
+      M.HEAPU32[len >> 2] = 16385;
+      return 0;
+    },
+    _x3d_session_item_normal_frame_range(_, id, first, count, ptr) {
+      M.HEAPF32[ptr >> 2] = first;
+      return 0;
+    },
+  };
+  const view = Object.assign(Object.create(View.prototype), {
+    browser: { M, b: bind(M), _check: code => assert.equal(code, 0) },
+    device: {
+      limits: { maxStorageBufferBindingSize: 300000 }, createBuffer: d => d,
+      queue: { writeBuffer: (_, offset, data) => writes.push([offset, data[0], data.length]) },
+    },
+    _primGroup() {},
+  });
+  const mapped = view._normalMesh(1, { ...base(), count: 3 * 16385 });
+  assert.equal(mapped.frameBuffer.size, 16 * 16385);
+  assert.equal(Math.max(...sizes), 16 * 16384);
+  assert.deepEqual(writes, [[0, 0, 65536], [262144, 16384, 4]]);
+});

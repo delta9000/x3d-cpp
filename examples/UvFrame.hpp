@@ -1,5 +1,6 @@
 #pragma once
 #include "RenderItem.hpp"
+#include "NormalFrameStream.hpp"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -40,20 +41,10 @@ inline Frame basis(SFVec3f p, SFVec3f q, SFVec3f r, SFVec4f coeff) {
   return {t, b};
 }
 
-inline std::vector<Frame> frames(const MeshData &mesh,
-                                 const std::vector<SFVec4f> &coefficients) {
-  if (coefficients.size() * 3 != mesh.indices.size())
-    return {};
-  std::vector<Frame> out;
-  out.reserve(coefficients.size());
+inline Frame frame(const MeshData &mesh, std::size_t i, SFVec4f coeff) {
   const auto &p = mesh.positions;
-  for (size_t i = 0; i < mesh.indices.size(); i += 3) {
-    const auto a = mesh.indices[i], b = mesh.indices[i + 1],
-               c = mesh.indices[i + 2];
-    if (std::max({a, b, c}) >= p.size())
-      return {};
-    out.push_back(basis(p[a], p[b], p[c], coefficients[i / 3]));
-  }
-  return out;
+  const auto &index = mesh.indices;
+  return basis(p.at(index.at(3 * i)), p.at(index.at(3 * i + 1)),
+               p.at(index.at(3 * i + 2)), coeff);
 }
 } // namespace normalmap

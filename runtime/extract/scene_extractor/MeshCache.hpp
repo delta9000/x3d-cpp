@@ -6,6 +6,7 @@
 #include "GeometryContent.hpp"
 #include "TextureTransform2D.hpp"
 #include "MeshBudget.hpp"
+#include "NormalFrameStream.hpp"
 #include "MeshBuilder.hpp"
 #include "RenderItemRefs.hpp"
 
@@ -101,10 +102,9 @@ public:
                 std::size_t maxSceneVertices);
 
   using Frames = std::vector<SFVec4f>;
-  // Optional storage. The caller uses the existing derivative path if a
-  // complete stream does not fit. The internal limit is injectable in tests.
-  std::shared_ptr<const Frames> normalMapFrames(const MeshRef &mesh, std::size_t channel,
-                                                std::size_t byteLimit = 64u << 20);
+  // The internal limit is injectable in tests.
+  NormalFrameStream normalFrameStream(const MeshRef &mesh, std::size_t channel,
+                                      std::size_t byteLimit = 64u << 20);
 
   /// Swap a raw mesh of `geom` for its published copy. Before the first
   /// publication, leave it and return the slot that will finish it.

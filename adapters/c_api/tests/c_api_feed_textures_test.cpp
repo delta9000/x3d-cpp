@@ -70,6 +70,15 @@ TEST_CASE("C feed: normal frames are optional, shared and follow original triang
   REQUIRE(first != nullptr);
   CHECK(first[2] == 1);
   CHECK(first[6] == 0);
+  float range[8]{};
+  const auto id = s.items[0];
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 1, 1, range + 4) == X3D_OK);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 0, 1, range) == X3D_OK);
+  for (int i = 0; i < 8; ++i) CHECK(range[i] == first[i]);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 2, 0, nullptr) == X3D_OK);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 2, 1, range) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 0, 1, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 1, SIZE_MAX, range) == X3D_ERR_ARGUMENT);
   const float *next = nullptr;
   REQUIRE(x3d_session_item_normal_frames(s.session, s.items[1], &next, &count) == X3D_OK);
   CHECK(next == first);

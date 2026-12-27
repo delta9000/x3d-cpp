@@ -291,7 +291,7 @@ What each minor added. A struct that came with a call is not listed.
 | 29 | `x3d_last_error_line`; `line` in `x3d_diagnostic` and `x3d_resource_diagnostic` | [Documents](documents.md#lines-of-problems) |
 | 30 | `x3d_mesh_texcoord_weights_at` | [Render feed](render-feed.md) |
 | 31 | `x3d_session_contact_count`, `x3d_session_contact_at`; `x3d_session_options.report_contacts` | [Services](services.md#contacts) |
-| 32 | `x3d_session_item_normal_frames` | [Render feed](render-feed.md#normal-map-frames) |
+| 32 | `x3d_session_item_normal_frames`, `x3d_session_item_normal_frame_range` | [Render feed](render-feed.md#normal-map-frames) |
 
 ## Related
 

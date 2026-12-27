@@ -167,17 +167,20 @@ impl Part {
     }
     // The bindings of `prim`, with a line pattern's words if it has one.
     fn primitive(&self, g: &Gpu, pattern: Option<&[f32]>) -> BindGroup {
-        let group = |dash: &Buffer| {
-            let ib = self.ib.as_ref().unwrap_or(&g.empty);
-            g.group(
-                &g.prim,
-                &[&self.vb, ib, dash].map(|b| b.as_entire_binding()),
-            )
-        };
         match pattern {
-            Some(words) => group(&g.storage(words)),
-            None => self.primitive.get_or_init(|| group(&g.empty)).clone(),
+            Some(words) => self.with_storage(g, &g.storage(words)),
+            None => self
+                .primitive
+                .get_or_init(|| self.with_storage(g, &g.empty))
+                .clone(),
         }
+    }
+    fn with_storage(&self, g: &Gpu, extra: &Buffer) -> BindGroup {
+        let ib = self.ib.as_ref().unwrap_or(&g.empty);
+        g.group(
+            &g.prim,
+            &[&self.vb, ib, extra].map(|b| b.as_entire_binding()),
+        )
     }
 }
 /// Where a line pattern is laid out: from a mesh's space to clip space, and
@@ -811,13 +814,12 @@ impl Mesh {
         let mut data = std::ptr::null();
         let mut count = 0;
         // The session keeps these words until a mutation. Compare or copy before returning.
-        let words = unsafe {
+        unsafe {
             check(x3d_session_item_normal_frames(
                 s.raw, id, &mut data, &mut count,
             ))?;
-            slice(s, data, count * 4)
-        };
-        if words.is_empty() {
+        }
+        if count == 0 {
             self.frames = None;
             return Ok(());
         }
@@ -825,6 +827,42 @@ impl Mesh {
             count * 3 == self.count() as usize,
             "normal mapping has different topology"
         );
+        if data.is_null() {
+            // No borrowed array fits. Upload directly into the device-sized
+            // parts, with bounded scratch and no persistent host copy.
+            let mut scratch = vec![0f32; count.min(16384) * 4];
+            let mut groups = Vec::new();
+            let mut first = 0;
+            for part in self.upload.parts.iter() {
+                let triangles = part.count as usize / 3;
+                let buffer = g.writable(triangles as u64 * 16, Usage::STORAGE);
+                for offset in (0..triangles).step_by(scratch.len() / 4) {
+                    let n = (triangles - offset).min(scratch.len() / 4);
+                    unsafe {
+                        check(x3d_session_item_normal_frame_range(
+                            s.raw,
+                            id,
+                            first + offset,
+                            n,
+                            scratch.as_mut_ptr(),
+                        ))?;
+                    }
+                    g.queue.write_buffer(
+                        &buffer,
+                        offset as u64 * 16,
+                        bytemuck::cast_slice(&scratch[..n * 4]),
+                    );
+                }
+                first += triangles;
+                groups.push(part.with_storage(g, &buffer));
+            }
+            self.frames = Some(Arc::new(NormalFrames {
+                words: Vec::new(),
+                groups,
+            }));
+            return Ok(());
+        }
+        let words = unsafe { slice(s, data, count * 4) };
         let mut variants = self.upload.mappings.lock().unwrap();
         variants.retain(|entry| entry.strong_count() != 0);
         if let Some(shared) = variants

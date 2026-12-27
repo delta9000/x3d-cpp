@@ -59,14 +59,32 @@ export const meshMethods = {
       const out = a.out(), len = a.out();
       br._check(b.fn.x3d_session_item_normal_frames(br.session, id, out, len));
       const count = b.u32(len), first = b.u32(out) >> 2;
-      if (!count || count * 3 !== base.count || count * 16 > this.device.limits.maxStorageBufferBindingSize) return base;
-      const data = br.M.HEAPF32.subarray(first, first + count * 4);
+      if (!count) return base;
+      if (count * 3 !== base.count || count * 16 > this.device.limits.maxStorageBufferBindingSize)
+        throw new Error('Normal frame stream does not fit this WebGPU mesh binding');
+      const data = first ? br.M.HEAPF32.subarray(first, first + count * 4) : null;
       const mappings = base.mappings ??= [];
-      const held = mappings.find(m => sameWords(m.coefficients, data));
+      const held = data && mappings.find(m => sameWords(m.coefficients, data));
       if (held) return held;
-      const buffer = this.device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-      this.device.queue.writeBuffer(buffer, 0, data);
-      const mapped = Object.assign(Object.create(base), { baseMesh: base, coefficients: data.slice(), frameBuffer: buffer,
+      const buffer = this.device.createBuffer({ size: count * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      try {
+        if (data) this.device.queue.writeBuffer(buffer, 0, data);
+        else {
+          // A positive count with no borrowed data means the cache is full.
+          // Reacquire the heap view after each call in case WASM grew.
+          const batch = Math.min(count, 16384), ptr = a.bytes(batch * 16);
+          if (!ptr) throw new Error('Cannot allocate normal frame scratch');
+          for (let i = 0; i < count; i += batch) {
+            const n = Math.min(batch, count - i);
+            br._check(b.fn.x3d_session_item_normal_frame_range(br.session, id, i, n, ptr));
+            this.device.queue.writeBuffer(buffer, i * 16, br.M.HEAPF32.subarray(ptr >> 2, (ptr >> 2) + n * 4));
+          }
+        }
+      } catch (error) {
+        buffer.destroy();
+        throw error;
+      }
+      const mapped = Object.assign(Object.create(base), { baseMesh: base, coefficients: data?.slice(), frameBuffer: buffer,
         primGroup: this._primGroup(base.vb, base.ib, buffer) });
       mappings.push(mapped);
       return mapped;

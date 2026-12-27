@@ -144,7 +144,7 @@ public:
   // derivatives. Custom shaders receive all varyings by default.
   void setTextureInputs(bool enabled) { textureInputs_ = enabled; }
 
-  std::vector<normalmap::Frame> uvFrames;
+  std::function<normalmap::Frame(std::size_t)> uvFrame;
   // Draw an indexed triangle list. `verts` are local-frame; matrices place them.
   // ccw/solid come from MeshData; blend selects the opaque (depth-write) or the
   // transparency (source-over, no depth-write) path. ShadowDepth uses a
@@ -203,7 +203,9 @@ public:
         cv.texcoordWeight = v.texcoordWeight;
         cv.texcoordSetWeights = v.texcoordSetWeights;
       }
-      const normalmap::Frame *frame = i/3 < uvFrames.size() ? &uvFrames[i/3] : nullptr;
+      normalmap::Frame basis;
+      if (uvFrame) basis = uvFrame(i / 3);
+      const auto *frame = uvFrame ? &basis : nullptr;
       // Keep the common unclipped case out of the polygon vector.
       if (unclipped) {
         (this->*raster)(frame, tri[0], tri[1], tri[2], screen, blend, fs, fill, clipPlanesEye);

@@ -304,13 +304,13 @@ struct LinearMap {
 };
 } // namespace
 
-std::shared_ptr<const MeshCache::Frames>
-MeshCache::normalMapFrames(const MeshRef &mesh, std::size_t channel, std::size_t byteLimit) {
+NormalFrameStream
+MeshCache::normalFrameStream(const MeshRef &mesh, std::size_t channel, std::size_t byteLimit) {
   channel = std::min(channel,
                      std::max<std::size_t>(mesh->texcoordSets.size(), 1) - 1);
   auto &chart = charts_[mesh];
   if (auto it = chart.channels.find(channel); it != chart.channels.end())
-    return it->second;
+    return {it->second, it->second->size(), {}};
   sweepCharts();
   auto raw = mesh;
   auto source = channel;
@@ -341,27 +341,27 @@ MeshCache::normalMapFrames(const MeshRef &mesh, std::size_t channel, std::size_t
   const Chart::Key key{source, map->c, map->d, sign};
   if (auto found = variants.find(key); found != variants.end())
     if (auto held = found->second.lock())
-      return chart.channels[channel] = std::move(held);
+      return {chart.channels[channel] = held, held->size(), {}};
 
   const auto count = raw->indices.size() / 3;
   const auto limit = byteLimit / sizeof(SFVec4f);
-  if (count > limit) return {};
-  if (retainedFrames_ > limit - count) {
-    sweepCharts(true);
-    if (retainedFrames_ > limit - count) return {};
-  }
+  const auto coefficient = [raw, source, linear = *map](std::size_t i) {
+    const auto &set = raw->texcoordSets.empty() ? raw->texcoords : raw->texcoordSets[source];
+    const auto &indices = raw->indices;
+    if (i >= indices.size() / 3) throw std::out_of_range("normal frame triangle");
+    return linear.coefficients(set.at(indices[3 * i]), set.at(indices[3 * i + 1]),
+                               set.at(indices[3 * i + 2]));
+  };
+  if (count <= limit && retainedFrames_ > limit - count) sweepCharts(true);
+  if (count > limit || retainedFrames_ > limit - count)
+    return {{}, count, coefficient};
   auto frames = std::make_shared<Frames>();
   frames->reserve(count);
-  for (std::size_t i = 0; i < raw->indices.size(); i += 3) {
-    const auto a = raw->indices[i], b = raw->indices[i + 1],
-               c = raw->indices[i + 2];
-    if (std::max({a, b, c}) >= uv.size())
-      return {};
-    frames->push_back(map->coefficients(uv[a], uv[b], uv[c]));
-  }
+  for (std::size_t i = 0; i < count; ++i)
+    frames->push_back(coefficient(i));
   variants[key] = frames;
   retainedFrames_ += count;
-  return chart.channels[channel] = std::move(frames);
+  return {chart.channels[channel] = std::move(frames), count, {}};
 }
 
 std::shared_ptr<MeshPublication> MeshCache::publish(const X3DNode *geom, MeshRef &mesh) const {

@@ -157,6 +157,7 @@ X3D_C_7 {
     x3d_session_item_order;
     x3d_session_item_material;
     x3d_session_item_mesh;
+    x3d_session_item_normal_frame_range;
     x3d_session_item_normal_frames;
     x3d_session_item_metadata_at;
     x3d_session_item_metadata_count;

@@ -36,6 +36,7 @@ use an infinite perspective projection in this case.
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
 | `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh, unpacking [external geometry](#external-geometry). |
 | `x3d_session_item_normal_frames` | Borrows [normal map frames](#normal-map-frames) in triangle order (minor 32). |
+| `x3d_session_item_normal_frame_range` | Writes a requested range of [normal map frames](#normal-map-frames) to caller storage (minor 32). |
 | `x3d_session_item_deformed_mesh` | Acquires the placement's mesh after HAnim skin deformation; the base mesh for an unskinned placement. |
 | `x3d_session_item_skin` | GPU skinning input fixed by a skin placement's mesh and binding: each vertex's binding source (`X3D_SKIN_KEEP` keeps the mesh value), the corner normals to skin, bind positions and the CSR (joint, weight) influences. `X3D_ERR_ARGUMENT` for a placement without a skin. The header states the formula that reproduces `x3d_session_item_deformed_mesh`. |
 | `x3d_skin_view`, `x3d_skin_free` | Borrow the skin arrays, or release them. |
@@ -98,9 +99,16 @@ The orientation is the sign of the affine UV determinant before rounding
 the transformed samples. Zero means the chart has no usable frame for
 this triangle. Keep its geometric shading normal.
 
-The call succeeds with a null pointer and a zero count if the material has
-no eligible normal map or the complete stream does not fit. Keep the
-existing coordinate path in that case. The experimental cache retains up to
+A zero triangle count means there is no eligible mapping. Keep the existing
+coordinate path in that case. A **positive count with a null pointer** means
+the coefficients are available on demand. Call
+`x3d_session_item_normal_frame_range(session, id, first, count, out)` for
+successive slices before mutating the session. Give it space for four floats
+per triangle. The call writes exactly the requested number of triangles and
+returns `X3D_ERR_ARGUMENT` on an invalid range or missing nonempty output.
+Range reads also work on a cached stream.
+
+The experimental cache retains up to
 64 MiB of unique coefficient data per extractor. This excludes metadata,
 host copies and GPU buffers. Shared placements can reuse a stream.
 This accessor leaves authored tangents and packed mesh layouts unchanged.

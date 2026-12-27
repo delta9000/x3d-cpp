@@ -237,9 +237,28 @@ x3d_status x3d_session_item_normal_frames(const x3d_session *pointer,
     auto &total = output(count);
     const auto &session = checkedSession(pointer);
     checkedItem(session, id);
-    const auto frames = session.runtime->extractor().normalMapFrames(id);
-    total = frames ? frames->size() : 0;
-    result = frames ? floatsOf(*frames) : nullptr;
+    const auto frames = session.runtime->extractor().normalFrameStream(id);
+    total = frames.count;
+    result = frames.cached ? floatsOf(*frames.cached) : nullptr;
+  });
+}
+
+x3d_status x3d_session_item_normal_frame_range(const x3d_session *pointer,
+                                               uint32_t id, size_t first,
+                                               size_t count, float *out) {
+  return boundary([&] {
+    const auto &session = checkedSession(pointer);
+    checkedItem(session, id);
+    const auto frames = session.runtime->extractor().normalFrameStream(id);
+    require(first <= frames.count && count <= frames.count - first && (!count || out),
+            X3D_ERR_ARGUMENT, "invalid normal frame range");
+    for (size_t i = 0; i < count; ++i) {
+      const auto f = frames[first + i];
+      *out++ = f.x;
+      *out++ = f.y;
+      *out++ = f.z;
+      *out++ = 0;
+    }
   });
 }
 

@@ -254,19 +254,55 @@ TEST_CASE("normal frames: charge shared coefficients once and reclaim expired ch
   auto translated = cache.baked(nullptr, raw, {mapping}, 100);
   REQUIRE(translated != raw);
   REQUIRE(translated->texcoords[0].x == translated->texcoords[1].x);
-  auto first = cache.normalMapFrames(translated, 0, limit);
+  auto first = cache.normalFrameStream(translated, 0, limit).cached;
   REQUIRE(first);
   REQUIRE(first->size() == 1);
   CHECK(first->front().z == 1);
-  CHECK(cache.normalMapFrames(raw, 0, limit) == first);
-  CHECK_FALSE(cache.normalMapFrames(other, 0, limit));
-  CHECK(cache.normalMapFrames(translated, 0, limit) == first);
+  CHECK(cache.normalFrameStream(raw, 0, limit).cached == first);
+  auto miss = cache.normalFrameStream(other, 0, limit);
+  CHECK_FALSE(miss.cached);
+  REQUIRE(miss.count == 1);
+  CHECK(miss[0].x == first->front().x);
+  CHECK(miss[0].z == first->front().z);
+  CHECK(cache.normalFrameStream(translated, 0, limit).cached == first);
   cache.evict(nullptr);
   translated.reset();
   raw.reset();
-  CHECK(cache.normalMapFrames(other, 0, limit));
+  CHECK(cache.normalFrameStream(other, 0, limit).cached);
   CHECK(first->front().z == 1); // the independent C++ owner still has its data
   cache.clear();
-  CHECK_FALSE(cache.normalMapFrames(other, 0, limit - 1));
-  CHECK(cache.normalMapFrames(other, 0, limit));
+  auto oversized = cache.normalFrameStream(other, 0, limit - 1);
+  CHECK_FALSE(oversized.cached);
+  REQUIRE(oversized.count == 1);
+  CHECK(oversized[0].z == 1);
+  CHECK(miss[0].z == 1); // still usable across a cache clear
+  CHECK(cache.normalFrameStream(other, 0, limit).cached);
+}
+
+TEST_CASE("normal frames: admission order cannot change a small chart or a singular neighbor") {
+  auto make = [](float width) {
+    auto mesh = std::make_shared<extract::MeshData>();
+    mesh->positions = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}};
+    mesh->indices = {0, 1, 2, 0, 2, 3};
+    mesh->texcoords = {{0, 0}, {width, 0}, {width, .01f}, {width / 2, .005f}};
+    return mesh;
+  };
+  const auto a = make(.01f), b = make(-.01f);
+  for (const bool reverse : {false, true}) {
+    extract::MeshCache cache;
+    const auto bytes = 2 * sizeof(core::SFVec4f);
+    const auto first = cache.normalFrameStream(reverse ? b : a, 0, bytes);
+    const auto second = cache.normalFrameStream(reverse ? a : b, 0, bytes);
+    REQUIRE(first.cached);
+    REQUIRE(!second.cached);
+    for (const auto *stream : {&first, &second}) {
+      REQUIRE(stream->count == 2);
+      const auto sign = (stream == &first) != reverse ? 1.f : -1.f;
+      CHECK((*stream)[0].x == sign);
+      CHECK((*stream)[0].y == 0);
+      CHECK((*stream)[0].z == sign);
+      CHECK((*stream)[1].z == 0);
+    }
+    CHECK(first.cached->at(0).z == (reverse ? -1.f : 1.f));
+  }
 }
