@@ -76,15 +76,18 @@ public:
       ctx.postPhysicalEvent(device, "enabled", std::any(SFBool{false}));
       if (device->getIsActive()) ctx.postPhysicalEvent(device, "isActive", std::any(SFBool{false}));
     }
+    // The cascade accepts one isActive per timestamp. Seed the batch with
+    // activation so a release or terminator can still supply its final value.
+    std::optional<bool> isActive;
     if (activateOwner_) {
       activateOwner_ = false;
-      if (!owner_->getIsActive()) ctx.postPhysicalEvent(owner_, "isActive", std::any(SFBool{true}));
+      if (!owner_->getIsActive()) isActive = true;
       if (auto *text = dynamic_cast<x3d::nodes::StringSensor *>(owner_)) strings_[text].active = true;
     }
     const auto &events = ctx.keys().events;
-    if (events.empty()) return;
-    if (auto *key = dynamic_cast<x3d::nodes::KeySensor *>(owner_)) driveKeySensor(key, events, ctx);
-    else if (auto *text = dynamic_cast<x3d::nodes::StringSensor *>(owner_)) driveStringSensor(text, events, ctx);
+    if (events.empty() && !isActive) return;
+    if (auto *key = dynamic_cast<x3d::nodes::KeySensor *>(owner_)) driveKeySensor(key, events, ctx, isActive);
+    else if (auto *text = dynamic_cast<x3d::nodes::StringSensor *>(owner_)) driveStringSensor(text, events, ctx, isActive);
     ctx.keys().clearEvents();
   }
 
@@ -96,14 +99,14 @@ private:
 
   static void driveKeySensor(x3d::nodes::KeySensor *k,
                              const std::vector<KeyState::KeyEvent> &events,
-                             X3DExecutionContext &ctx) {
+                             X3DExecutionContext &ctx, std::optional<bool> isActive) {
     // Coalesce to one net event per output field per tick: a field reached by
     // several events this timestamp must produce a single (last-wins) event so
     // the field value and its ROUTE consumers agree (§4.4.8.3 one-event-per-
     // field-per-timestamp). Posting per-event would fan out only the first value.
     std::optional<std::string> keyPress, keyRelease;
     std::optional<int> actionPress, actionRelease;
-    std::optional<bool> shift, control, alt, isActive;
+    std::optional<bool> shift, control, alt;
     for (const auto &e : events) {
       isActive = e.down;
       if (!e.character.empty()) (e.down ? keyPress : keyRelease) = e.character;
@@ -124,13 +127,12 @@ private:
 
   void driveStringSensor(x3d::nodes::StringSensor *s,
                          const std::vector<KeyState::KeyEvent> &events,
-                         X3DExecutionContext &ctx) {
+                         X3DExecutionContext &ctx, std::optional<bool> isActive) {
     auto &st = strings_[s];
     // Coalesce to one net event per field per tick (see driveKeySensor): the
     // accumulator absorbs every char/deletion in order, but enteredText/finalText/
     // isActive each emit at most once with the final value.
     std::optional<std::string> finalText;
-    std::optional<bool> isActive;
     bool textChanged = false;
     for (const auto &e : events) {
       if (!e.down) continue; // typing happens on press

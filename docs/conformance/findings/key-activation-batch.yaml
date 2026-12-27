@@ -1,0 +1,10 @@
+- id: KEY-ACTIVATION-BATCH
+  nodes: [KeySensor, StringSensor]
+  component: KeyDeviceSensor
+  clause: "4.4.8.3, 21.2, 21.4.1, 21.4.2"
+  severity: minor
+  status: fixed
+  summary: Enabling a key device sensor masked a release or string termination in the same tick.
+  note: >-
+    Activation and the queued input now produce one final isActive value.
+    The regression in key_device_sensor_test.cpp checks the field, listener and ROUTE destination.
