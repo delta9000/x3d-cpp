@@ -38,6 +38,21 @@ TEST_CASE("slerp normal: near antipodal no NaN") {
   CHECK_MESSAGE((isUnit(r)), ("near-antipodal slerpNormal returns a unit vector"));
 }
 
+TEST_CASE("slerp normal: nearly opposite directions advance by equal angles") {
+  // §19.4.5. The x component rounds to -1 in SFVec3f, but y still
+  // distinguishes these two arcs from one another and from an antipode.
+  for (float y : {-1.e-4f, 1.e-4f}) {
+    const SFVec3f b{-1, y, 0};
+    const double arc = std::atan2(double(y), -1.0);
+    for (float t : {0.25f, 0.5f, 0.75f}) {
+      const auto r = slerpNormal({1, 0, 0}, b, t);
+      CHECK(isUnit(r));
+      CHECK(std::abs(std::atan2(double(r.y), double(r.x)) - t * arc) < 1.e-6);
+      CHECK(r.z == 0);
+    }
+  }
+}
+
 // Endpoints (t=0, t=1) are exact.
 TEST_CASE("slerp normal: endpoints") {
   SFVec3f a{1, 0, 0}, b{0, 1, 0};
