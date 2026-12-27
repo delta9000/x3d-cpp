@@ -1,0 +1,29 @@
+title: A fast sphere bounces off a thin floor and triggers its collision sensor once
+component: RigidBodyPhysics
+spec: ["§37.4.4 CollisionCollection", "§37.4.5 CollisionSensor", "§37.4.10 RigidBody"]
+covers: [RigidBody, CollisionSensor]
+requires: [physics]
+run: {fps: 30, duration: 0.1}
+expect:
+  - field: Ball.linearVelocity
+    at: 0.03333333333333333
+    equals: 0 36 0
+    tol: 0.001
+    why: "The sphere crosses the floor within one physics step. The §37.4.4 bounce coefficient of 0.5 reverses and halves its normal speed."
+  - field: Ghost.position
+    at: 0.03333333333333333
+    equals: 3 -1.75 0
+    tol: 0.001
+    why: "Under §37.4.10 the body without geometry travels freely for the entire frame."
+  - event: Sensor.contacts
+    during: [0, 0.1]
+    count: 1
+    why: "Under §37.4.5 the sensor reports the impact even though the sphere has left the floor by the end of the first frame."
+  - field: Sensor.intersections
+    at: 0.03333333333333333
+    equals: FloorShape BallShape
+    why: "Under §37.4.5 both collidables involved in the impact reach the sensor."
+  - field: Sensor.isActive
+    at: 0.06666666666666667
+    equals: false
+    why: "Under §37.4.5 the sensor becomes inactive after the sphere leaves the floor."

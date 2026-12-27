@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.033333, "changes": [["FloorShape.rotation", "0 1 0 0"], ["FloorShape.translation", "0 -0.01 0"], ["Ball.linearVelocity", "0 36 0"], ["Ball.position", "0 0.78 0"], ["BallShape.rotation", "0 1 0 0"], ["BallShape.translation", "0 0.78 0"], ["Ghost.position", "3 -1.7500001 0"], ["Sensor.contacts", "Contact"], ["Sensor.intersections", "FloorShape BallShape"], ["Sensor.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.066667, "changes": [["Ball.position", "0 1.98 0"], ["BallShape.translation", "0 1.98 0"], ["Ghost.position", "3 -4.1500006 0"], ["Sensor.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Ball.position", "0 3.1799998 0"], ["BallShape.translation", "0 3.1799998 0"], ["Ghost.position", "3 -6.55 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}
