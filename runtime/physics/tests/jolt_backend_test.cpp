@@ -1617,7 +1617,9 @@ TEST_CASE("native segment cast identifies a rotated compound's part") {
 TEST_CASE("native contact speeds distinguish translation from rotation before resolution") {
   JoltBackend backend;
   for (bool reverse : {false, true}) {
-    for (auto [closing, spin] : {std::pair{2.f, 0.f}, {0.f, 3.f}, {2.f, 3.f}, {-1.f, 0.f}}) {
+    for (const auto &motion : {std::pair{2.f, 0.f}, {0.f, 3.f}, {2.f, 3.f}, {-1.f, 0.f}}) {
+      const float closing = motion.first;
+      const float spin = motion.second;
       CAPTURE(reverse);
       CAPTURE(closing);
       CAPTURE(spin);
