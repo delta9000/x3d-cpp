@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - extract.md
   - ../native-host-contract.md
@@ -405,7 +405,9 @@ view-dependent extraction contract; hint checks use current Billboard frames.
 - An already allocated placement reuses its ID when it becomes nonempty again.
 - Initially empty placements allocate no ID until their first nonempty result.
 - Transform/material edits while dormant are reflected when a placement
-  returns, and update buckets never target removed or newly added placements.
+  returns. The extractor retries pending textures before publishing the
+  returning placement in `added`. Update buckets never target removed or
+  newly added placements.
 - This path visits only affected geometry owners/placements, not the entire
   scene.
 - `itemCount()` counts allocated dense slots, which may include dormant
