@@ -172,6 +172,8 @@ void applyJointStops(JoltWorld &w, float h);
 //    outlive every JPH::PhysicsSystem). Globals (Factory, types) are init'd once
 //    per process here; refcounted so multiple backends don't double-init.
 struct JoltBackend::Impl final : NativePhysics {
+  bool setConstraintContacts(WorldHandle, ConstraintHandle, bool) override;
+  bool getConstraintImpulse(WorldHandle, ConstraintHandle, SFVec3f &) const override;
   bool drainContactsWithLinearSpeeds(WorldHandle, std::vector<ContactPoint> &,
                                      std::vector<float> &) override;
   bool castSegment(WorldHandle, const SFVec3f &, const SFVec3f &, SegmentHit &,

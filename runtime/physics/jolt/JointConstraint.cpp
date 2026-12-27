@@ -360,6 +360,7 @@ bool JointConstraint::SolveVelocityConstraint(float deltaTime) {
 }
 
 void JointConstraint::saveImpulse() {
+  solved_ = true;
   linearImpulse_ = angularImpulse_ = Vec3::sZero();
   for (int i = 0; i < system_.count; ++i) {
     const Row &row = system_.rows[i];

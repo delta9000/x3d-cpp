@@ -447,7 +447,10 @@ void JoltBackend::setBodyEnabled(WorldHandle world, BodyHandle body, bool enable
   w.jointsChanged = true;
   // A constraint holds only while both its bodies are in the simulation.
   for (Ref<jolt::JointConstraint> &c : w.constraints)
-    if (c != nullptr) c->SetEnabled(bothAdded(bi, *c));
+    if (c != nullptr && (c->GetBody1() == b || c->GetBody2() == b)) {
+      c->InvalidateReaction();
+      c->SetEnabled(bothAdded(bi, *c));
+    }
 }
 
 void JoltBackend::setGravityFactor(WorldHandle world, BodyHandle body,
@@ -470,7 +473,12 @@ void JoltBackend::setBodyActive(WorldHandle world, BodyHandle body, bool active)
   BodyInterface &bi = w.physics->GetBodyInterface();
   if (!bi.IsAdded(b->GetID())) return; // out of the simulation (setBodyEnabled)
   if (active) bi.ActivateBody(b->GetID());
-  else bi.DeactivateBody(b->GetID());
+  else {
+    bi.DeactivateBody(b->GetID());
+    for (auto &c : w.constraints)
+      if (c != nullptr && (c->GetBody1() == b || c->GetBody2() == b))
+        c->InvalidateReaction();
+  }
 }
 
 bool JoltBackend::isBodyActive(WorldHandle world, BodyHandle body) const {

@@ -305,6 +305,7 @@ void applyStop(BodyInterface &bi, jolt::JointConstraint &c, const JointStop &sto
     lin2 += x * rows[i].lin2;
     ang2 += x * rows[i].ang2;
   }
+  c.SetStopImpulse(lin1);
   if (dyn1) {
     bi.AddImpulse(b1->GetID(), lin1);
     bi.AddAngularImpulse(b1->GetID(), ang1);
@@ -363,15 +364,18 @@ void addJoint(JoltWorld &w, jolt::JointConstraint &c) {
 void jolt::applyJointStops(JoltWorld &w, float h) {
   BodyInterface &bi = w.physics->GetBodyInterface();
   for (std::size_t i = 0; i < w.constraints.size(); ++i)
-    if (w.constraints[i] != nullptr && w.constraints[i]->GetEnabled())
-      applyStop(bi, *w.constraints[i], w.stops[i], h);
+    if (auto *c = w.constraints[i].GetPtr()) {
+      c->BeginStep();
+      if (c->GetEnabled()) applyStop(bi, *c, w.stops[i], h);
+    }
 }
 
 void jolt::refreshJointedPairs(JoltWorld &w) {
   std::set<std::pair<BodyHandle, BodyHandle>> now;
   for (std::size_t i = 0; i < w.constraints.size(); ++i)
     if (const ConstraintDesc &d = w.constraintDescs[i];
-        w.constraints[i] != nullptr && d.bodyB != kInvalidBodyHandle)
+        w.constraints[i] != nullptr && !w.constraints[i]->contactsEnabled &&
+        d.bodyB != kInvalidBodyHandle)
       now.insert(std::minmax(d.bodyA, d.bodyB));
   // Jolt reuses the contacts of a pair at rest without asking again.
   BodyInterface &bi = w.physics->GetBodyInterface();
@@ -413,6 +417,42 @@ ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
   return static_cast<ConstraintHandle>(w.constraints.size());  // 1-based handle
 }
 
+static void wakeJoint(JoltWorld &w, jolt::JointConstraint &c) {
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  for (Body *b : {c.GetBody1(), c.GetBody2()})
+    if (b != &Body::sFixedToWorld && !b->IsStatic() && bi.IsAdded(b->GetID()))
+      bi.ActivateBody(b->GetID());
+}
+
+bool JoltBackend::Impl::setConstraintContacts(WorldHandle world, ConstraintHandle handle,
+                                               bool enabled) {
+  auto it = worlds.find(world);
+  if (it == worlds.end()) return false;
+  auto &w = it->second;
+  if (!handle || handle > w.constraints.size()) return false;
+  auto *c = w.constraints[handle - 1].GetPtr();
+  if (!c || c->GetBody2() == &Body::sFixedToWorld) return false;
+  if (c->contactsEnabled != enabled) {
+    c->contactsEnabled = enabled;
+    c->InvalidateReaction();
+    w.jointsChanged = true;
+    wakeJoint(w, *c);
+  }
+  return true;
+}
+
+bool JoltBackend::Impl::getConstraintImpulse(WorldHandle world, ConstraintHandle handle,
+                                              SFVec3f &out) const {
+  const auto it = worlds.find(world);
+  if (it == worlds.end() || !handle || handle > it->second.constraints.size()) return false;
+  const auto *c = it->second.constraints[handle - 1].GetPtr();
+  Vec3 impulse;
+  if (!c || !c->Reaction(impulse) || !std::isfinite(impulse.GetX()) ||
+      !std::isfinite(impulse.GetY()) || !std::isfinite(impulse.GetZ())) return false;
+  out = {impulse.GetX(), impulse.GetY(), impulse.GetZ()};
+  return true;
+}
+
 bool JoltBackend::updateConstraint(WorldHandle world, ConstraintHandle handle,
                                    const ConstraintDesc &authored) {
   const ConstraintDesc desc = boundedDesc(authored);
@@ -429,10 +469,8 @@ bool JoltBackend::updateConstraint(WorldHandle world, ConstraintHandle handle,
   if (c == nullptr) return false; // its body was removed
   applyJointDrive(*c, desc);
   // Wake the bodies so a changed motor, stop or softness acts on a resting joint.
-  BodyInterface &bi = w.physics->GetBodyInterface();
-  for (Body *b : {c->GetBody1(), c->GetBody2()})
-    if (b != nullptr && !b->IsStatic() && b != &Body::sFixedToWorld && bi.IsAdded(b->GetID()))
-      bi.ActivateBody(b->GetID());
+  c->InvalidateReaction();
+  wakeJoint(w, *c);
   w.constraintDescs[i] = desc;
   w.stops[i] = jointStop(desc);
   return true;
@@ -445,10 +483,7 @@ void JoltBackend::removeConstraint(WorldHandle world, ConstraintHandle handle) {
   if (handle == kInvalidConstraintHandle || handle > w.constraints.size()) return;
   const std::size_t i = static_cast<std::size_t>(handle) - 1;
   if (jolt::JointConstraint *c = w.constraints[i].GetPtr()) {
-    BodyInterface &bi = w.physics->GetBodyInterface();
-    for (Body *b : {c->GetBody1(), c->GetBody2()})
-      if (b != &Body::sFixedToWorld && !b->IsStatic() && bi.IsAdded(b->GetID()))
-        bi.ActivateBody(b->GetID());
+    wakeJoint(w, *c);
     w.physics->RemoveConstraint(c);
   }
   w.constraints[i] = nullptr;
@@ -469,7 +504,11 @@ bool JoltBackend::replaceConstraint(WorldHandle world, ConstraintHandle handle,
   Body &b2 = bodyB ? *bodyB : Body::sFixedToWorld;
   Ref<jolt::JointConstraint> c = createConstraint(*bodyA, b2, desc);
   const std::size_t i = static_cast<std::size_t>(handle) - 1;
-  if (w.constraints[i] != nullptr) w.physics->RemoveConstraint(w.constraints[i].GetPtr());
+  if (auto *old = w.constraints[i].GetPtr()) {
+    c->contactsEnabled = old->contactsEnabled;
+    if (old->contactsEnabled) wakeJoint(w, *old);
+    w.physics->RemoveConstraint(old);
+  }
   addJoint(w, *c);
   BodyInterface &bi = w.physics->GetBodyInterface();
   w.constraints[i] = c;

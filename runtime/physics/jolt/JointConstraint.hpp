@@ -102,6 +102,21 @@ public:
   /// `deltaTime` seconds, and return how many there are.
   int Rows(float deltaTime, Row (&out)[kMaxRows]) const;
 
+  // Keep query validity independent of the warm-start cache. A sleeping
+  // island can skip the solver entirely while retaining the old cache.
+  bool contactsEnabled = false;
+  void InvalidateReaction() { solved_ = false; }
+  void BeginStep() {
+    InvalidateReaction();
+    stopImpulse_ = JPH::Vec3::sZero();
+  }
+  void SetStopImpulse(JPH::Vec3 impulseOnA) { stopImpulse_ = impulseOnA; }
+  bool Reaction(JPH::Vec3 &onA) const {
+    if (!solved_ || !GetEnabled()) return false;
+    onA = stopImpulse_ - linearImpulse_;
+    return true;
+  }
+
 private:
   friend class JointGroup;
   JointGroup *group_ = nullptr;
@@ -145,6 +160,8 @@ private:
   float motorRate_[2] = {0.0f, 0.0f};
   float motorTorque_[2] = {0.0f, 0.0f};
 
+  bool solved_ = false;
+  JPH::Vec3 stopImpulse_ = JPH::Vec3::sZero();
   System system_;
   double total_[kMaxRows] = {};
   // The step's impulse on body 2 in world space, from which the next step

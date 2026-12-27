@@ -1650,3 +1650,144 @@ TEST_CASE("native contact speeds distinguish translation from rotation before re
     }
   }
 }
+
+TEST_CASE("native joint contacts require every constraint on the pair to opt in") {
+  JoltBackend backend;
+  auto &api = backend.nativePhysics();
+  const auto w = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(1);
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::Slider;
+  d.axis = {1, 0, 0};
+  d.minLimit = 1;
+  d.maxLimit = -1; // free translation along X
+  d.bodyA = backend.addBody(w, sphere, {}, false, {-1, 0, 0}, kNoRot, kZero, kZero);
+  d.bodyB = backend.addBody(w, sphere, {}, true, {1, 0, 0}, kNoRot, kZero, kZero);
+  const auto first = backend.addConstraint(w, d);
+  const auto check = [&](bool collide) {
+    backend.setBodyTransform(w, d.bodyA, {-1, 0, 0}, kNoRot);
+    backend.setBodyVelocity(w, d.bodyA, {2, 0, 0}, kZero);
+    backend.step(w, 0.01);
+    std::vector<ContactPoint> contacts;
+    backend.drainContacts(w, contacts);
+    CHECK(contacts.empty() == !collide);
+    SFVec3f velocity, spin, impulse;
+    backend.getBodyVelocity(w, d.bodyA, velocity, spin);
+    if (collide) {
+      REQUIRE_FALSE(contacts.empty());
+      CHECK(contacts[0].impulse > 1);
+      CHECK(velocity.x < 0.1f);
+    } else {
+      CHECK(velocity.x > 1.9f);
+    }
+    REQUIRE(api.getConstraintImpulse(w, first, impulse));
+    CHECK(impulse.x == doctest::Approx(0)); // contact is not joint load
+  };
+  check(false);
+  backend.setBodyActive(w, d.bodyA, false);
+  REQUIRE(api.setConstraintContacts(w, first, true));
+  CHECK(backend.isBodyActive(w, d.bodyA));
+  check(true);
+  const auto second = backend.addConstraint(w, d);
+  check(false);
+  REQUIRE(api.setConstraintContacts(w, second, true));
+  check(true);
+  REQUIRE(backend.updateConstraint(w, first, d));
+  REQUIRE(backend.replaceConstraint(w, second, d));
+  check(true);
+  REQUIRE(api.setConstraintContacts(w, second, false));
+  check(false);
+  backend.removeConstraint(w, second);
+  check(true);
+  const auto third = backend.addConstraint(w, d);
+  check(false);
+  backend.removeConstraint(w, third);
+  check(true);
+}
+
+TEST_CASE("native joint reactions report solved impulses only, with body A sign") {
+  JoltBackend backend;
+  NativePhysics &api = backend.nativePhysics();
+  for (int support : {0, 1, 2}) {
+    CAPTURE(support);
+    const auto w = backend.createWorld(kZero);
+    const auto sphere = ShapeDesc::sphere(0.5f);
+    const auto moving = backend.addBody(w, sphere, {}, false, kZero, kNoRot, kZero, kZero);
+    ConstraintDesc d;
+    d.bodyA = moving;
+    if (support) d.bodyB = backend.addBody(w, sphere, {}, true, kZero, kNoRot, kZero, kZero);
+    if (support == 2) std::swap(d.bodyA, d.bodyB);
+    const auto joint = backend.addConstraint(w, d);
+    SFVec3f impulse{11, 0, 0};
+    CHECK_FALSE(NativePhysics{}.getConstraintImpulse(w, joint, impulse));
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    CHECK(impulse.x == 11);
+    if (!support) CHECK_FALSE(api.setConstraintContacts(w, joint, true));
+    for (int i = 0; i < 3; ++i) {
+      backend.applyForce(w, moving, {0, -100, 0}, kZero);
+      backend.step(w, 0.01);
+      REQUIRE(api.getConstraintImpulse(w, joint, impulse));
+      CHECK(impulse.y == doctest::Approx(support == 2 ? -1 : 1).epsilon(0.002));
+    }
+    backend.setBodyActive(w, moving, false);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.step(w, 0.01);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.setBodyActive(w, moving, true);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.step(w, 0.01);
+    REQUIRE(api.getConstraintImpulse(w, joint, impulse));
+    CHECK(std::abs(impulse.y) < 0.001f);
+    backend.setBodyEnabled(w, moving, false);
+    backend.step(w, 0.01);
+    backend.setBodyEnabled(w, moving, true);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.step(w, 0.01);
+    REQUIRE(api.getConstraintImpulse(w, joint, impulse));
+    REQUIRE(backend.updateConstraint(w, joint, d));
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.step(w, 0.01);
+    REQUIRE(api.getConstraintImpulse(w, joint, impulse));
+    REQUIRE(backend.replaceConstraint(w, joint, d));
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.removeConstraint(w, joint);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    const auto fresh = backend.addConstraint(w, d);
+    CHECK_FALSE(api.getConstraintImpulse(w, fresh, impulse));
+    backend.destroyWorld(w);
+  }
+}
+
+TEST_CASE("native slider reaction includes its linear stop") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::Slider;
+  d.bodyA = backend.addBody(w, ShapeDesc::sphere(1), {}, false, kZero, kNoRot,
+                            {0, 3, 0}, kZero);
+  const auto joint = backend.addConstraint(w, d);
+  backend.step(w, 0.01);
+  SFVec3f impulse;
+  REQUIRE(backend.nativePhysics().getConstraintImpulse(w, joint, impulse));
+  CHECK(impulse.y == doctest::Approx(-3));
+}
+
+TEST_CASE("native grouped joint reactions transmit a load through a chain") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(0.25f);
+  ConstraintDesc top;
+  top.bodyA = backend.addBody(w, sphere, {}, false, kZero, kNoRot, kZero, kZero);
+  ConstraintDesc bottom;
+  bottom.bodyA = backend.addBody(w, sphere, {}, false, {0, -1, 0}, kNoRot, kZero, kZero);
+  bottom.bodyB = top.bodyA;
+  const auto a = backend.addConstraint(w, top);
+  const auto b = backend.addConstraint(w, bottom);
+  backend.applyForce(w, bottom.bodyA, {0, -50, 0}, kZero);
+  backend.step(w, 0.02);
+  for (auto handle : {a, b}) {
+    SFVec3f impulse;
+    REQUIRE(backend.nativePhysics().getConstraintImpulse(w, handle, impulse));
+    CHECK(impulse.y == doctest::Approx(1).epsilon(0.002));
+  }
+}

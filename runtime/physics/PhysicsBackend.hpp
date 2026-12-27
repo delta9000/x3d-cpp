@@ -67,6 +67,29 @@ public:
   virtual ~NativePhysics() = default;
 
   /**
+   * Opt a joint into ordinary pair contacts from the next step. Every joint
+   * on the pair must opt in. Jolt wakes the pair on change. The setting
+   * follows the handle across update and replacement, never across removal.
+   * False for unsupported, absent or world joints.
+   */
+  virtual bool setConstraintContacts(WorldHandle, ConstraintHandle, bool) { return false; }
+
+  /**
+   * Last step's world-space linear reaction on bodyA (N s). Negate for
+   * bodyB or the world. Includes velocity rows (including suspension and
+   * warm start) and limit impulses. Angular motors and external loads can
+   * affect the reaction, but their impulses, contact impulses and position
+   * correction are not added to it. Redundant joints may share load unevenly.
+   * Jolt returns false without writing for absent, disabled or unsolved
+   * joints, including steps spent asleep. Edits to the joint and disabling
+   * or putting a body to sleep invalidate the sample until another solve.
+   * As with other handle operations, discard handles on removal (slots reuse).
+   */
+  virtual bool getConstraintImpulse(WorldHandle, ConstraintHandle, SFVec3f &) const {
+    return false;
+  }
+
+  /**
    * Consume the same buffer as PhysicsBackend::drainContacts, replacing both
    * outputs. linearApproachSpeeds[i] is max(0, (vA - vB) dot normal) in m/s
    * for contacts[i], sampled before resolution with the A-to-B normal and
@@ -384,7 +407,7 @@ public:
    * @details All bodies the constraint references must already have been added
    *          (addBody) to `world` — constraints are built after the bodies exist.
    *          Two bodies a constraint joins do not collide with each other while
-   *          it exists.
+   *          it exists unless opted in via NativePhysics::setConstraintContacts.
    *          A backend with no joint support may return kInvalidConstraintHandle.
    * @return A non-zero ConstraintHandle on success, kInvalidConstraintHandle on
    *         failure.
