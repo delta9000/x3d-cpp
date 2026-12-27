@@ -729,6 +729,13 @@ FieldWriteEffects dirtyEffect(std::string_view field, std::uint64_t kind, const 
       (field == "width" || field == "height" || field == "depth" ||
        field == "colorDepth" || field == "hasSound"))
     return {DirtyNone, false, false, false, bool(kind & kKindTransform), bool(kind & kPickSources)};
+  // §40: these controls and the isActive report affect the live frame.
+  // Its bounds follow the simulation, while the placement and template stay put.
+  if ((kind & kKindParticleSystem) &&
+      (field == "enabled" || field == "isActive" || field == "createParticles" ||
+       field == "maxParticles" || field == "particleLifetime" || field == "lifetimeVariation" ||
+       field == "particleSize"))
+    return {DirtyBounds, false, false, false, bool(kind & kKindTransform), bool(kind & kPickSources)};
   // The §15.4.2 outputs report a layout that was already made: the mesh stays,
   // but the box and the pick mesh follow the fonts.
   if ((kind & kKindText) && (field == "origin" || field == "lineBounds" || field == "textBounds"))

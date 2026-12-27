@@ -11,6 +11,7 @@
 #include "x3d/nodes/LinePickSensor.hpp"
 
 #include <algorithm>
+#include <any>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -828,5 +829,111 @@ TEST_CASE("Particles: visiblePlacements follows the live particles of every geom
     CHECK(mask() == 0b01);
     run(*s, 3.02, 14.0);
     CHECK(mask() == 0b11);
+  }
+}
+
+TEST_CASE("Particles: live controls keep the retained placement and match full extraction") {
+  const std::string body =
+      "<Transform translation='0 0 -5'><ParticleSystem maxParticles='8' particleLifetime='1' "
+      "lifetimeVariation='0' particleSize='1 1'><PointEmitter containerField='emitter' speed='0'/>"
+      "</ParticleSystem></Transform><Transform translation='5 0 0'><Shape><Box/></Shape></Transform>";
+  auto retained = session(body);
+  auto full = session(body);
+  auto &ps = systemOf(*retained);
+  const auto id = particleItem(*retained);
+  REQUIRE(retained->extractor().placementOrder().size() == 2);
+  const auto boxId = retained->extractor().placementOrder().back();
+  const auto box = retained->extractor().item(boxId).mesh;
+  std::vector<bool> active;
+  const auto listener = retained->context().observe(&ps, "isActive", [&](const auto &event) {
+    active.push_back(std::any_cast<bool>(event.value));
+  });
+  double time = 0;
+  const auto step = [&](const char *field, std::any value, double dt) {
+    CAPTURE(std::string(field));
+    CAPTURE(time);
+    time += dt;
+    for (auto *s : {retained.get(), full.get()}) {
+      if (*field)
+        REQUIRE(s->context().writeField(&systemOf(*s), field, value) == FieldWriteResult::Ok);
+      s->tick(time);
+    }
+    CHECK((retained->context().dirtyTracker().flags(&ps) & DirtyBounds) != 0);
+    const auto delta = retained->delta();
+    full->fullSnapshot();
+    CHECK_FALSE(delta.replacement.has_value());
+    CHECK(delta.added.empty());
+    CHECK(delta.removed.empty());
+    CHECK(delta.updatedGeometry.empty());
+    CHECK(delta.updatedMaterial.empty());
+    CHECK(particleItem(*retained) == id);
+    CHECK(retained->extractor().item(boxId).mesh == box);
+    const auto &a = frameOf(*retained);
+    const auto &b = frameOf(*full);
+    CHECK(a.positions == b.positions);
+    CHECK(a.sizes == b.sizes);
+    CHECK(a.ages == b.ages);
+    CHECK(a.lifetimes == b.lifetimes);
+    CHECK(ps.getIsActive() == systemOf(*full).getIsActive());
+    const auto bounds = retained->extractor().localBounds(id);
+    const auto expected = full->extractor().localBounds(particleItem(*full));
+    CHECK(bounds.empty == expected.empty);
+    CHECK(bounds.min == expected.min);
+    CHECK(bounds.max == expected.max);
+    CHECK(bounds.empty == a.empty());
+    const Ray ray{{0.75f, 0, 0}, {0, 0, -1}};
+    const auto hit = retained->context().pick(ray);
+    CHECK(hit.hit == full->context().pick(ray).hit);
+    CHECK(hit.hit == (!bounds.empty && bounds.max.x > 0.75f));
+  };
+
+  step("", {}, 0); // isActive alone
+  step("maxParticles", 16, 0.5);
+  CHECK(frameOf(*retained).size() == 8);
+  step("maxParticles", 2, 0.25);
+  CHECK(frameOf(*retained).size() == 2);
+  step("createParticles", false, 1.5);
+  CHECK(frameOf(*retained).empty());
+  step("createParticles", true, 0.5);
+  step("particleSize", x3d::core::SFVec2f{2, 2}, 1.5);
+  CHECK(retained->extractor().localBounds(id).max.x == 1.0f);
+  step("particleSize", x3d::core::SFVec2f{0.5f, 0.5f}, 1.5);
+  CHECK(retained->extractor().localBounds(id).max.x == 0.25f);
+  step("particleLifetime", 0.25f, 1.5);
+  REQUIRE_FALSE(frameOf(*retained).empty());
+  CHECK(frameOf(*retained).lifetimes.front() == 0.25f);
+  step("lifetimeVariation", 0.5f, 0.5);
+  step("particleLifetime", 2.0f, 1.0);
+  step("enabled", false, 0.25);
+  CHECK(frameOf(*retained).empty());
+  step("enabled", true, 0.25);
+  step("", {}, 1.5);
+  CHECK_FALSE(frameOf(*retained).empty());
+  CHECK((active == std::vector<bool>{true, false, true}));
+  retained->context().removeListener(listener);
+}
+
+TEST_CASE("Particles: placement edits still replace retained state") {
+  for (const char *type : {"Shape", "ParticleSystem"}) {
+    CAPTURE(std::string(type));
+    const std::string start = std::string(type) == "Shape" ? "<Shape" : "<ParticleSystem geometryType='GEOMETRY'";
+    auto s = session(start + " DEF='S'><Appearance/><Box/></" + type + ">"
+                     "<Shape><Appearance DEF='A'><UnlitMaterial emissiveColor='1 0 0'/></Appearance>"
+                     "<Sphere DEF='G'/></Shape>");
+    double time = 0;
+    const auto edit = [&](const char *field, std::any value) {
+      CAPTURE(std::string(field));
+      REQUIRE(s->context().writeField(named(*s, "S"), field, value) == FieldWriteResult::Ok);
+      s->tick(++time);
+      CHECK(s->delta().replacement.has_value());
+    };
+    edit("geometry", s->scene().resolve("G"));
+    CHECK(s->extractor().item(0).geometry.node == named(*s, "G"));
+    edit("appearance", s->scene().resolve("A"));
+    CHECK(s->extractor().item(0).material.emissive == x3d::core::SFColor{1, 0, 0});
+    edit("castShadow", false);
+    CHECK_FALSE(s->extractor().item(0).castShadow);
+    edit("visible", false);
+    CHECK(s->extractor().placementOrder().size() == 1);
   }
 }

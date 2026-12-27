@@ -2,8 +2,8 @@
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [["A.isActive", "true"], ["B.isActive", "true"]], "delta": [2, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["A.enabled", "false"], ["A.isActive", "false"]], "delta": [2, 2, 0, 0, 0, 0]},
-    {"t": 0.6, "changes": [["A.enabled", "true"], ["A.isActive", "true"]], "delta": [2, 2, 0, 0, 0, 0]}
+    {"t": 0.3, "changes": [["A.enabled", "false"], ["A.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["A.enabled", "true"], ["A.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": [
     {
