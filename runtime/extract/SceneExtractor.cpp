@@ -853,6 +853,25 @@ bool SceneExtractor::Impl::maybeClipPlane(const X3DNode *n, const Mat4 &worldM, 
   return true;
 }
 
+// Compare the upload layout as well as the slabs. A resolver can change
+// winding, bounds or attribute interpretation without changing a vertex byte.
+static bool samePackedMesh(const PackedMesh &a, const PackedMesh &b) {
+  const auto sameView = [](const VertexBufferView &u, const VertexBufferView &v) {
+    return u.buffer_index == v.buffer_index && u.byte_offset == v.byte_offset &&
+           u.byte_stride == v.byte_stride && u.component_type == v.component_type &&
+           u.components_per_vertex == v.components_per_vertex &&
+           u.normalized == v.normalized && u.vertex_count == v.vertex_count;
+  };
+  return a.topology == b.topology && a.ccw == b.ccw && a.solid == b.solid &&
+         a.vertex_count == b.vertex_count && a.index_count == b.index_count &&
+         a.bounds.empty == b.bounds.empty && a.bounds.min == b.bounds.min &&
+         a.bounds.max == b.bounds.max && a.attrib_mask == b.attrib_mask &&
+         sameView(a.index_view, b.index_view) &&
+         std::equal(a.attribute_views.begin(), a.attribute_views.end(),
+                    b.attribute_views.begin(), sameView) &&
+         a.index_data == b.index_data && a.attribute_data == b.attribute_data;
+}
+
 void SceneExtractor::Impl::walkExternalGeometry(const X3DNode &shape, const X3DNode *geom,
                                           const PathKey &path, const Mat4 &world,
                                           RenderDelta &delta, ExternalGeometryAnswers &answers) {
@@ -867,13 +886,53 @@ void SceneExtractor::Impl::walkExternalGeometry(const X3DNode &shape, const X3DN
   if (first) {
     auto result = resolveExternalGeometry(geom);
     answer.status = result.status;
+    // Only a scoped walk can still have active USEs outside the subtree.
+    // Outgoing paths have already lost their reverse dependencies. Compare
+    // once against the shared survivor payload before assigning a new key.
+    const auto &users = depsOf(geomDeps_, geom);
+    PackedMeshRef packed;
     if (result.ready()) {
-      answer.firstItem = emitPacked(shape, path, world, geom,
-                                    std::make_shared<const PackedMesh>(std::move(result.mesh)),
-                                    delta);
-      // A subtree walk can meet the answer first. Placements that still wait
-      // for it are not on this walk, so the next delta() asks again for them.
-      if (unplacedGeometry_.contains(geom)) pendingGeometry_.insert(geom);
+      for (auto id : users) {
+        const auto &item = items_[id];
+        if (item.geometry.node != geom || !item.geometry_ext.is_packed() ||
+            item.geometry_ext.packed->empty()) continue;
+        if (samePackedMesh(*item.geometry_ext.packed, result.mesh)) packed = item.geometry_ext.packed;
+        break;
+      }
+    }
+    if (!packed && (result.ready() || !users.empty())) {
+      versions_.advance(geom);
+      packed = std::make_shared<const PackedMesh>(std::move(result.mesh));
+    }
+    for (auto id : users) {
+      auto &item = items_[id];
+      if (item.geometry.node != geom || !item.geometry_ext.is_packed() ||
+          item.geometry_ext.packed == packed) continue;
+      const bool empty = item.geometry_ext.packed->empty();
+      if (empty && !result.ready()) continue;
+      item.geometry.contentVersion = versions_.current(geom);
+      item.geometry_ext.packed = packed;
+      if (!result.ready()) {
+        countGeometryRefusal(geom, result.status);
+        delta.removed.push_back(id);
+      } else if (empty) {
+        // A refused USE keeps its id and dependencies. It returns on its
+        // own path, outside the selector's cached light and fog scope.
+        item.worldTransform = worldAlongPath(item.path, deltaLocalXf_);
+        item.beyondVisibilityLimit = isBeyondVisibilityLimit(item.worldTransform, visibility_, item.path);
+        item.lights = lightsAlong(item.path);
+        item.localFog = localFogAlong(item.path, item.renderedTexture != nullptr);
+        if (pendingMaterials_.contains(id)) {
+          std::unordered_set<RenderItemId> geometrySeen;
+          refreshMaterial(id, delta, geometrySeen);
+        }
+        delta.added.push_back(id);
+      } else {
+        delta.updatedGeometry.push_back(id);
+      }
+    }
+    if (result.ready()) {
+      answer.firstItem = emitPacked(shape, path, world, geom, std::move(packed), delta);
       return;
     }
   } else if (answer.status == ExternalGeometryStatus::Ready) {

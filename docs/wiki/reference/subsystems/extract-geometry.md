@@ -2,7 +2,7 @@
 title: Geometry extraction
 summary: Look up built-in mesh extraction, the host external geometry resolver, and checked reads of packed mesh slabs.
 tags: [subsystem, extract, mesh-builder, nurbs]
-updated: 2026-12-25
+updated: 2026-12-27
 related:
   - extract.md
   - extract-topology.md
@@ -145,6 +145,15 @@ the attempt. A geometry edit or new full extraction can ask again. Full walks
 rebuild the diagnostics and counts. Placements sharing a geometry node use
 one resolver answer per walk, and each refused placement contributes to the
 counts. Unknown geometry without a resolver also counts as skipped.
+
+When a Switch or LOD resolves changed packed geometry at the same URL,
+every active USE shares the new payload and a fresh `GeomId`. A scoped
+walk reports surviving placements in `updatedGeometry`. If the answer
+matches the survivor’s layout, draw state, bounds and bytes, the scoped
+walk reuses its upload key without a geometry update. A refusal removes
+the surviving placements. When a later walk receives a Ready answer,
+`added` includes every selected placement waiting for that geometry,
+including USEs outside the switched branch.
 
 ## Checked packed mesh access
 
