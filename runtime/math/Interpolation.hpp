@@ -286,34 +286,25 @@ inline SFRotation slerpRotation(const SFRotation &a, const SFRotation &b,
 }
 
 /**
- * @brief Interpolate two unit normals on the sphere (SLERP), then renormalize.
- * @details Treats the vectors as quaternions with w=0 for the SLERP blend;
- *          near-parallel inputs fall back to a normalized linear blend.
+ * @brief Interpolate unit normals at constant angular speed (§19.4.5).
+ * @details A float direction near the antipode can have dot == -1 while the
+ *          cross product still resolves both the arc and its direction.
  */
 inline SFVec3f slerpNormal(const SFVec3f &a, const SFVec3f &b, float t) {
-  double ax = a.x, ay = a.y, az = a.z;
-  double bx = b.x, by = b.y, bz = b.z;
-  double dot = ax * bx + ay * by + az * bz;
-  dot = std::clamp(dot, -1.0, 1.0);
+  const double ax = a.x, ay = a.y, az = a.z;
+  const double bx = b.x, by = b.y, bz = b.z;
+  const double nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+  const double n = std::sqrt(nx * nx + ny * ny + nz * nz);
+  // Collinear directions coincide or are exactly opposite (arc undefined).
+  if (n == 0.0) return t <= 0.5f ? a : b;
 
-  double rx, ry, rz;
-  if ((1.0 - std::fabs(dot)) > 1e-9) {
-    double omega = std::acos(dot);
-    double sinomega = std::sin(omega);
-    double s1 = std::sin((1.0 - t) * omega) / sinomega;
-    double s2 = std::sin(t * omega) / sinomega;
-    rx = s1 * ax + s2 * bx;
-    ry = s1 * ay + s2 * by;
-    rz = s1 * az + s2 * bz;
-  } else {
-    rx = ax + (bx - ax) * t;
-    ry = ay + (by - ay) * t;
-    rz = az + (bz - az) * t;
-  }
-  double len = std::sqrt(rx * rx + ry * ry + rz * rz);
-  if (len < 1e-12) {
-    return a;
-  }
+  // Rotate a towards b in the orthogonal basis a, (a x b) x a / |a x b|.
+  const double angle = t * std::atan2(n, ax * bx + ay * by + az * bz);
+  const double c = std::cos(angle), s = std::sin(angle) / n;
+  const double rx = c * ax + s * (ny * az - nz * ay);
+  const double ry = c * ay + s * (nz * ax - nx * az);
+  const double rz = c * az + s * (nx * ay - ny * ax);
+  const double len = std::sqrt(rx * rx + ry * ry + rz * rz);
   return SFVec3f{static_cast<float>(rx / len), static_cast<float>(ry / len),
                  static_cast<float>(rz / len)};
 }
