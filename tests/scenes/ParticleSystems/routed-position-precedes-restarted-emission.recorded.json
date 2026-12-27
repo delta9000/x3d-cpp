@@ -2,7 +2,7 @@
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
-    {"t": 0.2, "changes": [["From.position", "7 8 9"], ["P.enabled", "true"], ["P.isActive", "true"], ["To.position", "7 8 9"]], "delta": [2, 2, 0, 0, 0, 0]}
+    {"t": 0.2, "changes": [["From.position", "7 8 9"], ["P.enabled", "true"], ["P.isActive", "true"], ["To.position", "7 8 9"]], "delta": [0, 0, 0, 2, 0, 0]}
   ],
   "feeds": [
     {

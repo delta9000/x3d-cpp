@@ -2,9 +2,9 @@
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [["P.isActive", "true"]], "delta": [1, 0, 0, 0, 0, 0]},
-    {"t": 0.2, "changes": [["P.particleSize", "1000 2000"]], "delta": [1, 1, 0, 0, 0, 0]},
-    {"t": 0.4, "changes": [["P.enabled", "false"], ["P.isActive", "false"]], "delta": [1, 1, 0, 0, 0, 0]},
-    {"t": 0.5, "changes": [["P.enabled", "true"], ["P.isActive", "true"]], "delta": [1, 1, 0, 0, 0, 0]}
+    {"t": 0.2, "changes": [["P.particleSize", "1000 2000"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["P.enabled", "false"], ["P.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["P.enabled", "true"], ["P.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": [
     {

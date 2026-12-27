@@ -2,10 +2,10 @@
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [["Bounded.isActive", "true"], ["Burst.isActive", "true"]], "delta": [2, 0, 0, 0, 0, 0]},
-    {"t": 0.25, "changes": [["Burst.isActive", "false"]], "delta": [2, 2, 0, 0, 0, 0]},
-    {"t": 0.5, "changes": [["Burst.enabled", "false"]], "delta": [2, 2, 0, 0, 0, 0]},
-    {"t": 0.625, "changes": [["Burst.enabled", "true"], ["Burst.isActive", "true"]], "delta": [2, 2, 0, 0, 0, 0]},
-    {"t": 0.875, "changes": [["Burst.isActive", "false"]], "delta": [2, 2, 0, 0, 0, 0]}
+    {"t": 0.25, "changes": [["Burst.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Burst.enabled", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.625, "changes": [["Burst.enabled", "true"], ["Burst.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.875, "changes": [["Burst.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": [
     {

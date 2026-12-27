@@ -14,6 +14,7 @@
 #include "X3DParse.hpp"
 #include "cpuraster/SceneRender.hpp"
 
+#include <any>
 #include <cstdio>
 #include <string>
 
@@ -59,7 +60,47 @@ static bool near(const g::vec3 &c, const g::vec3 &want, float tolerance = 0.02f)
   return false;
 }
 
+// Compare every pixel after each write with an independently extracted scene.
+static void liveControls() {
+  const auto make = [] {
+    auto s = rt::RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><Viewpoint position='0 0 10'/>" +
+        particles("QUAD", kRed, "DEF='P' lifetimeVariation='0'") + "</Scene></X3D>"));
+    s->fullSnapshot();
+    return s;
+  };
+  auto retained = make();
+  auto full = make();
+  RenderOptions opt;
+  opt.width = opt.height = 128;
+  double time = 0;
+  const auto step = [&](const char *field, std::any value) {
+    for (auto *s : {retained.get(), full.get()}) {
+      CHECK(s->context().writeField(s->scene().resolve("P").get(), field, value) == rt::FieldWriteResult::Ok);
+      s->tick(time);
+    }
+    time += 1;
+    retained->delta();
+    full->fullSnapshot();
+    const auto frame = renderScene(retained->context(), retained->extractor(), opt);
+    CHECK(frame.pixels() == renderScene(full->context(), full->extractor(), opt).pixels());
+    return frame;
+  };
+  step("particleLifetime", 0.5f);
+  step("maxParticles", 10);
+  CHECK(near(step("particleSize", x3d::core::SFVec2f{2, 2}).colorAt(75, 64).xyz(), {1, 0, 0}));
+  CHECK(near(step("particleSize", x3d::core::SFVec2f{0.5f, 0.5f}).colorAt(75, 64).xyz(), {0, 0, 0}));
+  step("maxParticles", 20);
+  step("lifetimeVariation", 0.25f);
+  CHECK(near(step("createParticles", false).colorAt(64, 64).xyz(), {0, 0, 0}));
+  CHECK(near(step("createParticles", true).colorAt(64, 64).xyz(), {1, 0, 0}));
+  CHECK(near(step("enabled", false).colorAt(64, 64).xyz(), {0, 0, 0}));
+  step("enabled", true);
+  CHECK(near(step("particleLifetime", 1.0f).colorAt(64, 64).xyz(), {1, 0, 0}));
+}
+
 int main() {
+  liveControls();
   const g::vec3 clear{0, 0, 0}, red{1, 0, 0}, green{0, 1, 0};
   const std::string side = "position='10 0 0' orientation='0 1 0 1.5707963'";
 
