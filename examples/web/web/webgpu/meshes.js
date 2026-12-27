@@ -29,6 +29,23 @@ function extent(p) {
   return { lo, hi, centroid: p.length ? sum.map(s => f32(s / (p.length / 3))) : sum };
 }
 
+// Overlay only the entries written by this delta. Reads can reuse a live
+// immutable mesh without copying the entire scene's cache on every edit.
+function stagedMap(live) {
+  const pending = new Map();
+  return {
+    get: key => pending.get(key) ?? live.get(key),
+    set: (key, value) => pending.set(key, value),
+    discard(release) { for (const value of pending.values()) release(value); },
+    commit(replace) {
+      for (const [key, value] of pending) {
+        if (replace && live.has(key) && live.get(key) !== value) replace(live.get(key));
+        live.set(key, value);
+      }
+    },
+  };
+}
+
 export const meshMethods = {
   // Geometry nodes with equal data (every default Box) share one upload, so their
   // items can be drawn as instances. Compares the feed's streams (null for an
@@ -44,6 +61,54 @@ export const meshMethods = {
     if (equal) return { equal };
     if (candidates.length >= SHARED_CANDIDATES || this.sharedMeshBytes + bytes > SHARED_TOTAL_BYTES) return null;
     return { key, bytes, data: data.map(a => a && a.slice()) };
+  },
+
+  // Stage coefficients, geometry, gathered corners and bind groups before
+  // releasing any committed item. In-place pose updates wait until commit.
+  _stageNormalMeshes(ids, changed, poses, fitShadows) {
+    const staged = new Map();
+    if (!ids.size) return staged;
+    const streams = stagedMap(this.normalStreams ??= new Map());
+    const stage = Object.create(this);
+    stage.normalStreams = streams;
+    const prepared = stage._prepareNormalFrames(ids);
+    if (!prepared.size) return staged;
+    stage.fitShadows = fitShadows;
+    stage.meshes = stagedMap(this.meshes);
+    stage.sharedMeshes = stagedMap(this.sharedMeshes);
+    stage.meshAliases = stagedMap(this.meshAliases);
+    stage.newBuffers = [];
+    stage.newMappings = new Map();
+    try {
+      for (const [id] of prepared) {
+        const old = this.items.get(id)?.mesh;
+        const base = old?.baseMesh ?? old;
+        const mesh = !base || changed.has(id) ? stage._mesh(id) :
+          poses.has(id) && !base.skin ? stage._mesh(id, base) : base;
+        staged.set(id, stage._normalMesh(id, mesh, prepared));
+      }
+    } catch (error) {
+      for (const mappings of stage.newMappings.values())
+        for (const m of mappings) this._releaseParts(m);
+      for (const buffer of stage.newBuffers) buffer.destroy();
+      streams.discard(stream => stream.buffer.destroy());
+      throw error;
+    }
+    streams.commit();
+    stage.meshes.commit(old => this._destroyMesh(old));
+    stage.sharedMeshes.commit();
+    stage.meshAliases.commit();
+    this.meshSerial = stage.meshSerial;
+    this.sharedMeshBytes = stage.sharedMeshBytes;
+    for (const [base, mappings] of stage.newMappings)
+      for (const mapping of mappings) (base.mappings ??= []).push(mapping);
+    return staged;
+  },
+
+  _meshBuffer(descriptor) {
+    const buffer = this.device.createBuffer(descriptor);
+    this.newBuffers?.push(buffer);
+    return buffer;
   },
 
   // A delta is consumed even if a later range read fails. Read every new
@@ -97,13 +162,16 @@ export const meshMethods = {
     const base = mesh.baseMesh ?? mesh, stream = prepared.get(id);
     if (!stream || base.topology !== C.X3D_TOPOLOGY_TRIANGLES) return base;
     if (stream.count * 3 !== base.count) throw new Error('Normal mapping has different topology');
-    const mappings = base.mappings ??= [];
-    const held = mappings.find(m => m.stream === stream);
+    const matches = m => m.stream === stream;
+    const held = base.mappings?.find(matches) ?? this.newMappings?.get(base)?.find(matches);
     if (held) return held;
     const parts = this._frameParts(base, stream);
     const mapped = Object.assign(Object.create(base), { baseMesh: base, stream, frameBuffer: stream.buffer,
       frameParts: parts, primGroup: parts ? null : this._primGroup(base.vb, base.ib, stream.buffer) });
-    mappings.push(mapped);
+    if (this.newMappings) {
+      if (!this.newMappings.has(base)) this.newMappings.set(base, []);
+      this.newMappings.get(base).push(mapped);
+    } else (base.mappings ??= []).push(mapped);
     return mapped;
   },
 
@@ -279,7 +347,7 @@ export const meshMethods = {
     if (m.equal) { this.meshAliases.set(source, m.equal); return m.equal; }
     // A shared upload outlives the node it was read from, whose identity can be reused.
     const key = m.identity ? `shared:${this.meshSerial++}` : m.atRest ? source : `pose:${id}`;
-    const g = this._uploadMesh(m, this.meshes.get(key));
+    const g = this._uploadMesh(m, this.newBuffers ? null : this.meshes.get(key));
     if (m.identity) {
       this.meshAliases.set(source, g);
       this.sharedMeshes.set(m.identity.key, [...(this.sharedMeshes.get(m.identity.key) ?? []), g]);
@@ -301,8 +369,9 @@ export const meshMethods = {
     let g = previous;
     if (!g) {
       const m = this._readMesh(id, null, null, null, true);
-      g = this._uploadMesh(m, this.meshes.get(`pose:${id}`));
-      this._releaseSkin(this.meshes.get(`pose:${id}`)?.skin);
+      const replaced = this.newBuffers ? null : this.meshes.get(`pose:${id}`);
+      g = this._uploadMesh(m, replaced);
+      this._releaseSkin(replaced?.skin);
       Object.assign(g, { ...extent(base.positions || []), skin, basePositions: base.positions, atRest: false });
       this.meshes.set(`pose:${id}`, g);
     }
@@ -319,7 +388,7 @@ export const meshMethods = {
     const upload = (data, usage, buf) => {
       if (!buf || buf.size < data.byteLength) {
         buf?.destroy();
-        buf = d.createBuffer({ size: Math.max(16, data.byteLength), usage: usage | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        buf = this._meshBuffer({ size: Math.max(16, data.byteLength), usage: usage | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       }
       d.queue.writeBuffer(buf, 0, data);
       return buf;

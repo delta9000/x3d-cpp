@@ -403,19 +403,22 @@ export class X3DWebGPUView {
     // Quality edits also touch the previous item list, including removals.
     for (const id of d.removed) if (!changedMeshes.has(id)) touched.delete(id);
     for (const id of d.transform) if (!this.items.has(id)) touched.add(id);
+    const lights = d.lights || full ? br.lights() : null;
+    const fitShadows = lights ? lights.some(l => l.type === C.X3D_LIGHT_DIRECTIONAL && shadowEnabled(l)) : this.fitShadows;
     this.retryNormalFrames = true;
-    const frames = this._prepareNormalFrames(new Set([...touched, ...d.skin]));
+    const staged = this._stageNormalMeshes(new Set([...touched, ...d.skin]), changedMeshes, new Set(d.skin), fitShadows);
     this.retryNormalFrames = false;
     this.textureQuality = quality;
-    if (d.lights || full) {
-      this.lights = br.lights();
-      this.fitShadows = this.lights.some(l => l.type === C.X3D_LIGHT_DIRECTIONAL && shadowEnabled(l));
-    }
+    if (lights) { this.lights = lights; this.fitShadows = fitShadows; }
     if (full) { for (const it of this.items.values()) this._releaseItem(it); this.items.clear(); }
     for (const id of d.removed) { const it = this.items.get(id); if (it) this._releaseItem(it); this.items.delete(id); }
     for (const id of d.skin) {
       const it = this.items.get(id);
-      if (it && !changedMeshes.has(id)) it.mesh = this._normalMesh(id, this._mesh(id, it.mesh.baseMesh ?? it.mesh), frames);
+      if (it && !changedMeshes.has(id)) {
+        const base = it.mesh.baseMesh ?? it.mesh;
+        if (base.skin || !staged.has(id)) it.mesh = this._mesh(id, base);
+        if (staged.has(id)) it.mesh = staged.get(id);
+      }
     }
     // A light change moves no mesh, material or texture: re-read which lights reach each item.
     if (d.lights) for (const [id, it] of this.items) {
@@ -448,7 +451,7 @@ export class X3DWebGPUView {
       const old = this.items.get(id);
       if (old) this._releaseItem(old);
       const lights = this._itemLights(id);
-      const mesh = this._normalMesh(id, !old || changedMeshes.has(id) ? this._mesh(id) : old.mesh, frames);
+      const mesh = staged.get(id) ?? (!old || changedMeshes.has(id) ? this._mesh(id) : old.mesh.baseMesh ?? old.mesh);
       if (old?.mesh?.baseMesh && old.mesh !== mesh) releasedMapping = true;
       if (this.fitShadows && !particles) mesh.positions ??= br.itemMesh(id, true).positions;
       const surface = this._readMaterial(id, particles || mesh.topology === C.X3D_TOPOLOGY_TRIANGLES && !mesh.solid);

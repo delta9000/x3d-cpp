@@ -40,7 +40,7 @@ export const skinMethods = {
         bindData.set(f32(s.bind_positions, 3 * S));
         if (normals) bindData.set(f32(s.corner_normals, 3 * V), 3 * S);
         const buffer = data => {
-          const buf = d.createBuffer({ size: Math.max(16, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          const buf = this._meshBuffer({ size: Math.max(16, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
           d.queue.writeBuffer(buf, 0, data);
           return buf;
         };
@@ -76,11 +76,11 @@ export const skinMethods = {
     });
     if (!skin.pose || skin.pose.size < data.values.byteLength) {
       skin.pose?.destroy();
-      skin.pose = d.createBuffer({ size: Math.max(16, data.values.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      skin.pose = this._meshBuffer({ size: Math.max(16, data.values.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       skin.group = null;
     }
     d.queue.writeBuffer(skin.pose, 0, data.values);
-    if (!skin.params) skin.params = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    if (!skin.params) skin.params = this._meshBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     d.queue.writeBuffer(skin.params, 0, new Uint32Array([V, g.stride, J, S, (skin.normals ? 1 : 0) | (data.displaced ? 2 : 0), 0, 0, 0]));
     const pipeline = this._skinPipeline();
     if (!skin.group || skin.groupVb !== g.vb) {

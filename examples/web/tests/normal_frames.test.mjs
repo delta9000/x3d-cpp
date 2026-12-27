@@ -263,3 +263,97 @@ test('storage partitions preserve triangle order, offsets and nonlocal indices',
   view._releaseParts({ frameParts });
   assert.equal(live, 0);
 });
+
+for (const cached of [false, true]) for (const change of ['material', 'geometry']) {
+  test(`subdivision rollback on ${change} changes with ${cached ? 'borrowed' : 'streamed'} frames`, () => {
+    const triangles = 128, count = triangles * 3, stride = 22, ids = [1, 2];
+    const heap = new ArrayBuffer(4096), live = new Set();
+    let fault = '', revision = 1, fullRequested, released = 0;
+    const fail = where => { if (fault === where) throw new Error(where); };
+    const M = {
+      HEAPU32: new Uint32Array(heap), HEAPF32: new Float32Array(heap),
+      _malloc(n) { return n === 8 ? (this.ptr += n) : 256; }, _free() {}, _x3d_abi_minor: () => 32,
+      _x3d_session_local_fog_count() { return 0; },
+      _x3d_session_item_normal_frames(_, id, out, len) {
+        M.HEAPU32[len >> 2] = triangles;
+        if (cached) M.HEAPU32[out >> 2] = 256;
+        return 0;
+      },
+      _x3d_session_item_normal_frame_key(_, id, out) { M.HEAPU32[out >> 2] = revision; return 0; },
+      _x3d_session_item_normal_frame_range() { fail('range'); return 0; },
+    };
+    const b = bind(M), scope = b.scoped;
+    b.scoped = f => { M.ptr = 8; return scope(f); };
+    const browser = {
+      M, b, _check: code => assert.equal(code, 0),
+      delta(full) {
+        fullRequested = full;
+        const d = { added: [], removed: [], geometry: [], material: [], skin: [], transform: [] };
+        d[full ? 'added' : change] = ids;
+        return d;
+      },
+      itemInfo: () => ({ role: C.X3D_ITEM_ROLE_VISUAL, clip_planes: [], kind: C.X3D_ITEM_KIND_MESH }),
+      itemMesh: () => ({ positions: [0, 0, 0] }), itemMeshKey: id => id,
+      browserOption() {}, itemTransform() {}, layers: () => [], lights: () => [], viewpoints: () => [],
+      _read: () => ({}),
+    };
+    const device = {
+      limits: { maxStorageBufferBindingSize: 32768, minStorageBufferOffsetAlignment: 256 },
+      createBuffer({ size }) {
+        const role = size === triangles * 16 ? 'stream' : size === count * stride * 2 ? 'gather' : 'geometry';
+        fail('allocate ' + role);
+        const buffer = { size, role, destroy() { assert.ok(live.delete(buffer), 'destroyed twice'); } };
+        live.add(buffer);
+        return buffer;
+      },
+      queue: { writeBuffer(buffer) { fail('upload ' + buffer.role); } },
+      createBindGroup({ entries }) {
+        const { offset } = entries[2].resource;
+        fail(offset == null ? 'unsplit binding' : offset ? 'second binding' : 'first binding');
+        return entries;
+      },
+    };
+    const view = Object.assign(Object.create(View.prototype), {
+      device, browser, shared: {}, items: new Map(), layers: [], meshAliases: new Map(),
+      meshes: new Map(), sharedMeshes: new Map(), _readSkin: () => null,
+      _readMesh(id) {
+        // Fail the unsplit binding after both gathered parts are complete.
+        const n = id === 1 ? count : 3;
+        return { ...base(), count, stride, vertices: new Float32Array(n * stride),
+          indices: Uint32Array.from({ length: count }, (_, i) => (i + 1) % n) };
+      },
+      _sweepTextures() {}, _releaseItem() { released++; }, _itemLights() {},
+      _readMaterial: () => ({ material: {} }), _readProgram() {}, _itemTextures() {},
+      _readBoxes() {}, _readCaptures() {}, _readEnvironmentLights() {}, _readProjectors() {},
+    });
+    view.sync(true);
+    const phases = ['upload gather', 'allocate gather', 'allocate stream', 'upload stream',
+      'unsplit binding', 'first binding', 'second binding'];
+    if (!cached) phases.push('range');
+    if (change === 'geometry') phases.push('allocate geometry', 'upload geometry');
+    for (const phase of phases) {
+      const previous = [...view.items.values()], buffers = new Set(live), before = released;
+      fault = phase;
+      for (let attempt = 0; attempt < 64; attempt++) {
+        revision++;
+        assert.throws(() => view.sync(), new RegExp(phase));
+        assert.equal(!!fullRequested, attempt > 0);
+        assert.equal(view.normalStreams.size, 1);
+        assert.equal(released, before);
+        assert.equal(live.size, buffers.size);
+        for (const buffer of buffers) assert.ok(live.has(buffer));
+        for (const id of ids) {
+          assert.equal(view.items.get(id), previous[id - 1]);
+          assert.equal(view.items.get(id).mesh.baseMesh.mappings.length, 1);
+        }
+      }
+      fault = '';
+      view.sync();
+      assert.equal(fullRequested, true);
+      assert.equal(view.normalStreams.size, 1);
+      assert.equal(view.items.get(2).mesh.stream.key, '0/' + revision);
+      assert.equal(live.size, buffers.size);
+      assert.equal(released, before + 2);
+    }
+  });
+}
