@@ -1,0 +1,13 @@
+- id: HANIM-DIRECT-BIND
+  nodes: [HAnimHumanoid]
+  component: HAnim
+  clause: "26.3.2, ISO/IEC 19774-1:2019 6.2"
+  severity: minor
+  status: fixed
+  fields: [HAnimHumanoid.skin, HAnimHumanoid.skinBindingCoords]
+  summary: "Geometry directly in skin generated normals from skinCoord even when skinBindingCoords supplied the bind pose."
+  note: >-
+    X3D 26.3.2 allows an IndexedFaceSet directly in skin or inside a Shape.
+    The direct geometry test in scene_extractor_hanim_test.cpp checks both
+    placements against the binding triangle before and after a parent joint
+    scales it, while a USE outside the humanoid retains the original normal.

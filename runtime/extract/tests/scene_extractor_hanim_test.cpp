@@ -279,6 +279,57 @@ TEST_CASE("HAnim partial bind pose supplies independent coordinates and normals 
   CHECK(extractor.deformedMesh(id).positions.front() == SFVec3f{5, 0, 0});
 }
 
+TEST_CASE("HAnim direct skin geometry generates the same bind normals as a Shape") {
+  // X3D §26.3.2 permits the same IndexedFaceSet directly in skin or inside a Shape.
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D version="4.0" profile="Full"><Scene>
+    <HAnimHumanoid name="human" skeletalConfiguration="CUSTOM" jointBindingPositions="0 0 0">
+      <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton">
+        <HAnimJoint DEF="Hip" name="sacroiliac" skinCoordIndex="2 0 1" skinCoordWeight="1 1 1"/>
+      </HAnimJoint>
+      <HAnimJoint USE="Root" containerField="joints"/>
+      <HAnimJoint USE="Hip" containerField="joints"/>
+      <Coordinate DEF="Source" containerField="skinCoord" point="0 0 0 1 0 0 0 1 0"/>
+      <Coordinate containerField="skinBindingCoords" point="1 0 0 0 1 0 1 0 1"/>
+      <IndexedFaceSet DEF="Faces" containerField="skin" coordIndex="0 1 2 -1">
+        <Coordinate USE="Source"/>
+      </IndexedFaceSet>
+      <Shape containerField="skin"><IndexedFaceSet USE="Faces"/></Shape>
+    </HAnimHumanoid>
+    <Shape><IndexedFaceSet USE="Faces"/></Shape>
+  </Scene></X3D>)"));
+  session->tick(0);
+  const auto ids = session->fullSnapshot().added;
+  REQUIRE(ids.size() == 3);
+  auto &ex = session->extractor();
+  const MFVec3f bind{{1,0,0}, {0,1,0}, {1,0,1}};
+  const auto check = [&](float scale) {
+    // The binding triangle has edges (-scale,1,0) and (0,0,1).
+    for (auto id : {ids[0], ids[1]}) {
+      REQUIRE(ex.item(id).skin);
+      CHECK(ex.item(id).mesh->positions == bind);
+      CHECK(ex.skinStream(id).cornerNormal == ex.skinStream(ids[1]).cornerNormal);
+      const auto mesh = ex.deformedMesh(id);
+      CHECK(mesh.positions == MFVec3f{{scale,0,0}, {0,1,0}, {scale,0,1}});
+      CHECK(ex.skinFrame(id).posedPositions == mesh.positions);
+      REQUIRE(mesh.normals.size() == 3);
+      for (const auto &n : mesh.normals) {
+        CHECK(n.x == doctest::Approx(1 / std::sqrt(1 + scale * scale)));
+        CHECK(n.y == doctest::Approx(scale * n.x));
+        CHECK(n.z == doctest::Approx(0));
+      }
+    }
+    // A USE outside the humanoid still faces +Z.
+    CHECK_FALSE(ex.item(ids[2]).skin);
+    CHECK(ex.deformedMesh(ids[2]).normals == MFVec3f(3, SFVec3f{0,0,1}));
+  };
+  check(1);
+  REQUIRE(session->context().writeField(session->scene().resolve("Root").get(), "scale",
+                                         SFVec3f{2,1,1}) == FieldWriteResult::Ok);
+  session->tick(1);
+  CHECK(session->delta().updatedSkinPose == std::vector{ids[0], ids[1]});
+  check(2);
+}
+
 TEST_CASE("HAnim generated skin normals come from the binding pose") {
   // ISO/IEC 19774-1 §6.2: skinBindingCoords is the mesh the joints move. The
   // binding triangle faces +X, while the skinCoord triangle faces +Z.
