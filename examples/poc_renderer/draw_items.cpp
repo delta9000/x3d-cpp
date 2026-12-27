@@ -1,4 +1,5 @@
 #include "detail/FrameDetail.hpp"
+#include "../UvFrame.hpp"
 
 #include "../LayerRender.hpp"
 #include "../LinePattern.hpp"
@@ -1088,8 +1089,56 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
       if (builtinProgram && ci < numClips) glEnable(GL_CLIP_DISTANCE0 + ci);
       else glDisable(GL_CLIP_DISTANCE0 + ci);
     }
+    if (wantPhong || wantPbr) {
+      const auto prog = wantPhong ? phongProg : pbrProg;
+      glUniform1i(glGetUniformLocation(prog, "uFlatFrame"), 28);
+      glUniform1i(glGetUniformLocation(prog, "uHaveFrame"), 0);
+      if (auto coeff = extractor.normalMapFrames(id); coeff && mode == GL_TRIANGLES) {
+        auto &cache = g.normalBases;
+        std::erase_if(cache, [](const auto &entry) {
+          if (!entry.coefficients.expired()) return false;
+          glDeleteTextures(1, &entry.texture);
+          glDeleteBuffers(1, &entry.buffer);
+          return true;
+        });
+        auto entry = std::find_if(cache.begin(), cache.end(),
+                                  [&](const auto &v) { return v.coefficients.lock() == coeff; });
+        if (entry == cache.end()) {
+          cache.emplace_back();
+          entry = std::prev(cache.end());
+          entry->coefficients = coeff;
+        }
+        glActiveTexture(GL_TEXTURE0 + 28);
+        const auto pose = it.skin ? it.skin->poseVersion : 0;
+        if (!entry->texture || entry->pose != pose) {
+          GLint limit = 0;
+          glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &limit);
+          if (coeff->size() <= static_cast<std::size_t>(limit / 2)) {
+            auto frames = it.skin ? normalmap::frames(extractor.deformedMesh(id), *coeff)
+                                  : normalmap::frames(*it.mesh, *coeff);
+            if (!frames.empty()) {
+              static_assert(sizeof(normalmap::Frame) == 24);
+              if (!entry->buffer) glGenBuffers(1, &entry->buffer);
+              glBindBuffer(GL_TEXTURE_BUFFER, entry->buffer);
+              glBufferData(GL_TEXTURE_BUFFER, frames.size()*sizeof(normalmap::Frame),
+                           frames.data(), it.skin ? GL_STREAM_DRAW : GL_STATIC_DRAW);
+              if (!entry->texture) glGenTextures(1, &entry->texture);
+              glBindTexture(GL_TEXTURE_BUFFER, entry->texture);
+              glTexBuffer(GL_TEXTURE_BUFFER, GL_RGB32F, entry->buffer);
+              entry->pose = pose;
+            }
+          }
+        }
+        if (entry->texture && entry->pose == pose) {
+          glBindTexture(GL_TEXTURE_BUFFER, entry->texture);
+          glUniform1i(glGetUniformLocation(prog, "uHaveFrame"), 1);
+        }
+        glActiveTexture(GL_TEXTURE0);
+      }
+    }
     glBindVertexArray(g.vao);
     glDrawElements(mode, g.indexCount, GL_UNSIGNED_INT, nullptr);
+
   };
 
   // Draw opaque and masked items first, then blended items back-to-front.

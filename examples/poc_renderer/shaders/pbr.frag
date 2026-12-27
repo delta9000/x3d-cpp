@@ -79,6 +79,9 @@ uniform int       uHasBaseColorTex;
 uniform sampler2D uBaseColorTex;    // unit 0.
 
 uniform int       uHasNormalTex;
+uniform mat4 uView, uModel;
+uniform samplerBuffer uFlatFrame;
+uniform int uHaveFrame;
 uniform sampler2D uNormalTex;       // unit 1.
 
 uniform int       uHasEmissiveTex;
@@ -249,7 +252,18 @@ void main() {
         vec2 dUVdx = dFdx(nuv);
         vec2 dUVdy = dFdy(nuv);
         float det  = dUVdx.x * dUVdy.y - dUVdx.y * dUVdy.x;
-        if (abs(det) > 1e-6) {
+        if (uHaveFrame!=0) {
+            mat3 mv=mat3(uView*uModel);
+            vec3 T = mv*texelFetch(uFlatFrame,2*gl_PrimitiveID).xyz;
+            vec3 rawB = mv*texelFetch(uFlatFrame,2*gl_PrimitiveID+1).xyz;
+            T-=dot(T,Ngeo)*Ngeo;
+            if (dot(T,T)>0.0) {
+                T=normalize(T);
+                vec3 B=cross(Ngeo,T);
+                if(dot(B,rawB)<0.0) B=-B;
+                N=normalize(T*tsN.x+B*tsN.y+Ngeo*tsN.z);
+            }
+        } else if (abs(det) > 1e-6) {
             vec3 T = normalize((dPdx * dUVdy.y - dPdy * dUVdx.y) / det);
             T = normalize(T - dot(T, Ngeo) * Ngeo);
             vec3 uvBitangent = (dPdy * dUVdx.x - dPdx * dUVdy.x) / det;

@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include "../../UvFrame.hpp"
 #include <optional>
 #include <vector>
 
@@ -36,6 +37,7 @@ namespace x3d::cpuraster {
 // Per-fragment inputs handed to a fragment shader — the eye-space varyings the
 // PoC GLSL `in` block carries, plus screen-space derivatives and gl_FrontFacing.
 struct FragmentInput {
+  const normalmap::Frame *uvFrame=nullptr;
   glsl::vec3 posLocal{0, 0, 0}, normalLocal{0, 0, 1};
   glsl::vec3 posEye{0, 0, 0};   // vPosEye
   glsl::vec3 normalEye{0, 0, 1}; // vNormalEye (not yet normalized, like GLSL)
@@ -142,6 +144,7 @@ public:
   // derivatives. Custom shaders receive all varyings by default.
   void setTextureInputs(bool enabled) { textureInputs_ = enabled; }
 
+  std::vector<normalmap::Frame> uvFrames;
   // Draw an indexed triangle list. `verts` are local-frame; matrices place them.
   // ccw/solid come from MeshData; blend selects the opaque (depth-write) or the
   // transparency (source-over, no depth-write) path. ShadowDepth uses a
@@ -200,15 +203,16 @@ public:
         cv.texcoordWeight = v.texcoordWeight;
         cv.texcoordSetWeights = v.texcoordSetWeights;
       }
+      const normalmap::Frame *frame = i/3 < uvFrames.size() ? &uvFrames[i/3] : nullptr;
       // Keep the common unclipped case out of the polygon vector.
       if (unclipped) {
-        (this->*raster)(tri[0], tri[1], tri[2], screen, blend, fs, fill, clipPlanesEye);
+        (this->*raster)(frame, tri[0], tri[1], tri[2], screen, blend, fs, fill, clipPlanesEye);
         continue;
       }
       auto poly = clipFrustum(tri, side);
       for (std::size_t t = 0; t + 2 < poly.size(); ++t)
         if (screen.setup(poly[0].clip, poly[t + 1].clip, poly[t + 2].clip, region_, frontCCW, solid))
-          (this->*raster)(poly[0], poly[t + 1], poly[t + 2], screen,
+          (this->*raster)(frame, poly[0], poly[t + 1], poly[t + 2], screen,
                           blend, fs, fill, clipPlanesEye);
     }
   }
@@ -472,7 +476,7 @@ private:
   }
 
   template <int samples>
-  void rasterTriangle(const ClipVertex &a, const ClipVertex &b,
+  void rasterTriangle(const normalmap::Frame *frame, const ClipVertex &a, const ClipVertex &b,
                       const ClipVertex &c, const raster_detail::ScreenTriangle &screen, BlendMode blend,
                       const FragmentShader &fs,
                       const runtime::extract::FillPropertiesDesc &fill,
@@ -581,6 +585,7 @@ private:
     const auto sets3 = std::min({a.texcoordSets3.size(), b.texcoordSets3.size(), c.texcoordSets3.size()});
     std::array<FragmentInput, 4> q; // (0,0)(1,0)(0,1)(1,1)
     for (auto &f : q) {
+      f.uvFrame=frame;
       f.texcoordSets.resize(sets);
       f.dTexSetsDx.resize(sets);
       f.dTexSetsDy.resize(sets);
