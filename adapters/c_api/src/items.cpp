@@ -243,6 +243,15 @@ x3d_status x3d_session_item_normal_frames(const x3d_session *pointer,
   });
 }
 
+x3d_status x3d_session_item_normal_frame_key(const x3d_session *pointer, uint32_t id,
+                                             uint64_t *key) {
+  return boundary([&] {
+    const auto &session = checkedSession(pointer);
+    checkedItem(session, id);
+    output(key) = session.runtime->extractor().normalFrameStream(id).key;
+  });
+}
+
 x3d_status x3d_session_item_normal_frame_range(const x3d_session *pointer,
                                                uint32_t id, size_t first,
                                                size_t count, float *out) {

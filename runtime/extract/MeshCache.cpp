@@ -8,6 +8,7 @@
 #include "x3d/nodes/Text.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstring>
 #include <functional>
@@ -217,15 +218,13 @@ void MeshCache::sweepCharts(bool force) {
   std::unordered_set<const Frames *> seen;
   retainedFrames_ = 0;
   for (auto &[owner, chart] : charts_) {
-    for (const auto &[channel, frames] : chart.channels)
-      if (seen.insert(frames.get()).second) retainedFrames_ += frames->size();
+    for (const auto &[channel, stream] : chart.channels)
+      if (stream->data && seen.insert(stream->data.get()).second)
+        retainedFrames_ += stream->data->size();
+    // Only chart channels own the record. A reader holding just the
+    // immutable coefficient data cannot make a dead record reusable.
+    std::erase_if(chart.variants, [](const auto &row) { return row.second.expired(); });
   }
-  // A C++ reader may still own a stream after its chart expired. Do not
-  // re-admit that stream through a weak alias without charging it again.
-  for (auto &[owner, chart] : charts_)
-    std::erase_if(chart.variants, [&](const auto &row) {
-      return !seen.contains(row.second.lock().get());
-    });
   chartSweep_ = std::max<std::size_t>(64, charts_.size() * 2);
 }
 
@@ -309,8 +308,10 @@ MeshCache::normalFrameStream(const MeshRef &mesh, std::size_t channel, std::size
   channel = std::min(channel,
                      std::max<std::size_t>(mesh->texcoordSets.size(), 1) - 1);
   auto &chart = charts_[mesh];
-  if (auto it = chart.channels.find(channel); it != chart.channels.end())
-    return {it->second, it->second->size(), {}};
+  if (auto it = chart.channels.find(channel); it != chart.channels.end() && it->second->data) {
+    const auto &stream = *it->second;
+    return {stream.data, stream.data->size(), {}, stream.key};
+  }
   sweepCharts();
   auto raw = mesh;
   auto source = channel;
@@ -339,9 +340,18 @@ MeshCache::normalFrameStream(const MeshRef &mesh, std::size_t channel, std::size
   auto &variants = charts_[raw].variants;
   const int sign = (map->orientation > 0) - (map->orientation < 0);
   const Chart::Key key{source, map->c, map->d, sign};
-  if (auto found = variants.find(key); found != variants.end())
-    if (auto held = found->second.lock())
-      return {chart.channels[channel] = held, held->size(), {}};
+  auto stream = variants[key].lock();
+  if (!stream) {
+    // Hosts can retain uploads across session replacement. Never use a
+    // recyclable mesh or array address as their identity.
+    static std::atomic<std::uint64_t> serial{1};
+    stream = std::make_shared<Chart::Stream>();
+    stream->key = serial.fetch_add(1, std::memory_order_relaxed);
+    variants[key] = stream;
+  }
+  chart.channels[channel] = stream;
+  if (stream->data)
+    return {stream->data, stream->data->size(), {}, stream->key};
 
   const auto count = raw->indices.size() / 3;
   const auto limit = byteLimit / sizeof(SFVec4f);
@@ -354,14 +364,14 @@ MeshCache::normalFrameStream(const MeshRef &mesh, std::size_t channel, std::size
   };
   if (count <= limit && retainedFrames_ > limit - count) sweepCharts(true);
   if (count > limit || retainedFrames_ > limit - count)
-    return {{}, count, coefficient};
+    return {{}, count, coefficient, stream->key};
   auto frames = std::make_shared<Frames>();
   frames->reserve(count);
   for (std::size_t i = 0; i < count; ++i)
     frames->push_back(coefficient(i));
-  variants[key] = frames;
+  stream->data = frames;
   retainedFrames_ += count;
-  return {chart.channels[channel] = std::move(frames), count, {}};
+  return {std::move(frames), count, {}, stream->key};
 }
 
 std::shared_ptr<MeshPublication> MeshCache::publish(const X3DNode *geom, MeshRef &mesh) const {

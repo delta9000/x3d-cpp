@@ -2,6 +2,7 @@
 
 #include "CoreTypes.hpp"
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -15,6 +16,9 @@ struct NormalFrameStream {
   std::shared_ptr<const Frames> cached;
   std::size_t count = 0;
   std::function<SFVec4f(std::size_t)> generate;
+
+  // Immutable source mesh and effective mapping, independent of cache residency.
+  std::uint64_t key = 0;
 
   SFVec4f operator[](std::size_t i) const {
     return cached ? cached->at(i) : generate(i);

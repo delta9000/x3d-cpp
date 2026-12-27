@@ -262,6 +262,11 @@ TEST_CASE("normal frames: charge shared coefficients once and reclaim expired ch
   auto miss = cache.normalFrameStream(other, 0, limit);
   CHECK_FALSE(miss.cached);
   REQUIRE(miss.count == 1);
+  CHECK(miss.key != 0);
+  CHECK(miss.key == cache.normalFrameStream(other, 0, limit).key);
+  CHECK(miss.key != cache.normalFrameStream(raw, 0, limit).key);
+  CHECK(cache.normalFrameStream(raw, 0, limit).key ==
+        cache.normalFrameStream(translated, 0, limit).key);
   CHECK(miss[0].x == first->front().x);
   CHECK(miss[0].z == first->front().z);
   CHECK(cache.normalFrameStream(translated, 0, limit).cached == first);
@@ -269,11 +274,13 @@ TEST_CASE("normal frames: charge shared coefficients once and reclaim expired ch
   translated.reset();
   raw.reset();
   CHECK(cache.normalFrameStream(other, 0, limit).cached);
+  CHECK(cache.normalFrameStream(other, 0, limit).key == miss.key);
   CHECK(first->front().z == 1); // the independent C++ owner still has its data
   cache.clear();
   auto oversized = cache.normalFrameStream(other, 0, limit - 1);
   CHECK_FALSE(oversized.cached);
   REQUIRE(oversized.count == 1);
+  CHECK(oversized.key != miss.key);
   CHECK(oversized[0].z == 1);
   CHECK(miss[0].z == 1); // still usable across a cache clear
   CHECK(cache.normalFrameStream(other, 0, limit).cached);
@@ -305,4 +312,32 @@ TEST_CASE("normal frames: admission order cannot change a small chart or a singu
     }
     CHECK(first.cached->at(0).z == (reverse ? -1.f : 1.f));
   }
+}
+
+TEST_CASE("normal frames: uncached identity follows source and linear mapping") {
+  extract::MeshCache cache;
+  auto mesh = std::make_shared<extract::MeshData>();
+  mesh->positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+  mesh->indices = {0, 1, 2};
+  mesh->texcoords = {{0, 0}, {1, 0}, {0, 1}};
+  auto original = cache.normalFrameStream(mesh, 0, 0);
+  REQUIRE(!original.cached);
+  REQUIRE(original.key != 0);
+  extract::TextureCoordinateBake mapping{0, {}};
+  mapping.transform.translationT = 16777216.f;
+  auto shifted = cache.baked(nullptr, mesh, {mapping}, 100);
+  CHECK(cache.normalFrameStream(shifted, 0, 0).key == original.key);
+  mapping.transform.scaleS = -1;
+  auto reflected = cache.baked(nullptr, mesh, {mapping}, 100);
+  auto mirror = cache.normalFrameStream(reflected, 0, 0);
+  CHECK(mirror.key != original.key);
+  CHECK(mirror[0].z == -original[0].z);
+  auto morphed = std::make_shared<extract::MeshData>(*mesh);
+  morphed->positions[1].y = 1;
+  CHECK(cache.normalFrameStream(morphed, 0, 0).key != original.key);
+  auto edited = std::make_shared<extract::MeshData>(*mesh);
+  edited->texcoords[1].y = 1;
+  auto change = cache.normalFrameStream(edited, 0, 0);
+  CHECK(change.key != original.key);
+  CHECK(change[0].y != original[0].y);
 }

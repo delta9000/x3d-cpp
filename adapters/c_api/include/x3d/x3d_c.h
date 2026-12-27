@@ -824,6 +824,12 @@ X3D_C_API x3d_status x3d_session_item_mesh(const x3d_session *session, uint32_t 
  * data, read the same coefficients in ranges using caller-owned storage. */
 X3D_C_API x3d_status x3d_session_item_normal_frames(const x3d_session *session, uint32_t id,
                                                     const float **out, size_t *count);
+/* Optional immutable identity of the effective normal frame stream (minor 32).
+ * Zero means no stream. Equal nonzero keys within one loaded library identify
+ * identical coefficients in triangle order, even when no data is borrowed.
+ * Do not persist the key across processes or library reloads. */
+X3D_C_API x3d_status x3d_session_item_normal_frame_key(const x3d_session *session, uint32_t id,
+                                                       uint64_t *key);
 /* Writes exactly count triangles beginning at first to 4*count floats.
  * ERR_ARGUMENT for a range outside the stream or missing destination. */
 X3D_C_API x3d_status x3d_session_item_normal_frame_range(const x3d_session *session, uint32_t id,

@@ -2094,6 +2094,7 @@ FUNCTIONS = {
     "x3d_session_item_transform": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_float)]),
     "x3d_session_item_mesh": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
     "x3d_session_item_normal_frames": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p), C.POINTER(C.c_size_t)]),
+    "x3d_session_item_normal_frame_key": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_uint64)]),
     "x3d_session_item_normal_frame_range": (C.c_int32, [C.c_void_p, C.c_uint32, C.c_size_t, C.c_size_t, C.POINTER(C.c_float)]),
     "x3d_session_item_deformed_mesh": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),
     "x3d_session_item_skin": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p)]),

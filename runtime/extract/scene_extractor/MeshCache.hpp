@@ -184,11 +184,15 @@ private:
   struct Chart {
     WeakMesh raw;
     std::vector<std::pair<std::size_t, TextureTransform2DParams>> mapping;
-    std::map<std::size_t, std::shared_ptr<const Frames>> channels;
+    struct Stream {
+      std::uint64_t key;
+      std::shared_ptr<const Frames> data;
+    };
+    std::map<std::size_t, std::shared_ptr<Stream>> channels;
     // On a raw mesh, permit different bakes with equal linear effects to
     // share coefficients. The active channels above own those coefficients.
     using Key = std::tuple<std::size_t, double, double, int>;
-    std::map<Key, std::weak_ptr<const Frames>> variants;
+    std::map<Key, std::weak_ptr<Stream>> variants;
   };
   std::map<WeakMesh, Chart, std::owner_less<>> charts_;
   std::size_t chartSweep_ = 64;

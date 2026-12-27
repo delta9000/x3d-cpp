@@ -82,9 +82,17 @@ TEST_CASE("C feed: normal frames are optional, shared and follow original triang
   const float *next = nullptr;
   REQUIRE(x3d_session_item_normal_frames(s.session, s.items[1], &next, &count) == X3D_OK);
   CHECK(next == first);
+  uint64_t key = 0, shared = 0;
+  REQUIRE(x3d_session_item_normal_frame_key(s.session, id, &key) == X3D_OK);
+  REQUIRE(key != 0);
+  REQUIRE(x3d_session_item_normal_frame_key(s.session, s.items[1], &shared) == X3D_OK);
+  CHECK(shared == key);
+  CHECK(x3d_session_item_normal_frame_key(s.session, id, nullptr) == X3D_ERR_ARGUMENT);
   for (auto i : {2, 3}) {
     REQUIRE(x3d_session_item_normal_frames(s.session, s.items[i], &next, &count) == X3D_OK);
     CHECK(next == nullptr);
+    REQUIRE(x3d_session_item_normal_frame_key(s.session, s.items[i], &shared) == X3D_OK);
+    CHECK(shared == 0);
     CHECK(count == 0);
   }
   CHECK(x3d_session_item_normal_frames(s.session, UINT32_MAX, &next, &count) == X3D_ERR_NOT_FOUND);
@@ -577,6 +585,41 @@ TEST_CASE("C feed: a movie report refuses values no movie has") {
     CHECK(x3d_session_report_movie(s.session, movie, &report) == X3D_OK);
   }
   CHECK(x3d_session_tick(s.session, 1) == X3D_OK);
+}
+
+// Run with --no-skip --test-case="C feed: frame identities*" to exercise
+// the actual 64 MiB boundary. The baked meshes alone need hundreds of MiB.
+TEST_CASE("C feed: frame identities survive pressure and distinguish changes" * doctest::skip()) {
+  std::string xml = "<X3D profile='Full' version='4.0'><Scene>";
+  std::string faces;
+  for (int i = 0; i < 65536; ++i) faces += "0 1 2 ";
+  for (int i = 0; i < 65; ++i) {
+    xml += i == 64 ? "<Shape DEF='Overflow'>" : "<Shape>";
+    xml += "<Appearance><Material><PixelTexture containerField='normalTexture' image='1 1 3 0xDA80DA'/>"
+           "</Material><TextureTransform rotation='" + std::to_string(i * .01) + "'/></Appearance>";
+    xml += i == 0 ? "<IndexedTriangleSet DEF='G' index='" + faces +
+                       "'><Coordinate point='0 0 0 1 0 0 0 1 0'/><Normal vector='0 0 1 0 0 1 0 0 1'/>"
+                       "<TextureCoordinate point='0 0 1 0 0 1'/></IndexedTriangleSet>"
+                  : "<IndexedTriangleSet USE='G'/>";
+    xml += "</Shape>";
+  }
+  for (int i = 1; i < 32; ++i)
+    xml += "<Transform translation='" + std::to_string(i) + " 0 0'><Shape USE='Overflow'/></Transform>";
+  Session s(xml + "</Scene></X3D>");
+  REQUIRE(s.items.size() == 96);
+  uint64_t key = 0;
+  for (size_t i = 0; i < s.items.size(); ++i) {
+    const float *data = nullptr;
+    size_t count = 0;
+    REQUIRE(x3d_session_item_normal_frames(s.session, s.items[i], &data, &count) == X3D_OK);
+    REQUIRE(count == 65536);
+    REQUIRE((data == nullptr) == (i >= 64));
+    uint64_t next = 0;
+    REQUIRE(x3d_session_item_normal_frame_key(s.session, s.items[i], &next) == X3D_OK);
+    REQUIRE(next != 0);
+    CHECK((next == key) == (i > 64));
+    key = next;
+  }
 }
 
 TEST_SUITE_END();
