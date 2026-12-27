@@ -53,6 +53,8 @@ export const meshMethods = {
     const base = mesh.baseMesh ?? mesh;
     if (base.topology !== C.X3D_TOPOLOGY_TRIANGLES) return base;
     const br = this.browser, b = br.b;
+    if (typeof b.fn.x3d_abi_minor !== "function" || b.fn.x3d_abi_minor() < 32 ||
+        typeof b.fn.x3d_session_item_normal_frames !== "function") return base;
     return b.scoped(a => {
       const out = a.out(), len = a.out();
       br._check(b.fn.x3d_session_item_normal_frames(br.session, id, out, len));
