@@ -75,26 +75,36 @@ inline bool rejectsFragments(const ex::MeshData &mesh, const glsl::mat4 &mv,
   return true;
 }
 
-inline bool culled(const ex::RenderItem &item, const ex::MeshData &mesh,
+// The frustum test needs only bounds. Fetch posed corners lazily if a
+// user clip plane requires a fragment coverage check.
+template <typename FetchMesh>
+inline bool culled(const ex::RenderItem &item, ex::Topology topology, FetchMesh fetchMesh,
                    const runtime::Aabb &box, const glsl::mat4 &view, const glsl::mat4 &proj,
                    const ex::ViewportRegion &region, int samples, bool shadow = false) {
   if (box.empty) return false;
   const glsl::mat4 model(item.worldTransform);
   const auto mv = view * model;
   // Match the rasterizer's matrix association, including the line path.
-  const auto mvp = mesh.topology == ex::Topology::Lines ? proj * view * model : proj * mv;
+  const auto mvp = topology == ex::Topology::Lines ? proj * view * model : proj * mv;
   if (!item.shaderProgram && !ex::Frustum(runtime::Mat4{mvp.m}).visible(box)) return true;
   // Lines and points clip the segment or centre to the frustum before
   // stamping their footprint. Only triangles evaluate user clip planes.
-  if (mesh.topology == ex::Topology::Triangles) {
+  if (topology == ex::Topology::Triangles) {
     for (const auto &cp : item.clipPlanes) {
       const glsl::vec4 p(cp.planeWorld);
       if (!ex::pullPlane(item.worldTransform, {p.x, p.y, p.z, p.w}).outside(box)) continue;
       const glsl::vec4 eye(runtime::transformPlane(runtime::Mat4{view.m}, cp.planeWorld));
-      if (rejectsFragments(mesh, mv, mvp, region, samples, shadow, eye)) return true;
+      if (rejectsFragments(fetchMesh(), mv, mvp, region, samples, shadow, eye)) return true;
     }
   }
   return false;
+}
+
+inline bool culled(const ex::RenderItem &item, const ex::MeshData &mesh,
+                   const runtime::Aabb &box, const glsl::mat4 &view, const glsl::mat4 &proj,
+                   const ex::ViewportRegion &region, int samples, bool shadow = false) {
+  return culled(item, mesh.topology, [&]() -> const auto & { return mesh; },
+                box, view, proj, region, samples, shadow);
 }
 
 } // namespace x3d::cpuraster::culling

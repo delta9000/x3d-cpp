@@ -51,14 +51,16 @@ static std::vector<EyeLight> ambientOnlyLight() {
 
 // Two disjoint half-transparent triangles over black. The red skin moves
 // across the blue triangle in depth, leaving its bind mesh at z = -1.
+// Bind corners are outside the frustum. The unused fourth coordinate would
+// reverse the first depth comparison if the renderer averaged source points.
 static void blendedSkinDepth() {
   auto session = x3d::runtime::RuntimeSession::create(x3d::codec::parseDocument(R"(
     <X3D profile="Full" version="4.0"><Scene><Viewpoint position="0 0 5"/>
       <HAnimHumanoid name="human">
-        <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton"
+        <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton" translation="-100 0 0"
                     skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/>
         <HAnimJoint USE="Root" containerField="joints"/>
-        <Coordinate DEF="C" containerField="skinCoord" point="-2 -2 -1 2 -2 -1 0 2 -1"/>
+        <Coordinate DEF="C" containerField="skinCoord" point="98 -2 -1 102 -2 -1 100 2 -1 100 0 500"/>
         <Shape containerField="skin">
           <Appearance><UnlitMaterial emissiveColor="1 0 0" transparency=".5"/></Appearance>
           <IndexedFaceSet coordIndex="0 1 2 -1"><Coordinate USE="C"/></IndexedFaceSet>
@@ -81,7 +83,7 @@ static void blendedSkinDepth() {
   check(.25f, .5f);
   for (int t = 1; t <= 2; ++t) {
     const float z = t == 1 ? 2.f : 0.f;
-    CHECK(ctx.writeField(root.get(), "translation", x3d::core::SFVec3f{0, 0, z}) ==
+    CHECK(ctx.writeField(root.get(), "translation", x3d::core::SFVec3f{-100, 0, z}) ==
           x3d::runtime::FieldWriteResult::Ok);
     session->tick(t);
     session->delta();
