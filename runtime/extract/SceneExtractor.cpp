@@ -1004,7 +1004,7 @@ void SceneExtractor::Impl::walk(const X3DNode *n, const Mat4 &worldM, PathKey &p
         return dynamic_cast<const x3d::nodes::Shape *>(ancestor) != nullptr;
       })) {
     // X3D §26.3.2 also permits geometry nodes directly in Humanoid.skin.
-    MeshRef mesh = cachedRawMesh(n, nullptr);
+    MeshRef mesh = cachedRawMesh(n, nullptr, displacingCoordOwner(n, path));
     if (!mesh->indices.empty()) emit(*n, path, here, n, std::move(mesh), delta);
     else rememberUnplacedGeometry(n, path);
   } else if (specialPlacement && dynamic_cast<const x3d::nodes::GaussianSplats *>(n)) {
