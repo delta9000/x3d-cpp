@@ -602,16 +602,24 @@ inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
   tsN.x *= normalScale;
   tsN.y *= normalScale;
   tsN = glsl::normalize(tsN);
-  const glsl::vec2 dUVdx = coordinates.dx, dUVdy = coordinates.dy;
-  const float det = dUVdx.x * dUVdy.y - dUVdx.y * dUVdy.x;
-  // Test the angle between derivatives. UV scale and screen resolution
-  // both change their lengths even for a perfectly regular mapping.
-  if (std::fabs(det) <= 1e-6f * glsl::length(dUVdx) * glsl::length(dUVdy)) return Ngeo;
-  glsl::vec3 T = glsl::normalize(
-      (f.dPosEyeDx * dUVdy.y - f.dPosEyeDy * dUVdx.y) / det);
+  // Scale U and V independently. This bounds the products even for very
+  // different texture densities. Only the sign of the determinant survives
+  // normalization of T and the handedness test for B.
+  const auto dx = coordinates.dx, dy = coordinates.dy;
+  const float su = std::max({std::fabs(dx.x), std::fabs(dy.x), 1e-37f});
+  const float sv = std::max({std::fabs(dx.y), std::fabs(dy.y), 1e-37f});
+  const glsl::vec2 u{dx.x / su, dy.x / su}, v{dx.y / sv, dy.y / sv};
+  const float det = u.x * v.y - u.y * v.x;
+  // Differencing two interpolated UVs inherits rounding error from their
+  // values, including any offset. Allow a few ulps in each scaled gradient.
+  const float error = 1e-6f + 1e-6f * std::fabs(coordinates.uv.x) / su +
+                      1e-6f * std::fabs(coordinates.uv.y) / sv;
+  if (!(std::fabs(det) > error)) return Ngeo;
+  const float orientation = det < 0 ? -1.0f : 1.0f;
+  glsl::vec3 T = glsl::normalize((f.dPosEyeDx * v.y - f.dPosEyeDy * v.x) * orientation);
   T = glsl::normalize(T - glsl::dot(T, Ngeo) * Ngeo); // Gram-Schmidt.
   const glsl::vec3 uvBitangent =
-      (f.dPosEyeDy * dUVdx.x - f.dPosEyeDx * dUVdy.x) / det;
+      (f.dPosEyeDy * u.x - f.dPosEyeDx * u.y) * orientation;
   glsl::vec3 B = glsl::cross(Ngeo, T);
   if (glsl::dot(B, uvBitangent) < 0.0f) B = -B;
   return glsl::normalize(T * tsN.x + B * tsN.y + Ngeo * tsN.z);

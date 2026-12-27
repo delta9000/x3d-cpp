@@ -61,6 +61,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
   float3 tc3[4] = { v.tc3a, v.tc3b, v.tc3c, v.tc3d };
   float4 texels[SLOTS] = {};
   let nc = min(T.t[4].channel, 3u);
+  var normalUV = uvs[nc];
   var duvx = dxs[nc]; var duvy = dys[nc];         // of the normal texture's coordinates
   for (uint k = 0u; !classicSurface && k < SLOTS; k++) {
     let c = min(T.t[k].channel, 3u);
@@ -92,7 +93,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
         uy = genUv(k, v.posEye + dPy, v.normalEye + dNy, v.posLocal + dLy, v.normalLocal + dMy, front) - uv;
       }
       texels[k] = sampleTex(k, uv, ux, uy);
-      if (k == 4u) { duvx = ux; duvy = uy; }
+      if (k == 4u) { normalUV = uv; duvx = ux; duvy = uy; }
     }
   }
 
@@ -136,11 +137,17 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
   if (mapped(4u)) {                     // tangent-space normal map, derivative TBN
     var tsN = texels[4].xyz * 2.0 - float3(1.0);
     tsN = normalize(float3(tsN.xy * m.normalScale, tsN.z));
-    let det = duvx.x * duvy.y - duvx.y * duvy.x;
-    if (abs(det) > 1e-6 * length(duvx) * length(duvy)) {
-      var Tg = normalize((dPx * duvy.y - dPy * duvx.y) / det);
+    // Bound the products per UV axis and account for interpolation
+    // roundoff in each derivative, including the coordinate offset.
+    let span = max(max(abs(duvx), abs(duvy)), float2(1e-37));
+    let dx = duvx / span;
+    let dy = duvy / span;
+    let error = (1e-6 * abs(normalUV)) / span;
+    let det = dx.x * dy.y - dx.y * dy.x;
+    if (abs(det) > 1e-6 + error.x + error.y) {
+      var Tg = normalize((dPx * dy.y - dPy * dx.y) * sign(det));
       Tg = normalize(Tg - dot(Tg, Ngeo) * Ngeo);
-      let uvB = (dPy * duvx.x - dPx * duvy.x) / det;
+      let uvB = (dPy * dx.x - dPx * dy.x) * sign(det);
       var B = cross(Ngeo, Tg);
       if (dot(B, uvB) < 0.0) { B = -B; }
       N = normalize(Tg * tsN.x + B * tsN.y + Ngeo * tsN.z);

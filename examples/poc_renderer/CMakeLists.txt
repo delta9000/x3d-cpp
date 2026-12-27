@@ -169,6 +169,10 @@ add_test(NAME x3d_poc_positional_light_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/positional_light_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>)
 
+add_test(NAME x3d_poc_normal_map_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/normal_map_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer>)
+
 # Real GL regression: eye-space texture coordinate generation.
 add_test(NAME x3d_poc_texgen_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/texgen_gl_test.py"

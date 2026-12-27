@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from tests.normal_map_pixels import check_normal_maps
 from tests.spec_models import all_pixel_models, pixels
 
 # Every checked pixel must equal the CPU's. BackgroundPanorama is left to the
@@ -192,6 +193,8 @@ def suite(args, render):
 
 
 def models(args, render):
+    if "MaterialTextureMapping" in args.models:
+        check_normal_maps(render)
     classes = all_pixel_models()
     report = {}
     failed = False

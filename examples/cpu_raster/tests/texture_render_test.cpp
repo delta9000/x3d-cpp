@@ -39,36 +39,50 @@ static cr::Texture toTex(const ex::TexturePixels &p, bool srgb = false) {
 
 // A constant normal map tilts the normal towards +X. Changing the UV
 // footprint alone cannot change the lighting from a +X source.
-static float normalMapPixel(const std::string &material, const std::string &uv) {
+static cr::Framebuffer normalMapFrame(const std::string &material, const std::string &uv,
+                                      int size = 64, const std::string &scale = "1 1 1") {
   const std::string scene =
       "<X3D profile='Full' version='4.0'><Scene>"
       "<NavigationInfo headlight='false'/><Viewpoint position='0 0 5'/>"
       "<DirectionalLight direction='-1 0 0'/>"
-      "<Shape><Appearance><" + material + ">"
+      "<Transform scale='" + scale + "'><Shape><Appearance><" + material + ">"
       "<PixelTexture containerField='normalTexture' image='1 1 3 0xDA80DA'/>"
       "</" + material + "></Appearance>"
       "<IndexedFaceSet coordIndex='0 1 2 3 -1'>"
       "<Coordinate point='-2 -2 0 2 -2 0 2 2 0 -2 2 0'/>"
       "<TextureCoordinate point='" + uv + "'/>"
-      "</IndexedFaceSet></Shape></Scene></X3D>";
+      "</IndexedFaceSet></Shape></Transform></Scene></X3D>";
   auto session = x3d::runtime::RuntimeSession::create(x3d::codec::parseDocument(scene));
   session->fullSnapshot();
   cr::RenderOptions opt;
-  opt.width = opt.height = 64;
-  return cr::renderScene(session->context(), session->extractor(), opt).colorAt(32, 32).x;
+  opt.width = opt.height = size;
+  return cr::renderScene(session->context(), session->extractor(), opt);
 }
 
 int main() {
   for (const char *material : {"Material", "PhysicalMaterial"}) {
-    const float full = normalMapPixel(material, "0 0 1 0 1 1 0 1");
-    const float small = normalMapPixel(material, "0 0 .01 0 .01 .01 0 .01");
-    const float mirrored = normalMapPixel(material, "0 0 -.01 0 -.01 .01 0 .01");
-    const float collapsed = normalMapPixel(material, "0 0 1 1 2 2 1 1");
-    std::fprintf(stderr, "%s full=%f small=%f collapsed=%f\n", material, full, small, collapsed);
-    CHECK(full > 0.1f);
-    CHECK(std::fabs(full - small) < 1e-4f);
-    CHECK(mirrored < 1e-4f);
-    CHECK(collapsed < 1e-4f);
+    const auto full = normalMapFrame(material, "0 0 1 0 1 1 0 1");
+    CHECK(full.colorAt(32, 32).x > 0.1f);
+    // Scan the interior. Collinear UVs with an offset can flicker on just
+    // some pixel quads when interpolation error looks like a tangent frame.
+    const auto checkArea = [&](const cr::Framebuffer &frame, bool lit) {
+      const int n = frame.width();
+      int mismatches = 0;
+      for (int y = 3 * n / 8; y < 5 * n / 8; ++y)
+        for (int x = 3 * n / 8; x < 5 * n / 8; ++x) {
+          const float expected = lit ? full.colorAt(x, y).x : 0;
+          if (!(std::fabs(frame.colorAt(x, y).x - expected) < 1e-4f)) ++mismatches;
+        }
+      CHECK(mismatches == 0);
+    };
+    checkArea(normalMapFrame(material, "0 0 .01 0 .01 .01 0 .01"), true);
+    checkArea(normalMapFrame(material, "0 0 1 0 1 1e22 0 1e22"), true);
+    checkArea(normalMapFrame(material, "0 0 1e-20 0 1e-20 1e-20 0 1e-20"), true);
+    checkArea(normalMapFrame(material, "0 0 -.01 0 -.01 .01 0 .01"), false);
+    checkArea(normalMapFrame(material, "0 0 1 1 2 2 1 1"), false);
+    const char *offset = ".25 .5 .5 .75 .75 1 .5 .75";
+    checkArea(normalMapFrame(material, offset), false);
+    checkArea(normalMapFrame(material, offset, 256, ".625 1.625 2"), false);
   }
 
   // UV-grid orientation: red=U (→right), green=V (→up), bottom-left origin.

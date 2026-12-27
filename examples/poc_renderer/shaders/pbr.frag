@@ -248,11 +248,17 @@ void main() {
         vec3 dPdy  = dFdy(vPosEye);
         vec2 dUVdx = dFdx(nuv);
         vec2 dUVdy = dFdy(nuv);
-        float det  = dUVdx.x * dUVdy.y - dUVdx.y * dUVdy.x;
-        if (abs(det) > 1e-6 * length(dUVdx) * length(dUVdy)) {
-            vec3 T = normalize((dPdx * dUVdy.y - dPdy * dUVdx.y) / det);
+        // Scale each UV gradient separately. Differencing interpolated
+        // coordinates inherits a few ulps of error from the UV offset.
+        vec2 span = max(max(abs(dUVdx), abs(dUVdy)), vec2(1e-37));
+        vec2 dx = dUVdx / span;
+        vec2 dy = dUVdy / span;
+        vec2 error = (1e-6 * abs(nuv)) / span;
+        float det = dx.x * dy.y - dx.y * dy.x;
+        if (abs(det) > 1e-6 + error.x + error.y) {
+            vec3 T = normalize((dPdx * dy.y - dPdy * dx.y) * sign(det));
             T = normalize(T - dot(T, Ngeo) * Ngeo);
-            vec3 uvBitangent = (dPdy * dUVdx.x - dPdx * dUVdy.x) / det;
+            vec3 uvBitangent = (dPdy * dx.x - dPdx * dy.x) * sign(det);
             vec3 B = cross(Ngeo, T);
             if (dot(B, uvBitangent) < 0.0) B = -B;
             N = normalize(T * tsN.x + B * tsN.y + Ngeo * tsN.z);
