@@ -8,6 +8,7 @@
 #include "../../LayerRender.hpp"
 #include "Culling.hpp"
 #include "Framebuffer.hpp"
+#include "GeometryFields.hpp"
 #include "Intersect.hpp"
 #include "MaterialShader.hpp"
 #include "Rasterizer.hpp"
@@ -479,6 +480,21 @@ inline std::vector<glsl::vec4> clipPlanes(const rt::extract::RenderItem &it,
   return clipEye;
 }
 
+// The retained particle mesh is only a template. A live colour ramp can
+// lower alpha unless a Material or the template's own colours override it
+// (§40.4.5). Inspect the frame without expanding all its quads a second time.
+inline bool blendedForView(const rt::extract::SceneExtractor &extractor,
+                           rt::extract::RenderItemId id, const rt::extract::RenderItem &it) {
+  if (it.material.blended(it.mesh->colorsHaveAlpha)) return true;
+  if (!it.particles || it.mesh->hasColors || it.material.alphaMode != rt::extract::AlphaMode::Auto)
+    return false;
+  const auto *frame = extractor.particleFrame(id);
+  if (!frame || std::none_of(frame->colors.begin(), frame->colors.end(),
+                             [](const auto &c) { return c.a < 1; })) return false;
+  const auto appearance = rt::geombounds::getNode(*it.particles->node, "appearance");
+  return !appearance || !rt::geombounds::getNode(*appearance, "material");
+}
+
 inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
                            const rt::extract::SceneExtractor &extractor,
                            const RenderOptions &opt, const examples::LayerPass &pass,
@@ -506,7 +522,7 @@ inline void drawShadowMaps(std::vector<EyeLight> &eyeLights,
     const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
     if (mesh.positions.empty() || mesh.indices.empty()) continue;
     const bool casts = it.castShadow && mesh.topology == ex::Topology::Triangles &&
-                       !it.material.blended(it.mesh->colorsHaveAlpha);
+                       !blendedForView(extractor, id, it);
     rt::Aabb bounds;
     if (fit)
       for (const auto &p : mesh.positions) bounds.expand(it.worldTransform.transformPoint(p));
@@ -723,8 +739,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       splats.push_back(&it);
       continue;
     }
-    const ex::MaterialDesc &mat = it.material;
-    if (!mat.blended(it.mesh->colorsHaveAlpha)) { // §12.4.2: OPAQUE and MASK are never mixed
+    if (!blendedForView(extractor, id, it)) { // §12.4.2: OPAQUE and MASK are never mixed
       opaque.push_back(id);
     } else {
       const SFVec3f local = it.particles ? SFVec3f{0, 0, 0} : centroid(*it.mesh).toSF();

@@ -1,0 +1,12 @@
+- id: CPU-PARTICLE-RAMP-ALPHA
+  nodes: [ParticleSystem, ColorRGBA]
+  component: ParticleSystems
+  clause: "40.4.5, 12.4.2"
+  severity: minor
+  status: fixed
+  fields: [ParticleSystem.color]
+  summary: "The CPU reference renderer treated particles with translucent ramp colours as opaque."
+  note: >-
+    In AUTO mode the live frame supplies alpha when the template and Material
+    leave colour to the ramp. The particle_render_test.cpp pixel checks cover
+    zero, half and full coverage, a Material override and shadow casting.
