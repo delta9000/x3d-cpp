@@ -374,3 +374,27 @@ TEST_CASE("light system: PointLight shadow controls: defaults + authored (X3D 4.
   CHECK((lights2[0].shadows == true));
   CHECK((feq(lights2[0].shadowIntensity, 0.35f)));
 }
+
+TEST_CASE("light system: direction magnitude does not change the transformed unit axis") {
+  for (const char *type : {"DirectionalLight", "SpotLight"}) {
+    for (float magnitude : {1.0f, 1e-20f, 1e20f, 1e38f}) {
+      CAPTURE(type);
+      CAPTURE(magnitude);
+      auto light = createX3DNode(type);
+      setF(light, "direction", SFVec3f{magnitude, 0, -magnitude});
+      auto parent = createX3DNode("Transform");
+      setF(parent, "scale", SFVec3f{3, 1, 4});
+      addChild(parent, light);
+      Scene scene;
+      scene.addRootNode(parent);
+      X3DExecutionContext ctx;
+      ctx.buildSceneGraph(scene);
+      const auto lights = extract::LightSystem{}.collect(scene, ctx.geoProjection());
+      REQUIRE(lights.size() == 1);
+      const auto axis = lights.front().worldDirection;
+      CHECK(axis.x == doctest::Approx(0.6f));
+      CHECK(axis.y == 0);
+      CHECK(axis.z == doctest::Approx(-0.8f));
+    }
+  }
+}

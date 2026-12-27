@@ -93,6 +93,21 @@ LightDesc::Type lightType(const std::string &t, bool &isLight) {
   return LightDesc::Type::Directional;
 }
 
+// A direction has no distance threshold. Keep both the transform and the
+// squared length in double until the result fits in a unit vector.
+SFVec3f lightDirection(const Mat4 &world, const SFVec3f &dir) {
+  const auto component = [&](int row) {
+    return world.m[row] * static_cast<double>(dir.x) +
+           world.m[row + 4] * static_cast<double>(dir.y) +
+           world.m[row + 8] * static_cast<double>(dir.z);
+  };
+  const double x = component(0), y = component(1), z = component(2);
+  const double length = std::sqrt(x * x + y * y + z * z);
+  if (!(length > 0)) return {};
+  return {static_cast<float>(x / length), static_cast<float>(y / length),
+          static_cast<float>(z / length)};
+}
+
 // Read every light field reflection-generic by spec name; world-resolve the
 // direction/location through the accumulated matrix. Unset fields fall back to
 // their X3D spec defaults (which also match the LightDesc member defaults).
@@ -121,7 +136,7 @@ LightDesc makeLight(const X3DNode &n, LightDesc::Type type,
   // Directional/Spot carry a direction; world-resolve (w=0) + renormalize.
   if (type == LightDesc::Type::Directional || type == LightDesc::Type::Spot) {
     SFVec3f dir = geombounds::getField<SFVec3f>(n, "direction", SFVec3f{0, 0, -1});
-    L.worldDirection = vec3::normalize(worldM.transformDirection(dir));
+    L.worldDirection = lightDirection(worldM, dir);
   }
   // Point/Spot carry a location/attenuation/radius; world-resolve location.
   if (type == LightDesc::Type::Point || type == LightDesc::Type::Spot) {
