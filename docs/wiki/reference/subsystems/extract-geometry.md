@@ -146,9 +146,12 @@ rebuild the diagnostics and counts. Placements sharing a geometry node use
 one resolver answer per walk, and each refused placement contributes to the
 counts. Unknown geometry without a resolver also counts as skipped.
 
-A new Ready answer gets a fresh `GeomId`, even when the URL is unchanged.
-A host can retain uploads across Switch and LOD changes. Placements sharing
-the same answer share its upload key.
+When a Switch or LOD resolves changed packed geometry at the same URL,
+every active USE shares the new payload and a fresh `GeomId`. A scoped
+walk reports surviving placements in `updatedGeometry`. If the answer
+matches the survivor’s layout, draw state, bounds and bytes, the scoped
+walk reuses its upload key without a geometry update. A Pending answer
+removes the surviving placements until the shared retry succeeds.
 
 ## Checked packed mesh access
 

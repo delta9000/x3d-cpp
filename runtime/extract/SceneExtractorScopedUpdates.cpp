@@ -565,6 +565,20 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
   std::unordered_set<RenderItemId> added(delta.added.begin(), delta.added.end());
   for (RenderItemId id : walked.added)
     if (added.insert(id).second) delta.added.push_back(id);
+  // A packed answer also applies to USEs outside the walked subtree.
+  // Scalar edits may have refreshed those same records earlier this tick.
+  if (!walked.updatedGeometry.empty()) {
+    std::unordered_set<RenderItemId> published(delta.updatedGeometry.begin(), delta.updatedGeometry.end());
+    for (auto id : walked.updatedGeometry)
+      if (published.insert(id).second) delta.updatedGeometry.push_back(id);
+  }
+  if (!walked.removed.empty()) {
+    for (auto id : walked.removed) {
+      if (liveIds_.contains(id)) delta.removed.push_back(id);
+      added.erase(id);
+    }
+    std::erase_if(delta.added, [&](RenderItemId id) { return !added.contains(id); });
+  }
   for (auto it = dormantGeometry_.begin(); it != dormantGeometry_.end();)
     it = geomOwners_.count(*it) ? dormantGeometry_.erase(it) : std::next(it);
   if (currentFogDeps) {

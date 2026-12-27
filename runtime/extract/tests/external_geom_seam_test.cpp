@@ -699,3 +699,85 @@ TEST_CASE("external geom seam: a new packed answer cannot alias an earlier uploa
   CHECK(upload.geometry_ext.packed->attribute_data ==
         fresh.item(snapshot.added[0]).geometry_ext.packed->attribute_data);
 }
+
+TEST_CASE("external geom seam: a Switch refreshes a packed USE outside its branch") {
+  float x = 0;
+  bool solid = true, ready = true;
+  SessionOptions options;
+  SUBCASE("scoped selection") {}
+  SUBCASE("full selection walk") { options.meshOptions.scopedSelectionRefresh = false; }
+  options.meshOptions.externalGeometryResolver = [&](const ExternalGeometryRequest &) {
+    if (!ready) return PackedMesh{};
+    auto mesh = makeTrianglePacked();
+    mesh.solid = solid;
+    std::memcpy(mesh.attribute_data[0].data(), &x, sizeof x);
+    return mesh;
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.1'><Scene>
+      <Switch DEF='Choice' whichChoice='0'>
+        <Shape><InlineGeometry DEF='G' url='"triangle"'/></Shape>
+      </Switch>
+      <Shape DEF='Outside'><InlineGeometry USE='G'/></Shape>
+    </Scene></X3D>)"), options);
+  auto &ex = session->extractor();
+  const auto initial = session->fullSnapshot();
+  REQUIRE(initial.added.size() == 2);
+  const auto survivor = initial.added.back();
+  REQUIRE(ex.item(survivor).path.back() == session->scene().resolve("Outside").get());
+  auto retained = ex.item(survivor);
+  const auto choice = session->scene().resolve("Choice");
+  double time = 0;
+  const auto select = [&](int index) {
+    session->context().postEvent(choice.get(), "whichChoice", SFInt32{index});
+    session->tick(++time);
+    return session->delta();
+  };
+  // Changed bytes, an identical answer, a culling-only edit, then
+  // the original payload again.
+  struct Answer { float x; bool solid; };
+  for (auto next : {Answer{1, true}, Answer{1, true}, Answer{1, false}, Answer{0, true}}) {
+    CAPTURE(next.x);
+    CAPTURE(next.solid);
+    const auto hide = select(-1);
+    REQUIRE(hide.removed == std::vector<RenderItemId>{initial.added.front()});
+    if (!hide.updatedGeometry.empty()) retained = ex.item(survivor);
+    const auto previous = retained.geometry;
+    const bool changed = x != next.x || solid != next.solid;
+    x = next.x;
+    solid = next.solid;
+    const auto show = select(0);
+    REQUIRE(show.added == std::vector<RenderItemId>{initial.added.front()});
+    CHECK(show.removed.empty());
+    if (changed) {
+      CHECK(show.updatedGeometry == std::vector<RenderItemId>{survivor});
+      CHECK(ex.item(survivor).geometry != previous);
+    } else if (options.meshOptions.scopedSelectionRefresh) {
+      CHECK(show.updatedGeometry.empty());
+      CHECK(ex.item(survivor).geometry == previous);
+    }
+    if (!show.updatedGeometry.empty()) retained = ex.item(survivor);
+    const auto &inside = ex.item(show.added.front());
+    CHECK(inside.geometry == retained.geometry);
+    CHECK(retained.geometry_ext.packed->solid == solid);
+    CHECK(inside.geometry_ext.packed == retained.geometry_ext.packed);
+    SceneExtractor fresh(session->context(), session->scene(), options.meshOptions);
+    const auto snapshot = fresh.fullSnapshot();
+    REQUIRE(snapshot.added.size() == 2);
+    for (auto id : snapshot.added)
+      CHECK(fresh.item(id).geometry_ext.packed->attribute_data == retained.geometry_ext.packed->attribute_data);
+  }
+
+  // The next answer can also be Pending. Both placements must disappear
+  // until one retry can republish the shared payload.
+  select(-1);
+  ready = false;
+  const auto pending = select(0);
+  CHECK(pending.removed == std::vector<RenderItemId>{survivor});
+  CHECK(pending.added.empty());
+  ready = true;
+  session->tick(++time);
+  const auto retry = session->delta();
+  REQUIRE(retry.added.size() == 2);
+  CHECK(ex.item(retry.added.front()).geometry == ex.item(retry.added.back()).geometry);
+}
