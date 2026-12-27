@@ -1,6 +1,8 @@
 #include "JoltBackendDetail.hpp"
 
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
@@ -20,6 +22,124 @@ using namespace JPH;
 
 namespace x3d::runtime {
 using namespace jolt;
+
+NativePhysics &JoltBackend::nativePhysics() { return *impl_; }
+
+namespace {
+
+// Jolt's float ray/sphere quadratic can round distance² - radius² to
+// distance² and return the sphere centre (or miss it). Compare candidates
+// before discarding any hit, including individual leaves of a compound.
+class SegmentLeaves final : public TransformedShapeCollector {
+public:
+  explicit SegmentLeaves(const RRayCast &segment) : ray(segment) {}
+
+  void AddHit(const TransformedShape &shape) override {
+    RayCastResult hit;
+    double fraction;
+    Vec3 normal = Vec3::sZero();
+    if (shape.mShape->GetSubType() == EShapeSubType::Sphere) {
+      // The backend builds spheres at their final radius (unit shape scale).
+      const double radius = static_cast<const SphereShape *>(shape.mShape.GetPtr())->GetRadius();
+      const DVec3 offset = DVec3(ray.mOrigin) - DVec3(shape.mShapePositionCOM);
+      fraction = 0;
+      if (offset.LengthSq() > radius * radius) {
+        const DVec3 direction(ray.mDirection);
+        const double lengthSq = direction.LengthSq();
+        const double closest = -offset.Dot(direction) / lengthSq;
+        if (closest <= 0) return;
+        // Compare squared distances scaled by |direction|². Projecting
+        // first can round an exact tangent outside the sphere, while an
+        // epsilon would also admit nearby misses. The cross product avoids
+        // subtracting the large squared distance along the ray.
+        const DVec3 cross = offset.Cross(direction);
+        const double scaledChordSq = radius * radius * lengthSq - cross.LengthSq();
+        if (scaledChordSq < 0) return;
+        const double halfChord = std::sqrt(scaledChordSq) / lengthSq;
+        const DVec3 perpendicular = direction.Cross(cross) / lengthSq;
+        fraction = closest - halfChord;
+        // An exact endpoint hit may round a double ulp beyond the segment.
+        if (fraction > 1 && (offset + direction).LengthSq() <= radius * radius)
+          fraction = 1;
+        // Compute relative to the centre before rounding the world point.
+        normal = Vec3((perpendicular - halfChord * direction) / radius);
+      }
+      hit.mSubShapeID2 = shape.mSubShapeIDCreator.GetID();
+    } else {
+      if (!shape.CastRay(ray, hit)) return;
+      fraction = hit.mFraction;
+      if (fraction > 0 && fraction < nearest)
+        normal = shape.GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, ray.GetPointOnRay(hit.mFraction));
+    }
+    if (!(fraction >= 0 && fraction <= 1 && fraction < nearest)) return;
+    nearest = fraction;
+    worldPoint = DVec3(ray.mOrigin) + fraction * DVec3(ray.mDirection);
+    const Vec3 point(worldPoint);
+    result.part = static_cast<std::uint32_t>(shape.GetSubShapeUserData(hit.mSubShapeID2));
+    result.fraction = static_cast<float>(fraction);
+    result.position = {point.GetX(), point.GetY(), point.GetZ()};
+    result.normal = {normal.GetX(), normal.GetY(), normal.GetZ()};
+  }
+
+  RRayCast ray;
+  double nearest = 2;
+  DVec3 worldPoint = DVec3::sZero();
+  SegmentHit result;
+};
+
+class SegmentBodies final : public RayCastBodyCollector {
+public:
+  SegmentBodies(const BodyLockInterface &locks, BodyHandle ignored, SegmentLeaves &leaves)
+      : locks_(locks), ignored_(ignored), leaves_(leaves) {}
+
+  void AddHit(const BroadPhaseCastResult &candidate) override {
+    BodyLockRead lock(locks_, candidate.mBodyID);
+    if (!lock.SucceededAndIsInBroadPhase()) return;
+    const Body &body = lock.GetBody();
+    if (body.GetUserData() == ignored_ || body.GetObjectLayer() == Layers::GHOST ||
+        body.IsSensor()) return;
+    const auto &ray = leaves_.ray;
+    const double previous = leaves_.nearest;
+    body.GetTransformedShape().CollectTransformedShapes(
+        AABox::sFromTwoPoints(ray.mOrigin, ray.GetPointOnRay(1)), leaves_);
+    if (leaves_.nearest < previous) {
+      const Vec3 lever(leaves_.worldPoint - DVec3(body.GetCenterOfMassPosition()));
+      const Vec3 velocity = body.GetPointVelocityCOM(lever);
+      leaves_.result.body = body.GetUserData();
+      leaves_.result.pointVelocity = {velocity.GetX(), velocity.GetY(), velocity.GetZ()};
+      if (leaves_.nearest == 0) ForceEarlyOut();
+    }
+  }
+
+private:
+  const BodyLockInterface &locks_;
+  BodyHandle ignored_;
+  SegmentLeaves &leaves_;
+};
+
+} // namespace
+
+bool JoltBackend::Impl::castSegment(WorldHandle world, const SFVec3f &origin,
+                                    const SFVec3f &displacement, SegmentHit &out,
+                                    BodyHandle ignored) const {
+  const auto it = worlds.find(world);
+  if (it == worlds.end()) return false;
+  const auto valid = [](const SFVec3f &v) {
+    return std::abs(v.x) <= kMaxDistance && std::abs(v.y) <= kMaxDistance &&
+           std::abs(v.z) <= kMaxDistance;
+  };
+  if (!valid(origin) || !valid(displacement)) return false;
+  const Vec3 direction(displacement.x, displacement.y, displacement.z);
+  if (!(direction.LengthSq() > 0)) return false;
+  const RRayCast ray(RVec3(origin.x, origin.y, origin.z), direction);
+  const auto &physics = *it->second.physics;
+  SegmentLeaves leaves(ray);
+  SegmentBodies bodies(physics.GetBodyLockInterface(), ignored, leaves);
+  physics.GetBroadPhaseQuery().CastRay(RayCast(ray), bodies);
+  if (leaves.result.body == kInvalidBodyHandle) return false;
+  out = leaves.result;
+  return true;
+}
 
 void JoltBackend::removeBody(WorldHandle world, BodyHandle body) {
   auto it = impl_->worlds.find(world);
@@ -403,7 +523,10 @@ void JoltBackend::setBodyEnabled(WorldHandle world, BodyHandle body, bool enable
   w.jointsChanged = true;
   // A constraint holds only while both its bodies are in the simulation.
   for (Ref<jolt::JointConstraint> &c : w.constraints)
-    if (c != nullptr) c->SetEnabled(bothAdded(bi, *c));
+    if (c != nullptr && (c->GetBody1() == b || c->GetBody2() == b)) {
+      c->InvalidateReaction();
+      c->SetEnabled(bothAdded(bi, *c));
+    }
 }
 
 void JoltBackend::setGravityFactor(WorldHandle world, BodyHandle body,
@@ -426,7 +549,12 @@ void JoltBackend::setBodyActive(WorldHandle world, BodyHandle body, bool active)
   BodyInterface &bi = w.physics->GetBodyInterface();
   if (!bi.IsAdded(b->GetID())) return; // out of the simulation (setBodyEnabled)
   if (active) bi.ActivateBody(b->GetID());
-  else bi.DeactivateBody(b->GetID());
+  else {
+    bi.DeactivateBody(b->GetID());
+    for (auto &c : w.constraints)
+      if (c != nullptr && (c->GetBody1() == b || c->GetBody2() == b))
+        c->InvalidateReaction();
+  }
 }
 
 bool JoltBackend::isBodyActive(WorldHandle world, BodyHandle body) const {

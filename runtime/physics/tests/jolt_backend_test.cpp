@@ -1553,3 +1553,369 @@ TEST_CASE("a DoubleAxisHinge motor1 turns about axis1 as its body carries it") {
   std::fprintf(stderr, "DAH motor1 under spin: phi1 after 1 s = %.3f (expect 1)\n", phi1);
   CHECK(phi1 == doctest::Approx(1.0f).epsilon(0.05));
 }
+
+TEST_CASE("native segment cast selects the nearest enabled solid in one world") {
+  JoltBackend backend;
+  NativePhysics &query = backend.nativePhysics();
+  const auto w = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(1);
+  const auto far = backend.addBody(w, sphere, {}, true, {6, 0, 0}, kNoRot, kZero, kZero);
+  const auto near = backend.addBody(w, sphere, {}, false, {3, 0, 0}, kNoRot,
+                                    {1, 0, 0}, {0, 0, 2});
+  auto ghost = sphere;
+  ghost.collides = false;
+  backend.addBody(w, ghost, {}, false, kZero, kNoRot, kZero, kZero);
+  SegmentHit hit;
+  const SFVec3f ray{8, 0, 0};
+  REQUIRE(query.castSegment(w, kZero, ray, hit));
+  CHECK(hit.body == near);
+  CHECK(hit.fraction == doctest::Approx(0.25));
+  CHECK(hit.position.x == doctest::Approx(2));
+  CHECK(hit.normal.x == doctest::Approx(-1));
+  CHECK(hit.pointVelocity.x == doctest::Approx(1));
+  CHECK(hit.pointVelocity.y == doctest::Approx(-2));
+  REQUIRE(query.castSegment(w, kZero, {2, 0, 0}, hit));
+  CHECK(hit.fraction == doctest::Approx(1));
+  REQUIRE(query.castSegment(w, {3, 0, 0}, ray, hit));
+  CHECK(hit.fraction == 0);
+  CHECK(hit.normal == kZero);
+  REQUIRE(query.castSegment(w, kZero, ray, hit, near));
+  CHECK(hit.body == far);
+  CHECK(hit.fraction == doctest::Approx(0.625));
+  CHECK_FALSE(query.castSegment(w, kZero, {1.99f, 0, 0}, hit));
+  CHECK_FALSE(query.castSegment(w, kZero, kZero, hit));
+  CHECK_FALSE(query.castSegment(w, {NAN, 0, 0}, ray, hit));
+  CHECK_FALSE(query.castSegment(w, kZero, {INFINITY, 0, 0}, hit));
+  CHECK_FALSE(query.castSegment(backend.createWorld(kZero), kZero, ray, hit));
+  CHECK_FALSE(query.castSegment(0, kZero, ray, hit));
+  CHECK_FALSE(NativePhysics{}.castSegment(w, kZero, ray, hit));
+  CHECK(hit.body == far);
+  CHECK(hit.position.x == doctest::Approx(5));
+  backend.setBodyEnabled(w, near, false);
+  REQUIRE(query.castSegment(w, kZero, ray, hit));
+  CHECK(hit.body == far);
+  backend.removeBody(w, far);
+  CHECK_FALSE(query.castSegment(w, kZero, ray, hit));
+}
+
+TEST_CASE("native segment cast identifies a rotated compound's part") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  ShapeDesc shape;
+  shape.kind = ShapeDesc::Kind::Compound;
+  shape.parts = {{ShapeDesc::sphere(1), {-3, 0, 0}}, {ShapeDesc::sphere(1), {3, 0, 0}}};
+  const auto body = backend.addBody(w, shape, {}, true, kZero, {0, 0, 1, 1.5707963f},
+                                    kZero, kZero);
+  SegmentHit hit;
+  REQUIRE(backend.nativePhysics().castSegment(w, kZero, {0, 4, 0}, hit));
+  CHECK(hit.body == body);
+  CHECK(hit.part == 1);
+  CHECK(hit.position.y == doctest::Approx(2));
+  CHECK(hit.normal.y == doctest::Approx(-1));
+}
+
+TEST_CASE("native contact speeds distinguish translation from rotation before resolution") {
+  JoltBackend backend;
+  for (bool reverse : {false, true}) {
+    for (const auto &motion : {std::pair{2.f, 0.f}, {0.f, 3.f}, {2.f, 3.f}, {-1.f, 0.f}}) {
+      const float closing = motion.first;
+      const float spin = motion.second;
+      CAPTURE(reverse);
+      CAPTURE(closing);
+      CAPTURE(spin);
+      const auto w = backend.createWorld(kZero);
+      const auto box = ShapeDesc::box({1, 1, 1});
+      const auto floor = [&] {
+        backend.addBody(w, box, {}, true, {0, -1, 0}, kNoRot, kZero, kZero);
+      };
+      if (!reverse) floor();
+      const auto moving = backend.addBody(w, box, {}, false, {0, 0.99f, 0}, kNoRot,
+                                          {0, -closing, 0}, {0, 0, spin});
+      if (reverse) floor();
+      backend.step(w, 1.0 / 60);
+      std::vector<ContactPoint> contacts;
+      std::vector<float> speeds;
+      REQUIRE(backend.nativePhysics().drainContactsWithLinearSpeeds(w, contacts, speeds));
+      REQUIRE(contacts.size() == 1);
+      REQUIRE(speeds.size() == contacts.size());
+      CHECK(speeds[0] == doctest::Approx(std::max(closing, 0.f)).epsilon(0.002));
+      CHECK(contacts[0].approachSpeed ==
+            doctest::Approx(std::max(closing + spin, 0.f)).epsilon(0.002));
+      if (closing > 0 && spin == 0) {
+        SFVec3f linear, angular;
+        backend.getBodyVelocity(w, moving, linear, angular);
+        CHECK(linear.y > -0.1f);
+      }
+      backend.drainContacts(w, contacts);
+      CHECK(contacts.empty());
+      backend.destroyWorld(w);
+    }
+  }
+}
+
+TEST_CASE("native joint contacts require every constraint on the pair to opt in") {
+  JoltBackend backend;
+  auto &api = backend.nativePhysics();
+  const auto w = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(1);
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::Slider;
+  d.axis = {1, 0, 0};
+  d.minLimit = 1;
+  d.maxLimit = -1; // free translation along X
+  d.bodyA = backend.addBody(w, sphere, {}, false, {-1, 0, 0}, kNoRot, kZero, kZero);
+  d.bodyB = backend.addBody(w, sphere, {}, true, {1, 0, 0}, kNoRot, kZero, kZero);
+  const auto first = backend.addConstraint(w, d);
+  const auto check = [&](bool collide) {
+    backend.setBodyTransform(w, d.bodyA, {-1, 0, 0}, kNoRot);
+    backend.setBodyVelocity(w, d.bodyA, {2, 0, 0}, kZero);
+    backend.step(w, 0.01);
+    std::vector<ContactPoint> contacts;
+    backend.drainContacts(w, contacts);
+    CHECK(contacts.empty() == !collide);
+    SFVec3f velocity, spin, impulse;
+    backend.getBodyVelocity(w, d.bodyA, velocity, spin);
+    if (collide) {
+      REQUIRE_FALSE(contacts.empty());
+      CHECK(contacts[0].impulse > 1);
+      CHECK(velocity.x < 0.1f);
+    } else {
+      CHECK(velocity.x > 1.9f);
+    }
+    REQUIRE(api.getConstraintImpulse(w, first, impulse));
+    CHECK(impulse.x == doctest::Approx(0)); // contact is not joint load
+  };
+  check(false);
+  backend.setBodyActive(w, d.bodyA, false);
+  REQUIRE(api.setConstraintContacts(w, first, true));
+  CHECK(backend.isBodyActive(w, d.bodyA));
+  check(true);
+  const auto second = backend.addConstraint(w, d);
+  check(false);
+  REQUIRE(api.setConstraintContacts(w, second, true));
+  check(true);
+  REQUIRE(backend.updateConstraint(w, first, d));
+  REQUIRE(backend.replaceConstraint(w, second, d));
+  check(true);
+  REQUIRE(api.setConstraintContacts(w, second, false));
+  check(false);
+  backend.removeConstraint(w, second);
+  check(true);
+  const auto third = backend.addConstraint(w, d);
+  check(false);
+  backend.removeConstraint(w, third);
+  check(true);
+}
+
+TEST_CASE("native joint reactions report solved impulses only, with body A sign") {
+  JoltBackend backend;
+  NativePhysics &api = backend.nativePhysics();
+  for (int support : {0, 1, 2}) {
+    CAPTURE(support);
+    const auto w = backend.createWorld(kZero);
+    const auto sphere = ShapeDesc::sphere(0.5f);
+    const auto moving = backend.addBody(w, sphere, {}, false, kZero, kNoRot, kZero, kZero);
+    ConstraintDesc d;
+    d.bodyA = moving;
+    if (support) d.bodyB = backend.addBody(w, sphere, {}, true, kZero, kNoRot, kZero, kZero);
+    if (support == 2) std::swap(d.bodyA, d.bodyB);
+    const auto joint = backend.addConstraint(w, d);
+    SFVec3f impulse{11, 0, 0};
+    CHECK_FALSE(NativePhysics{}.getConstraintImpulse(w, joint, impulse));
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    CHECK(impulse.x == 11);
+    if (!support) CHECK_FALSE(api.setConstraintContacts(w, joint, true));
+    for (int i = 0; i < 3; ++i) {
+      backend.applyForce(w, moving, {0, -100, 0}, kZero);
+      backend.step(w, 0.01);
+      REQUIRE(api.getConstraintImpulse(w, joint, impulse));
+      CHECK(impulse.y == doctest::Approx(support == 2 ? -1 : 1).epsilon(0.002));
+    }
+    backend.setBodyActive(w, moving, false);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.step(w, 0.01);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.setBodyActive(w, moving, true);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.step(w, 0.01);
+    REQUIRE(api.getConstraintImpulse(w, joint, impulse));
+    CHECK(std::abs(impulse.y) < 0.001f);
+    backend.setBodyEnabled(w, moving, false);
+    backend.step(w, 0.01);
+    backend.setBodyEnabled(w, moving, true);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.step(w, 0.01);
+    REQUIRE(api.getConstraintImpulse(w, joint, impulse));
+    REQUIRE(backend.updateConstraint(w, joint, d));
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.step(w, 0.01);
+    REQUIRE(api.getConstraintImpulse(w, joint, impulse));
+    REQUIRE(backend.replaceConstraint(w, joint, d));
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    backend.removeConstraint(w, joint);
+    CHECK_FALSE(api.getConstraintImpulse(w, joint, impulse));
+    const auto fresh = backend.addConstraint(w, d);
+    CHECK_FALSE(api.getConstraintImpulse(w, fresh, impulse));
+    backend.destroyWorld(w);
+  }
+}
+
+TEST_CASE("native slider reaction includes its linear stop") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::Slider;
+  d.bodyA = backend.addBody(w, ShapeDesc::sphere(1), {}, false, kZero, kNoRot,
+                            {0, 3, 0}, kZero);
+  const auto joint = backend.addConstraint(w, d);
+  backend.step(w, 0.01);
+  SFVec3f impulse;
+  REQUIRE(backend.nativePhysics().getConstraintImpulse(w, joint, impulse));
+  CHECK(impulse.y == doctest::Approx(-3));
+}
+
+TEST_CASE("native grouped joint reactions transmit a load through a chain") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(0.25f);
+  ConstraintDesc top;
+  top.bodyA = backend.addBody(w, sphere, {}, false, kZero, kNoRot, kZero, kZero);
+  ConstraintDesc bottom;
+  bottom.bodyA = backend.addBody(w, sphere, {}, false, {0, -1, 0}, kNoRot, kZero, kZero);
+  bottom.bodyB = top.bodyA;
+  const auto a = backend.addConstraint(w, top);
+  const auto b = backend.addConstraint(w, bottom);
+  backend.applyForce(w, bottom.bodyA, {0, -50, 0}, kZero);
+  backend.step(w, 0.02);
+  for (auto handle : {a, b}) {
+    SFVec3f impulse;
+    REQUIRE(backend.nativePhysics().getConstraintImpulse(w, handle, impulse));
+    CHECK(impulse.y == doctest::Approx(1).epsilon(0.002));
+  }
+}
+
+TEST_CASE("native linear speeds include kinematic motion and share the ordinary drain") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(1);
+  const auto fixed = backend.addBody(w, sphere, {}, true, kZero, kNoRot, kZero, kZero);
+  backend.addBody(w, sphere, {}, false, {2, 0, 0}, kNoRot, kZero, kZero);
+  backend.setKinematicTarget(w, fixed, {0.03f, 0, 0}, kNoRot, 0.01);
+  backend.step(w, 0.01);
+  std::vector<ContactPoint> contacts;
+  std::vector<float> speeds;
+  auto &api = backend.nativePhysics();
+  REQUIRE(api.drainContactsWithLinearSpeeds(w, contacts, speeds));
+  REQUIRE(contacts.size() == 1);
+  REQUIRE(speeds.size() == 1);
+  CHECK(speeds[0] == doctest::Approx(3));
+  CHECK_FALSE(api.drainContactsWithLinearSpeeds(0, contacts, speeds));
+  CHECK(speeds.size() == 1);
+  backend.step(w, 0.01);
+  backend.drainContacts(w, contacts);
+  REQUIRE(api.drainContactsWithLinearSpeeds(w, contacts, speeds));
+  CHECK(contacts.empty());
+  CHECK(speeds.empty());
+}
+
+TEST_CASE("native segment cast resolves small distant spheres before selecting the nearest body") {
+  JoltBackend backend;
+  auto &api = backend.nativePhysics();
+  for (float scale : {1.f, 0.125f, 128.f}) {
+    CAPTURE(scale);
+    const auto w = backend.createWorld(kZero);
+    const float center = 100 * scale, radius = 0.01f * scale;
+    const auto sphere = backend.addBody(w, ShapeDesc::sphere(radius), {}, true,
+                                        {center, 0, 0}, kNoRot, kZero, kZero);
+    const SFVec3f ray{2 * center, 0, 0};
+    SegmentHit hit;
+    REQUIRE(api.castSegment(w, kZero, ray, hit));
+    CHECK(hit.body == sphere);
+    CHECK(std::abs(hit.position.x - (center - radius)) < radius * 0.002f);
+    CHECK(hit.normal.x == doctest::Approx(-1));
+    CHECK(hit.normal.y == doctest::Approx(0));
+    CHECK_FALSE(api.castSegment(w, {0, radius * 1.01f, 0}, ray, hit));
+    REQUIRE(api.castSegment(w, {0, radius * 0.6f, 0}, ray, hit));
+    CHECK(hit.normal.x == doctest::Approx(-0.8));
+    CHECK(hit.normal.y == doctest::Approx(0.6));
+    const auto box = backend.addBody(w, ShapeDesc::box({scale, scale, scale}), {}, true,
+                                    {center + scale - radius / 2, 0, 0}, kNoRot, kZero, kZero);
+    REQUIRE(api.castSegment(w, kZero, ray, hit));
+    CHECK(hit.body == sphere);
+    REQUIRE(api.castSegment(w, kZero, ray, hit, sphere));
+    CHECK(hit.body == box);
+    backend.destroyWorld(w);
+  }
+}
+
+TEST_CASE("native segment cast retains sphere detail at large coordinates and inside compounds") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  auto &api = backend.nativePhysics();
+  SegmentHit hit;
+  // The returned float world point rounds to the centre. Its normal and
+  // angular velocity contribution still depend on the physical radius.
+  const auto small = backend.addBody(w, ShapeDesc::sphere(0.01f), {}, false,
+                                     {1000000, 0, 0}, kNoRot, kZero, {0, 0, 2});
+  REQUIRE(api.castSegment(w, {1000100, 0, 0}, {-200, 0, 0}, hit));
+  CHECK(hit.body == small);
+  CHECK(hit.normal.x == doctest::Approx(1));
+  CHECK(hit.pointVelocity.y == doctest::Approx(0.02));
+
+  ShapeDesc compound;
+  compound.kind = ShapeDesc::Kind::Compound;
+  compound.parts = {{ShapeDesc::box({1, 1, 1}), {0.995f, 0, 0}},
+                    {ShapeDesc::sphere(0.01f), {0, 0, 0}}};
+  const auto mixed = backend.addBody(w, compound, {}, true, {100, 0, 0}, kNoRot, kZero, kZero);
+  REQUIRE(api.castSegment(w, kZero, {200, 0, 0}, hit));
+  CHECK(hit.body == mixed);
+  CHECK(hit.part == 1);
+  CHECK(hit.normal.x == doctest::Approx(-1));
+  CHECK_FALSE(api.castSegment(w, kZero, {99.989f, 0, 0}, hit));
+  REQUIRE(api.castSegment(w, {0, 0.01f, 0}, {200, 0, 0}, hit));
+  CHECK(hit.part == 0); // box starts before the tangent
+}
+
+TEST_CASE("native segment cast distinguishes an exact tangent from adjacent sphere radii") {
+  JoltBackend backend;
+  auto &api = backend.nativePhysics();
+  // Powers of two preserve the 3:4:5 construction exactly in float.
+  for (float scale : {1.f, 1.f / 1024, 4096.f}) {
+    for (float length : {1.f, 1024.f}) {
+      CAPTURE(scale);
+      CAPTURE(length);
+      const auto w = backend.createWorld(kZero);
+      const SFVec3f ray{141 * scale * length, 188 * scale * length, 0};
+      const auto addSphere = [&](float radius) {
+        return backend.addBody(w, ShapeDesc::sphere(radius), {}, true,
+                               {5 * scale, 15 * scale, 0}, kNoRot, kZero, kZero);
+      };
+      const float radius = 5 * scale;
+      const auto tangent = addSphere(radius);
+      SegmentHit hit;
+      REQUIRE(api.castSegment(w, kZero, ray, hit));
+      CHECK(hit.body == tangent);
+      CHECK(hit.position.x == doctest::Approx(9 * scale));
+      CHECK(hit.position.y == doctest::Approx(12 * scale));
+      CHECK(hit.normal.x == doctest::Approx(0.8f));
+      CHECK(hit.normal.y == doctest::Approx(-0.6f));
+
+      const auto behind = backend.addBody(w, ShapeDesc::box({scale, scale, scale}), {}, true,
+                                           {10.125f * scale, 13 * scale, 0}, kNoRot, kZero, kZero);
+      REQUIRE(api.castSegment(w, kZero, ray, hit));
+      CHECK(hit.body == tangent);
+      backend.removeBody(w, tangent);
+      const auto miss = addSphere(std::nextafter(radius, 0.f));
+      CHECK_FALSE(api.castSegment(w, kZero, ray, hit, behind));
+      CHECK(hit.body == tangent);
+      REQUIRE(api.castSegment(w, kZero, ray, hit));
+      CHECK(hit.body == behind);
+      backend.removeBody(w, miss);
+      const auto inside = addSphere(std::nextafter(radius, 2 * radius));
+      REQUIRE(api.castSegment(w, kZero, ray, hit));
+      CHECK(hit.body == inside);
+      CHECK(hit.position.x < 9 * scale);
+      backend.destroyWorld(w);
+    }
+  }
+}

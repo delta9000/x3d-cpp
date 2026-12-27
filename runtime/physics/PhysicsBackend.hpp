@@ -43,6 +43,80 @@ inline constexpr ConstraintHandle kInvalidConstraintHandle = 0;
 /// RigidBodyCollection.iterations asks for.
 inline constexpr int kMaxSolverIterations = 1000;
 
+struct ContactPoint;
+
+/** Nearest segment intersection. All vectors are world space. */
+struct SegmentHit {
+  BodyHandle body = kInvalidBodyHandle;
+  std::uint32_t part = 0; // as in ContactPoint
+  float fraction = 0;    // [0, 1]
+  SFVec3f position{0, 0, 0};
+  SFVec3f normal{0, 0, 0};
+  SFVec3f pointVelocity{0, 0, 0}; // m/s, includes angular motion
+};
+
+/**
+ * Optional native companion to PhysicsBackend, for use between steps.
+ * Obtain it from the concrete backend (JoltBackend::nativePhysics()) and
+ * pass it alongside the backend. It shares the backend's lifetime and handle
+ * domains. Defaults report unsupported without changing outputs. Keeping this
+ * separate preserves existing backend vtables and descriptor layouts.
+ */
+class NativePhysics {
+public:
+  virtual ~NativePhysics() = default;
+
+  /**
+   * Opt a joint into ordinary pair contacts from the next step. Every joint
+   * on the pair must opt in. Jolt wakes the pair on change. The setting
+   * follows the handle across update and replacement, never across removal.
+   * False for unsupported, absent or world joints.
+   */
+  virtual bool setConstraintContacts(WorldHandle, ConstraintHandle, bool) { return false; }
+
+  /**
+   * Last step's world-space linear reaction on bodyA (N s). Negate for
+   * bodyB or the world. Includes velocity rows (including suspension and
+   * warm start) and limit impulses. Angular motors and external loads can
+   * affect the reaction, but their impulses, contact impulses and position
+   * correction are not added to it. Redundant joints may share load unevenly.
+   * Jolt returns false without writing for absent, disabled or unsolved
+   * joints, including steps spent asleep. Edits to the joint and disabling
+   * or putting a body to sleep invalidate the sample until another solve.
+   * As with other handle operations, discard handles on removal (slots reuse).
+   */
+  virtual bool getConstraintImpulse(WorldHandle, ConstraintHandle, SFVec3f &) const {
+    return false;
+  }
+
+  /**
+   * Consume the same buffer as PhysicsBackend::drainContacts, replacing both
+   * outputs. linearApproachSpeeds[i] is max(0, (vA - vB) dot normal) in m/s
+   * for contacts[i], sampled before resolution with the A-to-B normal and
+   * centre-of-mass velocities (static zero, kinematic as driven). No angular
+   * contribution. False for unsupported or invalid world, true even if empty.
+   */
+  virtual bool drainContactsWithLinearSpeeds(WorldHandle, std::vector<ContactPoint> &,
+                                              std::vector<float> &) { return false; }
+
+  /**
+   * Nearest physical hit from origin to origin + displacement (metres),
+   * endpoints included. False on miss, invalid input or unsupported, leaving
+   * out unchanged. Jolt accepts finite components up to 1e9 in magnitude and
+   * nonzero displacement with representable squared length. A solid containing
+   * the origin gives fraction zero and a zero normal (also for boundary hits
+   * at zero). Otherwise the normal is the shape's surface normal. Mesh
+   * triangles are two-sided. Equal fractions may return any tied hit.
+   * Skip ignored, disabled, noncolliding and sensor bodies. No body-pair
+   * filters apply. Handles are local to world.
+   */
+  virtual bool castSegment(WorldHandle, const SFVec3f &, const SFVec3f &,
+                           SegmentHit &, BodyHandle ignored = kInvalidBodyHandle) const {
+    (void)ignored;
+    return false;
+  }
+};
+
 struct ShapePart;
 
 /**
@@ -333,7 +407,7 @@ public:
    * @details All bodies the constraint references must already have been added
    *          (addBody) to `world` — constraints are built after the bodies exist.
    *          Two bodies a constraint joins do not collide with each other while
-   *          it exists.
+   *          it exists unless opted in via NativePhysics::setConstraintContacts.
    *          A backend with no joint support may return kInvalidConstraintHandle.
    * @return A non-zero ConstraintHandle on success, kInvalidConstraintHandle on
    *         failure.

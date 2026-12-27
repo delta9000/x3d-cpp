@@ -53,6 +53,8 @@ public:
   JoltBackend(const JoltBackend &) = delete;
   JoltBackend &operator=(const JoltBackend &) = delete;
 
+  NativePhysics &nativePhysics();
+
   WorldHandle createWorld(const SFVec3f &gravity) override;
   void destroyWorld(WorldHandle world) override;
   void removeBody(WorldHandle world, BodyHandle body) override;
