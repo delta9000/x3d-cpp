@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numeric>
 #include <span>
 
@@ -65,7 +66,10 @@ const std::vector<std::array<int, 3>> &EarClipper::clip(const std::vector<SFVec3
   }
   // Containment tolerance, as a distance from an ear's edge: float input puts
   // a vertex that lies on the edge a few ulps to either side of it.
-  const double tol = 1e-6 * std::max(maxX - minX, maxY - minY);
+  const double extent = std::max(maxX - minX, maxY - minY);
+  const double inputTol = 1e-6 * extent;
+  const double projectionTol = 16 * std::numeric_limits<double>::epsilon() * extent;
+  double tol = inputTol;
 
   auto crossZ = [](const P2 &a, const P2 &b, const P2 &c) {
     return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -142,6 +146,14 @@ const std::vector<std::array<int, 3>> &EarClipper::clip(const std::vector<SFVec3
       clipped = true;
       break;
     }
+    // On a thin face the float tolerance can span the entire polygon and
+    // block every ear. Retry this ring at projection precision before
+    // discarding a corner. Both attempts count towards the same work limit.
+    if (!clipped && tol > projectionTol) {
+      tol = projectionTol;
+      continue;
+    }
+    tol = inputTol;
     // Clipping can leave a corner without area, such as the end of a spent
     // bridge, in the way of every ear. Dropping it loses nothing.
     for (int i = 0; i < m && !clipped; ++i) {

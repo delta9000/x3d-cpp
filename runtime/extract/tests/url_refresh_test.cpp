@@ -586,3 +586,35 @@ TEST_CASE("A refresh tells the asset resolver to fetch again, a repeat request d
   for (const auto r : refreshes("in.x3d")) CHECK(r == due.front());
   CHECK(RefreshScope::current() == 0);
 }
+
+TEST_CASE("ImageTexture pending during empty geometry resolves on the first visible frame") {
+  bool ready = false;
+  SessionOptions options;
+  options.textureResolver = [&](const std::string &) {
+    return ready ? TexturePixelResult::makeReady(grey(42)) : TexturePixelResult::makePending();
+  };
+  auto s = session(R"(<Shape><Appearance><ImageTexture url='"a.png"'/></Appearance>
+    <TriangleSet><Coordinate DEF='C' point='0 0 0 1 0 0 0 1 0'/></TriangleSet></Shape>)", options);
+  const auto initial = s->fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  REQUIRE(texture(*s).resolvedPixels.pending());
+  const auto c = s->scene().resolve("C");
+  s->context().postEvent(c.get(), "point", MFVec3f{});
+  s->tick(1);
+  REQUIRE(s->delta().removed == initial.added);
+  ready = true;
+  s->context().postEvent(c.get(), "point", MFVec3f{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}});
+  s->tick(2);
+  const auto delta = s->delta();
+  REQUIRE(delta.added == initial.added);
+  CHECK(delta.updatedMaterial.empty());
+  SceneExtractor fresh(s->context(), s->scene(), {}, options.textureResolver);
+  const auto snapshot = fresh.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  REQUIRE(fresh.item(snapshot.added.front()).material.textures.front().resolvedPixels.ready());
+  CHECK(texture(*s).resolvedPixels.ready());
+  s->tick(3);
+  const auto next = s->delta();
+  CHECK(next.updatedMaterial.empty());
+  CHECK(shade(*s) == 42);
+}

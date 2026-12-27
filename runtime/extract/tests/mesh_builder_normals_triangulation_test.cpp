@@ -243,3 +243,31 @@ TEST_CASE("mesh builder normals triangulation: a convex quad still fans") {
   }
   CHECK((feq(area, 4.0f)));
 }
+
+TEST_CASE("a thin concave IndexedFaceSet keeps its area and winding") {
+  // An 8 by h rectangle minus a triangular notch of area 2h.
+  for (const float h : {4.f, 4e-6f}) {
+    for (const bool ccw : {true, false}) {
+      CAPTURE(h);
+      CAPTURE(ccw);
+      auto face = createX3DNode("IndexedFaceSet");
+      setF(face, "convex", std::any(false));
+      setF(face, "ccw", std::any(ccw));
+      setF(face, "coord", std::any(makeCoord(
+          {{0, 0, 0}, {8, 0, 0}, {8, h, 0}, {4, h / 2, 0}, {0, h, 0}})));
+      setF(face, "coordIndex", std::any(ccw ? MFInt32{0, 1, 2, 3, 4} : MFInt32{4, 3, 2, 1, 0}));
+      const auto mesh = buildLocalMesh(face.get(), geo::builtinProjection());
+      REQUIRE(mesh.indices.size() == 9);
+      double area = 0;
+      for (std::size_t i = 0; i < mesh.indices.size(); i += 3) {
+        const auto &a = mesh.positions[mesh.indices[i]];
+        const auto &b = mesh.positions[mesh.indices[i + 1]];
+        const auto &c = mesh.positions[mesh.indices[i + 2]];
+        const double twice = cross(sub(b, a), sub(c, a)).z;
+        CHECK((ccw ? twice : -twice) > 0);
+        area += std::abs(twice) / 2;
+      }
+      CHECK(area / h == doctest::Approx(6));
+    }
+  }
+}

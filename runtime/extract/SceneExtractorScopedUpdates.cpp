@@ -560,11 +560,45 @@ bool SceneExtractor::Impl::refreshSelectionScoped(RenderDelta &delta, std::vecto
     PathKey path = root;
     walk(child.get(), here, path, walked, externalAnswers);
   }
+  // A USE waiting since its first walk has no record in geomDeps_. Give
+  // it the same Ready answer now, in discovery order, without polling again.
+  selectionTags_ = nullptr;
+  if (!externalAnswers.empty() && !unplacedGeometry_.empty()) {
+    const auto count = walked.added.size();
+    for (std::size_t i = 0; i < count; ++i) {
+      const auto &item = items_[walked.added[i]];
+      if (!item.geometry_ext.is_packed()) continue;
+      const auto *geom = item.geometry.node;
+      auto waiting = unplacedGeometry_.find(geom);
+      if (waiting == unplacedGeometry_.end()) continue;
+      const auto packed = item.geometry_ext.packed; // emitPacked may grow items_
+      for (const auto &placement : waiting->second) {
+        const auto &path = placement.path;
+        emitPacked(*path.back(), path, worldAlongPath(path, localXf), geom, packed, walked);
+        unplacedPaths_.erase(path);
+      }
+      unplacedGeometry_.erase(waiting);
+    }
+  }
   const auto visits = limit - walkBudget_.remaining;
   remainingVisits_ -= std::min(remainingVisits_, visits);
   std::unordered_set<RenderItemId> added(delta.added.begin(), delta.added.end());
   for (RenderItemId id : walked.added)
     if (added.insert(id).second) delta.added.push_back(id);
+  // A packed answer also applies to USEs outside the walked subtree.
+  // Scalar edits may have refreshed those same records earlier this tick.
+  if (!walked.updatedGeometry.empty()) {
+    std::unordered_set<RenderItemId> published(delta.updatedGeometry.begin(), delta.updatedGeometry.end());
+    for (auto id : walked.updatedGeometry)
+      if (published.insert(id).second) delta.updatedGeometry.push_back(id);
+  }
+  if (!walked.removed.empty()) {
+    for (auto id : walked.removed) {
+      if (liveIds_.contains(id)) delta.removed.push_back(id);
+      added.erase(id);
+    }
+    std::erase_if(delta.added, [&](RenderItemId id) { return !added.contains(id); });
+  }
   for (auto it = dormantGeometry_.begin(); it != dormantGeometry_.end();)
     it = geomOwners_.count(*it) ? dormantGeometry_.erase(it) : std::next(it);
   if (currentFogDeps) {

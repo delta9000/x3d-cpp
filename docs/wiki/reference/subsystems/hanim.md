@@ -146,8 +146,8 @@ deformation helpers used by mesh extraction.
   of 1 counts as 1. The standard gives no formula for either case.
 - Bind pose. Authored `skinBindingCoords` / `skinBindingNormals` replace the
   skin source arrays; `Coordinate` and `CoordinateDouble` are both accepted.
-  The skin's mesh is built from `skinBindingCoords`, so generated normals
-  belong to the binding pose.
+  Geometry that uses `skinCoord` gets its points and generated normals from
+  `skinBindingCoords` whether it appears directly in `skin` or inside a Shape.
   `jointBindingPositions` / `Rotations` / `Scales` replace each joint's own
   translation, rotation and scale in the binding pose (19774-1 §6.2), associated
   by position in the `joints` list; a single value applies to every joint. The
