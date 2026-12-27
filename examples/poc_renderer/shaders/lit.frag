@@ -226,7 +226,7 @@ void main() {
         vec2 dUVdx = dFdx(nuv);
         vec2 dUVdy = dFdy(nuv);
         float det  = dUVdx.x * dUVdy.y - dUVdx.y * dUVdy.x;
-        if (uHaveFrame!=0) {
+        if (uHaveFrame!=0 && uMapInfo[1].x < kMaxUvSets) {
             mat3 mv=mat3(uView*uModel);
             vec3 T = mv*texelFetch(uFlatFrame,2*gl_PrimitiveID).xyz;
             vec3 rawB = mv*texelFetch(uFlatFrame,2*gl_PrimitiveID+1).xyz;

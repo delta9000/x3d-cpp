@@ -94,9 +94,10 @@ for transform, points in [
         name = f"cyclic-{len(charts)}"
         charts[name] = (order, transform)
         tests.append((points, True, 64, "1 1 1", "", "-1 0 0", None, name))
-if app == "wgpu":
-    # WebGPU clamps sampling to set 3. Set 4 has opposite handedness.
-    for selected in (3, 4):
+if app in ("wgpu", "gl"):
+    # The last supported channel is mirrored. Higher channels are positive.
+    last = 3 if app == "wgpu" else 7
+    for selected in ((3, 4) if app == "wgpu" else (7, 8, 9, 12)):
         for direction, lit in [("-1 0 0", False), ("1 0 0", True)]:
             tests.append(
                 ("", lit, 64, "1 1 1", "", direction, None, f"channel-{selected}")
@@ -134,8 +135,8 @@ with TemporaryDirectory() as tmp:
             if case.startswith("channel-"):
                 mapping = f' normalTextureMapping="{case}"'
                 tex = "<MultiTextureCoordinate>"
-                for k in range(5):
-                    u = -1 if k == 3 else 1
+                for k in range(int(case.split("-")[1]) + 1):
+                    u = -1 if k <= last else 1
                     tex += f'<TextureCoordinate mapping="channel-{k}" point="0 0 {u} 0 {u} 1 0 1"/>'
                 tex += "</MultiTextureCoordinate>"
             p.write_text(f"""<X3D profile="Full" version="4.0"><Scene>
