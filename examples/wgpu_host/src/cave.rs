@@ -452,6 +452,18 @@ pub fn apply_delta(
             }
             layers.push((layer, scene.session.layer_camera(i)?));
         }
+        let _pending_frames = crate::mesh::FrameRanges::prepare(
+            g,
+            &scene.session,
+            [
+                d.added,
+                d.updated_geometry,
+                d.updated_material,
+                d.updated_skin_pose,
+            ]
+            .into_iter()
+            .flat_map(|list| slice(delta, list.data, list.count).iter().copied()),
+        )?;
         let lists = [
             d.added,
             d.removed,

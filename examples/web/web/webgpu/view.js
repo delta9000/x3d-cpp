@@ -140,6 +140,8 @@ export class X3DWebGPUView {
     this._releaseTexGroup(this.untextured?.texRecord);
     for (const rec of this.texCache.values()) rec.texture.destroy();
     this.texCache.clear();
+    for (const { buffer } of this.normalStreams?.values() ?? []) buffer.destroy();
+    this.normalStreams?.clear();
     if (this.boxLines) this._destroyMesh(this.boxLines.mesh);
     for (const g of [...this.meshes.values(), ...this.particleMeshes]) this._destroyMesh(g);
     this.meshes.clear(); this.meshAliases.clear(); this.sharedMeshes.clear(); this.items.clear(); this.itemBuf.destroy(); this.white.destroy(); this.solidDash.destroy();
@@ -389,24 +391,31 @@ export class X3DWebGPUView {
   sync(full = false) {
     this._sweepTextures();   // what an earlier sync released and no frame has taken back
     this.meshAliases.clear();  // node identities hold for one sync
+    if (this.retryNormalFrames) full = true;
     const br = this.browser, d = br.delta(full, this.hostCamera ? 0 : C.X3D_VIEW_NONE);
+    let releasedMapping = false;
+    const changedMeshes = new Set([...d.added, ...d.geometry]);
+    const touched = new Set([...changedMeshes, ...d.material]);
+    const quality = br.browserOption('TextureQuality');
+    if (!full && quality !== this.textureQuality) {
+      for (const [id, it] of this.items) if (!it.splats && !it.volume) touched.add(id);
+    }
+    // Quality edits also touch the previous item list, including removals.
+    for (const id of d.removed) if (!changedMeshes.has(id)) touched.delete(id);
+    for (const id of d.transform) if (!this.items.has(id)) touched.add(id);
+    this.retryNormalFrames = true;
+    const frames = this._prepareNormalFrames(new Set([...touched, ...d.skin]));
+    this.retryNormalFrames = false;
+    this.textureQuality = quality;
     if (d.lights || full) {
       this.lights = br.lights();
       this.fitShadows = this.lights.some(l => l.type === C.X3D_LIGHT_DIRECTIONAL && shadowEnabled(l));
     }
     if (full) { for (const it of this.items.values()) this._releaseItem(it); this.items.clear(); }
     for (const id of d.removed) { const it = this.items.get(id); if (it) this._releaseItem(it); this.items.delete(id); }
-    let releasedMapping = false;
-    const changedMeshes = new Set([...d.added, ...d.geometry]);
-    const touched = new Set([...changedMeshes, ...d.material]);
-    const quality = br.browserOption('TextureQuality');
-    if (quality !== this.textureQuality) {
-      this.textureQuality = quality;
-      for (const [id, it] of this.items) if (!it.splats && !it.volume) touched.add(id);
-    }
     for (const id of d.skin) {
       const it = this.items.get(id);
-      if (it && !changedMeshes.has(id)) it.mesh = this._normalMesh(id, this._mesh(id, it.mesh.baseMesh ?? it.mesh));
+      if (it && !changedMeshes.has(id)) it.mesh = this._normalMesh(id, this._mesh(id, it.mesh.baseMesh ?? it.mesh), frames);
     }
     // A light change moves no mesh, material or texture: re-read which lights reach each item.
     if (d.lights) for (const [id, it] of this.items) {
@@ -439,7 +448,7 @@ export class X3DWebGPUView {
       const old = this.items.get(id);
       if (old) this._releaseItem(old);
       const lights = this._itemLights(id);
-      const mesh = this._normalMesh(id, !old || changedMeshes.has(id) ? this._mesh(id) : old.mesh);
+      const mesh = this._normalMesh(id, !old || changedMeshes.has(id) ? this._mesh(id) : old.mesh, frames);
       if (old?.mesh?.baseMesh && old.mesh !== mesh) releasedMapping = true;
       if (this.fitShadows && !particles) mesh.positions ??= br.itemMesh(id, true).positions;
       const surface = this._readMaterial(id, particles || mesh.topology === C.X3D_TOPOLOGY_TRIANGLES && !mesh.solid);

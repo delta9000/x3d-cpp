@@ -224,7 +224,9 @@ export const frameMethods = {
     u[73] = triangles ? it.clipCount : 0;
     u[74] = m.alpha_mode === C.X3D_ALPHA_MASK ? 2 : 0; f[75] = m.alpha_cutoff;
     u[76] = it.mesh.coords3 || (it.tex.boxDefault ? BOX_COORDS : 0); u[77] = it.projectorMask || 0;
-    u[78] = it.mesh.glyph ? 1 : 0; u[79] = (it.mesh.ib ? 1 : 0) | (it.mesh.frameBuffer ? 2 : 0);
+    u[78] = it.mesh.glyph ? 1 : 0;
+    const indexed = it.mesh.frameParts?.indexed ?? !!it.mesh.ib;
+    u[79] = (indexed ? 1 : 0) | (it.mesh.frameBuffer ? 2 : 0);
     if (it.clipCount) f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 80);
     f.set(m.hatch_color, 104); u[107] = m.hatch_style;
     u[108] = triangles ? m.filled : 1; u[109] = triangles ? m.hatched : 0;
@@ -577,6 +579,13 @@ export const frameMethods = {
           // Each line instance walks one segment. Each point instance draws one square.
           if (g.topology === C.X3D_TOPOLOGY_LINES) pass.draw((Math.max(r.width, r.height) + 2) * (wide ? 6 : 1), Math.floor(g.count / 2));
           else pass.draw(4, g.count);
+          continue;
+        }
+        if (g.frameParts) {
+          for (const part of g.frameParts.parts) {
+            pass.setBindGroup(3, part.group);
+            pass.draw(part.count, captureCoordinates ? n : count || 1, 0, captureCoordinates ? 0 : first);
+          }
           continue;
         }
         if (captureCoordinates) {

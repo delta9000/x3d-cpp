@@ -1,4 +1,5 @@
 import { SHADERS } from './shaders.js';
+import { WIDE_STRIDE } from './layout.js';
 import { C } from '../x3d_c.js';
 
 const KEEP = 0xFFFFFFFF;
@@ -22,6 +23,9 @@ export const skinMethods = {
       const skin = b.u32(out);
       try {
         const s = br._read('x3d_skin_data', b.fn.x3d_skin_view, skin), V = s.vertex_count, S = s.source_count, I = s.influence_count;
+        // The skin compute pipeline needs a single writable storage binding.
+        // Let the SDK pose oversized meshes before partitioning their draws.
+        if (V * WIDE_STRIDE * 4 > d.limits.maxStorageBufferBindingSize) return null;
         const u32 = (p, n) => M.HEAPU32.subarray(p >> 2, (p >> 2) + n);
         const f32 = (p, n) => M.HEAPF32.subarray(p >> 2, (p >> 2) + n);
         const indices = new Uint32Array(V + S + 1 + 2 * I);
