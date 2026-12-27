@@ -225,6 +225,10 @@ constexpr std::array<Tuple, 10> kTuples{{{"SFVec2f", 2, {X, Y}},
 struct CtxState {
   SaiContext *sai = nullptr;
   JSValue protos = JS_UNDEFINED;  // field-type name -> prototype
+#ifdef X3D_MFVEC3F_BENCH
+  JSClassID sharedBuffer = 0;
+  JSValue resizable = JS_UNDEFINED; // original ArrayBuffer.prototype.resizable getter
+#endif
   JSValue slots = JS_UNDEFINED;   // output field name -> {v, assigned}
   FieldWriteOrder writes;         // the output fields this callback assigned
   JSValue nodeMethods = JS_UNDEFINED; // browser::kNodeMethodsName
@@ -514,6 +518,10 @@ Vec toMF(JSContext *c, JSValueConst arr, X3DFieldType type, ToElem toElem) {
   }
   return out;
 }
+
+#ifdef X3D_MFVEC3F_BENCH
+#include "tests/PackedOutput.inc"
+#endif
 
 // SFMatrix <-> JS: a flat row-major array of N*N numbers, with the prototype of
 // field type `type`.
@@ -1077,6 +1085,9 @@ struct QuickJsBackend::Impl {
     enter(e); // finalizers run on the freeing thread
     if (e.ctx && e.state) {
       JS_FreeValue(e.ctx, std::exchange(e.state->protos, JS_UNDEFINED));
+#ifdef X3D_MFVEC3F_BENCH
+      JS_FreeValue(e.ctx, std::exchange(e.state->resizable, JS_UNDEFINED));
+#endif
       JS_FreeValue(e.ctx, std::exchange(e.state->slots, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->nodeMethods, JS_UNDEFINED));
       JS_FreeValue(e.ctx, std::exchange(e.state->objectProto, JS_UNDEFINED));
@@ -1280,7 +1291,16 @@ struct QuickJsBackend::Impl {
         // An unassigned outputOnly global emits only when it differs from
         // what this program last emitted (an in-place change), so a fresh
         // program does not re-send its defaults over an earlier program's.
+#ifdef X3D_MFVEC3F_BENCH
+        const bool packed = info.type == X3DFieldType::MFVec3f &&
+                            (JS_GetTypedArrayType(g.get()) >= 0 || JS_IsArrayBuffer(g.get()) ||
+                             JS_IsDataView(g.get()) ||
+                             JS_GetClassID(g.get()) == e.state->sharedBuffer);
+        std::any current = packed ? std::any(packedOutput(ctx, g.get(), e.state->resizable))
+                                  : toValue(ctx, g.get(), info.type);
+#else
         std::any current = toValue(ctx, g.get(), info.type);
+#endif
         if (JS_HasException(ctx)) {
           failed();
           return;
@@ -1955,6 +1975,9 @@ bool installInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai, CtxState 
     JS_DeleteProperty(ctx, browser.get(), name, 0);
     JS_FreeAtom(ctx, name);
   }
+#ifdef X3D_MFVEC3F_BENCH
+  if (!installPackedOutput(ctx, state)) return false;
+#endif
   installOutputFields(ctx, scriptNode, sai);
   if (JS_HasException(ctx)) {
     logException(ctx, "output fields");

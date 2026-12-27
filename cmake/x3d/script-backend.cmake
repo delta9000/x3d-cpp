@@ -56,6 +56,22 @@ if(X3D_CPP_BUILD_QUICKJS)
 
     if(X3D_CPP_BUILD_TESTS)
         enable_testing()
+        # Keep the prototype out of the engine used by hosts and the CLI.
+        add_library(x3d_mfvec3f_probe STATIC EXCLUDE_FROM_ALL
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/QuickJsBackend.cpp")
+        target_compile_definitions(x3d_mfvec3f_probe PRIVATE X3D_MFVEC3F_BENCH)
+        target_include_directories(x3d_mfvec3f_probe PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script")
+        target_link_libraries(x3d_mfvec3f_probe PUBLIC x3d_cpp::x3d_cpp PRIVATE qjs)
+        if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(x3d_mfvec3f_probe PRIVATE -w)
+        endif()
+        add_executable(x3d_mfvec3f_bench EXCLUDE_FROM_ALL
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/mfvec3f_bench.cpp")
+        target_link_libraries(x3d_mfvec3f_bench PRIVATE x3d_mfvec3f_probe)
+        add_executable(x3d_mfvec3f_bench_test EXCLUDE_FROM_ALL
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/mfvec3f_bench_test.cpp")
+        target_link_libraries(x3d_mfvec3f_bench_test PRIVATE x3d_mfvec3f_probe x3d_doctest_main)
+
         # Lifecycle: load/init/shutdown/prepareEvents/invoke/eventsProcessed,
         # syntax-error -> kInvalidScriptHandle, independent per-script contexts.
         add_executable(x3d_quickjs_backend_test

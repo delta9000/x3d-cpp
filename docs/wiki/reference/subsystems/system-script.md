@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-26
+updated: 2026-12-27
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -411,6 +411,62 @@ tracked through that node's owner and dropped once the node is destroyed
 
 Script conformance gaps are tracked as `SCRIPT-*` entries in
 `docs/conformance/findings.yaml`.
+
+### Measuring packed MFVec3f output
+
+Run the manual benchmark in a Release build with QuickJS and tests enabled.
+
+```sh
+cmake -S . -B build-mf -G Ninja -DCMAKE_BUILD_TYPE=Release -DX3D_CPP_BUILD_TESTS=ON
+cmake --build build-mf -j4 --target x3d_mfvec3f_bench x3d_mfvec3f_bench_test
+build-mf/x3d_mfvec3f_bench_test
+build-mf/x3d_mfvec3f_bench
+```
+
+Both executables use a private build of QuickJS with a prototype in
+`runtime/script/tests/PackedOutput.inc`. Hosts and the CLI retain the ordinary
+Script API. Each CSV row reports one representation and size over 30 frames
+after five warmups. Both paths use the existing assignment, event and native
+memory accounting code.
+
+The prototype accepts a fixed, unshared, attached `Float32Array` as an
+`outputOnly` MFVec3f value. It copies only the view's finite xyz triples,
+including an empty view, up to `ScriptEngine::kMaxMFLength` vectors.
+Raw buffers, other typed arrays, DataView, partial triples and invalid
+values fail readback for that field. The next callback can recover. The JS
+view stays live for in-place mutations and the native copy owns its data.
+The test compares output order, repeated assignments, changes through aliases,
+inputOutput fields and recovery against ordinary object arrays.
+
+| Case | Timed work |
+|---|---|
+| `transfer` | Assign the same prebuilt array each frame, read it back and process the event |
+| `allocate` | Construct and populate a new array inside each callback, then do the same transfer |
+| `scene` | Update z in place, assign the array, ROUTE to `Coordinate.point` on a TriangleSet, run `RuntimeSession::tick` and extract `delta()` |
+| `rebuild` | Same scene, constructing every vertex afresh each frame |
+
+CPU and elapsed milliseconds are per frame. Live bytes cover the engine's
+charged heap after the run. Payload bytes count one native vector, excluding
+additional copies in event delivery and extraction. The benchmark checks every
+component outside the timer, including the extracted mesh in the scene case.
+It excludes startup, file I/O and rendering.
+
+On Linux x86-64 with GCC 14.2 and a Xeon Platinum 8573C, the median of
+five runs gave these per-frame CPU times in milliseconds. Each pair lists
+ordinary objects first and packed floats second.
+
+| Vertices | Transfer | Allocate | Scene with reuse | Scene with rebuild |
+|---:|---:|---:|---:|---:|
+| 1,023 | 0.033 / 0.012 | 1.341 / 0.521 | 0.190 / 0.201 | 1.435 / 0.604 |
+| 12,288 | 0.487 / 0.143 | 16.27 / 7.04 | 1.88 / 2.18 | 17.39 / 6.41 |
+| 49,152 | 2.025 / 0.651 | 64.36 / 22.44 | 7.19 / 8.30 | 69.10 / 25.30 |
+
+At 49,152 vertices the reused scene held 7,567,632 / 883,872 live JS
+bytes and copied a 589,824-byte native payload in either case. Packed data
+cut conversion and construction costs. Reusing ordinary vectors gave the
+lowest median frame time at every size when only z changed. The ranges
+overlap (6.98–8.59 / 8.07–10.11 ms at the largest size). Keep this a
+benchmark experiment. These results alone do not justify a new Script API.
 
 ## Related specs and ADRs
 
