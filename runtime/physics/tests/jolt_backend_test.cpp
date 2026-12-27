@@ -1873,3 +1873,47 @@ TEST_CASE("native segment cast retains sphere detail at large coordinates and in
   REQUIRE(api.castSegment(w, {0, 0.01f, 0}, {200, 0, 0}, hit));
   CHECK(hit.part == 0); // box starts before the tangent
 }
+
+TEST_CASE("native segment cast distinguishes an exact tangent from adjacent sphere radii") {
+  JoltBackend backend;
+  auto &api = backend.nativePhysics();
+  // Powers of two preserve the 3:4:5 construction exactly in float.
+  for (float scale : {1.f, 1.f / 1024, 4096.f}) {
+    for (float length : {1.f, 1024.f}) {
+      CAPTURE(scale);
+      CAPTURE(length);
+      const auto w = backend.createWorld(kZero);
+      const SFVec3f ray{141 * scale * length, 188 * scale * length, 0};
+      const auto addSphere = [&](float radius) {
+        return backend.addBody(w, ShapeDesc::sphere(radius), {}, true,
+                               {5 * scale, 15 * scale, 0}, kNoRot, kZero, kZero);
+      };
+      const float radius = 5 * scale;
+      const auto tangent = addSphere(radius);
+      SegmentHit hit;
+      REQUIRE(api.castSegment(w, kZero, ray, hit));
+      CHECK(hit.body == tangent);
+      CHECK(hit.position.x == doctest::Approx(9 * scale));
+      CHECK(hit.position.y == doctest::Approx(12 * scale));
+      CHECK(hit.normal.x == doctest::Approx(0.8f));
+      CHECK(hit.normal.y == doctest::Approx(-0.6f));
+
+      const auto behind = backend.addBody(w, ShapeDesc::box({scale, scale, scale}), {}, true,
+                                           {10.125f * scale, 13 * scale, 0}, kNoRot, kZero, kZero);
+      REQUIRE(api.castSegment(w, kZero, ray, hit));
+      CHECK(hit.body == tangent);
+      backend.removeBody(w, tangent);
+      const auto miss = addSphere(std::nextafter(radius, 0.f));
+      CHECK_FALSE(api.castSegment(w, kZero, ray, hit, behind));
+      CHECK(hit.body == tangent);
+      REQUIRE(api.castSegment(w, kZero, ray, hit));
+      CHECK(hit.body == behind);
+      backend.removeBody(w, miss);
+      const auto inside = addSphere(std::nextafter(radius, 2 * radius));
+      REQUIRE(api.castSegment(w, kZero, ray, hit));
+      CHECK(hit.body == inside);
+      CHECK(hit.position.x < 9 * scale);
+      backend.destroyWorld(w);
+    }
+  }
+}

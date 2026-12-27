@@ -48,10 +48,15 @@ public:
         const double lengthSq = direction.LengthSq();
         const double closest = -offset.Dot(direction) / lengthSq;
         if (closest <= 0) return;
-        const DVec3 perpendicular = offset + closest * direction;
-        const double chordSq = radius * radius - perpendicular.LengthSq();
-        if (chordSq < 0) return;
-        const double halfChord = std::sqrt(chordSq / lengthSq);
+        // Compare squared distances scaled by |direction|². Projecting
+        // first can round an exact tangent outside the sphere, while an
+        // epsilon would also admit nearby misses. The cross product avoids
+        // subtracting the large squared distance along the ray.
+        const DVec3 cross = offset.Cross(direction);
+        const double scaledChordSq = radius * radius * lengthSq - cross.LengthSq();
+        if (scaledChordSq < 0) return;
+        const double halfChord = std::sqrt(scaledChordSq) / lengthSq;
+        const DVec3 perpendicular = direction.Cross(cross) / lengthSq;
         fraction = closest - halfChord;
         // An exact endpoint hit may round a double ulp beyond the segment.
         if (fraction > 1 && (offset + direction).LengthSq() <= radius * radius)
