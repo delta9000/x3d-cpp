@@ -168,6 +168,26 @@ TEST_CASE("interpolator conformance: spline scalar velocity") {
   CHECK_MESSAGE((feq(sp->getValue_changed(), 4.875f)), ("spline scalar keyVelocity[2,3] seg0 mid -> 4.875"));
 }
 
+TEST_CASE("normalized spline velocities depend only on direction") {
+  // §19.2.3–4. The chord length is 8. At the midpoint h10 = 1/8
+  // and h11 = -1/8, so opposite normalized tangents contribute 2.
+  const MFFloat key{0, 1};
+  const MFVec3f points{{0, 0, 0}, {8, 0, 0}};
+  for (float m : {1.f, 1.e-13f, 1.e20f, 2.e-38f}) {
+    CAPTURE(m);
+    const MFVec3f velocity{{0, m, 0}, {0, -m, 0}};
+    const auto p = hermiteSpline(key, points, velocity, false, true, 0.5f);
+    CHECK(p.x == doctest::Approx(4));
+    CHECK(p.y == doctest::Approx(2));
+    CHECK(p.z == 0);
+    const MFVec2f points2{{0, 0}, {8, 0}}, velocity2{{0, m}, {0, -m}};
+    CHECK(hermiteSpline(key, points2, velocity2, false, true, 0.5f).y == doctest::Approx(2));
+    CHECK(hermiteSpline<float>(key, {0, 8}, {m, -m}, false, true, 0.5f) == doctest::Approx(6));
+  }
+  CHECK(hermiteSpline<float>(key, {0, 8}, {0, 0}, false, true, 0.5f) == 4);
+  CHECK(hermiteSpline<float>(key, {0, 8}, {1, -1}, false, false, 0.5f) == 4.25f);
+}
+
 // SplinePositionInterpolator (per-component Hermite)
 TEST_CASE("interpolator conformance: spline position") {
   // Each component interpolates independently with the same Hermite math as the
