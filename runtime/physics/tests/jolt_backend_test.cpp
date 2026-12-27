@@ -1791,3 +1791,27 @@ TEST_CASE("native grouped joint reactions transmit a load through a chain") {
     CHECK(impulse.y == doctest::Approx(1).epsilon(0.002));
   }
 }
+
+TEST_CASE("native linear speeds include kinematic motion and share the ordinary drain") {
+  JoltBackend backend;
+  const auto w = backend.createWorld(kZero);
+  const auto sphere = ShapeDesc::sphere(1);
+  const auto fixed = backend.addBody(w, sphere, {}, true, kZero, kNoRot, kZero, kZero);
+  backend.addBody(w, sphere, {}, false, {2, 0, 0}, kNoRot, kZero, kZero);
+  backend.setKinematicTarget(w, fixed, {0.03f, 0, 0}, kNoRot, 0.01);
+  backend.step(w, 0.01);
+  std::vector<ContactPoint> contacts;
+  std::vector<float> speeds;
+  auto &api = backend.nativePhysics();
+  REQUIRE(api.drainContactsWithLinearSpeeds(w, contacts, speeds));
+  REQUIRE(contacts.size() == 1);
+  REQUIRE(speeds.size() == 1);
+  CHECK(speeds[0] == doctest::Approx(3));
+  CHECK_FALSE(api.drainContactsWithLinearSpeeds(0, contacts, speeds));
+  CHECK(speeds.size() == 1);
+  backend.step(w, 0.01);
+  backend.drainContacts(w, contacts);
+  REQUIRE(api.drainContactsWithLinearSpeeds(w, contacts, speeds));
+  CHECK(contacts.empty());
+  CHECK(speeds.empty());
+}
