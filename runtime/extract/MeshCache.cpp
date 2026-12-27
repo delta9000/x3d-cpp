@@ -210,10 +210,22 @@ MeshRef MeshCache::baked(const X3DNode *geom, MeshRef raw,
   return mesh;
 }
 
-void MeshCache::sweepCharts() {
-  if (charts_.size() < chartSweep_)
+void MeshCache::sweepCharts(bool force) {
+  if (!force && charts_.size() < chartSweep_)
     return;
   std::erase_if(charts_, [](const auto &row) { return row.first.expired(); });
+  std::unordered_set<const Frames *> seen;
+  retainedFrames_ = 0;
+  for (auto &[owner, chart] : charts_) {
+    for (const auto &[channel, frames] : chart.channels)
+      if (seen.insert(frames.get()).second) retainedFrames_ += frames->size();
+  }
+  // A C++ reader may still own a stream after its chart expired. Do not
+  // re-admit that stream through a weak alias without charging it again.
+  for (auto &[owner, chart] : charts_)
+    std::erase_if(chart.variants, [&](const auto &row) {
+      return !seen.contains(row.second.lock().get());
+    });
   chartSweep_ = std::max<std::size_t>(64, charts_.size() * 2);
 }
 
@@ -281,7 +293,7 @@ struct LinearMap {
 } // namespace
 
 std::shared_ptr<const MeshCache::Frames>
-MeshCache::normalMapFrames(const MeshRef &mesh, std::size_t channel) {
+MeshCache::normalMapFrames(const MeshRef &mesh, std::size_t channel, std::size_t byteLimit) {
   channel = std::min(channel,
                      std::max<std::size_t>(mesh->texcoordSets.size(), 1) - 1);
   auto &chart = charts_[mesh];
@@ -314,11 +326,20 @@ MeshCache::normalMapFrames(const MeshRef &mesh, std::size_t channel) {
     return {};
   auto &variants = charts_[raw].variants;
   const int sign = (map->orientation > 0) - (map->orientation < 0);
-  auto &cached = variants[{source, map->c, map->d, sign}];
-  if (auto held = cached.lock())
-    return chart.channels[channel] = std::move(held);
+  const Chart::Key key{source, map->c, map->d, sign};
+  if (auto found = variants.find(key); found != variants.end())
+    if (auto held = found->second.lock())
+      return chart.channels[channel] = std::move(held);
+
+  const auto count = raw->indices.size() / 3;
+  const auto limit = byteLimit / sizeof(SFVec4f);
+  if (count > limit) return {};
+  if (retainedFrames_ > limit - count) {
+    sweepCharts(true);
+    if (retainedFrames_ > limit - count) return {};
+  }
   auto frames = std::make_shared<Frames>();
-  frames->reserve(raw->indices.size() / 3);
+  frames->reserve(count);
   for (std::size_t i = 0; i < raw->indices.size(); i += 3) {
     const auto a = raw->indices[i], b = raw->indices[i + 1],
                c = raw->indices[i + 2];
@@ -326,7 +347,8 @@ MeshCache::normalMapFrames(const MeshRef &mesh, std::size_t channel) {
       return {};
     frames->push_back(map->coefficients(uv[a], uv[b], uv[c]));
   }
-  cached = frames;
+  variants[key] = frames;
+  retainedFrames_ += count;
   return chart.channels[channel] = std::move(frames);
 }
 
@@ -382,6 +404,8 @@ void MeshCache::clear() {
   contents_.clear();
   valueHashes_.clear();
   charts_.clear();
+  chartSweep_ = 64;
+  retainedFrames_ = 0;
   sharedBakes_.clear();
   displaced_.clear();
   baked_.clear();

@@ -4,6 +4,8 @@
 #include "RecursionLimits.hpp"
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
+#include "TextureExtract.hpp"
+#include "extract/scene_extractor/MeshCache.hpp"
 
 #include "doctest/doctest.h"
 
@@ -233,4 +235,38 @@ TEST_CASE("render budget: writeGlb fails past maxBytes") {
   CHECK(message.find("maxBytes") != std::string::npos);
   capped.maxBytes = full.size();
   CHECK(extract::writeGlb(s->extractor(), frame.added, capped) == full);
+}
+
+TEST_CASE("normal frames: charge shared coefficients once and reclaim expired charts") {
+  extract::MeshCache cache;
+  auto triangle = [] {
+    auto mesh = std::make_shared<extract::MeshData>();
+    mesh->positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    mesh->indices = {0, 1, 2};
+    mesh->texcoords = {{0, 0}, {1, 0}, {0, 1}};
+    return mesh;
+  };
+  const auto limit = sizeof(core::SFVec4f);
+  auto raw = triangle();
+  auto other = triangle();
+  extract::TextureCoordinateBake mapping{0, {}};
+  mapping.transform.translationS = 16777216.0f;
+  auto translated = cache.baked(nullptr, raw, {mapping}, 100);
+  REQUIRE(translated != raw);
+  REQUIRE(translated->texcoords[0].x == translated->texcoords[1].x);
+  auto first = cache.normalMapFrames(translated, 0, limit);
+  REQUIRE(first);
+  REQUIRE(first->size() == 1);
+  CHECK(first->front().z == 1);
+  CHECK(cache.normalMapFrames(raw, 0, limit) == first);
+  CHECK_FALSE(cache.normalMapFrames(other, 0, limit));
+  CHECK(cache.normalMapFrames(translated, 0, limit) == first);
+  cache.evict(nullptr);
+  translated.reset();
+  raw.reset();
+  CHECK(cache.normalMapFrames(other, 0, limit));
+  CHECK(first->front().z == 1); // the independent C++ owner still has its data
+  cache.clear();
+  CHECK_FALSE(cache.normalMapFrames(other, 0, limit - 1));
+  CHECK(cache.normalMapFrames(other, 0, limit));
 }

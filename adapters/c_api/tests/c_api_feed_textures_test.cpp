@@ -12,6 +12,44 @@ using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_textures");
 
+TEST_CASE("C feed: normal frames are optional, shared and follow original triangle order") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape DEF='Mapped'><Appearance>
+      <Material DEF='Paint'><PixelTexture containerField='normalTexture' image='1 1 3 0xDA80DA'/></Material>
+      <TextureTransform translation='16777216 16777216'/>
+    </Appearance>
+    <IndexedTriangleSet index='0 1 2 0 2 3'>
+      <Coordinate point='0 0 0  1 0 0  1 1 0  0 1 0'/>
+      <TextureCoordinate point='0 0  1 0  1 1  .5 .5'/>
+    </IndexedTriangleSet></Shape>
+    <Transform translation='2 0 0'><Shape USE='Mapped'/></Transform>
+    <Shape><Appearance><Material USE='Paint'/></Appearance>
+      <IndexedFaceSet coordIndex='0 1 2 -1'>
+        <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+        <TextureCoordinate4D point='0 0 0 1  2 0 0 2  0 1 0 1'/>
+      </IndexedFaceSet></Shape>
+    <Shape><Box/></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 4);
+  size_t count = 0;
+  const float *first = nullptr;
+  REQUIRE(x3d_session_item_normal_frames(s.session, s.items[0], &first, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  REQUIRE(first != nullptr);
+  CHECK(first[2] == 1);
+  CHECK(first[6] == 0);
+  const float *next = nullptr;
+  REQUIRE(x3d_session_item_normal_frames(s.session, s.items[1], &next, &count) == X3D_OK);
+  CHECK(next == first);
+  for (auto i : {2, 3}) {
+    REQUIRE(x3d_session_item_normal_frames(s.session, s.items[i], &next, &count) == X3D_OK);
+    CHECK(next == nullptr);
+    CHECK(count == 0);
+  }
+  CHECK(x3d_session_item_normal_frames(s.session, UINT32_MAX, &next, &count) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_item_normal_frames(s.session, s.items[0], nullptr, &count) == X3D_ERR_ARGUMENT);
+}
+
 TEST_CASE("C feed: texture views carry the source channel count (41.2.2.2.2)") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
     <VolumeData dimensions='1 1 1'>
