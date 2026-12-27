@@ -137,7 +137,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
     var tsN = texels[4].xyz * 2.0 - float3(1.0);
     tsN = normalize(float3(tsN.xy * m.normalScale, tsN.z));
     let det = duvx.x * duvy.y - duvx.y * duvy.x;
-    if (abs(det) > 1e-6) {
+    if (abs(det) > 1e-6 * length(duvx) * length(duvy)) {
       var Tg = normalize((dPx * duvy.y - dPy * duvx.y) / det);
       Tg = normalize(Tg - dot(Tg, Ngeo) * Ngeo);
       let uvB = (dPy * duvx.x - dPx * duvy.x) / det;

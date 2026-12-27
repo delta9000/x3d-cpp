@@ -249,7 +249,7 @@ void main() {
         vec2 dUVdx = dFdx(nuv);
         vec2 dUVdy = dFdy(nuv);
         float det  = dUVdx.x * dUVdy.y - dUVdx.y * dUVdy.x;
-        if (abs(det) > 1e-6) {
+        if (abs(det) > 1e-6 * length(dUVdx) * length(dUVdy)) {
             vec3 T = normalize((dPdx * dUVdy.y - dPdy * dUVdx.y) / det);
             T = normalize(T - dot(T, Ngeo) * Ngeo);
             vec3 uvBitangent = (dPdy * dUVdx.x - dPdx * dUVdy.x) / det;

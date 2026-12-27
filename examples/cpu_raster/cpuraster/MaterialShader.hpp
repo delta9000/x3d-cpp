@@ -604,7 +604,9 @@ inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
   tsN = glsl::normalize(tsN);
   const glsl::vec2 dUVdx = coordinates.dx, dUVdy = coordinates.dy;
   const float det = dUVdx.x * dUVdy.y - dUVdx.y * dUVdy.x;
-  if (std::fabs(det) <= 1e-6f) return Ngeo;
+  // Test the angle between derivatives. UV scale and screen resolution
+  // both change their lengths even for a perfectly regular mapping.
+  if (std::fabs(det) <= 1e-6f * glsl::length(dUVdx) * glsl::length(dUVdy)) return Ngeo;
   glsl::vec3 T = glsl::normalize(
       (f.dPosEyeDx * dUVdy.y - f.dPosEyeDy * dUVdx.y) / det);
   T = glsl::normalize(T - glsl::dot(T, Ngeo) * Ngeo); // Gram-Schmidt.

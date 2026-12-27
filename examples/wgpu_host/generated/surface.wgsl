@@ -3271,7 +3271,7 @@ fn surfaceColor_0( v_3 : VOut_0,  front_2 : bool,  sprite_0 : bool) -> vec4<f32>
         var _S517 : f32 = duvx_0.y;
         var _S518 : f32 = duvy_0.x;
         var _S519 : f32 = _S515 * _S516 - _S517 * _S518;
-        if(((abs(_S519)) > 9.99999997475242708e-07f))
+        if(((abs(_S519)) > (9.99999997475242708e-07f * length(duvx_0) * length(duvy_0))))
         {
             var _S520 : vec3<f32> = vec3<f32>(_S519);
             var Tg_0 : vec3<f32> = normalize((_S456 * vec3<f32>(_S516) - _S457 * vec3<f32>(_S517)) / _S520);

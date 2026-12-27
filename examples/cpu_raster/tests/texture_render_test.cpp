@@ -1,6 +1,7 @@
 // texture_render_test.cpp — procedural textures, the resolver seam, PPM IO, and
 // end-to-end textured rendering (incl. a no-V-flip UV-orientation check).
 #include "RenderPlacement.hpp"
+#include "RuntimeSession.hpp"
 #include "SceneExtractor.hpp"
 #include "SchemeRouter.hpp"
 #include "X3DDocument.hpp"
@@ -36,7 +37,40 @@ static cr::Texture toTex(const ex::TexturePixels &p, bool srgb = false) {
                                 true, true, srgb);
 }
 
+// A constant normal map tilts the normal towards +X. Changing the UV
+// footprint alone cannot change the lighting from a +X source.
+static float normalMapPixel(const std::string &material, const std::string &uv) {
+  const std::string scene =
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<NavigationInfo headlight='false'/><Viewpoint position='0 0 5'/>"
+      "<DirectionalLight direction='-1 0 0'/>"
+      "<Shape><Appearance><" + material + ">"
+      "<PixelTexture containerField='normalTexture' image='1 1 3 0xDA80DA'/>"
+      "</" + material + "></Appearance>"
+      "<IndexedFaceSet coordIndex='0 1 2 3 -1'>"
+      "<Coordinate point='-2 -2 0 2 -2 0 2 2 0 -2 2 0'/>"
+      "<TextureCoordinate point='" + uv + "'/>"
+      "</IndexedFaceSet></Shape></Scene></X3D>";
+  auto session = x3d::runtime::RuntimeSession::create(x3d::codec::parseDocument(scene));
+  session->fullSnapshot();
+  cr::RenderOptions opt;
+  opt.width = opt.height = 64;
+  return cr::renderScene(session->context(), session->extractor(), opt).colorAt(32, 32).x;
+}
+
 int main() {
+  for (const char *material : {"Material", "PhysicalMaterial"}) {
+    const float full = normalMapPixel(material, "0 0 1 0 1 1 0 1");
+    const float small = normalMapPixel(material, "0 0 .01 0 .01 .01 0 .01");
+    const float mirrored = normalMapPixel(material, "0 0 -.01 0 -.01 .01 0 .01");
+    const float collapsed = normalMapPixel(material, "0 0 1 1 2 2 1 1");
+    std::fprintf(stderr, "%s full=%f small=%f collapsed=%f\n", material, full, small, collapsed);
+    CHECK(full > 0.1f);
+    CHECK(std::fabs(full - small) < 1e-4f);
+    CHECK(mirrored < 1e-4f);
+    CHECK(collapsed < 1e-4f);
+  }
+
   // UV-grid orientation: red=U (→right), green=V (→up), bottom-left origin.
   {
     cr::Texture uv = toTex(cr::makeUvGrid(), /*srgb=*/false);
