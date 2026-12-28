@@ -620,8 +620,8 @@ bool mesh_detail::Builder::buildNurbs() {
     auto traj = nurbs::tessellateCurve2D(tj, tSeg);
     if (prof.size() < 2 || traj.size() < 2)
       return true;
-    emitSwungSurface(mesh, prof, nurbs::curveTangents2D(pf, pSeg), traj,
-                     nurbs::curveTangents2D(tj, tSeg));
+    emitSwungSurface(mesh, prof, nurbs::curveTangents2D(pf, prof), traj,
+                     nurbs::curveTangents2D(tj, traj));
     return true;
   }
   return false;

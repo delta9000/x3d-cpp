@@ -489,7 +489,9 @@ std::vector<SFVec2f> tessellateCurve2D(const Curve2DDef &in, int segments) {
   return out;
 }
 
-std::vector<SFVec2f> curveTangents2D(const Curve2DDef &in, int segments) {
+std::vector<SFVec2f> curveTangents2D(const Curve2DDef &in,
+                                    const std::vector<SFVec2f> &samples) {
+  const int segments = static_cast<int>(samples.size()) - 1;
   const CurveDef lifted = liftCurve(in);
   if (!detail::validOrder(lifted.order, lifted.cp.size()) || segments < 1)
     return {};
@@ -516,11 +518,13 @@ std::vector<SFVec2f> curveTangents2D(const Curve2DDef &in, int segments) {
   // A curve that ends where it starts is one loop, smoothed like any other
   // point of it.
   SFVec3f first{}, last{};
-  const SFVec3f begin = detail::curvePoint(c, lo, std::vector<double>(c.order).data());
-  const SFVec3f end = detail::curvePoint(c, hi, std::vector<double>(c.order).data());
-  const float reach = std::max({std::abs(begin.x), std::abs(begin.y),
-                                std::abs(end.x), std::abs(end.y)});
-  const bool loop = std::hypot(begin.x - end.x, begin.y - end.y) <= 1e-6f * reach;
+  // Measure the gap relative to the sampled curve. A translation away
+  // from the origin must not join the ends of an open profile.
+  const auto &begin = samples.front(), &end = samples.back();
+  double reach = 0;
+  for (const auto &p : samples)
+    reach = std::max({reach, std::abs(double(p.x) - begin.x), std::abs(double(p.y) - begin.y)});
+  const bool loop = std::hypot(double(begin.x) - end.x, double(begin.y) - end.y) <= 1e-6 * reach;
   beside(lo + step, first);
   beside(hi - step, last);
   const SFVec3f both{first.x + last.x, first.y + last.y, 0};
