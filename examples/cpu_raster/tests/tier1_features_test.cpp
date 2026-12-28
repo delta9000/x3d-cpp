@@ -49,7 +49,105 @@ static std::vector<EyeLight> ambientOnlyLight() {
   return {al};
 }
 
+// Two disjoint half-transparent triangles over black. The red skin moves
+// across the blue triangle in depth, leaving its bind mesh at z = -1.
+// Bind corners are outside the frustum. The unused fourth coordinate would
+// reverse the first depth comparison if the renderer averaged source points.
+static void blendedSkinDepth() {
+  auto session = x3d::runtime::RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile="Full" version="4.0"><Scene><Viewpoint position="0 0 5"/>
+      <HAnimHumanoid name="human">
+        <HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton" translation="-100 0 0"
+                    skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/>
+        <HAnimJoint USE="Root" containerField="joints"/>
+        <Coordinate DEF="C" containerField="skinCoord" point="98 -2 -1 102 -2 -1 100 2 -1 100 0 500"/>
+        <Shape containerField="skin">
+          <Appearance><UnlitMaterial emissiveColor="1 0 0" transparency=".5"/></Appearance>
+          <IndexedFaceSet coordIndex="0 1 2 -1"><Coordinate USE="C"/></IndexedFaceSet>
+        </Shape>
+      </HAnimHumanoid>
+      <Shape><Appearance><UnlitMaterial emissiveColor="0 0 1" transparency=".5"/></Appearance>
+        <IndexedFaceSet coordIndex="0 1 2 -1"><Coordinate point="-2 -2 0 2 -2 0 0 2 0"/></IndexedFaceSet>
+      </Shape>
+    </Scene></X3D>)"));
+  auto &ctx = session->context();
+  const auto root = session->scene().resolve("Root");
+  session->fullSnapshot();
+  RenderOptions options;
+  options.width = options.height = 64;
+  const auto check = [&](float red, float blue) {
+    const auto c = renderScene(ctx, session->extractor(), options).colorAt(32, 32);
+    CHECK(std::abs(c.x - red) < 0.01f);
+    CHECK(std::abs(c.z - blue) < 0.01f);
+  };
+  check(.25f, .5f);
+  for (int t = 1; t <= 2; ++t) {
+    const float z = t == 1 ? 2.f : 0.f;
+    CHECK(ctx.writeField(root.get(), "translation", x3d::core::SFVec3f{-100, 0, z}) ==
+          x3d::runtime::FieldWriteResult::Ok);
+    session->tick(t);
+    session->delta();
+    if (t == 1) check(.5f, .25f);
+    else check(.25f, .5f);
+  }
+}
+
+// The two skins share the same mesh but have independent joint palettes.
+// A USE shares the red pose, not its world transform or visibility.
+static void blendedSkinInstances() {
+  for (bool reverse : {false, true}) {
+    const std::string camera = reverse
+        ? "<Viewpoint position='0 0 -5' orientation='0 1 0 3.14159265'/>"
+        : "<Viewpoint position='0 0 5'/>";
+    auto session = x3d::runtime::RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene>" + camera + R"(
+        <Transform scale="-1 2 1"><HAnimHumanoid DEF="Red" name="red">
+          <HAnimJoint DEF="R" name="humanoid_root" containerField="skeleton"
+                      skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/>
+          <HAnimJoint USE="R" containerField="joints"/>
+          <Coordinate DEF="Points" containerField="skinCoord" point="-1 -1 0 1 -1 0 0 1 0"/>
+          <Shape containerField="skin">
+            <Appearance><UnlitMaterial emissiveColor="1 0 0" transparency=".5"/></Appearance>
+            <IndexedFaceSet DEF="Faces" solid="false" coordIndex="0 1 2 -1"><Coordinate USE="Points"/></IndexedFaceSet>
+          </Shape>
+        </HAnimHumanoid></Transform>
+        <Transform translation="100 0 0"><HAnimHumanoid USE="Red"/></Transform>
+        <HAnimHumanoid name="blue">
+          <HAnimJoint DEF="B" name="humanoid_root" containerField="skeleton"
+                      skinCoordIndex="0 1 2" skinCoordWeight="1 1 1"/>
+          <HAnimJoint USE="B" containerField="joints"/>
+          <Coordinate USE="Points" containerField="skinCoord"/>
+          <Shape containerField="skin">
+            <Appearance><UnlitMaterial emissiveColor="0 0 1" transparency=".5"/></Appearance>
+            <IndexedFaceSet USE="Faces"/>
+          </Shape>
+        </HAnimHumanoid>
+      </Scene></X3D>)"));
+    auto &ctx = session->context();
+    const auto root = session->scene().resolve("R");
+    session->fullSnapshot();
+    RenderOptions options;
+    options.width = options.height = 32;
+    int tick = 0;
+    for (float z : {1.f, -1.f, 0.f, 1.f}) {
+      CHECK(ctx.writeField(root.get(), "translation", x3d::core::SFVec3f{0, 0, z}) ==
+            x3d::runtime::FieldWriteResult::Ok);
+      session->tick(++tick);
+      session->delta();
+      const auto frame = renderScene(ctx, session->extractor(), options);
+      const auto c = frame.colorAt(16, 16);
+      const bool redInFront = reverse ? z < 0 : z > 0; // At equal depth blue draws last.
+      CHECK(std::abs(c.x - (redInFront ? .5f : .25f)) < .01f);
+      CHECK(std::abs(c.z - (redInFront ? .25f : .5f)) < .01f);
+      session->fullSnapshot();
+      CHECK(frame.pixels() == renderScene(ctx, session->extractor(), options).pixels());
+    }
+  }
+}
+
 int main() {
+  blendedSkinDepth();
+  blendedSkinInstances();
   // A) ==
   // Background sky/ground gradient: zenith=sky[0], nadir=ground, mid-sky blends.
   {

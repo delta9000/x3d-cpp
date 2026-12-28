@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -723,6 +724,37 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     return fog;
   };
 
+  // Share only local sort and culling data across placements in this view.
+  // Each binding has one pose, but can drive meshes with different corners.
+  struct SkinMetrics {
+    SFVec3f center;
+    rt::Aabb bounds;
+  };
+  using SkinKey = std::pair<const ex::MeshData *, const rt::hanim::SkinBinding *>;
+  std::map<SkinKey, SkinMetrics> metrics;
+  const auto metricsFor = [&](ex::RenderItemId id, const ex::RenderItem &item) -> const SkinMetrics & {
+    const auto &mesh = *item.mesh;
+    auto [entry, inserted] = metrics.try_emplace(SkinKey{&mesh, item.skin->binding.get()});
+    auto &result = entry->second;
+    if (inserted) {
+      // Match deformedMesh's gather, including repeated and unbound corners.
+      const auto &positions = extractor.skinFrame(id).posedPositions;
+      glsl::vec3 sum{0, 0, 0};
+      bool finite = true;
+      const auto &index = mesh.sourceCoordIndex;
+      for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
+        const auto &p = i < index.size() && index[i] < positions.size()
+                            ? positions[index[i]] : mesh.positions[i];
+        sum = sum + glsl::vec3(p);
+        finite = finite && std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+        if (finite) result.bounds.expand(p);
+      }
+      if (!finite) result.bounds = {};
+      result.center = (sum / static_cast<float>(mesh.positions.size())).toSF();
+    }
+    return result;
+  };
+
   // Partition opaque and transparent items.
   std::vector<ex::RenderItemId> opaque;
   std::vector<std::pair<float, ex::RenderItemId>> blended; // (eyeZ, id)
@@ -742,7 +774,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (!blendedForView(extractor, id, it)) { // §12.4.2: OPAQUE and MASK are never mixed
       opaque.push_back(id);
     } else {
-      const SFVec3f local = it.particles ? SFVec3f{0, 0, 0} : centroid(*it.mesh).toSF();
+      const SFVec3f local = it.particles ? SFVec3f{0, 0, 0}
+                            : it.skin ? metricsFor(id, it).center : centroid(*it.mesh).toSF();
       glsl::vec3 wc = it.worldTransform.transformPoint(local);
       glsl::vec3 ec = viewRT.transformPoint(wc.toSF());
       blended.emplace_back(ec.z, id);
@@ -751,6 +784,9 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   std::stable_sort(blended.begin(), blended.end(),
                    [](const auto &a, const auto &b) { return a.first < b.first; });
 
+  // Retain at most one fully deformed mesh, only for draws needing corners.
+  const ex::RenderItem *lastSkin = nullptr;
+  ex::MeshData posed;
   auto drawOne = [&](ex::RenderItemId id, BlendMode blend) {
     const auto &source = extractor.item(id);
     if (usesGeneratedCube(source, exclude)) return;
@@ -760,10 +796,20 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (itemRegion.empty()) return;
     const glsl::mat4 projG(hostProjection ? projection : reverseProjection(camera, itemRegion.aspect));
     ex::MeshData deformed;
-    const auto &mesh = meshForView(extractor, id, cameraToWorld, deformed);
-    if (mesh.positions.empty() || mesh.indices.empty()) return;
-    if (culling::culled(source, mesh, meshBounds.get(source, mesh), viewG, projG,
-                        itemRegion, fb.samples())) return;
+    const bool skin = source.skin && blend == BlendMode::Blend && !source.particles;
+    const auto &layout = skin ? *source.mesh : meshForView(extractor, id, cameraToWorld, deformed);
+    if (layout.positions.empty() || layout.indices.empty()) return;
+    const auto bounds = skin ? metricsFor(id, source).bounds : meshBounds.get(source, layout);
+    const auto fetchMesh = [&]() -> const ex::MeshData & {
+      if (!skin) return layout;
+      if (!lastSkin || lastSkin->geometry != source.geometry || lastSkin->skin != source.skin) {
+        posed = extractor.deformedMesh(id);
+        lastSkin = &source;
+      }
+      return posed;
+    };
+    if (culling::culled(source, layout.topology, fetchMesh, bounds, viewG, projG, itemRegion, fb.samples())) return;
+    const auto &mesh = fetchMesh();
     ex::RenderItem withFaces;
     const auto &it = resolveTextures(source, drawn, withFaces);
     // §36.4.3: a LayoutLayer's content is drawn only inside its rectangle.
