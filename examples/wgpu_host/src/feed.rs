@@ -849,6 +849,11 @@ impl Session {
             let changes = sized(|p, n| x3d_delta_view(delta.0, p, n))?;
             ensure!(changes.truncated == 0, "truncated snapshot");
             let ids = changes.added;
+            let _pending_frames = crate::mesh::FrameRanges::prepare(
+                g,
+                self,
+                slice(delta, ids.data, ids.count).iter().copied(),
+            )?;
             let mut items = Vec::new();
             for &id in slice(delta, ids.data, ids.count) {
                 if let Some(item) = self.item(g, id) {

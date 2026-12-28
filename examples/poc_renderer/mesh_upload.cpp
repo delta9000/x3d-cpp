@@ -76,6 +76,11 @@ authoredVolumeSets(const ex::MeshData &m, std::array<int, kMaxUvSets> &volumeSet
 } // namespace
 
 void destroyMesh(GpuMesh &g) {
+  for (auto &basis : g.normalBases) {
+    glDeleteTextures(1, &basis.texture);
+    glDeleteBuffers(1, &basis.buffer);
+  }
+  g.normalBases.clear();
   glDeleteVertexArrays(1, &g.vao);
   glDeleteBuffers(1, &g.vbo);
   glDeleteBuffers(1, &g.ebo);

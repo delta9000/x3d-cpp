@@ -1,17 +1,18 @@
 implementing surface;
 struct VOut {
   float4 clip : SV_Position;
+  // Two octahedral directions. Zero is the legacy path, two is singular.
+  [[vk::location(4)]] nointerpolation float4 frame;
   [[vk::location(0)]] float3 posEye;
   [[vk::location(1)]] float3 normalEye;
   [[vk::location(2)]] float4 color;
   [[vk::location(3)]] float3 posWorld;
-  [[vk::location(4)]] float fogDepth;
   [[vk::location(5)]] float4 uv01;  // texture coordinate sets 0 and 1
   [[vk::location(6)]] float4 uv23;  // sets 2 and 3
   [[vk::location(7)]] float3 posLocal;
   [[vk::location(8)]] float3 normalLocal;
   // The 3D coordinates of sets 0 to 3. WGSL passes no arrays between stages.
-  [[vk::location(9)]] float3 tc3a;
+  [[vk::location(9)]] float4 tc3aFog; // xyz coordinates, w fog depth
   [[vk::location(10)]] float3 tc3b;
   [[vk::location(11)]] float3 tc3c;
   [[vk::location(12)]] float3 tc3d;
@@ -22,6 +23,17 @@ struct VOut {
 #endif
 };
 
+float2 wrapOct(float2 p) {
+  return (1.0 - abs(p.yx)) * select(p >= 0.0, float2(1.0), float2(-1.0));
+}
+float2 encodeOct(float3 v) {
+  let p = v.xy / dot(abs(v), float3(1.0));
+  return select(v.z < 0.0, wrapOct(p), p);
+}
+float3 decodeOct(float2 p) {
+  let z = 1.0 - abs(p.x) - abs(p.y);
+  return normalize(float3(select(z < 0.0, wrapOct(p), p), z));
+}
 float3 eyeNormal(float3 n) {
   let world = mul(float4(n, 0.0), itemNormalModel()).xyz;
   if (environmentLighting || shadowPass) { return mul(world, transpose(F.eyeToWorld)); }
@@ -85,11 +97,10 @@ VOut vs(Vertex v) { return placedVertex(v); }
 VOut triangleVertex(float3 p, float3 n, float4 c, float fd, float4 uv01, float4 uv23, float3 tc3[4], float4 weights) {
   VOut o = {};
   o.uv01 = uv01; o.uv23 = uv23; o.posLocal = p; o.normalLocal = n;
-  o.tc3a = tc3[0]; o.tc3b = tc3[1]; o.tc3c = tc3[2]; o.tc3d = tc3[3];
+  o.tc3aFog = float4(tc3[0], fd); o.tc3b = tc3[1]; o.tc3c = tc3[2]; o.tc3d = tc3[3];
   o.weights = weights;
   let world = mul(float4(p, 1.0), itemModel());
   o.posWorld = world.xyz;
-  o.fogDepth = fd;
   if (shadowPass || F.splatDepth != 0u) {
     let mv = mul(itemModel(), F.view);
 #ifdef SNAPPED_COVERAGE

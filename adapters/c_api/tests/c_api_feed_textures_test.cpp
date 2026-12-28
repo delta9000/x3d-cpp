@@ -12,6 +12,93 @@ using c_api_feed_test_detail::Session;
 
 TEST_SUITE_BEGIN("c_api_feed_textures");
 
+TEST_CASE("C feed: cyclic corner order preserves a nearly cancelled transformed V row") {
+  for (const auto *transform : {
+           "<TextureTransformMatrix3D matrix='1 1 0 0  0 1 0 0  0 0 1 0  0 0 0 1'/>",
+           "<TextureTransform rotation='0.7853981633974483' scale='1 3'/>"}) {
+    for (const auto *uv : {"-1 1 0 1e-18 2e-18 0", "-1e20 1e20 0 1 2 0",
+                           "-1e-12 1e-12 0 1e-32 2e-32 0"}) {
+      CAPTURE(std::string(transform));
+      CAPTURE(std::string(uv));
+      Session s(std::string(R"(<X3D profile='Full' version='4.0'><Scene>
+        <Shape><Appearance>
+          <Material><PixelTexture containerField='normalTexture' image='1 1 3 0xDA80DA'/></Material>)") +
+                transform + R"(</Appearance>
+        <IndexedTriangleSet index='0 1 2 1 2 0 2 0 1'>
+          <Coordinate point='0 0 0 1 0 0 0 1 0'/>
+          <TextureCoordinate point=')" + uv + "'/></IndexedTriangleSet></Shape></Scene></X3D>");
+      REQUIRE(s.items.size() == 1);
+      size_t count = 0;
+      const float *frames = nullptr;
+      REQUIRE(x3d_session_item_normal_frames(s.session, s.items[0], &frames, &count) == X3D_OK);
+      REQUIRE(count == 3);
+      REQUIRE(frames != nullptr);
+      // V values proportional to 0,1,2. Each cyclic pair describes the
+      // same tangent (1,-1/2) in a different two-edge basis.
+      const float expected[] = {1, -.5f, 1, 0, -1, -1, 1, 0, -.5f, 1, 1, 0};
+      for (int i = 0; i < 12; ++i) {
+        CAPTURE(i);
+        CHECK(frames[i] == expected[i]);
+      }
+    }
+  }
+}
+
+TEST_CASE("C feed: normal frames are optional, shared and follow original triangle order") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape DEF='Mapped'><Appearance>
+      <Material DEF='Paint'><PixelTexture containerField='normalTexture' image='1 1 3 0xDA80DA'/></Material>
+      <TextureTransform translation='16777216 16777216'/>
+    </Appearance>
+    <IndexedTriangleSet index='0 1 2 0 2 3'>
+      <Coordinate point='0 0 0  1 0 0  1 1 0  0 1 0'/>
+      <TextureCoordinate point='0 0  1 0  1 1  .5 .5'/>
+    </IndexedTriangleSet></Shape>
+    <Transform translation='2 0 0'><Shape USE='Mapped'/></Transform>
+    <Shape><Appearance><Material USE='Paint'/></Appearance>
+      <IndexedFaceSet coordIndex='0 1 2 -1'>
+        <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+        <TextureCoordinate4D point='0 0 0 1  2 0 0 2  0 1 0 1'/>
+      </IndexedFaceSet></Shape>
+    <Shape><Box/></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 4);
+  size_t count = 0;
+  const float *first = nullptr;
+  REQUIRE(x3d_session_item_normal_frames(s.session, s.items[0], &first, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  REQUIRE(first != nullptr);
+  CHECK(first[2] == 1);
+  CHECK(first[6] == 0);
+  float range[8]{};
+  const auto id = s.items[0];
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 1, 1, range + 4) == X3D_OK);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 0, 1, range) == X3D_OK);
+  for (int i = 0; i < 8; ++i) CHECK(range[i] == first[i]);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 2, 0, nullptr) == X3D_OK);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 2, 1, range) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 0, 1, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_item_normal_frame_range(s.session, id, 1, SIZE_MAX, range) == X3D_ERR_ARGUMENT);
+  const float *next = nullptr;
+  REQUIRE(x3d_session_item_normal_frames(s.session, s.items[1], &next, &count) == X3D_OK);
+  CHECK(next == first);
+  uint64_t key = 0, shared = 0;
+  REQUIRE(x3d_session_item_normal_frame_key(s.session, id, &key) == X3D_OK);
+  REQUIRE(key != 0);
+  REQUIRE(x3d_session_item_normal_frame_key(s.session, s.items[1], &shared) == X3D_OK);
+  CHECK(shared == key);
+  CHECK(x3d_session_item_normal_frame_key(s.session, id, nullptr) == X3D_ERR_ARGUMENT);
+  for (auto i : {2, 3}) {
+    REQUIRE(x3d_session_item_normal_frames(s.session, s.items[i], &next, &count) == X3D_OK);
+    CHECK(next == nullptr);
+    REQUIRE(x3d_session_item_normal_frame_key(s.session, s.items[i], &shared) == X3D_OK);
+    CHECK(shared == 0);
+    CHECK(count == 0);
+  }
+  CHECK(x3d_session_item_normal_frames(s.session, UINT32_MAX, &next, &count) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_item_normal_frames(s.session, s.items[0], nullptr, &count) == X3D_ERR_ARGUMENT);
+}
+
 TEST_CASE("C feed: texture views carry the source channel count (41.2.2.2.2)") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
     <VolumeData dimensions='1 1 1'>
@@ -498,6 +585,41 @@ TEST_CASE("C feed: a movie report refuses values no movie has") {
     CHECK(x3d_session_report_movie(s.session, movie, &report) == X3D_OK);
   }
   CHECK(x3d_session_tick(s.session, 1) == X3D_OK);
+}
+
+// Run with --no-skip --test-case="C feed: frame identities*" to exercise
+// the actual 64 MiB boundary. The baked meshes alone need hundreds of MiB.
+TEST_CASE("C feed: frame identities survive pressure and distinguish changes" * doctest::skip()) {
+  std::string xml = "<X3D profile='Full' version='4.0'><Scene>";
+  std::string faces;
+  for (int i = 0; i < 65536; ++i) faces += "0 1 2 ";
+  for (int i = 0; i < 65; ++i) {
+    xml += i == 64 ? "<Shape DEF='Overflow'>" : "<Shape>";
+    xml += "<Appearance><Material><PixelTexture containerField='normalTexture' image='1 1 3 0xDA80DA'/>"
+           "</Material><TextureTransform rotation='" + std::to_string(i * .01) + "'/></Appearance>";
+    xml += i == 0 ? "<IndexedTriangleSet DEF='G' index='" + faces +
+                       "'><Coordinate point='0 0 0 1 0 0 0 1 0'/><Normal vector='0 0 1 0 0 1 0 0 1'/>"
+                       "<TextureCoordinate point='0 0 1 0 0 1'/></IndexedTriangleSet>"
+                  : "<IndexedTriangleSet USE='G'/>";
+    xml += "</Shape>";
+  }
+  for (int i = 1; i < 32; ++i)
+    xml += "<Transform translation='" + std::to_string(i) + " 0 0'><Shape USE='Overflow'/></Transform>";
+  Session s(xml + "</Scene></X3D>");
+  REQUIRE(s.items.size() == 96);
+  uint64_t key = 0;
+  for (size_t i = 0; i < s.items.size(); ++i) {
+    const float *data = nullptr;
+    size_t count = 0;
+    REQUIRE(x3d_session_item_normal_frames(s.session, s.items[i], &data, &count) == X3D_OK);
+    REQUIRE(count == 65536);
+    REQUIRE((data == nullptr) == (i >= 64));
+    uint64_t next = 0;
+    REQUIRE(x3d_session_item_normal_frame_key(s.session, s.items[i], &next) == X3D_OK);
+    REQUIRE(next != 0);
+    CHECK((next == key) == (i > 64));
+    key = next;
+  }
 }
 
 TEST_SUITE_END();

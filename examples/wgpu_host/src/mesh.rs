@@ -167,17 +167,20 @@ impl Part {
     }
     // The bindings of `prim`, with a line pattern's words if it has one.
     fn primitive(&self, g: &Gpu, pattern: Option<&[f32]>) -> BindGroup {
-        let group = |dash: &Buffer| {
-            let ib = self.ib.as_ref().unwrap_or(&g.empty);
-            g.group(
-                &g.prim,
-                &[&self.vb, ib, dash].map(|b| b.as_entire_binding()),
-            )
-        };
         match pattern {
-            Some(words) => group(&g.storage(words)),
-            None => self.primitive.get_or_init(|| group(&g.empty)).clone(),
+            Some(words) => self.with_storage(g, &g.storage(words)),
+            None => self
+                .primitive
+                .get_or_init(|| self.with_storage(g, &g.empty))
+                .clone(),
         }
+    }
+    fn with_storage(&self, g: &Gpu, extra: &Buffer) -> BindGroup {
+        let ib = self.ib.as_ref().unwrap_or(&g.empty);
+        g.group(
+            &g.prim,
+            &[&self.vb, ib, extra].map(|b| b.as_entire_binding()),
+        )
     }
 }
 /// Where a line pattern is laid out: from a mesh's space to clip space, and
@@ -295,7 +298,15 @@ fn pieces(
 }
 
 /// Packed vertices and indices with their buffers. Equal meshes share one.
+struct NormalFrames {
+    key: u64,
+    // Keep the source alive while any binding uses this stream.
+    _ranges: Option<Arc<FrameRanges>>,
+    words: Vec<f32>,
+    groups: Vec<BindGroup>,
+}
 pub struct Upload {
+    mappings: std::sync::Mutex<Vec<Weak<NormalFrames>>>,
     pub vertices: Vertices,
     pub indices: Vec<u32>,
     // Hash of the packed vertices and indices, taken once per immutable
@@ -333,7 +344,11 @@ impl Upload {
         };
         let mut parts = Vec::new();
         let stride = vertices.stride;
-        let most = [cap / (4 * stride), cap / 4];
+        // A triangle's optional coefficients take four floats for three indices.
+        let most = [
+            cap / (4 * stride),
+            if corners == 3 { cap / 16 * 3 } else { cap / 4 },
+        ];
         pieces(&vertices, &indices, corners, most, |vertices, indices| {
             parts.push(Part::new(g, vertices, stride, indices, usage));
         });
@@ -344,6 +359,7 @@ impl Upload {
             topology,
             chain,
             parts: parts.into(),
+            mappings: Default::default(),
             whole: OnceLock::new(),
         }
     }
@@ -375,6 +391,8 @@ impl Upload {
 #[derive(Default)]
 pub struct Uploads {
     live: HashMap<u64, Vec<Weak<Upload>>>,
+    ranges: HashMap<u64, Weak<FrameRanges>>,
+    range_sweep: usize,
     // Entries at which released uploads are dropped from the table.
     sweep: usize,
 }
@@ -420,7 +438,135 @@ impl Uploads {
     }
 }
 
+// Uncached coefficients are independent of the placement's packed vertex
+// buffers. Weak entries share storage across poses without pinning dead data.
+pub(crate) struct FrameRanges {
+    buffers: Vec<Buffer>,
+    capacity: u64,
+}
+
+impl FrameRanges {
+    fn upload(
+        g: &Gpu,
+        key: u64,
+        count: usize,
+        mut read: impl FnMut(usize, &mut [f32]) -> Result<()>,
+    ) -> Result<Arc<Self>> {
+        let mut table = g.uploads.borrow_mut();
+        if let Some(held) = table.ranges.get(&key).and_then(Weak::upgrade) {
+            return Ok(held);
+        }
+        if table.ranges.len() >= table.range_sweep {
+            table.ranges.retain(|_, entry| entry.strong_count() != 0);
+            table.range_sweep = (table.ranges.len() * 2).max(64);
+        }
+        let limits = g.device.limits();
+        let capacity = (limits
+            .max_storage_buffer_binding_size
+            .min(limits.max_buffer_size)
+            / 16) as usize;
+        let mut buffers = Vec::new();
+        for first in (0..count).step_by(capacity) {
+            let n = capacity.min(count - first);
+            // Map at creation so an interrupted read drops all work before
+            // publishing the weak entry or queuing any GPU writes.
+            record_creation();
+            let buffer = g.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("normal frame ranges"),
+                size: n as u64 * 16,
+                usage: Usage::STORAGE | Usage::COPY_SRC,
+                mapped_at_creation: true,
+            });
+            {
+                let mut bytes = buffer.slice(..).get_mapped_range_mut()?;
+                let mut scratch = vec![0f32; n.min(16384) * 4];
+                for i in (0..n).step_by(16384) {
+                    let end = n.min(i + 16384);
+                    let words = &mut scratch[..(end - i) * 4];
+                    read(first + i, words)?;
+                    bytes
+                        .slice(i * 16..end * 16)
+                        .copy_from_slice(bytemuck::cast_slice(words));
+                }
+            }
+            buffer.unmap();
+            buffers.push(buffer);
+        }
+        let result = Arc::new(Self {
+            buffers,
+            capacity: capacity as u64 * 16,
+        });
+        table.ranges.insert(key, Arc::downgrade(&result));
+        Ok(result)
+    }
+
+    fn read(g: &Gpu, s: &Session, id: u32, key: u64, count: usize) -> Result<Arc<Self>> {
+        Self::upload(g, key, count, |first, words| unsafe {
+            check(x3d_session_item_normal_frame_range(
+                s.raw,
+                id,
+                first,
+                words.len() / 4,
+                words.as_mut_ptr(),
+            ))
+        })
+    }
+
+    // Stage all new range reads before mutating a retained replica. Failure
+    // drops the batch and leaves previously committed bindings intact.
+    pub(crate) fn prepare(
+        g: &Gpu,
+        s: &Session,
+        ids: impl Iterator<Item = u32>,
+    ) -> Result<Vec<Arc<Self>>> {
+        let mut pending = HashMap::new();
+        for id in ids {
+            let (mut data, mut count) = (std::ptr::null(), 0);
+            unsafe {
+                check(x3d_session_item_normal_frames(
+                    s.raw, id, &mut data, &mut count,
+                ))?;
+                if count > 0 && data.is_null() {
+                    let key = out(|p| x3d_session_item_normal_frame_key(s.raw, id, p))?;
+                    if let std::collections::hash_map::Entry::Vacant(slot) = pending.entry(key) {
+                        slot.insert(Self::read(g, s, id, key, count)?);
+                    }
+                }
+            }
+        }
+        Ok(pending.into_values().collect())
+    }
+
+    // A vertex partition can end before a coefficient buffer does. Repack
+    // only split draws, keeping the original triangle order.
+    fn groups(&self, g: &Gpu, parts: &[Part]) -> Vec<BindGroup> {
+        if let [part] = parts {
+            return vec![part.with_storage(g, &self.buffers[0])];
+        }
+        let mut encoder = g.device.create_command_encoder(&Default::default());
+        let mut at = 0;
+        let mut groups = Vec::new();
+        for part in parts {
+            let bytes = u64::from(part.count / 3) * 16;
+            let buffer = g.writable(bytes, Usage::STORAGE);
+            let mut dst = 0;
+            while dst < bytes {
+                let source = &self.buffers[(at / self.capacity) as usize];
+                let offset = at % self.capacity;
+                let n = (bytes - dst).min(source.size() - offset);
+                encoder.copy_buffer_to_buffer(source, offset, &buffer, dst, n);
+                dst += n;
+                at += n;
+            }
+            groups.push(part.with_storage(g, &buffer));
+        }
+        g.queue.submit([encoder.finish()]);
+        groups
+    }
+}
+
 pub struct Mesh {
+    frames: Option<Arc<NormalFrames>>,
     pub bounds: (Vec3, Vec3),
     pub topology: u32,
     pub solid: bool,
@@ -477,6 +623,11 @@ impl Mesh {
     pub fn same_data(&self, other: &Mesh) -> bool {
         self.skin.is_none()
             && other.skin.is_none()
+            && match (&self.frames, &other.frames) {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            }
             && (Arc::ptr_eq(&self.upload, &other.upload)
                 || self.fingerprint == other.fingerprint
                     && self.holds(&other.vertices, &other.indices, other.upload.topology))
@@ -507,6 +658,7 @@ impl Mesh {
             colors: 0,
             fog_depths: false,
             attributes: None,
+            frames: None,
             upload: Uploads::share(&g.uploads, g, vertices, segments.to_vec(), topology),
             skin: None,
             triangle_order: OnceLock::new(),
@@ -674,11 +826,15 @@ impl Mesh {
                 fog_depths: !fog.is_empty(),
                 attributes: Attributes::read(g, &mesh, &m)?,
                 upload,
+                frames: None,
                 skin,
                 triangle_order: OnceLock::new(),
                 triangles: OnceLock::new(),
             };
             this.pose(g, s, id)?;
+            if particle.is_none() {
+                this.refresh_frames(g, s, id)?;
+            }
             Ok(this)
         }
     }
@@ -783,6 +939,71 @@ impl Mesh {
         }
         Ok(())
     }
+    pub fn mapped(&self) -> bool {
+        self.frames.is_some()
+    }
+    pub fn refresh_frames(&mut self, g: &Gpu, s: &Session, id: u32) -> Result<()> {
+        let mut data = std::ptr::null();
+        let mut count = 0;
+        // The session keeps these words until a mutation. Compare or copy before returning.
+        unsafe {
+            check(x3d_session_item_normal_frames(
+                s.raw, id, &mut data, &mut count,
+            ))?;
+        }
+        if count == 0 {
+            self.frames = None;
+            return Ok(());
+        }
+        ensure!(
+            count * 3 == self.count() as usize,
+            "normal mapping has different topology"
+        );
+        let key = unsafe { out(|p| x3d_session_item_normal_frame_key(s.raw, id, p))? };
+        let words = unsafe { slice(s, data, count * 4) };
+        let mut variants = self.upload.mappings.lock().unwrap();
+        variants.retain(|entry| entry.strong_count() != 0);
+        if let Some(shared) = variants
+            .iter()
+            .filter_map(Weak::upgrade)
+            .find(|f| f.key == key || (!words.is_empty() && f.words == words))
+        {
+            self.frames = Some(shared);
+            return Ok(());
+        }
+        if data.is_null() {
+            let ranges = FrameRanges::read(g, s, id, key, count)?;
+            let frames = Arc::new(NormalFrames {
+                key,
+                words: Vec::new(),
+                groups: ranges.groups(g, &self.upload.parts),
+                _ranges: Some(ranges),
+            });
+            variants.push(Arc::downgrade(&frames));
+            self.frames = Some(frames);
+            return Ok(());
+        }
+        let mut rest = words;
+        let groups = self
+            .upload
+            .parts
+            .iter()
+            .map(|part| {
+                let own;
+                (own, rest) = rest.split_at(part.count as usize / 3 * 4);
+                part.primitive(g, Some(own))
+            })
+            .collect();
+        let frames = Arc::new(NormalFrames {
+            key,
+            _ranges: None,
+            words: words.to_vec(),
+            groups,
+        });
+        variants.push(Arc::downgrade(&frames));
+        self.frames = Some(frames);
+        Ok(())
+    }
     pub fn count(&self) -> u32 {
         corners(self.vertices.len(), &self.indices)
     }
@@ -815,6 +1036,9 @@ impl Mesh {
         m: &x3d_material_data,
         screen: Option<Screen>,
     ) -> Vec<BindGroup> {
+        if let Some(frames) = &self.frames {
+            return frames.groups.clone();
+        }
         if !self.dashed(m) {
             return (self.parts.iter().map(|part| part.primitive(g, None))).collect();
         }
@@ -907,4 +1131,44 @@ fn pieces_keep_every_primitive() {
             }
         }
     }
+}
+
+#[test]
+#[ignore = "requires Vulkan"]
+fn streamed_frame_lifetime() -> Result<()> {
+    let g = Gpu::new()?;
+    for (placements, count) in [(10000, 2), (128, 16385), (32, 65536)] {
+        let mut reads = 0;
+        let key = u64::MAX - count as u64;
+        let mut owners = Vec::new();
+        for _ in 0..placements {
+            owners.push(FrameRanges::upload(&g, key, count, |_, words| {
+                reads += 1;
+                words.fill(1.);
+                Ok(())
+            })?);
+        }
+        assert_eq!(reads, count.div_ceil(16384));
+        assert_eq!(owners[0].buffers[0].size(), (count * 16) as u64);
+        assert!(owners.iter().all(|v| Arc::ptr_eq(v, &owners[0])));
+        let previous = Arc::downgrade(&owners[0]);
+        for _ in 0..64 {
+            let staged = FrameRanges::upload(&g, 1, 2, |_, _| Ok(()))?;
+            let failure = FrameRanges::upload(&g, 2, 16385, |first, _| {
+                ensure!(first == 0, "injected range error");
+                Ok(())
+            });
+            assert!(failure.is_err());
+            drop(staged);
+            let table = g.uploads.borrow();
+            assert!(table.ranges[&1].upgrade().is_none());
+            assert!(!table.ranges.contains_key(&2));
+            assert!(Arc::ptr_eq(&previous.upgrade().unwrap(), &owners[0]));
+        }
+        let different = FrameRanges::upload(&g, key - 1, count, |_, _| Ok(()))?;
+        assert!(!Arc::ptr_eq(&different, &owners[0]));
+        drop(owners);
+        assert!(previous.upgrade().is_none());
+    }
+    Ok(())
 }

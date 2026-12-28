@@ -35,6 +35,9 @@ use an infinite perspective projection in this case.
 | `x3d_session_item_order` | Writes the live placement IDs in [scene order](../subsystems/extract-deltas.md#placement-identity) into a caller buffer and reports the total. Draw in this order: it decides coplanar surfaces and blended surfaces at one distance. Read it again after a delta with added IDs. Minor 7. |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
 | `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh, unpacking [external geometry](#external-geometry). |
+| `x3d_session_item_normal_frames` | Borrows [normal map frames](#normal-map-frames) in triangle order (minor 32). |
+| `x3d_session_item_normal_frame_key` | Identifies shared [normal map frames](#normal-map-frames) independently of storage (minor 32). |
+| `x3d_session_item_normal_frame_range` | Writes a requested range of [normal map frames](#normal-map-frames) to caller storage (minor 32). |
 | `x3d_session_item_deformed_mesh` | Acquires the placement's mesh after HAnim skin deformation; the base mesh for an unskinned placement. |
 | `x3d_session_item_skin` | GPU skinning input fixed by a skin placement's mesh and binding: each vertex's binding source (`X3D_SKIN_KEEP` keeps the mesh value), the corner normals to skin, bind positions and the CSR (joint, weight) influences. `X3D_ERR_ARGUMENT` for a placement without a skin. The header states the formula that reproduces `x3d_session_item_deformed_mesh`. |
 | `x3d_skin_view`, `x3d_skin_free` | Borrow the skin arrays, or release them. |
@@ -84,6 +87,54 @@ keep the IDs and mesh identities of unaffected placements.
 |---|---|
 | Items and their meshes, materials and other `x3d_session_item_*` data, `x3d_session_lights`, LocalFogs, bounds | The last extraction |
 | Cameras, environments, layers, projectors, EnvironmentLights | The scene at the call, which is ahead of the items between a tick and the next extraction |
+
+### Normal map frames
+
+For a live placement, `x3d_session_item_normal_frames` returns an optional
+borrowed stream and its triangle count. Copy it before changing or destroying
+the session. Refresh it on geometry or material edits. Each group of four
+floats holds `(a, b, orientation, 0)` for one indexed triangle in original
+draw order. Use the current posed positions to form the tangent direction
+`a * (P1 - P0) + b * (P2 - P0)`. Orthogonalize against the shading normal.
+The orientation is the sign of the affine UV determinant before rounding
+the transformed samples. Zero means the chart has no usable frame for
+this triangle. Keep its geometric shading normal.
+
+A zero triangle count means there is no eligible mapping. Keep the existing
+coordinate path in that case. A **positive count with a null pointer** means
+the coefficients are available on demand. Call
+`x3d_session_item_normal_frame_range(session, id, first, count, out)` for
+successive slices before mutating the session. Give it space for four floats
+per triangle. The call writes exactly the requested number of triangles and
+returns `X3D_ERR_ARGUMENT` on an invalid range or missing nonempty output.
+Range reads also work on a cached stream.
+
+Call `x3d_session_item_normal_frame_key(session, id, &key)` to compare
+streams. Equal nonzero 64-bit keys identify identical coefficients within
+one loaded library. Preserve all 64 bits. Zero indicates no stream. The
+key follows the immutable source mesh and effective mapping, including
+when a stream becomes resident. Poses reuse it. Refresh after material
+or geometry changes and discard it on library reload. A borrowed address
+can be reused and is unsuitable as a cache key.
+
+The experimental cache retains up to 64 MiB of unique coefficient data per extractor. This excludes metadata,
+host copies and GPU buffers. Shared placements can reuse a stream.
+This accessor leaves authored tangents and packed mesh layouts unchanged.
+
+Use the stream only for the texture coordinate set actually sampled. For
+example, the WebGPU hosts upload sets 0 through 3. For a higher normal map
+index their shared shader clamps sampling to set 3 and derives the frame
+from that set's derivatives. The supplied stream still describes the
+requested mapping and cannot be used for this fallback. The OpenGL example
+uses the same rule for its eight sets.
+
+The WebGPU examples stage uncached range uploads before applying a delta.
+Keep the previous bindings alive until the reads succeed. On error, release
+staged allocations. The browser requests a fresh snapshot on retry.
+Oversized browser vertex bindings use triangle-aligned windows. Sparse
+indices spanning those windows require extra storage to gather corners.
+The browser still requires each complete input buffer to fit the device
+buffer size limit.
 
 ### Placement facts
 

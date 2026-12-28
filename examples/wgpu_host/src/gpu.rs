@@ -83,6 +83,7 @@ pub enum Shape {
     Corners(u32),
     // Live vertex-buffer triangles drawn with the browser's vs and fs.
     Triangles {
+        mapped: bool,
         classic: bool,
         full_coverage: bool,
         // Glyph quads whose ink is tested for each of a pixel's four samples.
@@ -496,6 +497,7 @@ impl Gpu {
         let surface = |classic| Kind::Surface {
             retained: true,
             shape: Shape::Triangles {
+                mapped: false,
                 classic,
                 full_coverage: true,
                 smooth_text: false,
@@ -543,7 +545,7 @@ impl Gpu {
                 if wide {
                     (stride, sets) = (WIDE_STRIDE, 3);
                 }
-                if matches!(shape, Capture | Corners(_)) {
+                if matches!(shape, Capture | Corners(_) | Triangles { mapped: true, .. }) {
                     constants.push(("wideVertex", wide as u8 as f64));
                 }
                 shadow = matches!(shape, Depth | Shadow);
@@ -563,7 +565,12 @@ impl Gpu {
                 }
                 if matches!(
                     shape,
-                    Capture | Corners(_) | Lines(_) | Segments(_) | Points
+                    Capture
+                        | Corners(_)
+                        | Lines(_)
+                        | Segments(_)
+                        | Points
+                        | Triangles { mapped: true, .. }
                 ) {
                     groups.push(Some(&self.prim));
                 }
@@ -598,6 +605,7 @@ impl Gpu {
                         constants.push(("cornerSide", side as f64));
                     }
                     Triangles {
+                        mapped,
                         classic,
                         full_coverage,
                         smooth_text,
@@ -610,9 +618,13 @@ impl Gpu {
                             constants.push(("classicSurface", classic as u8 as f64));
                             constants.push(("fullCoverage", full_coverage as u8 as f64));
                         }
-                        attrs = 11;
-                        if instanced {
-                            vert = "vsLive";
+                        if mapped {
+                            vert = "vsMapped";
+                        } else {
+                            attrs = 11;
+                            if instanced {
+                                vert = "vsLive";
+                            }
                         }
                     }
                     Lines(wide) => {

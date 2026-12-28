@@ -602,6 +602,18 @@ inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
   tsN.x *= normalScale;
   tsN.y *= normalScale;
   tsN = glsl::normalize(tsN);
+  if (f.uvFrame && !source.hasGenerator) {
+    const auto &frame = *f.uvFrame;
+    glsl::vec3 T{frame.tangent.x, frame.tangent.y, frame.tangent.z},
+        rawB{frame.companion.x, frame.companion.y, frame.companion.z};
+    T = glsl::normalize(T - glsl::dot(T, Ngeo) * Ngeo);
+    if (glsl::dot(T, T) == 0)
+      return Ngeo;
+    auto B = glsl::cross(Ngeo, T);
+    if (glsl::dot(B, rawB) < 0)
+      B = -B;
+    return glsl::normalize(T * tsN.x + B * tsN.y + Ngeo * tsN.z);
+  }
   const glsl::vec2 dUVdx = coordinates.dx, dUVdy = coordinates.dy;
   const float det = dUVdx.x * dUVdy.y - dUVdx.y * dUVdy.x;
   if (std::fabs(det) <= 1e-6f) return Ngeo;

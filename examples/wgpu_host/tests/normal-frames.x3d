@@ -1,0 +1,14 @@
+<X3D profile="Full" version="4.0"><Scene>
+  <NavigationInfo headlight="false"/><Viewpoint position="0 0 5"/>
+  <DirectionalLight direction="-1 0 0"/>
+  <Transform translation="-1 0 0"><Shape DEF="Mapped">
+    <Appearance><Material><PixelTexture containerField="normalTexture" image="1 1 3 0xDA80DA"/></Material>
+      <TextureTransform translation="16777216 16777216"/>
+    </Appearance>
+    <IndexedTriangleSet index="0 1 2 0 2 3">
+      <Coordinate point="-.85 -.85 0 .85 -.85 0 .85 .85 0 -.85 .85 0"/>
+      <TextureCoordinate point="0 0 .01 0 .01 .01 .005 .005"/>
+    </IndexedTriangleSet>
+  </Shape></Transform>
+  <Transform translation="1 0 0"><Shape USE="Mapped"/></Transform>
+</Scene></X3D>

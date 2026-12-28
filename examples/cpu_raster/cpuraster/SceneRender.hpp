@@ -911,6 +911,19 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (opt.authorShaderFor) fs = opt.authorShaderFor(it, scopedLights, mesh.hasColors);
     if (!fs) {
       raster.setTextureInputs(textured);
+      if (auto stream = extractor.normalFrameStream(id); stream.count) {
+        const auto mv = viewRT * it.worldTransform;
+        raster.uvFrame = [&mesh, mv, stream = std::move(stream)](std::size_t i) {
+          auto f = normalmap::frame(mesh, i, stream[i]);
+          auto eye = [&](normalmap::Axis &v) {
+            auto d = mv.transformDirection({v.x, v.y, v.z});
+            v = normalmap::scale(d.x, d.y, d.z);
+          };
+          eye(f.tangent);
+          eye(f.companion);
+          return f;
+        };
+      }
       fs = makeMaterialShader(it.material, itemLights, VertexColors::of(mesh), forceUnlit,
                               fog);
     }

@@ -88,6 +88,12 @@ inline constexpr int kMaxVolumeSets = 4; // distinct sets of 3D coordinates per 
 
 // GPU buffers are shared by all instances with the same GeomId.
 struct GpuMesh {
+  struct NormalBasis {
+    GLuint texture=0, buffer=0;
+    std::uint64_t pose=0;
+    std::weak_ptr<const std::vector<x3d::core::SFVec4f>> coefficients;
+  };
+  mutable std::vector<NormalBasis> normalBases;
   GLuint vao = 0;
   GLuint vbo = 0;
   GLuint ebo = 0;

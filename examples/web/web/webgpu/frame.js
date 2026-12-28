@@ -224,7 +224,9 @@ export const frameMethods = {
     u[73] = triangles ? it.clipCount : 0;
     u[74] = m.alpha_mode === C.X3D_ALPHA_MASK ? 2 : 0; f[75] = m.alpha_cutoff;
     u[76] = it.mesh.coords3 || (it.tex.boxDefault ? BOX_COORDS : 0); u[77] = it.projectorMask || 0;
-    u[78] = it.mesh.glyph ? 1 : 0; u[79] = it.mesh.ib ? 1 : 0;
+    u[78] = it.mesh.glyph ? 1 : 0;
+    const indexed = it.mesh.frameParts?.indexed ?? !!it.mesh.ib;
+    u[79] = (indexed ? 1 : 0) | (it.mesh.frameBuffer ? 2 : 0);
     if (it.clipCount) f.set(it.clipPlanes.subarray(0, 4 * it.clipCount), 80);
     f.set(m.hatch_color, 104); u[107] = m.hatch_style;
     u[108] = triangles ? m.filled : 1; u[109] = triangles ? m.hatched : 0;
@@ -478,7 +480,8 @@ export const frameMethods = {
       const captures = it => preciseCoordinates(it) || it.envCount > 0 || step.lighting.faces.length > 0 ||
         !!(step.lighting.occluders?.mask & it.projectorMask);
       // Only the vertex-buffer pipeline draws instances: capture draws use the instance index for the sample.
-      const instanced = (it, captureCoordinates) => it.mesh.topology === C.X3D_TOPOLOGY_TRIANGLES && !captureCoordinates && !!this.itemArrayGroup;
+      const instanced = (it, captureCoordinates) => it.mesh.topology === C.X3D_TOPOLOGY_TRIANGLES && !captureCoordinates && !!this.itemArrayGroup &&
+        (!it.mesh.frameBuffer || this.shared.mappedInstances);
       const groups = new Map();
       let lastGroup = null, opaqueCount = 0;
       for (const draw of draws) {
@@ -565,7 +568,7 @@ export const frameMethods = {
           continue;
         }
         const wide = g.topology === C.X3D_TOPOLOGY_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
-        const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0, g.stride === WIDE_STRIDE);
+        const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0, g.stride === WIDE_STRIDE, !!g.frameBuffer);
         if (pipeline !== lastPipeline) { pass.setPipeline(pipeline); lastPipeline = pipeline; }
         if (!count) { pass.setBindGroup(1, this.itemGroup, this.itemOffsets, i, 1); itemsBound = false; }
         else if (!itemsBound) { pass.setBindGroup(1, this.itemArrayGroup); itemsBound = true; }
@@ -578,12 +581,24 @@ export const frameMethods = {
           else pass.draw(4, g.count);
           continue;
         }
+        if (g.frameParts) {
+          for (const part of g.frameParts.parts) {
+            pass.setBindGroup(3, part.group);
+            pass.draw(part.count, captureCoordinates ? n : count || 1, 0, captureCoordinates ? 0 : first);
+          }
+          continue;
+        }
         if (captureCoordinates) {
           // One masked instance per depth sample. Using sample_index here
           // makes SwiftShader unroll the full material shader four times.
           g.primGroup ??= this._primGroup(g.vb, g.ib);
           pass.setBindGroup(3, g.primGroup);
           pass.draw(g.count, n);
+          continue;
+        }
+        if (g.frameBuffer) {
+          pass.setBindGroup(3, g.primGroup);
+          pass.draw(g.count, count || 1, 0, first);
           continue;
         }
         if (g !== lastMesh) {

@@ -36,7 +36,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 31u
+#define X3D_C_API_MINOR 32u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -818,6 +818,22 @@ X3D_C_API x3d_status x3d_session_item_transform(const x3d_session *session, uint
  * with x3d_mesh_free. ERR_NOT_FOUND for a placement without a mesh, such as
  * particles. */
 X3D_C_API x3d_status x3d_session_item_mesh(const x3d_session *session, uint32_t id, x3d_mesh **out);
+
+/* Experimental. Borrows (a,b,orientation,0) per triangle until the next session
+ * change. Zero count for no applicable map. For a positive count with null
+ * data, read the same coefficients in ranges using caller-owned storage. */
+X3D_C_API x3d_status x3d_session_item_normal_frames(const x3d_session *session, uint32_t id,
+                                                    const float **out, size_t *count);
+/* Optional immutable identity of the effective normal frame stream (minor 32).
+ * Zero means no stream. Equal nonzero keys within one loaded library identify
+ * identical coefficients in triangle order, even when no data is borrowed.
+ * Do not persist the key across processes or library reloads. */
+X3D_C_API x3d_status x3d_session_item_normal_frame_key(const x3d_session *session, uint32_t id,
+                                                       uint64_t *key);
+/* Writes exactly count triangles beginning at first to 4*count floats.
+ * ERR_ARGUMENT for a range outside the stream or missing destination. */
+X3D_C_API x3d_status x3d_session_item_normal_frame_range(const x3d_session *session, uint32_t id,
+                                                         size_t first, size_t count, float *out);
 /* The placement's mesh after skin deformation (HAnim). For an unskinned
  * placement this is the same data as x3d_session_item_mesh. */
 X3D_C_API x3d_status x3d_session_item_deformed_mesh(const x3d_session *session, uint32_t id,

@@ -11,6 +11,7 @@
 #include "HAnimSkin.hpp" // Renderers read the binding and evaluate the pose.
 #include "Layering.hpp" // Renderers use layerOfPath and the context's LayerIndex.
 #include "LayoutFrames.hpp" // Session picks use FrameSource and renderers set Surface.
+#include "NormalFrameStream.hpp"
 #include "MeshBuilder.hpp"
 #include "RenderPlacement.hpp"
 #include "TextureOutputs.hpp"
@@ -211,6 +212,15 @@ public:
 
   // CPU fallback for a skin item. The returned mesh owns its expanded corners.
   MeshData deformedMesh(RenderItemId id) const;
+
+  // One (a,b,orientation,0) per original indexed triangle. The tangent is
+  // proportional to a*(P1-P0) + b*(P2-P0) with posed positions. Zero orientation
+  // means singular UVs. A zero count indicates an unsupported mapping.
+  NormalFrameStream normalFrameStream(RenderItemId id) const;
+  // Cache probe only. A miss can still have a usable generated stream.
+  std::shared_ptr<const std::vector<SFVec4f>> normalMapFrames(RenderItemId id) const {
+    return normalFrameStream(id).cached;
+  }
 
   // GPU skinning input for a skin item (ADR-0055): what deformedMesh computes,
   // split into the part fixed by the mesh and binding (skinStream) and the

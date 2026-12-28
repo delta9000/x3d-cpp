@@ -1,4 +1,5 @@
 #include "detail/FrameDetail.hpp"
+#include "../UvFrame.hpp"
 
 #include "../LayerRender.hpp"
 #include "../LinePattern.hpp"
@@ -1088,8 +1089,79 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
       if (builtinProgram && ci < numClips) glEnable(GL_CLIP_DISTANCE0 + ci);
       else glDisable(GL_CLIP_DISTANCE0 + ci);
     }
+    if (wantPhong || wantPbr) {
+      const auto prog = wantPhong ? phongProg : pbrProg;
+      glUniform1i(glGetUniformLocation(prog, "uFlatFrame"), 28);
+      glUniform1i(glGetUniformLocation(prog, "uHaveFrame"), 0);
+      if (auto stream = extractor.normalFrameStream(id); stream.count && mode == GL_TRIANGLES) {
+        const auto &coeff = stream.cached;
+        auto &cache = g.normalBases;
+        std::erase_if(cache, [](const auto &entry) {
+          if (!entry.coefficients.expired()) return false;
+          glDeleteTextures(1, &entry.texture);
+          glDeleteBuffers(1, &entry.buffer);
+          return true;
+        });
+        auto entry = std::find_if(cache.begin(), cache.end(),
+                                  [&](const auto &v) { return v.coefficients.lock() == coeff; });
+        if (entry == cache.end()) {
+          cache.emplace_back();
+          entry = std::prev(cache.end());
+          entry->coefficients = coeff;
+        }
+        glActiveTexture(GL_TEXTURE0 + 28);
+        const auto pose = it.skin ? it.skin->poseVersion : 0;
+        if (!entry->texture || entry->pose != pose) {
+          GLint limit = 0;
+          glGetIntegerv(GL_MAX_TEXTURE_BUFFER_SIZE, &limit);
+          // gl_PrimitiveID restarts at zero on each draw. Stream a bounded
+          // range on cache pressure or when the full TBO exceeds the device.
+          const auto capacity = static_cast<std::size_t>(limit / 2);
+          if (!capacity) throw std::runtime_error("normal frame buffer unavailable");
+          const bool split = !coeff || stream.count > capacity;
+          const auto batch = split ? std::min<std::size_t>(capacity, 16384) : stream.count;
+          std::optional<ex::MeshData> posed;
+          if (it.skin) posed = extractor.deformedMesh(id);
+          const auto &mesh = posed ? *posed : *it.mesh;
+          std::vector<normalmap::Frame> frames;
+          frames.reserve(batch);
+          static_assert(sizeof(normalmap::Frame) == 24);
+          if (!entry->buffer) glGenBuffers(1, &entry->buffer);
+          if (!entry->texture) glGenTextures(1, &entry->texture);
+          glBindBuffer(GL_TEXTURE_BUFFER, entry->buffer);
+          glBindTexture(GL_TEXTURE_BUFFER, entry->texture);
+          for (std::size_t first = 0; first < stream.count; first += batch) {
+            const auto count = std::min(batch, stream.count - first);
+            frames.clear();
+            for (std::size_t i = first; i < first + count; ++i)
+              frames.push_back(normalmap::frame(mesh, i, stream[i]));
+            glBufferData(GL_TEXTURE_BUFFER, frames.size() * sizeof(normalmap::Frame),
+                         frames.data(), split || it.skin ? GL_STREAM_DRAW : GL_STATIC_DRAW);
+            glTexBuffer(GL_TEXTURE_BUFFER, GL_RGB32F, entry->buffer);
+            if (split) {
+              glUniform1i(glGetUniformLocation(prog, "uHaveFrame"), 1);
+              glBindVertexArray(g.vao);
+              glDrawElements(mode, static_cast<GLsizei>(count * 3), GL_UNSIGNED_INT,
+                             reinterpret_cast<const void *>(first * 3 * sizeof(GLuint)));
+            }
+          }
+          if (split) {
+            entry->coefficients.reset();
+            glActiveTexture(GL_TEXTURE0);
+            return;
+          }
+          entry->pose = pose;
+        }
+        if (entry->texture && entry->pose == pose) {
+          glBindTexture(GL_TEXTURE_BUFFER, entry->texture);
+          glUniform1i(glGetUniformLocation(prog, "uHaveFrame"), 1);
+        }
+        glActiveTexture(GL_TEXTURE0);
+      }
+    }
     glBindVertexArray(g.vao);
     glDrawElements(mode, g.indexCount, GL_UNSIGNED_INT, nullptr);
+
   };
 
   // Draw opaque and masked items first, then blended items back-to-front.

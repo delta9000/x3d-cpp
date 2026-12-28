@@ -29,6 +29,23 @@ function extent(p) {
   return { lo, hi, centroid: p.length ? sum.map(s => f32(s / (p.length / 3))) : sum };
 }
 
+// Overlay only the entries written by this delta. Reads can reuse a live
+// immutable mesh without copying the entire scene's cache on every edit.
+function stagedMap(live) {
+  const pending = new Map();
+  return {
+    get: key => pending.get(key) ?? live.get(key),
+    set: (key, value) => pending.set(key, value),
+    discard(release) { for (const value of pending.values()) release(value); },
+    commit(replace) {
+      for (const [key, value] of pending) {
+        if (replace && live.has(key) && live.get(key) !== value) replace(live.get(key));
+        live.set(key, value);
+      }
+    },
+  };
+}
+
 export const meshMethods = {
   // Geometry nodes with equal data (every default Box) share one upload, so their
   // items can be drawn as instances. Compares the feed's streams (null for an
@@ -46,11 +63,187 @@ export const meshMethods = {
     return { key, bytes, data: data.map(a => a && a.slice()) };
   },
 
-  _destroyMesh(g) { g.vb.destroy(); g.ib?.destroy(); g.ab?.destroy(); this._releaseSkin(g.skin); },
+  // Stage coefficients, geometry, gathered corners and bind groups before
+  // releasing any committed item. In-place pose updates wait until commit.
+  _stageNormalMeshes(ids, changed, poses, fitShadows) {
+    const staged = new Map();
+    if (!ids.size) return staged;
+    const streams = stagedMap(this.normalStreams ??= new Map());
+    const stage = Object.create(this);
+    stage.normalStreams = streams;
+    const prepared = stage._prepareNormalFrames(ids);
+    if (!prepared.size) return staged;
+    stage.fitShadows = fitShadows;
+    stage.meshes = stagedMap(this.meshes);
+    stage.sharedMeshes = stagedMap(this.sharedMeshes);
+    stage.meshAliases = stagedMap(this.meshAliases);
+    stage.newBuffers = [];
+    stage.newMappings = new Map();
+    try {
+      for (const [id] of prepared) {
+        const old = this.items.get(id)?.mesh;
+        const base = old?.baseMesh ?? old;
+        const mesh = !base || changed.has(id) ? stage._mesh(id) :
+          poses.has(id) && !base.skin ? stage._mesh(id, base) : base;
+        staged.set(id, stage._normalMesh(id, mesh, prepared));
+      }
+    } catch (error) {
+      for (const mappings of stage.newMappings.values())
+        for (const m of mappings) this._releaseParts(m);
+      for (const buffer of stage.newBuffers) buffer.destroy();
+      streams.discard(stream => stream.buffer.destroy());
+      throw error;
+    }
+    streams.commit();
+    stage.meshes.commit(old => this._destroyMesh(old));
+    stage.sharedMeshes.commit();
+    stage.meshAliases.commit();
+    this.meshSerial = stage.meshSerial;
+    this.sharedMeshBytes = stage.sharedMeshBytes;
+    for (const [base, mappings] of stage.newMappings)
+      for (const mapping of mappings) (base.mappings ??= []).push(mapping);
+    return staged;
+  },
+
+  _meshBuffer(descriptor) {
+    const buffer = this.device.createBuffer(descriptor);
+    this.newBuffers?.push(buffer);
+    return buffer;
+  },
+
+  // A delta is consumed even if a later range read fails. Read every new
+  // stream before replacing any committed item, then publish them together.
+  _prepareNormalFrames(ids) {
+    const br = this.browser, b = br.b, prepared = new Map();
+    if (!ids.size || typeof b.fn.x3d_abi_minor !== 'function' || b.fn.x3d_abi_minor() < 32 ||
+        typeof b.fn.x3d_session_item_normal_frames !== 'function' ||
+        typeof b.fn.x3d_session_item_normal_frame_key !== 'function') return prepared;
+    const streams = this.normalStreams ??= new Map(), pending = new Map();
+    try {
+      for (const id of ids) b.scoped(a => {
+        const out = a.out(), len = a.out(), token = a.out();
+        br._check(b.fn.x3d_session_item_normal_frames(br.session, id, out, len));
+        const count = b.u32(len);
+        if (!count) return;
+        if (count * 16 > this.device.limits.maxBufferSize)
+          throw new Error('Normal frame stream exceeds the device buffer limit');
+        br._check(b.fn.x3d_session_item_normal_frame_key(br.session, id, token));
+        // Two words preserve all 64 bits on wasm32. The address of borrowed
+        // data is neither persistent nor required for a cache hit.
+        const key = b.u32(token + 4) + '/' + b.u32(token);
+        let stream = streams.get(key) ?? pending.get(key);
+        if (!stream) {
+          const buffer = this.device.createBuffer({ size: count * 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          stream = { key, count, buffer };
+          pending.set(key, stream);
+          const first = b.u32(out) >>> 2;
+          if (first) this.device.queue.writeBuffer(buffer, 0, br.M.HEAPF32.subarray(first, first + count * 4));
+          else {
+            const batch = Math.min(count, 16384), ptr = a.bytes(batch * 16);
+            if (!ptr) throw new Error('Cannot allocate normal frame scratch');
+            for (let i = 0; i < count; i += batch) {
+              const n = Math.min(batch, count - i);
+              br._check(b.fn.x3d_session_item_normal_frame_range(br.session, id, i, n, ptr));
+              this.device.queue.writeBuffer(buffer, i * 16, br.M.HEAPF32.subarray(ptr >>> 2, (ptr >>> 2) + n * 4));
+            }
+          }
+        }
+        prepared.set(id, stream);
+      });
+    } catch (error) {
+      for (const { buffer } of pending.values()) buffer.destroy();
+      throw error;
+    }
+    for (const [key, stream] of pending) streams.set(key, stream);
+    return prepared;
+  },
+
+  _normalMesh(id, mesh, prepared = this._prepareNormalFrames(new Set([id]))) {
+    const base = mesh.baseMesh ?? mesh, stream = prepared.get(id);
+    if (!stream || base.topology !== C.X3D_TOPOLOGY_TRIANGLES) return base;
+    if (stream.count * 3 !== base.count) throw new Error('Normal mapping has different topology');
+    const matches = m => m.stream === stream;
+    const held = base.mappings?.find(matches) ?? this.newMappings?.get(base)?.find(matches);
+    if (held) return held;
+    const parts = this._frameParts(base, stream);
+    const mapped = Object.assign(Object.create(base), { baseMesh: base, stream, frameBuffer: stream.buffer,
+      frameParts: parts, primGroup: parts ? null : this._primGroup(base.vb, base.ib, stream.buffer) });
+    if (this.newMappings) {
+      if (!this.newMappings.has(base)) this.newMappings.set(base, []);
+      this.newMappings.get(base).push(mapped);
+    } else (base.mappings ??= []).push(mapped);
+    return mapped;
+  },
+
+  // Each draw restarts vertex and primitive IDs. Whole triangles keep
+  // the coefficient offset and any vertex/index slice storage-aligned.
+  _frameParts(base, stream) {
+    const { maxStorageBufferBindingSize: limit, minStorageBufferOffsetAlignment: align } = this.device.limits;
+    if (!(base.vb?.size > limit || base.ib?.size > limit || stream.buffer.size > limit)) return null;
+    const quantum = Math.max(1, align / 4);
+    const bytes = base.stride * 4;
+    const step = Math.floor(limit / (3 * bytes * quantum)) * quantum;
+    if (!step) throw new Error('Storage limit cannot hold one aligned triangle batch');
+    const splitVertices = base.vb.size > limit, parts = [];
+    // Expanded meshes (including grids) use slices of their existing vertex
+    // buffer. A nonlocal index may refer anywhere in a larger buffer. Gather
+    // those corners once, only for a mapped mesh requiring vertex splitting.
+    const gather = splitVertices && base.nonlocal;
+    const owned = [];
+    try {
+      for (let first = 0; first < stream.count; first += step) {
+        const n = Math.min(step, stream.count - first), count = n * 3;
+        let vertex = { buffer: base.vb };
+        if (gather) {
+          const { vertices, indices } = base.nonlocal;
+          const raw = new Float32Array(count * base.stride);
+          for (let i = 0; i < count; i++) {
+            const at = indices[first * 3 + i] * base.stride;
+            raw.set(vertices.subarray(at, at + base.stride), i * base.stride);
+          }
+          const buffer = this.device.createBuffer({ size: raw.byteLength,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          owned.push(buffer);
+          this.device.queue.writeBuffer(buffer, 0, raw);
+          vertex = { buffer };
+        } else if (splitVertices) {
+          vertex = { buffer: base.vb, offset: first * 3 * bytes, size: count * bytes };
+        }
+        const index = !splitVertices && base.ib ?
+          { buffer: base.ib, offset: first * 12, size: count * 4 } : { buffer: this.solidDash };
+        const frame = { buffer: stream.buffer, offset: first * 16, size: n * 16 };
+        const group = this.device.createBindGroup({ layout: this.shared.primLayout,
+          entries: [vertex, index, frame].map((resource, binding) => ({ binding, resource })) });
+        parts.push({ group, count, owned: gather ? vertex.buffer : null });
+      }
+      return { parts, indexed: !splitVertices && !!base.ib };
+    } catch (error) {
+      for (const buffer of owned) buffer.destroy();
+      throw error;
+    }
+  },
+
+  _releaseParts(g) {
+    for (const part of g.frameParts?.parts ?? []) part.owned?.destroy();
+  },
+
+  _destroyMesh(g) { for (const m of g.mappings ?? []) this._releaseParts(m); g.vb.destroy(); g.ib?.destroy(); g.ab?.destroy(); this._releaseSkin(g.skin); },
 
   // Free the uploads no item draws.
   _sweepMeshes() {
-    const live = new Set(Array.from(this.items.values(), it => it.mesh));
+    const drawn = new Set(Array.from(this.items.values(), it => it.mesh));
+    const live = new Set(Array.from(drawn, m => m?.baseMesh ?? m));
+    const used = new Set(Array.from(drawn, m => m?.stream));
+    for (const [key, stream] of this.normalStreams ?? []) if (!used.has(stream)) {
+      stream.buffer.destroy();
+      this.normalStreams.delete(key);
+    }
+    for (const base of live) if (base?.mappings)
+      base.mappings = base.mappings.filter(m => {
+        if (drawn.has(m)) return true;
+        this._releaseParts(m);
+        return false;
+      });
     for (const [key, g] of this.meshes) if (!live.has(g)) {
       this._destroyMesh(g); this.meshes.delete(key);
       if (!g.identity) continue;
@@ -154,7 +347,7 @@ export const meshMethods = {
     if (m.equal) { this.meshAliases.set(source, m.equal); return m.equal; }
     // A shared upload outlives the node it was read from, whose identity can be reused.
     const key = m.identity ? `shared:${this.meshSerial++}` : m.atRest ? source : `pose:${id}`;
-    const g = this._uploadMesh(m, this.meshes.get(key));
+    const g = this._uploadMesh(m, this.newBuffers ? null : this.meshes.get(key));
     if (m.identity) {
       this.meshAliases.set(source, g);
       this.sharedMeshes.set(m.identity.key, [...(this.sharedMeshes.get(m.identity.key) ?? []), g]);
@@ -176,8 +369,9 @@ export const meshMethods = {
     let g = previous;
     if (!g) {
       const m = this._readMesh(id, null, null, null, true);
-      g = this._uploadMesh(m, this.meshes.get(`pose:${id}`));
-      this._releaseSkin(this.meshes.get(`pose:${id}`)?.skin);
+      const replaced = this.newBuffers ? null : this.meshes.get(`pose:${id}`);
+      g = this._uploadMesh(m, replaced);
+      this._releaseSkin(replaced?.skin);
       Object.assign(g, { ...extent(base.positions || []), skin, basePositions: base.positions, atRest: false });
       this.meshes.set(`pose:${id}`, g);
     }
@@ -194,12 +388,16 @@ export const meshMethods = {
     const upload = (data, usage, buf) => {
       if (!buf || buf.size < data.byteLength) {
         buf?.destroy();
-        buf = d.createBuffer({ size: Math.max(16, data.byteLength), usage: usage | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+        buf = this._meshBuffer({ size: Math.max(16, data.byteLength), usage: usage | GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       }
       d.queue.writeBuffer(buf, 0, data);
       return buf;
     };
+    for (const mapped of previous?.mappings ?? []) this._releaseParts(mapped);
     const vb = upload(m.vertices, GPUBufferUsage.VERTEX, previous?.vb);
+    const nonlocal = m.topology === C.X3D_TOPOLOGY_TRIANGLES &&
+      vb.size > d.limits.maxStorageBufferBindingSize && m.indices?.some((id, i) => id !== i) ?
+      { vertices: m.vertices, indices: m.indices } : null;
     if (!m.indices) previous?.ib?.destroy();
     const ib = m.indices ? upload(m.indices, GPUBufferUsage.INDEX, previous?.ib) : null;
     const primGroup = m.topology !== C.X3D_TOPOLOGY_TRIANGLES && ib ? this._primGroup(vb, ib) : null;
@@ -211,7 +409,7 @@ export const meshMethods = {
     // What a program's vertex state depends on.
     const vertexLayout = [...streams, m.glyph, m.coords3, m.stride, m.attributeStride,
       ...Array.from(m.attributes ?? [], ([name, { offset, components }]) => `${name}:${offset}:${components}`)].join();
-    return { ...m, attributeData: null, ab, streams, vertexLayout, runs: m.topology === C.X3D_TOPOLOGY_POINTS && m.indices ? indexRuns(m.indices) : null, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup,
+    return { ...m, nonlocal, attributeData: null, ab, streams, vertexLayout, runs: m.topology === C.X3D_TOPOLOGY_POINTS && m.indices ? indexRuns(m.indices) : null, vertices: lines ? m.vertices : null, indices: lines ? m.indices : null, vb, ib, primGroup,
       triangleOrder: previous?.triangleOrder };
   },
 

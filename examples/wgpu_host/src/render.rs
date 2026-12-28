@@ -141,7 +141,7 @@ pub fn item_data(
             },
             it.projectors,
             mesh.glyph as _,
-            mesh.indexed() as _,
+            mesh.indexed() as u32 | ((mesh.mapped() as u32) << 1),
         ],
     );
     put(&mut f, 80, &it.info.clip_planes);

@@ -229,7 +229,50 @@ x3d_status x3d_session_item_transform(const x3d_session *pointer, uint32_t id, f
   });
 }
 
-x3d_status x3d_session_item_mesh(const x3d_session *pointer, uint32_t id, x3d_mesh **out) {
+x3d_status x3d_session_item_normal_frames(const x3d_session *pointer,
+                                          uint32_t id, const float **out,
+                                          size_t *count) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &total = output(count);
+    const auto &session = checkedSession(pointer);
+    checkedItem(session, id);
+    const auto frames = session.runtime->extractor().normalFrameStream(id);
+    total = frames.count;
+    result = frames.cached ? floatsOf(*frames.cached) : nullptr;
+  });
+}
+
+x3d_status x3d_session_item_normal_frame_key(const x3d_session *pointer, uint32_t id,
+                                             uint64_t *key) {
+  return boundary([&] {
+    const auto &session = checkedSession(pointer);
+    checkedItem(session, id);
+    output(key) = session.runtime->extractor().normalFrameStream(id).key;
+  });
+}
+
+x3d_status x3d_session_item_normal_frame_range(const x3d_session *pointer,
+                                               uint32_t id, size_t first,
+                                               size_t count, float *out) {
+  return boundary([&] {
+    const auto &session = checkedSession(pointer);
+    checkedItem(session, id);
+    const auto frames = session.runtime->extractor().normalFrameStream(id);
+    require(first <= frames.count && count <= frames.count - first && (!count || out),
+            X3D_ERR_ARGUMENT, "invalid normal frame range");
+    for (size_t i = 0; i < count; ++i) {
+      const auto f = frames[first + i];
+      *out++ = f.x;
+      *out++ = f.y;
+      *out++ = f.z;
+      *out++ = 0;
+    }
+  });
+}
+
+x3d_status x3d_session_item_mesh(const x3d_session *pointer, uint32_t id,
+                                 x3d_mesh **out) {
   return boundary([&] {
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);

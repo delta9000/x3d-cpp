@@ -1,4 +1,5 @@
 import { SHADERS } from './shaders.js';
+import { WIDE_STRIDE } from './layout.js';
 import { C } from '../x3d_c.js';
 
 const KEEP = 0xFFFFFFFF;
@@ -22,6 +23,9 @@ export const skinMethods = {
       const skin = b.u32(out);
       try {
         const s = br._read('x3d_skin_data', b.fn.x3d_skin_view, skin), V = s.vertex_count, S = s.source_count, I = s.influence_count;
+        // The skin compute pipeline needs a single writable storage binding.
+        // Let the SDK pose oversized meshes before partitioning their draws.
+        if (V * WIDE_STRIDE * 4 > d.limits.maxStorageBufferBindingSize) return null;
         const u32 = (p, n) => M.HEAPU32.subarray(p >> 2, (p >> 2) + n);
         const f32 = (p, n) => M.HEAPF32.subarray(p >> 2, (p >> 2) + n);
         const indices = new Uint32Array(V + S + 1 + 2 * I);
@@ -36,7 +40,7 @@ export const skinMethods = {
         bindData.set(f32(s.bind_positions, 3 * S));
         if (normals) bindData.set(f32(s.corner_normals, 3 * V), 3 * S);
         const buffer = data => {
-          const buf = d.createBuffer({ size: Math.max(16, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+          const buf = this._meshBuffer({ size: Math.max(16, data.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
           d.queue.writeBuffer(buf, 0, data);
           return buf;
         };
@@ -72,11 +76,11 @@ export const skinMethods = {
     });
     if (!skin.pose || skin.pose.size < data.values.byteLength) {
       skin.pose?.destroy();
-      skin.pose = d.createBuffer({ size: Math.max(16, data.values.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      skin.pose = this._meshBuffer({ size: Math.max(16, data.values.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       skin.group = null;
     }
     d.queue.writeBuffer(skin.pose, 0, data.values);
-    if (!skin.params) skin.params = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    if (!skin.params) skin.params = this._meshBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     d.queue.writeBuffer(skin.params, 0, new Uint32Array([V, g.stride, J, S, (skin.normals ? 1 : 0) | (data.displaced ? 2 : 0), 0, 0, 0]));
     const pipeline = this._skinPipeline();
     if (!skin.group || skin.groupVb !== g.vb) {
