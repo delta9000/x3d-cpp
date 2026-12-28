@@ -122,6 +122,31 @@ int main() {
     CHECK(near(draw(particles("QUAD", kRed, "enabled='false'")).colorAt(64, 64).xyz(), clear));
   }
 
+  {
+    // One stationary quad is alive after half a second. Its live ramp
+    // carries alpha even though the retained geometry template is empty.
+    const auto ramp = [](const std::string &alpha, const std::string &appearance = "") {
+      return std::string("<ParticleSystem geometryType='QUAD' maxParticles='10' particleLifetime='4' "
+                         "lifetimeVariation='0' particleSize='1 1' colorKey='0 1'>"
+                         "<PointEmitter containerField='emitter' speed='0'/>") + appearance +
+             "<ColorRGBA containerField='color' color='0 1 0 " + alpha + " 0 1 0 " + alpha +
+             "'/></ParticleSystem>";
+    };
+    CHECK(near(draw(ramp("0")).colorAt(64, 64).xyz(), clear));
+    CHECK(near(draw(ramp(".5")).colorAt(64, 64).xyz(), {0, .5f, 0}));
+    CHECK(near(draw(ramp("1")).colorAt(64, 64).xyz(), green));
+    CHECK(near(draw(ramp("0", kRed)).colorAt(64, 64).xyz(), red)); // Material overrides the ramp.
+
+    // The quad lies on the light ray to the centre, outside the camera ray.
+    const auto shadow = [&](const std::string &alpha) {
+      return draw("<DirectionalLight direction='-3 0 -4' shadows='true' global='true'/>"
+                  "<Shape castShadow='false'><Appearance><Material diffuseColor='1 1 1'/>"
+                  "</Appearance><Rectangle2D size='8 8'/></Shape>"
+                  "<Transform translation='1.5 0 2'>" + ramp(alpha) + "</Transform>").colorAt(64, 64).x;
+    };
+    CHECK(shadow("0") > .75f);
+    CHECK(shadow("1") < .05f);
+  }
   if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
   else std::printf("particle_render_test: OK\n");
   return failures ? 1 : 0;

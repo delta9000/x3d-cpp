@@ -175,7 +175,7 @@ whole texture.
 
 | Renderer | Drawing |
 |---|---|
-| CPU reference | `particleMesh` each frame with the camera's axes; blended particles sort by the system's origin |
+| CPU reference | `particleMesh` each frame with the camera's axes; AUTO blends when a live ramp supplies alpha below one. A Material or template colours override the ramp. Blended particles sort by the system's origin |
 | OpenGL PoC | `particleMesh` re-uploaded each frame for the main view's camera |
 
 ## How it is tested
