@@ -86,8 +86,11 @@ The first enabled sensor in scene attachment order owns the initial keyboard
 input. The last explicit `enabled` TRUE accepted by the event cascade claims
 ownership. Reconciliation sends `enabled` FALSE to the other enabled sensors
 and deactivates a displaced owner. It activates an explicit claimant before
-processing keyboard input. A newly attached default-enabled sensor yields to
-the current owner, and removing an owner releases its claim.
+processing keyboard input. Activation and input share one `isActive` event
+for that tick. A press and release, or text followed by a terminator,
+therefore ends the tick with `isActive` FALSE even on a newly enabled sensor.
+A newly attached default-enabled sensor yields to the current owner, and
+removing an owner releases its claim.
 
 ### KeySensor outputs per tick
 

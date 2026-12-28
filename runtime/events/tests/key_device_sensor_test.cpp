@@ -79,6 +79,41 @@ TEST_CASE("KeySensor reports isActive once when enabled and pressed in the same 
   CHECK_FALSE(target.getEnabled());
 }
 
+TEST_CASE("a release or terminator wins over keyboard activation in the same tick") {
+  for (const bool typing : {false, true}) {
+    CAPTURE(typing);
+    KeySensor key;
+    StringSensor text;
+    X3DKeyDeviceSensorNode *sensor = typing ? static_cast<X3DKeyDeviceSensorNode *>(&text) : &key;
+    TimeSensor target;
+    sensor->setEnabled(false);
+    X3DExecutionContext ctx;
+    wire(ctx, sensor);
+    ctx.addRoute({sensor, "isActive"}, {&target, "set_enabled"});
+    std::vector<bool> reports;
+    ctx.observe(sensor, "isActive", [&](const auto &event) {
+      reports.push_back(std::any_cast<bool>(event.value));
+    });
+
+    REQUIRE(ctx.postEvent(sensor, "set_enabled", true) == FieldWriteResult::Ok);
+    ctx.keys().pushCharacter("a", true);
+    if (typing) ctx.keys().pushTerminator();
+    else ctx.keys().pushCharacter("a", false);
+    ctx.tick(1.0);
+    if (typing) CHECK(text.getFinalText() == "a");
+    else CHECK(key.getKeyRelease() == "a");
+    CHECK(reports == std::vector<bool>{false});
+    CHECK_FALSE(sensor->getIsActive());
+    CHECK_FALSE(target.getEnabled());
+
+    ctx.keys().pushCharacter("b", true);
+    ctx.tick(2.0);
+    CHECK(reports == std::vector<bool>{false, true});
+    CHECK(sensor->getIsActive());
+    CHECK(target.getEnabled());
+  }
+}
+
 // action keys (Table 21.2)
 TEST_CASE("key device sensor: keysensor action key") {
   auto n = std::make_shared<KeySensor>();
