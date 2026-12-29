@@ -63,6 +63,7 @@ Some paths select several classes or all of them:
 | `examples-webgpu-pixels` (WebGPU renderer against `x3d_cpu_raster`, SwiftShader) | on `webgpu` (pixel models at 1 seed) | no | yes (pixel models at 4 seeds) |
 | `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
 | `browser` (the desktop browser's window on lavapipe, and its packages) | on `browser` | no | nightly and dispatch only |
+| `tools-viewer`, `tools` ([tools and Python wheels](#tool-packages) for Linux, macOS and Windows) | no | no | nightly and dispatch only |
 | `browser-desktop` (the desktop browser's tests and packages on macOS with Metal and on Windows with Direct3D 12) | no | no | yes |
 | `cpp-san` (ASan + UBSan build) and `cpp-san-test` (its behavior suite, two shards) | no | no | yes |
 | `cross-platform` (macOS with Apple Clang: every test of the `full` preset plus Assimp, and an install for macOS 13.3 checked by `scripts/verify_install_embed.sh`; Windows with MSVC: the behavior suite, `dev` preset) | no | no | yes |
@@ -229,6 +230,18 @@ Sanitized builds exclude all [spec model shards](#spec-models),
 They also omit `x3d_scene_suite_mutation` from CTest. The unsanitized gates
 run all of these tests.
 
+### Tool packages
+
+`tools` builds the `install` preset with Jolt physics on the oldest system each package supports,
+with the C++ runtime linked in, and adds the `x3d view` page that `tools-viewer` compiled.
+
+| Script | Does |
+|---|---|
+| `scripts/package_tools.py BUILD_DIR OUT_DIR` | Writes the tools archive and the wheels. Stops when a program needs a library that a fresh system lacks, or a glibc after 2.35 |
+| `scripts/test_tool_packages.py OUT_DIR` | Unpacks and installs them in new folders without the network, then runs both tools, `x3d view`, the Python host and the MCP adapter. On Linux it also runs in a Debian 12 container that has no compiler |
+
+A wheel's version ends in `.dev` and the commit's UTC minute, so that pip replaces an older build.
+
 ## Generated bindings
 
 `tests/test_golden_tree.py` compares regenerated `*.hpp` and `*.cpp` files with
@@ -307,8 +320,8 @@ The `Pages` workflow (`.github/workflows/pages.yml`) runs `mise run pages-site`
 on every push to `main` and on dispatch: the strict build, plus the release
 browser viewer (`mise run web`, emsdk pinned in the job) in `viewer/`, which the
 [Learn X3D](../tutorials/learn-x3d/index.md) lessons embed. It also runs after each
-scheduled or manual CI run of `main`, and `scripts/browser_downloads.py` puts the newest packages of
-the [desktop browser](desktop-browser.md#packages) from those runs in `download/`. It deploys the
+scheduled or manual CI run of `main`, and `scripts/downloads.py` puts the newest packages of
+the [desktop browser](desktop-browser.md#packages) and the [tools](#tool-packages) from those runs in `download/`. It deploys the
 site, including the generated node reference and errata pages, to
 [GitHub Pages](https://delta9000.github.io/x3d-cpp/).
 

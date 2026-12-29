@@ -1,13 +1,15 @@
 # x3d_c
 
 Load, run, edit and draw X3D scenes in a Python process, through the x3d-cpp C library.
-The package uses only the standard library. It does not contain the C library, which you
-build from the x3d-cpp checkout.
+The package uses only the standard library. The
+[prebuilt wheels](https://delta9000.github.io/x3d-cpp/how-to/get-the-tools/) contain the C
+library. Installed from the x3d-cpp checkout, the package has none: build it and pass its
+path to `Library()`.
 
 ```python
 from x3d_c import Library
 
-with Library("install/lib/libx3d_c.so").load_file("world.x3d") as scene:
+with Library().load_file("world.x3d") as scene:
     scene.tick(0)
     for item in scene.snapshot().added:
         print(scene.item_transform(item), scene.item_mesh(item).vertex_count)

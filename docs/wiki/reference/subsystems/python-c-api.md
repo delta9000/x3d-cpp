@@ -2,7 +2,7 @@
 title: Python C API binding
 summary: How the x3d_c package loads the C library, guards its handles and callbacks, and gives access to every C function.
 tags: [reference, subsystem, python, c-api]
-updated: 2026-12-26
+updated: 2026-12-29
 related:
   - ../python-api.md
   - ../../how-to/use-x3d-cpp-from-python.md
@@ -19,7 +19,9 @@ Python process with the standard library's `ctypes`. It needs Python 3.10 or lat
 ## Loading the library
 
 `Library(path)` loads that file. `Library()` loads the one the `X3D_C_LIBRARY`
-environment variable names, else the `x3d_c` library the system loader finds. The loader
+environment variable names, else the one inside the package, else the `x3d_c` library the
+system loader finds. Only the [prebuilt wheels](../../how-to/get-the-tools.md) have a library
+inside; `scripts/package_tools.py` makes them. The loader
 does not search a custom install prefix, so pass the full path (for example
 `<prefix>/lib/libx3d_c.so`) or set the variable to it.
 

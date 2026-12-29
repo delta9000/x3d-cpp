@@ -28,6 +28,7 @@ Choose a starting point:
 |---|---|
 | Learn X3D itself, in a web browser | [Learn X3D in the browser](tutorials/learn-x3d/index.md) |
 | Install X3D Browser and open a first world | [Install and start the desktop browser](how-to/use-the-desktop-browser.md) |
+| Get the tools without compiling, also for an AI agent | [Get the tools](how-to/get-the-tools.md) |
 | Try the runtime without writing code | [Tour the x3d command line](tutorials/cli-tour.md) |
 | Write a first C++ host | [Load, run and extract your first scene](tutorials/first-scene.md) |
 | Write a first C host | [Run your first scene from C](tutorials/first-scene-c.md) |

@@ -155,7 +155,9 @@ above.
 
 ## Quick start
 
-You need a C++20 compiler, a C compiler, CMake 3.21+, Ninja and Git.
+To use the tools or the Python packages without compiling, get a nightly
+[development build](https://delta9000.github.io/x3d-cpp/how-to/get-the-tools/).
+To build from source you need a C++20 compiler, a C compiler, CMake 3.21+, Ninja and Git.
 
 ```bash
 git clone https://github.com/delta9000/x3d-cpp

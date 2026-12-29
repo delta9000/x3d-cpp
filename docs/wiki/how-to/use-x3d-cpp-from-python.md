@@ -12,14 +12,24 @@ related:
 
 # Use x3d-cpp from Python
 
-Run a scene inside your Python process with the `x3d_c` package. You need the x3d-cpp
-source tree, Python 3.10 or later, and the C and C++ compilers, CMake and Ninja of the
-[C library build](build-and-install.md#install-the-c-library-and-the-tools). To control a
-scene that another process runs, use the [X3DRC client](x3drc-python-client.md) instead.
+Run a scene inside your Python process with the `x3d_c` package. You need Python 3.10 or
+later. To control a scene that another process runs, use the [X3DRC client](x3drc-python-client.md) instead.
 
 ## Install it
 
-Run these commands from the x3d-cpp checkout:
+A development build with the C library inside
+([supported systems](get-the-tools.md)):
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+pip install --no-index --find-links https://delta9000.github.io/x3d-cpp/download/ x3d-c
+```
+
+### Build the library yourself
+
+For another system or a changed library, run these commands from the x3d-cpp checkout. They need
+the compilers, CMake and Ninja of the
+[C library build](build-and-install.md#install-the-c-library-and-the-tools):
 
 ```sh
 cmake --preset install

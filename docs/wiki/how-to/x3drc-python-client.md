@@ -2,7 +2,7 @@
 title: Drive a scene from Python
 summary: Use the x3drc Python client to connect, find nodes, read, write and wait for outcomes, watch fields, coalesce rapid writes and handle errors.
 tags: [how-to, x3drc, python, client]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../reference/x3drc-python.md
   - ../reference/x3drc.md
@@ -19,8 +19,10 @@ from [Serve a scene over X3DRC](x3drc-serve-a-scene.md) and a token from its pol
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
-pip install adapters/x3drc/python        # or: export PYTHONPATH=adapters/x3drc/python
+pip install --no-index --find-links https://delta9000.github.io/x3d-cpp/download/ x3drc
 ```
+
+From a checkout, use `pip install adapters/x3drc/python` or put that folder on `PYTHONPATH`.
 
 ## Connect
 
