@@ -290,7 +290,10 @@ Scenario scenarioFor(const RenderRun &run) {
   if (!(count < kMaxTicks))
     throw ScenarioError("error: " + num(sc.last) + " s at " + num(sc.fps) + " ticks per second is more than 10 million ticks");
   sc.ticks = static_cast<long>(count) + 1;
-  std::erase_if(sc.actions, [&](const Action &a) { return a.t > sc.last + 1e-9; });
+  const auto late = [&](const Action &a) { return a.t > sc.last + 1e-9; };
+  if (run.until) std::erase_if(sc.actions, late);
+  else if (const auto it = std::ranges::find_if(sc.actions, late); it != sc.actions.end())
+    scenarioError(it->line, "action is after the last tick; give --time or a longer ticks");
   return sc;
 }
 

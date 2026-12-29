@@ -37,6 +37,8 @@ std::string shapesText(std::size_t n) {
 struct Census {
   std::size_t shapes = 0, inView = 0;
   std::size_t behind = 0, beyond = 0;          // behind the near plane, past an authored far plane
+  std::size_t sizeless = 0;                    // without any extent
+  bool elsewhere = false;                      // only layers without a viewport hold shapes
   std::size_t clear = 0, around = 0, unlit = 0; // of those in view
   rt::Aabb bounds;
 };
@@ -55,7 +57,10 @@ Census census(const rt::X3DExecutionContext &ctx, ex::SceneExtractor &extractor,
       ++out.shapes;
       auto local = extractor.localBounds(id);
       if (local.empty) local = ctx.localBounds(item.geometry.node);
-      if (local.empty) continue;
+      if (local.empty) {
+        ++out.sizeless;
+        continue;
+      }
       const auto world = local.transformed(item.worldTransform);
       out.bounds.unionWith(world);
       const auto seen = world.transformed(camera.viewMatrix);
@@ -74,11 +79,16 @@ Census census(const rt::X3DExecutionContext &ctx, ex::SceneExtractor &extractor,
       out.unlit += dark && item.material.model != ex::MaterialModel::Unlit;
     }
   }
+  out.elsewhere = !out.shapes && extractor.itemCount() > 0;
   return out;
 }
 
 std::vector<std::string> whyEmpty(const Census &c, const runtime::SessionView &view, bool drew) {
   std::vector<std::string> out;
+  if (c.elsewhere) {
+    out.push_back("the viewport of the layer that holds the shapes has no area");
+    return out;
+  }
   if (!c.shapes) {
     out.push_back("the scene draws no shapes: it needs a Shape with geometry that is not switched "
                   "off, not scaled to zero and visible");
@@ -92,6 +102,9 @@ std::vector<std::string> whyEmpty(const Census &c, const runtime::SessionView &v
     if (c.beyond == c.shapes)
       out.push_back(all + verb + "farther away than the view reaches, " + number(view.camera.farPlane) +
                     " (NavigationInfo visibilityLimit or the Viewpoint's farDistance)");
+    else if (c.sizeless == c.shapes)
+      out.push_back(all + (c.shapes == 1 ? " has" : " have") +
+                    " no size: such as a ParticleSystem without live particles, or geometry without points");
     else if (c.behind == c.shapes)
       out.push_back(all + verb + "behind the camera");
     else
@@ -112,8 +125,9 @@ std::vector<std::string> whyEmpty(const Census &c, const runtime::SessionView &v
     if (c.around)
       out.push_back("the camera is inside a shape, whose back faces are not drawn while solid is TRUE");
     else
-      out.push_back("the shapes in view draw no pixel: they are smaller than a pixel, or their "
-                    "faces point away and solid is TRUE (check ccw, or set solid FALSE)");
+      out.push_back("the shapes in view draw no pixel: their faces point away and solid is TRUE (check "
+                    "ccw, or set solid FALSE), they are smaller than a pixel, or an alphaMode MASK or a "
+                    "ClipPlane cuts them away");
   }
   return out;
 }
@@ -167,7 +181,7 @@ Picture PictureMaker::draw(runtime::RuntimeSession &session, const runtime::Sess
     bool active;
     ~Restore() { if (active) (void)ctx.setViewVolumes({}); }
   } restore{ctx, indexed};
-  session.fullSnapshot(indexed ? std::optional<std::size_t>(0) : std::nullopt);
+  const auto delta = session.fullSnapshot(indexed ? std::optional<std::size_t>(0) : std::nullopt);
 
   RenderOptions render;
   render.width = options.width;
@@ -187,6 +201,7 @@ Picture PictureMaker::draw(runtime::RuntimeSession &session, const runtime::Sess
   Picture out;
   out.width = options.width;
   out.height = options.height;
+  out.truncated = delta.truncated;
   out.rgba = frame.resolved();
   const auto plain = background.resolved();
   std::size_t changed = 0;

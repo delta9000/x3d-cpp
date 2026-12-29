@@ -1,6 +1,6 @@
 // Picture.hpp — one picture of a running session, and in words what is wrong
-// with one that shows nothing. Behind `x3d render` and the picture that
-// x3drc-serve answers with. The rasterizer itself stays in Picture.cpp.
+// with one that shows nothing. Behind `x3d render`. The rasterizer itself stays
+// in Picture.cpp.
 // namespace x3d::cpuraster.
 #ifndef X3D_CPURASTER_PICTURE_HPP
 #define X3D_CPURASTER_PICTURE_HPP
@@ -22,6 +22,7 @@ struct Picture {
   std::size_t shapes = 0;         ///< placements the scene draws
   std::size_t inView = 0;         ///< those whose bounding box reaches into the view
   double coverage = 0;            ///< share of the pixels that differ from the background, 0 to 1
+  bool truncated = false;         ///< the scene is past the extraction limits: a part is missing
   /// Nothing but background. `reasons` then holds at least one sentence.
   bool empty() const { return coverage == 0; }
   std::vector<std::string> reasons;

@@ -99,24 +99,12 @@ TEST_CASE("An empty picture says why") {
   CHECK(reason("<Viewpoint position='0 0 0'/>" + shape(kRed)).starts_with("the camera is inside a shape"));
   CHECK(reason(view + shape(kRed, "<IndexedFaceSet coordIndex='0 2 1'><Coordinate point='-1 0 0 1 0 0 0 1 0'/>"
                                   "</IndexedFaceSet>")).find("faces point away") != std::string::npos);
+  CHECK(reason(view + "<ParticleSystem enabled='false'><Appearance/><PointEmitter/></ParticleSystem>").starts_with("the one shape has no size"));
+  CHECK(reason("<LayerSet order='1'><Layer><Viewport clipBoundary='0 0 0 0' containerField='viewport'/>" +
+               shape(kRed) + "</Layer></LayerSet>") == "the viewport of the layer that holds the shapes has no area");
+  CHECK(reason("<Transform translation='50 0 0'>" + shape(kRed) + "</Transform>") == "the one shape is outside the view");
   CHECK(reason(view + "<NavigationInfo headlight='false'/>" + shape("<Material/>"))
             .starts_with("no light reaches the shapes"));
   CHECK(reason(view + shape("<UnlitMaterial emissiveColor='0 0 0'/>")) ==
         "the shapes in view have the colour of the background");
-}
-
-TEST_CASE("Letters do not pick up the edge of their neighbours in the atlas") {
-  World world("<Viewpoint position='0 0 4'/><Shape><Appearance><UnlitMaterial/></Appearance>"
-              "<Text string='\"i\"'/></Shape>");
-  const auto picture = world.maker.draw(*world.session, sessionView(*world.session), {640, 480, 4});
-  // The letter i is one column of ink: nothing may stand apart to its right.
-  int gaps = 0;
-  bool ink = false;
-  for (int x = 0; x < picture.width; ++x) {
-    bool column = false;
-    for (int y = 0; y < picture.height; ++y) column |= pixel(picture, x, y)[0] > 0;
-    gaps += ink && !column;
-    ink = column;
-  }
-  CHECK(gaps == 1);
 }

@@ -26,7 +26,7 @@ in CI and for an agent. Save this as `button.x3d`:
         <Box/>
       </Shape>
     </Transform>
-    <TimeSensor DEF="Fade"/>
+    <TimeSensor DEF="Fade" startTime="-10"/>
     <ColorInterpolator DEF="Mix" key="0 1" keyValue="1 0 0 0 1 0"/>
     <ROUTE fromNode="Button" fromField="touchTime" toNode="Fade" toField="startTime"/>
     <ROUTE fromNode="Fade" fromField="fraction_changed" toNode="Mix" toField="set_fraction"/>
@@ -42,11 +42,12 @@ x3d render button.x3d -o front.png
 ```
 
 ```text
-front.png: 640x480 at 0 s, from Viewpoint Front 'The front'; 1 of 1 shape in view, covering 16.7% of the picture
+front.png: 640x480 at 0 s, from Viewpoint Front 'The front'; 1 of 1 shape in view, covering 17.5% of the picture
 ```
 
-Choose another view with `--viewpoint Back`, `--from "4 3 5" --to "0 0 0"`, or
-`--frame Pad`, which backs away until that node fills the picture.
+Choose another view with `--viewpoint Back`, `--from "4 3 5" --to "0 0 0"`,
+`--frame Pad`, which backs away until that node fills the picture, or `--fit`,
+which does the same for the whole scene.
 
 ## 2. Find out why a picture is empty
 
@@ -77,12 +78,13 @@ x3d render button.x3d -o pressed.png --scenario press.txt --time 2
 
 ```text
 click Button at 0.500 0.500: Button
-pressed.png: 640x480 at 2 s, from Viewpoint Front 'The front'; 1 of 1 shape in view, covering 16.7% of the picture
+pressed.png: 640x480 at 2 s, from Viewpoint Front 'The front'; 1 of 1 shape in view, covering 17.5% of the picture
 ```
 
-The box in `pressed.png` is green. `x3d run button.x3d press.txt` plays the same
+The box in `pressed.png` is green. Without the click it stays red. `x3d run button.x3d press.txt` plays the same
 scenario and prints every event of the click. `x3d run --help` lists the other
 input a scenario can hold.
 
 To click what you see in a picture rather than a named node, give its position:
-`at 0.1 click 0.5 0.5` presses the middle.
+`at 0.1 click 0.5 0.5` presses the middle. A click always goes through the view
+the scene itself has, not one chosen with an option.

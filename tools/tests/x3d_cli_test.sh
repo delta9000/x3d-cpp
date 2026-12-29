@@ -1781,7 +1781,7 @@ cat > "$TD/press.x3d" <<'SCENE'
     <Shape><Appearance><Material DEF="Paint" diffuseColor="1 0 0"/></Appearance><Box/></Shape></Transform>
   <Transform translation="0 0 -4"><TouchSensor DEF="Behind"/><Shape><Box size=".1 .1 .1"/></Shape></Transform>
   <Transform DEF="Wall"><Shape><Box size="1 1 1"/></Shape></Transform>
-  <TimeSensor DEF="Fade" cycleInterval="1"/>
+  <TimeSensor DEF="Fade" startTime="-10"/>
   <ColorInterpolator DEF="Mix" key="0 1" keyValue="1 0 0 0 1 0"/>
   <ROUTE fromNode="Button" fromField="touchTime" toNode="Fade" toField="startTime"/>
   <ROUTE fromNode="Fade" fromField="fraction_changed" toNode="Mix" toField="set_fraction"/>
@@ -1801,7 +1801,7 @@ usage_error "missing scene file" render -o "$TD/p.png"
 usage_error "missing -o FILE.png" render "$TD/press.x3d"
 usage_error "--size takes WIDTHxHEIGHT, not '64'" render "$TD/press.x3d" -o "$TD/p.png" --size 64
 usage_error "--to needs --from" render "$TD/press.x3d" -o "$TD/p.png" --to "0 0 0"
-usage_error "give one of --viewpoint, --frame and --from" render "$TD/press.x3d" -o "$TD/p.png" \
+usage_error "give one of --viewpoint, --frame, --fit and --from" render "$TD/press.x3d" -o "$TD/p.png" \
     --frame Wall --viewpoint Away
 out=$("$CLI" render "$TD/press.x3d" -o "$TD/before.png" --size 64x48 2>&1)
 check "render exits 0" "$?" "0"
@@ -1813,7 +1813,10 @@ check "render writes the same PNG to stdout" "$?" "0"
 printf 'at 0 click Button\n' > "$TD/click.sc"
 "$CLI" render "$TD/press.x3d" -o "$TD/after.png" --size 64x48 --scenario "$TD/click.sc" --time 2 >/dev/null 2>&1
 check "render plays a scenario to a time" "$?" "0"
-cmp -s "$TD/before.png" "$TD/after.png"
+"$CLI" render "$TD/press.x3d" -o "$TD/unclicked.png" --size 64x48 --time 2 >/dev/null 2>&1
+cmp -s "$TD/before.png" "$TD/unclicked.png"
+check "nothing moves without the click" "$?" "0"
+cmp -s "$TD/unclicked.png" "$TD/after.png"
 check "the click changed the picture" "$?" "1"
 out=$("$CLI" render "$TD/press.x3d" -o "$TD/away.png" --size 64x48 --viewpoint Away 2>&1 >/dev/null)
 check "render of an empty view exits 3" "$?" "3"
@@ -1823,6 +1826,10 @@ check "render from an unknown viewpoint exits 1" "$?" "1"
 check "render lists the viewpoints" "$err" "error: no Viewpoint 'Nowhere'; the scene has 1 Front 'The front', 2 Away"
 "$CLI" render "$TD/press.x3d" -o "$TD/p.png" --size 64x48 --frame Wall >/dev/null
 check "render frames a node" "$?" "0"
+printf 'at 3 click Button\n' > "$TD/late.sc"
+err=$("$CLI" render "$TD/press.x3d" -o "$TD/p.png" --scenario "$TD/late.sc" 2>&1)
+check "render refuses an action past the scenario's end" "$err" \
+    "error: scenario line 1: action is after the last tick; give --time or a longer ticks"
 
 if [[ "$failures" -gt 0 ]]; then
     echo "x3d_cli_test: $failures failure(s)"

@@ -19,6 +19,7 @@
 #include <limits>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace x3d::runtime {
@@ -30,7 +31,9 @@ constexpr float kFitMargin = 1.25f;
 
 // Aiming at a node: placements looked at, and picks spent on them.
 constexpr std::size_t kMaxAimPlacements = 512;
-constexpr std::size_t kMaxAimPicks = 6000;
+constexpr std::size_t kMaxAimPicks = 6000, kMinAimPicks = 64;
+/// Picks times visible placements: a pick in a large scene costs more.
+constexpr std::size_t kAimWork = 4'000'000;
 
 struct LayerView {
   const X3DNode *node = nullptr;
@@ -113,10 +116,10 @@ bool isPointingSensor(const X3DNode &node) {
          type == "SphereSensor" || type == "CylinderSensor";
 }
 
-/// The lowest node on the path with a DEF name, else the one that was hit.
-const X3DNode *nearestNamed(const extract::PathKey &path) {
+/// The lowest node on the path with a DEF name that is not one of `around`, else the one that was hit.
+const X3DNode *nearestNamed(const extract::PathKey &path, const std::unordered_set<const X3DNode *> &around) {
   for (auto it = path.rbegin(); it != path.rend(); ++it)
-    if (!(*it)->getDEF().empty()) return *it;
+    if (!(*it)->getDEF().empty() && !around.contains(*it)) return *it;
   return path.empty() ? nullptr : path.back();
 }
 
@@ -170,8 +173,8 @@ private:
 
 SessionView sessionView(RuntimeSession &session, const ViewRequest &request) {
   auto &ctx = session.context();
-  if ((request.viewpoint != nullptr) + (request.frame != nullptr) + request.eye.has_value() > 1)
-    throw std::invalid_argument("a view takes one of a Viewpoint, a node to frame and an eye");
+  if ((request.viewpoint != nullptr) + (request.frame != nullptr) + request.eye.has_value() + request.whole > 1)
+    throw std::invalid_argument("a view takes one of a Viewpoint, a node to frame, an eye and the whole scene");
   SessionView view;
   const X3DNode *layer = ctx.activeLayer();
   if (request.viewpoint) {
@@ -202,16 +205,23 @@ SessionView sessionView(RuntimeSession &session, const ViewRequest &request) {
       view.camera.farLimited = false;
     }
   };
-  if (request.frame) {
+  if (request.frame || request.whole) {
     Aabb bounds;
-    Target target(session, *request.frame);
+    bool elsewhere = false;
+    std::optional<Target> target;
+    if (request.frame) target.emplace(session, *request.frame);
     visitGeometryBounds(ctx, session.scene(), [&](const extract::PathKey &path, const X3DNode *in,
                                                   const Aabb &box) {
-      if (in == layer && target.covers(path)) bounds.unionWith(box);
+      if (target && !target->covers(path)) return true;
+      if (in == layer) bounds.unionWith(box);
+      else elsewhere = true;
       return true;
     });
-    if (bounds.empty) bounds = ctx.worldBounds(request.frame);
-    if (bounds.empty) throw std::invalid_argument("nothing to frame: the node shows no geometry");
+    if (bounds.empty)
+      throw std::invalid_argument(
+          elsewhere ? "nothing to frame: the geometry is in another layer than the one that navigation moves in"
+          : target  ? "nothing to frame: the node shows no geometry"
+                    : "nothing to frame: the scene shows no geometry");
     fit(bounds);
   } else if (request.eye) {
     const auto &[from, to] = *request.eye;
@@ -219,18 +229,13 @@ SessionView sessionView(RuntimeSession &session, const ViewRequest &request) {
       if (!std::isfinite(v)) throw std::invalid_argument("the eye and its target must be finite");
     const auto forward = vec3::sub(to, from);
     const float distance = vec3::length(forward);
-    if (!(distance > 0) || !std::isfinite(distance))
+    if (!std::isfinite(distance)) throw std::invalid_argument("the eye and its target are too far apart");
+    if (!(distance > 0))
       throw std::invalid_argument("the eye and its target must be different points");
     lens();
     const bool steep = std::abs(forward.y) > 0.999f * distance;
     view.camera.viewMatrix =
         extract::lookAt(from, to, steep ? SFVec3f{0, 0, forward.y > 0 ? 1.0f : -1.0f} : SFVec3f{0, 1, 0});
-  } else if (!view.viewpoint && !ctx.layerIndex().layerSet() && !ctx.viewProjection(0) &&
-             std::ranges::equal(ctx.cameraPose().m, X3DExecutionContext::defaultViewerPose().m)) {
-    if (const Aabb bounds = visibleGeometryBounds(ctx, &session.scene()); !bounds.empty) {
-      fit(bounds);
-      view.fitted = true;
-    }
   }
   return view;
 }
@@ -295,28 +300,38 @@ PointerAim aimAtNode(RuntimeSession &session, const SessionView &view, const X3D
 
   const auto layers = layerViews(session, view, width, height);
   std::vector<extract::ScreenBox> boxes;
-  bool shown = false;
+  std::unordered_set<const X3DNode *> around; // the way down to the target, and the target
+  std::size_t placements = 0;
+  bool shown = false, unpickable = false;
   visitGeometryBounds(session.context(), session.scene(),
                       [&](const extract::PathKey &path, const X3DNode *layer, const Aabb &box) {
-                        if (!target.covers(path)) return true;
+                        ++placements;
+                        if (boxes.size() >= kMaxAimPlacements || !target.covers(path)) return true;
                         shown = true;
-                        for (const auto &v : layers)
-                          if (v.node == layer && v.pickable)
-                            if (const auto at = extract::screenBox(box, v.camera, v.region)) boxes.push_back(*at);
-                        return boxes.size() < kMaxAimPlacements;
+                        around.insert(path.begin(), path.end());
+                        for (const auto &v : layers) {
+                          if (v.node != layer) continue;
+                          const auto at = extract::screenBox(box, v.camera, v.region);
+                          if (at && v.pickable) boxes.push_back(*at);
+                          else if (at) unpickable = true;
+                        }
+                        return true;
                       });
   if (boxes.empty()) {
-    failed.problem = shown ? PointerAim::Problem::OutOfView : PointerAim::Problem::NotShown;
+    failed.problem = unpickable ? PointerAim::Problem::NotPickable
+                     : shown    ? PointerAim::Problem::OutOfView
+                                : PointerAim::Problem::NotShown;
     return failed;
   }
 
   // The middle of each piece of geometry first, then ever finer grids over it.
+  const std::size_t maxPicks = std::clamp(kAimWork / placements, kMinAimPicks, kMaxAimPicks);
   std::size_t picks = 0;
   const X3DNode *covering = nullptr, *otherSensor = nullptr;
   for (const int side : {1, 3, 7, 17, 41})
     for (const auto &box : boxes)
       for (int i = 0; i < side * side; ++i) {
-        if (picks++ >= kMaxAimPicks) break;
+        if (picks++ >= maxPicks) break;
         // Outward from the middle row and column.
         const auto outward = [side](int k) { return side / 2 + (k % 2 ? (k + 1) / 2 : -(k / 2)); };
         const auto at = [side](float low, float high, int k) {
@@ -335,7 +350,7 @@ PointerAim aimAtNode(RuntimeSession &session, const SessionView &view, const X3D
             otherSensor = !aim.targets.sensors.empty() ? aim.targets.sensors.front()
                                                        : aim.targets.anchor;
         } else if (!covering) {
-          covering = nearestNamed(aim.pick.path);
+          covering = nearestNamed(aim.pick.path, around);
         }
       }
   failed.problem = otherSensor ? PointerAim::Problem::OtherSensor
@@ -352,7 +367,8 @@ std::string describeProblem(const PointerAim &aim, const std::string &target,
   case Problem::None: return {};
   case Problem::Disabled: return target + " is disabled: its enabled field is FALSE";
   case Problem::NotShown: return target + " shows no geometry that a pointer can press";
-  case Problem::OutOfView: return target + " is outside this view; use another viewpoint or frame it";
+  case Problem::OutOfView: return target + " is outside this view";
+  case Problem::NotPickable: return target + " is in a Layer whose pickable field is FALSE";
   case Problem::Covered: return target + " is covered by " + nameOf(aim.blocker) + " in this view";
   case Problem::OtherSensor:
     return nameOf(aim.blocker) + ", nearer the geometry, takes a press on " + target;

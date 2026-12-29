@@ -74,18 +74,29 @@ TEST_CASE("A view is the bound Viewpoint, a named one, an eye or a framed node")
   CHECK_THROWS(sessionView(*session, {.viewpoint = named(*session, "Thing")}));
 }
 
-TEST_CASE("Without a Viewpoint the view frames the scene until something moves the viewer") {
+TEST_CASE("Without a Viewpoint the view is the viewer's, and the whole scene can be framed") {
   auto session = viewSession("<Transform translation='50 0 0'>" + std::string(kBox) + "</Transform>");
-  const auto view = sessionView(*session);
-  CHECK(view.fitted);
-  CHECK(std::abs(view.camera.viewMatrix.transformPoint({50, 0, 0}).x) < 1e-3f);
+  CHECK(eyeOf(sessionView(*session)).z == doctest::Approx(10));
+  const auto whole = sessionView(*session, {.whole = true});
+  CHECK(std::abs(whole.camera.viewMatrix.transformPoint({50, 0, 0}).x) < 1e-3f);
   CHECK(session->context().setViewerWorldPose(Mat4::translation(SFVec3f{1, 2, 3})));
-  CHECK_FALSE(sessionView(*session).fitted);
   CHECK(eyeOf(sessionView(*session)).y == doctest::Approx(2));
 
   auto empty = viewSession("<Group/>");
-  CHECK_FALSE(sessionView(*empty).fitted);
-  CHECK(eyeOf(sessionView(*empty)).z == doctest::Approx(10));
+  CHECK_THROWS_WITH(sessionView(*empty, {.whole = true}), "nothing to frame: the scene shows no geometry");
+}
+
+TEST_CASE("A host's own projection aims too") {
+  auto session = viewSession("<Viewpoint position='0 0 10'/><Transform translation='9 0 0'><TouchSensor DEF='T'/>" +
+                             std::string(kBox) + "</Transform>");
+  CHECK(aim(*session, "T").problem == Problem::OutOfView);
+  auto wide = sessionView(*session).camera;
+  const auto world = wide.viewMatrix;
+  wide.fieldOfView = 2;
+  REQUIRE(session->context().setViewVolumes(std::array{extract::projection(wide, 4.0f / 3) * world}, {},
+                                            ClipDepth::MinusOneToOne));
+  session->tick(0.1);
+  CHECK(aim(*session, "T").problem == Problem::None);
 }
 
 TEST_CASE("Pressing a named sensor touches it") {
@@ -179,10 +190,25 @@ TEST_CASE("Aiming reaches Anchors, plain geometry, PROTO bodies and layers") {
   REQUIRE(overlay.problem == Problem::None);
   CHECK(overlay.bearing.x == doctest::Approx(0.25f).epsilon(0.02));
   CHECK(overlay.bearing.y == doctest::Approx(0.75f).epsilon(0.02));
+  CHECK_THROWS(sessionView(*session, {.frame = named(*session, "Overlay")})); // not the layer that navigates
   const auto view = sessionView(*session);
   const auto button = aimAtPoint(*session, view, 0.2f, 0.5f, 400, 300);
   CHECK(button.bearing.present);
   CHECK_FALSE(aimAtPoint(*session, view, 1.5f, 0.5f, 400, 300).bearing.present);
+}
+
+TEST_CASE("A refusal names what is really in the way") {
+  auto session = viewSession(
+      "<LayerSet activeLayer='1' order='1 2'><Layer><Viewpoint position='0 0 10'/><Group DEF='World'>"
+      "<Transform translation='0 0 -5'><Group><TouchSensor DEF='T'/><Shape><Box size='.1 .1 .1'/></Shape></Group></Transform>" +
+      std::string(kBox) + "</Group></Layer>"
+      "<Layer pickable='false'><Viewpoint position='0 0 10'/><Group><TouchSensor DEF='Glass'/>"
+      "<Transform translation='2 0 0'>" + std::string(kBox) + "</Transform></Group></Layer></LayerSet>");
+  const auto covered = aim(*session, "T");
+  CHECK(covered.problem == Problem::Covered);
+  REQUIRE(covered.blocker);
+  CHECK(covered.blocker != named(*session, "World"));
+  CHECK(aim(*session, "Glass").problem == Problem::NotPickable);
 }
 
 TEST_SUITE_END();

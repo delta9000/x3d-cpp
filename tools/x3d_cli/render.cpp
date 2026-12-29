@@ -36,6 +36,7 @@ const char *const kUsage =
     "      --from \"X Y Z\"      look from this point of the world, with --to\n"
     "      --to \"X Y Z\"        look at this point (default 0 0 0)\n"
     "      --frame NODE        back away until the node with this DEF fills the view\n"
+    "      --fit               back away until the whole scene fills the view\n"
     "      --time S            seconds after the scene starts (default 0)\n"
     "      --scenario FILE     input to play until then, as `x3d run` takes it;\n"
     "                          without --time, to the end of the scenario\n"
@@ -43,8 +44,8 @@ const char *const kUsage =
     "      --size WxH          pixels (default 640x480, at most 8192 a side)\n"
     "      --samples 1|4       samples per pixel (default 4)\n"
     "\n"
-    "  A scene that binds no Viewpoint is framed whole. Textures, Inlines and Script\n"
-    "  files are read from the scene's directory.\n"
+    "  A scene that binds no Viewpoint is seen from the default one, 0 0 10. Textures,\n"
+    "  Inlines and Script files are read from the scene's directory.\n"
     "\n"
     "  Exit codes: 0 drawn, 1 usage or scenario error, 2 parse, IO or run failure,\n"
     "  3 the picture is empty (it is still written).\n";
@@ -98,6 +99,7 @@ int cmdRender(const std::vector<std::string> &args) {
   cpuraster::PictureOptions size;
   std::string output, viewpoint, frame;
   std::optional<core::SFVec3f> from, to;
+  bool fit = false;
   while (a.next()) {
     std::string v;
     if (a.value("-o", v) || a.value("--output", v)) {
@@ -105,6 +107,8 @@ int cmdRender(const std::vector<std::string> &args) {
       output = v;
     } else if (a.value("--viewpoint", viewpoint) || a.value("--frame", frame) ||
                a.value("--scenario", run.scenario)) {
+    } else if (a.flag("--fit")) {
+      fit = true;
     } else if (a.value("--from", v)) {
       from = parsePoint("--from", v);
     } else if (a.value("--to", v)) {
@@ -127,8 +131,8 @@ int cmdRender(const std::vector<std::string> &args) {
   if (run.scene.empty()) throw UsageError("missing scene file");
   if (output.empty()) throw UsageError("missing -o FILE.png");
   if (to && !from) throw UsageError("--to needs --from");
-  if (!viewpoint.empty() + !frame.empty() + from.has_value() > 1)
-    throw UsageError("give one of --viewpoint, --frame and --from");
+  if (!viewpoint.empty() + !frame.empty() + from.has_value() + fit > 1)
+    throw UsageError("give one of --viewpoint, --frame, --fit and --from");
 
   cpuraster::PictureMaker maker;
   run.width = size.width;
@@ -146,6 +150,7 @@ int cmdRender(const std::vector<std::string> &args) {
       const auto framed = frame.empty() ? nullptr : session.scene().resolve(frame);
       if (!frame.empty() && !framed) throw std::invalid_argument("--frame names no DEF: " + frame);
       request.frame = framed.get();
+      request.whole = fit;
       view = runtime::sessionView(session, request);
     } catch (const std::invalid_argument &e) {
       std::cerr << "error: " << printable(e.what()) << "\n";
@@ -162,12 +167,13 @@ int cmdRender(const std::vector<std::string> &args) {
     } else if (!frame.empty()) {
       where = "framing " + printable(frame);
     } else {
-      where = view.fitted ? "framing the whole scene" : "from the default position 0 0 10";
+      where = fit ? "framing the whole scene" : "from where the viewer is, with no Viewpoint bound";
     }
 
     const auto picture = maker.draw(session, view, size);
     for (const auto &url : maker.takeMissingTextures())
       std::cerr << "warning: texture not loaded: " << printable(url.substr(0, 200)) << "\n";
+    if (picture.truncated) std::cerr << "warning: the scene is too large to draw whole; the picture lacks a part\n";
     const std::string png = picture.png();
     if (png.empty()) {
       std::cerr << "error: cannot encode the picture\n";

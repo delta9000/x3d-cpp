@@ -147,13 +147,32 @@ inline std::optional<ScreenBox> screenBox(const Aabb &bounds, const CameraDesc &
                                           const ViewportRegion &region) {
   if (bounds.empty || region.empty()) return std::nullopt;
   const Mat4 toClip = projection(camera, region.aspect);
+  const auto &host = camera.projection;
+  const auto fromHost = host ? host->inverseClip.tryInverse() : std::nullopt;
+  if (host && !fromHost) return std::nullopt;
   constexpr float kFar = std::numeric_limits<float>::infinity();
   float left = kFar, right = -kFar, bottom = kFar, top = -kFar;
   int behind = 0;
   for (int i = 0; i < 8; ++i) {
-    const auto p = camera.viewMatrix.transformPoint(
-        {(i & 1) ? bounds.max.x : bounds.min.x, (i & 2) ? bounds.max.y : bounds.min.y,
-         (i & 4) ? bounds.max.z : bounds.min.z});
+    const SFVec3f corner{(i & 1) ? bounds.max.x : bounds.min.x, (i & 2) ? bounds.max.y : bounds.min.y,
+                         (i & 4) ? bounds.max.z : bounds.min.z};
+    if (host) {
+      // A host's volume may span the whole surface and not only this region.
+      const auto &m = fromHost->m;
+      const float w = m[3] * corner.x + m[7] * corner.y + m[11] * corner.z + m[15];
+      if (!(w > 1e-6f)) {
+        ++behind;
+        continue;
+      }
+      float x = (m[0] * corner.x + m[4] * corner.y + m[8] * corner.z + m[12]) / w;
+      float y = (m[1] * corner.x + m[5] * corner.y + m[9] * corner.z + m[13]) / w;
+      if (host->width) x = ((x + 1) * 0.5f * static_cast<float>(host->width) - static_cast<float>(region.x)) / static_cast<float>(region.width) * 2 - 1;
+      if (host->height) y = ((y + 1) * 0.5f * static_cast<float>(host->height) - static_cast<float>(region.y)) / static_cast<float>(region.height) * 2 - 1;
+      left = std::min(left, x), right = std::max(right, x);
+      bottom = std::min(bottom, y), top = std::max(top, y);
+      continue;
+    }
+    const auto p = camera.viewMatrix.transformPoint(corner);
     if (-p.z < camera.nearPlane) {
       ++behind;
       continue;

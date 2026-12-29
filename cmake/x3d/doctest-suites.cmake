@@ -478,7 +478,7 @@ if(X3D_CPP_BUILD_TESTS AND X3D_CPP_BUILD_CPURASTER)
         COMMAND x3d_cpuraster_layer_compositing_test)
 endif()
 
-# The pictures behind `x3d render` and x3drc-serve.
+# The pictures behind `x3d render`.
 if(X3D_CPP_BUILD_TESTS)
     add_executable(x3d_picture_test
         "${CMAKE_CURRENT_SOURCE_DIR}/examples/cpu_raster/tests/picture_test.cpp")

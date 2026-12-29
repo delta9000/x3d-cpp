@@ -214,7 +214,8 @@ whatever the scenes gave.
 `at T click NODE` presses and releases where the current view shows the node, and `at T click X Y`
 at a picture position, `0 0` the top left corner and `1 1` the bottom right. The press comes with
 the tick of the action and the release, which sends `touchTime`, with the next. The view is the
-bound Viewpoint's; a scene that binds none is framed whole, as in [a picture](#pictures).
+viewer's own: the bound Viewpoint's, or from 0 0 10 without one. Its picture is 4 wide to 3 high in
+`x3d run`, and has the `--size` of `x3d render`.
 
 | Node | Pressed at |
 |---|---|
@@ -224,8 +225,17 @@ bound Viewpoint's; a scene that binds none is framed whole, as in [a picture](#p
 
 The place and the sensors met are printed on stderr: `click Button at 0.410 0.500: Button`. A node
 that cannot be pressed is a scenario error that gives the reason: disabled, without visible geometry,
-outside the view, covered by another node, or a sensor nearer the geometry takes the press. The rules
-are `aimAtNode` in `runtime/extract/SessionView.hpp`, which a C++ host can call too.
+in a Layer that is not pickable, outside the view, covered by another node, or a sensor nearer the
+geometry takes the press. The rules are `aimAtNode` in `runtime/extract/SessionView.hpp`, which a C++
+host can call too.
+
+A press meets some things that a picture leaves out, as any pointer in the runtime does:
+
+| Case | The press |
+|---|---|
+| Back faces that `solid` hides | Meets them |
+| Geometry cut away by a ClipPlane | Meets it (`PICKING-CLIP-PLANE`) |
+| Content of a Viewport node | Meets it where it would stand without the Viewport's `clipBoundary` (`PICKING-VIEWPORT-NODE`) |
 
 ## Pictures
 
@@ -240,14 +250,15 @@ does, with Scripts, physics and local files, up to the time asked for.
 | `--viewpoint NAME` | A Viewpoint by DEF, description or number, counted from 1 in document order. It is not bound, so the scene sees no event |
 | `--from "X Y Z"`, `--to "X Y Z"` | A point to look from and one to look at, in world coordinates (default target `0 0 0`) |
 | `--frame NODE` | Back away until the node with this DEF fills the view |
+| `--fit` | Back away until the whole scene fills the view, seen from the front, a little to the right and above |
 | `--time S` | Seconds from the first tick. Default 0, or the end of the scenario |
-| `--scenario FILE` | Input to play until then, with the grammar of `x3d run`. Actions after `--time` are left out |
+| `--scenario FILE` | Input to play until then, with the grammar of `x3d run`. Actions after `--time` are left out; without `--time` one past the end of the scenario is an error |
 | `--fps N` | Ticks per second on the way: default 30, or the scenario's |
 | `--size WxH` | Pixels, default `640x480`, at most 8192 a side |
 | `--samples 1` or `4` | Samples per pixel, default 4 |
 
-Without a view option the bound Viewpoint is used. A scene that binds none, and has no LayerSet, is
-framed whole. Levels of detail and Billboards follow the camera of the picture.
+Without a view option the picture shows the viewer's own view: the bound Viewpoint's, or from
+0 0 10 without one. Levels of detail and Billboards follow the camera of the picture.
 
 The report names the view, the shapes whose bounding box reaches into it, and the share of the pixels
 that differ from the background:
@@ -263,13 +274,16 @@ A picture that shows only the background is still written, the exit code is 3, a
 | the scene draws no shapes | No Shape with geometry is switched on, visible and scaled above zero |
 | behind the camera, outside the view | The next line gives the camera and the box that holds the shapes |
 | farther away than the view reaches | Past `visibilityLimit` or `farDistance` |
+| the one shape has no size | A ParticleSystem without live particles, or geometry without points |
+| the viewport of the layer has no area | The `clipBoundary` of its Viewport is empty |
 | every shape in view has transparency 1 | |
 | the camera is inside a shape | Its back faces are not drawn while `solid` is TRUE |
-| the shapes in view draw no pixel | Smaller than a pixel, or their faces point away (`ccw`, `solid`) |
+| the shapes in view draw no pixel | Their faces point away (`ccw`, `solid`), they are smaller than a pixel, or `alphaMode` MASK or a ClipPlane cuts them away |
 | no light reaches the shapes | The headlight is off and there is no light node |
 | the shapes in view have the colour of the background | |
 
-A texture that does not load is a warning on stderr, and its surface is drawn without it.
+A texture that does not load is a warning on stderr, and its surface is drawn without it. So is a
+scene too large to extract whole.
 
 ## Live view
 

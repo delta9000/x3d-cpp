@@ -1,7 +1,9 @@
 // SessionView.hpp — see and press a scene without a window: the camera for a
 // named Viewpoint, a given eye or a framed node, and the pointer bearing that
-// presses a picture position or a node. A picture drawn with a view and a press
-// aimed with the same view agree on every pixel.
+// presses a picture position or a node. A picture and a press of the same view and
+// size share their cameras and viewports. The press follows the runtime's picking,
+// which takes back faces, clipped geometry and the content of a Viewport node as if
+// nothing were cut away.
 #ifndef X3D_RUNTIME_EXTRACT_SESSION_VIEW_HPP
 #define X3D_RUNTIME_EXTRACT_SESSION_VIEW_HPP
 
@@ -28,21 +30,18 @@ struct ViewRequest {
   const X3DNode *viewpoint = nullptr; ///< the view this Viewpoint gives, without binding it
   const X3DNode *frame = nullptr;     ///< back away until this node fills the view
   std::optional<Eye> eye{};
+  bool whole = false; ///< frame everything the layer shows, from the front, a little to the right and above
 };
 
 /// The camera of the navigation layer. The other layers keep their own.
 struct SessionView {
   extract::CameraDesc camera;
   const X3DNode *viewpoint = nullptr; ///< the Viewpoint whose view this is, or null
-  /// No Viewpoint is bound, the scene has no layers and nothing has moved the
-  /// viewer: the camera frames the whole scene from the front, a little to the
-  /// right and above.
-  bool fitted = false;
 };
 
 /// The view that `request` asks for, as of the last tick. Throws
 /// std::invalid_argument when it names a node outside the navigation layer's
-/// Viewpoints, frames a node that has no extent, or looks from its own target.
+/// Viewpoints, frames what the navigation layer does not show, or looks from its own target.
 SessionView sessionView(RuntimeSession &session, const ViewRequest &request = {});
 
 /// The Viewpoint of the navigation layer that `name` stands for: its DEF name,
@@ -71,6 +70,7 @@ struct PointerAim {
     None,
     Disabled,    ///< the sensor's `enabled` is FALSE
     NotShown,    ///< no visible geometry belongs to the node
+    NotPickable, ///< it stands in a Layer whose `pickable` is FALSE
     OutOfView,   ///< its geometry is behind the camera or beyond the edges
     Covered,     ///< `blocker` is in front of it wherever it was tried
     OtherSensor, ///< `blocker`, a sensor or Anchor nearer the geometry, takes the press

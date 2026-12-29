@@ -1,5 +1,5 @@
-# cmake/x3d/picture.cmake — pictures of a running scene for `x3d render` and
-# x3drc-serve: the CPU renderer (examples/cpu_raster) as a static library.
+# cmake/x3d/picture.cmake — pictures of a running scene for `x3d render`: the CPU
+# renderer (examples/cpu_raster) as a static library.
 
 add_library(x3d_picture STATIC EXCLUDE_FROM_ALL
     "${CMAKE_CURRENT_SOURCE_DIR}/examples/cpu_raster/cpuraster/Picture.cpp"
