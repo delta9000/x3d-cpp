@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - scene-suite.md
   - spec-models/index.md
@@ -24,21 +24,29 @@ Local aggregates and GitHub jobs do not select every optional configuration.
 `.github/workflows/ci.yml` runs on pull requests, on pushes to `main`, on four
 schedules on `main` (nightly at 07:17 UTC, and 01:17, 13:17 and 19:17 UTC) and
 on manual dispatch. Pull requests and merges run the fast gate; the heavy jobs
-run only on the schedules and on dispatch. On pull requests, the change
-classifier (`scripts/classify_ci_changes.py`) selects jobs: `cpp` for C++
-changes, `cpp_tests` (the gcc `cpp` job alone) for the spec models and the
-scripts that CTest runs against the runtime, `physics` for the physics backend and its scenes, `examples` for the
-renderers under `examples/` and their pixel models, `wasm` for the C ABI
-adapter, the importer (glTF, 3D Tiles), the web build and its page modules,
-`webgpu` for the WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`,
-`runtime/geometry/`, shader and texture extraction in `runtime/events/`, the
-placement traversal and scene edges in `runtime/scene/`, the public headers, the
-suite scenes and the pixel models, and `wgpu` for the
-native wgpu host, the shaders and page modules it embeds, the `x3d` Rust crate and `x3d_cpu_raster`, and `browser` for the desktop browser, the host, its shaders and the crate. The
-C ABI's header and sources select `cpp`, `wasm`, `webgpu`, `wgpu` and `browser`; its tests
-and Python binding, and the CMake files that only register tests, select `cpp`
-alone. The other build files, and paths that no pattern knows, select every
-class, as do pushes, schedules and dispatch.
+run only on the schedules and on dispatch.
+
+On a pull request, `scripts/classify_ci_changes.py` puts the changed paths into
+classes, and the classes select the jobs:
+
+| Class | Changes to |
+|---|---|
+| `cpp` | C++ |
+| `cpp_tests` | The spec models and the scripts that CTest runs against the runtime. Runs the gcc `cpp` job alone |
+| `physics` | The physics backend and its scenes |
+| `examples` | The renderers under `examples/` and their pixel models |
+| `wasm` | The C ABI adapter, the importer (glTF, 3D Tiles), the web build and its page modules |
+| `webgpu` | The WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`, `runtime/geometry/`, shader and texture extraction in `runtime/events/`, the placement traversal and scene edges in `runtime/scene/`, the public headers, the suite scenes and the pixel models |
+| `wgpu` | The native wgpu host, the shaders and page modules it embeds, the `x3d` Rust crate and `x3d_cpu_raster` |
+| `browser` | The desktop browser, the wgpu host, its shaders and the crate |
+
+Some paths select several classes or all of them:
+
+| Paths | Classes |
+|---|---|
+| The C ABI's header and sources | `cpp`, `wasm`, `webgpu`, `wgpu` and `browser` |
+| The C ABI's tests and Python binding, and CMake files that only register tests | `cpp` |
+| Other build files, and paths that no pattern knows | Every class, as on pushes, schedules and dispatch |
 
 | Job | Pull request | Push to `main` | Schedules and dispatch |
 |---|---|---|---|
@@ -74,7 +82,7 @@ before merging a risky change.
 | Job | Also covers |
 |---|---|
 | `cpp` | The `x3d` Rust crate (`adapters/c_api/rust/check.sh`), backend tests (texture decoders, the Duktape backend and its QuickJS swap test, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
-| `variants` | One runner, one tree each, in order: the `ext` preset suite, the `import` preset suite (Assimp and USD backends), the GeoProjection swap-test against PROJ (`x3d_proj_geo_swap`), the MP3 decoder on the system libmpg123 (`x3d_mpg123_tests`), and the `install` preset: `scripts/verify_install_embed.sh` installs it and builds and runs a C99 host against the prefix, in place and moved, with CMake, pkg-config and the module map, compares the library's reported features with the build options, drives the moved prefix's X3DRC listener, `x3drc-serve` and Java Script host, and runs [hosts in other languages](#installed-library-hosts). `scripts/check_shader_translations.py` then compiles [translated scene shaders](#translated-shaders) with that build's library. A failing variant does not stop the later ones. |
+| `variants` | One runner, one tree each: the variants [below](#build-variants), in order. A failing variant does not stop the later ones. |
 | `cpp-clang` | `scripts/check_clang14_captures.py` runs the build and fails on a lambda that captures a structured binding, which Clang 14 rejects and newer compilers accept. It compiles the OpenGL renderer, whose drawing tests stay in `examples-gate` |
 | `examples-gate` | Every `x3d_cpuraster_*` test (including all 500-case pixel models), fast `x3d_poc_*` tests, and a 20-case GL pixel smoke per model (`X3D_POC_FULL_PIXELS=1` runs all 500 cases) |
 | `examples-gl-pixels` | The GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server, and `gl_test_helpers.py` turns off llvmpipe's shader optimizer (`GALLIVM_PERF=nopt`), because compiling each case's shader variants takes longer than drawing them |
@@ -88,6 +96,26 @@ a time, and a newer merge replaces an older merge's run that is still waiting,
 so the next run covers both merges. Scheduled and dispatch runs are never
 cancelled. Run `mise run build-san` locally before pushing a change with
 memory-safety risk.
+
+### Build variants
+
+| Variant | Runs |
+|---|---|
+| `ext` preset | Its suite |
+| `import` preset | Its suite (Assimp and USD backends) |
+| PROJ | The GeoProjection swap-test (`x3d_proj_geo_swap`) |
+| libmpg123 | The MP3 decoder on the system library (`x3d_mpg123_tests`) |
+| `install` preset | `scripts/verify_install_embed.sh`, below |
+
+`verify_install_embed.sh` installs the preset, then:
+
+- builds and runs a C99 host against the prefix, in place and moved, with CMake, pkg-config and the module map;
+- compares the library's reported features with the build options;
+- drives the moved prefix's X3DRC listener, `x3drc-serve` and Java Script host;
+- runs [hosts in other languages](#installed-library-hosts).
+
+`scripts/check_shader_translations.py` then compiles [translated scene shaders](#translated-shaders)
+with that build's library.
 
 ### GCC test scheduling
 

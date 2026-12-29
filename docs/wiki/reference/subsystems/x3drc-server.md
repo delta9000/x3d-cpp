@@ -2,7 +2,7 @@
 title: X3DRC server
 summary: "The X3DRC server adapter: the component a host ticks, its WebSocket and stdio transports, and the tools built on it."
 tags: [subsystem, x3drc, protocol, control, websocket, mcp]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../x3drc.md
   - ../../how-to/x3drc-embed-the-server.md
@@ -110,20 +110,58 @@ A host exception in a tick with no submission is rethrown to the host.
 | Preflight | Runs at the submission's tick before any write: node identity, the editor's rights, live index bounds, specification ranges (`validateRanges`) of the final candidate. |
 | Faults | A failure after writes started marks the world faulted: queued submissions are cancelled, selections end with `events.lost {reason: "faulted"}`, and later writes and subscriptions get `faulted`. |
 | Back-pressure | Frames are the only lossy messages. A frame is built within the soft cap (past it, `every` changes drop and `latest` values become `resource_limit` errors), so a frame that waits always goes out once the queue drains. Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`, and no frame is built for that peer until it has made room; a non-lossy message over the hard cap closes with 4008. Inbound, each channel holds at most `maxInboundBytes` of received, unserviced messages; over it the connection closes with 4008. |
-| WebSocket | Loopback unless `allowRemote`; checks Host (any letter case), path, upgrade headers, Origin (only when the header is present), subprotocol and bearer token in that order; a text message that is not UTF-8 closes with 1007. `WebSocketOptions::maxPendingHandshakes` (16) bounds connections still in the upgrade and twice that bounds closing ones, the oldest giving way, and `maxMessageFragments` (1024) the frames of one message. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. A closing connection (refused upgrade, protocol error, or a session the server ended) is dropped `WebSocketOptions::closeTimeout` (5 s) after it started closing, drained or not, so a peer that stops reading cannot keep sockets and queued bytes past its session. Until then the server ends only its own side once everything is sent and reads until the peer closes, so a peer that is still sending receives the close code instead of a reset; at most `maxPendingHandshakes` connections wait like this. Channels wake the IO thread through a shared pipe (Windows: a UDP socket connected to itself), so a server that outlives its listener stays safe. When `accept()` runs out of descriptors or memory, the listener leaves new connections in the backlog for 100 ms at a time. TCP keepalive drops a peer that vanished after about two minutes; behind a TLS proxy that covers the hop to the proxy only. Destroying the listener makes one nonblocking write of what each peer already has queued, such as a fault notice, before closing it with code 4010. On Windows the listener claims its port with `SO_EXCLUSIVEADDRUSE`, since `SO_REUSEADDR` there would let another program take the port and collect tokens. |
+| WebSocket | Loopback unless `allowRemote`. See [WebSocket connections](#websocket-connections). |
 | Tokens | `Policy::roleOf` compares a hello or bearer token against every policy token in full, in time independent of where a guess differs. Policy file errors name a token by position (`tokens[0]`), never by its text. |
 | stdio | A line over `maxMessageBytes` is answered with `resource_limit`, not read whole. The writer waits for POLLOUT (or shutdown) before each write of at most `PIPE_BUF` bytes, so a blocking stdout whose reader stopped never holds shutdown. On Windows, where pipes cannot be waited for, shutdown cancels the blocked calls. |
 | Script host processes | The program is a path or a name on `PATH`, never one from the current directory, and inherits only its stdin, stdout and stderr. Windows refuses a batch file, and a write that outlasts its deadline there ends the host, because the system does not say how much of it was read. |
 | Script hosts | A Script's writes to its own fields are stored before they are posted, so reads of its outputOnly fields see the last value. A Script names only node handles it was given; `sai.loadClass` fetches as `AssetKind::Script` and never climbs above the Script url's directories. |
 
+### WebSocket connections
+
+| Part | Rule |
+|---|---|
+| Upgrade | Checks Host (any letter case), path, upgrade headers, Origin (only when the header is present), subprotocol and bearer token, in that order |
+| Text | A message that is not UTF-8 closes with 1007 |
+| `WebSocketOptions::maxPendingHandshakes` (16) | Bounds connections still in the upgrade. Twice that bounds closing ones, the oldest giving way |
+| `maxMessageFragments` (1024) | Bounds the frames of one message |
+| `--console` | Serves the console at `/` with a restrictive CSP and allows its own origin |
+| `accept()` out of descriptors or memory | The listener leaves new connections in the backlog for 100 ms at a time |
+| TCP keepalive | Drops a peer that vanished after about two minutes. Behind a TLS proxy it covers only the hop to the proxy |
+| Wake-up | Channels wake the IO thread through a shared pipe (Windows: a UDP socket connected to itself), so a server that outlives its listener stays safe |
+| Windows ports | Claimed with `SO_EXCLUSIVEADDRUSE`, since `SO_REUSEADDR` there would let another program take the port and collect tokens |
+
+A connection closes after a refused upgrade, a protocol error or a session the server ended:
+
+1. The server sends what is left, ends only its own side and reads until the peer closes, so a peer that
+   is still sending receives the close code instead of a reset. At most `maxPendingHandshakes`
+   connections wait like this.
+2. After `WebSocketOptions::closeTimeout` (5 s) the connection is dropped, drained or not, so a peer that
+   stops reading cannot keep sockets and queued bytes past its session.
+
+Destroying the listener makes one nonblocking write of what each peer already has queued, such as a fault
+notice, before closing it with code 4010.
+
 ## How it is tested
 
 | Test | Covers |
 |---|---|
-| `ctest --preset ci -R x3drc_server_test` | Codec and server over loopback channels: handshake, addressing, admission, security, describe, FIFO, composition and filtered outcomes, preflight after deletion, queue caps, reads, events, detach, back-pressure (including a frame larger than the soft cap), 4008 (outgoing and inbound), turn-taking under a flood, slots of connections that never log in, stdio shutdown against a stalled reader, liveness, faults, capture cost, field growth by append, the scene's structure (a client's tree that follows `events.structure` against the whole tree after random edits, a slow client included), edits of the structure with their refusals, rights, limits and undo; over real sockets, a server that outlives its WebSocket listener and a non-reading peer dropped after `closeTimeout` |
+| `ctest --preset ci -R x3drc_server_test` | The codec and the server, over loopback channels and real sockets. The areas are listed below |
 | `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket (including hostile frame lengths, fragment floods, and idle connections past the upgrade and session caps) and stdio, the Python client (handshake checks, timeouts, disconnects), the MCP adapter (malformed arguments, both protocol generations) and the console page |
 | `uv run pytest tests/test_x3drc_registry.py` | The registry, the wire reference and the server dispatch name the same methods and notifications |
 | `x3d_extract_tests` (`control_primitives_test.cpp`) | The runtime primitives the server uses |
+
+`x3drc_server_test` covers:
+
+- sessions: handshake, addressing, admission, security, describe, connections that never log in,
+  detach, liveness and faults;
+- values: FIFO, composition and filtered outcomes, preflight after deletion, reads, events, capture cost
+  and field growth by append;
+- load: queue caps, back-pressure (including a frame larger than the soft cap), 4008 (outgoing and
+  inbound) and turn-taking under a flood;
+- structure: a client's tree that follows `events.structure` against the whole tree after random edits,
+  a slow client included, and edits with their refusals, rights, limits and undo;
+- stdio shutdown against a stalled reader, a server that outlives its WebSocket listener, and a
+  non-reading peer dropped after `closeTimeout`.
 
 ## Related specs and ADRs
 

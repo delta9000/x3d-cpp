@@ -4,7 +4,8 @@ summary: constantForceMix and errorCorrection soften contacts and joints as in O
 tags: [adr, physics, jolt]
 updated: 2026-12-25
 related:
-  - ../../reference/subsystems/physics.md
+  - ../../reference/subsystems/physics-contacts.md
+  - ../../reference/subsystems/physics-jolt.md
   - 0019-physics-seam.md
   - 0104-collision-shapes-and-sleep.md
 ---
@@ -58,13 +59,14 @@ while its spring has no stiffness.
   a long lever then never converges and gains energy without bound: a 1 kg ball
   on a 4 m BallJoint reached 100,000 m/s at the default settings. Solving the
   rows together removes this for one joint. The backend now extends the solve
-  across [chains of joints](../../reference/subsystems/physics.md#joints)
+  across [chains of joints](../../reference/subsystems/physics-jolt.md#chains-and-loops)
   because adjacent joints on long levers can oppose one another in the same way.
 - Jolt's own joint constraints are not used; a backend
   other than Jolt maps the same `ConstraintDesc` fields.
 
 ## Related
 
-- [Rigid-body physics](../../reference/subsystems/physics.md)
+- [Physics contacts](../../reference/subsystems/physics-contacts.md)
+- [Jolt physics backend](../../reference/subsystems/physics-jolt.md)
 - [ADR-0019: Physics seam](0019-physics-seam.md)
 - [ADR-0104: Collision shapes come from rendered geometry; the system decides sleep](0104-collision-shapes-and-sleep.md)

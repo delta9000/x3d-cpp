@@ -2,7 +2,7 @@
 title: Font metrics
 summary: The FontMetrics callback supplies advances, font extents, glyph boxes, and atlas coordinates, with optional stb_truetype implementations and X3D 4.1 FontLibrary loading.
 tags: [subsystem, font, metrics, seam, stb-truetype, stbtt, contract, font-library, x3d-4.1]
-updated: 2026-12-23
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -101,17 +101,20 @@ or delta:
 | `scopes` | The files whose Text can use the font, as `FontKey::scope` numbers them: the one that holds the node and each file around it, out to the main world (0). |
 | `refreshGeneration` | [autoRefresh](system-asset-io.md#autorefresh) count; a change makes the descriptor differ, so the backend loads the library again. |
 
-The host's font backend loads them and serves their families through
-FontMetrics. A family of a library counts as supported only for a key whose
-`scope` is in the library's `scopes`, so a scene uses the fonts of its Inlines
-and an Inline does not see those of the scene around it (4.1 draft §15.4.1).
-A PROTO or EXTERNPROTO instance belongs to the file that places it.
 The list also holds the libraries in the rest of a file that an InlineGeometry
 [takes its geometry from](inline-expand.md), and in the Inlines of that file.
-No library may replace the fonts of the families SERIF, SANS and TYPEWRITER (§15.2.2.2);
-the backend leaves such an alias out.
-`runtime/scene/FontScopes.cpp` numbers the files; a loaded Inline keeps its
-number.
+
+The host's font backend loads the libraries and serves their families through
+FontMetrics:
+
+- A family of a library counts as supported only for a key whose `scope` is in
+  the library's `scopes`. A scene uses the fonts of its Inlines, and an Inline
+  does not see those of the scene around it (4.1 draft §15.4.1).
+- A PROTO or EXTERNPROTO instance belongs to the file that places it.
+- `runtime/scene/FontScopes.cpp` numbers the files. A loaded Inline keeps its
+  number.
+- No library may replace the fonts of the families SERIF, SANS and TYPEWRITER
+  (§15.2.2.2). The backend leaves such an alias out.
 
 `SceneExtractor::invalidateText()` lays every Text out again on
 the next delta, even within the same tick, including Text that drew no glyph

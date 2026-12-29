@@ -83,7 +83,8 @@ The old dated specs and plans are at
 | [conformance-infra](subsystems/conformance-infra.md) | `scripts/conformance_view.py`, `src/x3d_cpp_gen/conformance/`, `docs/conformance/`, `tools/corpus_sweep.cpp` |
 | [Scene suite](scene-suite.md) | `tests/scenes/`, `tools/scene_run*.cpp`, `scripts/scene_suite.py` |
 | [Spec models](spec-models/index.md) | `tests/spec_models/`, `scripts/spec_oracle.py` |
-| [physics](subsystems/physics.md) | `runtime/physics/` |
+| [physics](subsystems/physics.md), [contacts](subsystems/physics-contacts.md) | `runtime/physics/` |
+| [Jolt physics backend](subsystems/physics-jolt.md) | `runtime/physics/jolt/` |
 | [sound](subsystems/sound.md) | `runtime/sound/` |
 | [materials](subsystems/materials.md) | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/MaterialSystem.cpp`, `runtime/geometry/RenderItem.hpp`, `runtime/geometry/RenderItem.cpp`, `runtime/geometry/RenderItemShader.hpp` |
 | [shaders](subsystems/shaders.md) | `runtime/events/ShaderExtract.hpp`, `runtime/events/ShaderExtract.cpp`, `runtime/extract/ShaderDataUrl.cpp`, `runtime/events/ShaderSystem.hpp`, `runtime/extract/ShaderUniformVocabulary.hpp`, `runtime/extract/ShaderBindingPlan.hpp`, `runtime/geometry/RenderItem.hpp`, `runtime/geometry/RenderItemShader.hpp` |

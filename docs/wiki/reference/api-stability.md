@@ -42,7 +42,7 @@ per-interface labels do not add a C++ compatibility promise.
 | `x3d_cpp::duktape` | Build tree | Documented entry point when built with `X3D_CPP_BUILD_DUKTAPE` (default OFF) |
 | `x3d_cpp::import` | Build tree | Documented entry point (mesh import); the `ImportScene` IR is experimental and may change |
 | `x3d_cpp::ext` | Build tree | Opt-in [extension](subsystems/ext-firewall.md) entry point with `X3D_CPP_BUILD_EXT=ON`; nonstandard nodes, may change |
-| `x3d_cpp::physics_jolt` | Build tree | Documented [physics](subsystems/physics.md) backend with `X3D_CPP_BUILD_PHYSICS=ON` |
+| `x3d_cpp::physics_jolt` | Build tree | Documented [physics](subsystems/physics-jolt.md) backend with `X3D_CPP_BUILD_PHYSICS=ON` |
 | `x3d_cpp::headers`, `x3d_cpp::node_headers`, `x3d_cpp::authoring_headers`, `x3d_cpp::nodes`, `x3d_cpp::authoring_runtime`, `x3d_cpp::runtime` | Build tree | Implementation layers; may be restructured |
 
 ## Other limits

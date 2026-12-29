@@ -2,7 +2,7 @@
 title: Mesh import
 summary: How glTF, BVH, Gaussian splats and, with optional backends, OBJ, FBX, Collada and USD become X3D documents, from code or with `x3d import`.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-26
+updated: 2026-12-29
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -138,30 +138,40 @@ the option off, an optional extension uses the core PNG or JPEG source when
 present. A required `KHR_texture_basisu` makes the import fail in that build.
 See [KTX2 decoding](system-texture-decode.md#ktx2-images).
 
-Each backend reports what it does not read in `ImportReport::warnings`. glTF
-refuses a file that requires an extension outside the list above, as the glTF
-specification asks, except a `KHR_materials_*` extension, which changes only
-the look of a surface: the file imports with a warning. It also refuses, before cgltf validates the file, a buffer
-view that runs past its buffer, an accessor whose offsets or view stride are
-not multiples of its component size (§3.6.2.4), an unaligned GLB chunk, and an
-accessor without a buffer view (zeros plus sparse values) whose components
-exceed the file's buffer bytes (or decoded splats) or 64 Ki, whichever is larger. It warns for
-every used extension it leaves unread (WebP, material variants,
-`KHR_materials_specular`, `sheen`,
-`iridescence`, `anisotropy`, ...), for a transmission texture (the material
-is imported opaque, since X3D has no per-texel transmission), and for files with
-several scenes. A volume is read as a tint of the transmissive surface: the
-thickness is scaled by the first node that shows the material, and a thickness
-texture counts as half the factor. Assimp warns for
-height, displacement and reflection maps. A file with cameras, lights or
-animations and no mesh imports as that; Assimp's own stand-in mesh for a bare
-skeleton is off. USD keeps the first shape of a mesh with animated points,
-ignores the bias of colour textures, reads MaterialX only as far as tinyusdz
-does (no node graphs), and drops DomeLight, NURBS, tetrahedral meshes and
-volumes, each with a warning. Assimp
-walks the node tree with an explicit stack, so any depth is read; USD stops
-at `kMaxNestingDepth` (1000) levels, where the emitter cuts anyway. Assimp keeps its synthetic
-root node when a camera, light, animation channel or skin targets it.
+### What is refused or left out
+
+Each backend reports what it does not read in `ImportReport::warnings`.
+
+glTF refuses these files. All but the first check run before cgltf validates the file.
+
+| Refused | Detail |
+|---|---|
+| A required extension that is not listed above | As the glTF specification asks. A required `KHR_materials_*` extension changes only the look of a surface, so the file imports with a warning |
+| A buffer view that runs past its buffer | |
+| A misaligned accessor | Its offsets or view stride are not multiples of its component size (§3.6.2.4) |
+| An unaligned GLB chunk | |
+| An oversized accessor without a buffer view (zeros plus sparse values) | Its components exceed the file's buffer bytes (or decoded splats) or 64 Ki, whichever is larger |
+
+| Backend | Warns about | Reads as |
+|---|---|---|
+| glTF | Every used extension it leaves unread, such as WebP, material variants, `KHR_materials_specular`, `sheen`, `iridescence` and `anisotropy` | The rest of the file |
+| glTF | A transmission texture | Opaque, since X3D has no per-texel transmission |
+| glTF | A file with several scenes | |
+| Assimp | Height, displacement and reflection maps | |
+| USD | A mesh with animated points | Its first shape |
+| USD | The bias of colour textures | Ignored |
+| USD | MaterialX node graphs | As far as tinyusdz reads MaterialX |
+| USD | DomeLight, NURBS, tetrahedral meshes and volumes | Dropped |
+
+Other rules:
+
+- A glTF volume is read as a tint of the transmissive surface. The first node that shows the
+  material scales the thickness, and a thickness texture counts as half the factor.
+- With Assimp, a file with cameras, lights or animations and no mesh imports as that; Assimp's own
+  stand-in mesh for a bare skeleton is off. Its synthetic root node stays when a camera, light,
+  animation channel or skin targets it.
+- Assimp walks the node tree with an explicit stack, so any depth is read. USD stops at
+  `kMaxNestingDepth` (1000) levels, where the emitter cuts anyway.
 
 ## X3D mapping
 
@@ -340,17 +350,18 @@ in a KTX2-only build. Steps are in
 ## Inline and InlineGeometry urls
 
 `runtime/import/ImportInlineResolver.hpp` (header-only; `sdk::meshInlineResolver`)
-returns an `InlineResolver` for local files. A url that a backend in the given
-registry claims is imported with `textures = false`, and the document becomes
-the loaded scene, so an X3D 4.1 InlineGeometry can name a `.glb`, or an Inline
-a `.spz` (or, with the
-optional backends, OBJ, STL, PLY, USD, ...) file directly. Any other url is
-parsed as X3D through `parseFile` with the same resolver, so nested documents
-load mesh files too. Paths are confined as for the parser's local loader
-(ADR-0038), self-referencing documents are skipped, and remote urls are
-skipped. Pass it to the `parseFile` overload that takes loaders, or to
-`SessionOptions::inlineResolver` for run-time loads. The `x3d` CLI parses its
-inputs this way.
+returns an `InlineResolver` for local files, so an X3D 4.1 InlineGeometry can name a `.glb`
+directly, or an Inline a `.spz` or, with the optional backends, OBJ, STL, PLY or USD.
+
+| Url | Loaded as |
+|---|---|
+| One that a backend in the given registry claims | Imported with `textures = false`; the document becomes the loaded scene |
+| Any other local file | X3D, through `parseFile` with the same resolver, so nested documents load mesh files too |
+| A document that contains itself, or a remote url | Skipped |
+
+Paths are confined as for the parser's local loader (ADR-0038). Pass the resolver to the
+`parseFile` overload that takes loaders, or to `SessionOptions::inlineResolver` for run-time loads.
+The `x3d` CLI parses its inputs this way.
 
 For hosts that fetch bytes themselves, `assetResolversWithGltf(assets, ...)`
 (`sdk::assetResolversWithGltf`) returns the same pair of loaders as

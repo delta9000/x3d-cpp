@@ -2,7 +2,7 @@
 title: Shaders
 summary: "How an Appearance's GLSL program is chosen, checked, given its uniforms and translated for WebGPU, wgpu and Vulkan."
 tags: [subsystem, shaders, extract, composedshader, vocab, binding-plan]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - materials.md
@@ -272,16 +272,20 @@ The author program links VERTEX, FRAGMENT and any GEOMETRY, TESS_CONTROL and
 TESS_EVALUATION parts. Tessellation needs GL 4.0 or `ARB_tessellation_shader`;
 without it a program with those parts is invalid. A program with a
 TESS_EVALUATION part draws `GL_PATCHES` of the primitive's vertex count (3, 2
-or 1). Texture fields bind by the uniform's declared type: `sampler2D` to a 2D
-texture, `sampler3D` to the GL_TEXTURE_3D built for a §33 texture (with its
-repeatS/T/R), and `samplerCube` to a GL_TEXTURE_CUBE_MAP converted on the GPU
-from the PoC's six-layer cube (each GL face texel takes the Figure 34.1 face
-texel its direction pierces), so `texture(samplerCube, d)` and the built-in
-cube lookup agree. A texture field is sampled as stored, without sRGB decoding,
-in every host. A GeneratedCubeMapTexture used only by a shader field is
-rendered like one in a material, and its cube map is converted again each
-frame. A texture of another kind than the sampler, or an unresolved one,
-samples white.
+or 1).
+
+Texture fields bind by the uniform's declared type:
+
+| Uniform | Texture |
+|---|---|
+| `sampler2D` | A 2D texture |
+| `sampler3D` | The GL_TEXTURE_3D built for a §33 texture, with its repeatS/T/R |
+| `samplerCube` | A GL_TEXTURE_CUBE_MAP converted on the GPU from the PoC's six-layer cube. Each GL face texel takes the Figure 34.1 face texel its direction pierces, so `texture(samplerCube, d)` and the built-in cube lookup agree |
+| Any, with a texture of another kind or an unresolved one | White |
+
+A texture field is sampled as stored, without sRGB decoding, in every host. A
+GeneratedCubeMapTexture used only by a shader field is rendered like one in a
+material, and its cube map is converted again each frame.
 
 `pbr.frag` implements a metallic-roughness analytic BRDF (Cook-Torrance NDF + Schlick Fresnel + Smith geometry, sRGB output), plus image-based light from X3D 4.1 EnvironmentLights (`shaders/env.glsl`, below).
 

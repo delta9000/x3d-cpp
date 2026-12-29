@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -159,15 +159,16 @@ X3DJSAIL baseline is refreshed against them.
 
 ## Simulation
 
-`--fps` selects the step rate (finite, above 0). `--ticks` or `--duration`
-selects the run length, at most 1,000,000 ticks. Every tick time must be
-finite, so an `--fps` small enough to overflow them is a usage error.
-`--move 'a -> b over Ds'` drives head position, relative to the bound
-Viewpoint or, with none bound, to the default viewer at (0 0 10); its
-coordinates and duration must be finite. `--watch DEF.field` restricts field tracing; a spec that names
-no traced field is a usage error. `--json` selects structured output. `--java` and
-`--java-classpath CP` add the external Java Script engine in builds with X3DRC
-and a JDK ([Run Java Scripts](../../how-to/run-java-scripts.md)).
+| Option | Meaning |
+|---|---|
+| `--fps` | Step rate, finite and above 0 |
+| `--ticks`, `--duration` | Run length, at most 1,000,000 ticks |
+| `--move 'a -> b over Ds'` | Head position over time, relative to the bound Viewpoint or, with none bound, to the default viewer at (0 0 10). Coordinates and duration must be finite |
+| `--watch DEF.field` | Traces only this field. A spec that names no traced field is a usage error |
+| `--json` | Structured output |
+| `--java`, `--java-classpath CP` | The external Java Script engine, in builds with X3DRC and a JDK ([Run Java Scripts](../../how-to/run-java-scripts.md)) |
+
+Every tick time must be finite, so an `--fps` small enough to overflow them is a usage error.
 
 Each Script's log, its load errors and `Browser.print` output, goes to stderr
 as it grows, one line per message: `script <name> (load|tick N): <text>`.
@@ -185,17 +186,19 @@ not every occurrence of an event with an unchanged value.
 
 ## Scenario runs
 
-The `x3d run scene scenario` handler in `tools/x3d_cli/run.cpp` calls the
-scenario runner, also built as `x3d_scene_run` for the
-[scene suite](../scene-suite.md). The runner reuses the tracer
-under a `RuntimeSession` with pointing sensors and Anchors on, and adds an event
-log, timed input and render-feed snapshots. `x3d run --help` lists the scenario
-grammar. A scenario error names its line and exits 1: an unknown directive or
-action, a missing, extra or malformed argument, an action after the last tick,
-or an `fps`, `t0`, action time, action number or last tick time that is not
-finite. A `send` value that does not parse as the field's type is one too:
-`send Clock.enabled maybe` posts nothing. A `watch` that names a node but none
-of its fields prints a warning.
+`x3d run scene scenario` calls the scenario runner, also built as `x3d_scene_run` for the
+[scene suite](../scene-suite.md); the handler is `tools/x3d_cli/run.cpp`. The runner reuses the
+tracer under a `RuntimeSession` with pointing sensors and Anchors on, and adds an event log, timed
+input and render-feed snapshots. `x3d run --help` lists the scenario grammar.
+
+A scenario error names its line and exits 1. These are errors:
+
+- an unknown directive or action, or a missing, extra or malformed argument;
+- an action after the last tick;
+- an `fps`, `t0`, action time, action number or last tick time that is not finite;
+- a `send` value that does not parse as the field's type: `send Clock.enabled maybe` posts nothing.
+
+A `watch` that names a node but none of its fields prints a warning.
 
 Scene warnings and each Script's log go to stderr as in `sim`.
 `x3d run --batch` reads `scene scenario` pairs from stdin and writes one JSON

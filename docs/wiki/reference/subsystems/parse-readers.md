@@ -2,7 +2,7 @@
 title: Parse readers
 summary: Parse frontend — XML, VRML97, Classic VRML, and JSON readers; node builder; encoding sniffing; version-inference ladder.
 tags: [subsystem, parse, readers, xml, vrml, json, version-inference]
-updated: 2026-12-23
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - proto-expand.md
@@ -215,6 +215,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     | `applyVersionDefaults(doc)` | Run after `collectVersionWarnings`. Gives a field whose default changed between versions the declared version's default when the document leaves it out: a `TextureProjector` without `upVector` in a document declaring a version below 4.1 (or undeclared, the 3.0 floor) gets `0 0 1`, the 4.0 default, instead of the generated 4.1 default `0 1 0`, and a `SpotLight` without `beamWidth` below 4.0 gets pi/4 instead of 3 pi/16. The X3D writers always write these two fields (`defaultVariesByVersion`), so the value survives a conversion. |
     | `requiredVersion(scene)` | The lowest version covering the authored content; `x3d validate` prints it as `version fit`. |
     | `collectVersionWarnings(doc)` | One `ReaderWarning{Kind::Version}` per entry of `versionUsesAbove(scene, declared)`, e.g. `IndexedFaceSet.tangent needs X3D 4.1 but the document declares 4.0`. Silent for an undeclared or non-`MAJOR.MINOR` version. The node is still read and typed. |
+
     - It parallels `rangeWarnings`/`protoWarnings`/`inlineWarnings`.
     - A third kind, `Value`, records an authored value that `parseValue` coerced: an unparsable number token (read as 0), a short SF tuple (padded with 0), a trailing partial MF tuple (dropped), or an enum token the field does not list (ignored).
     - Readers check node fields, the default of a Script, shader or PROTO `field` (named `field.<name>`), and ProtoInstance fieldValues; `parseDocument` collects them through a thread-local `ValueDiagnosticScope` (`runtime/codecs/FieldValueIO.hpp`) and appends them after the read (VALIDATE-VALUE-SYNTAX).

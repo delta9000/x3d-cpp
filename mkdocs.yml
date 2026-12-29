@@ -191,7 +191,10 @@ nav:
           - Headless SVG projector: reference/examples/x3d2svg.md
           - Browser viewer: reference/examples/web.md
           - WebGPU renderer: reference/examples/webgpu.md
-          - Native wgpu host: reference/examples/wgpu-host.md
+          - Native wgpu host:
+              - Build and render: reference/examples/wgpu-host.md
+              - Embed the wgpu renderer: reference/examples/wgpu-host-embedding.md
+              - Checks of the wgpu host: reference/examples/wgpu-host-checks.md
       - Subsystems:
           - reference/subsystems/index.md
           - Generator and bindings:
@@ -223,6 +226,8 @@ nav:
               - Geospatial: reference/subsystems/geospatial.md
               - H-Anim: reference/subsystems/hanim.md
               - Rigid-body physics: reference/subsystems/physics.md
+              - Physics contacts: reference/subsystems/physics-contacts.md
+              - Jolt physics backend: reference/subsystems/physics-jolt.md
               - Sound: reference/subsystems/sound.md
               - Distributed Interactive Simulation: reference/subsystems/dis.md
           - Sensors, viewing and navigation:

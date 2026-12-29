@@ -2,7 +2,7 @@
 title: "C API: documents"
 summary: "Load, validate, edit, import and write documents through the C ABI, bound the work of a load, and supply resource bytes."
 tags: [reference, c-api, sdk]
-updated: 2026-12-26
+updated: 2026-12-29
 related:
   - index.md
   - ../subsystems/validation.md
@@ -34,10 +34,28 @@ every default.
 | `x3d_doc_fitting_profile` | The first of Core, Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange and Full whose components cover the scene (`fittingProfile`), as a static name; `X3D_ERR_NOT_FOUND` when none does. |
 | `x3d_doc_required_version` | The lowest X3D version whose nodes and fields cover the authored content (`requiredVersion`), 3.0 at least. |
 | `x3d_doc_profile_shortfalls`, `x3d_shortfalls_count`, `x3d_shortfalls_at`, `x3d_shortfalls_free` | The components the scene uses above a profile (NULL: the declared one) plus the document's `component` statements, for its declared version (`profileShortfalls`): component, level and up to three node types. An unknown profile name is `X3D_ERR_ARGUMENT`. |
-| `x3d_doc_import_file` | Imports a glTF (`.gltf`, `.glb`) or BVH model or a [splat capture](../subsystems/extract-splats.md#capture-files) (`.spz`, `.ply`) as a document (`importFile` with the built-in backends; Assimp and USD are optional C++ backends). `x3d_import_options` sets the backend, output path (texture urls are relative to its directory, and the textures are written below it), assets and texture roots, `no_textures`, `hanim`, `autoplay`, `samples_per_interval` and `bvh_metres_per_unit`. The optional warnings list holds `X3D_DIAGNOSTIC_CATEGORY_IMPORT` entries for content that could not be mapped, values that were clamped or dropped, and textures that could not be read or written. `X3D_ERR_IO` when the file cannot be opened, `X3D_ERR_PARSE` when no backend reads it. |
+| `x3d_doc_import_file` | Imports a glTF, BVH or splat file as a document. See [Imported models](#imported-models). `X3D_ERR_IO` when the file cannot be opened, `X3D_ERR_PARSE` when no backend reads it. |
 | `x3d_doc_import_gltf` | Imports glTF bytes a host fetched, in place (`importGltf`): nothing is written, relative uris resolve against `base_url`, external buffers come through the resource handler as `X3D_RESOURCE_KIND_INLINE` (`X3D_PENDING` while pending, `X3D_ERR_PARSE` without a handler), and images become texture urls the session resolves. |
 | `x3d_doc_import_splats` | Imports the bytes of a splat capture a host fetched (`importSplats`). Minor 3. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
+
+### Imported models
+
+`x3d_doc_import_file` reads glTF (`.gltf`, `.glb`), BVH and [splat captures](../subsystems/extract-splats.md#capture-files)
+(`.spz`, `.ply`), as `importFile` does with the built-in backends. Assimp and USD are optional C++
+backends.
+
+| `x3d_import_options` | Sets |
+|---|---|
+| `backend` | `"gltf"`, `"bvh"` or `"splats"`. NULL or empty: by the file |
+| `output_path` | Where the document will be written. Texture urls are relative to its directory |
+| `assets_root` | Textures are written to `<assets_root>/assets/`. NULL: the output directory |
+| `texture_root` | External textures are read only inside it. NULL: the model's directory |
+| `no_textures` | Nonzero: no ImageTexture nodes and no files written |
+| `hanim`, `autoplay`, `samples_per_interval`, `bvh_metres_per_unit` | As in [Asset import](../subsystems/asset-import.md) |
+
+The optional warnings list holds `X3D_DIAGNOSTIC_CATEGORY_IMPORT` entries for content that could not
+be mapped, values that were clamped or dropped, and textures that could not be read or written.
 
 ### Lines of problems
 
@@ -153,16 +171,17 @@ The host can [adapt foreign geometry](render-feed.md#host-document-adaptation)
 in the main document before a memory load and in fetched documents before
 returning their bytes.
 
-`x3d_resource_handler(user, url, kind, reply)` supplies bytes for a
-URL the runtime needs, through the first two calls below. `url` is fragment-free and resolved against the
-requesting document's base, which may be a URL. Its `..` segments are already applied, and
-percent escapes are left as written. A host that confines a scene decodes the url and compares it
-with the root it allows; a search for `..` is not enough. `kind` is
-`X3D_RESOURCE_KIND_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
-`_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY`, `_SCRIPT`, or `_METADATA`.
-A LoadSensor watching a GeoMetadata node uses `X3D_RESOURCE_KIND_METADATA`.
-A URL with an embedded NUL fails before the callback. The host never
-receives a truncated URL and the next candidate can still be tried.
+`x3d_resource_handler(user, url, kind, reply)` supplies bytes for a URL the runtime needs, through
+the first two calls below.
+
+| Argument | Contract |
+|---|---|
+| `url` | Fragment-free and resolved against the requesting document's base, which may be a URL. Its `..` segments are already applied, and percent escapes are left as written |
+| `kind` | `X3D_RESOURCE_KIND_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`, `_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY`, `_SCRIPT` or `_METADATA`. A LoadSensor watching a GeoMetadata node uses `_METADATA` |
+
+A host that confines a scene decodes the url and compares it with the root it allows; a search for
+`..` is not enough. A URL with an embedded NUL fails before the callback, so the host never receives a
+truncated URL, and the next candidate can still be tried.
 
 | Reply call | Effect |
 |---|---|

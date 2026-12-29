@@ -2,7 +2,7 @@
 title: Event cascade
 summary: Per-tick event propagation engine — route-loop deduplication and timestamp quantum enforcement.
 tags: [subsystem, event-cascade, routes, tick, dedup]
-updated: 2026-12-23
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - routes.md
@@ -99,18 +99,26 @@ applicable general input filters use the reflected path. The timing filter
 applies only to `startTime` and `stopTime`.
 
 Both paths check node lifetime and static membership, share production and
-edge stamps, and snapshot destinations before calling handlers. Consecutive
-plain setters on one node with the same dirty bits can reuse one mark until a
-handler or listener runs. Typed delivery checks for listeners again after either call.
-An endpoint remembers a failed node-listener lookup until the next
-listener registration. Global listeners, field observers and PROTO outputs
-still take the notification path. Dirty flags are visible to field listeners. Listeners and
-PROTO interface forwarding receive the admitted value through the normal
-notification path. When a generated animation field takes the reflected
-path, its unchanged inline value can still travel to every destination.
-Each destination checks eligibility when it reaches the front of the queue,
-so a source can feed a Script and a built-in input in the same fan-out. See
-[ADR-0114](../../explanation/decisions/0114-typed-animation-delivery.md).
+edge stamps, and snapshot destinations before calling handlers. Each
+destination checks eligibility when it reaches the front of the queue, so a
+source can feed a Script and a built-in input in the same fan-out.
+
+Listeners:
+
+- Typed delivery checks for them again after a handler or listener runs. An
+  endpoint remembers a failed node-listener lookup until the next registration.
+- Global listeners, field observers and PROTO outputs still take the
+  notification path. Listeners and PROTO interface forwarding receive the
+  admitted value through it, and field listeners see the dirty flags.
+
+Two shortcuts save work:
+
+- Consecutive plain setters on one node with the same dirty bits reuse one mark
+  until a handler or listener runs.
+- When a generated animation field takes the reflected path, its unchanged
+  inline value still travels to every destination.
+
+See [ADR-0114](../../explanation/decisions/0114-typed-animation-delivery.md).
 
 ## inputOnly fields beside an initializeOnly field
 

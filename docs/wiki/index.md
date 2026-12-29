@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK.
 tags: [index]
-updated: 2026-12-25
+updated: 2026-12-29
 related: []
 ---
 
@@ -18,7 +18,8 @@ X3D 4.0 is the current ISO standard.
 The [demo worlds](https://delta9000.github.io/x3d-cpp/viewer/) and the
 [playground](https://delta9000.github.io/x3d-cpp/viewer/playground.html) run in
 any web browser with WebGPU. To open worlds of your own in a window,
-[download X3D Browser](https://delta9000.github.io/x3d-cpp/download/) for Linux, macOS or Windows, as a development build. It comes with 17
+[download X3D Browser](https://delta9000.github.io/x3d-cpp/download/) for
+Linux, macOS or Windows, as a development build. It comes with 18
 [example worlds](reference/desktop-browser.md#example-worlds).
 
 Choose a starting point:

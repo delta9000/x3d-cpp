@@ -2,7 +2,7 @@
 title: Sound
 summary: X3D Sound graphs, supported fields, and the AudioBackend interface.
 tags: [reference, subsystem, sound, audio, seam]
-updated: 2026-12-23
+updated: 2026-12-29
 related:
   - ../../explanation/decisions/0020-sound-seam.md
   - ../../explanation/decisions/0026-audiobackend-second-backend-swap-test.md
@@ -77,16 +77,20 @@ Disabled processors pass the mixed input through. A bypassed analyser keeps
 its last snapshot.
 
 A processor can keep rendering for `tailTime` seconds after its last input
-stops supplying frames or its own clock stops. Zero samples from a running
-source are ordinary PCM. A finite buffer can end within a render block, and
-one processor's tail can feed another processor. The first sample at or
-after the tail duration is silent. Gain and Analyser always have a
-zero tail (§16.4.12, §16.4.1). A stopped Gain emits silence, and a stopped
-Analyser continues passing PCM through with measurement suspended. A negative
-or non-finite `tailTime` is zero. `tailTime`, `loopStart` and `loopEnd` are
-SFFloat, so a value within float precision of a whole sample frame means that
-frame. Starting again ends the tail. Pausing
-suspends processing without a tail.
+stops supplying frames or its own clock stops.
+
+- Zero samples from a running source are ordinary PCM.
+- A finite buffer can end within a render block, and one processor's tail can
+  feed another processor. The first sample at or after the tail duration is
+  silent.
+- Gain and Analyser always have a zero tail (§16.4.12, §16.4.1). A stopped Gain
+  emits silence. A stopped Analyser passes PCM through with measurement
+  suspended.
+- A negative or non-finite `tailTime` is zero.
+- Starting again ends the tail. Pausing suspends processing without a tail.
+
+`tailTime`, `loopStart` and `loopEnd` are SFFloat, so a value within float
+precision of a whole sample frame means that frame.
 
 ### Oversampling
 
@@ -283,12 +287,44 @@ that destination and is not a voice.
 
 | Node | Input and playback |
 |---|---|
-| `OscillatorSource` | Uses `frequency`, `detune`, and `gain`. `periodicWave` selects a built-in waveform or custom real and imaginary harmonic terms. Built-in waveforms use the Web Audio Fourier phase and omit harmonics above Nyquist. Custom waves ignore the DC bin, use zero for an omitted array, and normalize the peak on an oversampled grid. Terms from the 8,192nd on are ignored. Supplied custom arrays need at least two entries and must have equal length when both are present. An invalid pair renders silence until corrected. A disabled `PeriodicWave` is ignored, leaving a sine. Waveform and pitch changes preserve phase. A new run after stopping starts at zero phase. |
+| `OscillatorSource` | Plays a sine, another built-in waveform or a custom `periodicWave` at `frequency`, `detune` and `gain`. See [Oscillator waves](#oscillator-waves). |
 | `AudioClip` | Tries `url` entries through `setAssetResolver` and decodes bytes through `setAudioDecoder`, once `load` is TRUE (§9.3.2). Pending loads retry each tick. A changed URL or `load` value invalidates the previous PCM, and `duration_changed` reports the unpitched duration or minus one while unavailable. PCM starts at the current clip phase after a late decode or missed audio pulls. Consecutive pulls at one scene timestamp advance continuously. Playback uses `gain` and the `pitch` captured at activation. A non-looping clip plays one pass. |
-| `BufferAudioSource` | Reads authored `buffer` PCM as consecutive channel planes and keeps the channels separate. Changes to authored PCM, channel count, or sample rate replace the buffer. An empty `buffer` loads decoded PCM channel planes from `url`, honours `load`, and posts the decoded `sampleRate`. Setting `load` to false or changing `url` releases the old URL audio. Authored PCM takes precedence over a URL. `bufferDuration` reports the frame count divided by the sample rate. A zero authored rate uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. `length`, `bufferlength` and `bufferLength` report frames, and `channelCount` reports the output width. Playback uses `gain` and the `playbackRate` × detune value captured at activation. A negative rate plays in reverse. A non-looping source is silent after the final frame. With `loop`, playback wraps from `loopEnd` to `loopStart` in seconds. A zero or oversized end means the end of the buffer. A start at or beyond the end repeats the final frame. An inverted region within the buffer loops the whole buffer. |
+| `BufferAudioSource` | Plays authored `buffer` PCM, or the audio of a `url` when `buffer` is empty. See [Buffers](#buffers). |
 | `StreamAudioSource` | Plays the host input opened for `streamIdentifier`, scaled by `gain`, while enabled and active. `channelCount` reports the latest measured width and resets to zero when the input changes or is unavailable. |
 | `MicrophoneSource` | Plays the host input opened for `mediaDeviceID`, scaled by `gain`, while enabled and active. |
 | `MovieTexture` | Plays the track that the host passes to `setMovieTrack` when it opens the movie, a `PcmTrack` read while it plays. The playhead follows the movie's clock: it starts at the current picture after a late load, and seeks, loops and reverses with it. Playback uses `gain` and plays at `speed` × `pitch`, both captured at activation. The host also reports the duration and `hasSound` ([Movies](extract-textures.md#movies)). |
+
+### Oscillator waves
+
+- Built-in waveforms use the Web Audio Fourier phase and omit harmonics above Nyquist.
+- A custom wave gives real and imaginary harmonic terms. It ignores the DC bin and terms from the
+  8,192nd on, uses zero for an omitted array, and normalizes the peak on an oversampled grid.
+- Supplied custom arrays need at least two entries, and equal length when both are present. An
+  invalid pair renders silence until corrected.
+- A disabled `PeriodicWave` is ignored, leaving a sine.
+- Waveform and pitch changes keep the phase. A new run after stopping starts at zero phase.
+
+### Buffers
+
+| Part | Behaviour |
+|---|---|
+| Authored `buffer` | Read as consecutive channel planes, kept separate. It takes precedence over a URL. A change to the PCM, channel count or sample rate replaces the buffer |
+| `url` | Loads decoded channel planes when `buffer` is empty and `load` is TRUE, and posts the decoded `sampleRate`. Setting `load` to FALSE or changing `url` releases the old audio |
+| `bufferDuration` | The frame count divided by the sample rate. An authored rate of zero uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle |
+| `length`, `bufferlength`, `bufferLength` | Frames |
+| `channelCount` | The output width |
+| Speed | `playbackRate` × detune, captured at activation, with `gain`. A negative rate plays in reverse |
+| End | A non-looping source is silent after the final frame |
+
+With `loop`, playback wraps from `loopEnd` to `loopStart`, in seconds:
+
+| Loop region | Plays |
+|---|---|
+| `loopEnd` zero or past the end | To the end of the buffer |
+| `loopStart` at or beyond the end | Repeats the final frame |
+| `loopEnd` before `loopStart`, within the buffer | Loops the whole buffer |
+
+### Audio files
 
 A missing resolver or audio decoder leaves the associated file sources silent
 and pending: they load once the host sets them. An

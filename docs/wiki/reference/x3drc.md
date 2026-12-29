@@ -2,7 +2,7 @@
 title: X3DRC 0.2 wire protocol
 summary: "Look up X3DRC 0.2, the JSON-RPC protocol for controlling a running scene: transports, handshake, addresses, values, methods, errors and limits."
 tags: [reference, x3drc, protocol, json-rpc, control]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - subsystems/x3drc-server.md
   - x3drc-serve.md
@@ -377,16 +377,22 @@ The policy file is JSON; unknown members are errors.
 `structure` is `"editor"` or `"admin"`, the lowest role that may use `update.structure`. Without it
 nobody may.
 
-An `expose` rule names one node (`at`, a DEF name or root path) or every node of a `type`,
-and lists fields (`"*"` for all) by their canonical names (`intensity`, not `set_intensity`).
+An `expose` rule selects nodes and lists their fields.
+
+| Key | Meaning |
+|---|---|
+| `at` | One node, by DEF name or root path |
+| `type` | Every node of a type |
+| fields | Canonical names (`intensity`, not `set_intensity`), or `"*"` for all |
+| `ranges` | Bounds each numeric component of writes. When several matching rules bound one field, a write must lie in every range; `scene.describe` reports their intersection |
+
 The server refuses to start when a rule names a node type that does not exist, a node the
-scene does not hold (a node inside an Inline is not checked, since it may load later), or a
-field the selected nodes do not have. A `ranges` entry bounds each numeric component of writes;
-when several matching rules bound one field, a write must lie in every range (their
-intersection, which `scene.describe` reports). An `at` rule stays with the node it named when
-the server started, also when nodes are added before it or its name goes to another node. Once
-that node has left the scene, a root path exposes nothing, and a DEF name exposes the next node
-to have it.
+scene does not hold, or a field the selected nodes do not have. It does not check a node inside
+an Inline, which may load later.
+
+An `at` rule stays with the node it named when the server started, also when nodes are added
+before it or its name goes to another node. Once that node has left the scene, a root path
+exposes nothing, and a DEF name exposes the next node to have it.
 
 ## Errors
 

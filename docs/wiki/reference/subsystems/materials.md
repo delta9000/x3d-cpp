@@ -2,7 +2,7 @@
 title: Materials
 summary: "The material data a renderer receives: Phong, physical and unlit materials, back materials, texture coordinate mapping and packed channels."
 tags: [subsystem, materials, extract, appearance, pbr, phong]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -80,7 +80,25 @@ Unlit (UnlitMaterial): `emissiveColor`, `transparency`, `normalScale`.
 | `Opaque` | Ignores it: the surface is drawn opaque whatever `transparency` and the textures say. |
 | `Mask` | Discards the fragment below `alphaCutoff` and draws the rest opaque. |
 | `Blend` | Blends the fragment over what is behind it in proportion to alpha. |
-| `Auto` (the X3D default) | Chooses. `MaterialDesc::blended(vertexAlpha)` gives the choice both example renderers and the glTF writer make: blend when the final alpha can be below 1, opaque otherwise. That is `transparency` above 0, RGBA vertex colours (`MeshData::colorsHaveAlpha`, passed by the caller), or `alphaTexture()`: the Appearance texture, `diffuseTexture`, `baseTexture` or an UnlitMaterial's `emissiveTexture` has an alpha channel (2 or 4 components, or a decoder that left `TexturePixels::components` 0; §18.2.2) and a pixel alpha below 255. An RGBA image that is 255 throughout draws opaque. The channel alone is enough for a MultiTexture stage, whose mode can lower the alpha, and under CLAMP_TO_BOUNDARY with a translucent border. A URL texture not yet decoded counts as opaque. |
+| `Auto` (the X3D default) | [Chooses](#auto-alpha) between blending and drawing opaque. |
+
+### Auto alpha
+
+`MaterialDesc::blended(vertexAlpha)` gives the choice that both example renderers and the glTF writer
+make: blend when the final alpha can be below 1, opaque otherwise. It can be when one of these holds:
+
+- `transparency` is above 0;
+- the vertex colours are RGBA (`MeshData::colorsHaveAlpha`, passed by the caller);
+- `alphaTexture()`: the Appearance texture, `diffuseTexture`, `baseTexture` or an UnlitMaterial's
+  `emissiveTexture` has an alpha channel and a pixel alpha below 255. The channel counts with 2 or 4
+  components, or when the decoder left `TexturePixels::components` 0 (§18.2.2).
+
+| Texture | Counts as |
+|---|---|
+| An RGBA image that is 255 throughout | Opaque |
+| A MultiTexture stage with an alpha channel | Translucent, since its mode can lower the alpha |
+| An alpha channel under CLAMP_TO_BOUNDARY with a translucent border | Translucent |
+| A URL texture not yet decoded | Opaque |
 
 The alpha is `1 - transparency` times the alpha of the mixed texture. Per-vertex colours replace it only when `MeshData::colorsHaveAlpha` is set: a ColorRGBA node (and particle and splat colours) carries its own alpha, while a Color node replaces the colour and keeps the material's alpha (§17.2.2.3); the fourth component of `MeshData::colors` is then a filler 1.
 

@@ -2,7 +2,7 @@
 title: Build and mise tasks
 summary: Build prerequisites, presets, CMake options, compiled libraries, and developer tooling.
 tags: [reference, build]
-updated: 2026-12-25
+updated: 2026-12-29
 related: []
 ---
 
@@ -212,15 +212,19 @@ cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON \
 | `x3d_cpp::import` | Model import with the built-in glTF, BVH and splat backends ([Mesh import](subsystems/asset-import.md)) |
 | `x3d_cpp::sdk` | Interface target for the full SDK |
 
-The four implementation libraries are shared by default in a top-level build
-outside Windows, which shortens relinks, and static on Windows and inside a
-project that adds x3d-cpp with `add_subdirectory()` or FetchContent. Set
-`-DX3D_CPP_SHARED_NODES=OFF` to build static libraries; an install needs them
-([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)). On Windows, CMake rejects `X3D_CPP_SHARED_NODES=ON` because the
-C++ runtime exceeds the DLL export limit of 65,535 symbols. Fetched dependencies
-(Jolt, QuickJS) build static without changing `BUILD_SHARED_LIBS`
-for this project or a parent that adds it with `add_subdirectory()`.
-The runtime combines compiled sources and headers; it is not header-only.
+The four implementation libraries combine compiled sources and headers; the runtime is not
+header-only. `X3D_CPP_SHARED_NODES` selects how they are built:
+
+| Build | Default |
+|---|---|
+| Top level, outside Windows | Shared, which shortens relinks |
+| Windows | Static. CMake rejects `X3D_CPP_SHARED_NODES=ON`, because the C++ runtime exceeds the DLL export limit of 65,535 symbols |
+| In a project that adds x3d-cpp with `add_subdirectory()` or FetchContent | Static |
+
+An install needs static libraries, so set `-DX3D_CPP_SHARED_NODES=OFF` for it
+([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)). Fetched dependencies (Jolt,
+QuickJS) build static without changing `BUILD_SHARED_LIBS` for this project or its parent.
+
 Optional backend libraries are configured in `cmake/x3d/backends.cmake`,
 `script-backend.cmake` and `import.cmake` (the Assimp and USD import backends,
 built and tested by the `import` preset). See the [seam matrix](seam-matrix.md).
@@ -360,15 +364,17 @@ Run one scene with
 | Physics, sound | Jolt drops four bodies; the host pulls the sound of every tick |
 | Input | A click that a Script counts, picks, and nodes that the host inserts and removes |
 
-After each visit the items left by the render deltas must equal a fresh
-snapshot, item ids stay small and are never added twice, handles of nodes that
-stayed are unchanged, those of removed nodes report `X3D_ERR_DETACHED`, and no
-file descriptor or thread is left over. Over the run neither the heap nor the
-resident set may keep growing, apart from the node handles and load warnings
-that a session keeps until it is destroyed. The first
-60 visits, in which the tables of a session fill, do not count, and a run of
-fewer than 120 visits does not judge the memory at all. `ctest` runs 6,000 ticks
-as `x3d_kiosk_soak_smoke`, for the other checks.
+After each visit:
+
+- the items left by the render deltas must equal a fresh snapshot;
+- item ids stay small and are never added twice;
+- handles of nodes that stayed are unchanged, and those of removed nodes report `X3D_ERR_DETACHED`;
+- no file descriptor or thread is left over.
+
+Over the run neither the heap nor the resident set may keep growing, apart from the node handles and
+load warnings that a session keeps until it is destroyed. The first 60 visits, in which the tables of
+a session fill, do not count, and a run of fewer than 120 visits does not judge the memory at all.
+`ctest` runs 6,000 ticks as `x3d_kiosk_soak_smoke`, for the other checks.
 
 ## Floating-point determinism
 

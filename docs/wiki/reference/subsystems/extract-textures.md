@@ -2,7 +2,7 @@
 title: Texture, material and light extraction
 summary: Texture descriptor extraction, material system, light extraction, and the asset-resolver seam used by rendering consumers.
 tags: [subsystem, extract, textures, materials, lights, asset-resolver]
-updated: 2026-12-13
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - extract.md
@@ -240,8 +240,23 @@ Every cube map is fixed to the world axes
 | ComposedCubeMapTexture | `Source::Cube` ref with six `cubeFaces`. |
 | ImageCubeMapTexture | `Source::Cube` ref with a `url` and no `cubeFaces`; `resolveTextureRefs()` resolves it as one image, which the `TextureResolver` decodes to six layers (`TexturePixels::layers`, [ADR-0059](../../explanation/decisions/0059-cube-map-images-through-texture-decode.md); DDS through the bundled decode backends, see [Texture Decode Seam](system-texture-decode.md)). |
 | GeneratedCubeMapTexture | `Source::Cube` ref carrying `generatedCube` (node, `update`, `size`). |
-| `generatedCubeMaps()` | One `GeneratedCubeMapDesc` per sampled cube, EnvironmentLight cubes first, then by first user in [`placementOrder()`](extract-deltas.md#placement-identity): `worldOrigin` (the first EnvironmentLight's origin, else the local origin of the first user placement), `users` (placements whose material, back material or shader fields sample it), `size`, `update`, `render` (update is not NONE). The consumer draws six views along the world axes from `worldOrigin` without the users, and keeps the faces while `update` is NONE. The call reads only the placements that sample a cube, which the extractor records when it reads their materials, and the scene nodes on a path to an EnvironmentLight, so a host can ask every frame. Between a hierarchy edit and the next `delta()` it searches the whole scene for EnvironmentLights. |
+| `generatedCubeMaps()` | One `GeneratedCubeMapDesc` per sampled cube, EnvironmentLight cubes first, then by first user in [`placementOrder()`](extract-deltas.md#placement-identity). See the fields below. |
 | `GeneratedCubeMapSystem` | Resets NEXT_FRAME_ONLY to NONE at the start of the following tick ([ADR-0060](../../explanation/decisions/0060-generated-cube-maps-local-frame.md)). |
+
+| `GeneratedCubeMapDesc` field | Meaning |
+|---|---|
+| `worldOrigin` | The first EnvironmentLight's origin, else the local origin of the first user placement |
+| `users` | Placements whose material, back material or shader fields sample the cube |
+| `size`, `update` | The node's fields |
+| `render` | `update` is not NONE |
+
+The consumer draws six views along the world axes from `worldOrigin` without the users, and keeps the
+faces while `update` is NONE.
+
+A host can call `generatedCubeMaps()` every frame. It reads only the placements that sample a cube,
+which the extractor records when it reads their materials, and the scene nodes on a path to an
+EnvironmentLight. Between a hierarchy edit and the next `delta()` it searches the whole scene for
+EnvironmentLights.
 
 Both hosts sample a cube ref in any material slot and as a MultiTexture
 stage. cpu_raster keeps generated faces in `GeneratedCubeCache`; the GL PoC
@@ -430,7 +445,6 @@ sound to [`SoundSystem::setMovieTrack`](sound.md). C hosts use
 
 Both read MPEG-1 program streams and elementary video streams when
 `X3D_CPP_BUILD_PLMPEG` is enabled.
-
 
 `MovieDecoder` is a consumer-owned callback. The OpenGL example reads the
 source-media position from `MediaTimeSystem::movieFrameTime(movie)`, then calls
