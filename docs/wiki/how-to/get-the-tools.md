@@ -69,7 +69,13 @@ pip install --no-index --find-links https://delta9000.github.io/x3d-cpp/download
 python -c "import x3d_c; print(x3d_c.Library().build_info)"
 ```
 
-In PowerShell the first line is `py -m venv .venv; .venv\Scripts\Activate.ps1`.
+In PowerShell, call the environment's programs directly:
+
+```powershell
+py -m venv .venv
+.venv\Scripts\python -m pip install --no-index --find-links https://delta9000.github.io/x3d-cpp/download/ x3d-c x3drc
+.venv\Scripts\python -c "import x3d_c; print(x3d_c.Library().build_info)"
+```
 
 Keep `--no-index`. The packages are not on PyPI, and without it pip would install an unrelated
 package that takes one of these names there. Add `--upgrade` for a newer build.
