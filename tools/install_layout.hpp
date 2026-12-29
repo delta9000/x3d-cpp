@@ -8,10 +8,18 @@
 #include <string>
 #include <system_error>
 
-#ifdef __APPLE__
+#if defined(__APPLE__)
 #include <mach-o/dyld.h>
 
 #include <cstdint>
+#elif defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 namespace x3d::tools {
@@ -26,6 +34,18 @@ inline std::optional<std::filesystem::path> executableDir() {
   if (_NSGetExecutablePath(buf.data(), &size) != 0)
     return std::nullopt;
   const auto p = std::filesystem::canonical(buf.c_str(), ec);
+#elif defined(_WIN32)
+  std::wstring buf(MAX_PATH, L'\0');
+  DWORD size = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+  // A full buffer holds a cut-off name; no name is longer than this.
+  while (size == buf.size() && size < 32768) {
+    buf.resize(size * 2);
+    size = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+  }
+  if (size == 0 || size == buf.size())
+    return std::nullopt;
+  buf.resize(size);
+  const auto p = std::filesystem::canonical(buf, ec);
 #else
   const auto p = std::filesystem::read_symlink("/proc/self/exe", ec);
 #endif

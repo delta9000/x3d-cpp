@@ -2,16 +2,26 @@
 import ctypes as C
 from ctypes.util import find_library
 import os
+from pathlib import Path
 import sys
 
 from . import _layout as abi
 
 
+LIBRARY_NAME = {"win32": "x3d_c.dll", "darwin": "libx3d_c.dylib"}.get(sys.platform, "libx3d_c.so")
+
+
+def bundled_library():
+    """The library that a prebuilt wheel holds beside this file, or None."""
+    path = Path(__file__).with_name(LIBRARY_NAME)
+    return path if path.is_file() else None
+
+
 def open_library(path):
     if path is None:
-        path = os.environ.get("X3D_C_LIBRARY") or find_library("x3d_c")
+        path = os.environ.get("X3D_C_LIBRARY") or bundled_library() or find_library("x3d_c")
     if not path:
-        path = {"win32": "x3d_c.dll", "darwin": "libx3d_c.dylib"}.get(sys.platform, "libx3d_c.so")
+        path = LIBRARY_NAME
     try:
         lib = C.CDLL(os.fspath(path))
     except OSError as error:

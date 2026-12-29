@@ -357,8 +357,8 @@ def _name(value):
 
 class Library:
     """The loaded C library. Without a path, the X3D_C_LIBRARY environment variable names it,
-    else the system loader finds it. Raises OSError when it cannot be loaded and ImportError
-    when it has another ABI version."""
+    else it is the one inside a prebuilt package, else the system loader finds it. Raises
+    OSError when it cannot be loaded and ImportError when it has another ABI version."""
 
     def __init__(self, path: str | os.PathLike | None = None):
         self._lib = open_library(path)
