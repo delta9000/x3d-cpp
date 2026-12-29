@@ -344,14 +344,13 @@ endif()
 # Optional stb_image decoder (ADR-0024).
 option(X3D_CPP_BUILD_STB "Build stb_image TextureResolver decode backend (OFF default)" OFF)
 
-# The CPU rasterizer decodes PNG and JPEG textures through it.
-if(X3D_CPP_BUILD_STB OR X3D_CPP_BUILD_CPURASTER)
-    add_library(x3d_stb STATIC
+function(x3d_add_stb_decoder target)
+    add_library(${target} STATIC ${ARGN}
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stb/StbTextureResolver.cpp")
-    target_link_libraries(x3d_stb PUBLIC x3d_cpp::x3d_cpp)
-    target_include_directories(x3d_stb PUBLIC
+    target_link_libraries(${target} PUBLIC x3d_cpp::x3d_cpp)
+    target_include_directories(${target} PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stb")
-    target_include_directories(x3d_stb PRIVATE
+    target_include_directories(${target} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dds"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dicom"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/nrrd"
@@ -359,11 +358,16 @@ if(X3D_CPP_BUILD_STB OR X3D_CPP_BUILD_CPURASTER)
     # stb_image.h is PRIVATE: only StbTextureResolver.cpp needs it; the factory
     # returns a std::function exchanging std types, so consumers linking x3d_stb
     # inherit no stb headers (decoder-free StbTextureResolver.hpp).
-    target_include_directories(x3d_stb PRIVATE
+    target_include_directories(${target} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(x3d_stb PRIVATE -w)  # stb is warning-noisy.
+        target_compile_options(${target} PRIVATE -w)  # stb is warning-noisy.
     endif()
+endfunction()
+
+# The CPU rasterizer decodes PNG and JPEG textures through it.
+if(X3D_CPP_BUILD_STB OR X3D_CPP_BUILD_CPURASTER)
+    x3d_add_stb_decoder(x3d_stb)
 endif()
 
 # Optional Wuffs decoder (ADR-0024). Compile its amalgamation in one translation

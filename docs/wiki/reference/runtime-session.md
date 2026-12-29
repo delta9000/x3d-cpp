@@ -74,6 +74,23 @@ Extraction is separate from ticking: the host requests it with `fullSnapshot`
 or `delta`. Delta and descriptor lifetimes follow
 [Extraction pipeline](subsystems/extract.md#one-delta-per-tick-contract).
 
+## Views and presses without a window
+
+`runtime/extract/SessionView.hpp`, in `x3d::sdk` through `x3d/session.hpp`, is what `x3d render`
+and `x3d run` look and click with. Call it between ticks. It reads the scene as of the last
+one and leaves the session's delta and camera flags alone.
+
+| Function | Contract |
+|---|---|
+| `sessionView(session, request)` | The navigation layer's camera: the bound Viewpoint's, that of `request.viewpoint` without binding it, one at `request.eye`, or one that frames `request.frame`. With nothing asked for, no Viewpoint bound, no LayerSet and an unmoved viewer it frames the whole scene (`fitted`). Throws `std::invalid_argument` for a request that has no answer |
+| `findViewpoint(session, name)` | A Viewpoint by DEF, description or number from 1. The exception lists the ones there are |
+| `aimAtPoint(session, view, x, y, width, height)` | What a press at that picture position meets: the pick, and the sensors or the Anchor that take the press. `x` and `y` run from 0 to 1 from the top left corner |
+| `aimAtNode(session, view, node, width, height)` | A position where a press reaches the node, or `problem` with the reason and `blocker` with the node in the way. It tries the middle of each visible shape first, then finer grids, up to 6,000 positions |
+| `setPointer(context, aim.bearing)` | Puts the pointer there, for every layer. Follow with `setPointerButton(true)`, a tick, `setPointerButton(false)` and a tick |
+
+A press resolves levels of detail and Billboards for the viewer of the session, also when `view`
+is another one.
+
 ## SessionOptions
 
 Options are consumed at construction. Changing the caller's options object

@@ -1769,6 +1769,61 @@ if [[ $POSIX == 1 && -c /dev/full ]]; then
     check "run to a full stdout exits 2" "$?" "2"
 fi
 
+# x3d run click and x3d render.
+scenario_error "at 0 click" "click needs a node name, or X Y with both from 0 to 1"
+scenario_error "at 0 click 2 .5" "click X Y takes parts of the picture's width and height, from 0 to 1"
+scenario_error "at 0 click Nobody" "click names no node: Nobody"
+cat > "$TD/press.x3d" <<'SCENE'
+<X3D profile="Immersive" version="4.0"><Scene>
+  <Viewpoint DEF="Front" description="The front" position="0 0 10"/>
+  <Viewpoint DEF="Away" position="0 0 10" orientation="0 1 0 3.14159"/>
+  <Transform translation="-2 0 0"><TouchSensor DEF="Button"/>
+    <Shape><Appearance><Material DEF="Paint" diffuseColor="1 0 0"/></Appearance><Box/></Shape></Transform>
+  <Transform translation="0 0 -4"><TouchSensor DEF="Behind"/><Shape><Box size=".1 .1 .1"/></Shape></Transform>
+  <Transform DEF="Wall"><Shape><Box size="1 1 1"/></Shape></Transform>
+  <TimeSensor DEF="Fade" cycleInterval="1"/>
+  <ColorInterpolator DEF="Mix" key="0 1" keyValue="1 0 0 0 1 0"/>
+  <ROUTE fromNode="Button" fromField="touchTime" toNode="Fade" toField="startTime"/>
+  <ROUTE fromNode="Fade" fromField="fraction_changed" toNode="Mix" toField="set_fraction"/>
+  <ROUTE fromNode="Mix" fromField="value_changed" toNode="Paint" toField="diffuseColor"/>
+</Scene></X3D>
+SCENE
+printf 'ticks 3\nwatch Button.touchTime\nat 0.03 click Button\n' > "$TD/press.sc"
+out=$("$CLI" run "$TD/press.x3d" "$TD/press.sc" 2>"$TD/press.err")
+check "run clicks a node" "$(grep -c '"changes": \[\["Button.touchTime"' <<< "$out")" "1"
+check "run names what the click met" "$(sed 's/ at .*:/:/' "$TD/press.err")" "click Button: Button"
+printf 'ticks 3\nat 0.03 click Behind\n' > "$TD/covered.sc"
+err=$("$CLI" run "$TD/press.x3d" "$TD/covered.sc" 2>&1 >/dev/null)
+check "run says what covers a node" "$err" \
+    "error: scenario line 2: click: Behind is covered by Wall in this view"
+
+usage_error "missing scene file" render -o "$TD/p.png"
+usage_error "missing -o FILE.png" render "$TD/press.x3d"
+usage_error "--size takes WIDTHxHEIGHT, not '64'" render "$TD/press.x3d" -o "$TD/p.png" --size 64
+usage_error "--to needs --from" render "$TD/press.x3d" -o "$TD/p.png" --to "0 0 0"
+usage_error "give one of --viewpoint, --frame and --from" render "$TD/press.x3d" -o "$TD/p.png" \
+    --frame Wall --viewpoint Away
+out=$("$CLI" render "$TD/press.x3d" -o "$TD/before.png" --size 64x48 2>&1)
+check "render exits 0" "$?" "0"
+check "render says what it drew" "${out#"$TD/"}" \
+    "before.png: 64x48 at 0 s, from Viewpoint Front 'The front'; 3 of 3 shapes in view, covering ${out##*covering }"
+check "render writes a PNG" "$(head -c 4 "$TD/before.png" | tail -c 3)" "PNG"
+"$CLI" render "$TD/press.x3d" -o - --size 64x48 2>/dev/null | cmp -s - "$TD/before.png"
+check "render writes the same PNG to stdout" "$?" "0"
+printf 'at 0 click Button\n' > "$TD/click.sc"
+"$CLI" render "$TD/press.x3d" -o "$TD/after.png" --size 64x48 --scenario "$TD/click.sc" --time 2 >/dev/null 2>&1
+check "render plays a scenario to a time" "$?" "0"
+cmp -s "$TD/before.png" "$TD/after.png"
+check "the click changed the picture" "$?" "1"
+out=$("$CLI" render "$TD/press.x3d" -o "$TD/away.png" --size 64x48 --viewpoint Away 2>&1 >/dev/null)
+check "render of an empty view exits 3" "$?" "3"
+check "render says why the view is empty" "$(head -1 <<< "$out")" "empty picture: all 3 shapes are behind the camera"
+err=$("$CLI" render "$TD/press.x3d" -o "$TD/p.png" --viewpoint Nowhere 2>&1)
+check "render from an unknown viewpoint exits 1" "$?" "1"
+check "render lists the viewpoints" "$err" "error: no Viewpoint 'Nowhere'; the scene has 1 Front 'The front', 2 Away"
+"$CLI" render "$TD/press.x3d" -o "$TD/p.png" --size 64x48 --frame Wall >/dev/null
+check "render frames a node" "$?" "0"
+
 if [[ "$failures" -gt 0 ]]; then
     echo "x3d_cli_test: $failures failure(s)"
     exit 1

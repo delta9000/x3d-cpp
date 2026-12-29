@@ -22,6 +22,7 @@ int cmdImport(const std::vector<std::string> &args);
 int cmdCanonicalize(const std::vector<std::string> &args);
 int cmdSim(const std::vector<std::string> &args);
 int cmdRun(const std::vector<std::string> &args);
+int cmdRender(const std::vector<std::string> &args);
 int cmdView(const std::vector<std::string> &args);
 
 namespace detail {

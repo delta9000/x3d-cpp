@@ -35,6 +35,7 @@ Choose a starting point:
 | Run a scene in a Rust program | [Rust crate](reference/subsystems/rust-crate.md) |
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
 | See a scene in a web browser while you edit it | [View a scene while you edit it](how-to/view-a-scene-live.md) |
+| Get a picture of a scene from the command line, and learn why one is empty | [Draw a picture of a scene](how-to/draw-a-picture-of-a-scene.md) |
 | Check whether a feature or node is supported | [SDK capabilities](reference/capabilities.md), [Node reference](reference/nodes/index.md) |
 | Look up session methods and option defaults | [RuntimeSession and SessionOptions](reference/runtime-session.md) |
 | Report a bug | [Report a bug with a scene](how-to/report-a-bug.md) |

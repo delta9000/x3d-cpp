@@ -58,7 +58,8 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_placement_ids
         x3d_events_tests
         x3d_fileresolver_test
-        x3d_import_tests)
+        x3d_import_tests
+        x3d_picture_test)
     foreach(_t IN ITEMS x3d_import_assimp_test x3d_import_usd_test)
         if(TARGET ${_t})
             list(APPEND _x3d_behavior_targets ${_t})
@@ -200,7 +201,8 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_events_tests
         x3d_hanim_skin_tests
         x3d_fileresolver_test
-        x3d_import)
+        x3d_import
+        x3d_picture_test)
     foreach(_t IN ITEMS x3d_import_assimp x3d_import_usd)
         if(TEST ${_t})
             list(APPEND _x3d_behavior_tests ${_t})

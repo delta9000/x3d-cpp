@@ -3,13 +3,19 @@
 
 #include "RenderItem.hpp"
 
+#include <functional>
 #include <iosfwd>
+#include <optional>
 #include <set>
 #include <string>
 
 namespace x3d::runtime {
 class RuntimeSession;
 struct SessionOptions;
+}
+
+namespace x3d::nodes {
+class X3DNode;
 }
 
 namespace x3d::sim {
@@ -24,6 +30,22 @@ int runRequest(const std::string &scene, const std::string &scenario,
                std::string &result, std::ostream &errors,
                std::ostream *notes = nullptr);
 int runBatch();
+
+/// What `x3d render` asks of a run: the session after the last tick.
+struct RenderRun {
+  std::string scene;
+  std::string scenario;         ///< path; empty runs the scene without input
+  std::optional<double> until;  ///< time of the last tick; else the scenario's, or 0
+  std::optional<double> fps;    ///< ticks per second; else the scenario's
+  int width = 0, height = 0;    ///< of the picture that `click X Y` positions are in
+  std::function<void(runtime::SessionOptions &, const std::string &sceneDir)> configure;
+  /// Gets the time of the last tick and a name for each node of the scene.
+  std::function<int(runtime::RuntimeSession &, double,
+                    const std::function<std::string(const nodes::X3DNode *)> &)> finished;
+};
+/// Runs without a trace and answers what `finished` returns, or a nonzero
+/// status that explained itself on `errors`.
+int runForRender(const RenderRun &run, std::ostream &errors);
 
 std::string jstr(const std::string &s);
 std::string num(double v);

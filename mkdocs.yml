@@ -115,6 +115,7 @@ nav:
           - Build the desktop browser: how-to/build-the-desktop-browser.md
       - Work with scene files:
           - View a scene while you edit it: how-to/view-a-scene-live.md
+          - Draw a picture of a scene: how-to/draw-a-picture-of-a-scene.md
           - Convert a scene: how-to/convert-a-scene.md
           - Import a model: how-to/import-a-model.md
           - Build a scene in code: how-to/build-a-scene-in-code.md

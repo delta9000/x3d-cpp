@@ -1031,6 +1031,12 @@ std::vector<DisPduVisualDesc> SceneExtractor::disPduVisuals() const {
   return out;
 }
 
+ViewportFractions SceneExtractor::viewportOf(const X3DNode *layer) {
+  if (layer)
+    if (const auto vp = geombounds::getNode(*layer, "viewport")) return Impl::viewportFractionsOf(*vp);
+  return {};
+}
+
 std::vector<LayerDesc> SceneExtractor::layers() const {
   std::vector<LayerDesc> out;
   const X3DNode *set = impl_->rootLayerSet();
@@ -1041,8 +1047,7 @@ std::vector<LayerDesc> SceneExtractor::layers() const {
     d.ordinal = ordinal;
     d.active = layer == active;
     d.pickable = layering::pickable(layer);
-    if (layer)
-      if (auto vp = geombounds::getNode(*layer, "viewport")) d.viewport = Impl::viewportFractionsOf(*vp);
+    d.viewport = viewportOf(layer);
     d.camera = camera(layer);
     d.background = background(layer);
     d.fog = fog(layer);

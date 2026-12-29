@@ -13,6 +13,7 @@
 #include "FieldValueIO.hpp"
 #include "FromChars.hpp"
 #include "NavigationSystem.hpp"
+#include "SessionView.hpp"
 #include "SoundSystem.hpp"
 #include "WavDecoder.hpp"
 #include "io/file/FileResolver.hpp"
@@ -61,6 +62,7 @@ struct Scenario {
   double fps = 30;
   long ticks = 61;
   double t0 = 0;
+  double last = 0; // time of the last tick, from tick 0
   bool frozen = false;
   bool navigation = false;
   bool audio = false;
@@ -174,6 +176,7 @@ Scenario readScenario(const std::string &path) {
   const double last = sc.t0 + static_cast<double>(sc.ticks > 0 ? sc.ticks - 1 : 0) / sc.fps;
   if (!std::isfinite(last))
     throw ScenarioError("error: scenario: the last tick time is not finite");
+  sc.last = static_cast<double>(sc.ticks > 0 ? sc.ticks - 1 : 0) / sc.fps;
   std::stable_sort(sc.actions.begin(), sc.actions.end(),
                    [](const Action &a, const Action &b) { return a.t < b.t; });
   return sc;
@@ -275,9 +278,24 @@ std::string analysisJson(const std::string &name, const x3d::runtime::AnalyserDa
          list("byteFrequency", data.byteFrequencyData) + "}";
 }
 
-int runScene(const std::string &scenePath, const std::string &scenarioPath,
+/** The scenario of a render run: its input, to the time that was asked for. */
+Scenario scenarioFor(const RenderRun &run) {
+  Scenario sc;
+  sc.ticks = 1;
+  if (!run.scenario.empty()) sc = readScenario(run.scenario);
+  if (run.fps) sc.fps = *run.fps;
+  if (run.until) sc.last = *run.until;
+  const double count = std::ceil(sc.last * sc.fps - 1e-6);
+  constexpr double kMaxTicks = 1e7;
+  if (!(count < kMaxTicks))
+    throw ScenarioError("error: " + num(sc.last) + " s at " + num(sc.fps) + " ticks per second is more than 10 million ticks");
+  sc.ticks = static_cast<long>(count) + 1;
+  std::erase_if(sc.actions, [&](const Action &a) { return a.t > sc.last + 1e-9; });
+  return sc;
+}
+
+int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *render,
              std::string &out, std::ostream &errors, std::ostream *notes) {
-  const Scenario sc = readScenario(scenarioPath);
   cli::requireFile(scenePath);
 
   std::shared_ptr<NamedSoundSystem> sound;
@@ -303,6 +321,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       options.inlineResolver = sdk::meshInlineResolver();
       options.assetResolver = x3d::runtime::io::file::makeFileResolver(options.baseUrl);
     }
+    if (render) render->configure(options, options.baseUrl);
     if (sc.media) {
       media = std::make_shared<ScenarioMedia>(options.assetResolver);
       options.assetResolver = media->assets();
@@ -356,6 +375,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
   }
 
   auto &ctx = session->context();
+  if (render) ctx.setSurface({render->width, render->height});
   const auto &scene = session->document().scene;
   std::set<std::string> defs;
   for (const auto &[name, node] : scene.defs)
@@ -384,7 +404,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
   std::set<std::string> unformatted;
   // A system that re-posts an output during the tick's quiescence loop is one
   // event; a second arrival at an inputOnly field (fan-in) is a second event.
-  ctx.addDeliveryTap([&](const x3d::runtime::FieldAddress &addr, const std::any &value,
+  if (!render) ctx.addDeliveryTap([&](const x3d::runtime::FieldAddress &addr, const std::any &value,
                          bool first) {
     if (!addr.node) return;
     std::string name = tracer.nameOf(addr.node);
@@ -419,6 +439,10 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     }
   });
 
+  const std::function<std::string(const X3DNode *)> nameOf = [&](const X3DNode *n) {
+    std::string name = n ? tracer.nameOf(n) : std::string();
+    return name.empty() && n ? "a " + n->nodeTypeName() : name;
+  };
   auto apply = [&](const Action &a) {
     const std::string &verb = a.words[0];
     if (verb == "viewer") {
@@ -434,6 +458,41 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     } else if (verb == "button") {
       needWords(a, 1, "needs 0|1");
       ctx.setPointerButton(onOff(a, 1, "0|1"));
+    } else if (verb == "click") {
+      if (a.words.size() != 2 && a.words.size() != 3)
+        scenarioError(a.line, "click needs a node name, or X Y with both from 0 to 1");
+      const auto &surface = ctx.surface();
+      const auto view = x3d::runtime::sessionView(*session);
+      x3d::runtime::PointerAim aim;
+      std::string what = a.words[1];
+      if (a.words.size() == 3) {
+        const auto at = numbers(a, 2);
+        if (at[0] < 0 || at[0] > 1 || at[1] < 0 || at[1] > 1)
+          scenarioError(a.line, "click X Y takes parts of the picture's width and height, from 0 to 1");
+        what += " " + a.words[2];
+        aim = x3d::runtime::aimAtPoint(*session, view, at[0], at[1], surface.width, surface.height);
+      } else {
+        const auto *node = tracer.nodeNamed(what);
+        if (!node) scenarioError(a.line, "click names no node: " + what);
+        aim = x3d::runtime::aimAtNode(*session, view, node, surface.width, surface.height);
+        if (aim.problem != x3d::runtime::PointerAim::Problem::None)
+          scenarioError(a.line, "click: " + x3d::runtime::describeProblem(aim, what, nameOf));
+      }
+      if (notes) {
+        std::string met;
+        for (const auto *sensor : aim.targets.sensors) met += (met.empty() ? "" : ", ") + nameOf(sensor);
+        if (aim.targets.anchor) met += (met.empty() ? "" : ", ") + nameOf(aim.targets.anchor);
+        if (met.empty())
+          met = aim.pick.hit ? nameOf(aim.pick.path.back()) + ", which reacts to no press" : "nothing";
+        char at[48];
+        std::snprintf(at, sizeof at, "%.3f %.3f", static_cast<double>(aim.bearing.x),
+                      static_cast<double>(aim.bearing.y));
+        *notes << "click " << cli::printable(what) << " at " << at << ": " << cli::printable(met) << "\n";
+      }
+      x3d::runtime::setPointer(ctx, aim.bearing);
+      // One change of the button reaches the sensors in each tick.
+      ctx.setPointerButton(true);
+      ctx.setPointerButton(false);
     } else if (verb == "key-char") {
       needWords(a, 2, "needs C down|up");
       ctx.keys().pushCharacter(a.words[1] == "SPACE" ? " " : a.words[1], onOff(a, 2));
@@ -545,7 +604,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     });
   std::set<extract::RenderItemId> live;
   try {
-    tracer.baseline();
+    if (!render) tracer.baseline();
     out += "  \"initial\": {";
     {
       bool first = true;
@@ -569,7 +628,8 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
     std::size_t next = 0;
     const double dt = 1.0 / sc.fps;
     for (long k = 0; k < sc.ticks; ++k) {
-      const double rel = static_cast<double>(k) * dt;
+      const double rel = render ? std::min(static_cast<double>(k) * dt, sc.last)
+                                : static_cast<double>(k) * dt;
       bool wantFeed = false, wantMesh = false;
       wantSamples = false;
       for (; next < sc.actions.size() && sc.actions[next].t <= rel + 1e-9; ++next) {
@@ -582,6 +642,12 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
       unformatted.clear();
       session->tick(sc.frozen ? sc.t0 : sc.t0 + rel);
       if (notes) scriptLogs.print("tick " + std::to_string(k), *notes);
+      if (render) {
+        requests.clear();
+        links.clear();
+        if (media) media->openMovies(*session, sound.get());
+        continue;
+      }
       // A Script's loadURL or replaceWorld, as an event of that Script: the url
       // list and then its parameters, or the new world's root nodes.
       for (const auto &r : std::exchange(requests, {})) {
@@ -699,6 +765,7 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
                   meshJson(*session, live, tracer, defs) + "}";
       }
     }
+    if (render) return render->finished(*session, sc.last, nameOf);
     if (next < sc.actions.size())
       scenarioError(sc.actions[next].line, "action is after the last tick");
   } catch (const ScenarioError &) {
@@ -719,13 +786,23 @@ int runScene(const std::string &scenePath, const std::string &scenarioPath,
 int runRequest(const std::string &scene, const std::string &scenario,
                std::string &result, std::ostream &errors, std::ostream *notes) {
   try {
-    return runScene(scene, scenario, result, errors, notes);
+    return runScene(scene, readScenario(scenario), nullptr, result, errors, notes);
   } catch (const ScenarioError &e) {
     errors << e.what() << '\n';
     return 1;
   } catch (const std::exception &e) {
     errors << "error: " << e.what() << '\n';
     return 2;
+  }
+}
+
+int runForRender(const RenderRun &run, std::ostream &errors) {
+  try {
+    std::string trace;
+    return runScene(run.scene, scenarioFor(run), &run, trace, errors, &errors);
+  } catch (const ScenarioError &e) {
+    errors << e.what() << '\n';
+    return 1;
   }
 }
 

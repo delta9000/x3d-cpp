@@ -121,6 +121,15 @@ OrthoExtents orthoExtents(const CameraDesc &camera, double aspect);
 Ray cameraRay(const CameraDesc &camera, const ViewportRegion &region, float px,
               float py, float *hostRange = nullptr);
 
+// The cameraRay a pointer picks with: it starts on the near plane, and `range`
+// is the world distance to the far plane. Nothing when the pixel looks away from the scene.
+struct PointerRay {
+  Ray ray;
+  float range;
+};
+std::optional<PointerRay> pointerRay(const CameraDesc &camera, const ViewportRegion &region,
+                                     float px, float py);
+
 } // namespace x3d::runtime::extract
 
 #endif // X3D_RUNTIME_EXTRACT_RENDERITEMVIEW_HPP
