@@ -198,7 +198,7 @@ std::any parseCheckedValue(const std::string &node, const std::string &field,
                            X3DFieldType type, const std::string &wire,
                            std::string_view otherwise = "the default is kept");
 // `otherwise` for the value in a PROTO, Script or shader field declaration.
-inline constexpr std::string_view kNoDeclaredValue = "the default of its type is used";
+inline constexpr std::string_view kNoDeclaredValue = "the declaration has no value";
 
 // §33.4.3: the first four words are signed MFInt32 header values. Texels
 // also accept unsigned packed pixels from §5.3.6 and preserve their 32 bits.

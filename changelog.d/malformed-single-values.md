@@ -3,8 +3,8 @@
 - A single value that is short a number, or has a word where a number belongs, leaves the field at
   its default: `scale='2'` is no longer read as `2 0 0`, which flattened the object, and
   `radius='big'` no longer also reports a radius of 0. The warning says that the default is kept,
-  and for `scale` how to write a uniform scale. In a PROTO, Script or shader field declaration the
-  field gets its type's default.
+  and for `scale` how to write a uniform scale. In a PROTO, Script or shader field declaration it
+  counts as no value.
 - `True` and `False`, as Python writes them, are read as booleans, still with a warning. `loop='True'`
   used to be read as false.
 

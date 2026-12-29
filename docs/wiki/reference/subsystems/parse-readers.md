@@ -219,7 +219,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - It parallels `rangeWarnings`/`protoWarnings`/`inlineWarnings`.
     - A third kind, `Value`, records an authored value the reader could not take as written:
         - A single value that is short a number (`scale='2'`), or has a word where a number belongs (`radius='big'`), or an integer that does not fit, leaves the field at its default, or at the interface default for a ProtoInstance `fieldValue`. The message ends in "the default is kept".
-        - The same value in the declaration of a PROTO, Script or shader `field` gives the field its type's default (`0 0 0` for an SFVec3f), as a declaration without a value does. The message ends in "the default of its type is used".
+        - The same value in the declaration of a PROTO, Script or shader `field` counts as no value: a Script or shader field gets its type's default, and a PROTO field leaves the body field it is connected to as the body has it. The message ends in "the declaration has no value".
         - In ClassicVRML a short value ends at the next word, so the field after it is read.
         - A single value with a number that has a tail (`5px`) or with extra numbers is read as far as it goes.
         - A boolean in another letter case (`True`, as Python writes it) or written `1` or `0` is read as the value it means.

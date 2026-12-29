@@ -153,7 +153,7 @@ TEST_CASE("a single value that cannot be read keeps the field's default") {
     CHECK(doc.readerWarnings.size() == 1);
   }
   SUBCASE("integers") {
-    for (const std::string wire : {"99999999999", ".5", "0xZZ", "abc"}) {
+    for (const std::string wire : {"99999999999", "2147483648", ".5", "0xZZ", "abc"}) {
       CAPTURE(wire);
       const auto doc = scene("<Switch whichChoice='" + wire + "'/>");
       const auto choice = std::dynamic_pointer_cast<x3d::nodes::Switch>(doc.scene.rootNodes.at(0));
@@ -161,10 +161,10 @@ TEST_CASE("a single value that cannot be read keeps the field's default") {
       CHECK(anyContains(valueWarnings(doc), "the default is kept"));
     }
   }
-  SUBCASE("a declaration takes its type's default") {
+  SUBCASE("a declaration has no value") {
     const auto doc = scene(
         "<Script><field name='r' type='SFRotation' accessType='initializeOnly' value='0 1 0'/></Script>");
-    CHECK(anyContains(valueWarnings(doc), "expected 4 values, got 3; the default of its type is used"));
+    CHECK(anyContains(valueWarnings(doc), "expected 4 values, got 3; the declaration has no value"));
     CHECK(x3d::codec::XmlWriter().writeDocument(doc).find("value=") == std::string::npos);
   }
   SUBCASE("a short tuple and a word") {

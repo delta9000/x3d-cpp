@@ -1371,7 +1371,8 @@ bool isFloatToken(std::string_view t, double *parsed = nullptr) {
 bool isIntToken(std::string_view t) {
   if (shortDecimal(t)) return true;
   const char *begin = t.data(), *end = t.data() + t.size();
-  if (begin < end && (*begin == '+' || *begin == '-')) ++begin;
+  const bool negative = begin < end && *begin == '-';
+  if (begin < end && (*begin == '+' || negative)) ++begin;
   int base = 10;
   if (end - begin >= 2 && begin[0] == '0' && (begin[1] == 'x' || begin[1] == 'X')) {
     begin += 2;
@@ -1381,7 +1382,7 @@ bool isIntToken(std::string_view t) {
   std::uint64_t v = 0;
   auto [ptr, ec] = std::from_chars(begin, end, v, base);
   return ec == std::errc{} && ptr == end &&
-         v <= static_cast<std::uint64_t>(std::numeric_limits<int>::max()) + 1u;
+         v <= static_cast<std::uint64_t>(std::numeric_limits<int>::max()) + negative;
 }
 
 bool isBoolToken(std::string_view t) {
