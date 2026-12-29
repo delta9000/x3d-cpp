@@ -594,7 +594,9 @@ std::optional<int> shortDecimal(std::string_view t) {
   return negative ? -v : v;
 }
 
-int parseIntView(std::string_view s) {
+// The integer `s` starts with, or nullopt when it starts with none or with one
+// outside the int range.
+std::optional<int> leadingInt(std::string_view s) {
   if (const auto v = shortDecimal(s)) return *v;
   const char *begin = s.data();
   const char *end = begin + s.size();
@@ -614,7 +616,7 @@ int parseIntView(std::string_view s) {
   auto [ptr, ec] = std::from_chars(begin, end, v, base);
   if (ec != std::errc{} ||
       v > static_cast<std::uint64_t>(std::numeric_limits<int>::max()) + negative)
-    return 0;
+    return std::nullopt;
   return negative ? static_cast<int>(-static_cast<std::int64_t>(v))
                   : static_cast<int>(v);
 }
@@ -639,6 +641,8 @@ std::any readScalars(std::string_view s, Decode decode) {
 }
 
 } // namespace
+
+int parseIntView(std::string_view s) { return leadingInt(s).value_or(0); }
 
 int parseInt(const std::string &s) { return parseIntView(s); }
 
@@ -1621,13 +1625,6 @@ std::optional<std::any> readChecked(X3DFieldType type, const std::string &s) {
 
 } // namespace
 
-std::any parseCheckedValue(const std::string &node, const std::string &field,
-                           X3DFieldType type, const std::string &wire) {
-  if (auto value = readChecked(type, wire)) return std::move(*value);
-  noteValueSyntax(node, field, type, wire);
-  return parseValue(type, wire);
-}
-
 namespace {
 
 // Whether parseValue can read every number of a single value from `s`. It
@@ -1643,7 +1640,10 @@ bool readsWholeValue(X3DFieldType type, std::string_view s) {
       if (!isWord(t, "true") && !isWord(t, "false") && t != "1" && t != "0") return false;
       continue;
     }
-    if (shape.kind == TokenKind::Int && isIntToken(t)) continue;
+    if (shape.kind == TokenKind::Int) {
+      if (!leadingInt(t)) return false;
+      continue;
+    }
     const std::string_view number = t.front() == '+' ? t.substr(1) : t;
     double value = 0.0;
     if (number.starts_with("+") || (number.size() != t.size() && number.starts_with("-")) ||
@@ -1656,19 +1656,26 @@ bool readsWholeValue(X3DFieldType type, std::string_view s) {
 
 } // namespace
 
-std::any parseSuppliedValue(const std::string &node, const std::string &field,
-                            X3DFieldType type, const std::string &wire) {
+std::any parseCheckedValue(const std::string &node, const std::string &field,
+                           X3DFieldType type, const std::string &wire, std::string_view otherwise) {
   const Shape shape = shapeOf(type);
-  if (shape.width == 0 || shape.multiple) return parseCheckedValue(node, field, type, wire);
+  if (shape.width == 0 || shape.multiple) {
+    if (auto value = readChecked(type, wire)) return std::move(*value);
+    noteValueSyntax(node, field, type, wire);
+    return parseValue(type, wire);
+  }
+  if (parse_meter::active()) parse_meter::checkFieldElements(fieldElements(type, wire));
   auto problem = checkValueSyntax(type, wire);
   if (!problem) return parseValue(type, wire);
   const bool whole = readsWholeValue(type, wire);
   if (!whole) {
-    *problem += "; the default is kept";
+    *problem += "; ";
+    *problem += otherwise;
     if (field == "scale" && type == X3DFieldType::SFVec3f) {
-      const auto tokens = tokenize(wire);
-      if (tokens.size() == 1 && isFloatToken(tokens[0]))
-        *problem += " (a uniform scale is \"" + tokens[0] + " " + tokens[0] + " " + tokens[0] + "\")";
+      FieldTokens tokens(wire);
+      const std::string factor(tokens.next());
+      if (isFloatToken(factor) && tokens.next().empty())
+        *problem += " (a uniform scale is \"" + factor + " " + factor + " " + factor + "\")";
     }
   } else if (type == X3DFieldType::SFBool) {
     *problem += std::string("; read as ") + (std::any_cast<SFBool>(parseValue(type, wire)) ? "true" : "false");

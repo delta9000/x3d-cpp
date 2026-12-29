@@ -190,16 +190,15 @@ void noteLayoutEnumSyntax(const FieldInfo &field, const std::string &wire);
 // No-op (and no parsing cost) when no scope is active.
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire);
-// noteValueSyntax followed by parseValue, with the same diagnostics and value.
+// noteValueSyntax followed by parseValue. A single value that is short a
+// number, or has a token that starts with none, gives an empty std::any
+// instead, and the diagnostic ends with `otherwise`: what the caller does then.
 // A well-formed numeric MF value is checked and decoded in one pass.
 std::any parseCheckedValue(const std::string &node, const std::string &field,
-                           X3DFieldType type, const std::string &wire);
-
-// parseCheckedValue for a field that has a default to fall back on. A single
-// value that is short a number, or has a token that starts with none, gives an
-// empty std::any, and the diagnostic says that the default is kept.
-std::any parseSuppliedValue(const std::string &node, const std::string &field,
-                            X3DFieldType type, const std::string &wire);
+                           X3DFieldType type, const std::string &wire,
+                           std::string_view otherwise = "the default is kept");
+// `otherwise` for the value in a PROTO, Script or shader field declaration.
+inline constexpr std::string_view kNoDeclaredValue = "the default of its type is used";
 
 // §33.4.3: the first four words are signed MFInt32 header values. Texels
 // also accept unsigned packed pixels from §5.3.6 and preserve their 32 bits.

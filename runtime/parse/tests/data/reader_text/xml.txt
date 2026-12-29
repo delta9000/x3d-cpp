@@ -612,54 +612,54 @@ Syntax: Appearance in 'appearance' dropped: Shape holds one node there and a lat
 </Script>
 </Scene></X3D>
 --- warnings
-Value: Script.SFVec2f1="1": expected 2 values, got 1 (line 3)
-Value: Script.SFVec2d1="1": expected 2 values, got 1 (line 4)
-Value: Script.SFVec3f1="1 2": expected 3 values, got 2 (line 5)
-Value: Script.SFVec3d1="1 2": expected 3 values, got 2 (line 6)
-Value: Script.SFVec4f1="1 2 3": expected 4 values, got 3 (line 7)
-Value: Script.SFVec4d1="1 2 3": expected 4 values, got 3 (line 8)
-Value: Script.SFColor1="1 2": expected 3 values, got 2 (line 9)
-Value: Script.SFColorRGBA1="1 2 3": expected 4 values, got 3 (line 10)
-Value: Script.SFRotation1="1 2 3": expected 4 values, got 3 (line 11)
-Value: Script.SFMatrix3f1="1 2 3 4 5 6 7 8": expected 9 values, got 8 (line 12)
-Value: Script.SFMatrix3d1="1 2 3 4 5 6 7 8": expected 9 values, got 8 (line 13)
-Value: Script.SFMatrix4f1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15 (line 14)
-Value: Script.SFMatrix4d1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15 (line 15)
-Value: Script.SFVec2f2="": expected 2 values, got 0 (line 17)
-Value: Script.SFVec2d2="": expected 2 values, got 0 (line 18)
-Value: Script.SFVec3f2="1": expected 3 values, got 1 (line 19)
-Value: Script.SFVec3d2="1": expected 3 values, got 1 (line 20)
-Value: Script.SFVec4f2="1 2": expected 4 values, got 2 (line 21)
-Value: Script.SFVec4d2="1 2": expected 4 values, got 2 (line 22)
-Value: Script.SFColor2="1": expected 3 values, got 1 (line 23)
-Value: Script.SFColorRGBA2="1 2": expected 4 values, got 2 (line 24)
-Value: Script.SFRotation2="1 2": expected 4 values, got 2 (line 25)
-Value: Script.SFMatrix3f2="1 2 3 4 5 6 7": expected 9 values, got 7 (line 26)
-Value: Script.SFMatrix3d2="1 2 3 4 5 6 7": expected 9 values, got 7 (line 27)
-Value: Script.SFMatrix4f2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14 (line 28)
-Value: Script.SFMatrix4d2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14 (line 29)
-Value: Script.SFVec2f0="": expected 2 values, got 0 (line 31)
-Value: Script.SFVec2d0="": expected 2 values, got 0 (line 32)
-Value: Script.SFVec3f0="": expected 3 values, got 0 (line 33)
-Value: Script.SFVec3d0="": expected 3 values, got 0 (line 34)
-Value: Script.SFVec4f0="": expected 4 values, got 0 (line 35)
-Value: Script.SFVec4d0="": expected 4 values, got 0 (line 36)
-Value: Script.SFColor0="": expected 3 values, got 0 (line 37)
-Value: Script.SFColorRGBA0="": expected 4 values, got 0 (line 38)
-Value: Script.SFRotation0="": expected 4 values, got 0 (line 39)
-Value: Script.SFMatrix3f0="": expected 9 values, got 0 (line 40)
-Value: Script.SFMatrix3d0="": expected 9 values, got 0 (line 41)
-Value: Script.SFMatrix4f0="": expected 16 values, got 0 (line 42)
-Value: Script.SFMatrix4d0="": expected 16 values, got 0 (line 43)
-Value: Script.SFVec4fx="1": expected 4 values, got 1 (line 45)
-Value: Script.SFVec4dx="1": expected 4 values, got 1 (line 46)
-Value: Script.SFColorRGBAx="1": expected 4 values, got 1 (line 47)
-Value: Script.SFRotationx="1": expected 4 values, got 1 (line 48)
-Value: Script.SFBool="": expected 1 value, got 0 (line 49)
-Value: Script.SFInt32="": expected 1 value, got 0 (line 50)
-Value: Script.SFFloat="": expected 1 value, got 0 (line 51)
-Value: Script.SFDouble="": expected 1 value, got 0 (line 52)
-Value: Script.SFTime="": expected 1 value, got 0 (line 53)
+Value: Script.SFVec2f1="1": expected 2 values, got 1; the default of its type is used (line 3)
+Value: Script.SFVec2d1="1": expected 2 values, got 1; the default of its type is used (line 4)
+Value: Script.SFVec3f1="1 2": expected 3 values, got 2; the default of its type is used (line 5)
+Value: Script.SFVec3d1="1 2": expected 3 values, got 2; the default of its type is used (line 6)
+Value: Script.SFVec4f1="1 2 3": expected 4 values, got 3; the default of its type is used (line 7)
+Value: Script.SFVec4d1="1 2 3": expected 4 values, got 3; the default of its type is used (line 8)
+Value: Script.SFColor1="1 2": expected 3 values, got 2; the default of its type is used (line 9)
+Value: Script.SFColorRGBA1="1 2 3": expected 4 values, got 3; the default of its type is used (line 10)
+Value: Script.SFRotation1="1 2 3": expected 4 values, got 3; the default of its type is used (line 11)
+Value: Script.SFMatrix3f1="1 2 3 4 5 6 7 8": expected 9 values, got 8; the default of its type is used (line 12)
+Value: Script.SFMatrix3d1="1 2 3 4 5 6 7 8": expected 9 values, got 8; the default of its type is used (line 13)
+Value: Script.SFMatrix4f1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15; the default of its type is used (line 14)
+Value: Script.SFMatrix4d1="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15": expected 16 values, got 15; the default of its type is used (line 15)
+Value: Script.SFVec2f2="": expected 2 values, got 0; the default of its type is used (line 17)
+Value: Script.SFVec2d2="": expected 2 values, got 0; the default of its type is used (line 18)
+Value: Script.SFVec3f2="1": expected 3 values, got 1; the default of its type is used (line 19)
+Value: Script.SFVec3d2="1": expected 3 values, got 1; the default of its type is used (line 20)
+Value: Script.SFVec4f2="1 2": expected 4 values, got 2; the default of its type is used (line 21)
+Value: Script.SFVec4d2="1 2": expected 4 values, got 2; the default of its type is used (line 22)
+Value: Script.SFColor2="1": expected 3 values, got 1; the default of its type is used (line 23)
+Value: Script.SFColorRGBA2="1 2": expected 4 values, got 2; the default of its type is used (line 24)
+Value: Script.SFRotation2="1 2": expected 4 values, got 2; the default of its type is used (line 25)
+Value: Script.SFMatrix3f2="1 2 3 4 5 6 7": expected 9 values, got 7; the default of its type is used (line 26)
+Value: Script.SFMatrix3d2="1 2 3 4 5 6 7": expected 9 values, got 7; the default of its type is used (line 27)
+Value: Script.SFMatrix4f2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14; the default of its type is used (line 28)
+Value: Script.SFMatrix4d2="1 2 3 4 5 6 7 8 9 10 11 12 13 14": expected 16 values, got 14; the default of its type is used (line 29)
+Value: Script.SFVec2f0="": expected 2 values, got 0; the default of its type is used (line 31)
+Value: Script.SFVec2d0="": expected 2 values, got 0; the default of its type is used (line 32)
+Value: Script.SFVec3f0="": expected 3 values, got 0; the default of its type is used (line 33)
+Value: Script.SFVec3d0="": expected 3 values, got 0; the default of its type is used (line 34)
+Value: Script.SFVec4f0="": expected 4 values, got 0; the default of its type is used (line 35)
+Value: Script.SFVec4d0="": expected 4 values, got 0; the default of its type is used (line 36)
+Value: Script.SFColor0="": expected 3 values, got 0; the default of its type is used (line 37)
+Value: Script.SFColorRGBA0="": expected 4 values, got 0; the default of its type is used (line 38)
+Value: Script.SFRotation0="": expected 4 values, got 0; the default of its type is used (line 39)
+Value: Script.SFMatrix3f0="": expected 9 values, got 0; the default of its type is used (line 40)
+Value: Script.SFMatrix3d0="": expected 9 values, got 0; the default of its type is used (line 41)
+Value: Script.SFMatrix4f0="": expected 16 values, got 0; the default of its type is used (line 42)
+Value: Script.SFMatrix4d0="": expected 16 values, got 0; the default of its type is used (line 43)
+Value: Script.SFVec4fx="1": expected 4 values, got 1; the default of its type is used (line 45)
+Value: Script.SFVec4dx="1": expected 4 values, got 1; the default of its type is used (line 46)
+Value: Script.SFColorRGBAx="1": expected 4 values, got 1; the default of its type is used (line 47)
+Value: Script.SFRotationx="1": expected 4 values, got 1; the default of its type is used (line 48)
+Value: Script.SFBool="": expected 1 value, got 0; the default of its type is used (line 49)
+Value: Script.SFInt32="": expected 1 value, got 0; the default of its type is used (line 50)
+Value: Script.SFFloat="": expected 1 value, got 0; the default of its type is used (line 51)
+Value: Script.SFDouble="": expected 1 value, got 0; the default of its type is used (line 52)
+Value: Script.SFTime="": expected 1 value, got 0; the default of its type is used (line 53)
 Value: Script.MFVec2f="1 2 3": 3 values is not a multiple of 2; the trailing 1 value is dropped (line 58)
 Value: Script.MFVec2d="1 2 3": 3 values is not a multiple of 2; the trailing 1 value is dropped (line 59)
 Value: Script.MFVec3d="1 2 3 4": 4 values is not a multiple of 3; the trailing 1 value is dropped (line 60)
@@ -674,57 +674,57 @@ Value: Script.MFMatrix4d="1 2 3": 3 values is not a multiple of 16; the trailing
 <X3D profile="Immersive" version="4.0">
   <Scene>
     <Script>
-      <field name="SFVec2f1" type="SFVec2f" accessType="initializeOnly" value="1 0"/>
-      <field name="SFVec2d1" type="SFVec2d" accessType="initializeOnly" value="1 0"/>
-      <field name="SFVec3f1" type="SFVec3f" accessType="initializeOnly" value="1 2 0"/>
-      <field name="SFVec3d1" type="SFVec3d" accessType="initializeOnly" value="1 2 0"/>
-      <field name="SFVec4f1" type="SFVec4f" accessType="initializeOnly" value="1 2 3 0"/>
-      <field name="SFVec4d1" type="SFVec4d" accessType="initializeOnly" value="1 2 3 0"/>
-      <field name="SFColor1" type="SFColor" accessType="initializeOnly" value="1 2 0"/>
-      <field name="SFColorRGBA1" type="SFColorRGBA" accessType="initializeOnly" value="1 2 3 0"/>
-      <field name="SFRotation1" type="SFRotation" accessType="initializeOnly" value="1 2 3 0"/>
-      <field name="SFMatrix3f1" type="SFMatrix3f" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 0"/>
-      <field name="SFMatrix3d1" type="SFMatrix3d" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 0"/>
-      <field name="SFMatrix4f1" type="SFMatrix4f" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 0"/>
-      <field name="SFMatrix4d1" type="SFMatrix4d" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 0"/>
+      <field name="SFVec2f1" type="SFVec2f" accessType="initializeOnly"/>
+      <field name="SFVec2d1" type="SFVec2d" accessType="initializeOnly"/>
+      <field name="SFVec3f1" type="SFVec3f" accessType="initializeOnly"/>
+      <field name="SFVec3d1" type="SFVec3d" accessType="initializeOnly"/>
+      <field name="SFVec4f1" type="SFVec4f" accessType="initializeOnly"/>
+      <field name="SFVec4d1" type="SFVec4d" accessType="initializeOnly"/>
+      <field name="SFColor1" type="SFColor" accessType="initializeOnly"/>
+      <field name="SFColorRGBA1" type="SFColorRGBA" accessType="initializeOnly"/>
+      <field name="SFRotation1" type="SFRotation" accessType="initializeOnly"/>
+      <field name="SFMatrix3f1" type="SFMatrix3f" accessType="initializeOnly"/>
+      <field name="SFMatrix3d1" type="SFMatrix3d" accessType="initializeOnly"/>
+      <field name="SFMatrix4f1" type="SFMatrix4f" accessType="initializeOnly"/>
+      <field name="SFMatrix4d1" type="SFMatrix4d" accessType="initializeOnly"/>
       <field name="SFImage1" type="SFImage" accessType="initializeOnly" value="1 2 0"/>
-      <field name="SFVec2f2" type="SFVec2f" accessType="initializeOnly" value="0 0"/>
-      <field name="SFVec2d2" type="SFVec2d" accessType="initializeOnly" value="0 0"/>
-      <field name="SFVec3f2" type="SFVec3f" accessType="initializeOnly" value="1 0 0"/>
-      <field name="SFVec3d2" type="SFVec3d" accessType="initializeOnly" value="1 0 0"/>
-      <field name="SFVec4f2" type="SFVec4f" accessType="initializeOnly" value="1 2 0 0"/>
-      <field name="SFVec4d2" type="SFVec4d" accessType="initializeOnly" value="1 2 0 0"/>
-      <field name="SFColor2" type="SFColor" accessType="initializeOnly" value="1 0 0"/>
-      <field name="SFColorRGBA2" type="SFColorRGBA" accessType="initializeOnly" value="1 2 0 0"/>
-      <field name="SFRotation2" type="SFRotation" accessType="initializeOnly" value="1 2 1 0"/>
-      <field name="SFMatrix3f2" type="SFMatrix3f" accessType="initializeOnly" value="1 2 3 4 5 6 7 0 0"/>
-      <field name="SFMatrix3d2" type="SFMatrix3d" accessType="initializeOnly" value="1 2 3 4 5 6 7 0 0"/>
-      <field name="SFMatrix4f2" type="SFMatrix4f" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 9 10 11 12 13 14 0 0"/>
-      <field name="SFMatrix4d2" type="SFMatrix4d" accessType="initializeOnly" value="1 2 3 4 5 6 7 8 9 10 11 12 13 14 0 0"/>
+      <field name="SFVec2f2" type="SFVec2f" accessType="initializeOnly"/>
+      <field name="SFVec2d2" type="SFVec2d" accessType="initializeOnly"/>
+      <field name="SFVec3f2" type="SFVec3f" accessType="initializeOnly"/>
+      <field name="SFVec3d2" type="SFVec3d" accessType="initializeOnly"/>
+      <field name="SFVec4f2" type="SFVec4f" accessType="initializeOnly"/>
+      <field name="SFVec4d2" type="SFVec4d" accessType="initializeOnly"/>
+      <field name="SFColor2" type="SFColor" accessType="initializeOnly"/>
+      <field name="SFColorRGBA2" type="SFColorRGBA" accessType="initializeOnly"/>
+      <field name="SFRotation2" type="SFRotation" accessType="initializeOnly"/>
+      <field name="SFMatrix3f2" type="SFMatrix3f" accessType="initializeOnly"/>
+      <field name="SFMatrix3d2" type="SFMatrix3d" accessType="initializeOnly"/>
+      <field name="SFMatrix4f2" type="SFMatrix4f" accessType="initializeOnly"/>
+      <field name="SFMatrix4d2" type="SFMatrix4d" accessType="initializeOnly"/>
       <field name="SFImage2" type="SFImage" accessType="initializeOnly" value="1 0 0"/>
-      <field name="SFVec2f0" type="SFVec2f" accessType="initializeOnly" value="0 0"/>
-      <field name="SFVec2d0" type="SFVec2d" accessType="initializeOnly" value="0 0"/>
-      <field name="SFVec3f0" type="SFVec3f" accessType="initializeOnly" value="0 0 0"/>
-      <field name="SFVec3d0" type="SFVec3d" accessType="initializeOnly" value="0 0 0"/>
-      <field name="SFVec4f0" type="SFVec4f" accessType="initializeOnly" value="0 0 0 0"/>
-      <field name="SFVec4d0" type="SFVec4d" accessType="initializeOnly" value="0 0 0 0"/>
-      <field name="SFColor0" type="SFColor" accessType="initializeOnly" value="0 0 0"/>
-      <field name="SFColorRGBA0" type="SFColorRGBA" accessType="initializeOnly" value="0 0 0 0"/>
-      <field name="SFRotation0" type="SFRotation" accessType="initializeOnly" value="0 0 1 0"/>
-      <field name="SFMatrix3f0" type="SFMatrix3f" accessType="initializeOnly" value="0 0 0 0 0 0 0 0 0"/>
-      <field name="SFMatrix3d0" type="SFMatrix3d" accessType="initializeOnly" value="0 0 0 0 0 0 0 0 0"/>
-      <field name="SFMatrix4f0" type="SFMatrix4f" accessType="initializeOnly" value="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/>
-      <field name="SFMatrix4d0" type="SFMatrix4d" accessType="initializeOnly" value="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0"/>
+      <field name="SFVec2f0" type="SFVec2f" accessType="initializeOnly"/>
+      <field name="SFVec2d0" type="SFVec2d" accessType="initializeOnly"/>
+      <field name="SFVec3f0" type="SFVec3f" accessType="initializeOnly"/>
+      <field name="SFVec3d0" type="SFVec3d" accessType="initializeOnly"/>
+      <field name="SFVec4f0" type="SFVec4f" accessType="initializeOnly"/>
+      <field name="SFVec4d0" type="SFVec4d" accessType="initializeOnly"/>
+      <field name="SFColor0" type="SFColor" accessType="initializeOnly"/>
+      <field name="SFColorRGBA0" type="SFColorRGBA" accessType="initializeOnly"/>
+      <field name="SFRotation0" type="SFRotation" accessType="initializeOnly"/>
+      <field name="SFMatrix3f0" type="SFMatrix3f" accessType="initializeOnly"/>
+      <field name="SFMatrix3d0" type="SFMatrix3d" accessType="initializeOnly"/>
+      <field name="SFMatrix4f0" type="SFMatrix4f" accessType="initializeOnly"/>
+      <field name="SFMatrix4d0" type="SFMatrix4d" accessType="initializeOnly"/>
       <field name="SFImage0" type="SFImage" accessType="initializeOnly" value="0 0 0"/>
-      <field name="SFVec4fx" type="SFVec4f" accessType="initializeOnly" value="1 0 0 0"/>
-      <field name="SFVec4dx" type="SFVec4d" accessType="initializeOnly" value="1 0 0 0"/>
-      <field name="SFColorRGBAx" type="SFColorRGBA" accessType="initializeOnly" value="1 0 0 0"/>
-      <field name="SFRotationx" type="SFRotation" accessType="initializeOnly" value="1 0 1 0"/>
-      <field name="SFBool" type="SFBool" accessType="initializeOnly" value="false"/>
-      <field name="SFInt32" type="SFInt32" accessType="initializeOnly" value="0"/>
-      <field name="SFFloat" type="SFFloat" accessType="initializeOnly" value="0"/>
-      <field name="SFDouble" type="SFDouble" accessType="initializeOnly" value="0"/>
-      <field name="SFTime" type="SFTime" accessType="initializeOnly" value="0"/>
+      <field name="SFVec4fx" type="SFVec4f" accessType="initializeOnly"/>
+      <field name="SFVec4dx" type="SFVec4d" accessType="initializeOnly"/>
+      <field name="SFColorRGBAx" type="SFColorRGBA" accessType="initializeOnly"/>
+      <field name="SFRotationx" type="SFRotation" accessType="initializeOnly"/>
+      <field name="SFBool" type="SFBool" accessType="initializeOnly"/>
+      <field name="SFInt32" type="SFInt32" accessType="initializeOnly"/>
+      <field name="SFFloat" type="SFFloat" accessType="initializeOnly"/>
+      <field name="SFDouble" type="SFDouble" accessType="initializeOnly"/>
+      <field name="SFTime" type="SFTime" accessType="initializeOnly"/>
       <field name="SFString" type="SFString" accessType="initializeOnly" value=""/>
       <field name="MFVec3f" type="MFVec3f" accessType="initializeOnly" value=""/>
       <field name="MFString" type="MFString" accessType="initializeOnly" value=""/>

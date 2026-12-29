@@ -46,13 +46,13 @@ bool applyNumericField(VrmlTokenizer &tok, X3DNode &node, const FieldInfo &field
   return true;
 }
 
-// A PROTO or author field value of a non-node, non-enum type. One that does
-// not parse is noted as `owner`.`name`.
+// The value in a PROTO, Script or shader field declaration of a non-node,
+// non-enum type. One that does not parse is noted as `owner`.`name`.
 std::any readFieldValue(VrmlTokenizer &tok, X3DFieldType type, const std::string &owner,
                         const std::string &name) {
   std::any value = readNumericValue(tok, type);
   if (!value.has_value())
-    value = parseCheckedValue(owner, name, type, build::collectFieldValue(tok, type));
+    value = parseCheckedValue(owner, name, type, build::collectFieldValue(tok, type), kNoDeclaredValue);
   return value;
 }
 
@@ -1181,7 +1181,7 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
                decl->type != X3DFieldType::MFEnum) {
       fv.value = readNumericValue(tok, decl->type);
       if (!fv.value.has_value()) {
-        fv.value = parseSuppliedValue(inst.name, fname, decl->type,
+        fv.value = parseCheckedValue(inst.name, fname, decl->type,
                                       build::collectFieldValue(tok, decl->type));
         if (!fv.value.has_value()) continue; // the interface default stands
       }

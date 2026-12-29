@@ -10,7 +10,7 @@
 // font (font8x8.hpp), so the headless rasterizer shows real text out of the box.
 //
 // Pipeline: makeBuiltinFont() builds (a) an RGBA atlas (white ink, transparent
-// background; 16x8 grid of 8x8 cells = 128x64) and (b) a FontMetrics lambda whose
+// background; 16x8 grid of 16x16 cells = 256x128) and (b) a FontMetrics lambda whose
 // per-codepoint UVs index that atlas. Pass the metrics to the extractor via
 // MeshBuildOptions.fontMetrics; bind the atlas in the glyph draw path (the quads
 // then sample real letter shapes — see SceneRender.hpp).

@@ -5,6 +5,7 @@
 #include "JsonWriter.hpp"
 #include "XmlWriter.hpp"
 #include "X3DParse.hpp"
+#include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 
@@ -141,6 +142,30 @@ TEST_CASE("a single value that cannot be read keeps the field's default") {
       CHECK(anyContains(w, "Transform.scale=\"2\": expected 3 values, got 1; the default is kept "
                            "(a uniform scale is \"2 2 2\")"));
     }
+  }
+  SUBCASE("a short value in ClassicVRML leaves the next field alone") {
+    const auto doc = x3d::codec::parseDocument(
+        "#X3D V4.0 utf8\nTransform { scale 2 translation 1 0 0 children [ Group { } ] }\n",
+        Encoding::ClassicVRML);
+    CHECK(transform(doc)->getScale() == one);
+    CHECK(transform(doc)->getTranslation() == x3d::core::SFVec3f{1, 0, 0});
+    CHECK(transform(doc)->getChildren().size() == 1);
+    CHECK(doc.readerWarnings.size() == 1);
+  }
+  SUBCASE("integers") {
+    for (const std::string wire : {"99999999999", ".5", "0xZZ", "abc"}) {
+      CAPTURE(wire);
+      const auto doc = scene("<Switch whichChoice='" + wire + "'/>");
+      const auto choice = std::dynamic_pointer_cast<x3d::nodes::Switch>(doc.scene.rootNodes.at(0));
+      CHECK(choice->getWhichChoice() == -1);
+      CHECK(anyContains(valueWarnings(doc), "the default is kept"));
+    }
+  }
+  SUBCASE("a declaration takes its type's default") {
+    const auto doc = scene(
+        "<Script><field name='r' type='SFRotation' accessType='initializeOnly' value='0 1 0'/></Script>");
+    CHECK(anyContains(valueWarnings(doc), "expected 4 values, got 3; the default of its type is used"));
+    CHECK(x3d::codec::XmlWriter().writeDocument(doc).find("value=") == std::string::npos);
   }
   SUBCASE("a short tuple and a word") {
     const auto doc = scene("<Transform translation='1 2' scale='1 big 1' rotation='0 1 0'/>");
