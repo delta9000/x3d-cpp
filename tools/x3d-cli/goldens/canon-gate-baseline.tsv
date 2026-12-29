@@ -21,10 +21,6 @@ canon-t2:x3d-code/www.web3d.org/x3d/content/examples/ConformanceNist/Miscellaneo
 canon-t2:x3d-code/www.web3d.org/x3d/content/examples/ConformanceNist/STEP/CTC05/NistCtc05Asme1Ap203Occ.x3d	PASS
 canon-t2:x3d-code/www.web3d.org/x3d/content/examples/ConformanceNist/Sensors/VisibilitySensor/centersize.x3d	PASS
 canon-t2:x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Medical/originals/head.x3d	FAIL
-canon-t2:x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Skeleton/l_caninec.x3d	FAIL
-canon-t2:x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Skeleton/lprem2lc.x3d	FAIL
-canon-t2:x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Skeleton/r_tarsal_proximal_phalanx_4.x3d	FAIL
-canon-t2:x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Skeleton/rfreecrt.x3d	FAIL
 canon-t2:x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/WinterAndSpring/originals/FlowerGardens.x3d	FAIL
 canon-t2:x3d-code/www.web3d.org/x3d/content/examples/Savage/AircraftFixedWing/F18BlueAngelUnitedStates/BlueAngelF18StandAlone.x3d	FAIL
 canon-t2:x3d-code/www.web3d.org/x3d/content/examples/Savage/AircraftHelicopters/HelicopterUnitedStates/SightGauge.x3d	PASS

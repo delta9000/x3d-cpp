@@ -29,15 +29,17 @@ cmake --build --preset dev --target x3d_events_tests
 |---|---|---|
 | `runtime/math/`, `runtime/scene/` | `x3d_geometry_scene_tests` | `./build/x3d_geometry_scene_tests` |
 | `runtime/codecs/` | `x3d_codecs_tests` | `./build/x3d_codecs_tests` |
-| `runtime/parse/` | `x3d_parse_tests` | `./build/x3d_parse_tests` |
+| `runtime/parse/`, except the next row | `x3d_parse_tests` | `./build/x3d_parse_tests` |
+| The file readers | `x3d_parse_reader x3d_classic_vrml_reader x3d_vrml97_reader x3d_json_reader` | `ctest --preset dev -R _reader$` |
 | `runtime/events/` | `x3d_events_tests` | `./build/x3d_events_tests` |
 | `runtime/extract/`, `runtime/geometry/` | `x3d_extract_tests` | `./build/x3d_extract_tests` |
 | `adapters/c_api/` | `x3d_c_api_doctest` | `./build/x3d_c_api_doctest` |
 | `adapters/x3drc/` | `x3drc_server_test` | `./build/x3drc_server_test` |
-| The `x3d` command | `x3d_cli` | `ctest --preset dev -R x3d_cli_test` |
+| The `x3d` command | `x3d_cli x3d_scene_run` | `ctest --preset dev -R x3d_cli_test` |
 | What a scene does | `x3d_scene_run` | `uv run python scripts/scene_suite.py check --runner build/x3d_scene_run tests/scenes/<Component>` |
 
-For another directory, find the target that lists its test file:
+For another directory, and for a test file of these that has its own binary
+(Inline, PROTO and Script field tests among them), find the target that lists it:
 `grep -rn my_feature_test.cpp cmake adapters`. A new test file goes in that same
 list.
 

@@ -21,6 +21,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["examples/cpu_raster/cpuraster/Raster.cpp"], {"cpp", "examples", "webgpu", "wgpu"}),
         (["tests/spec_models/binding.py"], {"cpp_tests"}),
         (["scripts/scene_relations.py"], {"cpp_tests", "physics"}),
+        (["scripts/fetch_corpus.sh"], {"cpp_tests"}),
         (["tests/spec_models/layout.py"], {"cpp_tests", "examples", "webgpu"}),
         (["tests/spec_models/volume_pixels.py"], {"cpp_tests", "webgpu"}),
         (["runtime/extract/SceneExtractor.cpp"], {"cpp", "webgpu"}),

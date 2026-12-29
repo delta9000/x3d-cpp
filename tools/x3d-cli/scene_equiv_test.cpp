@@ -8,7 +8,7 @@
 //   4. A scene with an extra root node is not equivalent.
 //   5. A scene with an added ROUTE is not equivalent.
 //   6. Equal scenes with ROUTEs are equivalent (order-insensitive).
-//   7. Script and shader text is equal in sourceCode and in url.
+//   7. Script and shader text is equal in sourceCode and first in url.
 #include "doctest/doctest.h"
 #include "scene_equiv.hpp"
 #include "x3d/document.hpp"
@@ -204,4 +204,28 @@ TEST_CASE("program text is equivalent in sourceCode and in url") {
             CHECK_FALSE(x3d_cli::sceneEquivalent(scene(script, shader + "x").scene, b.scene, why));
         }
     }
+}
+
+TEST_CASE("a program in url is equivalent only in the place that sourceCode has") {
+    const auto script = [](const std::string &urls, const std::string &source) {
+        return sdk::parseDocument("<X3D version='4.0' profile='Full'><Scene><Script DEF='S' url='" + urls + "'>" +
+                                      (source.empty() ? "" : "<![CDATA[" + source + "]]>") +
+                                      "</Script></Scene></X3D>",
+                                  x3d::codec::Encoding::XML);
+    };
+    const auto equal = [](const sdk::X3DDocument &a, const sdk::X3DDocument &b) {
+        std::string why;
+        const bool result = x3d_cli::sceneEquivalent(a.scene, b.scene, why);
+        CHECK(x3d_cli::sceneEquivalent(b.scene, a.scene, why) == result);
+        return result;
+    };
+    const auto text = script("\"a.js\"", "f()");
+    CHECK(equal(text, script("\"ecmascript:f()\" \"a.js\"", "")));
+    CHECK_FALSE(equal(text, script("\"a.js\" \"ecmascript:f()\"", "")));
+    CHECK_FALSE(equal(text, script("\"ecmascript:f()\"", "")));
+    CHECK_FALSE(equal(text, script("\"a.js\"", "")));
+    // With the program on both sides in the same field, every entry counts.
+    CHECK_FALSE(equal(script("\"a.js\" \"ecmascript:f()\"", ""), script("\"ecmascript:f()\" \"a.js\"", "")));
+    CHECK_FALSE(equal(script("\"ecmascript:f()\"", ""), script("\"vrmlscript:f()\"", "")));
+    CHECK_FALSE(equal(text, script("", "f()")));
 }

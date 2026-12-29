@@ -190,12 +190,14 @@ jobs:
           key: x3d-corpus-${{ hashFiles('tools/x3d-cli/goldens/subset.txt') }}
       - name: Corpus regressions (`mise run cli-gate-regression`)
         if: ${{ !cancelled() }}
+        id: corpus-gate
+        timeout-minutes: 15
         run: |
           scripts/fetch_corpus.sh
           build-ci/x3d_cli_gate build-ci/x3d .x3d-corpus tools/x3d-cli/goldens --gate
           build-ci/x3d_canon_gate build-ci/x3d .x3d-corpus tools/x3d-cli/goldens --gate
       - name: Save the X3D corpus
-        if: ${{ !cancelled() && steps.corpus.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        if: ${{ !cancelled() && steps.corpus-gate.outcome == 'success' && steps.corpus.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: .x3d-corpus

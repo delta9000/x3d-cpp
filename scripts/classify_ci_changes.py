@@ -57,6 +57,7 @@ CPP_PATTERNS = (
 CPP_TEST_PATTERNS = (
     r"^tests/spec_models/",
     r"^scripts/(?:check_c_exports|scene_relations|spec_oracle)\.py$",
+    r"^scripts/fetch_corpus\.sh$",
 )
 
 GENERATOR_PATTERNS = (

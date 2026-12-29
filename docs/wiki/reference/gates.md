@@ -299,12 +299,13 @@ declarations or friends.
 - It rejects failures of items recorded as passing in the committed CLI and
   canonical baselines.
 - The task first fetches the scenes that `.x3d-corpus/` lacks from web3d.org
-  (300 files, 9 MB), with their Inline and EXTERNPROTO dependencies. Offline it
-  uses what is there. `mise run corpus-fetch` does the same alone.
+  (300 files, 9 MB), with their Inline and EXTERNPROTO dependencies. It
+  fails when a file of the subset is still missing, so offline it passes only
+  after a complete fetch. `mise run corpus-fetch` does the same alone.
 - An argument or `X3D_CORPUS_DIR` names another corpus, which the task does not
   add to. An empty or missing corpus fails.
-- A round trip compares a Script's or shader's text whether the encoding keeps
-  it in `sourceCode` or, as ClassicVRML does, in `url`.
+- A round trip treats a Script or shader program in `sourceCode` as equal to the
+  same program in the first `url` entry, where ClassicVRML writes it.
 
 Canonical tier 1 checks idempotence on every input and needs no baseline rows.
 Tiers 2 and 3 compare with local X3DJSAIL canonical fixtures. Without those

@@ -20,7 +20,8 @@
 #
 # CORPUS_DIR defaults to $X3D_CORPUS_DIR, else <repo>/.x3d-corpus (gitignored).
 # Re-runs are incremental: already-present files are skipped, so it is cheap to
-# run again after the subset grows.
+# run again after the subset grows. Exits 1 when a file of the subset is missing;
+# a dependency that the archive does not have is only skipped.
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,7 +45,7 @@ fetch_one() {
   [[ -f "${dest}" ]] && { echo "HAVE"; return; }
   mkdir -p "$(dirname "${dest}")"
   # An interrupted download must not count as a file that is there.
-  if curl -sfL --retry 2 --max-time 60 -o "${dest}.part" "${LIVE}/${rel}" 2>/dev/null; then
+  if curl -sfL --retry 2 --connect-timeout 10 --max-time 30 -o "${dest}.part" "${LIVE}/${rel}" 2>/dev/null; then
     mv "${dest}.part" "${dest}"; echo "GOT"
   else
     rm -f "${dest}.part"; echo "MISS ${rel}"
@@ -68,10 +69,9 @@ mapfile -t want < <(sed "s#^${PREFIX}##" "${SUBSET}" | grep -vE '^\s*$')
 printf '%s\n' "${want[@]}" | xargs -P "${JOBS}" -I{} bash -c 'fetch_one "$@"' _ {} > "${FETCH_LOG}" 2>&1
 subset_got=$(grep -c '^GOT'  "${FETCH_LOG}" || true)
 subset_miss=$(grep -c '^MISS' "${FETCH_LOG}" || true)
-echo "  subset: ${subset_got} fetched, ${subset_miss} unavailable upstream"
+echo "  subset: ${subset_got} fetched, ${subset_miss} unavailable"
 if [[ "${subset_miss}" -gt 0 ]]; then
-  echo "  (these are absent from the live archive — typically pruned upstream since the"
-  echo "   subset was committed; the gates tolerate a few missing subset entries):"
+  echo "  missing:"
   grep '^MISS' "${FETCH_LOG}" | sed 's/^MISS /    - /'
 fi
 echo
@@ -114,6 +114,11 @@ done
 echo
 
 scene_count=$(find "${EXROOT}" -type f \( -name '*.x3d' -o -name '*.x3dv' -o -name '*.wrl' -o -name '*.json' \) | wc -l)
+if [[ "${subset_miss}" -gt 0 ]]; then
+  echo "ERROR: ${subset_miss} file(s) of ${SUBSET##*/} are missing, so the gates would skip them." >&2
+  echo "Run this again when ${LIVE} answers. Remove a file that the archive dropped from the list." >&2
+  exit 1
+fi
 echo "Done. ${scene_count} scene files under ${CORPUS_DIR} ($(du -sh "${CORPUS_DIR}" | cut -f1))."
 echo
 if [[ -n "${X3D_CORPUS_DIR:-}" || "${CORPUS_DIR}" == "${REPO_ROOT}/.x3d-corpus" ]]; then
