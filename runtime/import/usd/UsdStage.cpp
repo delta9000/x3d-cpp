@@ -236,6 +236,7 @@ void makeMesh(PrimSpec &ps, const Surface &s) {
   if (ps.typeName() == "Plane" && !attribute(ps, "doubleSided")) put(ps, "doubleSided", true, false);
   keepConstantPrimvars(ps);
   ps.typeName() = "Mesh";
+  ps.props().erase("orientation"); // USD tessellates its shapes right-handed
   put(ps, "points", s.points);
   put(ps, "normals", s.normals);
   ps.props()["normals"].attribute().metas().interpolation = tu::Interpolation::Vertex;
@@ -351,7 +352,7 @@ public:
   Builder(std::vector<std::string> &warnings) : warnings_(warnings) {}
 
   UsdStage run(tu::Layer &layer) {
-    for (auto &[name, ps] : layer.primspecs()) findPrototypes(ps);
+    for (auto &[name, ps] : layer.primspecs()) index(ps, "/" + name);
     out_.stage.metas() = layer.metas();
     for (const auto &name : layer.metas().primChildren) {
       const auto it = layer.primspecs().find(name.str());
@@ -370,6 +371,7 @@ private:
   std::vector<std::string> &warnings_;
   UsdStage out_;
   std::set<std::string> prototypes_;
+  std::map<std::string, std::string> shaders_; ///< Shader prim -> its info:id
   std::size_t hiddenPurposes_ = 0;
   std::map<std::string, std::size_t> unsupported_;
 
@@ -377,14 +379,44 @@ private:
     if (std::find(warnings_.begin(), warnings_.end(), w) == warnings_.end()) warnings_.push_back(std::move(w));
   }
 
-  void findPrototypes(PrimSpec &ps) {
+  /// The prototypes and shaders under the prim at `path`.
+  void index(PrimSpec &ps, const std::string &path) {
+    if (ps.typeName() == "Shader") shaders_.emplace(path, token(ps, "info:id", ""));
     if (ps.typeName() == "PointInstancer")
       if (const auto it = ps.props().find("prototypes"); it != ps.props().end() && it->second.is_relationship()) {
         const tu::Relationship &rel = it->second.get_relationship();
         if (rel.is_path()) prototypes_.insert(rel.targetPath.prim_part());
         for (const auto &p : rel.targetPathVector) prototypes_.insert(p.prim_part());
       }
-    for (auto &child : ps.children()) findPrototypes(child);
+    for (auto &child : ps.children()) index(child, path + "/" + child.name());
+  }
+
+  /// In USD a connected input reads its source, whatever value is authored
+  /// beside the connection; tinyusdz reads the value. Drops the value when the
+  /// source is one that Tydra follows.
+  void preferConnections(PrimSpec &ps, const std::string &path) {
+    const bool surface = token(ps, "info:id", "") == "UsdPreviewSurface";
+    for (auto &[name, property] : ps.props()) {
+      if (name.compare(0, 7, "inputs:") != 0 || !property.is_attribute()) continue;
+      tu::Attribute &a = property.attribute();
+      if (a.connections().empty() || a.is_connection()) continue;
+      const tu::Path &source = a.connections().front();
+      const auto shader = shaders_.find(source.prim_part());
+      const std::string id = shader == shaders_.end() ? "" : shader->second;
+      const bool followed = id == "UsdUVTexture" ||
+                            (!surface && (id == "UsdTransform2d" || id.compare(0, 16, "UsdPrimvarReader") == 0));
+      if (!followed || a.connections().size() != 1) {
+        warn("shader '" + path + "': the connection of " + name + " to '" + source.full_path_name() +
+             "' is not read; the input's own value is used");
+        continue;
+      }
+      tu::Attribute connected;
+      connected.set_type_name(a.type_name());
+      connected.set_connections(a.connections());
+      connected.metas() = a.metas();
+      connected.variability() = a.variability();
+      a = std::move(connected);
+    }
   }
 
   /// Whether a prototype is at, below or above `path`.
@@ -478,6 +510,7 @@ private:
       }
       if (ps.typeName() == "Mesh") normalize(ps, path);
     }
+    if (type == "Shader") preferConnections(ps, path);
     if (type == "Shader") // read as `uniform` constants
       for (const char *name : {"inputs:scale", "inputs:bias"}) {
         tu::Attribute *a = attribute(ps, name);

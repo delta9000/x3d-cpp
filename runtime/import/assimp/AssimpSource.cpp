@@ -14,6 +14,7 @@
 #include <assimp/DefaultIOSystem.h>
 #include <assimp/GltfMaterial.h>
 #include <assimp/Importer.hpp>
+#include <assimp/commonMetaData.h>
 #include <assimp/config.h>
 #include <assimp/material.h>
 #include <assimp/postprocess.h>
@@ -712,6 +713,22 @@ void applyFbxAxes(aiScene &s) {
   s.mRootNode->mTransformation = m * s.mRootNode->mTransformation;
 }
 
+/// FBX files state how many centimetres one unit is, and X3D measures in
+/// metres. Assimp applies it only with aiProcess_GlobalScale, which rewrites
+/// every mesh; the root's transform does it here.
+void applyFbxUnits(aiScene &s) {
+  if (!s.mMetaData || !s.mRootNode) return;
+  double centimetres = 1; // what FBX assumes
+  float single = 0;
+  if (!s.mMetaData->Get("UnitScaleFactor", centimetres) && s.mMetaData->Get("UnitScaleFactor", single))
+    centimetres = static_cast<double>(single);
+  if (!std::isfinite(centimetres) || centimetres <= 0) return;
+  const auto k = static_cast<ai_real>(centimetres * 0.01);
+  if (std::fabs(k - 1) < 1e-6f) return;
+  aiMatrix4x4 m;
+  s.mRootNode->mTransformation = aiMatrix4x4::Scaling(aiVector3D(k, k, k), m) * s.mRootNode->mTransformation;
+}
+
 /// Assimp's validation refuses a whole file for a mesh without vertices or
 /// faces, and for a scene without meshes. Drops the empty meshes, makes a mesh
 /// of vertices alone the point cloud it is, and marks a scene without meshes
@@ -789,7 +806,6 @@ ImportScene AssimpSource::load(const std::string &path) {
   Assimp::Importer importer;
   importer.SetIOHandler(new ConfinedFiles(path)); // owned by the importer
   importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
-  importer.SetPropertyBool(AI_CONFIG_FBX_CONVERT_TO_M, true);
   // Otherwise a file without meshes gets a made-up one along its joints.
   importer.SetPropertyBool(AI_CONFIG_IMPORT_NO_SKELETON_MESHES, true);
   const unsigned flags = aiProcess_Triangulate | aiProcess_JoinIdenticalVertices |
@@ -805,8 +821,13 @@ ImportScene AssimpSource::load(const std::string &path) {
   const bool useful = scene->mNumCameras || scene->mNumLights || scene->mNumAnimations;
   if ((scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) && (scene->mNumMeshes || !useful))
     throw std::runtime_error("assimp read '" + path + "' only partly (incomplete scene)");
-  if (hasExtension(path, {".fbx"})) applyFbxAxes(*const_cast<aiScene *>(scene));
+  if (hasExtension(path, {".fbx"})) {
+    applyFbxAxes(*const_cast<aiScene *>(scene));
+    applyFbxUnits(*const_cast<aiScene *>(scene));
+  }
   ImportScene out;
+  if (aiString notice; scene->mMetaData && scene->mMetaData->Get(AI_METADATA_SOURCE_COPYRIGHT, notice))
+    out.copyright = notice.C_Str();
   Reader(*scene, path, out).run();
   return out;
 }

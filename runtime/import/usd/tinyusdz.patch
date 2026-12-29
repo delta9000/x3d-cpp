@@ -826,7 +826,7 @@ index 3a5ce470f..7532af5d5 100644
      return true;
    }
 diff --git a/src/tydra/render-data.cc b/src/tydra/render-data.cc
-index 866e4683f..d70770562 100644
+index 866e4683f..754eed71c 100644
 --- a/src/tydra/render-data.cc
 +++ b/src/tydra/render-data.cc
 @@ -1666,6 +1666,7 @@ bool TriangulatePolygon(
@@ -837,7 +837,83 @@ index 866e4683f..d70770562 100644
  
        std::vector<uint32_t> indices = mapbox::earcut<uint32_t>(polygon_2d);
        //  => result = 3 * faces, clockwise
-@@ -2356,6 +2357,8 @@ bool ListUVNames(const RenderMaterial &material,
+@@ -2202,24 +2203,6 @@ static bool ComputeTangentsAndBinormals(
+   return true;
+ }
+ 
+-//
+-// Compute geometric normal in CCW(Counter Clock-Wise) manner
+-// Also computes the area of the input triangle.
+-//
+-inline static value::float3 GeometricNormal(const value::float3 v0,
+-                                            const value::float3 v1,
+-                                            const value::float3 v2,
+-                                            float &area) {
+-  const value::float3 v10 = v1 - v0;
+-  const value::float3 v20 = v2 - v0;
+-
+-  value::float3 Nf = vcross(v10, v20);  // CCW
+-  area = 0.5f * vlength(Nf);
+-  Nf = vnormalize(Nf);
+-
+-  return Nf;
+-}
+-
+ //
+ // Compute a normal for vertices.
+ // Normal vector is computed as weighted(by the area of the triangle) vector.
+@@ -2232,6 +2215,14 @@ static bool ComputeNormals(const std::vector<vec3> &vertices,
+                            const std::vector<uint32_t> &faceVertexIndices,
+                            std::vector<vec3> &normals, std::string *err) {
+   normals.assign(vertices.size(), {0.0f, 0.0f, 0.0f});
++  std::vector<value::double3> sums(vertices.size(), {0.0, 0.0, 0.0});
++  const auto edge = [&](uint32_t from, uint32_t to) {
++    value::double3 e;
++    for (size_t c = 0; c < 3; c++) {
++      e[c] = double(vertices[to][c]) - double(vertices[from][c]);
++    }
++    return e;
++  };
+ 
+   size_t faceVertexIndexOffset{0};
+   for (size_t f = 0; f < faceVertexCounts.size(); f++) {
+@@ -2263,9 +2254,9 @@ static bool ComputeNormals(const std::vector<vec3> &vertices,
+           fmt::format("vertexIndex2 {} exceeds vertices.size {}", vidx2, vertices.size()));
+     }
+ 
+-    float area{0.0f};
+-    value::float3 Nf = GeometricNormal(vertices[vidx0], vertices[vidx1],
+-                                       vertices[vidx2], area);
++    // Twice the area times the unit normal. vlength() counts a short vector as
++    // zero, so nothing is normalized with it: faces can be of any size.
++    const value::double3 Nf = vcross(edge(vidx0, vidx1), edge(vidx0, vidx2));
+ 
+     for (size_t v = 0; v < nv; v++) {
+       uint32_t vidx = faceVertexIndices[faceVertexIndexOffset + v];
+@@ -2273,14 +2264,20 @@ static bool ComputeNormals(const std::vector<vec3> &vertices,
+         PUSH_ERROR_AND_RETURN(fmt::format(
+             "vertexIndex exceeds vertices.size {}", vertices.size()));
+       }
+-      normals[vidx] += area * Nf;
++      for (size_t c = 0; c < 3; c++) {
++        sums[vidx][c] += Nf[c];
++      }
+     }
+ 
+     faceVertexIndexOffset += nv;
+   }
+ 
+   for (size_t v = 0; v < normals.size(); v++) {
+-    normals[v] = vnormalize(normals[v]);
++    const value::double3 &n = sums[v];
++    const double len = std::hypot(n[0], n[1], n[2]);
++    if (len > 0.0 && std::isfinite(len)) {
++      normals[v] = {float(n[0] / len), float(n[1] / len), float(n[2] / len)};
++    }
+   }
+ 
+   return true;
+@@ -2356,6 +2353,8 @@ bool ListUVNames(const RenderMaterial &material,
    };
  
    fun_vec3(material.surfaceShader.diffuseColor);
@@ -846,7 +922,7 @@ index 866e4683f..d70770562 100644
    fun_vec3(material.surfaceShader.normal);
    fun_float(material.surfaceShader.metallic);
    fun_float(material.surfaceShader.roughness);
-@@ -2915,7 +2918,7 @@ bool RenderSceneConverter::ConvertMesh(
+@@ -2915,7 +2914,7 @@ bool RenderSceneConverter::ConvertMesh(
              "faceVertexIndices[{}] contains negative index value {}.", i,
              indices[i]));
        }
@@ -855,7 +931,7 @@ index 866e4683f..d70770562 100644
          PUSH_ERROR_AND_RETURN(
              fmt::format("faceVertexIndices[{}] {} exceeds points.size {}.", i,
                          indices[i], dst.points.size()));
-@@ -3039,85 +3042,50 @@ bool RenderSceneConverter::ConvertMesh(
+@@ -3039,85 +3038,50 @@ bool RenderSceneConverter::ConvertMesh(
    // key:slotId, value:texcoord data
    std::unordered_map<uint32_t, VertexAttribute> uvAttrs;
  
@@ -890,7 +966,7 @@ index 866e4683f..d70770562 100644
 -    for (auto mit = rmaterial_map.i_begin(); mit != rmaterial_map.i_end();
 -         mit++) {
 -      int64_t rmaterial_id = int64_t(mit->first);
- 
+-
 -      if ((rmaterial_id > -1) && (size_t(rmaterial_id) < materials.size())) {
 -        const RenderMaterial &material = materials[size_t(rmaterial_id)];
 -
@@ -899,7 +975,7 @@ index 866e4683f..d70770562 100644
 -          DCOUT("Failed to list UV names");
 -          return false;
 -        }
--
+ 
 -        for (auto it = uvname_map.i_begin(); it != uvname_map.i_end(); it++) {
 -          uint64_t slotId = it->first;
 -          std::string uvname = it->second;
@@ -978,7 +1054,7 @@ index 866e4683f..d70770562 100644
    if (mesh.has_primvar(env.mesh_config.default_tangents_primvar_name)) {
      GeomPrimvar pvar;
  
-@@ -3237,8 +3205,10 @@ bool RenderSceneConverter::ConvertMesh(
+@@ -3237,8 +3201,10 @@ bool RenderSceneConverter::ConvertMesh(
      }
  
      dst.normals.get_data().resize(normals.size() * sizeof(value::normal3f));
@@ -991,7 +1067,7 @@ index 866e4683f..d70770562 100644
      dst.normals.elementSize = 1;
      dst.normals.stride = sizeof(value::normal3f);
      dst.normals.format = VertexAttributeFormat::Vec3;
-@@ -3748,7 +3718,7 @@ bool RenderSceneConverter::ConvertMesh(
+@@ -3748,7 +3714,7 @@ bool RenderSceneConverter::ConvertMesh(
  
      // Explicit joint orders
      // If the mesh has `skel:joints`, remap jointIndex.
@@ -1000,7 +1076,19 @@ index 866e4683f..d70770562 100644
        std::vector<value::token> joints = mesh.get_joints();
        //if ((dst.skel_id >= 0) && joints.size()) {
        //  DCOUT("has explicit joint orders.\n");
-@@ -4403,8 +4373,16 @@ bool RenderSceneConverter::ConvertUVTexture(const RenderSceneConverterEnv &env,
+@@ -3908,6 +3874,11 @@ bool RenderSceneConverter::ConvertMesh(
+       DCOUT("compute normals failed.");
+       return false;
+     }
++    if (!dst.is_rightHanded) {
++      for (auto &n : normals) {
++        n = {-n[0], -n[1], -n[2]};
++      }
++    }
+ 
+     dst.normals.set_buffer(reinterpret_cast<const uint8_t *>(normals.data()),
+                            normals.size() * sizeof(vec3));
+@@ -4403,8 +4374,16 @@ bool RenderSceneConverter::ConvertUVTexture(const RenderSceneConverterEnv &env,
      } else {
  
        Asset asset;
@@ -1019,7 +1107,7 @@ index 866e4683f..d70770562 100644
          
          // store resolved asset path.
          texImage.asset_identifier = resolvedPath;
-@@ -4995,6 +4973,8 @@ bool RenderSceneConverter::ConvertPreviewSurfaceShader(
+@@ -4995,6 +4974,8 @@ bool RenderSceneConverter::ConvertPreviewSurfaceShader(
  
    PreviewSurfaceShader rshader;
  
@@ -1028,7 +1116,7 @@ index 866e4683f..d70770562 100644
    if (shader.useSpecularWorkflow.authored()) {
      if (shader.useSpecularWorkflow.is_blocked()) {
        PUSH_ERROR_AND_RETURN(
-@@ -5017,70 +4997,70 @@ bool RenderSceneConverter::ConvertPreviewSurfaceShader(
+@@ -5017,70 +4998,70 @@ bool RenderSceneConverter::ConvertPreviewSurfaceShader(
    if (!ConvertPreviewSurfaceShaderParam(env, shader_abs_path,
                                          shader.diffuseColor, "diffuseColor",
                                          rshader.diffuseColor)) {
@@ -1112,7 +1200,7 @@ index 866e4683f..d70770562 100644
    }
  
    (*rshader_out) = rshader;
-@@ -5267,11 +5247,11 @@ bool MeshVisitor(const tinyusdz::Path &abs_path, const tinyusdz::Prim &prim,
+@@ -5267,11 +5248,11 @@ bool MeshVisitor(const tinyusdz::Path &abs_path, const tinyusdz::Prim &prim,
          if (!visitorEnv->converter->ConvertMaterial(*visitorEnv->env,
                                                      bound_material_path,
                                                      *bound_material, &rmat)) {
@@ -1129,7 +1217,7 @@ index 866e4683f..d70770562 100644
          }
  
          // Assign new material ID
-@@ -5464,13 +5444,9 @@ bool MeshVisitor(const tinyusdz::Path &abs_path, const tinyusdz::Prim &prim,
+@@ -5464,13 +5445,9 @@ bool MeshVisitor(const tinyusdz::Path &abs_path, const tinyusdz::Prim &prim,
                *visitorEnv->env, abs_path, *pmesh, material_path,
                subset_material_path_map, visitorEnv->converter->materialMap,
                material_subsets, blendshapes, &rmesh)) {
@@ -1146,7 +1234,7 @@ index 866e4683f..d70770562 100644
        }
  
        uint64_t mesh_id = uint64_t(visitorEnv->converter->meshes.size());
-@@ -5843,7 +5819,7 @@ bool RenderSceneConverter::ConvertSkelAnimation(const RenderSceneConverterEnv &e
+@@ -5843,7 +5820,7 @@ bool RenderSceneConverter::ConvertSkelAnimation(const RenderSceneConverterEnv &e
            weightsMap[blendShapes[i].str()].static_value = ws[i];
          }
  

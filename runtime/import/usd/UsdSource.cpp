@@ -563,6 +563,7 @@ private:
       // Faces, split by materialBind GeomSubsets.
       const std::vector<std::uint32_t> &idx = um.faceVertexIndices();
       const std::size_t faces = idx.size() / 3;
+      const bool leftHanded = !um.is_rightHanded;
       if (!um.is_triangulated() && !um.faceVertexCounts().empty() &&
           std::any_of(um.faceVertexCounts().begin(), um.faceVertexCounts().end(), [](std::uint32_t c) { return c != 3; }))
         warn("mesh '" + base.name + "' was not triangulated; non-triangle faces dropped");
@@ -591,6 +592,9 @@ private:
         } else {
           m = compact(base, idx, faceList, vertices);
         }
+        // X3D's front faces wind counterclockwise, a left-handed mesh's clockwise.
+        if (leftHanded)
+          for (std::size_t i = 0; i + 2 < m.indices.size(); i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
         const int usdMat = partMaterial[static_cast<std::size_t>(part)];
         m.materialIndex = usdMat >= 0 ? materialFor(usdMat, um.doubleSided)
                                       : displayMaterial(display, displayOpacity, um.doubleSided);
@@ -859,7 +863,70 @@ private:
     out_.nodes[static_cast<std::size_t>(node)].light = static_cast<int>(out_.lights.size()) - 1;
   }
 
-  /// Time-sampled xformOps become TRS channels sampled at their key times.
+  /// The Euler angles in degrees of a time-sampled rotation op, one entry per
+  /// sample; empty for any other op.
+  static std::vector<std::pair<double, std::array<double, 3>>> turns(const tu::XformOp &op) {
+    using Op = tu::XformOp::OpType;
+    std::vector<std::pair<double, std::array<double, 3>>> out;
+    if (op.op_type < Op::RotateX || op.op_type > Op::RotateZYX) return out;
+    const auto samples = op.get_timesamples();
+    if (!samples) return out;
+    for (const auto &sample : samples->get_samples()) {
+      if (sample.blocked) continue;
+      const tu::value::Value &v = sample.value;
+      std::array<double, 3> a{};
+      if (const auto *d = v.as<double>()) a[0] = *d;
+      else if (const auto *f = v.as<float>()) a[0] = static_cast<double>(*f);
+      else if (const auto *h = v.as<tu::value::half>()) a[0] = static_cast<double>(tu::value::half_to_float(*h));
+      else if (const auto *d3 = v.as<tu::value::double3>()) a = {(*d3)[0], (*d3)[1], (*d3)[2]};
+      else if (const auto *f3 = v.as<tu::value::float3>())
+        for (std::size_t i = 0; i < 3; ++i) a[i] = static_cast<double>((*f3)[i]);
+      else if (const auto *h3 = v.as<tu::value::half3>())
+        for (std::size_t i = 0; i < 3; ++i) a[i] = static_cast<double>(tu::value::half_to_float((*h3)[i]));
+      else continue;
+      out.emplace_back(sample.t, a);
+    }
+    return out;
+  }
+
+  /// USD interpolates the angles of a rotation op, X3D the shortest way
+  /// between two orientations. Adds the times in between at which the angles
+  /// have turned by kTurnStep, so that both go the same way round.
+  void addTurnKeys(const tu::Xformable &x, std::set<double> &times, const std::string &name) {
+    constexpr double kTurnStep = 15;                  // degrees
+    constexpr std::size_t kMaxTurnKeys = 1u << 16;    // per prim
+    std::map<double, double> steps; // start of an interval between keys -> steps wanted in it
+    for (const auto &op : x.xformOps) {
+      const auto angles = turns(op);
+      for (std::size_t i = 1; i < angles.size(); ++i) {
+        const auto &[t0, a0] = angles[i - 1];
+        const auto &[t1, a1] = angles[i];
+        if (!(t1 > t0)) continue;
+        double sweep = 0;
+        for (std::size_t c = 0; c < 3; ++c) sweep += std::fabs(a1[c] - a0[c]);
+        for (auto it = times.find(t0); it != times.end() && *it < t1; ++it)
+          if (const auto next = std::next(it); next != times.end())
+            steps[*it] += sweep * (std::min(*next, t1) - *it) / (t1 - t0) / kTurnStep;
+      }
+    }
+    std::vector<double> extra;
+    bool dropped = false;
+    for (const auto &[start, wanted] : steps) {
+      const double end = *std::next(times.find(start));
+      const double n = std::ceil(wanted - 1e-6);
+      if (!(n > 1)) continue;
+      if (!(n <= static_cast<double>(kMaxTurnKeys - extra.size()))) {
+        dropped = true;
+        continue;
+      }
+      for (double k = 1; k < n; ++k) extra.push_back(start + (end - start) * k / n);
+    }
+    times.insert(extra.begin(), extra.end());
+    if (dropped) warn("prim '" + name + "' turns too often between two keys; its rotation there is approximated");
+  }
+
+  /// Time-sampled xformOps become TRS channels sampled at their key times,
+  /// and between them where a rotation turns far.
   void xformAnimation(const tu::Prim &p, int node) {
     const tu::Xformable *x = nullptr;
     if (!tu::CastToXformable(p, &x) || !x || !x->has_timesamples()) return;
@@ -869,6 +936,7 @@ private:
         for (std::size_t i = 0; i < ts->size(); ++i)
           if (auto t = ts->get_time(i)) times.insert(*t);
     if (times.empty()) return;
+    addTurnKeys(*x, times, p.element_name());
     AnimationChannel t, r, s;
     t.path = AnimationChannel::Path::Translation;
     r.path = AnimationChannel::Path::Rotation;

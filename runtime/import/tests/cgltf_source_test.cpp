@@ -790,7 +790,7 @@ TEST_CASE("cgltf: only a complete HAnim marker folds palette entry zero") {
   CHECK(joint->getName() == (marked ? "knee/left" : "Joint"));
   CHECK(h->getName() == (marked ? "Actor" : "Humanoid"));
   CHECK(h->getInfo().empty());
-  CHECK(h->getSkeletalConfiguration() == "BASIC");
+  CHECK(h->getSkeletalConfiguration() == "CUSTOM"); // it holds the bind pose
   CHECK(result.document.version == (fields.find("\"loa\":5") == std::string::npos ? "4.0" : "4.1"));
 }
 
@@ -1035,4 +1035,31 @@ TEST_CASE("cgltf: nesting, node depth and shared data are bounded") {
     R"(","extensions":{"EXT_mesh_gpu_instancing":{"attributes":{"TRANSLATION":0}}}}]})";
   CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("instances.gltf", instances)),
                        doctest::Contains("import budget"), std::runtime_error);
+}
+
+TEST_CASE("cgltf: the copyright notice becomes a rights meta") {
+  Buffer b;
+  std::string json = triangleGltf(b, "", "");
+  const std::string version = "\"version\":\"2.0\"";
+  REQUIRE(json.find(version) != std::string::npos);
+  json.replace(json.find(version), version.size(), version + ",\"copyright\":\"\\u00a9 \\\"A\\\" & Co\"");
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("copyright.gltf", json));
+  CHECK(s.copyright == "\xC2\xA9 \"A\" & Co");
+  const auto document = imp::emitDocument(s);
+  REQUIRE(document.head.meta.size() == 1);
+  CHECK(document.head.meta[0].name == "rights");
+  CHECK(document.head.meta[0].content == s.copyright);
+}
+
+TEST_CASE("cgltf: the variants and materials left out are named") {
+  Buffer b;
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("variants.gltf", triangleGltf(
+      b, ",\"material\":0,\"extensions\":{\"KHR_materials_variants\":{\"mappings\":["
+         "{\"material\":0,\"variants\":[0]},{\"material\":1,\"variants\":[1]}]}}",
+      ",\"extensionsUsed\":[\"KHR_materials_variants\"],"
+      "\"extensions\":{\"KHR_materials_variants\":{\"variants\":[{\"name\":\"beach\"},{\"name\":\"street\"}]}},"
+      "\"materials\":[{\"name\":\"sand\"},{\"name\":\"asphalt\"}]")));
+  REQUIRE(s.warnings.size() == 1);
+  CHECK(s.warnings[0].find("beach, street") != std::string::npos);
+  CHECK(s.warnings[0].find("materials left out: asphalt") != std::string::npos);
 }

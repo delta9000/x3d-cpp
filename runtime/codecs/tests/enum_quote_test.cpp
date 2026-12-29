@@ -188,3 +188,21 @@ TEST_CASE("quaternion fields survive every encoding") {
   CHECK(orientations(sdk::parseDocument(sdk::JsonWriter().writeDocument(d), sdk::Encoding::JSON)) == want);
   CHECK(orientations(sdk::parseDocument(sdk::VrmlWriter().writeDocument(d), sdk::Encoding::ClassicVRML)) == want);
 }
+
+TEST_CASE("enum quote: enumerated values are written as X3D strings") {
+  // ISO/IEC 19776-1 and 19776-2 define no enumeration type: each is an SFString
+  // or MFString, so XML quotes every value of a list and ClassicVRML quotes all.
+  const auto doc = sdk::parseDocument(R"X3D(<X3D profile="Immersive" version="4.0"><Scene>
+  <Fog fogType="EXPONENTIAL"/>
+  <Shape><Text string='"A"'><FontStyle justify='"MIDDLE" "END"' style="BOLD"/></Text></Shape>
+</Scene></X3D>)X3D", sdk::Encoding::XML);
+  const std::string xml = sdk::XmlWriter().writeDocument(doc);
+  CHECK(xml.find("justify=\"&quot;MIDDLE&quot; &quot;END&quot;\"") != std::string::npos);
+  CHECK(xml.find("style=\"BOLD\"") != std::string::npos);
+  const std::string classic = sdk::VrmlWriter().writeDocument(doc);
+  CHECK(classic.find("justify [ \"MIDDLE\" \"END\" ]") != std::string::npos);
+  CHECK(classic.find("style \"BOLD\"") != std::string::npos);
+  CHECK(classic.find("fogType \"EXPONENTIAL\"") != std::string::npos);
+  CHECK(sdk::XmlWriter().writeDocument(sdk::parseDocument(classic, sdk::Encoding::ClassicVRML)).find(
+            "justify=\"&quot;MIDDLE&quot; &quot;END&quot;\"") != std::string::npos);
+}

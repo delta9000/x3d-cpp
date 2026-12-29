@@ -196,18 +196,56 @@ int cmdImport(const std::vector<std::string> &args) {
     for (const auto &w : r.report.emit.warnings) std::cerr << "warning: emit: " << printable(w) << "\n";
     for (const auto &w : r.report.textures.warnings()) std::cerr << "warning: " << printable(w) << "\n";
 
-    // The narrowest general-purpose profile (Interchange, Interactive,
-    // Immersive, Full) that holds every node, unless one was forced.
-    if (forced) {
-        r.document.profile = *forced;
-    } else {
-        static constexpr sdk::Profile kGeneral[] = {sdk::Profile::Interchange,
-                                                    sdk::Profile::Interactive,
-                                                    sdk::Profile::Immersive};
-        r.document.profile =
-            sdk::fittingProfile(r.document.scene, kGeneral).value_or(sdk::Profile::Full);
-    }
     r.document.profileRaw.clear();
+    // What only the profile rejects, such as array sizes. Missing components
+    // are listed on their own below.
+    const auto diagnose = [&](bool profile) {
+        return sdk::validate(r.document, {.routes = false, .hanim = false, .profile = profile,
+                                          .defNames = false, .fits = false})
+            .diagnostics;
+    };
+    std::set<std::string> anyProfile;
+    for (auto &d : diagnose(false)) anyProfile.insert(std::move(d.message));
+    const auto profileLimits = [&](sdk::Profile profile) {
+        r.document.profile = profile;
+        auto found = diagnose(true);
+        std::erase_if(found, [&](const sdk::Diagnostic &d) {
+            return d.message.starts_with("component ") || anyProfile.contains(d.message);
+        });
+        return found;
+    };
+    std::vector<sdk::Diagnostic> overLimits;
+    if (forced) {
+        overLimits = profileLimits(*forced);
+    } else {
+        // The narrowest general-purpose profile whose components and limits
+        // hold the document, else the narrowest whose components do.
+        std::optional<sdk::Profile> components;
+        std::vector<sdk::Diagnostic> componentsLimits;
+        bool found = false;
+        for (const auto profile : {sdk::Profile::Interchange, sdk::Profile::Interactive,
+                                   sdk::Profile::Immersive, sdk::Profile::Full}) {
+            if (!sdk::profileShortfalls(r.document.scene, profile).empty()) continue;
+            overLimits = profileLimits(profile);
+            if ((found = overLimits.empty())) break;
+            if (!components) {
+                components = profile;
+                componentsLimits = overLimits;
+            }
+        }
+        if (!found) {
+            r.document.profile = components.value_or(sdk::Profile::Full);
+            overLimits = std::move(componentsLimits);
+        }
+    }
+    if (!overLimits.empty())
+        std::cerr << "warning: the document exceeds a limit of the "
+                  << x3d::runtime::toString(r.document.profile)
+                  << " profile: " << printable(overLimits.front().message)
+                  << (overLimits.size() > 1
+                          ? " (and " + std::to_string(overLimits.size() - 1) + " more; run x3d validate)"
+                          : "")
+                  << "\n";
     for (const auto &s : sdk::profileShortfalls(r.document.scene, r.document.profile))
         std::cerr << "warning: profile " << x3d::runtime::toString(r.document.profile)
                   << " does not include " << s.component << " level " << s.level << "\n";

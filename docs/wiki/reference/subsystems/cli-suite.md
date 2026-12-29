@@ -136,7 +136,7 @@ remain visible.
 | Category | Severity | Source |
 |---|---|---|
 | `syntax` | error | A Script program (`sourceCode` or an inline `ecmascript:` url entry) that does not compile in the linked engine; fetched Script files are not checked |
-| `asset` | warning | With `--assets`: a texture (`ImageTexture`, `ImageTexture3D`, `ImageCubeMapTexture`, `Background`), `MovieTexture` or `Script` url list whose entries are all local (relative or `file:`) and none readable inside the input file's directory. A list with any other scheme, `load="FALSE"` and a Script with `sourceCode` are not checked |
+| `asset` | warning | With `--assets`: a texture (`ImageTexture`, `ImageTexture3D`, `ImageCubeMapTexture`, `Background`), `MovieTexture`, `AudioClip`, `BufferAudioSource` or `Script` url list whose entries are all local (relative or `file:`) and none readable inside the input file's directory. A list with any other scheme, `load="FALSE"` and a Script with `sourceCode` are not checked |
 
 The report also prints `profile fit` (JSON `profileFit`), the smallest profile
 that covers the scene, and `version fit` (JSON `versionFit`), the lowest X3D

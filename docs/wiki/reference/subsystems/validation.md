@@ -119,7 +119,7 @@ the same number.
 | `ProfileExceeded` (`profile`) | error | `profile` | A component above the declared profile and its `<component>` statements |
 | `DefName` (`def`) | warning | `defNames` | A DEF or IMPORT AS name that is not an XML Name |
 | `DefName` (`def`) | error | always | A DEF, IMPORT AS or EXPORT AS name used twice |
-| `Asset` (`asset`) | warning | `assetFiles` | A texture, movie or Script url list naming only local files that cannot be read |
+| `Asset` (`asset`) | warning | `assetFiles` | A texture, movie, sound or Script url list naming only local files that cannot be read |
 
 `ValidateOptions` enables the routes, HAnim, profile-level and DEF-name
 checks by default. The cli-gate verdict omits them, and the import verifier
@@ -139,9 +139,10 @@ documents and PROTO values keep their authoring base. The CLI enables
 local asset checks with `x3d validate --assets input.x3d`.
 
 With `ValidateOptions.assetFiles` set as well (C++ only; off by default, and on
-for `--assets`), the resolver is also asked for texture, movie and Script url
-lists, in any profile. A list of local candidates that resolves none of them is
-an `asset` warning (`DiagnosticCategory::Asset`).
+for `--assets`), the resolver is also asked for texture, movie,
+sound and Script url lists, in any profile. A list of local candidates that resolves none of them is
+an `asset` warning (`DiagnosticCategory::Asset`), except an AudioClip that the profile check
+above has already reported.
 
 For documents of X3D 4.0 or later, `Value` errors also cover NURBS trimming contours and CAD
 faces:

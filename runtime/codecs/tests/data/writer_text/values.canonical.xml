@@ -80,7 +80,7 @@
     <NavigationInfo avatarSize='0.5 1.5 0.75'/>
     <Background skyAngle='1.5' skyColor='0 0 1 1 1 1'/>
     <Text string='"one" "two"'>
-      <FontStyle containerField='fontStyle' family='"SANS" "SERIF"' justify='MIDDLE END' style='BOLD'/>
+      <FontStyle containerField='fontStyle' family='"SANS" "SERIF"' justify='"MIDDLE" "END"' style='BOLD'/>
     </Text>
     <WorldInfo info='"tab&#x9;nl&#xA;" "é"' title='tab&#x9;nl&#xA;end &lt;&amp;&gt; &apos;q&apos; "d" \ é€'/>
   </Scene>

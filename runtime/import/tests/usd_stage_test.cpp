@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -313,4 +315,89 @@ TEST_CASE("usd: texture scale and bias reach the packed channel or the colour fa
   CHECK(m.pbr->baseColor.y == 0.25f);
   REQUIRE(s.packed.size() == 1);
   CHECK(s.packed[0].channels[1].scale == 0.25f);
+}
+
+TEST_CASE("usd: a connected input reads its connection, whatever value stands beside it") {
+  TempScene t;
+  for (const char *n : {"A", "B", "C"}) t.file(std::string(n) + ".png", n);
+  const auto s = load(t, textured("color3f inputs:diffuseColor = (0.5, 0.7, 0.3)\n" + connected("color3f", "diffuseColor", "A.outputs:rgb") +
+                                  "float inputs:roughness = 0.3\n" + connected("float", "roughness", "B.outputs:g")));
+  const imp::ImportMaterial &m = s.materials.at(0);
+  CHECK(m.textures.baseColor.has_value());
+  CHECK(m.textures.metallicRoughness.has_value());
+  REQUIRE(m.pbr);
+  CHECK(m.pbr->baseColor.x == 1);
+  CHECK(m.pbr->roughness == 1);
+}
+
+TEST_CASE("usd: generated normals do not depend on the size of the mesh") {
+  for (const char *size : {"1", "0.001", "0.000001", "100000"}) {
+    CAPTURE(size);
+    TempScene t;
+    const std::string k = size;
+    // A subdivision surface in the plane x = 0, front face towards +X.
+    const auto s = load(t, "def Xform \"R\" { def Mesh \"M\" {\npoint3f[] points=[(0,0,0),(0," + k + ",0),(0," + k + "," + k +
+                               "),(0,0," + k + ")]\nint[] faceVertexCounts=[4]\nint[] faceVertexIndices=[0,1,2,3]\n} }");
+    REQUIRE(s.meshes.size() == 1);
+    REQUIRE(s.meshes[0].normals.size() == s.meshes[0].positions.size());
+    for (const auto &n : s.meshes[0].normals) {
+      CHECK(n.x == doctest::Approx(1));
+      CHECK(n.y == doctest::Approx(0));
+      CHECK(n.z == doctest::Approx(0));
+    }
+  }
+}
+
+TEST_CASE("usd: a leftHanded mesh is wound the other way") {
+  for (const bool faceted : {true, false}) {
+    CAPTURE(faceted);
+    TempScene t;
+    const auto s = load(t, std::string("def Xform \"R\" { def Mesh \"M\" {\npoint3f[] points=[(0,0,0),(1,0,0),(1,1,0),(0,1,0)]\n") +
+                               "int[] faceVertexCounts=[4]\nint[] faceVertexIndices=[0,3,2,1]\nuniform token orientation=\"leftHanded\"\n" +
+                               (faceted ? "uniform token subdivisionScheme=\"none\"\n" : "") + "} }");
+    REQUIRE(s.meshes.size() == 1);
+    const imp::ImportMesh &m = s.meshes[0];
+    REQUIRE(m.indices.size() == 6);
+    for (std::size_t i = 0; i < m.indices.size(); i += 3) {
+      const auto a = m.positions[m.indices[i]], b = m.positions[m.indices[i + 1]], c = m.positions[m.indices[i + 2]];
+      CHECK((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0); // counter-clockwise seen from +Z
+    }
+    CHECK(m.normals.empty() == faceted);
+    for (const auto &n : m.normals) CHECK(n.z == doctest::Approx(1));
+  }
+}
+
+TEST_CASE("usd: a turn of more than half a circle between two keys keeps its direction and length") {
+  for (const float degrees : {270.0f, 360.0f, -720.0f}) {
+    CAPTURE(degrees);
+    TempScene t;
+    const auto s = load(t, "def Xform \"R\" {\ndouble xformOp:rotateZ.timeSamples = { 0: 0, 24: " + std::to_string(degrees) +
+                               " }\nuniform token[] xformOpOrder = [\"xformOp:rotateZ\"]\n" + kMesh + "}");
+    REQUIRE(s.animations.size() == 1);
+    const auto &channels = s.animations[0].channels;
+    const auto c = std::find_if(channels.begin(), channels.end(), [](const auto &ch) {
+      return ch.path == imp::AnimationChannel::Path::Rotation;
+    });
+    REQUIRE(c != channels.end());
+    REQUIRE(c->values.size() == c->times.size() * 4);
+    double turned = 0;
+    for (std::size_t k = 1; k < c->times.size(); ++k) {
+      const float *p = &c->values[(k - 1) * 4], *q = &c->values[k * 4];
+      // The z angle of conj(p) * q, on the shorter arc.
+      double half = std::atan2(p[3] * q[2] - p[2] * q[3], p[3] * q[3] + p[2] * q[2]);
+      if (half > std::numbers::pi / 2) half -= std::numbers::pi;
+      if (half < -std::numbers::pi / 2) half += std::numbers::pi;
+      turned += 2 * half * 180 / std::numbers::pi;
+    }
+    CHECK(turned == doctest::Approx(degrees).epsilon(1e-3));
+  }
+}
+
+TEST_CASE("usd composition: the variants left out are named") {
+  TempScene t;
+  const auto s = load(t, "def Xform \"R\" (variants = { string look = \"red\" }\nprepend variantSets = \"look\") {\n" + kMesh +
+                         "variantSet \"look\" = {\n\"red\" { }\n\"blue\" { }\n\"green\" { }\n}\n}");
+  CHECK(warned(s, "variant set 'look'"));
+  CHECK(warned(s, "'blue'"));
+  CHECK(warned(s, "'green'"));
 }

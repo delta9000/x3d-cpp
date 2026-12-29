@@ -395,6 +395,7 @@ struct ImportScene {
   std::vector<PackedTexture> packed;
   std::vector<ImportSkin> skins;
   std::vector<ImportAnimation> animations;
+  std::string copyright; ///< the notice the file carries; the document's `rights` meta
   /// Things the backend read but could not carry, as one line each.
   std::vector<std::string> warnings;
   std::optional<ImportBackground> background;

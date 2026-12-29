@@ -221,3 +221,41 @@ TEST_CASE("assimp: round trip of a skinned humanoid") {
   CHECK(rt.imported.report.emit.humanoids == 1);
   compareOver(rt, {0.0, 0.5, 1.3});
 }
+
+TEST_CASE("assimp: an FBX unit is UnitScaleFactor centimetres") {
+  const auto fbx = [](const std::string &unit) {
+    return "; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n\tFBXHeaderVersion: 1003\n\tFBXVersion: 7400\n}\n"
+           "GlobalSettings:  {\n\tVersion: 1000\n\tProperties70:  {\n"
+           "\t\tP: \"UpAxis\", \"int\", \"Integer\", \"\",1\n\t\tP: \"UpAxisSign\", \"int\", \"Integer\", \"\",1\n"
+           "\t\tP: \"FrontAxis\", \"int\", \"Integer\", \"\",2\n\t\tP: \"FrontAxisSign\", \"int\", \"Integer\", \"\",1\n"
+           "\t\tP: \"CoordAxis\", \"int\", \"Integer\", \"\",0\n\t\tP: \"CoordAxisSign\", \"int\", \"Integer\", \"\",1\n" +
+           unit +
+           "\t}\n}\nObjects:  {\n\tGeometry: 1, \"Geometry::G\", \"Mesh\" {\n\t\tVertices: *9 {\n\t\t\ta: 0,0,0,200,0,0,0,200,0\n\t\t}\n"
+           "\t\tPolygonVertexIndex: *3 {\n\t\t\ta: 0,1,-3\n\t\t}\n\t\tGeometryVersion: 124\n\t}\n"
+           "\tModel: 2, \"Model::M\", \"Mesh\" {\n\t\tVersion: 232\n\t}\n}\n"
+           "Connections:  {\n\tC: \"OO\",1,2\n\tC: \"OO\",2,0\n}\n";
+  };
+  const auto width = [&](const std::string &name, const std::string &unit) {
+    TempDir t;
+    const imp::ImportScene s = imp::AssimpSource{}.load(t.file(name, fbx(unit)));
+    REQUIRE(s.meshes.size() == 1);
+    REQUIRE(s.roots.size() == 1);
+    float scale = 1;
+    // Only uniform scales lie between the root and the mesh.
+    for (int n = s.roots[0]; n >= 0;) {
+      const imp::ImportNode &node = s.nodes[static_cast<std::size_t>(n)];
+      scale *= node.localTransform.m[0];
+      n = node.childIndices.empty() ? -1 : node.childIndices[0];
+    }
+    float x = 0;
+    for (const auto &p : s.meshes[0].positions) x = std::max(x, p.x);
+    return x * scale;
+  };
+  const auto unit = [](const std::string &cm) {
+    return "\t\tP: \"UnitScaleFactor\", \"double\", \"Number\", \"\"," + cm + "\n";
+  };
+  CHECK(width("cm.fbx", unit("1")) == doctest::Approx(2));
+  CHECK(width("m.fbx", unit("100")) == doctest::Approx(200));
+  CHECK(width("inch.fbx", unit("2.54")) == doctest::Approx(5.08));
+  CHECK(width("unstated.fbx", "") == doctest::Approx(2));
+}

@@ -226,7 +226,7 @@ bool isLocalFileUrl(const std::string &url) {
   return url.compare(0, colon, "file") == 0;
 }
 
-// ValidateOptions.assetFiles: texture, movie and Script url lists whose local
+// ValidateOptions.assetFiles: texture, movie, sound and Script url lists whose local
 // candidates all fail to resolve. Walks each loaded document once.
 void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resolver,
                        Diagnostics &out) {
@@ -254,7 +254,8 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
       const std::string type = node->nodeTypeName();
       const bool script = type == "Script";
       const bool movie = type == "MovieTexture";
-      if (!script && !movie && type != "ImageTexture" && type != "ImageTexture3D" &&
+      const bool audio = type == "AudioClip" || type == "BufferAudioSource";
+      if (!script && !movie && !audio && type != "ImageTexture" && type != "ImageTexture3D" &&
           type != "ImageCubeMapTexture" && type != "Background")
         continue;
       bool load = true, inlineSource = false;
@@ -287,6 +288,7 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
           if (fresh) {
             const auto kind = script  ? extract::AssetKind::Script
                               : movie ? extract::AssetKind::Movie
+                              : audio ? extract::AssetKind::Audio
                                       : extract::AssetKind::Texture;
             extract::ResourceRequest request{url, base, kind, node.get(), field.x3dName, i,
                                              urls.size()};
@@ -295,6 +297,12 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
           satisfied = entry->second;
         }
         if (satisfied || candidates == 0) continue;
+        // The profile check has read the sound files of some profiles already.
+        if (std::ranges::any_of(out, [&](const Diagnostic &d) {
+              return d.resource && d.resource->reason == Reason::Unresolved && d.resource->sourceUrl == base &&
+                     d.resource->url == first && d.resource->nodeType == type;
+            }))
+          continue;
         std::string message = type + "." + field.x3dName + " could not be resolved: " + first;
         if (candidates > 1) message += " (or " + std::to_string(candidates - 1) + " more)";
         const extract::ResourceDiagnostic resource{Reason::Unresolved, base, first, type,

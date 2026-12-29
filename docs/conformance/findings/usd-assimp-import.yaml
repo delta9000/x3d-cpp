@@ -33,3 +33,13 @@
   fields: [Transform.scaleOrientation, Transform.scale, Transform.rotation]
   summary: "A sheared node matrix of an imported model was approximated although Transform holds it through scaleOrientation."
   note: "An animated node is still approximated. Test: emit_test."
+
+- id: USD-FBX-SILENT-LOSSES
+  component: Shape
+  nodes: [PhysicalMaterial, IndexedTriangleSet, OrientationInterpolator, Transform]
+  clause: "UsdPreviewSurface, UsdGeomMesh orientation, UsdGeomXformOp; FBX GlobalSettings UnitScaleFactor"
+  severity: major
+  status: fixed
+  fields: [PhysicalMaterial.baseTexture, IndexedTriangleSet.index, OrientationInterpolator.keyValue, Transform.scale]
+  summary: "Without a warning, USD import dropped a texture connected beside a fallback value, gave meshes of about a millimetre one normal for every vertex, ignored leftHanded and collapsed rotations of more than 180 degrees between keys, and FBX import ignored the file's unit."
+  note: "Tests: usd_stage_test, assimp_source_test."

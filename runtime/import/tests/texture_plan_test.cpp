@@ -256,3 +256,31 @@ TEST_CASE("texture plan: a packed texture takes each channel from its image") {
   CHECK(readAll(out / imp::urlForRef(plan, *m.textures.baseColor)) == std::vector<std::uint8_t>{'a'});
   CHECK(imp::urlForRef(imp::planTextureUrls(s, "http://h/"), *m.textures.baseColor).find("a.png") != std::string::npos);
 }
+
+TEST_CASE("texture plan: every missing image of a packed texture is named once") {
+  const fs::path out = freshDir("packed_missing");
+  std::ofstream(out / "a.png") << "a";
+  imp::TextureRef a, b, c;
+  a.externalPath = "a.png";
+  b.externalPath = "b.png";
+  c.externalPath = "c.png";
+  imp::ImportScene s;
+  imp::PackedTexture pack;
+  pack.channels = {imp::PackedChannel::constant(1), imp::PackedChannel{b, 0}, imp::PackedChannel{c, 0},
+                   imp::PackedChannel{b, 0}};
+  imp::ImportMaterial m;
+  m.textures.metallicRoughness = imp::addPacked(s, pack, b);
+  s.materials.push_back(m);
+  imp::TexturePlanOptions o;
+  o.assetsRoot = o.documentDir = o.modelDir = out.string();
+  o.decoder = [](const std::string &) {
+    x3d::runtime::extract::TexturePixels pixels;
+    pixels.width = pixels.height = 1;
+    pixels.rgba = {1, 2, 3, 255};
+    return x3d::runtime::extract::TexturePixelResult::makeReady(std::move(pixels));
+  };
+  imp::TexturePlanReport rep;
+  imp::planTextures(s, o, &rep);
+  CHECK(rep.missing == std::vector<std::string>{"b.png", "c.png"});
+  CHECK(rep.unpacked.size() == 1);
+}
