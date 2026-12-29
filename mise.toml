@@ -223,6 +223,7 @@ python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp bu
 python3 examples/web/gen_shaders.py examples/web/shaders/modules.json browser build-web/site/webgpu/shaders.js
 bash examples/web/glsl/build.sh build-web/site/webgpu/glsl.wasm
 python3 examples/web/gen_preloads.py build-web/site index.html embed.html playground.html tiles.html
+python3 examples/web/licences.py build-web/site build-web/wasm/_deps/draco-src
 """
 
 [tasks.web-compile]

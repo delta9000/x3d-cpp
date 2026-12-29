@@ -25,6 +25,8 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install --no-index --find-links https://delta9000.github.io/x3d-cpp/download/ x3d-c
 ```
 
+In PowerShell the first line is `py -m venv .venv; .venv\Scripts\Activate.ps1`.
+
 ### Build the library yourself
 
 For another system or a changed library, run these commands from the x3d-cpp checkout. They need

@@ -238,7 +238,7 @@ with the C++ runtime linked in, and adds the `x3d view` page that `tools-viewer`
 | Script | Does |
 |---|---|
 | `scripts/package_tools.py BUILD_DIR OUT_DIR` | Writes the tools archive and the wheels. Stops when a program needs a library that a fresh system lacks, or a glibc after 2.35 |
-| `scripts/test_tool_packages.py OUT_DIR` | Unpacks and installs them in new folders without the network, then runs both tools, `x3d view`, the Python host and the MCP adapter. On Linux it also runs in a Debian 12 container that has no compiler |
+| `scripts/test_tool_packages.py OUT_DIR` | Unpacks and installs them in new folders without the network, then runs both tools, `x3d view` (not on Windows), a Java Script, the Python host and the MCP adapter. The wheels' build tools are pinned by hash in `scripts/wheel-requirements.txt`. On Linux it also runs in a Debian 12 container that has no compiler |
 
 A wheel's version ends in `.dev` and the commit's UTC minute, so that pip replaces an older build.
 

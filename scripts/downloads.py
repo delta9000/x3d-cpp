@@ -147,7 +147,7 @@ has all the checksums.</p>
 first start: the <a href="{GUIDE}">guide</a> shows how to install and start it.</p>
 {section(browser, repo)}
 <h2 id="tools">Command-line tools and Python packages</h2>
-<p>The <code>x3d</code> tool checks, converts, runs and shows worlds, and <code>x3drc-serve</code> lets
+<p>The <code>x3d</code> tool checks, converts and runs worlds, and <code>x3drc-serve</code> lets
 programs and AI agents control one. The <a href="{TOOLS_GUIDE}">guide</a> has the commands for each system.
 pip picks the Python packages for yours:</p>
 <pre><code>{PIP}</code></pre>

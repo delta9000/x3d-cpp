@@ -1042,6 +1042,7 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes -r scripts/wheel-requirements.txt
           "$RUNNER_TEMP/venv/bin/python" scripts/package_tools.py build-install packages
       - name: (Windows) Build and package
         if: runner.os == 'Windows'
@@ -1051,10 +1052,14 @@ jobs:
           call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
           cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON -DX3D_CPP_X3DRC_REQUIRE_JAVA=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded || exit /b 1
           cmake --build --preset install || exit /b 1
-          python scripts/package_tools.py build-install packages
+          python -m venv "%RUNNER_TEMP%\venv" || exit /b 1
+          "%RUNNER_TEMP%\venv\Scripts\python" -m pip install --require-hashes -r scripts/wheel-requirements.txt || exit /b 1
+          "%RUNNER_TEMP%\venv\Scripts\python" scripts/package_tools.py build-install packages
       - name: Try the packages
         shell: bash
-        run: $([[ $RUNNER_OS == Windows ]] && echo python || echo python3) scripts/test_tool_packages.py packages
+        run: |
+          rm build-install/x3drc-script-host.jar  # The tools would fall back to it.
+          $([[ $RUNNER_OS == Windows ]] && echo python || echo python3) scripts/test_tool_packages.py packages
       # Debian 12 has no compiler, no Java and an older libstdc++ in this image.
       - name: (Linux) Try the packages on a system without build tools
         if: runner.os == 'Linux'

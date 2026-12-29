@@ -47,8 +47,8 @@ x3d --version
 ```
 
 The folder can be moved as a whole; the tools find `share/` beside `bin/`. It has the page that
-[`x3d view`](view-a-scene-live.md) serves, the Java Script host and the X3DRC console, and the
-tools include the Jolt physics engine. `BUILD.txt` names the commit.
+[`x3d view`](view-a-scene-live.md) serves, which Windows does not support, the Java Script host
+and the X3DRC console. The tools include the Jolt physics engine. `BUILD.txt` names the commit.
 
 [`SHA256SUMS`](https://delta9000.github.io/x3d-cpp/download/SHA256SUMS) lists every file's
 checksum. To check an archive on Linux:
@@ -68,6 +68,8 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install --no-index --find-links https://delta9000.github.io/x3d-cpp/download/ x3d-c x3drc
 python -c "import x3d_c; print(x3d_c.Library().build_info)"
 ```
+
+In PowerShell the first line is `py -m venv .venv; .venv\Scripts\Activate.ps1`.
 
 Keep `--no-index`. The packages are not on PyPI, and without it pip would install an unrelated
 package that takes one of these names there. Add `--upgrade` for a newer build.

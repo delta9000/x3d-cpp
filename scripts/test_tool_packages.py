@@ -4,15 +4,18 @@
     test_tool_packages.py PACKAGES
 
 Unpacks the tools into a new folder and runs them: a world is checked, simulated
-with physics and shown by `x3d view`. Then it installs the wheels into a new
+with physics and shown by `x3d view` (not on Windows, which that command does not
+support). Where javac is found, a Java Script runs too. Then it installs the wheels into a new
 virtual environment without the network, runs the Python host of
 tests/install_hosts and has the MCP adapter serve a world through x3drc-serve.
+Delete the build's x3drc-script-host.jar first: the tools fall back to it.
 Needs Python 3.10 with venv; x3drc's wheel may be absent.
 """
 
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -48,6 +51,22 @@ def unpack(packages, folder):
     return tools
 
 
+def try_java(x3d, folder, env):
+    """Compiles a Script against the packaged jar and runs it: the fallback in the world moves to 10 0 0."""
+    home = Path(env.get("JAVA_HOME") or "none") / f"bin/javac{EXE}"
+    javac = home if home.is_file() else shutil.which("javac")
+    if not javac:
+        print("no javac: Java Scripts not tried")
+        return
+    jar = x3d.parents[1] / "share/x3d_cpp/x3drc-script-host.jar"
+    tests = ROOT / "adapters/x3drc/tests"
+    folder.mkdir()
+    shutil.copy(tests / "java_hosts/world.x3d", folder)
+    run(javac, "--release", "17", "-cp", jar, "-d", folder, tests / "java/scene/Bump.java", env=env)
+    trace = run(x3d, "sim", folder / "world.x3d", "--ticks", "2", "--java", env=env)
+    assert "Out.translation = 1 0 0" in trace, trace
+
+
 def try_tools(tools, env):
     x3d = tools / f"bin/x3d{EXE}"
     print(run(x3d, "--version", env=env).strip())
@@ -55,6 +74,9 @@ def try_tools(tools, env):
     # Without a physics engine nothing moves the body.
     trace = run(x3d, "sim", PHYSICS, "--ticks", "10", env=env)
     assert "Faller" in trace, trace
+    try_java(x3d, tools.parent / "java", env)
+    if os.name == "nt":
+        return
     # The page and the data beside the program, not those of a checkout.
     view = subprocess.Popen([str(x3d), "view", str(PHYSICS), "--port", "0"], stdout=subprocess.PIPE, text=True, env=env)
     try:
@@ -100,7 +122,7 @@ def main():
         tools = unpack(packages, folder / "a folder")
         try_tools(tools, env)
         names = try_wheels(packages, tools, folder / "venv", env)
-    print(f"packages: the tools, `x3d view` and {', '.join(names)} work without the build")
+    print(f"packages: the tools and {', '.join(names)} work without the build")
 
 
 if __name__ == "__main__":

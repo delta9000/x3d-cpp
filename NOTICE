@@ -75,14 +75,16 @@ compression removed. The other four images are unchanged.
                     (PNG/JPEG encode; cpu_raster export + mesh-import
                      texture re-encode)
   cgltf.h (v1.14)   runtime/import/gltf/vendor/              MIT
-                    (© Johannes Kuhlmann; the built-in glTF mesh-import
+                    (© Johannes Kuhlmann, with jsmn © Serge Zaitsev; see
+                     runtime/import/gltf/vendor/CGLTF_LICENSE.txt; the built-in glTF mesh-import
                      backend of x3d_cpp::import; always built. Patched at
                      configure time with
                      runtime/import/gltf/vendor/cgltf-draco-ids.patch, which
                      keeps KHR_draco_mesh_compression attribute values as
                      Draco attribute IDs instead of accessor indices.)
   meshoptimizer     runtime/import/gltf/vendor/meshoptimizer/ MIT
-                    (© Arseny Kapoulkine; glTF buffer-view decompression)
+                    (© Arseny Kapoulkine; glTF buffer-view decompression; see
+                     runtime/import/gltf/vendor/MESHOPTIMIZER_LICENSE.txt)
   zstd (v1.5.7)     runtime/import/splats/vendor/           BSD-3-Clause OR GPL-2.0
                     (© Meta Platforms, Inc.; used under BSD-3-Clause, see
                      runtime/import/splats/vendor/ZSTD_LICENSE.txt. The

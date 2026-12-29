@@ -7,7 +7,7 @@ Writes `x3d-tools-<system>-<machine>.tar.gz` (`.zip` on Windows) with the x3d an
 x3drc-serve tools and their data, and the `x3d_c` wheel with the C library inside.
 On Linux x86_64 it also writes the `x3drc` wheel, which every system can use. The
 programs may need nothing that the system lacks; on Linux the check also sets the
-oldest glibc. Needs pip and the network for the wheels' build tools.
+oldest glibc. Run it in a virtual environment that has scripts/wheel-requirements.txt.
 test_tool_packages.py tries the result.
 """
 
@@ -104,7 +104,7 @@ def wheel(source, stamp, work, out, **environment):
     if count != 1:
         sys.exit(f"{source}/pyproject.toml has {count} versions")
     project.write_text(text, "utf-8")
-    run(sys.executable, "-m", "pip", "wheel", "--quiet", "--no-deps", "--wheel-dir", out, copy,
+    run(sys.executable, "-m", "pip", "wheel", "--quiet", "--no-deps", "--no-build-isolation", "--wheel-dir", out, copy,
         env={**os.environ, **environment})
 
 
@@ -133,7 +133,12 @@ def main():
         for program in programs:
             shutil.copy2(program, tools / "bin")
         shutil.copytree(prefix / "share", tools / "share")
-        for data in ("web/x3d-view.html", "x3drc-console.html", "x3drc-script-host.jar"):
+        data_files = ["x3drc-console.html", "x3drc-script-host.jar"]
+        if SYSTEM == "windows":  # `x3d view` needs a POSIX system.
+            shutil.rmtree(tools / "share/x3d_cpp/web", ignore_errors=True)
+        else:
+            data_files += ["web/x3d-view.html", "web/licences/third-party.txt"]
+        for data in data_files:
             if not (tools / "share/x3d_cpp" / data).is_file():
                 sys.exit(f"the install has no share/x3d_cpp/{data}")
         (tools / "BUILD.txt").write_text(
