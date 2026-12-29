@@ -815,8 +815,8 @@ X3D_C_API x3d_status x3d_session_item_order(const x3d_session *session, uint32_t
 X3D_C_API x3d_status x3d_session_item_transform(const x3d_session *session, uint32_t id,
                                                float world[16]); /* Column-major. */
 /* The placement's mesh in its local frame, to read with x3d_mesh_view and release
- * with x3d_mesh_free. It has no vertices for particles and volumes: see
- * x3d_item_info.kind. */
+ * with x3d_mesh_free. It has no vertices for particles, and is the box of a
+ * volume: see x3d_item_info.kind. */
 X3D_C_API x3d_status x3d_session_item_mesh(const x3d_session *session, uint32_t id, x3d_mesh **out);
 
 /* Experimental. Borrows (a,b,orientation,0) per triangle until the next session

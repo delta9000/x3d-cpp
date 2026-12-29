@@ -20,7 +20,8 @@ pub struct Changes {
     /// Items with another [`Session::item_mesh`].
     pub updated_geometry: Vec<u32>,
     /// Skinned items with another [`Session::item_deformed_mesh`]. An item in
-    /// `added` or `updated_geometry` has a pose already and is not repeated here.
+    /// `added` has a pose already and is not repeated here. One in
+    /// `updated_geometry` can be.
     pub updated_skin_pose: Vec<u32>,
     /// Items with another [`Session::item_material`] or item info.
     pub updated_material: Vec<u32>,
@@ -400,8 +401,8 @@ impl Session {
     }
     /// The item's vertices. Items with equal `mesh_source` and `mesh_version`
     /// in [`Session::item_info`] have the same. It is
-    /// not in the pose of an H-Anim skeleton, and has no vertices for particles
-    /// and volumes: see `kind` in [`Session::item_info`].
+    /// not in the pose of an H-Anim skeleton, and has no vertices for
+    /// particles, and is the box of a volume: see `kind` in [`Session::item_info`].
     pub fn item_mesh(&self, item: u32) -> Result<Mesh> {
         let mesh = ptr_out(|p| unsafe { x3d_session_item_mesh(self.as_ptr(), item, p) })?;
         unsafe { Mesh::new(mesh) }
