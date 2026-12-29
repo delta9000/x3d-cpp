@@ -158,6 +158,7 @@ public:
     std::shared_ptr<ExternProtoDeclaration> declaration;
     std::string base;
     std::size_t index = 0;
+    std::optional<UnreadableDocument> unreadable = {}; // met before `index`
   };
   struct ProtoExpansionFrame {
     std::shared_ptr<ProtoDeclaration> declaration;

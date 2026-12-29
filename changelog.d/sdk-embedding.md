@@ -7,6 +7,6 @@
 
 ### Fixed
 
-- An Inline or EXTERNPROTO whose file does not parse is reported as malformed, with the parser's message and the URL. It was reported like a missing file.
+- An Inline or EXTERNPROTO whose file does not parse is reported as malformed, with the parser's message and the URL. It was reported like a missing file. The report of a missing file also has the URL when the list has one.
 - `x3d_session_find_def` and `x3d_session_find_path` no longer find a node that was removed from the scene.
-- `X3D_TYPE_MISMATCH` errors name the field, its type and the type of the value.
+- `X3D_ERR_TYPE` errors name the field, its type and the type of the value.

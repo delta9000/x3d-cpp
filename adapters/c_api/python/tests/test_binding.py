@@ -915,6 +915,9 @@ class FeatureTests(unittest.TestCase):
             scene.set_window_pointer(200, 100)
             scene.tick(6)
             self.assertFalse(scene.pointer_target().hit)
+            scene.set_window_pointer(128, 100)
+            scene.set_pointer((3, 0, 10), (0, 0, -1))
+            self.assertEqual(scene.pointer_target().description, "right")
 
             time = 7
             for name, sign in (("forward", 1), ("back", -1)):

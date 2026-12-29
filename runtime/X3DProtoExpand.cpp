@@ -468,12 +468,14 @@ static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
     Scene::ProtoExpansionFrame frame{instance.declaration, {}};
     auto &declaration = frame.declaration;
     LoadFailureScope failures;
+    std::optional<UnreadableDocument> unreadable; // met before a pending candidate
     if (const auto &external = instance.externDeclaration) {
       Scene::ExternCandidate candidate{external, external->sourceBaseUrl.value_or(base)};
       const bool separateCandidates = declaringCapabilities(instance, scene).limitsReferences();
       if (resume && resume->base == candidate.base && resume->declaration->name == external->name &&
           resume->declaration->url == external->url) {
         candidate.index = resume->index;
+        unreadable = std::move(resume->unreadable);
         resume.reset();
       }
       bool rejectedRecursion = false;
@@ -481,6 +483,7 @@ static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
         try {
           declaration = resolveCompatibleExtern(instance, scene, resolver, base, warnings, candidate.index);
         } catch (const x3d::codec::ProtoPendingError &pending) {
+          candidate.unreadable = unreadable ? std::move(unreadable) : failures.first();
           return Scene::PendingExternInstance{{}, pending.url(), std::move(candidate),
                                                guard.activeDeclarations, guard.depth};
         }
@@ -509,7 +512,7 @@ static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
     }
     prepared.push_back({frame, declaration ? declaration->body.orderedStatements()
                                            : std::vector<ProtoBodyStatement>{},
-                        failures.first()});
+                        unreadable ? std::move(unreadable) : failures.first()});
     if (!declaration) break;
     const auto &body = prepared.back().body;
     const auto first = firstBodyNode(body);

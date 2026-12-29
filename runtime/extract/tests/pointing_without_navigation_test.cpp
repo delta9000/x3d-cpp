@@ -470,3 +470,24 @@ TEST_CASE("Session: a window position reaches the layer under it") {
   CHECK(point(300, 100) == "Back Front "); // the middle of the right half
   CHECK(point(300, 10) == "Front Back ");  // past the small box, into the layer behind
 }
+
+TEST_CASE("Session: a ray of the host's own takes over from a window position") {
+  sdk::SessionOptions options;
+  options.interaction.pointingSensors = true;
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene><Viewpoint position='0 0 10'/>
+  <Group><TouchSensor description='left'/><Transform translation='-3 0 0'><Shape><Box/></Shape></Transform></Group>
+  <Group><TouchSensor description='right'/><Transform translation='3 0 0'><Shape><Box/></Shape></Transform></Group>
+</Scene></X3D>)"), options);
+  auto &ctx = session->context();
+  ctx.setSurface({400, 200});
+  session->tick(0);
+  session->setPointer({128, 100});
+  CHECK(session->pointerTarget().description == "left");
+  ctx.setPointer({{3, 0, 10}, {0, 0, -1}});
+  CHECK(session->pointerTarget().description == "right");
+  // Layer rays that the host set itself stay for the pointer's rays after them.
+  ctx.setPointerLayerRays({{nullptr, {{-3, 0, 10}, {0, 0, -1}}}});
+  ctx.setPointer({{3, 0, 10}, {0, 0, -1}});
+  CHECK(session->pointerTarget().description == "left");
+}

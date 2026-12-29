@@ -25,6 +25,7 @@
 #include <exception>
 #include <memory>
 #include <string>
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -69,6 +70,8 @@ struct MeshInlineLoader {
         x3d::codec::detail::requireX3D(doc, *path);
         return std::make_shared<Scene>(std::move(doc.scene));
       } catch (const ::x3d::ParseResourceLimitError &) {
+        throw;
+      } catch (const std::bad_alloc &) {
         throw;
       } catch (const x3d::codec::FileReadError &) {
         // lenient: a file that cannot be read is as good as missing

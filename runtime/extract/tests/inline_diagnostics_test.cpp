@@ -454,4 +454,21 @@ TEST_CASE("Resource diagnostics: files on disk and Inlines loaded late say what 
   CHECK(late[0].resource.reason == Reason::Malformed);
   CHECK(late[0].resource.url == "bad.x3d");
   CHECK(late[0].detail.find(kTag) != std::string::npos);
+
+  // So does an EXTERNPROTO.
+  arrived = false;
+  options.protoResolver = loaders.proto;
+  session = RuntimeSession::create(codec::parseDocument(
+      document("<ExternProtoDeclare name='P' url='&quot;bad.x3d#P&quot; &quot;slow.x3d#P&quot;'/>"
+               "<ProtoInstance name='P'/>"),
+      codec::Encoding::XML, "memory://cave", loaders.proto, loaders.inlineScene), options);
+  session->tick(0);
+  CHECK(session->document().protoWarnings.empty());
+  arrived = true;
+  session->tick(1);
+  const auto &lost = session->document().protoWarnings;
+  REQUIRE(lost.size() == 1);
+  CHECK(lost[0].resource.reason == Reason::Malformed);
+  CHECK(lost[0].resource.url == "bad.x3d#P");
+  CHECK(lost[0].detail.find(kTag) != std::string::npos);
 }

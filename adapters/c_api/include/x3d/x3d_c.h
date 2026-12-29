@@ -3057,7 +3057,8 @@ typedef struct x3d_window_pointer {
 /* x3d_session_set_pointer and x3d_session_set_layer_rays from a window position:
  * the library works out the ray through the pixel with the camera of each layer
  * as it stands. For a host that draws the whole surface with the session's
- * cameras; one with a projection of its own passes its own ray. Call it for
+ * cameras; one with a projection of its own passes its own ray. The next
+ * x3d_session_set_pointer goes by its own ray for every layer. Call it for
  * each press and release: a tick takes one change of `button`, so a click is a
  * press, a tick, a release and a tick. Errors as x3d_session_set_pointer. */
 X3D_C_API x3d_status x3d_session_set_window_pointer(x3d_session *session,

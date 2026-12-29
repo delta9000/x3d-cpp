@@ -247,7 +247,7 @@ x3d_status draw_frame(x3d_session *session, double seconds, int first)
     size_t i;
     for (i = 0; i < change.removed.count; ++i)            /* before `added`: IDs are reused */
         frame_forget(change.removed.data[i]);
-    for (i = 0; i < change.added.count; ++i)              /* mesh, material, matrix, info */
+    for (i = 0; i < change.added.count; ++i)              /* mesh, material, matrix, info, lights */
         frame_add(session, change.added.data[i]);
     for (i = 0; i < change.updated_geometry.count; ++i)
         frame_read_mesh(session, change.updated_geometry.data[i]);
@@ -269,7 +269,8 @@ x3d_status draw_frame(x3d_session *session, double seconds, int first)
 
 Draw the opaque items in the order of `x3d_session_item_order` with depth writes, then the blended
 ones from back to front without. A delta that sets `replacement` needs no code of its own: every item
-is in `removed` and again in `added`.
+is in `removed` and again in `added`. `lights_changed` speaks only of the items there were: read the
+lights of each added item with `x3d_session_item_lights` as you add it.
 
 ### Shading an item
 
@@ -280,6 +281,7 @@ in full.
 | Step | Rule |
 |---|---|
 | Base colour | `diffuse` (Phong), `base_color` (physical) or `emissive` (unlit). Per-vertex `colors` replace it. Then multiply by the texture in slot `X3D_TEXTURE_SLOT_DIFFUSE`, `X3D_TEXTURE_SLOT_BASE_COLOR` or, for unlit, `X3D_TEXTURE_SLOT_EMISSIVE`. `Appearance.texture` arrives in `X3D_TEXTURE_SLOT_BASE_COLOR` beside a material of any model, also a Phong one, and in `X3D_TEXTURE_SLOT_EMISSIVE` of a white unlit material without one |
+| Lines and points | Without `normals` they are not lit: draw them in `emissive`, also with a Phong or physical material, or in their `colors` |
 | Several stages | Refs of one slot with `multi_mode` set are MultiTexture stages: apply them in list order |
 | Alpha | `1 - transparency`, or the vertex alpha when `color_alpha` is 1, times the alpha of that texture |
 | `X3D_ALPHA_AUTO` | Blend when that alpha can be below 1, else draw opaque ([the test](../subsystems/materials.md#auto-alpha)) |

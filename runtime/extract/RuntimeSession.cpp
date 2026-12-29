@@ -291,7 +291,7 @@ void RuntimeSession::setPointer(const WindowPointer &pointer) {
     steered = true;
   }
   if (!steered) steer(whole, extract::cameraRay(extractor_.camera(), whole, x, y));
-  ctx_.setPointerLayerRays(std::move(rays));
+  ctx_.setPointerLayerRays(std::move(rays), true);
   ctx_.setPointerModifiers(pointer.modifiers & (kModifierShift | kModifierCtrl | kModifierAlt));
   // The button change is queued with the state so far, presence included.
   ctx_.setPointerPresent(pointer.present);
