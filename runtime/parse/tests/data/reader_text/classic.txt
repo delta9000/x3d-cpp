@@ -310,7 +310,7 @@ LayerSet { layers [ LayoutLayer { layout Layout { align [ "LEFT" "BOTTOM" ] offs
   <Scene>
     <LayerSet>
       <LayoutLayer containerField="layers">
-        <Layout align="LEFT BOTTOM" offsetUnits="PIXEL" containerField="layout"/>
+        <Layout align="&quot;LEFT&quot; &quot;BOTTOM&quot;" offsetUnits="&quot;PIXEL&quot;" containerField="layout"/>
       </LayoutLayer>
     </LayerSet>
   </Scene>
