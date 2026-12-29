@@ -369,6 +369,7 @@ public:
 
 private:
   std::vector<std::string> &warnings_;
+  std::set<std::string> warned_;
   UsdStage out_;
   std::set<std::string> prototypes_;
   std::map<std::string, std::string> shaders_; ///< Shader prim -> its info:id
@@ -376,7 +377,7 @@ private:
   std::map<std::string, std::size_t> unsupported_;
 
   void warn(std::string w) {
-    if (std::find(warnings_.begin(), warnings_.end(), w) == warnings_.end()) warnings_.push_back(std::move(w));
+    if (warned_.insert(w).second) warnings_.push_back(std::move(w));
   }
 
   /// The prototypes and shaders under the prim at `path`.
@@ -395,15 +396,34 @@ private:
   /// beside the connection; tinyusdz reads the value. Drops the value when the
   /// source is one that Tydra follows.
   void preferConnections(PrimSpec &ps, const std::string &path) {
-    const bool surface = token(ps, "info:id", "") == "UsdPreviewSurface";
+    static const std::set<std::string> kTextured = {
+        "inputs:diffuseColor", "inputs:emissiveColor", "inputs:specularColor", "inputs:normal",
+        "inputs:occlusion",    "inputs:opacity",       "inputs:roughness",     "inputs:metallic",
+        "inputs:displacement"};
+    static const std::set<std::string> kConstant = {"inputs:ior", "inputs:clearcoat", "inputs:clearcoatRoughness",
+                                                    "inputs:opacityThreshold"};
+    const std::string own = token(ps, "info:id", "");
+    const bool surface = own == "UsdPreviewSurface";
+    if (!surface && own != "UsdUVTexture" && own != "UsdTransform2d" && own.compare(0, 16, "UsdPrimvarReader") != 0)
+      return; // no other shader is read
+    std::vector<std::string> unconnected;
     for (auto &[name, property] : ps.props()) {
       if (name.compare(0, 7, "inputs:") != 0 || !property.is_attribute()) continue;
       tu::Attribute &a = property.attribute();
-      if (a.connections().empty() || a.is_connection()) continue;
+      if (a.connections().empty()) continue;
       const tu::Path &source = a.connections().front();
+      if (source.prop_part().empty()) continue; // `connect = None`
+      const bool valued = !a.is_connection();
+      if (surface && kConstant.count(name)) {
+        warn("shader '" + path + "': X3D has no texture for " + name + "; " +
+             (valued ? "the input's own value is used" : "its default is used"));
+        if (!valued) unconnected.push_back(name);
+        continue;
+      }
+      if (!valued) continue;
       const auto shader = shaders_.find(source.prim_part());
       const std::string id = shader == shaders_.end() ? "" : shader->second;
-      const bool followed = id == "UsdUVTexture" ||
+      const bool followed = (id == "UsdUVTexture" && (!surface || kTextured.count(name))) ||
                             (!surface && (id == "UsdTransform2d" || id.compare(0, 16, "UsdPrimvarReader") == 0));
       if (!followed || a.connections().size() != 1) {
         warn("shader '" + path + "': the connection of " + name + " to '" + source.full_path_name() +
@@ -417,6 +437,7 @@ private:
       connected.variability() = a.variability();
       a = std::move(connected);
     }
+    for (const auto &name : unconnected) ps.props().erase(name);
   }
 
   /// Whether a prototype is at, below or above `path`.

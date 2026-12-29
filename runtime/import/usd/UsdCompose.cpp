@@ -478,7 +478,7 @@ private:
         list += (list.empty() ? "'" : ", '") + other + "'";
       }
       if (others.size() > kNamed) list += " and " + std::to_string(others.size() - kNamed) + " more";
-      warn("variant set '" + name + "' imports " + (selected.empty() ? "no variant" : "'" + selected + "' only") +
+      warn("prim '" + sites.front().path + "': variant set '" + name + "' imports " + (selected.empty() ? "no variant" : "'" + selected + "' only") +
            "; left out: " + list);
     }
   }

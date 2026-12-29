@@ -55,7 +55,7 @@ std::vector<std::string> TexturePlanReport::warnings() const {
   for (const auto &k : failed) out.push_back("texture not written: " + k);
   if (!unpacked.empty())
     out.push_back(std::to_string(unpacked.size()) + " materials keep in separate images what X3D "
-                  "reads from one; this build cannot decode them to pack them");
+                  "reads from one, and an image is missing or cannot be decoded to pack them");
   for (const auto &k : notWebSafe) out.push_back("texture copied without conversion (no decoder): " + k);
   return out;
 }

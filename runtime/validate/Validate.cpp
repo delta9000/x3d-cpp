@@ -235,6 +235,11 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
   std::vector<const Scene *> scopes{&root};
   std::unordered_set<const Scene *> checkedScopes;
   std::unordered_set<const X3DNode *> visited;
+  // The clips that the profile check has already reported: (base, first url).
+  std::set<std::pair<std::string, std::string>> reportedClips;
+  for (const Diagnostic &d : out)
+    if (d.resource && d.resource->reason == Reason::Unresolved && d.resource->nodeType == "AudioClip")
+      reportedClips.emplace(d.resource->sourceUrl, d.resource->url);
   for (std::size_t s = 0; s < scopes.size(); ++s) {
     const Scene &scene = *scopes[s];
     if (!checkedScopes.insert(&scene).second) continue;
@@ -297,12 +302,7 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
           satisfied = entry->second;
         }
         if (satisfied || candidates == 0) continue;
-        // The profile check has read the sound files of some profiles already.
-        if (std::ranges::any_of(out, [&](const Diagnostic &d) {
-              return d.resource && d.resource->reason == Reason::Unresolved && d.resource->sourceUrl == base &&
-                     d.resource->url == first && d.resource->nodeType == type;
-            }))
-          continue;
+        if (type == "AudioClip" && reportedClips.contains({base, first})) continue;
         std::string message = type + "." + field.x3dName + " could not be resolved: " + first;
         if (candidates > 1) message += " (or " + std::to_string(candidates - 1) + " more)";
         const extract::ResourceDiagnostic resource{Reason::Unresolved, base, first, type,

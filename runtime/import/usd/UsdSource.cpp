@@ -254,6 +254,9 @@ private:
   /// (meshes are shared). Instancing stops at this many nodes.
   static constexpr std::size_t kMaxInstancedNodes = std::size_t{1} << 20;
 
+  /// Keys that addTurnKeys() may still add to the whole model.
+  std::size_t turnKeysLeft_ = std::size_t{1} << 16;
+
   void warn(const std::string &w) {
     if (std::find(out_.warnings.begin(), out_.warnings.end(), w) == out_.warnings.end())
       out_.warnings.push_back(w);
@@ -283,7 +286,6 @@ private:
         out_.embedded.push_back(std::move(e));
       }
     } else {
-      if (img.asset_identifier.empty()) warn("a texture file is missing or outside the model's directory");
       p.ref.externalPath = encodedPath(img.asset_identifier);
     }
     auto wrap = [&](ty::UVTexture::WrapMode w) {
@@ -802,13 +804,14 @@ private:
     if (proj == tu::GeomCamera::Projection::Orthographic) {
       // Orthographic apertures are in tenths of a scene unit; xmag is half.
       cam.kind = ImportCamera::Kind::Orthographic;
-      cam.xmag = hAp * 0.1f * 0.5f;
-      cam.ymag = vAp * 0.1f * 0.5f;
+      cam.xmag = hAp * 0.1f * 0.5f * metres();
+      cam.ymag = vAp * 0.1f * 0.5f * metres();
     } else {
       cam.yfov = focal > 0 ? 2.0f * std::atan(0.5f * vAp / focal) : 0.785398f;
     }
-    cam.znear = clip[0];
-    cam.zfar = clip[1];
+    // X3D measures these in world units, whatever the node's own scale.
+    cam.znear = clip[0] * metres();
+    cam.zfar = clip[1] * metres();
     out_.cameras.push_back(cam);
     out_.nodes[static_cast<std::size_t>(node)].camera = static_cast<int>(out_.cameras.size()) - 1;
   }
@@ -893,8 +896,7 @@ private:
   /// between two orientations. Adds the times in between at which the angles
   /// have turned by kTurnStep, so that both go the same way round.
   void addTurnKeys(const tu::Xformable &x, std::set<double> &times, const std::string &name) {
-    constexpr double kTurnStep = 15;                  // degrees
-    constexpr std::size_t kMaxTurnKeys = 1u << 16;    // per prim
+    constexpr double kTurnStep = 15; // degrees
     std::map<double, double> steps; // start of an interval between keys -> steps wanted in it
     for (const auto &op : x.xformOps) {
       const auto angles = turns(op);
@@ -915,11 +917,12 @@ private:
       const double end = *std::next(times.find(start));
       const double n = std::ceil(wanted - 1e-6);
       if (!(n > 1)) continue;
-      if (!(n <= static_cast<double>(kMaxTurnKeys - extra.size()))) {
+      if (!(n <= static_cast<double>(turnKeysLeft_))) {
         dropped = true;
         continue;
       }
       for (double k = 1; k < n; ++k) extra.push_back(start + (end - start) * k / n);
+      turnKeysLeft_ -= static_cast<std::size_t>(n) - 1;
     }
     times.insert(extra.begin(), extra.end());
     if (dropped) warn("prim '" + name + "' turns too often between two keys; its rotation there is approximated");
@@ -1221,15 +1224,19 @@ private:
 
   // ---- stage frame -------------------------------------------------------
 
+  /// Metres per stage unit.
+  float metres() const {
+    const double mpu = stage_.metas().metersPerUnit.get_value();
+    return mpu > 0 && std::isfinite(mpu) ? static_cast<float>(mpu) : 1.0f;
+  }
+
   /// X3D is Y-up in metres: wrap the roots when the stage says otherwise.
   void stageFrame() {
     const tu::Axis up = stage_.metas().upAxis.get_value();
-    const double mpu = stage_.metas().metersPerUnit.get_value();
+    const float k = metres();
     if (up == tu::Axis::X) warn("stage upAxis X is not converted");
     const bool zUp = up == tu::Axis::Z;
-    const bool scaled = mpu > 0 && std::fabs(mpu - 1.0) > 1e-9;
-    if (!zUp && !scaled) return;
-    const float k = scaled ? static_cast<float>(mpu) : 1.0f;
+    if (!zUp && k == 1.0f) return;
     ImportNode root;
     root.name = "stage";
     Trs trs;
@@ -1277,6 +1284,8 @@ ImportScene UsdSource::load(const std::string &path) {
   if (!converter.ConvertToRenderScene(env, &rs))
     throw std::runtime_error("could not convert USD stage '" + path + "': " + usdMessage(converter.GetError()));
 
+  for (const std::string &file : files.unresolved())
+    out.warnings.push_back("texture '" + file + "' is missing or outside the model's directory");
   Reader(usd, composed.instances, rs, out).run();
   std::set<std::string> seen;
   std::istringstream lines(converter.GetWarning());

@@ -111,7 +111,7 @@ the scene content listed below.
 | Environment | [X3D environment extras](gltf-export.md#environment-extras) for Background, TextureBackground and Fog, including LocalFog scope | — | — |
 | Skins | skins with inverse bind matrices and [HAnim identity extras](gltf-export.md#hanim-identity) | bones (one skin per node over its bones) | UsdSkel skeletons, joint influences, `geomBindTransform` |
 | Morph targets | position and normal targets, default weights | anim meshes (stored as deltas) | BlendShapes |
-| Animation | TRS, weights, `KHR_animation_pointer` (material, light, camera and visibility fields); STEP, LINEAR, CUBICSPLINE | TRS keys (Assimp gives no per-key interpolation), morph channels | Xform time samples, with keys added every 15° where a rotation op turns further than that between two samples; SkelAnimation joints and blend-shape weights |
+| Animation | TRS, weights, `KHR_animation_pointer` (material, light, camera and visibility fields); STEP, LINEAR, CUBICSPLINE | TRS keys (Assimp gives no per-key interpolation), morph channels | Xform time samples, with keys added every 15° where a rotation op turns further than that between two samples (at most 65,536 added keys a model); SkelAnimation joints and blend-shape weights |
 
 glTF reads `EXT_meshopt_compression` and `KHR_meshopt_compression` in
 `ATTRIBUTES`, `TRIANGLES`, and `INDICES` modes, with `NONE`,
@@ -162,7 +162,7 @@ glTF refuses these files. All but the first check run before cgltf validates the
 | USD | A mesh with animated points | Its first shape |
 | USD | The bias of colour textures | Ignored |
 | USD | A variant set with more than one variant, naming those left out | The selected variant |
-| USD | A shader input connected to a node it cannot follow | The value written beside the connection |
+| USD | A UsdPreviewSurface network input connected to a node it cannot follow, or an `ior`, clearcoat or `opacityThreshold` connected to a texture | The value written beside the connection, else the default |
 | USD | MaterialX node graphs | As far as tinyusdz reads MaterialX |
 | USD | DomeLight, NURBS, tetrahedral meshes and volumes | Dropped |
 

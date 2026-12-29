@@ -126,7 +126,13 @@ private:
 
 class Reader {
 public:
-  Reader(const aiScene &s, const std::string &path, ImportScene &out) : s_(s), out_(out), files_(path) {}
+  Reader(const aiScene &s, const std::string &path, ImportScene &out) : s_(s), out_(out), files_(path) {
+    // The root of an FBX or Collada file carries the file's unit.
+    if (s.mRootNode && hasExtension(path, {".fbx", ".dae"})) {
+      const float unit = std::cbrt(std::fabs(static_cast<float>(s.mRootNode->mTransformation.Determinant())));
+      if (std::isfinite(unit) && unit > 0) unit_ = unit;
+    }
+  }
 
   void run() {
     for (unsigned i = 0; i < s_.mNumMaterials; ++i) out_.materials.push_back(material(*s_.mMaterials[i]));
@@ -158,6 +164,7 @@ private:
   const aiScene &s_;
   ImportScene &out_;
   TextureFiles files_;
+  float unit_ = 1; ///< metres per unit of the file
   std::unordered_map<std::string, int> nodeByName_;
   std::map<int, bool> animated_;
   std::vector<int> meshSkin_; ///< skin index each mesh's influences use
@@ -475,15 +482,16 @@ private:
       if (c.mOrthographicWidth > 0) {
         // Assimp stores the half width.
         cam.kind = ImportCamera::Kind::Orthographic;
-        cam.xmag = c.mOrthographicWidth;
-        cam.ymag = c.mOrthographicWidth / aspect;
+        cam.xmag = c.mOrthographicWidth * unit_;
+        cam.ymag = c.mOrthographicWidth * unit_ / aspect;
       } else {
         // aiCamera documents mHorizontalFOV as the half angle, but the
         // glTF, FBX and Collada importers all store the full angle.
         cam.yfov = 2.0f * std::atan(std::tan(0.5f * c.mHorizontalFOV) / aspect);
       }
-      cam.znear = c.mClipPlaneNear;
-      cam.zfar = c.mClipPlaneFar;
+      // X3D measures these in world units, whatever the node's own scale.
+      cam.znear = c.mClipPlaneNear * unit_;
+      cam.zfar = c.mClipPlaneFar * unit_;
       cam.local = frame(toVec3(c.mPosition), toVec3(c.mLookAt), toVec3(c.mUp));
       out_.cameras.push_back(cam);
       const int idx = static_cast<int>(out_.cameras.size()) - 1;
@@ -716,13 +724,16 @@ void applyFbxAxes(aiScene &s) {
 /// FBX files state how many centimetres one unit is, and X3D measures in
 /// metres. Assimp applies it only with aiProcess_GlobalScale, which rewrites
 /// every mesh; the root's transform does it here.
-void applyFbxUnits(aiScene &s) {
+void applyFbxUnits(aiScene &s, std::vector<std::string> &warnings) {
   if (!s.mMetaData || !s.mRootNode) return;
   double centimetres = 1; // what FBX assumes
   float single = 0;
   if (!s.mMetaData->Get("UnitScaleFactor", centimetres) && s.mMetaData->Get("UnitScaleFactor", single))
     centimetres = static_cast<double>(single);
-  if (!std::isfinite(centimetres) || centimetres <= 0) return;
+  if (!(centimetres >= 1e-9 && centimetres <= 1e9)) {
+    warnings.push_back("the file's UnitScaleFactor is not usable; one unit is read as a centimetre");
+    centimetres = 1;
+  }
   const auto k = static_cast<ai_real>(centimetres * 0.01);
   if (std::fabs(k - 1) < 1e-6f) return;
   aiMatrix4x4 m;
@@ -821,11 +832,11 @@ ImportScene AssimpSource::load(const std::string &path) {
   const bool useful = scene->mNumCameras || scene->mNumLights || scene->mNumAnimations;
   if ((scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) && (scene->mNumMeshes || !useful))
     throw std::runtime_error("assimp read '" + path + "' only partly (incomplete scene)");
+  ImportScene out;
   if (hasExtension(path, {".fbx"})) {
     applyFbxAxes(*const_cast<aiScene *>(scene));
-    applyFbxUnits(*const_cast<aiScene *>(scene));
+    applyFbxUnits(*const_cast<aiScene *>(scene), out.warnings);
   }
-  ImportScene out;
   if (aiString notice; scene->mMetaData && scene->mMetaData->Get(AI_METADATA_SOURCE_COPYRIGHT, notice))
     out.copyright = notice.C_Str();
   Reader(*scene, path, out).run();

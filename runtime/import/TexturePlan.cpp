@@ -219,6 +219,7 @@ private:
   std::optional<SourceImage> load(const TextureRef &ref, const std::string &key) {
     SourceImage out;
     if (ref.externalPath) {
+      if (ref.externalPath->empty()) return std::nullopt; // the backend has reported it
       // ADR-0038 confinement: relative to the model, inside the texture root.
       const auto confined = x3d::codec::confineLocalIncludePath(
           uriDecode(*ref.externalPath), opts_.modelDir,

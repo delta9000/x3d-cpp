@@ -401,3 +401,56 @@ TEST_CASE("usd composition: the variants left out are named") {
   CHECK(warned(s, "'blue'"));
   CHECK(warned(s, "'green'"));
 }
+
+TEST_CASE("usd: keys added for turns are bounded over the whole model") {
+  TempScene t;
+  std::string body = "def Xform \"R\" {\n";
+  for (int i = 0; i < 20; ++i)
+    body += "def Xform \"a" + std::to_string(i) + "\" {\ndouble xformOp:rotateZ.timeSamples = { 0: 0, 24: 900000 }\n"
+            "uniform token[] xformOpOrder = [\"xformOp:rotateZ\"]\n}\n";
+  const auto s = load(t, body + "}");
+  std::size_t keys = 0;
+  for (const auto &a : s.animations)
+    for (const auto &c : a.channels)
+      if (c.path == imp::AnimationChannel::Path::Rotation) keys += c.times.size();
+  CHECK(keys > 40);
+  CHECK(keys <= 40 + 65536);
+  CHECK(warned(s, "turns too often"));
+}
+
+TEST_CASE("usd: an input X3D has no texture for keeps its value, and other renderers' shaders are not mentioned") {
+  TempScene t;
+  t.file("A.png", "A");
+  std::string body = textured("float inputs:clearcoat = 0.7\n" + connected("float", "clearcoat", "A.outputs:r") +
+                              "float inputs:opacityThreshold = 0.5\n" + connected("float", "opacityThreshold", "A.outputs:r") +
+                              connected("float", "ior", "A.outputs:r"));
+  body.insert(body.rfind("} }"), "def Shader \"Other\" {\nuniform token info:id = \"ND_standard_surface_surfaceshader\"\n"
+                                 "float inputs:base = 0.5\nfloat inputs:base.connect = </R/Mat/A.outputs:r>\n}\n");
+  const auto s = load(t, body);
+  const imp::ImportMaterial &m = s.materials.at(0);
+  CHECK(m.clearcoat == doctest::Approx(0.7f));
+  CHECK(m.alpha == imp::AlphaMode::Mask);
+  CHECK(m.alphaCutoff == 0.5f);
+  CHECK(m.ior == 1.5f);
+  for (const char *input : {"clearcoat", "opacityThreshold", "ior"})
+    CHECK(warned(s, std::string("X3D has no texture for inputs:") + input));
+  CHECK_FALSE(warned(s, "Other"));
+}
+
+TEST_CASE("usd: missing textures are named") {
+  TempScene t;
+  const auto s = load(t, textured(connected("float", "roughness", "A.outputs:g") + connected("float", "metallic", "B.outputs:b")));
+  CHECK(warned(s, "texture 'A.png' is missing"));
+  CHECK(warned(s, "texture 'B.png' is missing"));
+}
+
+TEST_CASE("usd: camera clipping distances and orthographic size are in metres") {
+  TempScene t;
+  const auto s = load(t, "def Camera \"C\" {\nfloat2 clippingRange = (10, 4000)\ntoken projection = \"orthographic\"\n"
+                         "float horizontalAperture = 2000\nfloat verticalAperture = 1000\n}",
+                      "metersPerUnit = 0.01");
+  REQUIRE(s.cameras.size() == 1);
+  CHECK(s.cameras[0].znear == doctest::Approx(0.1f));
+  CHECK(s.cameras[0].zfar == doctest::Approx(40));
+  CHECK(s.cameras[0].xmag == doctest::Approx(1));
+}

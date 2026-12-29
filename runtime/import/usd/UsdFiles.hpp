@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -50,6 +51,9 @@ public:
   /// Makes tinyusdz open keys through this object, which must outlive `r`.
   void attach(tinyusdz::AssetResolutionResolver &r);
 
+  /// The files that tinyusdz asked for in vain, relative to the model's directory.
+  const std::set<std::string> &unresolved() const { return unresolved_; }
+
 private:
   struct Archive {
     Bytes bytes;
@@ -63,6 +67,7 @@ private:
 
   std::string model_, root_;
   std::size_t left_;
+  std::set<std::string> unresolved_;
   std::map<std::string, std::unique_ptr<Archive>> archives_; ///< null: unreadable
 };
 

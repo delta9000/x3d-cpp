@@ -12,6 +12,7 @@
 #include <limits>
 #include <regex>
 #include <sstream>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -156,7 +157,13 @@ void UsdFiles::attach(tinyusdz::AssetResolutionResolver &r) {
   tinyusdz::AssetResolutionHandler h;
   h.resolve_fun = [](const char *name, const std::vector<std::string> &, std::string *out, std::string *,
                      void *self) {
-    if (!static_cast<UsdFiles *>(self)->exists(name)) return -1;
+    auto &me = *static_cast<UsdFiles *>(self);
+    if (!me.exists(name)) {
+      const std::string_view key(name), dir(me.root_);
+      const bool inside = !dir.empty() && key.starts_with(dir) && key.size() > dir.size() + 1;
+      me.unresolved_.emplace(inside ? key.substr(dir.size() + (dir.back() == '/' ? 0 : 1)) : key);
+      return -1;
+    }
     *out = name;
     return 0;
   };

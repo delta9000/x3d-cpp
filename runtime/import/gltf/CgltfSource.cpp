@@ -809,8 +809,10 @@ public:
     }
     // Extensions used (not required) that this backend does not read: the
     // file still loads, without the data only they hold.
+    std::set<std::string> used;
     for (cgltf_size i = 0; i < d_->extensions_used_count; ++i) {
       const std::string ext = str(d_->extensions_used[i]);
+      if (!used.insert(ext).second) continue;
       if (ext == "KHR_materials_volume")
         warn("glTF extension KHR_materials_volume is read as a tint of transmissive materials only");
       else if (ext == "KHR_materials_variants")

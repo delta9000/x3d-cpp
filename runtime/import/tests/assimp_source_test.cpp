@@ -259,3 +259,17 @@ TEST_CASE("assimp: an FBX unit is UnitScaleFactor centimetres") {
   CHECK(width("inch.fbx", unit("2.54")) == doctest::Approx(5.08));
   CHECK(width("unstated.fbx", "") == doctest::Approx(2));
 }
+
+TEST_CASE("assimp: camera clipping distances follow the unit of the file") {
+  TempDir t;
+  const imp::ImportScene s = imp::AssimpSource{}.load(t.file("camera.dae",
+      "<?xml version=\"1.0\"?><COLLADA xmlns=\"http://www.collada.org/2005/11/COLLADASchema\" version=\"1.4.1\">"
+      "<asset><unit name=\"centimeter\" meter=\"0.01\"/><up_axis>Y_UP</up_axis></asset>"
+      "<library_cameras><camera id=\"cam\" name=\"cam\"><optics><technique_common><perspective><yfov>45</yfov>"
+      "<aspect_ratio>1</aspect_ratio><znear>10</znear><zfar>4000</zfar></perspective></technique_common></optics></camera></library_cameras>"
+      "<library_visual_scenes><visual_scene id=\"S\"><node id=\"C\" name=\"C\"><instance_camera url=\"#cam\"/></node></visual_scene>"
+      "</library_visual_scenes><scene><instance_visual_scene url=\"#S\"/></scene></COLLADA>"));
+  REQUIRE(s.cameras.size() == 1);
+  CHECK(s.cameras[0].znear == doctest::Approx(0.1f));
+  CHECK(s.cameras[0].zfar == doctest::Approx(40));
+}
