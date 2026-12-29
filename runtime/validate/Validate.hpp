@@ -42,9 +42,10 @@ enum class DiagnosticCategory : std::uint8_t {
   UnknownField,   ///< "field": a field name the node type does not have
   Syntax,         ///< "syntax": malformed syntax or invalid scene structure
   Asset,          ///< "asset": a local file a url list names does not resolve
+  Hint,           ///< "hint": valid content without effect (sceneHints only)
 };
 
-enum class DiagnosticSeverity : std::uint8_t { Warning, Error };
+enum class DiagnosticSeverity : std::uint8_t { Warning, Error, Hint };
 
 struct Diagnostic {
   DiagnosticCategory category;
@@ -92,6 +93,15 @@ struct ValidationReport {
 /// Every diagnostic for `doc`, in a stable order: reader diagnostics, document
 /// checks, routes, HAnim, profile exceedances, DEF names.
 ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options = {});
+
+/// Valid content that has no effect: an empty first view, a sensor with nothing
+/// to point at, an animation nothing starts, a Script input without a function.
+/// Every entry has the category and severity Hint; none means the document is
+/// wrong. Call after the first tick() of a session made from the document. A
+/// check gives way to anything that could supply the missing part later, such as
+/// a ROUTE into the field or a Script that reaches the node. Takes a snapshot of
+/// its own; the session's own delta() goes on from where it was.
+std::vector<Diagnostic> sceneHints(const RuntimeSession &session);
 
 /// Check the X3D 4.0 simultaneous-light limit for the current presentation.
 /// Call after tick() to include the current ROUTEs, selection and placements.

@@ -633,6 +633,16 @@ class FeatureTests(unittest.TestCase):
             with doc.open(validate=True) as scene:
                 self.assertEqual(scene.node("A").type, "Transform")
 
+    def test_hints_name_valid_content_without_effect(self):
+        xml = """<X3D version="4.0" profile="Full"><Scene>
+          <Shape><Sphere/></Shape><TimeSensor DEF="Clock" loop="true"/></Scene></X3D>"""
+        with LIB.load_string(xml) as scene:
+            scene.tick(0)
+            (hint,) = scene.hints()
+            self.assertEqual((hint.category, hint.severity, hint.line),
+                             (abi.X3D_DIAGNOSTIC_CATEGORY_HINT, abi.X3D_DIAGNOSTIC_SEVERITY_HINT, 2))
+            self.assertIn("Clock", hint.message)
+
     def test_listener_drops_callbacks_on_close(self):
         class Sink:
             def __call__(self, value):

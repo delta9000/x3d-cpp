@@ -64,6 +64,7 @@ Rules shared by every command:
 | | `--report <file>`, `--fail-on-loss` | See [Loss report](#loss-report); `extract` and `import` take them too |
 | `validate` | `--json` | Print the report as JSON |
 | | `--assets` | Also check local files. See [Validation](#validation) |
+| | `--no-hints` | Leave out the hints |
 | `extract` | `-o <output>` | Output file |
 | | `-f stl\|glb` | Output format |
 | | `--allow-partial` | Write a partial snapshot if extraction reaches a walk or vertex limit |
@@ -191,6 +192,18 @@ version whose nodes and fields cover it (`requiredVersion`). A `--json`
 diagnostic has `category`, `severity`, `message` and, when the line is known,
 `line`.
 
+After the diagnostics it lists [hints](validation.md#hints): valid content that has no effect in the
+scene as it starts, such as an empty first view or an animation nothing starts. For them the scene
+runs for one tick, without its Scripts. Hints change neither `valid` nor the exit code. In JSON they
+are in `hints`, with the same members as `diagnostics`, and `counts.hints`:
+
+```text
+No diagnostics found.
+
+Hints (valid, but probably not what you meant):
+  Transform.rotation has the angle 90, which is radians and more than a full turn; 90 degrees is 1.571 (DEF 'Lid', line 6)
+```
+
 Use `x3d validate --assets input.x3d` to report missing local files (the
 `asset` category above) and to check local AudioClip WAV format
 and duration for X3D 4.0 Immersive and Full. Relative URLs use the authoring
@@ -274,7 +287,7 @@ walks through it.
 
 The page, `x3d-view.html` with `x3d-view.js`, loads the world with
 `browser.loadString`, runs Scripts in page Workers, draws with WebGPU (or shows
-why it cannot), and lists the report at the bottom: what validate found, files
+why it cannot), and lists the report at the bottom: what validate found, hints included, files
 the world asked for that did not load, and Script output. An Anchor or
 `Browser.loadURL` to another X3D world opens it in the page with a button back
 to the scene; other links open a new page. A save that does not parse leaves

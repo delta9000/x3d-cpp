@@ -36,7 +36,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 34u
+#define X3D_C_API_MINOR 35u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -374,11 +374,13 @@ typedef enum x3d_diagnostic_category X3D_ENUM_BASE(uint32_t) {
   X3D_DIAGNOSTIC_CATEGORY_SCRIPT = 13,       /* a Script program the linked engine does not compile */
   X3D_DIAGNOSTIC_CATEGORY_IMPORT = 14,       /* model content an import could not map */
   X3D_DIAGNOSTIC_CATEGORY_ROOM = 15,         /* rejected room input or RoomGroup placement */
-  X3D_DIAGNOSTIC_CATEGORY_OMITTED = 16       /* what a written document left out */
+  X3D_DIAGNOSTIC_CATEGORY_OMITTED = 16,      /* what a written document left out */
+  X3D_DIAGNOSTIC_CATEGORY_HINT = 17          /* valid content without effect, from x3d_session_hints */
 } x3d_diagnostic_category;
 
 typedef enum x3d_diagnostic_severity X3D_ENUM_BASE(uint32_t) {
-  X3D_DIAGNOSTIC_SEVERITY_WARNING = 1, X3D_DIAGNOSTIC_SEVERITY_ERROR = 2
+  X3D_DIAGNOSTIC_SEVERITY_WARNING = 1, X3D_DIAGNOSTIC_SEVERITY_ERROR = 2,
+  X3D_DIAGNOSTIC_SEVERITY_HINT = 3           /* Added in minor 35. */
 } x3d_diagnostic_severity;
 
 typedef struct x3d_diagnostic {
@@ -2025,6 +2027,13 @@ X3D_C_API x3d_status x3d_session_create_nodes(x3d_session *session, const char *
  * bind). Added in minor 20. */
 X3D_C_API x3d_status x3d_session_create_diagnostics(const x3d_session *session,
                                                    x3d_diagnostics **out);
+/* Valid content that has no effect: a first view with nothing in it, a rotation
+ * in degrees, a sensor with no shape to point at, an animation nothing starts, a
+ * Script input without a function. Every entry has X3D_DIAGNOSTIC_CATEGORY_HINT
+ * and X3D_DIAGNOSTIC_SEVERITY_HINT. Meant for a scene as it starts: call after the
+ * first x3d_session_tick. Takes a full snapshot of its own, which costs time in a
+ * large scene, and changes nothing. Added in minor 35. */
+X3D_C_API x3d_status x3d_session_hints(const x3d_session *session, x3d_diagnostics **out);
 /* Place child, a created node or one already in the scene (which is then
  * shared, DEF/USE), in an inputOutput node field. A NULL or empty field takes
  * the child's containerField. An index past the end appends. An SFNode field

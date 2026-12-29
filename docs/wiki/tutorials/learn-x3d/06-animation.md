@@ -31,6 +31,10 @@ the editor; nothing moves until you wire them.
 An interpolator holds matching lists: `key` (fractions) and `keyValue` (one
 value per key). Between keys it blends the two neighbours.
 
+An `OrientationInterpolator` turns the short way round from one key to the next,
+so a full spin needs keys less than half a turn apart. `Spin` has one every
+quarter turn.
+
 ## Writing a ROUTE
 
 ```xml

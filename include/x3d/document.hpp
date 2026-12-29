@@ -51,6 +51,7 @@ using x3d::runtime::InlineWarning; ///< X3DDocument::inlineWarnings
 
 // Validation and profile fit
 using x3d::runtime::validate;          ///< every diagnostic, profile fit, version fit
+using x3d::runtime::sceneHints;        ///< valid content without effect
 using x3d::runtime::validateActiveLighting;
 using x3d::runtime::ValidateOptions;
 using x3d::runtime::ValidationReport;

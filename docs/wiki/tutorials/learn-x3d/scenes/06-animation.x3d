@@ -21,6 +21,6 @@
     <PositionInterpolator DEF="Path" key="0 0.25 0.5 0.75 1"
         keyValue="-3 0 0  0 2 0  3 0 0  0 -1 0  -3 0 0"/>
     <!-- Turns a fraction into a rotation about Y. -->
-    <OrientationInterpolator DEF="Spin" key="0 0.5 1" keyValue="0 1 0 0  0 1 0 3.1416  0 1 0 6.2832"/>
+    <OrientationInterpolator DEF="Spin" key="0 0.25 0.5 0.75 1" keyValue="0 1 0 0  0 1 0 1.5708  0 1 0 3.1416  0 1 0 4.7124  0 1 0 6.2832"/>
   </Scene>
 </X3D>

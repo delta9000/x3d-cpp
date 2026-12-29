@@ -172,6 +172,26 @@ TEST_CASE("C API: a DEF name finds no node that left the scene") {
   CHECK(x3d_session_destroy(s) == X3D_OK);
 }
 
+TEST_CASE("C session: hints name valid content without effect") {
+  x3d_session *session = start(R"(<X3D profile="Full" version="4.0"><Scene>
+    <Shape><Sphere/></Shape><TimeSensor DEF="Clock" loop="true"/></Scene></X3D>)");
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  x3d_diagnostics *found = nullptr;
+  REQUIRE(x3d_session_hints(session, &found) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_diagnostics_count(found, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  x3d_diagnostic one{};
+  REQUIRE(x3d_diagnostics_at(found, 0, &one, sizeof one) == X3D_OK);
+  CHECK(one.category == X3D_DIAGNOSTIC_CATEGORY_HINT);
+  CHECK(one.severity == X3D_DIAGNOSTIC_SEVERITY_HINT);
+  CHECK(one.line == 2);
+  CHECK(std::string(one.message).find("Clock") != std::string::npos);
+  x3d_diagnostics_free(found);
+  CHECK(x3d_session_hints(session, nullptr) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
 TEST_CASE("C feed: the item order places a late placement where a snapshot lists it") {
   x3d_session *session = start(R"(<X3D profile="Full" version="4.1"><Scene>
     <Switch DEF="S" whichChoice="-1"><Shape><Box/></Shape></Switch>

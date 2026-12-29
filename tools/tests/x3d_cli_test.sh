@@ -275,6 +275,22 @@ check "validate missing file exits 2" "$ec" "2"
 ec=$("$CLI" validate >/dev/null 2>&1; echo $?)
 check "validate no args exits 1" "$ec" "1"
 
+# Hints: valid content without effect. They leave the verdict and the exit code alone.
+hint_scene="$TD/hints.x3d"
+printf '%s\n' '<X3D version="4.0" profile="Immersive"><Scene>' \
+    '<Transform rotation="0 1 0 90"><Shape><Appearance><Material/></Appearance><Box/></Shape></Transform>' \
+    '<TimeSensor DEF="Clock" loop="true"/></Scene></X3D>' > "$hint_scene"
+out=$("$CLI" validate "$hint_scene" 2>&1); ec=$?
+check "validate with hints exits 0" "$ec" "0"
+check "validate prints the hints" \
+    "$([[ "$out" == *"No diagnostics found."*"Hints "*"TimeSensor 'Clock' drives nothing"*"90 degrees is 1.571 (line 2)"* ]] && echo yes || echo no)" "yes"
+out=$("$CLI" validate "$hint_scene" --json 2>&1)
+check "validate --json lists the hints apart" \
+    "$(printf '%s' "$out" | python3 -c 'import json, sys; r = json.load(sys.stdin); print(r["valid"], r["counts"], sorted({h["severity"] for h in r["hints"]}))')" \
+    "True {'total': 0, 'hints': 2} ['hint']"
+out=$("$CLI" validate "$hint_scene" --no-hints 2>&1)
+check "validate --no-hints leaves them out" "$([[ "$out" == *Hints* ]] && echo yes || echo no)" "no"
+
 # conformance checks (X3DJSAIL-equivalent semantic validation)
 
 FIXTURE_DUP_META="$FIXTURES/validate-dup-meta.x3d"
