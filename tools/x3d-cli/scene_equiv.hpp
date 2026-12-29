@@ -11,7 +11,9 @@
 //      use a relative+absolute tolerance (kFloatTol). MF fields compared in
 //      authored order. Enum fields compared by token string.
 //   3. DEF names: each node's getDEF() must match.
-//   4. ROUTE set: same set of (fromNode, fromField, toNode, toField) tuples
+//   4. A program in the document: equal whether a Script, ShaderPart or
+//      ShaderProgram holds it in sourceCode (XML, JSON) or in url (ClassicVRML).
+//   5. ROUTE set: same set of (fromNode, fromField, toNode, toField) tuples
 //      (order-independent).
 //
 // What is not compared (by design):
@@ -24,6 +26,8 @@
 #pragma once
 
 #include "x3d/document.hpp"
+#include "InlineSource.hpp"
+#include "NodeBuilder.hpp"
 #include "RecursionLimits.hpp"
 
 #include <any>
@@ -432,6 +436,54 @@ bool anyEqual(X3DFieldType type, const std::any &a, const std::any &b,
     }
 }
 
+// A program in the document. ClassicVRML has no place for source text but url:
+// a Script's goes there behind "ecmascript:", a shader's as a data URL.
+struct InlineProgram {
+    std::string text;
+    MFString urls; // the entries that do not hold `text`
+};
+
+inline std::string decodePercent(std::string_view text) {
+    const auto digit = [](char c) {
+        return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+    };
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '%' && i + 2 < text.size() && digit(text[i + 1]) >= 0 && digit(text[i + 2]) >= 0) {
+            out += static_cast<char>(digit(text[i + 1]) * 16 + digit(text[i + 2]));
+            i += 2;
+        } else {
+            out += text[i];
+        }
+    }
+    return out;
+}
+
+inline InlineProgram inlineProgram(const X3DNode &node, const std::string &source, MFString urls) {
+    const bool script = node.nodeTypeName() == "Script";
+    // The text an entry holds, or empty for an address.
+    const auto body = [&](const std::string &entry) -> std::string {
+        if (script) return std::string(x3d::codec::build::inlineScriptBody({entry}));
+        constexpr std::string_view kData = "data:text/plain,";
+        return entry.starts_with(kData) ? decodePercent(std::string_view(entry).substr(kData.size())) : "";
+    };
+    InlineProgram out{source, std::move(urls)};
+    if (script) {
+        // CDATA often names its scheme after a line break.
+        const auto begin = source.find_first_not_of(" \t\r\n");
+        if (begin != std::string::npos)
+            if (auto text = body(source.substr(begin)); !text.empty()) out.text = std::move(text);
+    }
+    for (auto it = out.urls.begin(); it != out.urls.end(); ++it) {
+        const std::string text = body(*it);
+        if (text.empty() || (!out.text.empty() && text != out.text)) continue;
+        out.text = text;
+        out.urls.erase(it);
+        break;
+    }
+    return out;
+}
+
 // node pair comparison
 
 // Traversal state: the 'a'-side nodes on the current path (cycle guard) and
@@ -516,11 +568,15 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
         return false;
     }
 
+    const std::string *sourceA = x3d::codec::inlineSource(*a);
+    const std::string *sourceB = x3d::codec::inlineSource(*b);
+
     for (size_t i = 0; i < fa.size(); ++i) {
         const FieldInfo &fia = fa[i];
         const FieldInfo &fib = fb[i];
 
         if (!fia.isReadable()) continue;
+        if (sourceA && fia.x3dName == "sourceCode") continue; // compared with url
         // Skip node-type fields here — we'll walk them separately below.
         if (fia.isNode()) continue;
         // Skip inputOnly (no readable value).
@@ -539,6 +595,18 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
                 return false;
             }
             continue;
+        }
+
+        if (sourceA && fia.x3dName == "url") {
+            auto pa = inlineProgram(*a, *sourceA, std::any_cast<MFString>(va));
+            auto pb = inlineProgram(*b, *sourceB, std::any_cast<MFString>(vb));
+            if (pa.text != pb.text) {
+                why = ta + ": program text mismatch";
+                st.onPath.erase(a);
+                return false;
+            }
+            va = std::move(pa.urls);
+            vb = std::move(pb.urls);
         }
 
         std::string fieldWhy;

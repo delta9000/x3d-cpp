@@ -11,8 +11,8 @@ related:
 # Audit a requirement
 
 Use this to check one ISO requirement against the code and record the result
-in `docs/conformance/findings.yaml`. What the register and its generated view
-can and cannot establish is in
+in the findings register, `docs/conformance/findings.yaml` and
+`docs/conformance/findings/`. What the register and its generated view can and cannot establish is in
 [Conformance infrastructure](../reference/subsystems/conformance-infra.md); the
 claim boundaries are in the [requirements audit](../reference/x3d4-requirements-audit.md).
 

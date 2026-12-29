@@ -127,6 +127,7 @@ or return C++ types and stay in the C++ SDK
 | C++ SDK feature | What a C host has |
 |---|---|
 | Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver` and `GeoProjection` | The backends linked into the library (`x3d_build_info.script_engine` and `physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
+| [`NativePhysics`](../subsystems/physics-jolt.md#native-world-queries): segment casts, linear closing speeds and joint reactions of a world the host steps itself | None: a C host has no physics world of its own. A session reports [contacts](services.md#contacts) and body states |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | No native class registration. For foreign geometry, see [host document adaptation](render-feed.md#host-document-adaptation). |
 | `loadFile` with a `confineRoot` above the file's directory | `x3d_doc_load_file` reads includes only under the file's own directory. To read `../` urls, load from memory with a `resource_handler` |
 | `CanonicalXmlWriter` | The installed `x3d convert` writes canonical XML |

@@ -43,10 +43,11 @@ fetch_one() {
   local rel="$1" dest="${EXROOT}/$1"
   [[ -f "${dest}" ]] && { echo "HAVE"; return; }
   mkdir -p "$(dirname "${dest}")"
-  if curl -sfL --retry 2 --max-time 60 -o "${dest}" "${LIVE}/${rel}" 2>/dev/null; then
-    echo "GOT"
+  # An interrupted download must not count as a file that is there.
+  if curl -sfL --retry 2 --max-time 60 -o "${dest}.part" "${LIVE}/${rel}" 2>/dev/null; then
+    mv "${dest}.part" "${dest}"; echo "GOT"
   else
-    rm -f "${dest}"; echo "MISS ${rel}"
+    rm -f "${dest}.part"; echo "MISS ${rel}"
   fi
 }
 export -f fetch_one

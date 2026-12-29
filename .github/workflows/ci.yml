@@ -108,17 +108,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - name: Install pinned clang-format (golden formatting is byte-exact)
-        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
-        with:
-          install_args: clang-format
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           version: "0.10.4"   # keep in sync with mise.toml [tools]
           enable-cache: true
           python-version: "3.11"  # the oldest that pyproject.toml accepts
-      - name: Sync (incl dev group)
+      - name: Sync (incl dev group, which pins the clang-format of the golden tree)
         run: uv sync
       - name: Run pytest (including golden tree)
         run: uv run --group docs pytest
@@ -158,6 +154,7 @@ jobs:
           x3d_texture_tests x3d_quickjs_backend_test x3d_quickjs_swap x3d_assetresolver_backend_a_test
           x3d_assetresolver_swap x3d_text_tests x3d_text_atlas_tests x3d_dis_udp_test
           x3d_http_address_guard_test x3d_movie_tests x3drc_script_host_test x3d_cli x3drc_serve
+          x3d_cli_gate x3d_canon_gate
       - name: ccache statistics
         run: ccache --show-stats
       - name: Trim ccache
@@ -182,6 +179,27 @@ jobs:
       - name: CTest (java label)
         if: ${{ !cancelled() }}
         run: ctest --preset ci -L java --output-on-failure -j "$(nproc)"
+      # 300 scenes of the Web3D archive. The key changes with the list of scenes,
+      # so web3d.org serves each scene once.
+      - name: Restore the X3D corpus
+        if: ${{ !cancelled() }}
+        id: corpus
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .x3d-corpus
+          key: x3d-corpus-${{ hashFiles('tools/x3d-cli/goldens/subset.txt') }}
+      - name: Corpus regressions (`mise run cli-gate-regression`)
+        if: ${{ !cancelled() }}
+        run: |
+          scripts/fetch_corpus.sh
+          build-ci/x3d_cli_gate build-ci/x3d .x3d-corpus tools/x3d-cli/goldens --gate
+          build-ci/x3d_canon_gate build-ci/x3d .x3d-corpus tools/x3d-cli/goldens --gate
+      - name: Save the X3D corpus
+        if: ${{ !cancelled() && steps.corpus.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .x3d-corpus
+          key: x3d-corpus-${{ hashFiles('tools/x3d-cli/goldens/subset.txt') }}
 
   # Build variants that each need their own tree, one after another on one
   # runner: the opt-in runtime/ext extensions (`mise run build-ext`), the
