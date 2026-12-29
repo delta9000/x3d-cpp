@@ -160,8 +160,9 @@ void UsdFiles::attach(tinyusdz::AssetResolutionResolver &r) {
     auto &me = *static_cast<UsdFiles *>(self);
     if (!me.exists(name)) {
       const std::string_view key(name), dir(me.root_);
-      const bool inside = !dir.empty() && key.starts_with(dir) && key.size() > dir.size() + 1;
-      me.unresolved_.emplace(inside ? key.substr(dir.size() + (dir.back() == '/' ? 0 : 1)) : key);
+      const std::size_t cut = dir.size() + (!dir.empty() && dir.back() != '/');
+      const bool inside = !dir.empty() && key.starts_with(dir) && key.size() > cut && key[cut - 1] == '/';
+      me.unresolved_.emplace(inside ? key.substr(cut) : key);
       return -1;
     }
     *out = name;

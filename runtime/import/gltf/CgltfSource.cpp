@@ -1029,6 +1029,10 @@ private:
 
   std::optional<TextureRef> imageRef(const cgltf_image &image) {
     TextureRef ref;
+    if (image.uri && !*image.uri) {
+      warn("glTF image " + std::to_string(indexOf(d_->images, &image)) + " names no file");
+      return std::nullopt;
+    }
     if (image.uri && std::strncmp(image.uri, "data:", 5) != 0)
       ref.externalPath = image.uri;
     else if (auto index = embedImage(&image))

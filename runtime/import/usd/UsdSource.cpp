@@ -1285,7 +1285,8 @@ ImportScene UsdSource::load(const std::string &path) {
     throw std::runtime_error("could not convert USD stage '" + path + "': " + usdMessage(converter.GetError()));
 
   for (const std::string &file : files.unresolved())
-    out.warnings.push_back("texture '" + file + "' is missing or outside the model's directory");
+    out.warnings.push_back(file.empty() ? "a texture names no file"
+                                        : "texture '" + file + "' is missing or outside the model's directory");
   Reader(usd, composed.instances, rs, out).run();
   std::set<std::string> seen;
   std::istringstream lines(converter.GetWarning());

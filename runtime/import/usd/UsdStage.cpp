@@ -415,7 +415,10 @@ private:
       if (source.prop_part().empty()) continue; // `connect = None`
       const bool valued = !a.is_connection();
       if (surface && kConstant.count(name)) {
-        warn("shader '" + path + "': X3D has no texture for " + name + "; " +
+        const auto from = shaders_.find(source.prim_part());
+        const bool texture = from != shaders_.end() && from->second == "UsdUVTexture";
+        warn("shader '" + path + "': " +
+             (texture ? "X3D has no texture for " + name : "the connection of " + name + " is not read") + "; " +
              (valued ? "the input's own value is used" : "its default is used"));
         if (!valued) unconnected.push_back(name);
         continue;

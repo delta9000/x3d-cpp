@@ -471,6 +471,12 @@ private:
             for (const auto &variant : set->second.variantSet)
               if (variant.first != selected) others.insert(variant.first);
       if (others.empty()) continue;
+      const bool exists = std::any_of(sites.begin(), sites.end(), [&](const Site &s) {
+        return std::any_of(s.specs.begin(), s.specs.end(), [&](const PrimSpec *spec) {
+          const auto set = spec->variantSets().find(name);
+          return set != spec->variantSets().end() && set->second.variantSet.count(selected);
+        });
+      });
       std::string list;
       std::size_t listed = 0;
       for (const std::string &other : others) {
@@ -478,7 +484,7 @@ private:
         list += (list.empty() ? "'" : ", '") + other + "'";
       }
       if (others.size() > kNamed) list += " and " + std::to_string(others.size() - kNamed) + " more";
-      warn("prim '" + sites.front().path + "': variant set '" + name + "' imports " + (selected.empty() ? "no variant" : "'" + selected + "' only") +
+      warn("prim '" + sites.front().path + "': variant set '" + name + "' imports " + (!exists ? "no variant" : "'" + selected + "' only") +
            "; left out: " + list);
     }
   }
