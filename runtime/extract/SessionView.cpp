@@ -31,9 +31,9 @@ constexpr float kFitMargin = 1.25f;
 
 // Aiming at a node: placements looked at, and picks spent on them.
 constexpr std::size_t kMaxAimPlacements = 512;
-constexpr std::size_t kMaxAimPicks = 6000, kMinAimPicks = 64;
+constexpr std::size_t kMaxAimPicks = 6000, kMinAimPicks = 16;
 /// Picks times visible placements: a pick in a large scene costs more.
-constexpr std::size_t kAimWork = 4'000'000;
+constexpr std::size_t kAimWork = 1'500'000;
 
 struct LayerView {
   const X3DNode *node = nullptr;
@@ -299,21 +299,29 @@ PointerAim aimAtNode(RuntimeSession &session, const SessionView &view, const X3D
     }
 
   const auto layers = layerViews(session, view, width, height);
-  std::vector<extract::ScreenBox> boxes;
+  std::vector<extract::ScreenBox> boxes; // every `stride`th one
+  std::size_t stride = 1, inView = 0;
   std::unordered_set<const X3DNode *> around; // the way down to the target, and the target
   std::size_t placements = 0;
   bool shown = false, unpickable = false;
   visitGeometryBounds(session.context(), session.scene(),
                       [&](const extract::PathKey &path, const X3DNode *layer, const Aabb &box) {
                         ++placements;
-                        if (boxes.size() >= kMaxAimPlacements || !target.covers(path)) return true;
+                        if (!target.covers(path)) return true;
                         shown = true;
                         around.insert(path.begin(), path.end());
                         for (const auto &v : layers) {
                           if (v.node != layer) continue;
                           const auto at = extract::screenBox(box, v.camera, v.region);
-                          if (at && v.pickable) boxes.push_back(*at);
-                          else if (at) unpickable = true;
+                          if (at && !v.pickable) unpickable = true;
+                          if (!at || !v.pickable || inView++ % stride) continue;
+                          if (boxes.size() == kMaxAimPlacements) {
+                            // Keep every other one, so that those kept stay spread over all.
+                            for (std::size_t i = 0; i < boxes.size() / 2; ++i) boxes[i] = boxes[2 * i];
+                            boxes.resize(boxes.size() / 2);
+                            stride *= 2;
+                          }
+                          boxes.push_back(*at);
                         }
                         return true;
                       });
@@ -326,12 +334,15 @@ PointerAim aimAtNode(RuntimeSession &session, const SessionView &view, const X3D
 
   // The middle of each piece of geometry first, then ever finer grids over it.
   const std::size_t maxPicks = std::clamp(kAimWork / placements, kMinAimPicks, kMaxAimPicks);
+  const std::size_t skip = (boxes.size() + maxPicks - 1) / maxPicks;
   std::size_t picks = 0;
+  int finished = 0; // the finest grid that was tried whole
   const X3DNode *covering = nullptr, *otherSensor = nullptr;
-  for (const int side : {1, 3, 7, 17, 41})
-    for (const auto &box : boxes)
-      for (int i = 0; i < side * side; ++i) {
-        if (picks++ >= maxPicks) break;
+  for (const int side : {1, 3, 7, 17, 41}) {
+    for (int i = 0; i < side * side && picks < maxPicks; ++i)
+      for (std::size_t b = 0; b < boxes.size() && picks < maxPicks; b += skip) {
+        ++picks;
+        const auto &box = boxes[b];
         // Outward from the middle row and column.
         const auto outward = [side](int k) { return side / 2 + (k % 2 ? (k + 1) / 2 : -(k / 2)); };
         const auto at = [side](float low, float high, int k) {
@@ -353,9 +364,15 @@ PointerAim aimAtNode(RuntimeSession &session, const SessionView &view, const X3D
           covering = nearestNamed(aim.pick.path, around);
         }
       }
-  failed.problem = otherSensor ? PointerAim::Problem::OtherSensor
-                   : covering  ? PointerAim::Problem::Covered
-                               : PointerAim::Problem::Missed;
+    if (picks == maxPicks) break;
+    finished = side;
+  }
+  // A look at a part of the geometry does not show that all of it is covered.
+  const bool thorough = finished >= 7 && stride == 1 && skip == 1;
+  failed.problem = !thorough     ? PointerAim::Problem::Missed
+                   : otherSensor ? PointerAim::Problem::OtherSensor
+                   : covering    ? PointerAim::Problem::Covered
+                                 : PointerAim::Problem::Missed;
   failed.blocker = otherSensor ? otherSensor : covering;
   return failed;
 }
@@ -373,7 +390,9 @@ std::string describeProblem(const PointerAim &aim, const std::string &target,
   case Problem::OtherSensor:
     return nameOf(aim.blocker) + ", nearer the geometry, takes a press on " + target;
   case Problem::Missed:
-    return target + " is in view, but no position that was tried hits it; press a picture position instead";
+    return target + " is in view, but no position that was tried presses it" +
+           (aim.blocker ? " (" + nameOf(aim.blocker) + " is in the way of some)" : "") +
+           "; press a picture position instead";
   }
   return {};
 }

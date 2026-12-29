@@ -91,7 +91,8 @@ std::vector<std::string> whyEmpty(const Census &c, const runtime::SessionView &v
   }
   if (!c.shapes) {
     out.push_back("the scene draws no shapes: it needs a Shape with geometry that is not switched "
-                  "off, not scaled to zero and visible");
+                  "off, not scaled to zero and visible, in a Layer that is visible and in the order of "
+                  "its LayerSet");
     return out;
   }
   const auto eye = view.camera.viewMatrix.inverse().transformPoint({0, 0, 0});
@@ -126,8 +127,8 @@ std::vector<std::string> whyEmpty(const Census &c, const runtime::SessionView &v
       out.push_back("the camera is inside a shape, whose back faces are not drawn while solid is TRUE");
     else
       out.push_back("the shapes in view draw no pixel: their faces point away and solid is TRUE (check "
-                    "ccw, or set solid FALSE), they are smaller than a pixel, or an alphaMode MASK or a "
-                    "ClipPlane cuts them away");
+                    "ccw, or set solid FALSE), they are smaller than a pixel, or an alphaMode MASK, a "
+                    "ClipPlane or a Viewport cuts them away");
   }
   return out;
 }

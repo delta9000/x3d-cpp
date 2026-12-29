@@ -211,4 +211,27 @@ TEST_CASE("A refusal names what is really in the way") {
   CHECK(aim(*session, "Glass").problem == Problem::NotPickable);
 }
 
+TEST_CASE("A host's volume in an offset viewport aims where the pointer meets the sensor") {
+  auto session = viewSession(
+      "<LayerSet activeLayer='1' order='1'><Layer><Viewport containerField='viewport' clipBoundary='.5 1 0 1'/>"
+      "<Viewpoint position='0 0 10'/><Group><TouchSensor DEF='T'/>" + std::string(kBox) + "</Group></Layer></LayerSet>");
+  auto camera = sessionView(*session).camera;
+  REQUIRE(session->context().setViewVolumes(std::array{extract::projection(camera, 4.0f / 3) * camera.viewMatrix},
+                                            {}, ClipDepth::MinusOneToOne, std::array{ViewPixels{400, 300}}));
+  session->tick(0.1);
+  const auto pressed = aimAtNode(*session, sessionView(*session), named(*session, "T"), 400, 300);
+  CHECK(pressed.problem == Problem::None);
+}
+
+TEST_CASE("A sensor over very many shapes is found, or not called covered") {
+  std::string row;
+  for (int i = 0; i < 1100; ++i)
+    row += "<Transform translation='" + std::to_string(-4 + i * 8.0 / 1100) + " 0 0'><Shape><Box size='.005 .5 .1'/></Shape></Transform>";
+  const std::string head = "<Viewpoint position='0 0 10'/><Group><TouchSensor DEF='T'/>" + row + "</Group>";
+  auto part = viewSession(head + "<Transform translation='-3 0 2'><Shape><Box size='6 4 .1'/></Shape></Transform>");
+  CHECK(aim(*part, "T").problem == Problem::None);
+  auto all = viewSession(head + "<Transform translation='0 0 2'><Shape DEF='Wall'><Box size='20 4 .1'/></Shape></Transform>");
+  CHECK(aim(*all, "T").problem == Problem::Missed);
+}
+
 TEST_SUITE_END();

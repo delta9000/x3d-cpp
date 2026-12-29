@@ -271,14 +271,14 @@ A picture that shows only the background is still written, the exit code is 3, a
 
 | Reason | Meaning |
 |---|---|
-| the scene draws no shapes | No Shape with geometry is switched on, visible and scaled above zero |
+| the scene draws no shapes | No Shape with geometry is switched on, visible and scaled above zero, in a Layer that is visible and in `LayerSet.order` |
 | behind the camera, outside the view | The next line gives the camera and the box that holds the shapes |
 | farther away than the view reaches | Past `visibilityLimit` or `farDistance` |
 | the one shape has no size | A ParticleSystem without live particles, or geometry without points |
 | the viewport of the layer has no area | The `clipBoundary` of its Viewport is empty |
 | every shape in view has transparency 1 | |
 | the camera is inside a shape | Its back faces are not drawn while `solid` is TRUE |
-| the shapes in view draw no pixel | Their faces point away (`ccw`, `solid`), they are smaller than a pixel, or `alphaMode` MASK or a ClipPlane cuts them away |
+| the shapes in view draw no pixel | Their faces point away (`ccw`, `solid`), they are smaller than a pixel, or `alphaMode` MASK, a ClipPlane or a Viewport cuts them away |
 | no light reaches the shapes | The headlight is off and there is no light node |
 | the shapes in view have the colour of the background | |
 
