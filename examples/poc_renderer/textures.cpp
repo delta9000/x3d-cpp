@@ -601,7 +601,7 @@ GLuint resolveCubeTex(const ex::TextureRef &cube, TextureCache &caches,
   std::string key;
   for (const ex::TextureRef &face : cube.cubeFaces) {
     if (face.source == ex::TextureRef::Source::Inline)
-      key += std::to_string(reinterpret_cast<std::uintptr_t>(&face.inlinePixels));
+      key += contentKey(face.inlinePixels);
     else if (!face.url.empty())
       key += face.baseUrl + "\n" + face.url.front();
     key += '|';

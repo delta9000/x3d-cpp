@@ -117,6 +117,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         FetchContent_Declare(x3d_tiles_samples
             URL https://codeload.github.com/CesiumGS/3d-tiles-samples/tar.gz/a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56
             URL_HASH SHA256=54889e1c8784b951266141891e0c086b6123f3fd7286cea1514f9a4c4e140675
+            INACTIVITY_TIMEOUT 60 # a stalled download fails and is tried again
             SOURCE_SUBDIR x3d-data-only)
         x3d_announce_fetch(X3D_CPP_FETCH_TILES_SAMPLES x3d_tiles_samples "the Cesium 3D Tiles samples")
         FetchContent_MakeAvailable(x3d_tiles_samples)

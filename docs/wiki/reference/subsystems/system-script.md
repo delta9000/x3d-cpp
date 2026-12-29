@@ -324,6 +324,10 @@ the host or a ROUTE makes is not charged.
 
 #### Time of one tick
 
+A Script that leaves the scene can bring in others from `shutdown()` that leave in turn. After
+four such rounds in a tick, or once the scene does not settle, the remaining Scripts get their
+`shutdown()` in the next tick.
+
 The event functions of one Script get one call budget together in each tick.
 Its other events wait for the next tick, in order, and at most 1024 of them
 (`kMaxCarried`) are kept. A Script can send itself events without end, for example when each

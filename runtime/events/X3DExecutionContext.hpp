@@ -757,7 +757,8 @@ private:
   void freezeStaticChildren(const X3DNode *node, NodeSet &frozen) const;
   void rebuildStaticMembership(const NodeSet &nodes);
   friend BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx);
-  void synchronizeSceneNodes();
+  /// False when the scene still changes itself after a fixed number of passes.
+  bool synchronizeSceneNodes();
   /// Run `change` while the scene edits that callbacks make in it only wait.
   /// True when there were any: synchronizeSceneNodes() then applies them.
   bool deferEdits(const std::function<void()> &change);
