@@ -892,6 +892,83 @@ class FeatureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 scene.render_audio(0)
 
+    def test_window_pointer_and_walk_key(self):
+        xml = """<X3D profile="Interactive" version="4.0"><Scene>
+          <NavigationInfo type='"WALK"'/><Viewpoint position="0 0 10"/>
+          <Group><TouchSensor DEF="Touch" description="left"/>
+            <Transform translation="-3 0 0"><Shape><Box/></Shape></Transform></Group>
+          <Group><TouchSensor description="right"/>
+            <Transform translation="3 0 0"><Shape><Box/></Shape></Transform></Group>
+        </Scene></X3D>"""
+        with LIB.load_string(xml, session={"interaction": abi.X3D_INTERACTION_ALL}) as scene:
+            scene.set_surface(400, 200)
+            scene.tick(0)
+            clicks = []
+            scene.listen("Touch", "touchTime", clicks.append)
+            for time, x, button, name in ((1, 128, False, "left"), (2, 272, False, "right"),
+                                          (3, 128, False, "left"), (4, 128, True, "left"),
+                                          (5, 128, False, "left")):
+                scene.set_window_pointer(x, 100, button=button)
+                scene.tick(time)
+                self.assertEqual(scene.pointer_target().description, name)
+            self.assertEqual(clicks, [5.0])
+            scene.set_window_pointer(200, 100)
+            scene.tick(6)
+            self.assertFalse(scene.pointer_target().hit)
+
+            time = 7
+            for name, sign in (("forward", 1), ("back", -1)):
+                before = scene.camera().view[14]
+                scene.nav_key(name, True)
+                scene.tick(time)
+                scene.tick(time + 0.5)
+                scene.nav_key(name, False)
+                scene.tick(time + 1)
+                rest = scene.camera().view[14]
+                self.assertGreater(sign * (rest - before), 0.1, name)
+                scene.tick(time + 1.5)
+                self.assertEqual(scene.camera().view[14], rest)
+                time += 2
+            with self.assertRaisesRegex(ValueError, "'forward', 'back', 'left', 'right'"):
+                scene.nav_key("up", True)
+
+    def test_the_nodes_of_a_placement(self):
+        xml = """<X3D profile="Immersive" version="4.0"><Scene>
+          <Transform DEF="Chair"><Shape DEF="Seat"><Box/></Shape></Transform></Scene></X3D>"""
+        with LIB.load_string(xml) as scene:
+            item, = scene.snapshot().added
+            path = scene.item_path(item)
+            self.assertEqual([step.def_name for step in path], ["Chair", "Seat"])
+            self.assertEqual(path[0].node.type, "Transform")
+            scene.remove("Chair", "children", 0)
+            with self.assertRaises(X3DError) as caught:
+                scene.item_path(item)
+            self.assertEqual(caught.exception.status, Status.DETACHED)
+
+    def test_inline_diagnostics(self):
+        files = {"memory://w/bad.x3d": b"<X3D><Scene><Group></Scene></X3D>"}
+        xml = """<X3D profile="Immersive" version="4.0"><Scene>
+          <Inline DEF="Bad" url='"bad.x3d"'/><Inline DEF="Gone" url='"gone.x3d"'/></Scene></X3D>"""
+        with LIB.load_string(xml, base_dir="memory://w", resolver=lambda url, kind: files.get(url)) as scene:
+            bad, gone = scene.inline_diagnostics()
+            self.assertEqual((bad.node_def, bad.reason), ("Bad", abi.X3D_RESOURCE_REASON_MALFORMED))
+            self.assertIn("malformed", bad.detail)
+            self.assertEqual((gone.node_def, gone.reason), ("Gone", abi.X3D_RESOURCE_REASON_UNRESOLVED))
+            self.assertEqual(scene.inline_diagnostics(), ())
+
+    def test_texture_coordinate_sets(self):
+        xml = """<X3D profile="Immersive" version="4.0"><Scene><Shape>
+          <IndexedFaceSet coordIndex="0 1 2 -1"><Coordinate point="0 0 0 1 0 0 0 1 0"/>
+          <MultiTextureCoordinate><TextureCoordinate point="0 0 1 0 0 1"/>
+          <TextureCoordinate point="0 0 0.5 0 0 0.5"/></MultiTextureCoordinate></IndexedFaceSet></Shape></Scene></X3D>"""
+        with LIB.load_string(xml) as scene:
+            item, = scene.snapshot().added
+            mesh = scene.item_mesh(item)
+            self.assertEqual(mesh.texcoord_set_count, 2)
+            first, second = mesh.texcoord_sets
+            self.assertEqual(first, mesh.texcoords)
+            self.assertEqual([v / 2 for v in first], list(second))
+
     def test_native_callbacks_as_options(self):
         asked = []
 

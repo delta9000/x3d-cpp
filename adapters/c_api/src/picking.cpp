@@ -4,6 +4,30 @@
 
 using namespace x3d::c_api;
 
+namespace {
+
+// Issue a tracked identity even for an anonymous or scope-local node.
+const x3d_node *pathHandle(const x3d_session &session, const sdk::X3DNode *node) {
+  const auto &ctx = session.runtime->context();
+  if (!node || ctx.isStaticDescendant(node)) return nullptr;
+  const auto owner = ctx.sceneNodeRef(node);
+  return owner ? handleFor(session, owner) : nullptr;
+}
+
+x3d_pick_step stepOf(const x3d_session &session, const sdk::PickPathStep &step) {
+  x3d_pick_step out{};
+  out.node = pathHandle(session, step.node);
+  out.field = viewOf(step.field);
+  out.index = step.index;
+  if (!out.node) return out;
+  out.def = viewOf(step.node->getDEF());
+  out.enters_inline = step.inlineScene != nullptr;
+  if (step.protoInstance) out.proto_name = viewOf(step.protoInstance->name);
+  return out;
+}
+
+} // namespace
+
 extern "C" {
 
 x3d_status x3d_session_pointer_target(const x3d_session *pointer, x3d_pointer_target *out, size_t size) {
@@ -53,13 +77,6 @@ x3d_status x3d_session_pick(const x3d_session *pointer, uint32_t view_index,
         ? session.runtime->pickPixel(*view, query.x, query.y, capacity)
         : session.runtime->pickAll(bearing, capacity, view);
     require(!picks.budgetExceeded, X3D_ERR_LIMIT, "pick traversal exceeded its visit limit");
-    const auto &ctx = session.runtime->context();
-    const auto handle = [&](const sdk::X3DNode *node) -> const x3d_node * {
-      if (!node || ctx.isStaticDescendant(node)) return nullptr;
-      // Issue a tracked identity even for an anonymous or scope-local node.
-      auto owner = ctx.sceneNodeRef(node);
-      return owner ? handleFor(session, owner) : nullptr;
-    };
     auto &steps = session.pickSteps;
     steps.clear();
     size_t length = 0;
@@ -74,25 +91,33 @@ x3d_status x3d_session_pick(const x3d_session *pointer, uint32_t view_index,
       out.distance = hit.distance;
       copy3(out.point, hit.point);
       copy3(out.normal, hit.normal);
-      out.geometry = handle(hit.geometry);
+      out.geometry = pathHandle(session, hit.geometry);
       out.path_count = hit.steps.size();
       out.path = steps.data() + steps.size();
-      for (const auto &step : hit.steps) {
-        auto &entry = steps.emplace_back();
-        entry.node = handle(step.node);
-        entry.field = viewOf(step.field);
-        entry.index = step.index;
-        if (!entry.node) continue;
-        entry.def = viewOf(step.node->getDEF());
-        entry.enters_inline = step.inlineScene != nullptr;
-        if (step.protoInstance) entry.proto_name = viewOf(step.protoInstance->name);
-      }
+      for (const auto &step : hit.steps) steps.push_back(stepOf(session, step));
       out.shape = steps.back().node;
       std::memset(at, 0, hit_size);
       std::memcpy(at, &out, std::min(hit_size, sizeof out));
       at += hit_size;
     }
     total = picks.total;
+  });
+}
+
+x3d_status x3d_session_item_path(const x3d_session *pointer, uint32_t id, const x3d_pick_step **path,
+                                 size_t *count) {
+  return boundary([&] {
+    auto &result = output(path);
+    auto &total = output(count);
+    const auto &session = checkedSession(pointer);
+    checkedItem(session, id);
+    const auto steps = session.runtime->itemPath(id);
+    require(!steps.empty(), X3D_ERR_DETACHED, "the item's node has left the scene or moved since the last extraction");
+    session.itemSteps.clear();
+    session.itemSteps.reserve(steps.size());
+    for (const auto &step : steps) session.itemSteps.push_back(stepOf(session, step));
+    result = session.itemSteps.data();
+    total = session.itemSteps.size();
   });
 }
 

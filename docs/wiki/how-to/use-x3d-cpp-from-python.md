@@ -163,6 +163,49 @@ at the keys. For example, to hold position B between two moves, the pairs
 equal neighbor. This keeps the inferred tangent flat across the stop.
 See [interpolators](../reference/subsystems/system-interpolators.md).
 
+## Point, click and walk
+
+A session takes input when the `interaction` option asks for it. Tell it the size of your window,
+then pass window positions, from the top left, as the events arrive:
+
+```python
+from x3d_c import abi
+
+ROOM = """<X3D profile="Interactive" version="4.0"><Scene>
+  <NavigationInfo type='"WALK"'/><Viewpoint position="0 1.6 10"/>
+  <Group><TouchSensor DEF="Switch" description="Light"/>
+    <Transform translation="0 1.6 0"><Shape><Box/></Shape></Transform></Group>
+</Scene></X3D>"""
+
+with library.load_string(ROOM, session={"interaction": abi.X3D_INTERACTION_ALL}) as scene:
+    scene.set_surface(800, 600)
+    scene.listen("Switch", "touchTime", lambda time: print("clicked at", time))
+    scene.tick(0)
+
+    for time, button in ((1, False), (2, True), (3, False)):
+        scene.set_window_pointer(400, 300, button=button)
+        scene.tick(time)
+        print("over:", scene.pointer_target().description)
+
+    scene.nav_key("forward", True)
+    scene.tick(4)
+    scene.nav_key("forward", False)
+    scene.tick(5)
+    print("walked to z =", round(-scene.camera().view[14], 1))
+```
+
+```text
+over: Light
+over: Light
+clicked at 3.0
+over: Light
+walked to z = 9.0
+```
+
+A tick takes one change of the button, so tick between the press and the release. Keep
+`button=True` while you pass moves to drag. A walk key acts at each tick until it is released.
+`key()` and `action_key()` are for the scene's KeySensor nodes and do not move the viewer.
+
 ## Supply resources yourself
 
 A resolver gives the scene its Inline documents, images and other files, from a database, an
@@ -184,6 +227,27 @@ with library.load_string(room, base_dir="memory://shop", resolver=resolve) as sc
 ```text
 placements: 1
 ```
+
+An Inline that does not load leaves its place empty. Ask why after a load and after a tick:
+
+```python
+FILES["memory://shop/lamp.x3d"] = b"<X3D><Scene><Group></Scene></X3D>"
+shop = """<X3D profile="Immersive" version="4.0"><Scene>
+  <Inline DEF="Lamp" url='"lamp.x3d"'/><Inline DEF="Desk" url='"desk.x3d"'/></Scene></X3D>"""
+with library.load_string(shop, base_dir="memory://shop", resolver=resolve) as scene:
+    for report in scene.inline_diagnostics():
+        malformed = report.reason == abi.X3D_RESOURCE_REASON_MALFORMED
+        print(report.node_def, "is malformed" if malformed else "is missing", "at line", report.line)
+```
+
+```text
+Lamp is malformed at line 2
+Desk is missing at line 2
+```
+
+`report.detail` is the message to show, with the parser's own for a malformed file. Without a
+resolver the library reads files, but none above the directory of the world: an Inline url that
+starts with `../` is missing.
 
 ## Read a sensor on the same tick
 

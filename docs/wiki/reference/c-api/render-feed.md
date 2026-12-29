@@ -33,6 +33,7 @@ use an infinite perspective projection in this case.
 | `x3d_session_write_glb` | Binary glTF 2.0 of the last extraction's live placements with their lights, cameras, background, fog and TimeSensor-driven animations (`writeGlb`). `x3d_glb_options` (NULL keeps the defaults) carries an `image_handler` asked for each texture url resolved against its base with `X3D_RESOURCE_KIND_TEXTURE` (PNG and JPEG are embedded, anything else stays a url reference), `cancel` and `timeout_seconds` (`X3D_ERR_CANCELLED`), `max_bytes` (`X3D_ERR_LIMIT`) and `generator`. Session calls from the `image_handler` return `X3D_ERR_BUSY`. Before the first extraction the file is valid and has no meshes. |
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
 | `x3d_session_item_order` | Writes the live placement IDs in [scene order](../subsystems/extract-deltas.md#placement-identity) into a caller buffer and reports the total. Draw in this order: it decides coplanar surfaces and blended surfaces at one distance. Read it again after a delta with added IDs. Minor 7. |
+| `x3d_session_item_path` | The nodes from a root to the Shape that the placement comes from ([steps](sessions.md#selecting-placements), minor 33). |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
 | `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh, unpacking [external geometry](#external-geometry). |
 | `x3d_session_item_normal_frames` | Borrows [normal map frames](#normal-map-frames) in triangle order (minor 32). |
@@ -56,8 +57,8 @@ use an infinite perspective projection in this case.
 | `x3d_session_revalidate_shaders` | Checks every shader again on the next tick (minor 9). |
 | `x3d_session_camera` | Copies the navigation layer's camera: view matrix, field of view, clip planes, and OrthoViewpoint extents. |
 | `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_at`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. `world_to_falloff` maps a world offset from a point or spot light into the frame its attenuation, radius and cone are measured in (column-major, no translation; identity for directional lights). |
-| `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total. |
-| `x3d_session_environment`, `x3d_environment_view`, `x3d_environment_face`, `x3d_environment_free` | Copy the bound Background (colours, angles, transparency, orientation and panorama faces), Fog, and NavigationInfo headlight, or release the copy. |
+| `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total, so a call with capacity 0 sizes the buffer. |
+| `x3d_session_environment`, `x3d_environment_view`, `x3d_environment_face`, `x3d_environment_free` | Copy the bound Background (colours, angles, transparency, orientation and panorama faces), Fog, and NavigationInfo headlight, or release the copy. The arrays and faces belong to the environment handle: upload or copy them before `x3d_environment_free`. `background_orientation` turns background directions to world directions. |
 | `x3d_session_item_info` | A placement's kind (mesh, particles, volume, splats), role (visual or collision proxy), layer ordinal, viewport, `castShadow`, far-cull hint, LocalFog index and up to six world clip planes, plus the members [below](#placement-facts). |
 | `x3d_session_local_fog_count`, `x3d_session_local_fog_at` | The enabled LocalFogs that `x3d_item_info.local_fog` indexes: colour, type and world visibility range. |
 | `x3d_session_layer_count`, `x3d_session_layer_at`, `x3d_session_layer_camera`, `x3d_session_layer_environment` | The layers to draw in LayerSet order: ordinal, viewport, pickable, active and headlight, each layer's camera, and its own Background, Fog and headlight. |
@@ -155,7 +156,7 @@ A delta's change flags:
 | `truncated` | The walk stopped at the graph-walk or mesh-vertex budget, so the delta describes part of the scene ([ADR-0099](../../explanation/decisions/0099-parse-budgets-and-cancellation.md)). It still applies. |
 | `replacement` | 0, or the `X3D_REPLACEMENT_*` [reason](../subsystems/extract-deltas.md#replacement-reasons) this delta removed and re-added every placement. |
 | `background_changed`, `camera_changed`, `fog_changed` | A snapshot, or a change to the active layer's Background, camera or Fog. `fog_changed` also covers the LocalFog list. Read `x3d_session_layer_environment` and `x3d_session_layer_camera` of the other layers after each delta: no flag reports them. |
-| `lights_changed` | A snapshot, or a changed light list. TextureProjector and EnvironmentLight nodes are not in it, so ask `x3d_session_projected_light_revisions` after each delta. |
+| `lights_changed` | A snapshot, or a changed light list. Read `x3d_session_lights` again, and `x3d_session_item_lights` of every live item: a light that comes or goes shifts the indices of the others. TextureProjector and EnvironmentLight nodes are not in it, so ask `x3d_session_projected_light_revisions` after each delta. |
 
 | Mesh array | Contents |
 |---|---|
@@ -224,6 +225,93 @@ returns `X3D_ERR_NOT_FOUND`. Face views remain valid until
 
 `x3d_material_acoustic` returns the AcousticProperties coefficients, or
 `X3D_ERR_NOT_FOUND` without one.
+
+## Drawing one frame
+
+Take one snapshot, then a delta after each tick, and keep your own record for each item ID:
+
+```c
+/* `first` is 1 for the first frame. frame_* are the host's own functions. */
+x3d_status draw_frame(x3d_session *session, double seconds, int first)
+{
+    x3d_delta *delta = NULL;
+    x3d_render_changes change;
+    x3d_status status = x3d_session_tick(session, seconds);
+    if (status) return status;
+    status = first ? x3d_session_snapshot(session, X3D_VIEW_NONE, &delta)
+                   : x3d_session_delta(session, X3D_VIEW_NONE, &delta);
+    if (status) return status;
+    status = x3d_delta_view(delta, &change, sizeof change);
+    if (status) { x3d_delta_free(delta); return status; }
+
+    size_t i;
+    for (i = 0; i < change.removed.count; ++i)            /* before `added`: IDs are reused */
+        frame_forget(change.removed.data[i]);
+    for (i = 0; i < change.added.count; ++i)              /* mesh, material, matrix, info */
+        frame_add(session, change.added.data[i]);
+    for (i = 0; i < change.updated_geometry.count; ++i)
+        frame_read_mesh(session, change.updated_geometry.data[i]);
+    for (i = 0; i < change.updated_skin_pose.count; ++i)
+        frame_read_mesh(session, change.updated_skin_pose.data[i]);
+    for (i = 0; i < change.updated_material.count; ++i)
+        frame_read_material(session, change.updated_material.data[i]);
+    for (i = 0; i < change.updated_transform.count; ++i)
+        frame_read_matrix(session, change.updated_transform.data[i]);
+    if (change.lights_changed) frame_read_lights(session); /* the list, and each item's indices */
+    if (change.added.count || change.removed.count)
+        frame_read_order(session);                         /* x3d_session_item_order */
+    x3d_delta_free(delta);
+
+    frame_draw(session);      /* camera and environment of each layer, then the items in order */
+    return X3D_OK;
+}
+```
+
+Draw the opaque items in the order of `x3d_session_item_order` with depth writes, then the blended
+ones from back to front without. A delta that sets `replacement` needs no code of its own: every item
+is in `removed` and again in `added`.
+
+### Shading an item
+
+The CPU renderer in `examples/cpu_raster` draws by these rules, and its `MaterialShader.hpp` is
+the place to look for one that is not here. [Materials](../subsystems/materials.md) has each model
+in full.
+
+| Step | Rule |
+|---|---|
+| Base colour | `diffuse` (Phong), `base_color` (physical) or `emissive` (unlit). Per-vertex `colors` replace it. Then multiply by the texture in slot `X3D_TEXTURE_SLOT_DIFFUSE`, `X3D_TEXTURE_SLOT_BASE_COLOR` or, for unlit, `X3D_TEXTURE_SLOT_EMISSIVE`. `Appearance.texture` arrives in `X3D_TEXTURE_SLOT_BASE_COLOR` beside a material of any model, also a Phong one, and in `X3D_TEXTURE_SLOT_EMISSIVE` of a white unlit material without one |
+| Several stages | Refs of one slot with `multi_mode` set are MultiTexture stages: apply them in list order |
+| Alpha | `1 - transparency`, or the vertex alpha when `color_alpha` is 1, times the alpha of that texture |
+| `X3D_ALPHA_AUTO` | Blend when that alpha can be below 1, else draw opaque ([the test](../subsystems/materials.md#auto-alpha)) |
+| `X3D_ALPHA_MASK` | Drop the fragment below `alpha_cutoff` and draw the rest opaque |
+| Faces | `ccw` gives the front. When the 3×3 part of the item's matrix has a negative determinant, as under a Transform with one negative scale, the front is the other winding. `solid` 1 hides back faces |
+| Normals | Transform by the inverse transpose of the 3×3 part, normalize, and turn the normal round on a back face. This holds for mirrored items too |
+| `double_sided` | The Appearance has a back material or is a TwoSidedMaterial. Whether back faces show is `solid` alone |
+| Colour space | Phong and unlit values, their textures and the Background are display values: no decoding, no encoding. The physical model is linear: decode its base and emissive textures from sRGB, and encode the result ([ADR-0027](../../explanation/decisions/0027-reference-lighting-evaluator.md)) |
+
+Light a Phong item with each light that `x3d_session_item_lights` lists and, where the layer's
+`headlight` is 1, with one more: directional along the camera's view, white, `intensity` 1,
+`ambient_intensity` 0. With `N` the normal, `L` the direction to the light, `V` the direction to
+the eye and `H` the normalized `L + V`:
+
+```text
+light  = attenuation * spot * color * ( ambient_intensity * material.ambient_intensity * base
+                                      + intensity * max(dot(N, L), 0)             * base
+                                      + intensity * pow(max(dot(N, H), 0), shininess * 128) * specular )
+result = emissive + occlusion * sum(light)
+```
+
+| Factor | Value |
+|---|---|
+| `attenuation` | 1 for a directional light. Else, with `d` the length of the offset from `location` mapped by `world_to_falloff`: 0 beyond `radius`, and `1 / max(a[0] + a[1] d + a[2] d², 1)` within |
+| `spot` | 1 but for a spot light. With `t` the angle between that offset and `direction`, both mapped: 1 below `beam_width`, 0 above `cut_off_angle`, and `(t - cut_off_angle) / (beam_width - cut_off_angle)` between |
+| `occlusion` | `mix(1, red of the X3D_TEXTURE_SLOT_OCCLUSION texture, occlusion_strength)`, or 1 without one |
+
+An unlit item is its base colour alone. Fog comes last, for every model: with `d` the distance to
+the eye and `v` the visibility range, the share of the item's own colour is `(v - d) / v` for
+`X3D_FOG_LINEAR` and `exp(-d / (v - d))` for `X3D_FOG_EXPONENTIAL`, 0 from `v` on, and `v` 0 is no
+fog. The range is that of the item's LocalFog when `x3d_item_info.local_fog` names one, else of the
+layer's environment. A mesh with `fog_depths` gives the share of the fog colour itself.
 
 ## Shader programs
 

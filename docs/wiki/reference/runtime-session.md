@@ -238,6 +238,10 @@ window targets and back history. See [Asset resolution](subsystems/system-asset-
 | `newInlineWarnings(std::size_t &cursor) const` | `std::span<const InlineWarning>` | Inline warnings appended since `cursor`; advances it. Valid until the next `tick` |
 | `idOf(node)`, `nodeById(id) const` | `NodeId`, `X3DNode *` | A node's generation-checked identity, and the live node or null once it left the scene. Keep a `NodeId` instead of a pointer between ticks. See [Node identity and paths](subsystems/execution-context.md#node-identity-and-paths) |
 | `pathOf(node) const`, `findByPath(path) const` | `std::optional<NodePath>`, `X3DNode *` | A node's DEF name or position, and the node a path names |
+| `inScene(node) const` | `bool` | Whether the running scene holds the node, as of the last tick or edit call |
+| `findDef(name) const` | `std::shared_ptr<X3DNode>` | The node with a DEF or `IMPORT AS` name, or null when none in the scene has it. `scene().resolve(name)` also finds a node that was removed |
+| `itemPath(id) const` | `std::vector<PickPathStep>` | The nodes a placement of the last extraction comes from, from a root node to its Shape. Empty when one has left the scene |
+| `setPointer(pointer)` | `void` | Points at a pixel of the `setSurface` size, a `WindowPointer`. The ray comes from the cameras of the session |
 | `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction and later runtime Inline loads, including `routesAdded` and `rejected`; not a live route inventory |
 | `revalidateShaders()` | `void` | Checks every §31 shader again on the next tick, after the callbacks of `SessionOptions::meshOptions.shaders` began to answer differently |
 | `baseUrl() const` | `const std::string &` | `SessionOptions::baseUrl` |

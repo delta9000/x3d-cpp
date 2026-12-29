@@ -223,6 +223,33 @@ TEST_CASE("meshInlineResolver: a file that is not X3D is passed over") {
   fs::remove_all(dir);
 }
 
+TEST_CASE("Inline loaders for models say why a file they got could not be used") {
+  const std::string broken = "<X3D><Scene><Group></Scene></X3D>";
+  const auto reason = [](const InlineResolver &load, const std::string &url, const std::string &base) {
+    const LoadFailureScope failures;
+    CHECK_FALSE(load({"missing.x3d", url}, base));
+    REQUIRE_MESSAGE(failures.first().has_value(), url);
+    CHECK(failures.first()->url == url);
+    return failures.first()->reason;
+  };
+  const auto loaders = importer::assetResolversWithGltf([&](const std::string &url, extract::AssetKind) {
+    if (url.ends_with("missing.x3d")) return extract::AssetResult::makeFailed();
+    return extract::AssetResult::makeReady(bytesOf(url.ends_with(".gltf") ? "{\"asset\"" : broken));
+  });
+  CHECK(reason(loaders.inlineScene, "bad.x3d", "https://example.org").find("</Scene>") != std::string::npos);
+  CHECK_FALSE(reason(loaders.inlineScene, "bad.gltf", "https://example.org").empty());
+
+  const fs::path dir = fs::temp_directory_path() / "x3d_mesh_inline_malformed";
+  fs::create_directories(dir);
+  write(dir / "bad.x3d", broken);
+  const InlineResolver load = importer::meshInlineResolver();
+  CHECK(reason(load, "bad.x3d", dir.generic_string()).find("</Scene>") != std::string::npos);
+  const LoadFailureScope failures;
+  CHECK_FALSE(load({"missing.x3d"}, dir.generic_string()));
+  CHECK_FALSE(failures.first());
+  fs::remove_all(dir);
+}
+
 TEST_CASE("meshInlineResolver: a document loaded after the parse keeps the limits in force") {
   const fs::path dir = fs::temp_directory_path() / "x3d_mesh_inline_limits";
   fs::create_directories(dir);

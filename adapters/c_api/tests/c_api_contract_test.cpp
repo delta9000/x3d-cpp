@@ -264,6 +264,12 @@ TEST_CASE("C API interaction: each bit enables its own input calls") {
     at.ray_origin[2] = 10;
     at.ray_direction[2] = -1;
     CHECK(x3d_session_set_pointer(s.session, &at) == pointer);
+    x3d_window_pointer window{};
+    window.struct_size = sizeof window;
+    window.x = 400;
+    window.y = 300;
+    window.present = 1;
+    CHECK(x3d_session_set_window_pointer(s.session, &window) == pointer);
     CHECK(x3d_session_key_character(s.session, "a", 1) == keys);
     CHECK(x3d_session_nav_zoom(s.session, 1) == navigation);
     CHECK(x3d_session_set_nav_mode(s.session, X3D_NAV_MODE_FLY) == navigation);

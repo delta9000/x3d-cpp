@@ -994,4 +994,76 @@ TEST_CASE("text can be read without becoming part of the session") {
   CHECK(session->scene().rootNodes == made);
 }
 
+TEST_CASE("a DEF name and a path find a node only while it is in the scene") {
+  auto session = world();
+  auto *root = session->scene().resolve("Root").get();
+  auto shape = session->findDef("Existing");
+  REQUIRE(shape);
+  const auto path = session->pathOf(shape.get());
+  REQUIRE(path);
+  session->removeNode(root, "children", 0);
+  CHECK(session->findDef("Existing") == nullptr);
+  CHECK(session->findByPath(*path) == nullptr);
+  CHECK_FALSE(session->inScene(shape.get()));
+  CHECK(session->findDef("Nobody") == nullptr);
+  session->insertNode(root, "children", 0, shape);
+  CHECK(session->findDef("Existing") == shape);
+  CHECK(session->findByPath(*path) == shape.get());
+}
+
+TEST_CASE("itemPath gives the way from the root nodes to each placement") {
+  SessionOptions options;
+  options.inlineResolver = [](const std::vector<std::string> &, const std::string &) {
+    return std::make_shared<Scene>(x3d::codec::parseDocument(
+        R"(<X3D profile="Full" version="4.1"><Scene><Group DEF="In"><Shape><Box/></Shape></Group></Scene></X3D>)").scene);
+  };
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile="Full" version="4.1"><Scene>
+    <ProtoDeclare name="Hut"><ProtoBody><Transform><Shape><Box/></Shape></Transform></ProtoBody></ProtoDeclare>
+    <Group DEF="Root"><Transform DEF="T"><Shape DEF="S"><Box/></Shape></Transform><Shape USE="S"/></Group>
+    <ProtoInstance name="Hut" DEF="H"/>
+    <Inline DEF="Room" url='"a.x3d"'/>
+    <Shape DEF="Screen"><Appearance><RenderedTexture DEF="Mirror" dimensions="8 8 4">
+      <Shape DEF="Filmed"><Sphere/></Shape>
+    </RenderedTexture></Appearance><Box/></Shape>
+    <StaticGroup DEF="Still"><Shape><Box/></Shape></StaticGroup>
+    </Scene></X3D>)"), std::move(options));
+  session->tick(0);
+  const auto line = [&](std::uint32_t item) {
+    std::string out;
+    for (const auto &step : session->itemPath(item))
+      out += "/" + std::string(step.field) + std::to_string(step.index) + ":" + step.node->nodeTypeName() +
+             (step.inlineScene ? "(inline)" : "") + (step.protoInstance ? "(" + step.protoInstance->name + ")" : "");
+    return out;
+  };
+  const auto lines = [&] {
+    std::vector<std::string> out;
+    for (const auto item : session->fullSnapshot().added) out.push_back(line(item));
+    std::sort(out.begin(), out.end());
+    return out;
+  };
+  const auto found = lines();
+  const auto has = [&](const std::string &text) {
+    CHECK_MESSAGE(std::find(found.begin(), found.end(), text) != found.end(), text);
+  };
+  has("/0:Group/children0:Transform/children0:Shape");
+  has("/0:Group/children1:Shape");
+  has("/1:Transform(Hut)/children0:Shape");
+  has("/2:Inline(inline)/0:Group/children0:Shape");
+  has("/3:Shape");
+  has("/0:RenderedTexture/children0:Shape");
+  // The snapshot stays as it was, while the scene changes below it.
+  auto *root = session->scene().resolve("Root").get();
+  std::uint32_t moved = 0, kept = 0;
+  for (const auto item : session->fullSnapshot().added) {
+    if (line(item) == "/0:Group/children0:Transform/children0:Shape") moved = item;
+    if (line(item) == "/0:Group/children1:Shape") kept = item;
+  }
+  session->removeNode(root, "children", 0);
+  CHECK(session->itemPath(moved).empty());
+  CHECK(line(kept) == "/0:Group/children0:Shape");
+  session->tick(1);
+  session->delta();
+  CHECK_THROWS(session->itemPath(9999));
+}
+
 TEST_SUITE_END();

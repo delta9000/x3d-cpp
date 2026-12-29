@@ -337,10 +337,29 @@ public:
   std::optional<NodePath> pathOf(const X3DNode *node) const {
     return x3d::runtime::pathOf(doc_.scene, node);
   }
-  /// The node a path names in this session's scene, or null.
-  X3DNode *findByPath(const NodePath &path) const {
-    return x3d::runtime::findByPath(doc_.scene, path);
+  /// Whether the node is in the running scene. A removed node is not, although
+  /// Scene::defs keeps its DEF name for a Script that puts it back.
+  bool inScene(const X3DNode *node) const { return node && ctx_.sceneNodes().contains(node); }
+  /// The node with this DEF or IMPORT AS name in the running scene, or null.
+  /// Scene::resolve reads the name table alone, which also has removed nodes.
+  std::shared_ptr<X3DNode> findDef(const std::string &name) const {
+    auto node = doc_.scene.resolve(name);
+    return inScene(node.get()) ? node : nullptr;
   }
+  /// The node a path names in the running scene, or null.
+  X3DNode *findByPath(const NodePath &path) const {
+    auto *node = x3d::runtime::findByPath(doc_.scene, path);
+    // Places are read from the scene itself, names from the table.
+    const bool byPlace = path.name.empty() && path.contexts.empty();
+    return byPlace || inScene(node) ? node : nullptr;
+  }
+
+  /// The nodes that a live placement of the last extraction comes from, from a
+  /// root node to the Shape or other drawn node, as in PickHit::steps. An
+  /// Inline on the way has `inlineScene`. A placement in a RenderedTexture
+  /// starts at that node. Empty when one of the nodes has left the scene or
+  /// moved since. Finding the indices reads the child lists on the way.
+  std::vector<PickPathStep> itemPath(extract::RenderItemId item) const;
 
   /// Every surface under a pixel (lower-left origin) of a view registered with
   /// setViews, on the navigation layer. The pointer state does not change.
@@ -423,6 +442,20 @@ public:
     std::string description; ///< the sensor's or the Anchor's description
   };
   PointerTarget pointerTarget() const;
+
+  /// The pointer as a window reports it.
+  struct WindowPointer {
+    float x = 0, y = 0;   ///< pixels of the surface (setSurface), from its top left corner
+    bool present = true;  ///< over the surface, or dragging from it
+    bool button = false;  ///< the primary button is held
+    unsigned modifiers = 0; ///< kModifierShift, kModifierCtrl, kModifierAlt
+  };
+  /// Sets every pointer input of context() for the next tick: the ray through
+  /// the pixel with the camera of each layer as it stands, the position for
+  /// navigation, and the button. Call it for each press and release as it
+  /// happens; a tick takes one. Throws std::invalid_argument for a position
+  /// that is not finite.
+  void setPointer(const WindowPointer &pointer);
 
   // Live scene edits (ADR-0126). Each call changes the scene when it is made;
   // transforms, bounds, sensors and the render feed follow at the next tick().
