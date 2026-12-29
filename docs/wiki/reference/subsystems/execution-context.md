@@ -2,7 +2,7 @@
 title: Execution context
 summary: The object that runs a scene. Input, field writes, events, the tick, and what to read afterwards.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-26
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -128,27 +128,31 @@ TimeSensor's ingress `cycleInterval` governs its first `fraction_changed` in the
 
 ## Host-retained nodes
 
-- A graph edit that makes a subtree unreachable from the scene roots detaches
-  its nodes: first every system's `beforeDetach` runs and the events it posts
-  drain in that timestamp, through the nodes' ROUTEs (§22.4.3: an active
-  sensor reports isActive FALSE); then their pending deliveries are dropped and
-  their systems detach. Removal is not deletion (§4.4.3): a removed node keeps
-  its ROUTEs while something still owns it, and reinserting it reconnects them.
-  Its ROUTEs go when it is destroyed, or when `detachNodes` is called for
-  deletion (Inline retirement). Events posted to a removed node that is still
-  alive are refused (`DetachedNode`); once it is destroyed, a new node at its
-  address accepts events and ROUTEs and inherits none of the old ones. Each
-  tick and structural edit forgets destroyed removed nodes while fewer than 64
-  are kept; past that, the scan runs once their number has doubled since the
-  last scan, so retaining many removed nodes does not slow every structural
-  edit.
-  A node-field write made while those removal events drain (a `beforeDetach`
-  handler, or a ROUTE it fires) does not re-enter the walk: it triggers another
-  pass after the current one, which reports only the nodes that newly left.
-  A graph edit made in a system's `attach` or `detach` waits too, until every
-  node of the running edit, or of the Inline that loads or unloads, has joined
-  or left. A system so sees one `attach` and one `detach` for each stay of a
-  node in the scene.
+Removal is not deletion (§4.4.3). When a graph edit makes a subtree unreachable from the scene
+roots, its nodes detach in this order:
+
+1. Every system's `beforeDetach` runs, and the events it posts drain in that timestamp through the
+   nodes' ROUTEs (§22.4.3: an active sensor reports isActive FALSE).
+2. Their pending deliveries are dropped.
+3. Their systems detach.
+
+| A removed node | |
+|---|---|
+| Its ROUTEs | Stay while something still owns it, and reinserting it reconnects them. They go when it is destroyed, or when `detachNodes` is called for deletion (Inline retirement) |
+| Events posted to it | Refused (`DetachedNode`) while it is alive. Once it is destroyed, a new node at its address accepts events and ROUTEs and inherits none of the old ones |
+| Bookkeeping | Each tick and structural edit forgets destroyed removed nodes while fewer than 64 are kept. Past that, the scan runs once their number has doubled since the last one, so many retained nodes do not slow every edit |
+
+Edits made while others run:
+
+- A node-field write made while the removal events drain (in a `beforeDetach` handler, or a ROUTE it
+  fires) does not re-enter the walk. It triggers another pass after the current one, which reports
+  only the nodes that newly left.
+- A graph edit made in a system's `attach` or `detach` waits until every node of the running edit, or
+  of the Inline that loads or unloads, has joined or left. A system so sees one `attach` and one
+  `detach` for each stay of a node in the scene.
+
+Reachability and ownership:
+
 - A node-field write recomputes reachability only when it can change it: a
   write to a node outside the scene changes nothing, and a write that keeps
   every node it replaced among the node's children attaches just the new
@@ -330,7 +334,18 @@ its path is written.
 
 ### Seam points
 
-- `System` abstraction — behavior families implement `System::attach(X3DNode*, X3DExecutionContext&)` and `System::update(double, X3DExecutionContext&)`, then register via `addSystem`. The context calls every System's `update` each tick before draining the cascade. `System::beginTick(double, X3DExecutionContext&)` runs once per tick before retained ingress and `update`, reading the scene as the previous frame left it; its events join the tick's cascade. PickSensorSystem uses it (§38.2.2). `System::endTick(double, X3DExecutionContext&)` runs once per tick after the `update` passes and the cascade settle, so every input of the timestamp is known; its events join the tick's cascade and the `update` loop runs again until quiet. DamperSystem and ChaserSystem compute their output there (§39.3.1, §39.3.2). `System::beforeDetach(X3DNode*, X3DExecutionContext&)` reports state that a node's removal ends, before the node is marked removed. Event-driven systems (interpolators, event utilities) do all work in `attach`-wired inputOnly handlers and leave `update` a no-op.
+A behavior family implements `System` and registers with `addSystem`. The context calls every
+System at these points:
+
+| Member | Runs | Used for |
+|---|---|---|
+| `attach(X3DNode*, ctx)` | When a node joins the scene | Event-driven systems (interpolators, event utilities) wire inputOnly handlers here and leave `update` a no-op |
+| `beginTick(double, ctx)` | Once per tick, before retained ingress and `update`, reading the scene as the previous frame left it | PickSensorSystem (§38.2.2) |
+| `update(double, ctx)` | Each tick, before the cascade drains | Time-driven behavior |
+| `endTick(double, ctx)` | Once per tick after the `update` passes and the cascade settle, so every input of the timestamp is known. The `update` loop runs again until quiet | DamperSystem and ChaserSystem compute their output (§39.3.1, §39.3.2) |
+| `beforeDetach(X3DNode*, ctx)` | Before a node is marked removed | Reports state that the removal ends |
+
+Events posted in `beginTick` and `endTick` join the tick's cascade.
 
 - Event queue — `postEvent` queues input or legacy events. `postOutputEvent` queues generated outputOnly values. The cascade delivers them to registered ROUTEs and wired inputOnly handlers. See [Event Cascade](event-cascade.md).
 

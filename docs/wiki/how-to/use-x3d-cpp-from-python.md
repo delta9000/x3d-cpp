@@ -2,7 +2,7 @@
 title: Use x3d-cpp from Python
 summary: Install the x3d_c package, run a scene in a Python process, read what to draw, change fields, react to events, supply resources and save.
 tags: [how-to, python, c-api, sdk]
-updated: 2026-12-26
+updated: 2026-12-29
 related:
   - ../reference/python-api.md
   - ../reference/subsystems/python-c-api.md
@@ -111,43 +111,6 @@ except X3DError as error:
 NOT_FOUND: Material has no field 'diffuseColour'
 ```
 
-## Read a sensor on the same tick
-
-When a Script moves a target, a TransformSensor can report the previous
-pose even after the target has moved. For a host input queued before the tick,
-use an eager input handler to publish the pose before the sensor runs.
-This example enables scripts for the trusted scene below on builds with a
-script engine.
-
-```python
-from x3d_c import abi
-
-TRACK = """<X3D profile="Full" version="4.0"><Scene>
-  <Transform DEF="Mover"><Transform DEF="Tag"/></Transform>
-  <TransformSensor DEF="Sensor" size="10 10 10">
-    <Transform USE="Tag" containerField="targetObject"/>
-  </TransformSensor>
-  <Script DEF="Driver" mustEvaluate="true">
-    <field name="moveTo" accessType="inputOnly" type="SFFloat"/>
-    <field name="pose" accessType="outputOnly" type="SFVec3f"/>
-    <![CDATA[ecmascript: function moveTo(x) { pose = new SFVec3f(x, 0, 0); }]]>
-  </Script>
-  <ROUTE fromNode="Driver" fromField="pose" toNode="Mover" toField="set_translation"/>
-</Scene></X3D>"""
-
-if library.build_info.features & abi.X3D_FEATURE_SCRIPT_ENGINE:
-    options = {"scripts": True, "interaction": abi.X3D_INTERACTION_SENSORS}
-    with library.load_string(TRACK, session=options) as tracking:
-        tracking.tick(0)
-        tracking.post_event("Driver", "moveTo", 1.0)
-        tracking.tick(0.05)
-        assert tracking.get_field("Sensor", "position_changed")[0] == 1.0
-```
-
-Moving the assignment to `eventsProcessed()` postpones the sensor reading
-until the next tick, even with `mustEvaluate="true"`. See the
-[tick-by-tick results](../reference/subsystems/system-script.md#when-a-transformsensor-sees-a-script-output).
-
 ## Edit and save
 
 Create nodes from X3D text and insert them:
@@ -221,6 +184,43 @@ with library.load_string(room, base_dir="memory://shop", resolver=resolve) as sc
 ```text
 placements: 1
 ```
+
+## Read a sensor on the same tick
+
+When a Script moves a target, a TransformSensor can report the previous
+pose even after the target has moved. For a host input queued before the tick,
+use an eager input handler to publish the pose before the sensor runs.
+This example enables scripts for the trusted scene below on builds with a
+script engine.
+
+```python
+from x3d_c import abi
+
+TRACK = """<X3D profile="Full" version="4.0"><Scene>
+  <Transform DEF="Mover"><Transform DEF="Tag"/></Transform>
+  <TransformSensor DEF="Sensor" size="10 10 10">
+    <Transform USE="Tag" containerField="targetObject"/>
+  </TransformSensor>
+  <Script DEF="Driver" mustEvaluate="true">
+    <field name="moveTo" accessType="inputOnly" type="SFFloat"/>
+    <field name="pose" accessType="outputOnly" type="SFVec3f"/>
+    <![CDATA[ecmascript: function moveTo(x) { pose = new SFVec3f(x, 0, 0); }]]>
+  </Script>
+  <ROUTE fromNode="Driver" fromField="pose" toNode="Mover" toField="set_translation"/>
+</Scene></X3D>"""
+
+if library.build_info.features & abi.X3D_FEATURE_SCRIPT_ENGINE:
+    options = {"scripts": True, "interaction": abi.X3D_INTERACTION_SENSORS}
+    with library.load_string(TRACK, session=options) as tracking:
+        tracking.tick(0)
+        tracking.post_event("Driver", "moveTo", 1.0)
+        tracking.tick(0.05)
+        assert tracking.get_field("Sensor", "position_changed")[0] == 1.0
+```
+
+Moving the assignment to `eventsProcessed()` postpones the sensor reading
+until the next tick, even with `mustEvaluate="true"`. See the
+[tick-by-tick results](../reference/subsystems/system-script.md#when-a-transformsensor-sees-a-script-output).
 
 ## Examples
 

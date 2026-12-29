@@ -119,4 +119,4 @@ Inline mount or a structural edit.
 
 `shadows` (900 Shapes under a DirectionalLight with shadows), `lines` (one
 LineSet of 300,000 points) and `splats` (200,000 Gaussian splats) load the
-GPU, for the [window timing](examples/wgpu-host.md#window-timing) of the wgpu host.
+GPU, for the [window timing](examples/wgpu-host-checks.md#window-timing) of the wgpu host.

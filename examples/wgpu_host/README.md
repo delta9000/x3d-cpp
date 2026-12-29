@@ -8,6 +8,7 @@ mise run wgpu-pixels    # builds it, then compares it with the CPU rasterizer
 ```
 
 Documentation: [docs/wiki/reference/examples/wgpu-host.md](../../docs/wiki/reference/examples/wgpu-host.md)
-(prerequisites, a build without the comparison, command-line flags and use as
-a library). All examples are listed in
+(prerequisites, a build without the comparison and command-line flags).
+[Embed the wgpu renderer](../../docs/wiki/reference/examples/wgpu-host-embedding.md)
+covers its use as a library. All examples are listed in
 [docs/wiki/reference/examples/index.md](../../docs/wiki/reference/examples/index.md).

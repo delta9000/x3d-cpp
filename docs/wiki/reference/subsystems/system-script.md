@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-26
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -97,12 +97,21 @@ engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
 | `setNativeMemoryLimit(bytes)`, `nativeMemory()` | The cap on what Scripts make the host hold, and its account. See [Limits](#limits) |
 | `attach(node, ctx)` | Enrolls a Script node; loads and initializes it if `load` is TRUE (§29.2.3) |
 | `deliverInputEvent(script, eventName, value, type, timestamp)` | Delivers one `inputOnly` event: invokes now when `mustEvaluate` is TRUE, otherwise queues it for the eventsProcessed flush |
-| `setUrl(script, newUrl, ctx)` | Shuts the script down, swaps the url, reloads and initializes (§29.2.3). A `url` or `set_url` event on an enrolled Script runs it through a field-write listener, so the old program's shutdown() and the new one's initialize() run at that event's timestamp (§29.2.2). It retires the old program through `ScriptEngine::retire`, which the Duktape and QuickJS backends implement by sending the outputs shutdown() wrote as events (§29.2.3). A Script's program is replaced at most `kMaxReloads` (8) times per tick, so a program that sets its own url as it starts cannot reload without end; a later change waits for the next tick |
+| `setUrl(script, newUrl, ctx)` | Shuts the script down, swaps the url, reloads and initializes (§29.2.3). See [Replacing a program](#replacing-a-program) |
 | `saiFor(script)`, `handleFor(script)` | The script's `SaiContext` and engine handle |
 | `forEachScript(f)` | Calls `f(script, sai)` for each enrolled Script in enrolment order; `f` must not run script code or change the scene |
 | `decodeInlineSource(url)` (static) | Body of the first `ecmascript:`, `javascript:` or `vrmlscript:` entry |
 | `scriptSource(script)` (static) | `Script.sourceCode` if set, otherwise `decodeInlineSource(url)` |
 | `shutdown()` | Unloads every script while the context is alive. An engine that throws does not stop the rest. A Script that a shutdown() adds or gives a new url to does not start |
+
+### Replacing a program
+
+- A `url` or `set_url` event on an enrolled Script runs `setUrl` through a field-write listener, so the
+  old program's shutdown() and the new one's initialize() run at that event's timestamp (§29.2.2).
+- `ScriptEngine::retire` retires the old program. The Duktape and QuickJS backends send the outputs
+  that shutdown() wrote as events (§29.2.3).
+- A Script's program is replaced at most `kMaxReloads` (8) times per tick, so a program that sets its
+  own url as it starts cannot reload without end. A later change waits for the next tick.
 
 ### When a TransformSensor sees a Script output
 
@@ -151,15 +160,20 @@ urlEntry)`, which defaults to `load`.
 `isInlineScriptUrl`, `isJavaScriptUrl` and `isJavaClassFile` in
 `ScriptEngine.hpp` are the classifiers these use.
 
-`ScriptSystem::attachTo(sys, scene, ctx)` registers the system and then enrolls the
-scene's Scripts in scene order, so the nodes an `initialize()` adds are enrolled too and a
-Script an earlier `initialize()` removed never starts. It then drains the events the
-`initialize()` calls sent, and runs eventsProcessed for any Script they reached, in a cascade
-of their own before the first tick (§29.2.3: they have timestamps less than any other event of
-the Script). `X3DExecutionContext::processBeforeNow` stamps that cascade, and the handlers'
-timestamp argument, one representable step before `now()`, so a first tick at `now()` itself
-is still later. `RuntimeSession`, `x3d sim` and `x3drc-serve` use it. `X3DExecutionContext::addScriptSystem(sys)`, which it calls, registers
-the system and wires three hooks:
+`ScriptSystem::attachTo(sys, scene, ctx)` starts a scene's Scripts. `RuntimeSession`, `x3d sim` and
+`x3drc-serve` use it.
+
+1. It registers the system.
+2. It enrolls the Scripts in scene order, so the nodes an `initialize()` adds are enrolled too, and a
+   Script an earlier `initialize()` removed never starts.
+3. It drains the events the `initialize()` calls sent and runs eventsProcessed for any Script they
+   reached, in a cascade of their own before the first tick (§29.2.3: they have timestamps less than
+   any other event of the Script).
+
+`X3DExecutionContext::processBeforeNow` stamps that cascade, and the handlers' timestamp argument, one
+representable step before `now()`, so a first tick at `now()` itself is still later.
+
+`X3DExecutionContext::addScriptSystem(sys)`, which it calls, registers the system and wires three hooks:
 
 | Hook | Runs | Does |
 |---|---|---|
@@ -175,7 +189,7 @@ handler would run twice.
 | Member | Contract |
 |---|---|
 | `getField(node, field)` | Always permitted (§29.4.1) |
-| `setField(node, field, value)` | Own field: posted as a cascade event, so ROUTEs fan out. Another node: requires `directOutput`; held weakly, coalesced per field, and posted as an input event by `commitDirectWrites`, which `ScriptSystem` calls when each script function returns, so the node's handlers, another Script's function and ROUTEs from the field fire (ADR-0107). An unknown, outputOnly or mistyped write is dropped, as is one to a scene node or a node this script created that is destroyed before the commit; any other node's lifetime is the caller's. Falls back to the author-field store for declared fields. The `setField(SFNode, ...)` overload takes the owner from the caller |
+| `setField(node, field, value)` | Own field: posted as a cascade event, so ROUTEs fan out. Another node: requires `directOutput`, and is [committed when the function returns](#direct-writes). Falls back to the author-field store for declared fields. The `setField(SFNode, ...)` overload takes the owner from the caller |
 | `addRoute(from, fromField, to, toField)` | Requires `directOutput`. Validated like a document ROUTE: throws `std::invalid_argument` on a null node, an unknown field, a non-output source, a non-input sink or a type mismatch. Passes each endpoint's owner to `X3DExecutionContext::addRoute`, so a ROUTE to a created node ends with that node |
 | `deleteRoute(...)` | Requires `directOutput`; rejects null nodes |
 | `fieldInfo(node, field)` | Field type for marshalling; resolves author fields and `set_`/`_changed` aliases |
@@ -187,6 +201,14 @@ handler would run twice.
 | `printError(text)` | Logs an engine error on a line of its own |
 | `log()`, `logTruncated()` | Captured `print` output and script errors, and whether they hit the log cap |
 | `nodeHandles()` | The script's `NodeHandleTable` |
+
+#### Direct writes
+
+A write to another node is held weakly and coalesced per field. `ScriptSystem` calls
+`commitDirectWrites` when each script function returns, which posts it as an input event, so the node's
+handlers, another Script's function and ROUTEs from the field fire (ADR-0107). An unknown, outputOnly or
+mistyped write is dropped. So is one to a scene node, or a node this script created, that is destroyed
+before the commit; any other node's lifetime is the caller's.
 
 Both engines expose mutable components and indices on a peer node's inputOutput
 field value. For example, `target.translation.x = 5` and
@@ -268,14 +290,42 @@ functions for unit tests.
 
 | Seam | Contract |
 |---|---|
-| Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. Engines seed `initializeOnly` and `inputOutput` values into globals before `initialize()`. After every function they ran, and after an `updateField`, they read back only the `outputOnly` and `inputOutput` globals, posting changes as cascade events at the active timestamp; the fields the script assigned are sent in the order of their first assignment in that function, and the fields it changed only in place (`out.x = 1`) follow in declaration order (`FieldWriteOrder.hpp`); an `initializeOnly` global is never read again, so its getters do not run and an in-place change to it stays in the script. A callback the script does not define (`prepareEvents`, `eventsProcessed`, a handler) reads nothing back. A field declared without a value (and every `outputOnly` field before its first assignment) reads as its type's default (`fieldTypeDefault`: `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode); the default itself is never emitted as an event. An unassigned `outputOnly` global is compared with what that program last emitted, so a reloaded program does not re-send its defaults over values an earlier program emitted |
+| Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. See [Author fields and globals](#author-fields-and-globals) |
 | Node-valued author defaults | XML, JSON and ClassicVRML readers keep SFNode and MFNode defaults with DEF/USE identity; all writers emit them |
 | `Script.sourceCode` | Readers store CDATA and JSON source members here; `scriptSource()` prefers it over the url. An inline `ecmascript:`/`javascript:` url body stays in the url (no reader copies it here), so a later `set_url` replaces the program |
-| External url fetch | Url entries an engine fetches go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes go to the engines that accept them, `Pending` retries on a later tick (the last event of each field sent to the Script meanwhile runs once the program has started), `Failed` or a program that fails to load tries the next entry ([Engine selection](#engine-selection)). Requests use `AssetKind::Script`. The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()`. When every entry fails, the Script's log gets one `Script.url: no entry could be loaded: ...` line, which marks an entry every engine skips `(no engine in this host runs it)`; a url change starts over |
+| External url fetch | An engine's url entries go through the `extract::AssetResolver` given to `ScriptSystem`, as `AssetKind::Script`. See [Fetching a program](#fetching-a-program) |
 | `autoRefresh` | A loaded script with `autoRefresh > 0` reloads and reinitializes on that interval (§29.2.3) until `autoRefreshTimeLimit` has passed since the load that opened the window (0 = no limit). A Script loaded before the first tick opens its window at that tick |
 | `load` at run time | TRUE starts an unloaded Script at the first URL, even after a failed or cancelled fetch. For a running program it reopens the refresh window. FALSE stops pending retries and refreshes. A loaded program keeps running. |
 | Scene factory | `SaiContext::SceneFactory` accepts a factory taking `(text, Budget)` or `(text, Budget, ModelCapabilities)`; one made with `SceneTextFactory::withNames` also takes the `References` of the text. `codec::makeStringSceneFactory()` uses the containing document's capabilities when installed in a Script. `createX3DFromString` passes the deadline of the outermost script call in progress (`ScriptEngine::callBudget()` from its start, also for top-level code and for `createX3DFromURL` parsing, where the time the host takes to fetch does not count), so native parsing stops with the call budget |
 | Node handles | Scripts hold table ids, never pointers. An id resolves to the node's owning `shared_ptr`; a dropped or unknown id resolves to null ([ADR-0048](../../explanation/decisions/0048-script-node-handles.md)) |
+
+### Author fields and globals
+
+Engines seed `initializeOnly` and `inputOutput` values into globals before `initialize()`. After every
+function they ran, and after an `updateField`, they read back the `outputOnly` and `inputOutput`
+globals and post changes as cascade events at the active timestamp.
+
+| Case | Rule |
+|---|---|
+| Order of the events | Fields the script assigned go first, in the order of their first assignment in that function. Fields it changed only in place (`out.x = 1`) follow in declaration order (`FieldWriteOrder.hpp`) |
+| `initializeOnly` | Never read again, so its getters do not run and an in-place change stays in the script |
+| A callback the script does not define (`prepareEvents`, `eventsProcessed`, a handler) | Reads nothing back |
+| A field declared without a value, and an `outputOnly` field before its first assignment | Reads as its type's default (`fieldTypeDefault`): `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode. The default is never emitted as an event |
+| An unassigned `outputOnly` global | Compared with what that program last emitted, so a reloaded program does not send its defaults over values an earlier program emitted |
+
+### Fetching a program
+
+Url entries are tried in preference order ([Engine selection](#engine-selection)):
+
+| Resolver answer | Effect |
+|---|---|
+| `Ready` | The bytes go to the engines that accept them. A program that fails to load tries the next entry |
+| `Pending` | Tried again on a later tick. The last event of each field sent to the Script meanwhile runs once the program has started |
+| `Failed` | Tries the next entry |
+
+When every entry fails, the Script's log gets one `Script.url: no entry could be loaded: ...` line,
+which marks an entry every engine skips `(no engine in this host runs it)`. A url change starts over.
+The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()`.
 
 ### Start-up
 
@@ -364,16 +414,18 @@ C host with `x3d_session_script_log`. They share the `print`
 cap, so a handler that fails every tick stops adding to the log once it is
 full. Neither engine writes to stderr.
 
-Every Duktape entry runs under `duk_safe_call` with C++ exceptions, so a script
-error during marshalling (a throwing getter, `toJSON`, Proxy trap or global
-accessor) cannot abort the host. A throw during readback drops that field's
-event for that callback and is logged; QuickJS readback likewise drops the
-field on a pending exception. An `outputOnly` assignment whose readback threw
-stays pending for the next readback, which the next callback makes even if the script does not
-define it. Native callbacks never let a C++ exception
-cross the engine's C frames: after the execution context retires, node handles
-read as `null` and the clock as 0. The QuickJS backend keeps its field-type
-prototypes and output field slots in native context state, out of script reach.
+A script error while values are marshalled cannot abort the host:
+
+| Case | Behaviour |
+|---|---|
+| A throwing getter, `toJSON`, Proxy trap or global accessor | Caught. Every Duktape entry runs under `duk_safe_call` with C++ exceptions |
+| A throw during readback | Drops that field's event for that callback and is logged. QuickJS likewise drops the field on a pending exception |
+| An `outputOnly` assignment whose readback threw | Stays pending for the next readback, which the next callback makes even if the script does not define it |
+| A C++ exception in a native callback | Never crosses the engine's C frames |
+| A handle used after the execution context retires | Node handles read as `null` and the clock as 0 |
+
+The QuickJS backend keeps its field-type prototypes and output field slots in native context state, out
+of script reach.
 
 A handler may enroll or detach Scripts (`createX3DFromString` plus insertion, a
 `directOutput` write): ScriptSystem walks its list by index and defers erasing a

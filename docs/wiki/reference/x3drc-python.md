@@ -2,7 +2,7 @@
 title: X3DRC Python client and MCP adapter
 summary: API reference for the x3drc Python package — Client, Submission, Subscription, Writer, the transports and errors — and the x3drc.mcp tools.
 tags: [reference, x3drc, python, mcp, client]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - x3drc.md
   - ../how-to/x3drc-python-client.md
@@ -161,12 +161,16 @@ annotated `readOnlyHint`, and `x3d_edit` is annotated `destructiveHint`.
 | `x3d_watch` | `fields`, `seconds` (0 to 30, default 1), `policy` | `events.subscribe` with `initial`, then `events.unsubscribe` | `{initial, changes, lost, overflow}` |
 | `x3d_status` | | `session.ping` | The clock |
 
-A tool result is JSON text. An X3DRC error gives `isError: true` with
-`{"error": {code, kind, message, data}}`; a dropped connection or timeout gives kind
-`unavailable`; any other failure inside a tool gives kind `internal`. A write or edit without an outcome in 30 s
-is `unavailable` too, and stays queued. Arguments that do not match
-the tool's `inputSchema` (a wrong type, a missing or unknown member, `seconds` outside 0 to 30, an
-`op` outside the enum) give kind `invalid_arguments` before any X3DRC request, so the agent can
-read the message and correct the call. What only the server can check, such as a member that an edit does not take, has the
-same kind with `code` -32602. An unknown tool is a JSON-RPC error `-32602`. A line that is not UTF-8 or not JSON is error `-32700`.
-No request ends the adapter.
+A tool result is JSON text. An error result has `isError: true` with
+`{"error": {code, kind, message, data}}`. No request ends the adapter.
+
+| Failure | Answer |
+|---|---|
+| An X3DRC error | Its own `code` and `kind` |
+| A dropped connection or timeout | Kind `unavailable` |
+| A write or edit without an outcome in 30 s | Kind `unavailable`. It stays queued |
+| Arguments that do not match the tool's `inputSchema`: a wrong type, a missing or unknown member, `seconds` outside 0 to 30, an `op` outside the enum | Kind `invalid_arguments` before any X3DRC request, so the agent can read the message and correct the call |
+| Arguments that only the server can check, such as a member that an edit does not take | Kind `invalid_arguments` with `code` -32602 |
+| Any other failure inside a tool | Kind `internal` |
+| An unknown tool | JSON-RPC error `-32602` |
+| A line that is not UTF-8 or not JSON | JSON-RPC error `-32700` |

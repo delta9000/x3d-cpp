@@ -2,7 +2,7 @@
 title: RuntimeSession and SessionOptions
 summary: Session construction, configuration defaults, tick overloads, accessors, diagnostics and ownership.
 tags: [reference, sdk, session, embedding]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - native-host-contract.md
   - subsystems/sdk-facade.md
@@ -89,7 +89,6 @@ until the pixels are there:
 ```cpp
 --8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:texture-resolver"
 ```
-
 
 ### Host capability admission
 
@@ -300,16 +299,52 @@ it was.
 |---|---|
 | `childNodes(parent, field) const` | The nodes in a node field, or the root nodes for a null parent. A PROTO instance answers for its interface fields. |
 | `outline(open, maxRows)` | The scene as an indented list, for a scene tree: the root nodes, and below each node of `open` its children in every node field and an Inline's loaded scene. An `OutlineRow` has the node, its place, its depth and the PROTO it stands for. `truncated` says that there are more than `maxRows` rows. |
-| `createNodes(text[, limits, maxRoots, problems])` | Parses scene text with `codec::parseSceneText`, within the scene's declared profile and components, into root nodes outside the scene. The text's PROTO interfaces, body peers, ROUTEs and author fields join the session; the peers run while their instance is placed. EXTERNPROTOs load through `SessionOptions::protoResolver`; one still pending is filled in after its nodes are placed, and one that fails is reported in `document().protoWarnings`. DEF and IMPORT names stay local to the text; a ROUTE to an imported node binds when its Inline has loaded. More than `maxRoots` roots: `TooManyRoots`, nothing created. `problems` receives a `SceneTextProblem` (line, message, `isRoute`) for each thing the reader left out or replaced, such as an unknown node, a bad value or a USE of an unknown name, and for each ROUTE that does not bind; the rest of the text still becomes nodes. |
+| `createNodes(text[, limits, maxRoots, problems])` | Parses scene text into root nodes outside the scene. See [Nodes from text](#nodes-from-text). |
 | `readNodes(text, limits[, maxRoots, problems, loadProtos])` | The first half of `createNodes(text)`: the document, for a host that looks at new nodes before `createNodes(document)` makes them part of the session. That overload also takes a document of the host's own making, whatever its profile, with its PROTO instances expanded. Without `loadProtos` no EXTERNPROTO is fetched. |
-| `insertNode(parent, field, index, child)` | Places a node in an inputOutput node field (empty field: the child's containerField; past the end appends) or among the roots. A node already in the scene is shared. Refused: `UnknownField`, `NotNodeField`, `NotWritable`, `Occupied` (full SFNode field), `Contains` (the child contains the parent), `Refused` (the scene's rules, or a node type that the field does not take, such as a Box in `children` or a Material among the roots). A node type that the host registered is not checked. An SFNode or MFNode field of a PROTO that feeds several body fields reaches all of them or none. |
+| `insertNode(parent, field, index, child)` | Places a node in an inputOutput node field (empty field: the child's containerField; past the end appends) or among the roots. A node already in the scene is shared. An SFNode or MFNode field of a PROTO that feeds several body fields reaches all of them or none. See [Refused insertions](#refused-insertions). |
 | `removeNode(parent, field, index)` | Takes a node out of a slot and returns it. A node left with no placement leaves the scene with its subtree and its ROUTEs, and a PROTO instance with its body peers. `NoNode` when the index is empty. |
 | `addRoute(from, field, to, field)`, `removeRoute(...)` | ROUTEs between nodes in the scene with the rules of a document ROUTE; PROTO interfaces are followed. `UnknownField`, `NotRouteable`, `TypeMismatch`, and `NoRoute` from `removeRoute`. |
-| `editScene(edits[, check])` | Makes several `SceneEdit`s as one change of the scene, or none of them: insert, move, remove, remove from every place, add or remove a ROUTE. A place is a parent and field, in front of a sibling (`before`) or at the end. Each edit is checked against the scene that the ones before it leave, so it can place nodes in a node that an earlier one placed; ROUTEs are bound last. Returns where each edit put its node or took it from. `Ambiguous` when a node or sibling has several places and the edit names none; `SceneEditError::edit` is the index of the refused edit. `check` hears of each place that is taken or left, with how often and how deep its parent stands in the scene, and refuses the batch by throwing. |
+| `editScene(edits[, check])` | Makes several `SceneEdit`s as one change of the scene, or none of them. Returns where each edit put its node or took it from. See [Several edits at once](#several-edits-at-once). |
 | `checkEdits(edits[, check])` | Throws what `editScene` would throw now, and changes nothing. |
 | `placements(node)` | Each place that holds a node: parent, field and index, with a null parent for the root nodes. A place in a PROTO body that an interface field stands for is that field of the instance. StaticGroup children are left out. |
 | `authored()` | An `AuthoredScene`, good until the next edit: `tree`, `placeOf` and `routes` read the scene as its author wrote it. A PROTO instance has its interface fields and no body, and an Inline the root nodes of its content. `changedSince(revision)` names the nodes whose children changed after a `sceneTopologyRevision()`, or nothing when they cannot be named. |
 | `writeScene([encoding, at, omitted, maxBytes])` | The scene as it is now, as XML, ClassicVRML or JSON text that loads back into the same scene, or into the node `at` with the PROTO declarations it needs. It has the edits, field writes and ROUTEs since the document loaded. Comments and layout are lost, an animated value is saved as it stands, and nodes that a Script built are saved like any others. Nodes and PROTOs that share a name get a number. `omitted` receives a sentence for each thing the text cannot say. `std::length_error` past `maxBytes`. |
+
+### Refused insertions
+
+| `insertNode` error | When |
+|---|---|
+| `UnknownField`, `NotNodeField`, `NotWritable` | The field does not exist, holds no nodes or cannot be written |
+| `Occupied` | The SFNode field is full |
+| `Contains` | The child contains the parent |
+| `Refused` | The scene's rules, or a node type that the field does not take, such as a Box in `children` or a Material among the roots. A node type that the host registered is not checked |
+
+### Nodes from text
+
+`createNodes` parses with `codec::parseSceneText`, within the scene's declared profile and
+components.
+
+| Part of the text | What becomes of it |
+|---|---|
+| PROTO interfaces, body peers, ROUTEs, author fields | Join the session. The peers run while their instance is placed |
+| EXTERNPROTO | Loads through `SessionOptions::protoResolver`. One still pending is filled in after its nodes are placed. One that fails is reported in `document().protoWarnings` |
+| DEF and IMPORT names | Stay local to the text. A ROUTE to an imported node binds when its Inline has loaded |
+| More than `maxRoots` roots | `TooManyRoots`, and nothing is created |
+| An unknown node, a bad value, a USE of an unknown name, a ROUTE that does not bind | Left out or replaced, with a `SceneTextProblem` (line, message, `isRoute`) in `problems`. The rest of the text still becomes nodes |
+
+### Several edits at once
+
+`editScene` applies its edits in order, or none of them.
+
+- An edit can insert, move or remove a node, remove it from every place, or add or remove a
+  ROUTE.
+- A place is a parent and field, in front of a sibling (`before`) or at the end.
+- Each edit is checked against the scene that the ones before it leave, so it can place nodes in a
+  node that an earlier one placed. ROUTEs are bound last.
+- `Ambiguous` means that a node or sibling has several places and the edit names none.
+  `SceneEditError::edit` is the index of the refused edit.
+- `check` hears of each place that is taken or left, with how often and how deep its parent stands
+  in the scene. It refuses the batch by throwing.
 
 A batch inserts a Transform and puts a Shape in it:
 

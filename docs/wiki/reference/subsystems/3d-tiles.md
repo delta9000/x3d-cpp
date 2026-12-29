@@ -2,7 +2,7 @@
 title: 3D Tiles
 summary: "Load a tileset and select X3D content for one or more perspective views."
 tags: [reference, subsystem, geospatial, import]
-updated: 2026-12-24
+updated: 2026-12-29
 related:
   - ../../explanation/decisions/0112-3d-tiles.md
   - geospatial.md
@@ -90,11 +90,48 @@ For example, `row["height"].value` is a tuple of typed field elements.
 | Standalone glTF/GLB or an i3dm model URI | `InlineResolver({authoredModelUri}, sourceDirectory)` | The host returns a parsed X3D scene. Splat tilesets hold their splats here, [SPZ-compressed](extract-splats.md#capture-files) or not. For standalone content its asset cache can reuse the bytes it already supplied. |
 | GLB inside b3dm, i3dm or cmpt | `InlineResolver({"data:model/gltf-binary;base64,..."}, containerDirectory)` | Decode the data URI and import the GLB. `importer::assetResolversWithGltf` does both in memory; `meshInlineResolver` reads only local files. |
 
-An Inline resolver signals asynchronous model loading by throwing `InlinePendingError`. A null scene reports failure. The host owns secondary glTF resources, path confinement, byte limits on transfers, and decoded model memory. Root parse errors throw. Errors for requested content appear in `Selection::errors`. A failed source retains its diagnostic while the branch remains active. A parse limit that one content's nested document exceeds is a failure of that content. `OperationCancelled`, and a limit exceeded while the host has a parse meter active, end the tick instead. Content that other resident content left no room for is fetched again once the room it needs is free and the other loads have finished. `Selection::pending` indicates outstanding work. Calling `tick` with an empty view list releases all loaded content and child documents. A resolver must not tick, assign to or destroy its own tileset: a nested `tick` throws `std::logic_error` and changes nothing.
+A resolver must not tick, assign to or destroy its own tileset: a nested `tick` throws
+`std::logic_error` and changes nothing. The host owns secondary glTF resources, path confinement,
+byte limits on transfers and decoded model memory.
+
+| Event | Result |
+|---|---|
+| An Inline resolver throws `InlinePendingError` | The model is still loading |
+| It returns a null scene | Failure |
+| The root document does not parse | Throws |
+| Requested content fails, also by exceeding a parse limit in its nested document | An entry in `Selection::errors`. A failed source keeps its diagnostic while the branch remains active |
+| `OperationCancelled`, or a limit exceeded while the host has a parse meter active | Ends the tick |
+| Other resident content leaves no room for it | It is fetched again once the room it needs is free and the other loads have finished |
+
+`Selection::pending` indicates outstanding work. Calling `tick` with an empty view list releases all
+loaded content and child documents.
 
 ## Selection and limits
 
-Supply up to 16 eyes per tick. The optional clip matrix uses the same world-to-clip convention as `RuntimeSession::setViews`. Set `view.depth` to `x3d::runtime::ClipDepth::ZeroToOne` for unsigned clip Z (Python `TileView(..., zero_to_one=True)`). Both depth ranges support reverse Z and infinite far. With a matrix, the focal length in pixels is the projection Y scale times half the viewport height. Removing the component of the spatial Y row parallel to the W row isolates this scale even on a rotated asymmetric wall. Without a matrix the selector uses `verticalFov`. The highest visible projected error determines refinement. For example, with a 1,000-pixel viewport, a 90-degree vertical field of view and 4 m of geometric error, the projected error at 100 m from the bound is 20 pixels. A threshold of 20 selects the parent at equality. ADD retains available ancestors. REPLACE switches when the visible children have coverage. When the view moves away from a REPLACE tile whose own content is not loaded, its loaded descendants stay selected until it is. A tile without content refines by its error too, so a distant branch of a large tileset is not loaded. It refines whatever its error when that error is 0, or when it stands in for the content of a refined REPLACE tile.
+### Views
+
+Supply up to 16 eyes per tick. The optional clip matrix uses the same world-to-clip convention as
+`RuntimeSession::setViews`. Set `view.depth` to `x3d::runtime::ClipDepth::ZeroToOne` for unsigned
+clip Z (Python `TileView(..., zero_to_one=True)`). Both depth ranges support reverse Z and infinite
+far.
+
+With a matrix, the focal length in pixels is the projection's Y scale times half the viewport
+height. The selector removes the component of the spatial Y row parallel to the W row, which
+isolates this scale even on a rotated asymmetric wall. Without a matrix it uses `verticalFov`.
+
+### Refinement
+
+The highest visible projected error decides whether a tile refines. For example, with a 1,000-pixel
+viewport, a 90-degree vertical field of view and 4 m of geometric error, the projected error at
+100 m from the bound is 20 pixels. A threshold of 20 selects the parent at equality.
+
+| Tile | Rule |
+|---|---|
+| ADD | Keeps available ancestors |
+| REPLACE | Switches when the visible children have coverage. When the view moves away from a tile whose own content is not loaded, its loaded descendants stay selected until it is |
+| Without content | Refines by its error too, so a distant branch of a large tileset is not loaded. It refines whatever its error when that error is 0, or when it stands in for the content of a refined REPLACE tile |
+
+### Distance and error
 
 Projected error uses the shortest distance in metres from the eye to the tile volume. Distance is zero inside or on the boundary. A viewer request volume admits an eye at zero distance. The controller tests each clip plane against the farthest point of the volume along the plane normal.
 
@@ -121,7 +158,25 @@ The maximum stretch of the cumulative tile transform scales geometric error. Thi
 | Bits per subtree availability stream | 8,388,608 |
 | Metadata budget per document or composite | 1,048,576 units across nodes, field elements and text bytes, including table cells that hold `noData`. Feature IDs per vertex, point or instance cost bytes alone |
 
-`Limits` configures these budgets. The resident charge includes source bytes, decoded point attributes, placement matrices, embedded model URIs awaiting resolution, external hierarchy records, each content record with its URIs, and failure diagnostics. The root document's content records and metadata count as well, so a root that names more contents than the budget holds is refused. It is a cache admission policy. Content that leaves the selection stays loaded, up to a quarter of the budget, so a view that returns fetches nothing. The least recently selected goes first, and all of it goes when content in view needs the room. Host-returned scene graphs, snapshots retained by callers and transient JSON parsing use additional memory. Polls favour the least recently requested source, with shallower tiles first on a tie. A request that leaves the selection gives up its slot. The host owns cancellation of transfers it started.
+`Limits` configures these budgets.
+
+### Resident content
+
+The resident budget decides what the cache admits. Host-returned scene graphs, snapshots kept by
+callers and transient JSON parsing use additional memory. It counts:
+
+- source bytes, decoded point attributes and placement matrices;
+- embedded model URIs awaiting resolution and external hierarchy records;
+- each content record with its URIs, and failure diagnostics;
+- the root document's content records and metadata, so a root that names more contents than the
+  budget holds is refused.
+
+Content that leaves the selection stays loaded, up to a quarter of the budget, so a view that
+returns fetches nothing. The least recently selected goes first, and all of it goes when content in
+view needs the room.
+
+Polls favour the least recently requested source, with shallower tiles first on a tie. A request
+that leaves the selection gives up its slot. The host cancels the transfers it started.
 
 ## Content mapping
 
@@ -173,4 +228,12 @@ The built-in glTF importer reads the Cesium tree sample’s detailed model. Its 
 
 ## Sample and fuzz coverage
 
-The default `x3d_tiles` suite checks the CC0 Cesium four-row property table and property texture, a Khronos triangle with sparse and implicit feature IDs and a sparse property attribute, JSON schema defaults and legacy batch inheritance. Set `X3D_TILES_SAMPLE_DIR` to a local Cesium sample checkout or enable `X3D_CPP_FETCH_TILES_SAMPLES` to fetch the pinned fixtures. The full preset enables the fetch. The sample tests exercise explicit tile selection, legacy containers, both sparse implicit hierarchies and multiple metadata granularities, including the point cloud’s per-vertex classification and intensity. The `x3d_tiles_fuzz` target reads manifest JSON, subtree JSON, binary subtrees and legacy containers. `runtime/import/tiles/tests/tileset_fuzz.cpp` drives `Tileset::tick` with a host that answers any file, late, never or redirected, and imports the models. See the [pinned Cesium sample tilesets](https://github.com/CesiumGS/3d-tiles-samples/tree/a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56).
+| Test | Covers |
+|---|---|
+| `x3d_tiles` suite | The CC0 Cesium four-row property table and property texture, a Khronos triangle with sparse and implicit feature IDs and a sparse property attribute, JSON schema defaults and legacy batch inheritance |
+| Sample tests | The [pinned Cesium sample tilesets](https://github.com/CesiumGS/3d-tiles-samples/tree/a30bfdf2d6cc55f4c3078e8aea3a793af6ebfd56): explicit tile selection, legacy containers, both sparse implicit hierarchies and several metadata granularities, including the point cloud's per-vertex classification and intensity |
+| `x3d_tiles_fuzz` | Manifest JSON, subtree JSON, binary subtrees and legacy containers |
+| `runtime/import/tiles/tests/tileset_fuzz.cpp` | `Tileset::tick` with a host that answers any file, late, never or redirected, and imports the models |
+
+For the sample tests, set `X3D_TILES_SAMPLE_DIR` to a local Cesium sample checkout or enable
+`X3D_CPP_FETCH_TILES_SAMPLES` to fetch the pinned files. The full preset enables the fetch.

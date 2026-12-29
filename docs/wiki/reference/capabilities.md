@@ -1,81 +1,137 @@
 ---
 title: SDK capabilities
-summary: Index of the current SDK surface, one row per capability, with the page that states its contract.
+summary: What the SDK does, one row per capability, with the page that states its contract.
 tags: [reference, sdk, capabilities]
-updated: 2026-12-26
+updated: 2026-12-29
 related:
   - native-host-contract.md
   - seam-matrix.md
+  - api-stability.md
 ---
 
 # SDK capabilities
 
-This is an index of the current SDK surface. Subsystem pages describe contracts
-and configuration; the findings register (`docs/conformance/findings.yaml`) owns
-conformance status and remaining gaps, listed on the
-[conformance status](conformance-status.md) page and shown per node and field in
-the [node reference](nodes/index.md). Availability does not imply complete
-component or profile conformance.
+Each row says what a capability covers and links the page with its contract, options
+and limits. To look up one X3D node or field, use the [node reference](nodes/index.md).
+Known gaps against the standard are on the [conformance status](conformance-status.md)
+page: a row here does not claim that a component or profile is complete.
 
-The render feed is experimental. See the
-[native host contract](native-host-contract.md) for ownership, mutation,
-resource, and identity rules.
+The interfaces can change until the first release ([API stability](api-stability.md)).
+"Optional" means a backend that is off in a default build; the
+[option table](build-and-tasks.md#cmake-options) has the switches.
 
-| Capability | Current surface | Reference |
+| Go to | For |
+|---|---|
+| [Ways in](#ways-in) | C++, C, Python, Rust, the command line, another process |
+| [Read and write](#read-and-write) | Encodings, validation, editing, import and export |
+| [Run a scene](#run-a-scene) | Time, events, animation, Scripts, prototypes, Inlines |
+| [Input and navigation](#input-and-navigation) | Pointer, keys, sensors, cameras, picking |
+| [Simulate](#simulate) | Physics, characters, particles, sound, DIS |
+| [Draw](#draw) | What a renderer gets |
+| [Supply resources](#supply-resources) | Files, images, fonts, extension nodes |
+| [Programs in the repository](#programs-in-the-repository) | The desktop browser and the example renderers |
+
+## Ways in
+
+| Capability | What it covers | Contract |
 |---|---|---|
-| Parsing | XML, ClassicVRML, VRML97, JSON, and gzip input, with input, depth, node, PROTO-instance, Inline and field-size limits and a caller cancel flag and deadline. | [Parsing](subsystems/parse-readers.md) |
-| Document model and bindings | Typed X3D 4.1 nodes, fields, and reflection; each node type and field reports the version that introduced it, and readers and `x3d validate` report content newer than the declared version. 4.1-only nodes are typed and round-trip; gaps in their runtime behaviour are tracked as `V41-*` findings. | [Document model and bindings](subsystems/generated-bindings.md) |
-| C API adapter | C99 ABI for document loading (with work limits, a timeout and a cross-thread cancel), validation and conversion, profile and version fit, glTF, BVH and splat import, document editing (nodes and PROTO instances, field values as text, DEF names, ROUTEs), runtime ticks, named fields and listeners, node and field introspection, live scene edits, the running scene as text, node paths (the X3DRC path text), typed Inline and Anchor load reports, interaction (pointer, keys, navigation gestures and modes, the user's view offset, viewpoint list with ViewpointGroups and binding, Anchor callback), redirect-aware resource callbacks, H-Anim name tables, humanoid mass and joint-chain IK, tick phase timings, optional Jolt rigid-body physics with a per-session opt-out, a backend query, per-body engine state and each tick's contacts with their impulses, opt-in audio pulls with the built-in DSP backend, scene bounds and view-all camera fit, binary glTF export of the extraction, and a render feed: transforms, deltas, mesh arrays, shared-mesh identities and local bounds with 2D and 3D texture coordinates, colours and tangents, skinned meshes, materials and textures with samplers, generated coordinates and MultiTexture blending, §31 shader programs with stages, uniforms, sampler textures and a host compile check, Text glyph metrics and atlas texcoords from a host font callback, vertex attribute streams and FogCoordinate depths, Line, Point and Fill properties, AcousticProperties, camera, lights with per-placement scope, Background and Fog, layers and viewports, LocalFog, clip planes, texture projectors, EnvironmentLights, generated cube maps, RenderedTextures, live particles, volume data and styles, Gaussian splats with a level of detail, and opt-in collision proxies. | [C API](c-api/index.md) |
-| Python embedding | Load a scene with optional validation before startup, import, write and edit it in-process through the C ABI, supply resource bytes, tick, listen to fields, send input, and read render snapshots, materials, textures, lights and audio. Every C struct and function has a ctypes declaration. | [Python API](python-api.md) |
-| Rust embedding | The `x3d` crate loads, validates, imports, writes and runs a world, supplies resource bytes, sends pointer, key and navigation input, reads and writes fields as Rust values, reads rigid-body states, and hands over sound (with a queue for a device's callback), Script output and Anchor and Script requests. The render feed goes through its raw bindings. | [Rust crate](subsystems/rust-crate.md) |
-| Node inspection | `sdk::forEachNode` visits each reachable node once; `sdk::readField<T>` returns an owned copy of a named field. | [SDK facade](subsystems/sdk-facade.md) |
-| Scene authoring | `SceneBuilder` creates nodes by C++ type or X3D type name, attaches children by containerField, sets fields from text or typed values, adds ROUTEs, and edits a parsed document (insert or remove nodes at an index, delete ROUTEs, drop DEF names), rejecting unknown fields, malformed values (including non-finite or beyond float range), and ROUTEs with the wrong direction or type or an endpoint outside the document. Child node types and value ranges are not checked by the builder. | [Authoring and SceneBuilder](subsystems/authoring.md#scenebuilder) |
-| Serialization | XML, canonical XML, JSON, ClassicVRML, and VRML97 writers. | [Serialization](subsystems/codecs-writers.md) |
-| Prototype expansion | Local and resolved external declarations, instance fields, IS connections, and nested routes. | [Prototype expansion](subsystems/proto-expand.md) |
-| Inline composition | Inline and X3D 4.1 InlineGeometry (a geometry node from a url, including mesh files through `meshInlineResolver`, and glTF and splat captures from host-fetched bytes through `assetResolversWithGltf`, which the C ABI and the browser viewer use). Parse-time expansion, IMPORT/EXPORT, and resolver-driven runtime replacement. Asset-loaded deferred Inlines keep source ancestry to bound self and mutual cycles, and fetched documents forward their reader, range, and expansion warnings with source context. | [Inline composition](subsystems/inline-expand.md) |
-| Content refresh | §9.3.2 `autoRefresh` and `autoRefreshTimeLimit` on every url node: Script, Inline and InlineGeometry, audio, url textures and movies, shader parts and programs, and FontLibrary reload through their resolvers on the interval. | [Asset resolution](subsystems/system-asset-io.md#autorefresh) |
-| Execution | Host-driven ticks, routes, event cascades, dirty-aware field writes inside and between ticks, and optional per-phase tick timings. | [Execution](subsystems/execution-context.md) |
-| Document validation | One `validate` call for reader (unknown nodes and fields, syntax recoveries, coerced values), document, ROUTE, HAnim, profile (honouring `<component>` statements) and DEF-name diagnostics with stable category tokens, the profile and version fit, and non-throwing loads that tell IO, parse and limit failures apart. | [Validation](subsystems/validation.md) |
-| Typed field values | `FieldValue` for every field type with type-checked writes, flat tuple spans, and a strict text codec that names the offending component. | [SDK facade](subsystems/sdk-facade.md#typed-field-values) |
-| External control primitives | Whole-batch retained ingress with per-input outcomes, generation-checked `NodeId`s, `NodePath` names by DEF, Inline context or position, value-carrying field listeners with removal tokens, and node-detach notices. | [Execution](subsystems/execution-context.md#node-identity-and-paths) |
-| External control (X3DRC) | Opt-in adapter serving X3DRC 0.2 (JSON-RPC over WebSocket or stdio): role- and policy-scoped query, describe, read, watch, composed writes that enter one tick together with per-op outcomes, for editors the scene tree, ROUTEs, change notices and the scene as text, and, where the policy allows it, inserting, moving and removing nodes and ROUTEs in all-or-nothing batches; `x3drc-serve`, a [loopback listener on a C session](c-api/sessions.md#x3drc), a stdlib Python client, an MCP adapter and a browser console. The insides of PROTO bodies and Inline content cannot be edited. | [X3DRC 0.2 wire protocol](x3drc.md), [x3drc-serve](x3drc-serve.md), [Python client](x3drc-python.md) |
-| Time and media lifecycle | TimeSensor (with the X3D 4.1 cycle outputs and `reverse`) and shared start/stop/pause/resume handling. | [Time and media lifecycle](subsystems/system-time.md) |
-| Interpolation | Scalar, vector, color, orientation, spline, geospatial, and NURBS systems. Squad uses local controls across wrapped headings. | [Interpolation](subsystems/system-interpolators.md) |
-| Event utilities | Filters, toggles, sequencers, and triggers. | [Event utilities](subsystems/system-eventutility.md) |
-| Followers | Chasers and dampers registered through the standard runtime. | [Followers](subsystems/system-followers.md) |
-| Navigation | EXAMINE, EXPLORE, FLY, WALK, LOOKAT, NONE; zoom, pan and analog-move gestures; Viewpoint.viewAll and a viewAll/reset request; reading and restoring the user offset; host head pose, an absolute viewer world-pose override, and a default viewer at the Viewpoint default position (0 0 10) when no Viewpoint is bound. | [Navigation](subsystems/system-navigation.md) |
-| Input and sensors | Pointer, drag, key-device, environmental, and load-state systems. | [Input and sensors](subsystems/sensors.md) |
-| Multiple views | Up to 16 world-to-clip matrices, derived or explicit eyes, per-view pixel sizes, indexed LOD and Billboard snapshots, deltas, ray picks and pixel picks in C++, C and Python. The tracked viewer drives events and VisibilitySensor uses the union of frusta. | [View-dependent behaviour](subsystems/system-viewdependent.md#multiple-views) |
-| Pick sensors | Line, Point, Primitive and Volume pick sensors with BOUNDS and exact GEOMETRY tests, sort order, and PickableGroup, Layer and LayoutLayer `objectType` and `pickable` filtering. | [Pick sensors](subsystems/system-picksensor.md) |
-| Pointer interaction | Independent installation of pointing sensors, Anchors and SDK navigation, a target query for host-owned navigation, and a provenance-aware Anchor callback. | [Session options](runtime-session.md#behavior-and-input) |
-| Native wgpu host | Vulkan renderer using the C feed and the shaders of the WebGPU renderer, with GPU skinning, reverse Z, off-axis cameras and splat level of detail. Renders images headless, or draws retained frames into the host's own targets: a window with four samples per pixel, or the many eyes of a CAVE. | [Native wgpu host](examples/wgpu-host.md) |
-| Desktop browser | A Linux, macOS and Windows window for worlds from files and the web: tabs, address bar, history, bookmarks, viewpoints, navigation types, links, sound, physics, 3D Tiles, example worlds and copies of a world, as its file has it or as it is now, with the files it uses, with a world's reach to files and the local network limited. | [Desktop browser](desktop-browser.md) |
-| Placement visibility | Optional per-ID masks for up to 16 views, asymmetric wall projections and reverse Z. | [C ABI](c-api/views.md#placement-visibility) |
-| Extraction | Per-path render items with [reproducible placement IDs](subsystems/extract-deltas.md#placement-identity), shared meshes, packed output and incremental deltas. Reporting contacts alone preserves the render baseline. Materials carry AcousticProperties for a host acoustic engine. Switch and LOD selection changes and [eligible Inline batches](subsystems/extract-deltas.md#scoped-structural-deltas) keep unaffected placement IDs and GeomIds. Camera data: clip planes from the bound Viewpoint or NavigationInfo, `cameraChanged`/`backgroundChanged`/`fogChanged` set only on a change, a viewpoint list with world poses and ViewpointGroup nesting, `displayed` and proximity, and shared projection, look-at and view-all helpers (`CameraFit.hpp`). Walk and vertex limits signal partial views through `RenderDelta::truncated`. [`x3d extract`](subsystems/cli-suite.md#extract) refuses to write a truncated STL or GLB unless given `--allow-partial`. A caller cancel flag or deadline stops sessions, extraction and glTF export. | [Extraction pipeline](subsystems/extract.md) |
-| NURBS geometry | Tessellated curves, patch surfaces, trimmed surfaces with contour holes, swept and swung surfaces, and NurbsSet surfaces tessellated as a unit. | [NURBS](subsystems/extract-geometry.md#nurbs) |
-| Layout | Layout rectangles in FRACTION and PIXEL units, LayoutGroup, LayoutLayer, ScreenGroup and ScreenFontStyle frames against a host-set surface, in the render feed and in picking. | [Layout](subsystems/layout.md) |
-| Layering | Layer render list in `LayerSet.order` with per-item layer ordinals, ADR-0035 viewport regions, and per-layer binding stacks, cameras, Background, Fog, lights, view-dependent nodes and picking; `activeLayer` selects navigation. | [Layering](subsystems/layering.md) |
-| External geometry | Host mesh resolution with source-document provenance and typed failures, plus checked CPU access to packed attributes, indices, and bounds. C hosts load `ExternalGeometry` with `x3d_load_options.extensions`, decode it or any unresolved EXTERNPROTO geometry in `x3d_session_options.external_geometry`, and read packed placements as ordinary meshes. [Host document adaptation](c-api/render-feed.md#host-document-adaptation) covers private geometry syntax in top-level and fetched documents. | [Geometry extraction](subsystems/extract-geometry.md#external-geometry) |
-| glTF export | `sdk::writeGlb` and `x3d extract -o out.glb` write extracted items as binary glTF 2.0: placements split across two nodes when needed to preserve shear, shared meshes, lines and points, PBR/unlit materials, textures (PNG/JPEG files embedded through a host read callback or referenced by url, PixelTextures and host-decoded images embedded as PNG), lights as `KHR_lights_punctual`, viewpoints and GeoViewpoints as cameras, Background, TextureBackground, Fog and LocalFog as `extras.x3d`, and interpolator animation of Transforms, viewpoint and light poses, and (through `KHR_animation_pointer`) material, light and camera properties, coordinate, normal, texture-coordinate and TextureTransform animation as morph targets, and H-Anim humanoids as glTF skins with identity metadata and joint, HAnimMotion and displacer animation; movie, multi, cube, 3D and rendered textures (and a RenderedTexture's scene) are dropped. | [glTF export](subsystems/gltf-export.md) |
-| 3D Tiles | Host-ticked selection, in the running scene or apart from it, of explicit tiles, implicit quadtrees and octrees, external tilesets and multiple contents. X3D metadata exposes schema-resolved tile properties, inherited batch rows, glTF feature tables, vertex properties and texture properties alongside model-to-world placements. | [3D Tiles](subsystems/3d-tiles.md) |
-| Mesh import | `sdk::importFile` and `x3d import` read glTF (built in, including authored tangents on unskinned triangles, EXT and KHR meshopt compression, Draco mesh compression with `X3D_CPP_BUILD_DRACO`, and `KHR_texture_basisu` textures with `X3D_CPP_BUILD_KTX2`) and, with the optional source-tree backends, OBJ, FBX, Collada and other Assimp formats and USD/USDA/USDC/USDZ into X3D: Transform hierarchy, IndexedTriangleSet/LineSet/PointSet with every UV set and vertex colours, Physical/Phong/Unlit materials with textures written once each (separate roughness, metallic and opacity images are packed), composed USD stages with instances and implicit shapes, viewpoints, lights, `extras.x3d` backgrounds and fog, skins as HAnimHumanoid, morph targets and TRS, weight, material, light and camera animation as interpolators and ROUTEs. Built-in BVH import emits a joint hierarchy and an HAnimMotion. Built-in splat import reads `.spz`, 3D Gaussian Splatting `.ply` and SuperSplat compressed `.ply` captures. Values X3D cannot hold are clamped or approximated and reported; ior, clearcoat and the specular workflow reach a renderer only through per-material GLSL. | [Mesh import](subsystems/asset-import.md) |
-| Materials and lights | Phong, Physical, and Unlit descriptors (two-sided through backMaterial or TwoSidedMaterial) with scoped lights (also as a revisioned `LightFrame` of deduplicated per-placement sets), X3D 4.1 EnvironmentLight image-based lighting (irradiance coefficients, environment cube textures and frame, scope; [Textures](subsystems/extract-textures.md#environmentlight-x3d-41)) and render state. | [Materials and lights](subsystems/materials.md) |
-| Textures | Texture descriptors, multi-UV data, cube-map images, 3D textures (PixelTexture3D, ImageTexture3D and ComposedTexture3D volumes, 3D texture coordinates and the 3D texture transform, with sampling helpers), world-fixed cube-map lookups, render-to-texture descriptors for GeneratedCubeMapTexture (origin, users, schedule) and RenderedTexture (a separate scene with its own camera, lights, Background and Fog, a draw schedule and file output), host decoding, base-URL-aware resolver callbacks, and MovieTexture pictures and sound from the host's decoder or the optional pl_mpeg MPEG-1 backend, also from C. | [Textures](subsystems/extract-textures.md) |
-| Text | Scene and single-node glyph preparation, layout with host font extents, `origin`, `lineBounds` and `textBounds` sent as events on each redraw (ROUTEable in the same tick), and single-atlas glyph meshes with targeted revision updates. An optional stb atlas is available, and X3D 4.1 FontLibrary fonts are listed by the extractor and loaded by the optional stb_truetype backend. | [Text](subsystems/extract-text.md) |
-| Particle systems | §40 ParticleSystem simulated after each tick's cascade: every emitter (point, cone, explosion, polyline, surface, volume), force, wind and bounded physics, lifetimes and variation, colour and texture-coordinate ramps, `isActive`. Renderers read the live particles per RenderItem as raw arrays (`particleFrame`) or as a mesh for any `geometryType` (`particleMesh`); QUAD, TRIANGLE and GEOMETRY particles are hit by pointer picking, pick sensors and viewer collision, and bounds follow the live particles. | [Particle systems](subsystems/particles.md) |
-| Volume rendering | §41 VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData as box RenderItems carrying a `VolumeDesc` (data kind, resolved voxel, gradient, segment and style textures, and the full render style tree), bounds and box picking, and a reference evaluator of every render style (`traceVolume`). | [Volume rendering](subsystems/extract-volume.md) |
-| Gaussian splats | X3D 4.1 GaussianSplats as point RenderItems carrying scales, orientations, opacities and spherical harmonics, sorted screen-space splats for renderers (`projectSplats`), a screen-space level of detail (`selectSplats`, taken on the GPU by the WebGPU and wgpu renderers), bounds, pointer picking with `pointerEvents`, glTF `KHR_gaussian_splatting` export and import (SPZ-compressed on import), and capture files (`.spz`, `.ply`). All four example renderers draw them. | [Gaussian splats](subsystems/extract-splats.md) |
-| Author shaders | GLSL selection, resolved sources for every stage, and scalar, array, image, and 2D, cube and 3D texture field bindings. The names X_ITE, Castle Model Viewer and X3DOM give authors resolve too. A translator rewrites vertex and fragment programs for WebGPU, wgpu and Vulkan. All four example renderers draw them. | [Author shaders](subsystems/shaders.md) |
-| Geospatial | Context-owned projection (built-in backend, optional PROJ backend), geospatial nodes, and resolver-driven GeoLOD tiles. | [Geospatial](subsystems/geospatial.md) |
-| H-Anim | Skinning (a CPU reference skinner, and the palette and influences for GPU skinning), displacers (joint, humanoid, Segment and Site), motion playback, HAnimPose transitions and fractions, joint limits, a stiffness-weighted inverse kinematics solver, segment mass properties, skeleton validation, and import name mapping. | [H-Anim](subsystems/hanim.md), [HAnim import](subsystems/asset-import.md#hanim-import) |
-| Audio | AudioBackend interface and a dependency-free BuiltinDsp implementation (1- to 32-channel rendering with synthesis, decoded PCM, Analyser snapshots, partitioned convolution, oversampled wave shaping, processing tails, live channel routing, and Doppler spatial sound with equal-power or spherical-head HRTF rendering), §16.2.2 voice ranking by priority with an optional voice limit, plus an AudioDecoder callback for `AudioClip` and `BufferAudioSource` PCM (reference WAV decoder in the source tree, optional MP3 through the system libmpg123), and host hooks for live stream and microphone input and StreamAudioDestination output. | [Audio](subsystems/sound.md) |
-| Distributed Interactive Simulation | §28 EspduTransform, TransmitterPdu, ReceiverPdu and SignalPdu read and write PDUs per `networkMode` through a host `dis::Network`; readers dead-reckon (IEEE 1278.1 algorithms 1–9) from arrival and time out after 12 s or on a deactivated appearance; writers send Entity State, Fire, Detonation, Collision, CreateEntity and RemoveEntity PDUs; DISEntityManager adds and removes entities by type mapping, up to a cap. `geoCoords` switch an EspduTransform to geocentric coordinates. Exercise filter, bounded buffers and entity creation, non-finite input zeroed and huge values clamped. Radio PDU placements are listed for the host's `whichGeometry` visualization. `LoopbackNetwork` in the core; optional UDP backend (open-dis-cpp + asio) with multicast, relay and RTP headers. | [DIS](subsystems/dis.md) |
-| Physics | PhysicsBackend interface and optional Jolt implementation (`x3d_cpp::physics_jolt`): rigid bodies colliding through every collidable (primitives, any surface geometry as a mesh, CollidableOffset nesting), all six §37 joints with motors, stops and joint outputs, constraint force mixing on contacts and joints, coupled solves for joint chains and compact loops, contacts naming the touching collidable, scene-supplied contacts through `set_contacts` applied as impulses, CollisionSpace `useGeometry` bounds, per-body auto-disable, every body and collection field change applied from the next step. `SessionOptions::physics` attaches it with a configurable fixed-step clock; `bodyState` reads pose, velocities and sleeping; `contacts` lists the pairs that began to touch, touch or parted, with impulse and approach speed; host writes to a fixed body's pose move it kinematically; per-world capacity is an option. Collision geometry stays out of the render feed unless asked for as proxies. | [Physics](subsystems/physics.md) |
-| Asset loading | Host byte resolution with file and optional libcurl adapters, and resolver callbacks that receive the requesting node's source base URL. | [Asset loading](subsystems/system-asset-io.md) |
-| Image decoding | Optional stb and Wuffs resolvers decode DDS layers, cube maps and volumes, and NRRD, DICOM and .vol volumes. The optional Basis Universal backend decodes 2D ETC1S and UASTC KTX2 textures to RGBA8 at mip level zero. | [Image decoding](subsystems/system-texture-decode.md) |
-| Script execution | ScriptEngine interface, engine choice per url entry, Script nodes in a `RuntimeSession` and through the C ABI (one engine chosen at build time), QuickJS implementation (the default), optional Duktape ES5 engine, Java Scripts in an external JVM (X3DRC builds with a JDK), ECMAScript Scripts on an external engine (one sandboxed Worker per Script on the browser's engine, through `x3d_script_host`), bounded script heaps, length-preserving string fields and scene creation, and the Browser services (currentScene root changes, createNode, createX3DFromURL, node names, types, field definitions and text, X3DConstants, currentSpeed, the description, viewpoint steps, rendering and browser properties and options, and loadURL and replaceWorld handed to the host). | [Script execution](subsystems/system-script.md) |
-| Extensions | Opt-in registration of host-native EXTERNPROTO nodes, foreign geometry support, and physical-room and tracked-device sensors behind a separate header and target. C hosts feed the sensors with [`x3d_session_submit_room_frame`](c-api/sessions.md#room-and-device-input). | [Extensions](subsystems/ext-firewall.md) |
+| C++ SDK | `RuntimeSession` holds a document, its running context and its extractor. Full access to typed nodes; source only | [Runtime session](runtime-session.md), [SDK facade](subsystems/sdk-facade.md) |
+| C API | A C99 ABI for loading, validating, editing, importing and saving documents, running sessions, input, resources and the whole render feed. What only C++ reaches is listed there | [C API](c-api/index.md) |
+| Python | A package over the C API: load, edit, tick, listen, send input, read the render feed and write files. Every C struct and function also has a ctypes declaration | [Python API](python-api.md) |
+| Rust | The `x3d` crate over the C API: worlds, resources, input, typed fields, body states, contacts and a sound queue. The render feed goes through its raw bindings | [Rust crate](subsystems/rust-crate.md) |
+| Another process | X3DRC 0.2, JSON-RPC over WebSocket or stdio: query, read, watch and write under access rules, and insert, move and remove nodes where the policy allows it. With a server tool, a Python client, an MCP adapter and a browser console | [X3DRC](x3drc.md), [x3drc-serve](x3drc-serve.md), [Python client](x3drc-python.md) |
+| Command line | `x3d` validates, converts, simulates, imports, exports and serves scenes | [The x3d command line](subsystems/cli-suite.md) |
 
-## Related
+## Read and write
 
-- [Seam matrix](seam-matrix.md)
+| Capability | What it covers | Contract |
+|---|---|---|
+| Encodings read | XML, ClassicVRML, VRML97 and JSON, gzipped or not, under limits for size, depth, node count and time, with a cancel flag | [Parse readers](subsystems/parse-readers.md) |
+| Encodings written | XML, canonical XML, JSON, ClassicVRML and VRML97 | [Codec writers](subsystems/codecs-writers.md) |
+| Node types | Every node of the X3D 4.1 draft as a typed class with reflection. Each type and field knows the version that introduced it | [Generated bindings](subsystems/generated-bindings.md) |
+| Validation | Syntax recoveries, unknown content, value ranges, ROUTEs, H-Anim, names, and the profile and version that fit | [Validation](subsystems/validation.md) |
+| Field values | `FieldValue` for every field type: checked writes, flat tuple spans and a strict text form | [Typed field values](subsystems/sdk-facade.md#typed-field-values) |
+| Scene authoring | `SceneBuilder` creates and edits nodes, DEF names and ROUTEs and refuses unknown fields, malformed values and mismatched ROUTEs. It does not check child node types or value ranges | [SceneBuilder](subsystems/authoring.md#scenebuilder) |
+| Model import | glTF, BVH and Gaussian splat captures. Optional: Draco and Basis textures in glTF, OBJ, FBX, Collada and more through Assimp, and USD. What X3D cannot hold is approximated and reported | [Mesh import](subsystems/asset-import.md) |
+| glTF export | Meshes, materials, textures, lights, cameras, skins and interpolator animation as a `.glb`. Movies and multi, cube, 3D and rendered textures are left out | [glTF export](subsystems/gltf-export.md) |
+
+## Run a scene
+
+| Capability | What it covers | Contract |
+|---|---|---|
+| Ticks and events | The host sets the time. Each tick settles the whole ROUTE cascade; optional timings per phase | [Execution context](subsystems/execution-context.md), [Event cascade](subsystems/event-cascade.md) |
+| Editing while it runs | Field writes, and inserting, moving and removing nodes and ROUTEs as one change or none. The running scene can be written out again | [Runtime session](runtime-session.md) |
+| Node identity | `NodeId`s that never name another node, `NodePath` names by DEF, Inline or position, field listeners and notices of removal | [Node identity and paths](subsystems/execution-context.md#node-identity-and-paths) |
+| Time | TimeSensor, with the 4.1 cycle outputs and `reverse`, and start, stop, pause and resume shared with media nodes | [Time](subsystems/system-time.md) |
+| Animation | Scalar, vector, colour, orientation, spline, geospatial and NURBS interpolators; chasers and dampers; filters, toggles, sequencers and triggers | [Interpolators](subsystems/system-interpolators.md), [Followers](subsystems/system-followers.md), [Event utilities](subsystems/system-eventutility.md) |
+| Scripts | ECMAScript on QuickJS, with time and memory limits and the `Browser` services. Optional: Duktape, Java Scripts in a Java machine, or an engine the host brings | [Script execution](subsystems/system-script.md), [Script API](script-api.md) |
+| Prototypes | PROTO and EXTERNPROTO, instance fields, IS connections and nested ROUTEs | [PROTO expansion](subsystems/proto-expand.md) |
+| Inlines | Inline and the 4.1 InlineGeometry, loading at parse time or while running, IMPORT and EXPORT, model files as content, and a guard against files that include each other | [Inline expansion](subsystems/inline-expand.md) |
+| Refresh | `autoRefresh` on every node with a url | [Asset resolution](subsystems/system-asset-io.md#autorefresh) |
+| Geospatial | GeoOrigin, projections, geospatial nodes and GeoLOD tiles. Optional: PROJ | [Geospatial](subsystems/geospatial.md) |
+
+## Input and navigation
+
+| Capability | What it covers | Contract |
+|---|---|---|
+| Sensors | Pointing, drag, key, environment and load sensors | [Sensors overview](subsystems/sensors.md) |
+| Pointer and Anchors | Pointing sensors, Anchors and navigation switch on separately. A host that owns navigation can ask what is under the pointer | [Behavior and input](runtime-session.md#behavior-and-input) |
+| Pick sensors | Line, Point, Primitive and Volume pick sensors, by bounds or exact geometry | [Pick sensors](subsystems/system-picksensor.md) |
+| Navigation | EXAMINE, EXPLORE, FLY, WALK, LOOKAT and NONE, with collision, zoom, pan, stick input, View All and reset. The host can add a head pose or set the viewer's pose itself | [Navigation](subsystems/system-navigation.md) |
+| Viewpoints | Binding, transitions, and a list with ViewpointGroups for a menu | [Viewpoint binding](subsystems/system-viewpointbind.md) |
+| Several views | Up to 16 views at once, such as the walls of a CAVE: LOD, Billboard, picking and visibility for each | [Multiple views](subsystems/system-viewdependent.md#multiple-views), [Placement visibility](c-api/views.md#placement-visibility) |
+
+## Simulate
+
+| Capability | What it covers | Contract |
+|---|---|---|
+| Rigid bodies | Optional, on Jolt: every collidable, all six joints with motors and stops, chains and loops of joints, contacts with their impulse, and kinematic bodies | [Physics](subsystems/physics.md) |
+| H-Anim | Skinning on the CPU or with data for the GPU, displacers, motion playback, poses, joint limits, inverse kinematics and name mapping for imported skeletons | [H-Anim](subsystems/hanim.md) |
+| Particles | Every emitter and force of ParticleSystem, bounded physics, colour and texture ramps. Particles can be picked and collided with | [Particle systems](subsystems/particles.md) |
+| Sound | A built-in processor for the Sound component, rendering 1 to 32 channels with HRTF, Doppler and convolution. The host plays the samples and feeds a microphone. WAV decoding; optional MP3 | [Sound](subsystems/sound.md) |
+| DIS | Entities, radio signals and an entity manager that exchange PDUs through a network the host gives. Optional: UDP | [DIS](subsystems/dis.md) |
+| Room and tracked devices | Opt-in extension nodes for a physical room and its trackers | [Room and device input](subsystems/room-and-device-input.md) |
+
+## Draw
+
+The runtime draws nothing itself. A renderer takes one snapshot, then a delta after each
+tick ([Native host contract](native-host-contract.md)).
+
+| Capability | What it covers | Contract |
+|---|---|---|
+| Placements and deltas | One item for each path to a Shape, with a stable ID and shared meshes. Deltas list only what changed, across Switch, LOD and Inline changes too | [Extraction pipeline](subsystems/extract.md), [Delta contracts](subsystems/extract-deltas.md) |
+| Geometry | Meshes for every geometry node, NURBS included, with normals, tangents, colours and several sets of texture coordinates, as arrays or packed buffers | [Geometry extraction](subsystems/extract-geometry.md) |
+| Host geometry | A callback that decodes geometry formats of your own | [External geometry](subsystems/extract-geometry.md#external-geometry) |
+| Materials | Phong, physical and unlit, two-sided, with line, point, fill and acoustic properties | [Materials](subsystems/materials.md) |
+| Lights | Every light with its scope, shadow fields and projectors, and the 4.1 EnvironmentLight | [Texture, material and light extraction](subsystems/extract-textures.md) |
+| Textures | Images, movies, MultiTexture, 3D and cube maps, projected coordinates, and textures drawn from the scene | [Texture, material and light extraction](subsystems/extract-textures.md) |
+| Shaders | Authors' GLSL with its uniforms and textures, the names X_ITE, Castle and X3DOM define, and a translation for WebGPU and Vulkan | [Shaders](subsystems/shaders.md) |
+| Text | Layout with the host's font metrics, glyph atlas meshes, and the 4.1 FontLibrary | [Text extraction](subsystems/extract-text.md) |
+| Cameras and backgrounds | Camera, clip planes, Background and Fog, each with a flag that it changed, and helpers that frame a box | [Extraction pipeline](subsystems/extract.md) |
+| Layers and layout | LayerSet, viewports, and layouts in pixels or fractions, for drawing and for picking | [Layering](subsystems/layering.md), [Layout](subsystems/layout.md) |
+| Volumes | Every volume node as a box with its voxels and render styles, and a reference ray marcher | [Volume rendering](subsystems/extract-volume.md) |
+| Gaussian splats | The 4.1 GaussianSplats node, sorted and with a level of detail | [Gaussian splats](subsystems/extract-splats.md) |
+| 3D Tiles | Selection and streaming of tilesets, with their metadata as X3D metadata | [3D Tiles](subsystems/3d-tiles.md) |
+| Limits | Walks and vertices are capped, a cut snapshot says so, and a cancel flag or deadline stops an extraction | [Extraction pipeline](subsystems/extract.md) |
+
+## Supply resources
+
+| Capability | What it covers | Contract |
+|---|---|---|
+| Files and urls | Callbacks that get each url with the address of the file that names it. A resolver for local files; optional HTTP and FTP through curl | [Asset resolution](subsystems/system-asset-io.md) |
+| Images | Optional decoders: stb_image and Wuffs, with DDS, NRRD, DICOM and `.vol` files, and KTX2 | [Texture decoding](subsystems/system-texture-decode.md) |
+| Movies | A decoder callback; optional MPEG-1 through pl_mpeg | [Texture, material and light extraction](subsystems/extract-textures.md) |
+| Fonts | A metrics callback; optional stb_truetype | [Font metrics](subsystems/system-font-metrics.md) |
+| Extension nodes | Native nodes of the host, named by a URN in an EXTERNPROTO. Off unless a load asks for them | [Ext firewall](subsystems/ext-firewall.md) |
+
+[Seam matrix](seam-matrix.md) lists every callback with its implementations and tests.
+
+## Programs in the repository
+
+| Program | What it is | Page |
+|---|---|---|
+| X3D Browser | A window for worlds from files and the web on Linux, macOS and Windows | [Desktop browser](desktop-browser.md) |
+| Web viewer | The runtime in WebAssembly, drawing with WebGPU, with a playground | [Browser viewer](examples/web.md), [WebGPU renderer](examples/webgpu.md) |
+| wgpu host | A native renderer with the web viewer's shaders, for images, windows and CAVEs | [Native wgpu host](examples/wgpu-host.md) |
+| CPU rasterizer | The reference picture the other renderers are compared with | [CPU rasterizer](examples/cpu-raster.md) |
+| OpenGL and SVG | Two smaller renderers to build on | [Examples](examples/index.md) |

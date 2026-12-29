@@ -18,8 +18,8 @@ related:
 
 `apps/browser` is an X3D browser for the Linux, macOS and Windows desktop. The runtime behind the
 [`x3d` crate](subsystems/rust-crate.md) runs the world, with
-[Jolt](subsystems/physics.md) for its physics, the
-[native wgpu host](examples/wgpu-host.md#drawing-a-window) draws it, with four samples per pixel
+[Jolt](subsystems/physics-jolt.md) for its physics, the
+[native wgpu host](examples/wgpu-host-embedding.md#a-window) draws it, with four samples per pixel
 unless the world [asks for one](#browser-options), and
 [egui](https://github.com/emilk/egui) draws the window.
 

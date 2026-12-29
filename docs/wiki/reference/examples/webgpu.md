@@ -2,7 +2,7 @@
 title: WebGPU renderer
 summary: "The browser renderer of the render feed: its view options, what it draws, and the gates that compare it with the CPU rasterizer."
 tags: [reference, examples, rendering, webgpu, wasm]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - web.md
   - cpu-raster.md
@@ -190,13 +190,29 @@ also compares off-axis views against the CPU renderer.
 | Bounding boxes | White lines for `bboxDisplay` (`web/webgpu/boxes.js`), read at each sync and drawn as [cpu_raster draws them](cpu-raster.md#what-it-covers). | |
 | Materials | Material (Phong), PhysicalMaterial (GGX), UnlitMaterial, no material; compatible `backMaterial` on non-solid meshes; FillProperties hatching (styles 1–6); Color and ColorRGBA; `alphaMode` OPAQUE, MASK, BLEND and AUTO (blends for transparency, ColorRGBA, or a colour texture with a pixel alpha below 255: 2 or 4 components, a grey+alpha or RGBA PNG, a PNG `tRNS` chunk, or any other decoded image with a pixel alpha below 255) | FillProperties on a shape with an author shader program |
 | Textures | Every material slot uses texel-exact sampling (wrap, border, filters, mipmaps, anisotropy). Textures include PixelTexture, ImageTexture (decoded by the browser), MultiTexture modes, TextureTransform, TextureCoordinateGenerator, ComposedCubeMapTexture, ImageCubeMapTexture (DDS cube URLs), 3D textures (ImageTexture3D files through [`x3d_voxels_decode`](../c-api/render-feed.md#volume-files)), TextureProjector and TextureProjectorParallel (first 4) | The first four texture coordinate sets, 2D and 3D |
-| Render targets | RenderedTexture draws nested targets first and stores 1–4 colour channels or linear depth. Without a Background it clears to transparent black. GeneratedCubeMapTexture draws six world-axis views from the EnvironmentLight origin or the first material user’s origin and excludes the map’s material users. It takes the first drawn layer whose EnvironmentLight selects the cube, then falls back to the first material user’s layer or the first drawn layer. Both targets capture at 1 sample, clamp each dimension to 1–4096 pixels and retain the last image between updates. A one-shot capture (`NEXT_FRAME_ONLY`, or a RenderedTexture's first draw) stays requested from the sync that sees it until a `render()` draws it, so a host that ticks and syncs twice before its first frame (`WebGPUCanvas` loads with a tick and a sync) still draws it. `render.html` draws one-shot captures before advancing to the next resource-loading tick. | |
+| Render targets | [RenderedTexture and GeneratedCubeMapTexture](#render-targets), with nested targets first | |
 | Lights and fog | Directional, point and spot lights in scope, the headlight, Fog, LocalFog, FogCoordinate, ClipPlane. Positional lights measure distance and cone angle in the light’s falloff frame. | |
 | Shadows | [ADR-0113](../../explanation/decisions/0113-reference-shadow-maps.md) shadows for directional, point and spot lights, with a one-texel normal offset and 3 × 3 percentage-closer filtering. Each view uses up to 48 single-sample 1024 × 1024 depth layers. A light whose complete map cannot fit still illuminates the scene. Texture projectors test rays against the layer’s `castShadow` triangles. A hit reduces the projected light by `shadowIntensity`. Phong and physical materials receive shadows at the pixel centre at both sample counts. | |
 | EnvironmentLight | Each light in a placement’s scope contributes ambient light, diffuse irradiance and specular reflections. Global lights stay in their own layer or RenderedTexture scene. Irradiance uses nine authored RGB coefficients, divided by π, or a projection of the diffuse cube. Phong samples the specular cube in display space. PhysicalMaterial blends its linear radiance with irradiance by roughness and applies the environment BRDF. ComposedCubeMapTexture and ImageCubeMapTexture use the light’s rotation. Generated cubes use world directions. | |
 | Environment | Background sky and ground gradients, panoramas and transparency, per layer | |
 | Layers and text | Layer, LayerSet, LayoutLayer, Layout and viewports (with `browser.setSurface`), ScreenGroup; Text through the browser glyph handler with the CPU rasterizer's 8x8 font | |
 | Splats and volumes | GaussianSplats (EWA projection, spherical harmonics to degree 3, global back-to-front sort). VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData with every render style, including opacity and blend weight transfer functions from image URLs. | |
+
+### Render targets
+
+| | RenderedTexture | GeneratedCubeMapTexture |
+|---|---|---|
+| Draws | Nested targets first, then 1–4 colour channels or linear depth | Six views along the world axes, without the map's material users |
+| Seen from | Its own viewpoint | The EnvironmentLight's origin, or that of the first material user |
+| Layer | Its own scene | The first drawn layer whose EnvironmentLight selects the cube, then the first material user's layer, then the first drawn layer |
+
+Both capture at one sample, clamp each dimension to 1–4096 pixels and keep the last image between
+updates. Without a Background, a RenderedTexture clears to transparent black.
+
+A one-shot capture (`NEXT_FRAME_ONLY`, or a RenderedTexture's first draw) stays requested from the
+sync that sees it until a `render()` draws it. A host that ticks and syncs twice before its first
+frame, as `WebGPUCanvas` does when it loads, still draws it. `render.html` draws one-shot captures
+before it advances to the next resource-loading tick.
 
 ### Author shader programs
 

@@ -27,9 +27,10 @@ independent versions of the shading equations.
 
 Keep one set of shader files, `examples/web/shaders/`, as the source of the
 rendering equations. `gen_shaders.py` builds the modules for both hosts, so no
-JavaScript or Rust assembles shader text. The build of the
-[native example](../../reference/examples/wgpu-host.md) validates every module
-with naga and writes it to Cargo’s output directory.
+JavaScript or Rust assembles shader text. The
+[native example](../../reference/examples/wgpu-host.md) commits the modules it
+gets, and a test validates each with naga
+([ADR-0133](0133-slang-shaders.md)).
 
 The native host builds with options for Vulkan and its floating-point
 attachments ([list](../../reference/examples/webgpu.md#shader-options)): the
@@ -51,9 +52,9 @@ library.
 
 ## Consequences
 
-The native binary runs without
-Node, a browser or a WebAssembly runtime. Building it requires the browser
-sources, the Slang compiler, Node, Python and libclang.
+The native binary runs without Node, a browser or a WebAssembly runtime.
+Building it needs Cargo and libclang. Only a change to the shaders needs the
+Slang compiler, Node and Python.
 
 Pipeline state, resource bindings and field offsets must agree with the shader
 interfaces in each host. Naga checks the shader code. The pixel models and

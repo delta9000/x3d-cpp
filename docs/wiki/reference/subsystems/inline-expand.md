@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -34,14 +34,16 @@ The subsystem handles the following operations.
 - Bounded-object fields — traversal reads the Inline's own visibility and bounding-box fields at each placement. A hidden Inline continues to route events.
 - Writer round-trip — writers serialize the authored Inline and its URL. The child scene roots are runtime traversal edges, outside the Inline's reflected fields.
 
-Inline tries URL candidates in authored order. It passes over a file that cannot
-be read, one that is not X3D, and a document incompatible with the active scene
-capabilities. A file is not X3D when it has no X3D root element, root object or
-file header and nothing after it reads as an X3D node or PROTO, as an HTML error
-page or a JSON error object does (`detail::requireX3D`, §9.3.2). An X3D file with
-an empty scene is loaded. On replacement, the session
-handles departing bindables before retiring the old content. An EXTERNPROTO
-pending in a mounted Inline can resolve on a later tick.
+Inline tries URL candidates in authored order and passes over:
+
+- a file that cannot be read;
+- a file that is not X3D: it has no X3D root element, root object or file header, and nothing after it
+  reads as an X3D node or PROTO, as in an HTML error page or a JSON error object
+  (`detail::requireX3D`, §9.3.2);
+- a document incompatible with the active scene capabilities.
+
+An X3D file with an empty scene is loaded. On replacement, the session handles departing bindables
+before retiring the old content. An EXTERNPROTO pending in a mounted Inline can resolve on a later tick.
 
 ## InlineGeometry (X3D 4.1)
 
@@ -193,21 +195,18 @@ loader's Inline callback must handle its cycle exception themselves.
 
 - `InlineResolver` injection — `parseDocument` accepts an `InlineResolver` parameter (default: `localFileInlineResolver`). An embedder supplying a network fetcher, virtual filesystem, or format-converting resolver (e.g. a glTF-to-Scene converter) passes it here; the core never changes.
 
-- Runtime injection — `attachStandardRuntime` and `SessionOptions` accept an
-  `InlineResolver` plus `baseUrl`. A nonempty fallback resolver enables the
-  standard runtime's Inline system; no fallback means it is not installed.
-  Asset-loaded Inline nodes retain value-owned loaders in
-  `Scene::deferredInlineResolvers`. Their captured loading policy and source
-  ancestry take precedence over the fallback for those nodes; replacing the
-  fallback does not replace retained callbacks. Nodes without retained state
-  use the supplied fallback. A cycle refused during document loading is recorded
-  in `Scene::refusedInlines` so ordinary ticks do not keep requesting it.
-  Other failures during document loading are tried once more on the first tick
-  and the same failure is reported once. An explicit write of `url` starts
-  from the first candidate, even when the list is unchanged and a later
-  candidate is pending. Ordinary ticks keep polling the pending candidate.
-  Setting `load=FALSE` unloads an expanded subtree. Writing `url` replaces
-  any content already loaded (§9.4.2).
+Run-time loads go through a fallback resolver, passed with a `baseUrl` to `attachStandardRuntime` or
+`SessionOptions`. Without one the standard runtime installs no Inline system.
+
+| Case | Behaviour |
+|---|---|
+| An asset-loaded Inline | Keeps its own loader in `Scene::deferredInlineResolvers`. Its captured loading policy and source ancestry win over the fallback, also after the fallback is replaced |
+| A node without retained state | Uses the fallback |
+| A cycle refused while the document loaded | Recorded in `Scene::refusedInlines`, so ordinary ticks do not request it again |
+| Another failure while the document loaded | Tried once more on the first tick. The same failure is reported once |
+| `url` written | Starts from the first candidate, even when the list is unchanged and a later candidate is pending, and replaces content already loaded (§9.4.2) |
+| An ordinary tick | Keeps polling the pending candidate |
+| `load` set to FALSE | Unloads an expanded subtree |
 
 ### Pending content
 

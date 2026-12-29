@@ -2,7 +2,7 @@
 title: Distributed Interactive Simulation
 summary: How the X3D §28 DIS nodes read and write IEEE 1278.1 PDUs through a host network seam, dead-reckon remote entities and manage entities by type.
 tags: [subsystem, events, dis, network]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - event-cascade.md
   - dirty-bounds-transform.md
@@ -95,11 +95,39 @@ send CreateEntity again on the new network.
 | All PDU nodes | `networkMode` sets `isStandAlone`, `isNetworkReader`, `isNetworkWriter`. While `enabled` is FALSE a node sends and reads nothing and is inactive; an `EspduTransform` writer retires its entity as when it stops writing, and creates it again when enabled. |
 | Reader | Accepts PDUs for its `siteID`/`applicationID`/`entityID` (plus `radioID` for radios). Applies them every `readInterval` (0 disables reading and holds nothing), posts every PDU field, `timestamp` (the PDU's header timestamp as `pduTime`; a DISEntityManager's new entity reports its first PDU's), `isActive` and `isRtpHeaderHeard`. `timestamp` and `isRtpHeaderHeard` report the newest PDU of a read. Of the Entity States buffered between reads only the newest applies; Fire, Detonation and Collision apply in order. Inactive after `entityTimeout` with no PDU, or on an Entity State whose appearance is deactivated (bit 23); an inactive entity is no longer dead-reckoned. |
 | `EspduTransform` reader | Entity State fields set translation, rotation, velocities, type, marking and articulation (with `articulationParameterValueN_changed`). Between PDUs the transform is dead-reckoned with the PDU's algorithm from its arrival time. Fire PDUs from the entity set `fired1`, `firedTime`, munition fields, `firingRange` and `munitionEndPoint` (along the velocity, at the range); Detonation PDUs set `isDetonated`, `detonateTime`, `detonationResult` and locations; Collision PDUs set `isCollided`, `collideTime`, `collisionType` and the colliding entity in `eventSiteID`/`eventApplicationID`/`eventEntityID`, as Fire and Detonation do with their target. |
-| `EspduTransform` writer | Sends CreateEntity, then Entity State every `writeInterval` (0 disables), with angular velocity from the rotation change since the last write. A `set_articulationParameterValueN` input stores the value and posts `articulationParameterValueN_changed`. Sends Fire when `fired1` or `fired2` becomes TRUE, Detonation when `detonationResult` or `detonationLocation` is written, Collision when `collisionType` is written; each event increments `eventNumber`. X3D has no munition speed, so the Fire velocity points from `munitionStartPoint` to `munitionEndPoint` with that distance as its magnitude; X3D has no collision mass or contact point, so those go out as zero. When it stops writing, turns reader or leaves the scene it sends an Entity State with the deactivated appearance bit, then RemoveEntity. `articulationParameterCount` is clamped to 0–255, the PDU's 8-bit count. `set_articulationParameterValue0`–`7` store the value and increment its change indicator. |
+| `EspduTransform` writer | Sends CreateEntity, Entity State, Fire, Detonation, Collision and RemoveEntity. See [What an EspduTransform writes](#what-an-espdutransform-writes). |
 | Radio nodes | `TransmitterPdu`, `ReceiverPdu` and `SignalPdu` read or write their PDU with every field the node has. `frequency` is SFInt32, so a received frequency above 2³¹−1 Hz saturates. |
 | `whichGeometry` | The radio nodes have no geometry of their own. `SceneExtractor::disPduVisuals()` lists each displayed placement whose `whichGeometry` is not −1, with its world frame and bounding box; non-zero `geoCoords` move that frame onto the globe in the node's `geoSystem` (the tangent frame, as for EspduTransform); the host draws a text trace for 0, its default PDU geometry for 1, and its own states for higher values. |
-| `DISEntityManager` | Hears Entity State PDUs for its `siteID`/`applicationID` (0 matches any), creates a reader `EspduTransform` for each new entity (up to `maxEntities`, `maxNewEntities` per tick) with an `Inline` of the most specific matching `DISEntityTypeMapping` url (0 fields are wildcards), under that mapping's `load`, `autoRefresh` and `autoRefreshTimeLimit`, and every field of its first Entity State, posts it on `addedEntities`, and posts `removedEntities` on a RemoveEntity naming it as the receiving entity, a deactivated appearance, or timeout. PDUs apply in the order heard, so an entity removed and heard again in one read comes back. A removed entity's model is freed once nothing else holds it ([Inline release](inline-expand.md#removed-inlines)). |
+| `DISEntityManager` | Hears Entity State PDUs for its `siteID`/`applicationID` (0 matches any) and keeps an `EspduTransform` for each entity. See [Entities of a DISEntityManager](#entities-of-a-disentitymanager). |
 | Transform | `EspduTransform` composes like `Transform`. Non-zero `geoCoords` place it in the geocentric tangent frame at that point. |
+
+### Entities of a DISEntityManager
+
+| Event | Effect |
+|---|---|
+| An entity not heard before | Creates a reader `EspduTransform` with every field of its first Entity State and posts it on `addedEntities`. At most `maxEntities`, and `maxNewEntities` per tick |
+| Its model | An `Inline` of the most specific matching `DISEntityTypeMapping` url (0 fields are wildcards), under that mapping's `load`, `autoRefresh` and `autoRefreshTimeLimit` |
+| A RemoveEntity naming it as the receiving entity, a deactivated appearance, or a timeout | Posts it on `removedEntities` |
+
+PDUs apply in the order heard, so an entity removed and heard again in one read comes back. A removed
+entity's model is freed once nothing else holds it ([Inline release](inline-expand.md#removed-inlines)).
+
+### What an EspduTransform writes
+
+| When | PDU |
+|---|---|
+| It starts writing | CreateEntity |
+| Every `writeInterval` (0 disables) | Entity State, with angular velocity from the rotation change since the last write |
+| `fired1` or `fired2` becomes TRUE | Fire. X3D has no munition speed, so the velocity points from `munitionStartPoint` to `munitionEndPoint` with that distance as its magnitude |
+| `detonationResult` or `detonationLocation` is written | Detonation |
+| `collisionType` is written | Collision. X3D has no collision mass or contact point, so those go out as zero |
+| It stops writing, turns reader or leaves the scene | Entity State with the deactivated appearance bit, then RemoveEntity |
+
+Each Fire, Detonation and Collision increments `eventNumber`.
+
+`set_articulationParameterValue0`–`7` store the value, increment its change indicator and post
+`articulationParameterValueN_changed`. `articulationParameterCount` is clamped to 0–255, the PDU's
+8-bit count.
 
 ### Coordinates
 
@@ -147,20 +175,18 @@ open-dis-cpp, UDP sockets via standalone asio. Both stay private to
 | Addresses | A numeric address is used directly; a host name resolves once when the endpoint opens. |
 | Send errors | Treated as a lost datagram (UDP is best effort); nothing is reported. |
 
-`decodePdu` rejects datagrams shorter than the lengths they declare, PDU types
-the DIS nodes do not read, and anything open-dis fails to unmarshal; it applies
-`dis::sanitize`. It decodes only the bytes a PDU declares, not the rest of the
-datagram. A receive takes at most 1024 datagrams. Transmitter PDU
-modulation parameters and antenna pattern are octets, as IEEE 1278.1 lays
-them out (open-dis models them as 12-byte records, so the backend handles
-those parts itself); a writer with only the X3D length fields sends that many
-zero octets. Articulation parameter values are 64-bit fields whose layout
-depends on the designator, which open-dis models as a double; the backend
-writes and reads those 8 octets itself. It also reads the articulation records of
-Entity State and Detonation PDUs, because open-dis takes their 8-bit count as
-signed and loses 128 records or more. The Signal data length and sample count are
-unsigned 16-bit; a sample rate above 2³¹−1 saturates. Signal data pads to a 32-bit boundary, outside `dataLength`. A
-frequency outside 0 to 1.8·10¹⁹ Hz saturates.
+`decodePdu` rejects datagrams shorter than the lengths they declare, PDU types the DIS nodes do not
+read, and anything open-dis fails to unmarshal. It applies `dis::sanitize`, and decodes only the
+bytes a PDU declares, not the rest of the datagram. A receive takes at most 1024 datagrams.
+
+| Field | Rule |
+|---|---|
+| Transmitter modulation parameters and antenna pattern | Octets, as IEEE 1278.1 lays them out. open-dis models them as 12-byte records, so the backend handles them itself. A writer with only the X3D length fields sends that many zero octets |
+| Articulation parameter values | 64-bit fields whose layout depends on the designator. open-dis models them as a double, so the backend writes and reads the 8 octets itself |
+| Articulation records of Entity State and Detonation | Read by the backend, because open-dis takes their 8-bit count as signed and loses 128 records or more |
+| Signal data length and sample count | Unsigned 16-bit. A sample rate above 2³¹−1 saturates |
+| Signal data | Pads to a 32-bit boundary, outside `dataLength` |
+| Frequency | Outside 0 to 1.8·10¹⁹ Hz it saturates |
 
 ## How it is tested
 

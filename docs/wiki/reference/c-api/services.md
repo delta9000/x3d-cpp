@@ -2,7 +2,7 @@
 title: "C API: physics, H-Anim, audio and Scripts"
 summary: "Enable and query rigid-body physics, H-Anim tables, mass and IK, pull audio, and run Scripts on the linked engine or an embedder's host through the C ABI."
 tags: [reference, c-api, sdk]
-updated: 2026-12-24
+updated: 2026-12-29
 related:
   - index.md
   - ../subsystems/physics.md
@@ -34,16 +34,23 @@ A negative or non-finite time, or a count past its maximum, is
 `X3D_ERR_ARGUMENT`.
 
 `x3d_build_info.physics_backend` is `"jolt"` when the library includes Jolt and
-NULL otherwise. `x3d_session_body_state` reads a RigidBody's engine state in
-world coordinates: position, axis-angle orientation, linear and angular
-velocity, and `awake` (0 while the engine has put it to sleep). A node that is
-not a RigidBody is `X3D_ERR_TYPE`; a body the engine does not simulate (no
-backend, physics disabled, not in an enabled collection, disabled or dropped)
-is `X3D_ERR_NOT_FOUND`. To keep a model on a body, add ROUTEs from the body's `position` and
+NULL otherwise. A build without physics ignores `disable_physics`. The browser
+WebAssembly build omits Jolt.
+
+`x3d_session_body_state` reads a RigidBody's engine state in world coordinates:
+position, axis-angle orientation, linear and angular velocity, and `awake` (0
+while the engine has put it to sleep).
+
+| Error | When |
+|---|---|
+| `X3D_ERR_TYPE` | The node is not a RigidBody |
+| `X3D_ERR_NOT_FOUND` | The engine does not simulate the body: no backend, physics disabled, not in an enabled collection, disabled or dropped |
+
+To keep a model on a body, add ROUTEs from the body's `position` and
 `orientation` to a Transform's `translation` and `rotation`, in the file or with
 `x3d_session_add_route`; no per-frame copying is needed
-([Drawing a body](../subsystems/physics.md#drawing-a-body)). A build without physics ignores `disable_physics`. The
-browser WebAssembly build omits Jolt. See [Physics](../subsystems/physics.md).
+([Drawing a body](../subsystems/physics.md#drawing-a-body)). See
+[Physics](../subsystems/physics.md).
 
 ### Contacts
 
@@ -76,7 +83,7 @@ for (size_t i = 0; i < count; ++i) {
 
 The list lasts until the next tick. A node that has left the scene since it was hit keeps its
 entry, and its handle reports `X3D_ERR_DETACHED`. See
-[Contacts for the host](../subsystems/physics.md#contacts-for-the-host) for how a pair is counted.
+[Contacts for the host](../subsystems/physics-contacts.md#contacts-for-the-host) for how a pair is counted.
 
 ## H-Anim
 

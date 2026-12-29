@@ -2,7 +2,7 @@
 title: "C API: render feed"
 summary: "Read the meshes, materials, textures, lights, layers, shaders and Text glyphs that a renderer draws, through the C ABI."
 tags: [reference, c-api, sdk, rendering]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - index.md
   - views.md
@@ -201,21 +201,27 @@ absent. An absent face has no URLs or pixels. A stage outside `stage_count`
 returns `X3D_ERR_NOT_FOUND`. Face views remain valid until
 `x3d_environment_lights_free`.
 
-`x3d_texture_data` also carries the sampler (boundary modes, border colour,
-filters, mipmaps, anisotropy, and the border width, priority and compression
-hints), a TextureCoordinateGenerator mode with its parameters,
-`generated_transform` (a column-major 3×3 matrix on `(s, t, 1)` for generated
-coordinates and point-sprite footprint coordinates), the 3D
-texture transform, `components` (the source image's channel count, which
-§41 volume normals and transfer functions depend on), and `refresh_generation`, the source node's
-[autoRefresh](../subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
-PointProperties and FillProperties, and `back_material_constraint_met` (the
-back material has the front's model and texture slots, §12.2.3).
-`point_sprite` is 1 for a PointSet with both PointProperties and
-`Appearance.texture`, and 0 otherwise.
-`alpha_mode` is `X3D_ALPHA_OPAQUE`, `X3D_ALPHA_MASK`, `X3D_ALPHA_BLEND` or
-`X3D_ALPHA_AUTO`, the X3D default, under which the host chooses: blend when
-`transparency` is above 0 and draw opaque otherwise is the X3D 3 behaviour;
+`x3d_texture_data` also carries:
+
+- the sampler: boundary modes, border colour, filters, mipmaps, anisotropy, and the border
+  width, priority and compression hints;
+- a TextureCoordinateGenerator mode with its parameters, and `generated_transform`, a
+  column-major 3×3 matrix on `(s, t, 1)` for generated coordinates and point-sprite footprint
+  coordinates;
+- the 3D texture transform;
+- `components`, the source image's channel count, which §41 volume normals and transfer
+  functions depend on;
+- `refresh_generation`, the source node's
+  [autoRefresh](../subsystems/system-asset-io.md#autorefresh) count.
+
+`x3d_material_data` carries LineProperties, PointProperties and FillProperties, and:
+
+| Member | Meaning |
+|---|---|
+| `back_material_constraint_met` | The back material has the front's model and texture slots (§12.2.3) |
+| `point_sprite` | 1 for a PointSet with both PointProperties and `Appearance.texture`, otherwise 0 |
+| `alpha_mode` | `X3D_ALPHA_OPAQUE`, `X3D_ALPHA_MASK`, `X3D_ALPHA_BLEND` or `X3D_ALPHA_AUTO`. `AUTO` is the X3D default and lets the host choose. X3D 3 blends when `transparency` is above 0 and draws opaque otherwise |
+
 `x3d_material_acoustic` returns the AcousticProperties coefficients, or
 `X3D_ERR_NOT_FOUND` without one.
 
@@ -259,15 +265,18 @@ result also drives GLSL LoadSensor activity independently of program linking.
 
 `shader_validator` checks the assembled program at initial selection and on
 explicit activation. It can read the borrowed program with the `x3d_shader_*`
-calls. It returns `X3D_SHADER_CHECK_VALID`, `X3D_SHADER_CHECK_INVALID` with an optional
-error, or, from minor 9, `X3D_SHADER_CHECK_PENDING` when the compiler has no verdict yet: the next
-tick asks again, and until then the scene hears nothing and the placement draws
-what it drew before. After installing or replacing a compiler, call
-`x3d_session_revalidate_shaders`. An initial failure reports `isValid` FALSE and allows selection of a later
-candidate. A failed replacement preserves the previously linked program. If no
-program validator is supplied, the SDK requires one VERTEX and one FRAGMENT
-part and rejects duplicate stage types. Both shader callbacks run on the
-thread inside the session call. Session calls from either callback return `X3D_ERR_BUSY`.
+calls. Without one, the SDK requires one VERTEX and one FRAGMENT part and
+rejects duplicate stage types.
+
+| Answer | Effect |
+|---|---|
+| `X3D_SHADER_CHECK_VALID` | The program is used |
+| `X3D_SHADER_CHECK_INVALID`, with an optional error | At first selection, `isValid` is FALSE and a later candidate can be selected. A failed replacement keeps the program linked before |
+| `X3D_SHADER_CHECK_PENDING` (minor 9) | The compiler has no verdict yet. The next tick asks again; until then the scene hears nothing and the placement draws what it drew before |
+
+After installing or replacing a compiler, call `x3d_session_revalidate_shaders`.
+Both shader callbacks run on the thread inside the session call, and session
+calls from either return `X3D_ERR_BUSY`.
 
 ### Translated programs
 
@@ -408,15 +417,23 @@ A line with a value that is not finite or a negative length goes to `glyph_handl
 
 `x3d_session_font_library_count` and `x3d_session_font_library_at` (minor 12) list each
 [FontLibrary](../subsystems/system-font-metrics.md#fontlibrary-x3d-41) whose `load` is
-TRUE, as of the last snapshot or delta: `family`, `urls`, `base_url` and
-`refresh_generation`. The host loads the files, serves their families through its
-handlers, and calls `x3d_session_invalidate_text`. `scopes` (minor 28) lists the files
-whose Text can use the font: a handler serves its families only to a request whose `scope`
-is among them, and answers `X3D_GLYPH_FAILED` to others, so an Inline does not see the
-fonts of the scene it is in. No library replaces the fonts of `SERIF`, `SANS` and
-`TYPEWRITER` (4.1 draft §15.2.2.2). While a file loads, `glyph_handler`
-answers `X3D_GLYPH_PENDING` for its family. `_count` takes the list that `_at` reads, and
-the text lasts until the next tick, live edit or `_count`.
+TRUE, as of the last snapshot or delta. `_count` takes the list that `_at` reads, and the
+text lasts until the next tick, live edit or `_count`.
+
+| Member | Meaning |
+|---|---|
+| `family` | The name Text uses |
+| `urls`, `base_url` | Where the host finds the files |
+| `refresh_generation` | Counts the times the files must be read again |
+| `scopes` (minor 28) | The files whose Text can use the font |
+
+The host loads the files, serves their families through its handlers, and calls
+`x3d_session_invalidate_text`. For `glyph_handler`:
+
+- While a file loads, answer `X3D_GLYPH_PENDING` for its family.
+- Serve a family only to a request whose `scope` is among the library's `scopes`, and answer
+  `X3D_GLYPH_FAILED` to others, so an Inline does not see the fonts of the scene it is in.
+- No library replaces the fonts of `SERIF`, `SANS` and `TYPEWRITER` (4.1 draft §15.2.2.2).
 
 ## External geometry
 

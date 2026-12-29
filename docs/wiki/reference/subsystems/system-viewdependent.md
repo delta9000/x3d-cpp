@@ -2,7 +2,7 @@
 title: View-dependent behavior
 summary: LOD and environmental sensor events, multiple view volumes, and per-eye LOD selection and Billboard rotation.
 tags: [subsystem, view-dependent, lod, visibility, transform-sensor, billboard, sensors]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../../explanation/decisions/0118-multiview.md
   - ../../explanation/architecture.md
@@ -18,7 +18,10 @@ related:
 The view-dependent system evaluates the tracked viewer during each tick. Extraction and picking can use an additional eye for each display.
 
 1. LOD level selection — computes eye-to-center distance in each LOD node's local frame, applies the §23.4.3 step function, clamps to the child count, and fires `level_changed` on transitions.
-2. Environmental sensor edge detection — evaluates `ProximitySensor` (viewer-in-box, §22.4.1), `VisibilitySensor` (box vs. viewing volumes, §22.4.3), and `TransformSensor` (§22.4.2: the targetObject's bounds, taken into the sensor's coordinate system, meet the sensor's box there, so ancestor Transforms move, scale and rotate the box and a rotated box senses only itself, not its world-aligned bounds; a target with no geometry, such as an empty Transform, is the point at its own origin; `position_changed` is the centre of the target's bounds and `orientation_changed` its axes, both in the sensor's coordinate system and not measured from `center`; both frames are read live, so a transform written earlier in the tick is reported in that tick). Removing an active sensor from the scene posts isActive FALSE and exitTime in the removal's timestamp (`beforeDetach`); disabling one posts isActive FALSE (the §20.4.2 rule for a sensor disabled while active) and exitTime in the tick that applies `enabled` (§22.4.1: exitTime is generated whenever isActive FALSE is).
+2. Environmental sensor edge detection — evaluates `ProximitySensor` (viewer in box, §22.4.1), `VisibilitySensor` (box against viewing volumes, §22.4.3) and `TransformSensor` (§22.4.2).
+    - A [TransformSensor](#transformsensor) compares its box with the target's bounds in its own coordinate system.
+    - Removing an active sensor from the scene posts isActive FALSE and exitTime in the removal's timestamp (`beforeDetach`).
+    - Disabling an active sensor posts isActive FALSE (§20.4.2) and exitTime (§22.4.1) in the tick that applies `enabled`.
     - Proximity and Visibility sensors evaluate the union of their active DEF/USE paths.
     - A cached visit-once pass identifies subtrees with sensors; the active per-path walk skips other subtrees and uses ADR-0037's `WalkBudget` with a 100,000-visit per-update cap, exposing truncation through `budgetExceeded()`.
     - The cache refreshes after node-reference, `visible` or `LayerSet.order` changes. It includes unselected Switch children and LOD levels, so an animated transform or a selection change keeps it.
@@ -28,6 +31,19 @@ The view-dependent system evaluates the tracked viewer during each tick. Extract
     - A `size` of -1 -1 -1 is an unbounded region (X3D 4.1 §22.3.1): the viewer or target is inside wherever it is, and a VisibilitySensor is visible in every view. Any other size with a negative component is an empty region. So is a size with a zero component, except for a VisibilitySensor: its flat box is a rectangle, line or point that is visible while in view, also at the default size 0 0 0.
     - ProximitySensor `enterTime`/`exitTime` are the interpolated boundary-crossing times along the viewer's straight-line motion between ticks. With no motion to interpolate (enabling with the viewer inside, a box moved onto or off a still viewer, a segment that misses the box because the box or its frame changed) the time is the tick `now`; motion made while the sensor was disabled is not interpolated. VisibilitySensor uses the tick `now`.
 3. Billboard rotation math — a standalone, header-only helper that computes the local rotation matrix that faces a Billboard node toward the viewer; consumed directly by `SceneExtractor` and `PickSystem` during their per-path walks.
+
+## TransformSensor
+
+The bounds of `targetObject` are taken into the sensor's coordinate system and tested against its box
+there. Ancestor Transforms so move, scale and rotate the box, and a rotated box senses only itself, not
+its world-aligned bounds.
+
+| Part | Rule |
+|---|---|
+| A target with no geometry, such as an empty Transform | The point at its own origin |
+| `position_changed` | The centre of the target's bounds, in the sensor's coordinate system, not measured from `center` |
+| `orientation_changed` | The target's axes, in the same system |
+| Timing | Both frames are read live, so a transform written earlier in the tick is reported in that tick |
 
 `ViewDependentSystem` emits LOD and sensor events during a tick. Extraction and picking compute Billboard rotations and select LOD children for each placement using the helpers in `Billboard.hpp` and `LODSelection.hpp`.
 

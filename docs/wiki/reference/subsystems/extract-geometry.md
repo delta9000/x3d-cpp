@@ -2,7 +2,7 @@
 title: Geometry extraction
 summary: Look up built-in mesh extraction, the host external geometry resolver, and checked reads of packed mesh slabs.
 tags: [subsystem, extract, mesh-builder, nurbs]
-updated: 2026-12-27
+updated: 2026-12-29
 related:
   - extract.md
   - extract-topology.md
@@ -36,18 +36,57 @@ Geometry types handled:
 - Composed/indexed sets (T1/T2): `IndexedFaceSet`, `IndexedTriangleSet`, `TriangleSet`, `IndexedTriangleFanSet`, `IndexedTriangleStripSet`, `IndexedQuadSet`, `TriangleFanSet`, `TriangleStripSet`, `QuadSet`
 - Height-grid lattice (T2/B5): `ElevationGrid`, `GeoElevationGrid` (geo-projection embedder seam). The shared `emitHeightGrid` honours authored `Color`/`Normal` and `colorPerVertex`/`normalPerVertex` per §13.3.4 (per-vertex → lattice vertex `row*xDim+col`, per-quad → cell `row*(xDim-1)+col`); EXT-001. A dimension left at 0 is inferred from the height count when it divides evenly; a dimension of 1 draws nothing (ELEV-DIMENSION-ONE). Generated normals are smoothed by `creaseAngle` only with `normalPerVertex` TRUE
 - Attribute resolution (T3): authored `Normal`/`Color`/`ColorRGBA`/`TextureCoordinate` resolved per corner; flat normals generated when no `Normal` is authored; `creaseAngle` smooth-normal post-pass. IndexedFaceSet smooths only with `normalPerVertex` TRUE (FALSE keeps one normal per face, §11.3.2); at a corner it sums the unit normal of each face sharing the coordinate whose normal lies within `creaseAngle` of the corner's face, each polygon once whatever its triangulation
-- Triangle and quad sets: colours always apply per vertex, whatever `colorPerVertex` says (§11.4.7 to §11.4.15, §32.4.5, §32.4.6). Without a `Normal` and with `normalPerVertex` TRUE, each corner's generated normal is the normalized sum of the unit face normals of the triangles that use its coordinate: within one fan or strip for TriangleFanSet and TriangleStripSet, across the whole node for the indexed sets, where an IndexedQuadSet quad counts once however it was split (CAD-QUAD-NORMALS). TriangleSet uses each coordinate once and QuadSet keeps its normals per face (§32.4.6), so their normals stay flat. A quad is split along the diagonal inside it, so a concave quad is drawn inside its outline (CAD-QUAD-CONCAVE-SPLIT). With an authored `Normal` and `normalPerVertex` FALSE, a fan or strip takes one normal (EXT-002)
+- Triangle and quad sets (see [Triangle and quad sets](#triangle-and-quad-sets))
 - X3D 4.1 `Tangent` on composed geometry: `MeshData::tangents` (xyz plus the bitangent sign in `w`, parallel to `positions`, `hasTangents`). Tangent values take the order and count of `Normal` values (§11.4.13), so they are picked with `normalIndex` and `normalPerVertex`. If any corner has no tangent, the stream is dropped. Tangents are never generated, and they are not changed by `ccw` or `creaseAngle`
 - Analytic primitives (T4): `Box`, `Sphere`, `Cone`, `Cylinder` — parametric tessellation driven by `MeshBuildOptions` density knobs. The browser option [`PrimitiveQuality`](../c-api/services.md#the-browser-object) halves those of the round ones at `Low` (to no fewer than 6) and doubles them at `High` (to no more than 4096), and a change rebuilds their meshes. A negative dimension, which the field ranges exclude, reads as its magnitude in the mesh and the bounds, as for `Rectangle2D`
-- Extrusion: SCP-frame sweep with `beginCap`/`endCap`, implicit TC3 texcoords. Caps use the IndexedFaceSet ear clipper when `convex=FALSE`. `ccw=FALSE` keeps the vertex order and reverses the generated normals, as for the other generated geometry (`MeshData::ccw` says which winding is front). Coincident consecutive spine points share one SCP, a wholly collinear spine takes the rotation of +Y onto its first segment at every point (§13.3.5.4.3, ADR-0031), and an empty or one-point spine or crossSection, or <2 distinct spine points, render nothing (§13.3.5.4.5). Spine points are coincident or collinear when they are so to within the rounding of their float coordinates, or when a bend is below 1e-6 rad, so the size of the extrusion does not matter. An orientation value rotates the cross-section within its SCP. A side quad is split along the diagonal inside it. creaseAngle smooths the sides only, across vertices that share a position (so the seam of a closed crossSection is smooth); cap normals stay along the SCP's Y axis; EXTRUSION-SCP
+- `Extrusion`: SCP-frame sweep with `beginCap`/`endCap` and implicit TC3 texcoords (see [Extrusion](#extrusion))
 - Line/point topology: `IndexedLineSet`, `LineSet`, `PointSet` — `MeshData.topology = Lines/Points`, `solid=false`. Segments of one polyline [share the vertex where they meet](extract-topology.md#lines). Authored `Normal` values follow the emitted vertices and enable lighting (§11.2.2.5). Without normals, consumers use `MaterialDesc::unlitGeometryRGBA()` or vertex colors; the fallback uses emissiveColor.
 - Fog depths (§24.4.3): a `FogCoordinate` in `fogCoord` (composed, line and point sets, `ElevationGrid`) fills `MeshData::fogDepths`, parallel to `positions`: each corner takes the depth of its Coordinate point (`sourceCoordIndex`) or grid vertex (`latticeIndex`), a short list repeats its last depth, and depths clamp to [0,1]. Both reference renderers blend a fragment by its interpolated depth toward the applicable fog colour instead of the distance-derived interpolant.
 - Custom vertex attributes (§31.2.2.4): `attrib` on composed geometry, line and point sets and `ElevationGrid` fills `MeshData::vertexAttributes` with named, fixed-width `FloatVertexAttribute`, `Matrix3VertexAttribute`, and `Matrix4VertexAttribute` streams. Each emitted position takes the values of the same source vertex as its fog depth, matrix values in authored order. A vertex past the end of the values gets zeros.
-- Geometry2D (§14): the eight XY-plane primitives — `Arc2D`/`Circle2D`/`Polyline2D` → `Lines`, `Polypoint2D` → `Points` (unlit, `solid=false`), and `ArcClose2D` (PIE/CHORD)/`Disk2D` (fan + annulus; `innerRadius==outerRadius` → a circle line)/`Rectangle2D`/`TriangleSet2D` → `Triangles` with +Z normals and per-node `solid`. Circular primitives use one chord per `2π/64` rad (64 chords per full circle); a sweep a whole number of steps long, within float noise, takes exactly that many chords. An Arc2D or ArcClose2D with equal `startAngle` and `endAngle`, or angles 2π or more apart (within 1e-5 rad), is a full circle (§14.3.1, §14.3.2), as is one whose angle difference is nonfinite. A TriangleSet2D triangle listed clockwise is wound counter-clockwise, so every 2D face fronts +Z (§14.2.1). Texture coordinates map the geometry's XY bounding box to `[0,1]²`, each axis on its own scale. ArcClose2D maps the square round its whole circle instead, so a wedge shows the part of the image that a Disk2D of the same radius shows there
+- Geometry2D: the eight XY-plane primitives (see [Geometry2D](#geometry2d))
 - NURBS curves and patch, trimmed, swept, and swung surfaces (see [NURBS](#nurbs))
 - Text: delegated to `buildTextMesh` (see [Text extraction](extract-text.md)); sets `MeshData.isGlyphMesh = true`
 
+## Extrusion
+
+| Part | Rule |
+|---|---|
+| Spine | Coincident consecutive points share one SCP. A wholly collinear spine takes the rotation of +Y onto its first segment at every point (§13.3.5.4.3, ADR-0031, EXTRUSION-SCP) |
+| Tolerance | Points are coincident or collinear when they are so within the rounding of their float coordinates, or when a bend is below 1e-6 rad, so the size of the extrusion does not matter |
+| Nothing to draw | An empty or one-point spine or crossSection, or fewer than two distinct spine points (§13.3.5.4.5) |
+| Orientation | Rotates the cross-section within its SCP |
+| Sides | A quad is split along the diagonal inside it. `creaseAngle` smooths the sides only, across vertices that share a position, so the seam of a closed crossSection is smooth |
+| Caps | Use the IndexedFaceSet ear clipper when `convex` is FALSE. Their normals stay along the SCP's Y axis |
+| `ccw` FALSE | Keeps the vertex order and reverses the generated normals, as for the other generated geometry. `MeshData::ccw` says which winding is front |
+
+## Geometry2D
+
+| Nodes (§14) | Topology |
+|---|---|
+| `Arc2D`, `Circle2D`, `Polyline2D` | `Lines` |
+| `Polypoint2D` | `Points`, unlit, `solid=false` |
+| `ArcClose2D` (PIE or CHORD), `Disk2D` (fan or annulus), `Rectangle2D`, `TriangleSet2D` | `Triangles` with +Z normals and the node's `solid`. A Disk2D with `innerRadius` equal to `outerRadius` is a circle line |
+
+- Circles use one chord per `2π/64` rad, so 64 for a full one. A sweep a whole number of steps long,
+  within float noise, takes exactly that many chords.
+- An Arc2D or ArcClose2D is a full circle when `startAngle` equals `endAngle`, when the angles are
+  2π or more apart (within 1e-5 rad), or when their difference is nonfinite (§14.3.1, §14.3.2).
+- A TriangleSet2D triangle listed clockwise is wound counter-clockwise, so every 2D face fronts +Z
+  (§14.2.1).
+- Texture coordinates map the geometry's XY bounding box to `[0,1]²`, each axis on its own scale.
+  ArcClose2D maps the square round its whole circle, so a wedge shows the part of the image that a
+  Disk2D of the same radius shows there.
+
 ## Triangle and quad sets
+
+| Rule | Detail |
+|---|---|
+| Colours | Always apply per vertex, whatever `colorPerVertex` says (§11.4.7 to §11.4.15, §32.4.5, §32.4.6) |
+| Generated normals | Without a `Normal` and with `normalPerVertex` TRUE, a corner's normal is the normalized sum of the unit face normals of the triangles that use its coordinate |
+| Which triangles count | Those within one fan or strip for TriangleFanSet and TriangleStripSet, and across the whole node for the indexed sets. An IndexedQuadSet quad counts once however it was split (CAD-QUAD-NORMALS) |
+| Flat normals | TriangleSet uses each coordinate once, and QuadSet keeps its normals per face (§32.4.6) |
+| Authored `Normal` with `normalPerVertex` FALSE | A fan or strip takes one normal (EXT-002) |
+| Quads | Split along the diagonal inside the quad, so a concave quad is drawn inside its outline (CAD-QUAD-CONCAVE-SPLIT) |
 
 The builder reads stored float coordinates and indices directly. Projection,
 conversion from double precision and H-Anim displacement use a private copy
@@ -132,19 +171,23 @@ Pending.
 | Unsupported | Omit the item, increment `skippedGeometryCounts()`, and retain its diagnostic when the resolver declines the node. |
 | Failed | Omit the item, increment `failedGeometryCounts()`, and retain its diagnostic. |
 
-Use `ExternalGeometryResult::unsupported(diagnostic)` and
-`ExternalGeometryResult::failed(diagnostic)` to report the reason
-(`Unsupported`, `Malformed`, or `Unresolved`), source base, URL, node type,
-DEF, and authoring field. The extractor fills missing node and source metadata
-and can infer a sole authored candidate from a reflected `url` field. The URL
-can be empty for a refusal covering several candidates.
-`SceneExtractor::geometryDiagnostics()` retains one entry per
-refusing node and replaces or clears it when the node is asked again. Its keys
-are borrowed scene node identities. Unsupported and Failed are terminal for
-the attempt. A geometry edit or new full extraction can ask again. Full walks
-rebuild the diagnostics and counts. Placements sharing a geometry node use
-one resolver answer per walk, and each refused placement contributes to the
-counts. Unknown geometry without a resolver also counts as skipped.
+`ExternalGeometryResult::unsupported(diagnostic)` and
+`ExternalGeometryResult::failed(diagnostic)` report the reason (`Unsupported`,
+`Malformed` or `Unresolved`), source base, URL, node type, DEF and authoring
+field. The extractor fills in missing node and source metadata, and can infer a
+sole authored candidate from a reflected `url` field. The URL can be empty for
+a refusal covering several candidates.
+
+`SceneExtractor::geometryDiagnostics()` keeps one entry per refusing node, keyed
+by borrowed scene node identity, and replaces or clears it when the node is
+asked again.
+
+- Unsupported and Failed are terminal for the attempt. A geometry edit or a new
+  full extraction can ask again.
+- Full walks rebuild the diagnostics and counts.
+- Placements sharing a geometry node use one resolver answer per walk, and each
+  refused placement contributes to the counts.
+- Unknown geometry without a resolver also counts as skipped.
 
 When a Switch or LOD resolves changed packed geometry at the same URL,
 every active USE shares the new payload and a fresh `GeomId`. A scoped
@@ -170,17 +213,21 @@ and `error()` returns the first typed `PackedMeshError` on failure.
 | Attribute components | Position, normal, and color take three or four components. Each UV set takes two. Tangent, joints, and weights take four. Normalization applies to integer components only. |
 | Indices | The index slab contains scalar `UShort` or `UnsignedInt` values with no normalization. The count and layout must fit the slab and every decoded index must be less than `vertex_count`. |
 
-`position(i)`, `normal(i)`, `tangent(i)`, `texcoord(set, i)`, `color(i)`,
-`joints(i)`, and `weights(i)` read floating-point components from little-endian
-slabs. Positions and normals return XYZ, texture coordinates return UV, and
-RGB colors read with alpha 1. Optional getters return no value for an absent
-attribute, invalid view, or out-of-range access. Normalized integers use glTF
-decoding, scaling unsigned values to `[0, 1]` and signed values to `[-1, 1]`.
-`index(i)` reads an index or uses the implicit vertex index for a non-indexed
-mesh. `triangleCount()` counts complete triangles for triangle topology.
-`computeBounds()` scans decoded positions for a local AABB independently of
-the resolver-supplied `PackedMesh::bounds`. The host can use these reads to
-build an AoS mesh or upload the original slabs directly.
+These calls read floating-point components from little-endian slabs, so the host can build an AoS mesh
+or upload the original slabs directly:
+
+| Call | Returns |
+|---|---|
+| `position(i)`, `normal(i)` | XYZ |
+| `texcoord(set, i)` | UV |
+| `color(i)` | RGBA. RGB colors read with alpha 1 |
+| `tangent(i)`, `joints(i)`, `weights(i)` | Four components |
+| `index(i)` | The index, or the implicit vertex index for a non-indexed mesh |
+| `triangleCount()` | Complete triangles, for triangle topology |
+| `computeBounds()` | A local AABB of the decoded positions, independent of the resolver-supplied `PackedMesh::bounds` |
+
+Optional getters return no value for an absent attribute, invalid view, or out-of-range access.
+Normalized integers use glTF decoding: unsigned values scale to `[0, 1]` and signed values to `[-1, 1]`.
 
 `unpackMesh(packed)` (`RenderItem.hpp`) builds that `MeshData`: positions,
 normals, tangents, texture coordinate sets, colours and explicit indices.

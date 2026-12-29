@@ -2,7 +2,7 @@
 title: Browser viewer
 summary: The C ABI compiled to WebAssembly, its page-script API, the playground and lesson format, 3D Tiles in the page, and Scripts on QuickJS or the page's engine.
 tags: [reference, examples, wasm, c-api]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - index.md
   - webgpu.md
@@ -49,21 +49,24 @@ The renderer's files are listed on [WebGPU renderer](webgpu.md#files).
 
 ## Build and run
 
-`mise run web` needs [emsdk](https://emscripten.org/docs/getting_started/downloads.html)
-activated (`source emsdk_env.sh`); CI uses 7.0.4. mise installs the Slang compiler that
-builds the shaders. Authors' GLSL is compiled by a Rust module, so the build also
-needs Rust with `rustup target add wasm32-unknown-unknown`. It generates the bindings into
-`build-web/gen/`, builds `build-web/wasm/`, and stages the page in
-`build-web/site/`. Serve that folder over http, for example
-`python3 -m http.server -d build-web/site`, and open `index.html`.
-`x3d view scene.x3d` serves the same folder with a scene and reloads it on save
-([how-to](../../how-to/view-a-scene-live.md)).
-`mise run web-compile` compiles and links both viewers at `-O0` without LTO in
-`build-web/compile/` and stages the page modules with `x3d_viewer` in
-`build-web/compile/site/`. `mise run web-test` then runs `examples/web/tests/`
-on Node's test runner: the page modules against that runtime, with a WebGPU
-device whose calls are no-ops. The `wasm-compile` CI job runs both
-([gates](../gates.md)).
+`mise run web` needs:
+
+- [emsdk](https://emscripten.org/docs/getting_started/downloads.html), activated with
+  `source emsdk_env.sh` (CI uses 7.0.4);
+- Rust with `rustup target add wasm32-unknown-unknown`, for the module that compiles authors'
+  GLSL;
+- the Slang compiler, which mise installs, for the renderer's shaders.
+
+| Task | Does |
+|---|---|
+| `mise run web` | Generates the bindings into `build-web/gen/`, builds `build-web/wasm/` and stages the page in `build-web/site/` |
+| `mise run web-compile` | Compiles and links both viewers at `-O0` without LTO in `build-web/compile/`, and stages the page modules with `x3d_viewer` in `build-web/compile/site/` |
+| `mise run web-test` | Runs `examples/web/tests/` on Node's test runner after `web-compile`: the page modules against that runtime, with a WebGPU device whose calls are no-ops |
+
+The `wasm-compile` CI job runs the last two ([gates](../gates.md)). To open the page, serve
+`build-web/site` over http, for example with `python3 -m http.server -d build-web/site`, and
+open `index.html`. `x3d view scene.x3d` serves the same folder with a scene and reloads it on
+save ([how-to](../../how-to/view-a-scene-live.md)).
 
 The page API answers resource requests from the runtime by fetching Inline,
 EXTERNPROTO and Script urls relative to the world. The loader returns
@@ -180,22 +183,21 @@ with the CPU rasterizer.
 
 ## Playground and lessons
 
-`playground.html` puts an X3D source editor beside the running world. Each edit
-(after 300 ms without typing) is parsed and validated with `X3DEditDocument`;
-a document that parses replaces the world through `loadString`, keeping the
-bound viewpoint and the user's view, and one that does not leaves the last
-world running. The status chip counts errors and warnings and the report lists
-them, along with the files the world asked for that did not load and the
-shaders it could not use. The margin marks each line a message names, and
-pressing the message goes there. A console shows
-`scriptLog()`: what Scripts print and the errors they raise. The page runs
+`playground.html` puts an X3D source editor beside the running world. It runs
 `x3d_viewer` (Scripts on QuickJS), so it needs no cross-origin isolation, and
-draws with `WebGPUCanvas`. When the browser has no WebGPU, WebGPU fails to
-start or the device is lost later, the view shows the reason, the header badge
-reads "WebGPU required" with the reason in its tooltip, and the editor and
-report keep working. An Anchor out of the world, or a Script's
-`Browser.loadURL`, opens in a new tab, and a world of the page's own origin
-opens there in the playground.
+draws with `WebGPUCanvas`. Each edit is parsed and validated with
+`X3DEditDocument` after 300 ms without typing.
+
+| Part | Behaviour |
+|---|---|
+| World | A document that parses replaces it through `loadString` and keeps the bound viewpoint and the user's view. One that does not leaves the last world running |
+| Status chip and report | The number of errors and warnings, and the list of them, with the files that did not load and the shaders the world could not use |
+| Margin | Marks each line a message names. Pressing the message goes there |
+| Console | `scriptLog()`: what Scripts print and the errors they raise |
+| Links | An Anchor out of the world, or a Script's `Browser.loadURL`, opens in a new tab. A world of the page's own origin opens there in the playground |
+
+When the browser has no WebGPU, or WebGPU fails to start or loses its device, the view shows
+the reason and the header badge reads "WebGPU required". The editor and report keep working.
 
 | Query | Opens |
 |---|---|

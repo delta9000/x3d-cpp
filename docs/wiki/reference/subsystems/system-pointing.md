@@ -2,7 +2,7 @@
 title: Pointing-device sensors
 summary: TouchSensor and drag sensors (PlaneSensor, SphereSensor, CylinderSensor) — pointer hit-test, grab lifecycle, and drag math, wired through the pointer input seam.
 tags: [subsystem, pointing, touchsensor, drag, plane-sensor, sphere-sensor, cylinder-sensor, events]
-updated: 2026-12-23
+updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -107,16 +107,12 @@ the Viewpoint supplies the ray and leaves `range` untouched.
 
 `PointerState` is a plain struct owned by `X3DExecutionContext`. `PointingSensorSystem` reads it via `ctx.pointerState()` each tick and skips processing when `ps.revision == lastRevision_`. `X3DExecutionContext::tick` takes the tick's state from the front of `edges` before the systems run.
 
-> No-sensor pick skip. `ctx.pickPointer()` is a whole-scene pick; a consumer
-> that re-feeds the pointer every frame (the OpenGL PoC does) would otherwise run it
-> on every tick. The pick is index-backed (see *Lazy pick index* below), so on an
-> unchanged scene it costs only the broad-phase over candidate leaves rather than a
-> full graph walk. `attachInteraction` takes an inventory pass (`attach` over
-> every scene node) and, when it finds zero pointing-device sensors, the system
-> skips the pick entirely — the pick could never resolve to a sensor. The skip is
-> conservative: if the inventory was never taken (a test that registers the system
-> directly via `addSystem`), the system picks exactly as before. Regression:
-> `runtime/events/tests/pointing_sensor_skip_test.cpp`.
+A scene without pointing-device sensors is not picked. `attachInteraction` offers the system every
+scene node, and when none is a pointing-device sensor the system skips `ctx.pickPointer()`, which a
+consumer that feeds the pointer every frame would otherwise run on every tick. A system registered
+directly with `addSystem` has taken no inventory and always picks. With sensors, the pick is
+index-backed (see *Lazy pick index* below), so on an unchanged scene it costs only the broad phase
+over candidate leaves.
 
 ```cpp
 struct PointerState {
