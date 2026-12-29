@@ -130,7 +130,11 @@ declare -A per_second=([script]=4 [lifecycle]=1 [live_edit]=3 [field_value]=25)
 
 run() { # name
   local h="$1" corpus="build-fuzz/corpus/$1" artifacts="build-fuzz/artifacts/$1/"
-  local flags=(-artifact_prefix="$artifacts" -timeout=20 -rss_limit_mb=4096)
+  local limit=20
+  # Scripts that keep rewiring the scene run into the runtime's limits only after
+  # hundreds of program loads, about ten seconds under ASan.
+  [ "$h" = lifecycle ] && limit=60
+  local flags=(-artifact_prefix="$artifacts" -timeout="$limit" -rss_limit_mb=4096)
   if [ "${X3D_FUZZ_MINIMIZE:-}" = 1 ]; then
     local cut="build-fuzz/corpus-min/$h" before
     before="$(find "$corpus" -type f | wc -l)"

@@ -647,8 +647,8 @@ void X3DExecutionContext::resourceNodesChanged(Scene &scene) {
   indexStaticInstancePeers(scene); // with the owners of the new nodes
 }
 
-void X3DExecutionContext::synchronizeSceneNodes() {
-  if (state_->synchronizingScene_) { state_->resyncScene_ = true; return; }
+bool X3DExecutionContext::synchronizeSceneNodes() {
+  if (state_->synchronizingScene_) { state_->resyncScene_ = true; return true; }
   state_->synchronizingScene_ = true;
   struct Reset {
     bool &flag;
@@ -663,11 +663,13 @@ void X3DExecutionContext::synchronizeSceneNodes() {
     synchronizeSceneNodesOnce();
     if (!state_->resyncScene_) break;
   }
+  const bool settled = !state_->resyncScene_;
   // A write to a node that had not joined yet left no mark to follow.
   if (std::exchange(state_->rootsUnread_, false) && scene_) {
     state_->transforms_.buildIndex(*scene_);
     state_->bounds_.buildBounds(*scene_, transforms_);
   }
+  return settled;
 }
 
 void X3DExecutionContext::synchronizeSceneNodesOnce() {
@@ -738,7 +740,13 @@ void X3DExecutionContext::releaseSceneNodes(const std::unordered_set<const X3DNo
 
 void X3DExecutionContext::flushDetachedNodes() {
   if (cascade_.processDepth_ != 0) return;
+  // Scripts that leave can bring in others that leave in turn, without end.
+  // Past this many rounds in a tick, or one whose edits never settle, the rest
+  // leaves in the next one.
+  constexpr int kMaxDetachRounds = 4;
+  if (!ticking_) state_->detachRounds_ = 0;
   while (!state_->pendingDetach_.empty() || !retiringBindingSources_.empty()) {
+    if (state_->detachRounds_++ >= kMaxDetachRounds) return;
     auto nodes = std::exchange(state_->pendingDetach_, {});
     auto retained = std::exchange(retainedNodeValues_, {});
     auto departing = std::exchange(retiringBindingSources_, {});
@@ -749,8 +757,9 @@ void X3DExecutionContext::flushDetachedNodes() {
     if (deferEdits([&] {
           if (!resourceNodes.empty()) detachNodes(resourceNodes);
           if (!nodes.empty()) detachNodes(nodes, false);
-        }))
-      synchronizeSceneNodes();
+        }) &&
+        !synchronizeSceneNodes())
+      state_->detachRounds_ = kMaxDetachRounds;
   }
   retainedNodeValues_.clear();
 }

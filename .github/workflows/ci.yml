@@ -34,8 +34,12 @@ concurrency:
 # used entry past that. Only runs on main save caches. Before saving, a job drops
 # the ccache entries it did not use (older than an hour, longer than any build
 # takes), and the prune-caches job deletes the entries that a newer one replaces.
+# git waits without end for a clone that has stalled. With these it fails after
+# a minute below 1 kB/s, and CMake's FetchContent clones again.
 env:
   CCACHE_SLOPPINESS: pch_defines,time_macros
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:
   # Manual dispatch requests every class. A scheduled run whose commit

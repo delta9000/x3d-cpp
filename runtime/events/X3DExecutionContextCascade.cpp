@@ -143,6 +143,7 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   // Count completed advances independently of simulation time, which may repeat.
   // Increment after the re-entrancy guard so a nested no-op creates no advance.
   ++tickGeneration_;
+  state_->detachRounds_ = 0;
 
   using Clock = std::chrono::steady_clock;
   auto phaseStart = timings ? Clock::now() : Clock::time_point{};

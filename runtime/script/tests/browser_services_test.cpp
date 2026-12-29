@@ -1921,6 +1921,31 @@ TEST_CASE("browser services: a scene made from text imports, exports and loads E
   }
 }
 
+TEST_CASE("browser services: a Script that removes itself and returns from shutdown() leaves the tick its end") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    auto session = start(engine, R"(<TimeSensor DEF='TS' loop='true'/><WorldInfo DEF='W'/><Script DEF='S' directOutput='true'>
+          <field name='tick' type='SFTime' accessType='inputOnly'/>
+          <field name='w' type='SFNode' accessType='initializeOnly'><WorldInfo USE='W'/></field>
+          <field name='self' type='SFNode' accessType='initializeOnly'><Script USE='S'/></field><![CDATA[ecmascript:
+          function leave() { Browser.currentScene.removeRootNode(self); }
+          function tick() { w.title = 'left'; leave(); }
+          function initialize() { if (w.title) leave(); }
+          function shutdown() { Browser.loadURL(new MFString('left'), new MFString()); Browser.currentScene.addRootNode(self); }
+        ]]></Script><ROUTE fromNode='TS' fromField='time' toNode='S' toField='tick'/>)",
+                         &host);
+    session->tick(0);
+    session->tick(1);
+    const auto left = host.requests.size();
+    CHECK(left > 1);
+    CHECK(left < 100);
+    session->tick(2); // goes on where the last tick stopped
+    CHECK(host.requests.size() > left);
+    CHECK(host.requests.size() < 200);
+  }
+}
+
 TEST_CASE("browser services: a slow fetch leaves createX3DFromURL its time to parse") {
   for (const auto &engine : engines()) {
     CAPTURE(engine.name);

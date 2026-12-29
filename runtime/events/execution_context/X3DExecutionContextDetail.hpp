@@ -66,6 +66,7 @@ struct X3DExecutionContext::State {
   std::size_t retiredPurgeAt_ = 0; // retired_ size that triggers the next scan
   std::size_t loosePurgeAt_ = 0;  // cascade_.loose_ size that triggers the next scan
   std::unordered_set<const X3DNode *> pendingDetach_;
+  int detachRounds_ = 0; // of flushDetachedNodes() in this tick
 
   FontScopes fontScopes_; // as of fontScopesTopology_
   std::optional<std::uint64_t> fontScopesTopology_;

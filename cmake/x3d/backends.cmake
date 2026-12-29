@@ -318,6 +318,7 @@ if(X3D_CPP_BUILD_KTX2)
     FetchContent_Declare(basis_universal
         URL https://codeload.github.com/BinomialLLC/basis_universal/tar.gz/refs/tags/v2_50
         URL_HASH SHA256=216e49e1f4213d4bfa4afaa07527e16bac28533dddd444197d3aa19230ac130c
+        INACTIVITY_TIMEOUT 60 # a stalled download fails and is tried again
         SOURCE_SUBDIR x3d-populate-only)
     x3d_announce_fetch(X3D_CPP_BUILD_KTX2 basis_universal "Basis Universal 2.50")
     FetchContent_MakeAvailable(basis_universal)
