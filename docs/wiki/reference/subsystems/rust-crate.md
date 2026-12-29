@@ -2,7 +2,7 @@
 title: Rust crate
 summary: What the x3d crate covers, how it links the C library, and its rules for resources, events and threads.
 tags: [reference, subsystem, rust, c-api]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../c-api/index.md
   - python-c-api.md
@@ -29,6 +29,14 @@ for view in session.viewpoints()? {
     println!("{}", view.description);
 }
 ```
+
+`cargo doc --open` in `adapters/c_api/rust` shows every type and call, those of `x3d::sys` too.
+Two programs in its `examples` directory show a whole host:
+
+| Program | Shows |
+|---|---|
+| `cargo run --example draw_list [WORLD]` | [A renderer's list](#drawing) of items, kept up to date from tick to tick, with cameras, layers and lights |
+| `cargo run --example click_and_edit` | A click at a window position, a closure that hears it, a new node in answer, and a walk key |
 
 ## Building
 
@@ -87,14 +95,68 @@ ABI major differs from the header's or its minor is older.
 | `audio_queue` | [Sound for a device's callback](#sound) |
 | `Contact`, `ContactPhase`, `Touch` | [Rigid-body contacts](../c-api/services.md#contacts) of the last tick, with `SessionOptions::contacts` and `Session::contacts`. `Session::follow_body` keeps a Transform on a body |
 | `Movie`, `MovieTexture` | [Movies](../c-api/render-feed.md#movies): opening and decoding one on any thread, the ones a world shows, `Session::set_movie` |
+| `Changes`, `Mesh`, `Material`, `Texture`, `Environment`, `Layer` | [What to draw](#drawing): `Session::snapshot` and `delta`, the `item_*` calls, layers, cameras, lights, Background and Fog. `projection` makes a camera's matrix |
+| `Edit`, `Place` | [Live edits](../c-api/sessions.md#editing-a-running-scene): `Session::create_nodes`, `insert`, `remove`, `edit`, `children`, `add_route` and `remove_route` |
+| `Listener` | `Session::listen` calls a closure with every value of a field, until `stop_listening` or the end of the session |
 | `Session`, input | Pointer, zoom, pan, travel, look, direction keys, KeySensor and StringSensor keys, what is under the pointer |
 | `Node`, `Outline`, `Field` | Looking into a world: `Session::outline` lists the [open part of the scene](../c-api/sessions.md#outline), `fields` and `field_text` give a node's fields and their values as text, `set_field_text` changes one (`Document::set_field_text` does so in a document), `nodes_at_pointer` the nodes down to the object under the pointer, `node_path` and `find_path` find a node again after a reload, `child_counts` of a session and of a document tells whether a path can lead to different nodes in the two, and `write` gives the running world as text |
 | `Tileset`, `TileSelection`, `tileset_frame` | [3D Tiles](../c-api/tiles.md): the tiles a camera needs, and `Session::show_tiles` to put them into the running world |
 | `Event` | Anchor activations, `Browser.loadURL` and `Browser.replaceWorld` |
 
-Everything else, such as the render feed, field listeners and live edits, is in `x3d::sys`, the
-bindgen output of `x3d_c.h`. `check`, `out` and `sized` turn a status into a `Result`.
-`Document::start_with` sets session options that have no field in `SessionOptions`.
+Everything else is in `x3d::sys`, the bindgen output of `x3d_c.h`: particles, volumes, splats, skinning on
+the GPU, author shaders, views with eyes of their own, glyphs and more. `Session::as_ptr`, `Node::as_ptr` and
+`Mesh::as_ptr` give the handles, and `Session::node_from_ptr` takes one back. `check`, `out`, `sized` and
+`ptr_out` turn a status into a `Result`.
+
+## Options
+
+| Struct | Fields |
+|---|---|
+| `LoadOptions` | `encoding`, `base`, `cancel`, `timeout`, `max_input_bytes`, `max_nodes`, `defer_extern_protos`, `extensions` |
+| `SessionOptions` | `url`, `size`, `pixels_per_point`, `interactive`, `scripts`, `physics`, `contacts`, `audio`, `audio_input`, `dis`, `start_time`, `script_tick_budget`, `browser_options`, `rendering` |
+
+Input, Scripts where the library has an engine, and physics are on by default.
+`Document::start_with` sets the [other session options](../c-api/sessions.md#session-options), such as the
+glyph handler and the texture decoder.
+
+## Drawing
+
+```rust
+session.tick(seconds)?;
+let changes = session.delta()?;
+for item in changes.removed {
+    gpu.forget(item);
+}
+for item in changes.added {
+    let (mesh, material) = (session.item_mesh(item)?, session.item_material(item)?);
+    gpu.add(item, mesh.positions(), mesh.indices(), material.diffuse, session.item_transform(item)?);
+}
+```
+
+- The first `delta` lists every item, and so does `snapshot`. The other lists of `Changes` say which call to
+  make again for which item. [Shading an item](../c-api/render-feed.md#shading-an-item) has the rules
+  for the colour.
+- `Mesh`, `Material` and `Environment` are copies that outlive the item. Each reads as the C struct it stands
+  for: `mesh.topology`, `material.roughness`. Their methods give the lists as slices.
+- `item_path` names the nodes an item comes from, so a click or an edit can find what is drawn.
+- The resolver is not asked for pictures: `Texture::urls` and `Texture::base` say what to load. With
+  `x3d_session_options.texture_decoder` set through `start_with`, `Texture::pixels` has them instead.
+
+## Listening and editing
+
+```rust
+let button = session.find_def("Button")?;
+let (send, clicks) = std::sync::mpsc::channel();
+session.listen(button, "touchTime", move |time: f64| _ = send.send(time))?;
+session.tick(seconds)?;
+for _ in clicks.try_iter() {
+    let (nodes, _) = session.create_nodes("<PointLight location='0 3 0'/>")?;
+    session.insert(None, "", usize::MAX, nodes[0])?;
+}
+```
+
+A closure runs inside the tick and cannot use the session, so it hands on what it hears. An edit changes the
+world at once, and what is drawn at the next tick. `Session::edit` makes several edits as one, or none of them.
 
 ## Fields every frame
 
@@ -158,8 +220,9 @@ example that also handles other sample types and a device that goes away.
   make share one resolver. A panic in it ends the process.
 - **Events:** a tick queues them and `take_events` returns them. An Anchor's first url is
   accepted on the host's behalf, so the host tries the urls of a `Request` in order.
-- **Pointer:** `set_pointer` takes surface pixels from the top left. It gives each layer of a
-  LayerSet its own ray.
+- **Pointer:** `set_pointer` takes surface pixels from the top left, in the size of
+  `SessionOptions::size` or `Session::set_surface`. A tick takes one change of the button, so a click is a
+  press, a tick, a release and a tick.
 - **Viewer pose:** `set_viewer_pose` takes a rigid camera-to-world matrix, column-major, with
   the camera looking along its -Z and +Y up. That is the inverse of a view matrix.
 - **Strings:** every string returned is a copy.

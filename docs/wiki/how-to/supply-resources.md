@@ -61,6 +61,27 @@ Put `<ImageTexture url='"proc:checker"'/>` in a shape's `Appearance`. After
 `session->fullSnapshot()`, check the shape's render item for ready
 `resolvedPixels` in `item.material.textures`.
 
+## Decode PNG and JPEG files
+
+The SDK decodes no image files unless the host asks for it. Configure with `-DX3D_CPP_BUILD_STB=ON`, link
+`x3d_stb` beside `x3d_cpp::sdk`, and hand the decoder the bytes of your own fetch:
+
+```cpp
+#include "StbTextureResolver.hpp"
+
+// Yours: hostJoin puts a relative url behind the scene's directory and refuses a way out of it.
+std::string hostJoin(const std::string &url, const std::string &base);
+sdk::AssetResult readBytes(const std::string &path, sdk::AssetKind);
+
+const auto decode = x3d::runtime::io::stb::makeStbTextureResolver(readBytes);
+options.textureResolverWithBase = [decode](const std::string &url, const std::string &base) {
+  return decode(hostJoin(url, base));
+};
+```
+
+`makeStbTextureResolver()` without an argument opens the path itself. Use that only for worlds you trust.
+[Image decoding](../reference/subsystems/system-texture-decode.md) has the other formats.
+
 ## Resolve URLs against the scene's location
 
 Each url reaches your callbacks with the base of the document that holds it.
@@ -120,6 +141,32 @@ auto denyInline = [](const auto &, const auto &)
     -> std::shared_ptr<sdk::Scene> { return nullptr; };
 auto doc = sdk::parseDocument(text, sdk::Encoding::XML, {}, denyProto, denyInline);
 ```
+
+To load a world and everything it names from your own store, make both callbacks from one
+`sdk::AssetResolver`. They ask it for whole urls, and nested documents too:
+
+```cpp
+#include "x3d/import.hpp"   // link x3d_cpp::import, for Inlines that name glTF
+
+sdk::AssetResolver store = [](const std::string &url, sdk::AssetKind) {
+  const auto file = files.find(url);   // "memory://shop/lamp.x3d"
+  return file == files.end() ? sdk::AssetResult::makeFailed()
+                             : sdk::AssetResult::makeReady(file->second);
+};
+const auto loaders = sdk::assetResolversWithGltf(store);
+sdk::LoadResult loaded = sdk::loadDocument(text, sdk::Encoding::XML, "memory://shop",
+                                           loaders.proto, loaders.inlineScene);
+sdk::SessionOptions options;
+options.baseUrl = "memory://shop";
+options.inlineResolver = loaders.inlineScene;   // for Inlines that load during the run
+options.protoResolver = loaders.proto;
+```
+
+`x3d::codec::assetResolversFrom(store)` does the same without the import library. A session without an
+`inlineResolver` never asks again for an Inline that was `Pending`. `loaded.document` holds the world when
+`loaded.ok()`; `loaded.message` and `loaded.line` say what is wrong otherwise, and
+`loaded.document.inlineWarnings` what an Inline had: its `kind`, `inlineDEF`, `detail` to show, and `resource`
+with the [reason](../reference/subsystems/inline-expand.md#fetched-and-runtime-diagnostics) and the url.
 
 If your callbacks parse nested documents, carry the same policy into each
 parse. [Recursive asset loader policy](../reference/subsystems/asset-loader-policy.md)

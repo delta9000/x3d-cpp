@@ -1,5 +1,5 @@
 use crate::{
-    error::{Error, Result, Status, check, known, out, sized},
+    error::{Error, Result, Status, check, known, out, ptr_out, sized},
     resource::{self, Resolver, Shared},
     session::{Session, SessionOptions},
     sys::*,
@@ -40,12 +40,6 @@ impl Cancel {
     pub fn reset(&self) {
         unsafe { x3d_cancel_reset(self.0.0) }
     }
-}
-
-pub(crate) fn ptr_out<T>(call: impl FnOnce(*mut *mut T) -> x3d_status) -> Result<*mut T> {
-    let mut value = ptr::null_mut();
-    check(call(&mut value))?;
-    Ok(value)
 }
 
 pub(crate) fn c_string(text: &str) -> Result<CString> {

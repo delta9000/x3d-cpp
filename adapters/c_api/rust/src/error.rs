@@ -1,5 +1,5 @@
 use crate::sys::*;
-use std::{ffi::CStr, fmt};
+use std::{ffi::CStr, fmt, ptr};
 
 /// Why a call failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,4 +110,11 @@ pub fn out<T: Default>(call: impl FnOnce(*mut T) -> x3d_status) -> Result<T> {
 /// As [`out`], for a call that takes the struct's size after the pointer.
 pub fn sized<T: Default>(call: impl FnOnce(*mut T, usize) -> x3d_status) -> Result<T> {
     out(|p| call(p, size_of::<T>()))
+}
+
+/// As [`out`], for a call that gives an object to free.
+pub fn ptr_out<T>(call: impl FnOnce(*mut *mut T) -> x3d_status) -> Result<*mut T> {
+    let mut value = ptr::null_mut();
+    check(call(&mut value))?;
+    Ok(value)
 }

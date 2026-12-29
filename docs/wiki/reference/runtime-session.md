@@ -21,6 +21,10 @@ See [Integrate a native host](../how-to/integrate-a-native-host.md) for the
 steps, or the [native host contract](native-host-contract.md) for mutation and
 render-feed rules.
 
+The code blocks of this page are parts of `include/x3d/tests/sdk_reference_examples_test.cpp`, a program that
+the tests run. In the Markdown source each is a line that names its part, such as `frame-loop`; the
+code stands there between `[start:frame-loop]` and `[end:frame-loop]`.
+
 The whole frame loop, with the `renderer` of
 [Reading a frame](subsystems/extract.md#reading-a-frame):
 
@@ -283,7 +287,14 @@ A viewpoint menu:
 | `sensor`, `anchor` | What a press would activate: a pointing sensor, an Anchor, or both when the sensor is directly in the Anchor. Neither while navigation holds the pointer |
 | `description` | The description of that sensor, or the Anchor's when the sensor has none |
 
-A pointer that comes from a window position, and a pick at the same place:
+`setPointer` takes a window position, from the top left corner. A click is a press, a tick, a release and a
+tick, because a tick takes one change of the button. A walk key is held until it is released:
+
+```cpp
+--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:click-and-walk"
+```
+
+A host that draws with a projection of its own passes a ray instead, here with a pick at the same place:
 
 ```cpp
 --8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:pointer"
@@ -313,6 +324,11 @@ it was.
 | `placements(node)` | Each place that holds a node: parent, field and index, with a null parent for the root nodes. A place in a PROTO body that an interface field stands for is that field of the instance. StaticGroup children are left out. |
 | `authored()` | An `AuthoredScene`, good until the next edit: `tree`, `placeOf` and `routes` read the scene as its author wrote it. A PROTO instance has its interface fields and no body, and an Inline the root nodes of its content. `changedSince(revision)` names the nodes whose children changed after a `sceneTopologyRevision()`, or nothing when they cannot be named. |
 | `writeScene([encoding, at, omitted, maxBytes])` | The scene as it is now, as XML, ClassicVRML or JSON text that loads back into the same scene, or into the node `at` with the PROTO declarations it needs. It has the edits, field writes and ROUTEs since the document loaded. Comments and layout are lost, an animated value is saved as it stands, and nodes that a Script built are saved like any others. Nodes and PROTOs that share a name get a number. `omitted` receives a sentence for each thing the text cannot say. `std::length_error` past `maxBytes`. |
+
+The edits take the parent as a plain pointer and the child as a `std::shared_ptr`, as `createNodes`, `findDef`
+and `childNodes` give it. `placements` takes a `std::shared_ptr` too, and `NodeSlot::parent` is one. A
+`PathKey` such as `item(id).path` is a vector of `const X3DNode *`: `itemPath(id)` gives the same nodes with
+their DEF names and places.
 
 ### Refused insertions
 
