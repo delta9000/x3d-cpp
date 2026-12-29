@@ -21,7 +21,7 @@ See [Integrate a native host](../how-to/integrate-a-native-host.md) for the
 steps, or the [native host contract](native-host-contract.md) for mutation and
 render-feed rules.
 
-The code blocks of this page are parts of `include/x3d/tests/sdk_reference_examples_test.cpp`, a program that
+The programs on this page are parts of `include/x3d/tests/sdk_reference_examples_test.cpp`, a program that
 the tests run. In the Markdown source each is a line that names its part, such as `frame-loop`; the
 code stands there between `[start:frame-loop]` and `[end:frame-loop]`.
 

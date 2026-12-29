@@ -128,7 +128,7 @@ for item in changes.removed {
     gpu.forget(item);
 }
 for item in changes.added {
-    let (mesh, material) = (session.item_mesh(item)?, session.item_material(item)?);
+    let (mesh, material) = (session.item_deformed_mesh(item)?, session.item_material(item)?);
     gpu.add(item, mesh.positions(), mesh.indices(), material.diffuse, session.item_transform(item)?);
 }
 ```
@@ -136,6 +136,9 @@ for item in changes.added {
 - The first `delta` lists every item, and so does `snapshot`. The other lists of `Changes` say which call to
   make again for which item. [Shading an item](../c-api/render-feed.md#shading-an-item) has the rules
   for the colour.
+- `item_deformed_mesh` is `item_mesh` in the current pose of an H-Anim skeleton, and the same for other items.
+  A new item is not listed in `updated_skin_pose` too. `item_info` tells which items share a mesh and
+  `item_skinned` which have a pose of their own.
 - `Mesh`, `Material` and `Environment` are copies that outlive the item. Each reads as the C struct it stands
   for: `mesh.topology`, `material.roughness`. Their methods give the lists as slices.
 - `item_path` names the nodes an item comes from, so a click or an edit can find what is drawn.

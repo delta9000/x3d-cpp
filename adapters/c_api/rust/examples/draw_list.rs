@@ -32,6 +32,10 @@ struct Renderer {
 
 impl Renderer {
     fn mesh(&mut self, session: &Session, item: u32) -> x3d::Result<Rc<Mesh>> {
+        if session.item_skinned(item)? {
+            // Each skinned placement has a pose of its own.
+            return Ok(Rc::new(session.item_deformed_mesh(item)?));
+        }
         let info = session.item_info(item)?;
         let key = (info.mesh_source, info.mesh_version);
         if let Some(mesh) = self.meshes.get(&key) {

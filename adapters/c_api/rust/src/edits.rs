@@ -102,13 +102,10 @@ impl Session {
         let (parent, field) = (self.raw_or_null(parent)?, c_string(field)?);
         let (s, field) = (self.as_ptr(), field.as_ptr());
         let count = out(|p| unsafe { x3d_session_child_count(s, parent, field, p) })?;
-        (0..count)
-            .map(|i| {
-                let mut node = ptr::null();
-                check(unsafe { x3d_session_child_at(s, parent, field, i, &mut node) })?;
-                Ok(self.node(node))
-            })
-            .collect()
+        let mut nodes = vec![ptr::null(); count];
+        out(|n| unsafe { x3d_session_children(s, parent, field, nodes.as_mut_ptr(), count, n) })?;
+        let nodes = nodes.into_iter().filter(|node| !node.is_null());
+        Ok(nodes.map(|node| self.node(node)).collect())
     }
 
     /// Makes nodes from X3D text, such as `<Shape><Box/></Shape>`. They join the
@@ -155,8 +152,8 @@ impl Session {
         check(unsafe { x3d_session_remove(self.as_ptr(), parent, field.as_ptr(), index) })
     }
 
-    /// Makes several changes as one, or none of them. The message of an error
-    /// starts with the number of the edit, from 1, that is refused.
+    /// Makes several changes as one, or none of them. The message of an edit
+    /// that the scene refuses starts with its number, from 1.
     ///
     /// ```no_run
     /// # use x3d::{Edit, Session};

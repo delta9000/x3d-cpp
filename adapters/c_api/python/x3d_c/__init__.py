@@ -1311,12 +1311,9 @@ class Session(_Handle):
         """The nodes in the `field` of a parent, or the scene's root nodes."""
         self._names_field(parent, field)
         slot = self._slot(parent, field)
-        found = []
-        for i in range(self._count(self._lib.x3d_session_child_count, *slot)):
-            node = C.c_void_p()
-            self._check(self._lib.x3d_session_child_at(self._handle, *slot, i, C.byref(node)))
-            found.append(Node(self, node))
-        return tuple(found)
+        nodes = (C.c_void_p * self._count(self._lib.x3d_session_child_count, *slot))()
+        self._count(self._lib.x3d_session_children, *slot, nodes, len(nodes))
+        return tuple(Node(self, C.c_void_p(node)) for node in nodes if node)
 
     def create_nodes(self, source: str, capacity: int = 256) -> tuple[Node, ...]:
         """Parse X3D text into at most `capacity` new root nodes outside the scene, to insert()."""

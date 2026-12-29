@@ -9,8 +9,9 @@
 //! [`Session::field`] and [`Session::body_state`].
 //!
 //! A renderer starts with [`Session::snapshot`], calls [`Session::delta`] after
-//! each tick and reads each item that these name: [`Session::item_mesh`],
-//! [`Session::item_material`] and [`Session::item_transform`].
+//! each tick and reads each item that these name: [`Session::item_mesh`]
+//! or [`Session::item_deformed_mesh`], [`Session::item_material`] and
+//! [`Session::item_transform`].
 //!
 //! Calls without a method here are in [`sys`]: pass [`Session::as_ptr`] and
 //! [`Node::as_ptr`], and turn the status into a [`Result`] with [`check`],

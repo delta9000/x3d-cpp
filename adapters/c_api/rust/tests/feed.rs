@@ -290,3 +290,34 @@ fn a_malformed_inline_says_so() {
     assert_eq!(problems[0].reason, sys::X3D_RESOURCE_REASON_MALFORMED);
     assert_eq!(problems[1].reason, sys::X3D_RESOURCE_REASON_UNRESOLVED);
 }
+
+#[test]
+fn a_skinned_item_is_drawn_in_its_pose_from_the_start() {
+    let mut s = start(
+        "<HAnimHumanoid><Coordinate DEF='Skin' containerField='skinCoord' point='0 0 0 1 0 0 0 1 0'/>
+           <HAnimJoint name='humanoid_root' containerField='skeleton' skinCoordIndex='0 1 2'
+             skinCoordWeight='1 1 1' rotation='0 0 1 1.5707963'/>
+           <Shape containerField='skin'><IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate USE='Skin'/>
+           </IndexedFaceSet></Shape></HAnimHumanoid><Shape><Box/></Shape>",
+    );
+    let first = s.delta().unwrap();
+    let [skin, plain] = first.added[..] else {
+        panic!("{first:?}")
+    };
+    assert!(first.updated_skin_pose.is_empty());
+    assert!(s.item_skinned(skin).unwrap() && !s.item_skinned(plain).unwrap());
+    assert_eq!(s.item_skinned(99).unwrap_err().status, Status::NotFound);
+    assert_eq!(s.item_mesh(skin).unwrap().positions()[1], [1., 0., 0.]);
+    let posed = s.item_deformed_mesh(skin).unwrap().positions()[1];
+    assert!(posed[0].abs() < 1e-5 && (posed[1] - 1.).abs() < 1e-5);
+}
+
+#[test]
+fn a_long_list_of_nodes_is_read_at_once() {
+    let mut s = start(&"<Group/>".repeat(30_000));
+    let start = std::time::Instant::now();
+    assert_eq!(s.children(None, "").unwrap().len(), 30_000);
+    // One call per node took most of a minute.
+    assert!(start.elapsed().as_secs() < 10);
+    s.tick(1.).unwrap();
+}

@@ -19,7 +19,8 @@ pub struct Changes {
     pub updated_transform: Vec<u32>,
     /// Items with another [`Session::item_mesh`].
     pub updated_geometry: Vec<u32>,
-    /// Skinned items with another [`Session::item_deformed_mesh`].
+    /// Skinned items with another [`Session::item_deformed_mesh`]. An item in
+    /// `added` or `updated_geometry` has a pose already and is not repeated here.
     pub updated_skin_pose: Vec<u32>,
     /// Items with another [`Session::item_material`] or item info.
     pub updated_material: Vec<u32>,
@@ -276,7 +277,8 @@ impl Environment {
         // SAFETY: `count` colours or angles, which live as long as the environment.
         unsafe { slice::from_raw_parts(data.cast(), count) }
     }
-    /// From straight up to straight down, with an angle for each but the first.
+    /// From straight up to straight down, with an angle for each colour but the
+    /// first. The lengths are as authored, so either list can be too short.
     pub fn sky(&self) -> (&[[f32; 3]], &[f32]) {
         let d = &self.data;
         (
@@ -284,7 +286,8 @@ impl Environment {
             self.list(d.sky_angle, d.sky_angle_count),
         )
     }
-    /// From straight down up, with an angle for each but the first.
+    /// From straight down up, with an angle for each colour but the
+    /// first. The lengths are as authored, so either list can be too short.
     pub fn ground(&self) -> (&[[f32; 3]], &[f32]) {
         let d = &self.data;
         (
@@ -396,11 +399,25 @@ impl Session {
         Ok(matrix)
     }
     /// The item's vertices. Items with equal `mesh_source` and `mesh_version`
-    /// in [`Session::item_info`] have the same. [`Status::NotFound`] for
-    /// particles.
+    /// in [`Session::item_info`] have the same. It is
+    /// not in the pose of an H-Anim skeleton, and has no vertices for particles
+    /// and volumes: see `kind` in [`Session::item_info`].
     pub fn item_mesh(&self, item: u32) -> Result<Mesh> {
         let mesh = ptr_out(|p| unsafe { x3d_session_item_mesh(self.as_ptr(), item, p) })?;
         unsafe { Mesh::new(mesh) }
+    }
+    /// Whether the item has a skin on an H-Anim skeleton: draw its
+    /// [`Session::item_deformed_mesh`], which no other item shares.
+    pub fn item_skinned(&self, item: u32) -> Result<bool> {
+        match ptr_out(|p| unsafe { x3d_session_item_skin(self.as_ptr(), item, p) }) {
+            Ok(skin) => {
+                // SAFETY: just made, and used nowhere else.
+                unsafe { x3d_skin_free(skin) };
+                Ok(true)
+            }
+            Err(e) if e.status == Status::Argument => Ok(false),
+            Err(e) => Err(e),
+        }
     }
     /// The item's vertices in the pose of its H-Anim skeleton, else
     /// [`Session::item_mesh`].

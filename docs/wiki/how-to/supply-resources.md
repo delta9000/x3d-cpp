@@ -148,7 +148,9 @@ To load a world and everything it names from your own store, make both callbacks
 ```cpp
 #include "x3d/import.hpp"   // link x3d_cpp::import, for Inlines that name glTF
 
-sdk::AssetResolver store = [](const std::string &url, sdk::AssetKind) {
+std::map<std::string, std::vector<std::uint8_t>> files;   // your store
+
+sdk::AssetResolver store = [&files](const std::string &url, sdk::AssetKind) {
   const auto file = files.find(url);   // "memory://shop/lamp.x3d"
   return file == files.end() ? sdk::AssetResult::makeFailed()
                              : sdk::AssetResult::makeReady(file->second);

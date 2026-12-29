@@ -20,7 +20,7 @@ C structs carry the same numbers.
 
 ## MeshData
 
-`*item.mesh`. Every per-vertex list is either empty or as long as `positions`.
+`*item.mesh`, or `extractor.deformedMesh(id)` for an item with an H-Anim skin (`item.skin`) in its pose. Every per-vertex list is either empty or as long as `positions`.
 
 | Member | Type | Meaning |
 |---|---|---|
@@ -29,7 +29,7 @@ C structs carry the same numbers.
 | `topology` | `sdk::Topology` | `Triangles`, `Lines` or `Points` |
 | `normals`, `hasNormals` | `std::vector<SFVec3f>`, `bool` | Lines and points without them are not lit |
 | `texcoords` | `std::vector<SFVec2f>` | The first coordinate set, or places in the glyph atlas for a glyph mesh |
-| `texcoordSets` | `std::vector<std::vector<SFVec2f>>` | The sets that `TextureRef::channel` numbers, where there are several or the mesh is Text. Empty: `texcoords` is the only one |
+| `texcoordSets` | `std::vector<std::vector<SFVec2f>>` | The sets that `TextureRef::channel` numbers. Empty: `texcoords` is the only one |
 | `colors`, `hasColors`, `colorsHaveAlpha` | `std::vector<SFColorRGBA>`, `bool`, `bool` | They replace the diffuse or base colour. Their alpha counts only with `colorsHaveAlpha` |
 | `tangents`, `hasTangents` | `std::vector<SFVec4f>`, `bool` | Authored tangents, with the sign of the bitangent in `w` |
 | `fogDepths` | `std::vector<float>` | The share of the fog's colour, in place of the one by distance |
@@ -39,6 +39,8 @@ C structs carry the same numbers.
 | `texcoords3`, `texcoordSets3`, `texcoordWeights`, `texcoordSetWeights` | Lists | [3D and 4D coordinates](extract-textures.md#exposed-interface) |
 | `vertexAttributes` | List of `name`, `components`, `values` | Inputs of an [author shader](shaders.md) |
 | `splats` | `std::optional<sdk::SplatData>` | [Gaussian splats](extract-splats.md) |
+| `latticeIndex`, `sourceCoordIndex`, `sourceNormalIndex` | `std::vector<std::uint32_t>` | The grid place, Coordinate and Normal that a vertex comes from, where the geometry has them |
+| `droppedForSize` | `bool` | Nothing was built, because the mesh is over `MeshBuildOptions::maxMeshVertices` |
 
 ## MaterialDesc
 
@@ -55,6 +57,8 @@ C structs carry the same numbers.
 | `doubleSided`, `backMaterial` | `bool`, `std::unique_ptr<MaterialDesc>` | A TwoSidedMaterial or a back material, and that material or null. Whether back faces show is `MeshData::solid` |
 | `textures` | `std::vector<TextureRef>` | See the next section |
 | `line`, `point`, `fill` | `sdk::LinePropertiesDesc`, `sdk::PointPropertiesDesc`, `sdk::FillPropertiesDesc` | Widths, point sizes and hatching |
+| `acoustic` | `std::optional<sdk::AcousticDesc>` | AcousticProperties, for a sound engine of the host |
+| `backMaterialConstraintMet` | `bool` | False where the two sides are not the same kind of material with the same textures, as §12.4.2 asks |
 
 ## TextureRef
 
@@ -71,6 +75,11 @@ C structs carry the same numbers.
 | `hasTexCoordGen`, `texCoordGen`, `generatedTransform` | | Coordinates that the renderer works out itself (§18.4.8) |
 | `cubeFaces`, `tex3d`, `tex3dSlices`, `texture3DMatrix` | | Cube maps and [3D textures](extract-textures.md#exposed-interface) |
 | `generatedCube`, `rendered` | | The key of an image that the renderer draws itself |
+| `multiStages` | `std::vector<TextureRef>` | The stages of a `Multi` source |
+| `appearanceTexture`, `texCoordMapping` | `bool`, `std::string` | From `Appearance.texture`, and the authored name of the coordinate set (`channel` is its number) |
+| `refreshGeneration`, `refresh`, `refreshPending` | `std::uint64_t`, `std::uint64_t`, `bool` | [autoRefresh](system-asset-io.md#autorefresh). A host that decodes `url` itself loads it again when `refreshGeneration` changes. `refreshPending`: the pixels are still the old ones |
+| `resolvedUrl`, `sourceNode` | `std::string`, `std::weak_ptr<X3DNode>` | Which url the pixels came from, and the texture node |
+| `repeatS`, `repeatT`, `repeatR`, `sampler` | | The authored wrap flags. `extSampler` has them and more |
 
 | `source` | Pixels |
 |---|---|
@@ -81,6 +90,7 @@ C structs carry the same numbers.
 | `Tex3D` | `sdk::TexturePixels::depth` slices, `tex3d.texels` or `tex3dSlices` |
 | `Rendered` | The image of the RenderedTexture that `rendered.node` names |
 | `Multi` | `multiStages`, on a Background face. A material has its stages as separate refs |
+| `Buffer` | Never produced |
 
 `sdk::TexturePixels`: `width`, `height`, `rgba` (RGBA8, rows from the bottom up), `layers`, `depth`,
 `components` of the source image and `allOpaque()`. `TexturePixelsRef` is a shared pointer to a constant one.
@@ -108,6 +118,7 @@ yourself where `headlight()` is true: directional, along the camera's view, whit
 | `attenuation`, `radius`, `beamWidth`, `cutOffAngle`, `worldToFalloff` | | `sdk::lightFalloff(light, point)` computes the factor from them |
 | `shadows`, `shadowIntensity` | `bool`, `float` | |
 | `global`, `scopePath` | `bool`, `sdk::PathKey` | Which items it reaches; `lightsOf` has applied them |
+| `scopeRoot` | `const X3DNode *` | The group whose items a light that is not global reaches |
 | `node`, `path` | | The light node and its ancestors |
 
 ## CameraDesc
@@ -121,8 +132,10 @@ yourself where `headlight()` is true: directional, along the camera's view, whit
 | `nearPlane`, `farPlane`, `farLimited` | `float`, `float`, `bool` | `farPlane` clips only where `farLimited`; else the content may lie past it |
 | `ortho`, `orthoFieldOfView` | `bool`, `std::vector<float>` | An OrthoViewpoint; `orthoBounds()` gives its left, bottom, right and top |
 | `cameraChanged` | `bool` | Differs from the last one handed out |
+| `projection` | `std::optional<sdk::HostProjection>` | The host's own projection, on the camera of a view it registered with `setViewVolumes`. Draw that view with your own matrix |
 
-`sdk::projection(camera, aspect)` and `sdk::reverseProjection(camera, aspect)` make the matrix for all of these.
+`sdk::projection(camera, aspect)` and `sdk::reverseProjection(camera, aspect)` make the matrix from these. They do not read
+`projection`.
 
 ## BackgroundDesc
 
@@ -130,9 +143,10 @@ yourself where `headlight()` is true: directional, along the camera's view, whit
 
 | Member | Type | Meaning |
 |---|---|---|
-| `skyColor`, `skyAngle` | `std::vector<SFColor>`, `std::vector<float>` | From straight up to straight down, with an angle for each colour but the first |
+| `skyColor`, `skyAngle` | `std::vector<SFColor>`, `std::vector<float>` | From straight up to straight down, with an angle for each colour but the first. The lengths are as authored, so either list can be too short |
 | `groundColor`, `groundAngle` | The same | From straight down up |
 | `front`, `back`, `left`, `right`, `top`, `bottom` | `sdk::TextureRef` | The panorama. `hasPanorama()` says whether there is one |
 | `transparency` | `float` | Of the gradient |
 | `orientation` | `sdk::Mat4` | Its rotation in the world |
 | `revision` | `std::uint64_t` | Differs when anything above does |
+| `backgroundChanged` | `bool` | `revision` differs from the last one handed out |
