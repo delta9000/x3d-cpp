@@ -1070,11 +1070,19 @@ std::size_t fieldElements(X3DFieldType type, const std::string &s) {
 }
 } // namespace
 
+// `text` in any letter case is `word`: Python writes True and False.
+static bool isWord(std::string_view text, std::string_view word) {
+  return std::ranges::equal(text, word, [](char a, char b) { return (a >= 'A' && a <= 'Z' ? a - 'A' + 'a' : a) == b; });
+}
+
 std::any parseValue(X3DFieldType type, const std::string &s) {
   if (parse_meter::active()) parse_meter::checkFieldElements(fieldElements(type, s));
   switch (type) {
   case X3DFieldType::SFBool:
-    return std::any(SFBool(s == "true" || s == "TRUE" || s == "1"));
+  {
+    const std::string_view t = trimWhiteSpace(s);
+    return std::any(SFBool(isWord(t, "true") || t == "1"));
+  }
   case X3DFieldType::SFInt32:
     return std::any(parseInt(s));
   case X3DFieldType::SFFloat:
@@ -1202,7 +1210,7 @@ std::any parseValue(X3DFieldType type, const std::string &s) {
   }
   case X3DFieldType::MFBool:
     return readScalars<bool>(s, [](std::string_view x) {
-      return x == "true" || x == "TRUE" || x == "1";
+      return isWord(x, "true") || x == "1";
     });
   case X3DFieldType::MFInt32:
     return readScalars<int>(s, parseIntView);
@@ -1618,6 +1626,55 @@ std::any parseCheckedValue(const std::string &node, const std::string &field,
   if (auto value = readChecked(type, wire)) return std::move(*value);
   noteValueSyntax(node, field, type, wire);
   return parseValue(type, wire);
+}
+
+namespace {
+
+// Whether parseValue can read every number of a single value from `s`. It
+// takes the number a token starts with, so "5px" is 5 but "big" is nothing.
+bool readsWholeValue(X3DFieldType type, std::string_view s) {
+  const Shape shape = shapeOf(type);
+  if (shape.width == 0 || shape.multiple) return true;
+  FieldTokens tokens(s);
+  for (std::size_t n = 0; n < shape.width; ++n) {
+    const std::string_view t = trimSpace(tokens.next());
+    if (t.empty()) return false;
+    if (shape.kind == TokenKind::Bool) {
+      if (!isWord(t, "true") && !isWord(t, "false") && t != "1" && t != "0") return false;
+      continue;
+    }
+    if (shape.kind == TokenKind::Int && isIntToken(t)) continue;
+    const std::string_view number = t.front() == '+' ? t.substr(1) : t;
+    double value = 0.0;
+    if (number.starts_with("+") || (number.size() != t.size() && number.starts_with("-")) ||
+        fromChars(number.data(), number.data() + number.size(), value).ec != std::errc{} ||
+        !std::isfinite(value) || (isFloatType(type) && std::fabs(value) >= kFloatOverflow))
+      return false;
+  }
+  return true;
+}
+
+} // namespace
+
+std::any parseSuppliedValue(const std::string &node, const std::string &field,
+                            X3DFieldType type, const std::string &wire) {
+  const Shape shape = shapeOf(type);
+  if (shape.width == 0 || shape.multiple) return parseCheckedValue(node, field, type, wire);
+  auto problem = checkValueSyntax(type, wire);
+  if (!problem) return parseValue(type, wire);
+  const bool whole = readsWholeValue(type, wire);
+  if (!whole) {
+    *problem += "; the default is kept";
+    if (field == "scale" && type == X3DFieldType::SFVec3f) {
+      const auto tokens = tokenize(wire);
+      if (tokens.size() == 1 && isFloatToken(tokens[0]))
+        *problem += " (a uniform scale is \"" + tokens[0] + " " + tokens[0] + " " + tokens[0] + "\")";
+    }
+  } else if (type == X3DFieldType::SFBool) {
+    *problem += std::string("; read as ") + (std::any_cast<SFBool>(parseValue(type, wire)) ? "true" : "false");
+  }
+  recordValueDiagnostic(node, field, wire, std::move(*problem));
+  return whole ? parseValue(type, wire) : std::any{};
 }
 
 MFInt32 parsePixelTexture3DImage(const std::string &wire) {

@@ -104,6 +104,27 @@ int main() {
   CHECK(ratioFont < ratioBar - 0.2); // ...markedly sparser than the solid bar.
   CHECK(inkFont < inkBar);      // letters use less ink than filled cells.
 
+  // A glyph's quad samples no ink of its neighbours in the atlas: the edge of a
+  // glyph whose own bottom, top, left or right line is empty is clear.
+  for (std::uint32_t cp = 33; cp < 127; ++cp) {
+    ex::FontKey key;
+    key.codepoint = cp;
+    const auto glyph = fontA.metrics(key).metrics;
+    unsigned columns = 0;
+    for (int row = 0; row < 8; ++row) columns |= cr::kFont8x8[cp][row];
+    const auto clearLine = [&](g::vec2 a, g::vec2 b) {
+      for (int i = 0; i <= 64; ++i) {
+        const float t = float(i) / 64.0f;
+        if (fontA.atlas.sample({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t}).w != 0.0f) return false;
+      }
+      return true;
+    };
+    if (cr::kFont8x8[cp][7] == 0) CHECK(clearLine({glyph.u0, glyph.v0}, {glyph.u1, glyph.v0}));
+    if (cr::kFont8x8[cp][0] == 0) CHECK(clearLine({glyph.u0, glyph.v1}, {glyph.u1, glyph.v1}));
+    if (!(columns & 0x01u)) CHECK(clearLine({glyph.u0, glyph.v0}, {glyph.u0, glyph.v1}));
+    if (!(columns & 0x80u)) CHECK(clearLine({glyph.u1, glyph.v0}, {glyph.u1, glyph.v1}));
+  }
+
   // §17.2: Text is lit as any surface is. Red glows, green faces the light and
   // blue turns away from it.
   {

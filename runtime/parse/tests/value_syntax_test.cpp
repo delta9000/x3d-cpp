@@ -5,8 +5,11 @@
 #include "JsonWriter.hpp"
 #include "XmlWriter.hpp"
 #include "X3DParse.hpp"
+#include "x3d/nodes/TimeSensor.hpp"
+#include "x3d/nodes/Transform.hpp"
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -109,6 +112,76 @@ TEST_CASE("readers record coerced values as Value reader warnings") {
         R"(</IndexedFaceSet></Shape></Transform></Scene></X3D>)",
         x3d::codec::Encoding::XML);
     CHECK(valueWarnings(doc).empty());
+  }
+}
+
+TEST_CASE("a single value that cannot be read keeps the field's default") {
+  using x3d::codec::Encoding;
+  const auto scene = [](const std::string &nodes) {
+    return x3d::codec::parseDocument(
+        "<X3D version='4.0'><Scene>" + nodes + "</Scene></X3D>", Encoding::XML);
+  };
+  const auto transform = [](const x3d::runtime::X3DDocument &doc) {
+    const auto node = std::dynamic_pointer_cast<x3d::nodes::Transform>(doc.scene.rootNodes.at(0));
+    REQUIRE(node);
+    return node;
+  };
+  const x3d::core::SFVec3f one{1, 1, 1}, zero{0, 0, 0};
+
+  SUBCASE("a uniform scale, in every encoding") {
+    for (const auto &doc : {
+             scene("<Transform scale='2'/>"),
+             x3d::codec::parseDocument("#X3D V4.0 utf8\nTransform { scale 2 }\n", Encoding::ClassicVRML),
+             x3d::codec::parseDocument(
+                 R"({"X3D":{"@version":"4.0","Scene":{"-children":[{"Transform":{"@scale":[2]}}]}}})",
+                 Encoding::JSON)}) {
+      CHECK(transform(doc)->getScale() == one);
+      const auto w = valueWarnings(doc);
+      REQUIRE(w.size() == 1);
+      CHECK(anyContains(w, "Transform.scale=\"2\": expected 3 values, got 1; the default is kept "
+                           "(a uniform scale is \"2 2 2\")"));
+    }
+  }
+  SUBCASE("a short tuple and a word") {
+    const auto doc = scene("<Transform translation='1 2' scale='1 big 1' rotation='0 1 0'/>");
+    CHECK(transform(doc)->getTranslation() == zero);
+    CHECK(transform(doc)->getScale() == one);
+    CHECK(anyContains(valueWarnings(doc), "'big' is not a number; the default is kept"));
+  }
+  SUBCASE("no second report about a value the file does not hold") {
+    const auto doc = scene("<Shape><Sphere radius='big'/></Shape>");
+    CHECK(valueWarnings(doc).size() == 1);
+    CHECK(doc.rangeWarnings.empty());
+  }
+  SUBCASE("a number with a tail, and too many numbers, are still read") {
+    const auto doc = scene("<Transform translation='1px 2 3' scale='2 3 4 5'/>");
+    CHECK(transform(doc)->getTranslation() == x3d::core::SFVec3f{1, 2, 3});
+    CHECK(transform(doc)->getScale() == x3d::core::SFVec3f{2, 3, 4});
+    CHECK_FALSE(anyContains(valueWarnings(doc), "default"));
+  }
+  SUBCASE("booleans") {
+    const auto doc = scene("<TimeSensor enabled='maybe' loop='1'/><TimeSensor enabled=' false ' loop='True'/>"
+                           "<TimeSensor enabled='False'/>");
+    const auto clock = [&](std::size_t i) {
+      return std::dynamic_pointer_cast<x3d::nodes::TimeSensor>(doc.scene.rootNodes.at(i));
+    };
+    CHECK(clock(0)->getEnabled());
+    CHECK(clock(0)->getLoop());
+    CHECK_FALSE(clock(1)->getEnabled());
+    CHECK(clock(1)->getLoop());
+    CHECK_FALSE(clock(2)->getEnabled());
+    const auto w = valueWarnings(doc);
+    CHECK(anyContains(w, "'maybe' is not true or false; the default is kept"));
+    CHECK(anyContains(w, "'False' is not true or false; read as false"));
+  }
+  SUBCASE("a PROTO instance keeps the interface default") {
+    const auto doc = scene(
+        "<ProtoDeclare name='P'><ProtoInterface>"
+        "<field name='s' type='SFVec3f' accessType='inputOutput' value='3 3 3'/></ProtoInterface>"
+        "<ProtoBody><Transform><IS><connect nodeField='scale' protoField='s'/></IS></Transform>"
+        "</ProtoBody></ProtoDeclare><ProtoInstance name='P'><fieldValue name='s' value='2'/></ProtoInstance>");
+    CHECK(transform(doc)->getScale() == x3d::core::SFVec3f{3, 3, 3});
+    CHECK(anyContains(valueWarnings(doc), "the default is kept"));
   }
 }
 

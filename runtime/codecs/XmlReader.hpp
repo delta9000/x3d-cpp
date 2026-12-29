@@ -788,8 +788,8 @@ private:
           // box the value with the interface field's type; otherwise store the
           // raw string (boxed as SFString) for round trips.
           if (decl) {
-            noteValueSyntax(inst.name, fv.name, decl->type, *v);
-            fv.value = parseValue(decl->type, *v);
+            fv.value = parseSuppliedValue(inst.name, fv.name, decl->type, *v);
+            if (!fv.value.has_value()) continue; // the interface default stands
           }
           else
             fv.value = std::any(*v);

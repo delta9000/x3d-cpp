@@ -327,7 +327,7 @@ bool applyField(x3d::nodes::X3DNode &node, const FieldInfo &field,
     field.set(node, std::any(parsePixelTexture3DImage(wire)));
     return true;
   }
-  std::any v = parseCheckedValue(type, field.x3dName, field.type, wire);
+  std::any v = parseSuppliedValue(type, field.x3dName, field.type, wire);
   if (!v.has_value()) return false;
   field.set(node, v);
   return true;

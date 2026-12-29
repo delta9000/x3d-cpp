@@ -217,7 +217,12 @@ accepted; trailing garbage or another JSON value throws. The regression case
     | `collectVersionWarnings(doc)` | One `ReaderWarning{Kind::Version}` per entry of `versionUsesAbove(scene, declared)`, e.g. `IndexedFaceSet.tangent needs X3D 4.1 but the document declares 4.0`. Silent for an undeclared or non-`MAJOR.MINOR` version. The node is still read and typed. |
 
     - It parallels `rangeWarnings`/`protoWarnings`/`inlineWarnings`.
-    - A third kind, `Value`, records an authored value that `parseValue` coerced: an unparsable number token (read as 0), a short SF tuple (padded with 0), a trailing partial MF tuple (dropped), or an enum token the field does not list (ignored).
+    - A third kind, `Value`, records an authored value the reader could not take as written:
+        - A single value that is short a number (`scale='2'`), or has a word where a number belongs (`radius='big'`), leaves the field at its default, or at the interface default for a ProtoInstance `fieldValue`. The message ends in "the default is kept".
+        - A single value with a number that has a tail (`5px`) or with extra numbers is read as far as it goes.
+        - A boolean in another letter case (`True`, as Python writes it) or written `1` or `0` is read as the value it means.
+        - In a list, a word is read as 0 and a trailing partial tuple is dropped.
+        - An enum token the field does not list is ignored.
     - Readers check node fields, the default of a Script, shader or PROTO `field` (named `field.<name>`), and ProtoInstance fieldValues; `parseDocument` collects them through a thread-local `ValueDiagnosticScope` (`runtime/codecs/FieldValueIO.hpp`) and appends them after the read (VALIDATE-VALUE-SYNTAX).
     - A fourth kind, `CyclicUse`, records a USE dropped because it names an enclosing node (READ-CYCLIC-USE).
 

@@ -1181,9 +1181,9 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
                decl->type != X3DFieldType::MFEnum) {
       fv.value = readNumericValue(tok, decl->type);
       if (!fv.value.has_value()) {
-        std::string wire = build::collectFieldValue(tok, decl->type);
-        noteValueSyntax(inst.name, fname, decl->type, wire);
-        fv.value = parseValue(decl->type, wire);
+        fv.value = parseSuppliedValue(inst.name, fname, decl->type,
+                                      build::collectFieldValue(tok, decl->type));
+        if (!fv.value.has_value()) continue; // the interface default stands
       }
     } else if (tok.peek().isWord("NULL") || startsNodeValue(tok) || startsNodeList(tok)) {
       // A field the interface does not declare, holding nodes.

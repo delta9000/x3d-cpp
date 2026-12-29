@@ -195,6 +195,12 @@ void noteValueSyntax(const std::string &node, const std::string &field,
 std::any parseCheckedValue(const std::string &node, const std::string &field,
                            X3DFieldType type, const std::string &wire);
 
+// parseCheckedValue for a field that has a default to fall back on. A single
+// value that is short a number, or has a token that starts with none, gives an
+// empty std::any, and the diagnostic says that the default is kept.
+std::any parseSuppliedValue(const std::string &node, const std::string &field,
+                            X3DFieldType type, const std::string &wire);
+
 // §33.4.3: the first four words are signed MFInt32 header values. Texels
 // also accept unsigned packed pixels from §5.3.6 and preserve their 32 bits.
 x3d::core::MFInt32 parsePixelTexture3DImage(const std::string &wire);

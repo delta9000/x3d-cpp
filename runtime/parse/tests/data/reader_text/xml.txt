@@ -333,8 +333,8 @@ Value: Fog.fogType="BOGUS": not one of LINEAR, EXPONENTIAL; the default is kept 
 === booleans
 <X3D version='4.0' profile='Immersive'><Scene><Group visible='TRUE'/><Group visible='False'/><Group visible=' false '/><Group visible='0'/></Scene></X3D>
 --- warnings
-Value: Group.visible="False": 'False' is not true or false (line 1)
-Value: Group.visible="0": '0' is not true or false (line 1)
+Value: Group.visible="False": 'False' is not true or false; read as false (line 1)
+Value: Group.visible="0": '0' is not true or false; read as false (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -441,15 +441,15 @@ NameConflict (kept): duplicate DEF 'A' in the same scope (line 1)
 === numbers
 <X3D version='4.0' profile='Immersive'><Scene><Transform translation='1.5e2 -.5 +3' scale=' 1,2 , 3 ' rotation='0 1 0'/><Transform translation='1 x 3'/><Transform translation='1 2 3 4'/><Transform translation=''/></Scene></X3D>
 --- warnings
-Value: Transform.rotation="0 1 0": expected 4 values, got 3 (line 1)
-Value: Transform.translation="1 x 3": 'x' is not a number (line 1)
+Value: Transform.rotation="0 1 0": expected 4 values, got 3; the default is kept (line 1)
+Value: Transform.translation="1 x 3": 'x' is not a number; the default is kept (line 1)
 Value: Transform.translation="1 2 3 4": expected 3 values, got 4 (line 1)
-Value: Transform.translation="": expected 3 values, got 0 (line 1)
+Value: Transform.translation="": expected 3 values, got 0; the default is kept (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
-    <Transform rotation="0 1 0 0" scale="1 2 3" translation="150 -0.5 3"/>
-    <Transform translation="1 0 3"/>
+    <Transform scale="1 2 3" translation="150 -0.5 3"/>
+    <Transform/>
     <Transform translation="1 2 3"/>
     <Transform/>
   </Scene>
