@@ -267,7 +267,22 @@ TEST_CASE("meshInlineResolver: what fails inside an Inlined file reaches the ope
   write(dir / "top.x3d", document("<Inline url='\"outer.x3d\"'/>"));
   const auto doc = x3d::codec::parseFile((dir / "top.x3d").string(), "", {},
                                          x3d::codec::localFileProtoResolver, importer::meshInlineResolver());
+  write(dir / "full.x3d", "<X3D version='4.0' profile='Full'><Scene/></X3D>");
+  write(dir / "inner.x3d", "<X3D version='4.0' profile='Interchange'><Scene><Group DEF='A'/>\n"
+                           "<Inline url='\"full.x3d\"'/></Scene></X3D>");
+  const auto beyond = x3d::codec::parseFile((dir / "top.x3d").string(), "", {},
+                                            x3d::codec::localFileProtoResolver, importer::meshInlineResolver());
   fs::remove_all(dir);
+  bool named = false;
+  for (const auto &w : beyond.inlineWarnings)
+    if (w.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch) {
+      named = true;
+      const auto file = (dir / "inner.x3d").filename().string() + ": ";
+      CHECK(w.detail.find(file) != std::string::npos);
+      CHECK(w.detail.find(file) == w.detail.rfind(file));
+      CHECK(w.detail.find("outer.x3d") == std::string::npos);
+    }
+  CHECK(named);
   REQUIRE(doc.inlineWarnings.size() == 2);
   CHECK(doc.inlineWarnings[0].detail.find("inner.x3d: Bad: ") != std::string::npos);
   CHECK(doc.inlineWarnings[0].detail.find("</Scene>") != std::string::npos);

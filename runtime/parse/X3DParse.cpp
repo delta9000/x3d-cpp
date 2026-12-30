@@ -738,38 +738,46 @@ static std::string nestedDetail(const std::string &path, const std::string &name
 }
 
 void detail::keepChildWarnings(runtime::X3DDocument &sub, const std::string &path) {
+  using Kind = runtime::InlineWarning::Kind;
   using Reason = runtime::extract::ResourceDiagnostic::Reason;
+  auto &kept = sub.scene.pendingInlineWarnings;
+  // Every instance of an EXTERNPROTO that did not load says so: once is enough.
+  std::unordered_set<std::string> failures;
+  const auto keepFailure = [&](std::string detail, runtime::extract::ResourceDiagnostic &resource) {
+    if (failures.insert(detail).second)
+      kept.push_back({Kind::SourceWarning, {}, std::move(detail), std::move(resource)});
+  };
   for (auto &warning : sub.readerWarnings)
     if (warning.resource.isAuthoredDocumentError())
-      sub.scene.pendingInlineWarnings.push_back({runtime::InlineWarning::Kind::SourceWarning,
-          {}, path + ": " + warning.detail, std::move(warning.resource)});
+      kept.push_back({Kind::SourceWarning, {}, path + ": " + warning.detail, std::move(warning.resource)});
   for (auto &warning : sub.inlineWarnings)
-    if (warning.resource.reason == Reason::CapabilityMismatch ||
-        warning.resource.reason == Reason::InterfaceMismatch ||
-        warning.resource.isAuthoredDocumentError())
-      sub.scene.pendingInlineWarnings.push_back(std::move(warning));
-    else if (isLoadFailure(warning.resource))
-      sub.scene.pendingInlineWarnings.push_back({runtime::InlineWarning::Kind::SourceWarning, {},
-          warning.kind == runtime::InlineWarning::Kind::SourceWarning
-              ? std::move(warning.detail)
-              : nestedDetail(path, warning.inlineDEF, warning.detail),
-          std::move(warning.resource)});
+    if (warning.kind == Kind::CapabilityMismatch) {
+      kept.push_back({Kind::SourceWarning, {}, nestedDetail(path, warning.inlineDEF, warning.detail),
+                      std::move(warning.resource)});
+    } else if (warning.resource.reason == Reason::CapabilityMismatch ||
+               warning.resource.reason == Reason::InterfaceMismatch ||
+               warning.resource.isAuthoredDocumentError()) {
+      kept.push_back(std::move(warning));
+    } else if (isLoadFailure(warning.resource)) {
+      keepFailure(warning.kind == Kind::SourceWarning
+                      ? std::move(warning.detail)
+                      : nestedDetail(path, warning.inlineDEF, warning.detail),
+                  warning.resource);
+    }
   for (auto &warning : sub.protoWarnings) {
     const auto reason = warning.resource.reason;
-    if (isLoadFailure(warning.resource)) {
-      sub.scene.pendingInlineWarnings.push_back({runtime::InlineWarning::Kind::SourceWarning, {},
-          warning.kind == runtime::ProtoWarning::Kind::SourceWarning
-              ? std::move(warning.detail)
-              : nestedDetail(path, warning.instanceName, warning.detail),
-          std::move(warning.resource)});
-      continue;
-    }
-    if (reason != Reason::CapabilityMismatch && reason != Reason::InterfaceMismatch &&
-        !warning.resource.isAuthoredDocumentError()) continue;
-    const auto kind = reason == Reason::CapabilityMismatch
-        ? runtime::InlineWarning::Kind::CapabilityMismatch : runtime::InlineWarning::Kind::SourceWarning;
-    sub.scene.pendingInlineWarnings.push_back(
-        {kind, {}, std::move(warning.detail), std::move(warning.resource)});
+    if (isLoadFailure(warning.resource))
+      keepFailure(warning.kind == runtime::ProtoWarning::Kind::SourceWarning
+                      ? std::move(warning.detail)
+                      : nestedDetail(path, warning.instanceName, warning.detail),
+                  warning.resource);
+    else if (reason == Reason::CapabilityMismatch || reason == Reason::InterfaceMismatch ||
+             warning.resource.isAuthoredDocumentError())
+      kept.push_back({Kind::SourceWarning, {},
+                      warning.kind == runtime::ProtoWarning::Kind::CapabilityMismatch
+                          ? nestedDetail(path, warning.instanceName, warning.detail)
+                          : std::move(warning.detail),
+                      std::move(warning.resource)});
   }
 }
 
