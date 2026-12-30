@@ -3,7 +3,10 @@ export { X3DWebGPUView } from './webgpu/view.js';
 import { SHADERS } from './webgpu/shaders.js';
 
 export async function requestDevice() {
-  if (!navigator.gpu) throw new Error('this browser does not offer WebGPU; open the page in a recent Chrome, Edge or Safari');
+  // Browsers hide navigator.gpu from pages on plain http, except on localhost.
+  if (!navigator.gpu) throw new Error(globalThis.isSecureContext === false
+    ? 'browsers offer WebGPU only to secure pages; open this one over https, or on localhost'
+    : 'this browser does not offer WebGPU; open the page in a recent Chrome, Edge or Safari');
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) throw new Error('the browser offers WebGPU but gave no GPU adapter, usually because the GPU is blocklisted or hardware acceleration is off');
   // Large SH streams can exceed WebGPU's default 128 MiB per binding.

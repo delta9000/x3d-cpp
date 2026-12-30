@@ -90,6 +90,12 @@ def test_the_page_links_what_was_unpacked(tmp_path):
     assert "no package" in downloads.page([("Linux", None, [])], tools, "a/b")
 
 
+def test_the_page_offers_the_viewer_only_when_it_was_built():
+    assert "x3d-viewer" not in downloads.page([], [], "a/b")
+    text = downloads.page([], [], "a/b", ("x3d-viewer.zip", 3_600_000, "abc123"))
+    assert 'href="x3d-viewer.zip"' in text and "abc123" in text and "4 MB" in text
+
+
 def test_an_artifact_without_the_package_is_an_error(tmp_path):
     archive = tmp_path / "a.zip"
     with zipfile.ZipFile(archive, "w") as packed:

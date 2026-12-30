@@ -354,8 +354,11 @@ Splat LOD selection retains its shared budget across placements.
 ## Headless rendering
 
 Playwright's Chromium exposes WebGPU in headless mode with
-`--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan`,
-on a page served over http (`navigator.gpu` is absent on `about:blank`). The
+`--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader --enable-features=Vulkan`. A page that
+also shows a WebGPU canvas needs `--use-angle=vulkan`, or the first frame it presents ends the GPU
+process; [test a page without a GPU](../../how-to/put-a-world-on-your-web-page.md#5-test-it-without-a-gpu)
+has the whole recipe. The page must be
+served over http (`navigator.gpu` is absent on `about:blank`). The
 adapter is SwiftShader, a CPU implementation that compiles a pipeline at its
 first draw (about 10 s for the lit pipeline and for the volume pipeline); the
 server keeps them for later scenes. `server.mjs` serves

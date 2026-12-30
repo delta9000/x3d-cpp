@@ -116,6 +116,7 @@ nav:
       - Work with scene files:
           - Get the tools without compiling: how-to/get-the-tools.md
           - View a scene while you edit it: how-to/view-a-scene-live.md
+          - Put a world on your own web page: how-to/put-a-world-on-your-web-page.md
           - Convert a scene: how-to/convert-a-scene.md
           - Import a model: how-to/import-a-model.md
           - Build a scene in code: how-to/build-a-scene-in-code.md

@@ -136,7 +136,8 @@ binaries you distribute that link it.
   Zstandard         zstd/ in the same Basis Universal release  BSD-3-Clause
                     (v1.5.7 decompressor, © Meta Platforms, Inc. and affiliates.
                      See zstd/LICENSE in the fetched release.)
-  Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON)
+  Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON; also
+                     in the browser viewer)
                     (fetched v5.5.0 and patched at configure time with
                      runtime/physics/jolt/jolt-soft-contacts.patch, which adds
                      soft contacts, jolt-finite-bodies.patch, which keeps

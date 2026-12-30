@@ -92,7 +92,8 @@ export class X3DViewerElement extends HTMLElement {
       // WebGPU is the only renderer: without it the element shows why in place of the world.
       try {
         this.view = await startWebGPUCanvas(this.canvas, browser,
-          { glyphAtlas: glyphs.atlas, onFrame: () => this.pickers.sync(), onLost: why => this._noWebGPU(why) });
+          { glyphAtlas: glyphs.atlas, pageScroll: this.getAttribute('scroll') === 'page',
+            onFrame: () => this.pickers.sync(), onLost: why => this._noWebGPU(why) });
       } catch (e) { this._noWebGPU(e.message); }
       browser.addEventListener('anchor', ev => this._anchor(ev, 'x3d-anchor'));
       browser.addEventListener('loadurl', ev => this._anchor(ev, 'x3d-loadurl'));
@@ -114,6 +115,12 @@ export class X3DViewerElement extends HTMLElement {
   load(url) { return this._load(fileName(url), () => this.browser.loadURL(url)); }
   /** Load a world from text, with a base url for what it references. */
   loadString(text, baseURL) { return this._load('', () => this.browser.loadString(text, baseURL)); }
+  /** A PNG Blob of the world as it is now, at the element's size. Rejects when WebGPU is missing or no world is loaded. */
+  async capture() {
+    await this.ready;
+    if (this.gpuProblem) throw new Error(this.gpuProblem);
+    return this.view.capture();
+  }
   async _load(name, start) {
     this._say(name ? `Loading ${name}…` : 'Loading…', 'busy');
     try { await start(); } catch (e) {
@@ -135,6 +142,7 @@ export class X3DViewerElement extends HTMLElement {
     this.msg.hidden = !text;
   }
   _error(e, what = 'Could not load the world') { this._say(`${what}: ${e.message}`, 'error'); }
+  // `gpuProblem` tells a page why there is no picture, so it can show something of its own.
   _noWebGPU(why) { this.gpuProblem = why; this.bar.hidden = true; this._say(''); }
   // Follow a non-fragment Anchor or a Script's Browser.loadURL: X3D worlds
   // load in place, anything else opens a page.

@@ -2,7 +2,7 @@
 // (x3d-webgpu.js): ticks the runtime from the frame clock, syncs the render feed, draws into the
 // canvas, and turns pointer, wheel, touch and keyboard input into runtime navigation and sensors.
 import { MODIFIERS, NAV_KEYS } from './x3d.js';
-import { X3DWebGPUView, requestDevice } from './x3d-webgpu.js';
+import { X3DWebGPUView, renderToPixels, requestDevice } from './x3d-webgpu.js';
 
 const ACTION_KEYS = { F1: 1, F2: 2, F3: 3, F4: 4, F5: 5, F6: 6, F7: 7, F8: 8, F9: 9, F10: 10, F11: 11, F12: 12,
   Home: 13, End: 14, PageUp: 15, PageDown: 16, ArrowUp: 17, ArrowDown: 18, ArrowLeft: 19, ArrowRight: 20 };
@@ -41,8 +41,9 @@ export async function startWebGPUCanvas(canvas, browser, { onLost, ...options } 
 }
 
 export class WebGPUCanvas {
-  constructor(canvas, device, browser, { glyphAtlas, onFrame } = {}) {
-    Object.assign(this, { canvas, device, browser, glyphAtlas, onFrame });
+  /** With `pageScroll` the wheel and vertical swipes scroll the page around the canvas; Ctrl and the wheel, or a pinch, still zoom. */
+  constructor(canvas, device, browser, { glyphAtlas, onFrame, pageScroll = false } = {}) {
+    Object.assign(this, { canvas, device, browser, glyphAtlas, onFrame, pageScroll });
     this.format = navigator.gpu.getPreferredCanvasFormat();
     this.ctx = canvas.getContext('webgpu');
     this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
@@ -102,13 +103,14 @@ export class WebGPUCanvas {
     this._raf = requestAnimationFrame(() => this._frame());
     const br = this.browser;
     if (!br.session || !this.view || this.paused || this.waiting) return;
-    // At most two frames queued on the GPU: a browser whose GPU falls behind the
-    // animation frames would otherwise pile up staged uploads (skinned meshes
-    // write their vertices every frame) until the device runs out of memory.
-    if (this._inFlight >= 2) return;
     this._resize();
     if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
     this._tick();
+    // At most two frames queued on the GPU: a browser whose GPU falls behind the
+    // animation frames would otherwise pile up staged uploads (skinned meshes
+    // write their vertices every frame) until the device runs out of memory.
+    // The world runs on meanwhile, so a slow GPU delays pictures but not clicks.
+    if (this._inFlight >= 2 || this._capturing) return;
     this._readOptions(); this._resize();
     this.view.sync(false);
     const enc = this.device.createCommandEncoder();
@@ -122,6 +124,21 @@ export class WebGPUCanvas {
     if (!this._fpsAt) this._fpsAt = now;
     if (now - this._fpsAt >= 1000) { this.fps = Math.round(this.frames * 1000 / (now - this._fpsAt)); this.frames = 0; this._fpsAt = now; }
     this.onFrame?.(this);
+  }
+  /** Draws the world as it is now, at the canvas's size in pixels, and resolves to a PNG Blob. It
+   *  does not read the canvas, so it also works where the page's canvas is not shown. */
+  async capture() {
+    let view;
+    do { ({ view } = this); if (!view) throw new Error('no world is loaded'); await this.ready; } while (view !== this.view);
+    this._resize(); this._readOptions(); view.sync(false);
+    const [w, h] = this.size;
+    this._capturing = (this._capturing || 0) + 1;   // a slow GPU draws the picture before more frames
+    const px = await renderToPixels(view, w, h).finally(() => { this._capturing--; });
+    if (this.format === 'bgra8unorm') for (let i = 0; i < px.length; i += 4) [px[i], px[i + 2]] = [px[i + 2], px[i]];
+    for (let i = 3; i < px.length; i += 4) px[i] = 255;   // the canvas is opaque
+    const image = new OffscreenCanvas(w, h);
+    image.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h), 0, 0);
+    return image.convertToBlob({ type: 'image/png' });
   }
   // The pick ray through a point (x, y in [0, 1] from the top left) of a viewport, from camera `c`,
   // and the distance along it to the far plane.
@@ -142,7 +159,7 @@ export class WebGPUCanvas {
   }
   _bindInput() {
     const cv = this.canvas, br = this.browser;
-    cv.style.touchAction = 'none'; if (!cv.hasAttribute('tabindex')) cv.tabIndex = 0;
+    cv.style.touchAction = this.pageScroll ? 'pan-y' : 'none'; if (!cv.hasAttribute('tabindex')) cv.tabIndex = 0;
     this._pointers = new Map(); this._mods = 0; this._wheel = 0;
     const norm = ev => { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; };
     const send = (x, y, button, present = true) => {
@@ -210,7 +227,8 @@ export class WebGPUCanvas {
     cv.addEventListener('pointerleave', ev => { if (!this._pointers.size && br.session) { const [x, y] = norm(ev); send(x, y, false, false); } });
     cv.addEventListener('contextmenu', ev => ev.preventDefault());
     cv.addEventListener('wheel', ev => {
-      if (!br.session) return; ev.preventDefault();
+      if (!br.session || (this.pageScroll && !ev.ctrlKey)) return;
+      ev.preventDefault();
       const px = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
       this._wheel -= px * (ev.ctrlKey ? 0.01 : 0.0015);
     }, { passive: false });
