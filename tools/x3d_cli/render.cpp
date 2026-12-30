@@ -10,7 +10,6 @@
 
 #include <array>
 #include <cstdio>
-#include <fstream>
 #include <iostream>
 #include <optional>
 #include <sstream>
@@ -40,15 +39,17 @@ const char *const kUsage =
     "      --time S            seconds after the scene starts (default 0)\n"
     "      --scenario FILE     input to play until then, as `x3d run` takes it;\n"
     "                          without --time, to the end of the scenario\n"
-    "      --fps N             ticks per second on the way (default 30)\n"
+    "      --fps N             ticks per second on the way (default 30, or the\n"
+    "                          scenario's)\n"
     "      --size WxH          pixels (default 640x480, at most 8192 a side)\n"
     "      --samples 1|4       samples per pixel (default 4)\n"
     "\n"
     "  A scene that binds no Viewpoint is seen from the default one, 0 0 10. Textures,\n"
     "  Inlines and Script files are read from the scene's directory.\n"
     "\n"
-    "  Exit codes: 0 drawn, 1 usage or scenario error, 2 parse, IO or run failure,\n"
-    "  3 the picture is empty (it is still written).\n";
+    "  Exit codes: 0 drawn, 1 usage or scenario error, or a --viewpoint or --frame that\n"
+    "  the scene does not have, 2 parse, IO or run failure, 3 the picture is empty (it is\n"
+    "  still written).\n";
 
 core::SFVec3f parsePoint(const std::string &option, const std::string &text) {
   std::istringstream in(text);
@@ -179,18 +180,11 @@ int cmdRender(const std::vector<std::string> &args) {
       std::cerr << "error: cannot encode the picture\n";
       return 2;
     }
-    if (output == "-") {
-      std::cout << png << std::flush;
-      if (!std::cout) {
-        std::cerr << "error: cannot write to stdout\n";
-        return 2;
-      }
-    } else {
-      std::ofstream out(output, std::ios::binary);
-      if (!(out << png << std::flush)) {
-        std::cerr << "error: cannot write '" << output << "'\n";
-        return 2;
-      }
+    try {
+      detail::writeOutput(output == "-" ? std::string() : output, png);
+    } catch (const std::exception &e) {
+      std::cerr << "error: " << e.what() << "\n";
+      return 2;
     }
     auto &report = output == "-" ? std::cerr : std::cout;
     report << (output == "-" ? std::string("picture") : output) << ": " << picture.width << "x"

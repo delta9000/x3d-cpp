@@ -2,7 +2,7 @@
 title: Tour the x3d command line
 summary: Convert, validate, simulate, drive, export, canonicalize and import one small scene with the x3d tool, without writing code.
 tags: [tutorial, cli, getting-started]
-updated: 2026-12-25
+updated: 2026-12-30
 related:
   - ../reference/subsystems/cli-suite.md
   - first-scene.md
@@ -249,10 +249,12 @@ x3d extract spin.x3d -o spin.glb
 ```
 
 ```text
+note: 1 Material(s) exported as metallic-roughness (specular and ambient colour lost): Material
 extract: 1 node(s), 1 mesh(es), 1 material(s), 0 texture(s), 0 light(s), 0 camera(s), 1 animation(s), 12 triangle(s) written to 'spin.glb'
 ```
 
-Open `spin.glb` in any glTF viewer to see the box turn.
+A `note:` names what the format cannot hold as it was. Open `spin.glb` in any glTF
+viewer to see the box turn.
 
 ## 7. Write the canonical form
 

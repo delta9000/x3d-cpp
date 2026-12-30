@@ -2,7 +2,7 @@
 title: x3drc-serve
 summary: "Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes."
 tags: [reference, x3drc, cli, server]
-updated: 2026-12-25
+updated: 2026-12-30
 related:
   - x3drc.md
   - subsystems/x3drc-server.md
@@ -68,7 +68,7 @@ milliseconds); a sign or a suffix is an error.
 | `maxClientBytes` | 67108864 | `maxClientBytes` |
 | `maxClientRoutes` | 4096 | `maxClientRoutes` |
 | `maxClientPlacements` | 100000 | `maxClientPlacements` |
-| `maxPictureSide` | 1024 | `maxPictureSide` |
+| `maxPictureSide` | 1024, from 1 to 8192 | `maxPictureSide` |
 | `serviceBudgetMs` | 4 | how long to go on answering requests before returning to the clock |
 
 ## Pictures and the pointer
@@ -78,6 +78,7 @@ milliseconds); a sign or a suffix is an error.
 | Pictures | [`view.render`](x3drc.md#pictures-and-clicks) draws with the CPU renderer, on the thread that ticks: a large picture of a heavy scene delays the next tick |
 | Pointer | The pointing-device sensors and Anchors run, and only `pointer.click` moves the pointer |
 | An Anchor that is clicked | Binds a `#Viewpoint` of the scene. Any other url is written to stderr and not loaded |
+| Inlines | Loaded with the scene as `x3d render` loads them, glTF, BVH and splat files included. A later change of `load` or `url` loads nothing |
 | Files | Textures and other assets are read from the scene's directory and below |
 
 ## Clock
@@ -105,13 +106,15 @@ against the scene's directory.
 
 | Stream | Content |
 |---|---|
-| stderr | `listening on ws://HOST:PORT/x3drc`, `console at http://HOST:PORT/`, a note when the policy exposes nothing to its observers and operators, errors, Java host messages, and the audit log under `--audit -` |
+| stderr | `listening on ws://HOST:PORT/x3drc`, `console at http://HOST:PORT/`, a note when the policy exposes nothing to its observers and operators, the [scene warnings](subsystems/cli-suite.md#commands) of `x3d run`, errors, Java host messages, and the audit log under `--audit -` |
 | stdout | Under `--stdio`, the protocol; the usage under `--help`; otherwise nothing |
 
 ## Exit codes
 
+They mean the same as those of the [`x3d` command](subsystems/cli-suite.md#commands).
+
 | Code | When |
 |---|---|
 | 0 | Stopped by a signal, stdin closed under `--stdio`, or `--help` |
-| 1 | The scene failed to load, or a transport could not start (for example the port is in use, or `--listen` names another interface without `--allow-remote`) |
-| 2 | Bad options, a `--listen` that is not `HOST:PORT`, a policy error, an unreadable `--console` or `--audit` file, or `--java` in a build without the Java host |
+| 1 | Usage error: bad options, a `--listen` that is not `HOST:PORT`, or `--java` in a build without the Java host |
+| 2 | The scene failed to load, a policy error, a `--console` or `--audit` file that cannot be opened, or a transport that could not start (for example the port is in use, or `--listen` names another interface without `--allow-remote`) |

@@ -90,12 +90,12 @@ void handleSignals() {
 
 void usage(std::ostream &out) {
   out << "usage: x3drc-serve SCENE [options]\n"
-         "  --policy FILE        tokens, exposed surface, origins and hosts (JSON)\n"
+         "  --policy FILE        who may connect, see, write, edit, look and click (JSON)\n"
          "  --listen HOST:PORT   serve WebSocket at ws://HOST:PORT/x3drc (port 0: any)\n"
          "  --allow-remote       allow a non-loopback --listen host (put TLS in front)\n"
          "  --stdio              serve one session on stdin/stdout\n"
          "  --stdio-role ROLE    role of the stdio session (default: the policy's, else operator)\n"
-         "  --rate HZ            ticks per second (default 60)\n"
+         "  --rate HZ            ticks per second, 0.001 to 1000 (default 60)\n"
          "  --paused             start with the clock stopped (SIGUSR1 toggles, or\n"
          "                       Ctrl+Break on Windows)\n"
          "  --audit FILE         append the audit log to FILE ('-' for stderr)\n"
@@ -112,13 +112,16 @@ void usage(std::ostream &out) {
          "                       maxEditPlacements, maxClientNodes, maxClientBytes,\n"
          "                       maxClientRoutes, maxClientPlacements,\n"
          "                       serviceBudgetMs)\n"
-         "  --help               print this and exit\n";
+         "  --help               print this and exit\n"
+         "\n"
+         "Exit codes: 0 stopped by a signal or by the end of stdin, 1 usage error, 2 a scene,\n"
+         "policy or other file that cannot be used, or an address it cannot listen on.\n";
 }
 
 /// A command line that cannot be run: one line that says why.
 int misuse(const std::string &why) {
   std::cerr << "x3drc-serve: " << why << "\nSee x3drc-serve --help.\n";
-  return 2;
+  return 1;
 }
 
 } // namespace
@@ -134,7 +137,7 @@ int main(int argc, char **argv) {
   const std::vector<std::string> args(argv + 1, argv + argc);
   if (args.empty()) {
     usage(std::cerr);
-    return 2;
+    return 1;
   }
   x3d::cli::Args a(args);
   if (a.wantsHelp()) {
@@ -185,7 +188,7 @@ int main(int argc, char **argv) {
 #ifndef X3DRC_HAVE_JAVA
   if (java) {
     std::cerr << "x3drc-serve: built without the Java Script host (needs a JDK 17+ at configure time)\n";
-    return 2;
+    return 1;
   }
 #endif
 
@@ -216,7 +219,10 @@ int main(int argc, char **argv) {
     else if (name == "maxInboundBytes") l.maxInboundBytes = value;
     else if (name == "helloTimeoutMs") l.helloTimeout = std::chrono::milliseconds(value);
     else if (name == "queryPageMax") l.queryPageMax = value;
-    else if (name == "maxPictureSide") l.maxPictureSide = std::min<std::size_t>(value, 8192);
+    else if (name == "maxPictureSide") {
+      if (value < 1 || value > 8192) return misuse("--limit maxPictureSide takes 1 to 8192, not '" + text + "'");
+      l.maxPictureSide = value;
+    }
     else if (name == "maxEdits") l.maxEdits = value;
     else if (name == "maxEditTextBytes") l.maxEditTextBytes = value;
     else if (name == "maxEditNodes") l.maxEditNodes = value;
@@ -230,8 +236,9 @@ int main(int argc, char **argv) {
   }
   std::string consolePage;
   if (!consolePath.empty()) {
+    std::error_code ec;
     std::ifstream in(consolePath, std::ios::binary);
-    if (!in) {
+    if (!in || std::filesystem::is_directory(consolePath, ec)) {
       std::cerr << "x3drc-serve: cannot open " << consolePath << "\n";
       return 2;
     }
@@ -253,12 +260,17 @@ int main(int argc, char **argv) {
     x3d::cli::requireFile(scenePath);
   } catch (const std::exception &e) {
     std::cerr << "x3drc-serve: " << e.what() << "\n";
-    return 1;
+    return 2;
   }
-  auto loaded = x3d::sdk::loadFile(scenePath);
-  if (!loaded.ok()) {
-    std::cerr << "x3drc-serve: cannot load '" << scenePath << "': " << x3d::cli::printable(loaded.message) << "\n";
-    return 1;
+  // Read as `x3d run` and `x3d render` do, so that a model an Inline names is there too.
+  x3d::sdk::X3DDocument document;
+  try {
+    document = x3d::sdk::parseFile(scenePath, "", {}, x3d::sdk::localFileProtoResolver, x3d::sdk::meshInlineResolver());
+    x3d::cli::printWarnings(document, std::cerr);
+    x3d::cli::printRouteWarnings(document.scene, std::cerr);
+  } catch (const std::exception &e) {
+    std::cerr << "x3drc-serve: failed to parse '" << scenePath << "': " << x3d::cli::printable(e.what()) << "\n";
+    return 2;
   }
   x3d::sdk::SessionOptions sessionOptions;
   sessionOptions.baseUrl = std::filesystem::absolute(scenePath).parent_path().string() + "/";
@@ -283,7 +295,13 @@ int main(int argc, char **argv) {
     if (picture.truncated) reply.warnings.push_back("the scene is too large to draw whole; the picture lacks a part");
     return reply;
   };
-  auto session = x3d::sdk::RuntimeSession::create(std::move(loaded.document), sessionOptions);
+  std::unique_ptr<x3d::sdk::RuntimeSession> session;
+  try {
+    session = x3d::sdk::RuntimeSession::create(std::move(document), sessionOptions);
+  } catch (const std::exception &e) {
+    std::cerr << "x3drc-serve: cannot run '" << scenePath << "': " << x3d::cli::printable(e.what()) << "\n";
+    return 2;
+  }
 #if defined(X3DRC_HAVE_SCRIPT) || defined(X3DRC_HAVE_JAVA)
   {
     // Each Script runs on the engine that loads the first usable entry of its url.
@@ -363,7 +381,7 @@ int main(int argc, char **argv) {
                                                 options.limits.maxMessageBytes);
   } catch (const std::exception &e) {
     std::cerr << "x3drc-serve: " << e.what() << "\n";
-    return 1;
+    return 2;
   }
 
   handleSignals();

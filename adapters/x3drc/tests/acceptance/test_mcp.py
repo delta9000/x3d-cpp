@@ -127,6 +127,11 @@ class Room(unittest.TestCase):
         self.assertEqual(watched["Json#translation"]["changes"], 0)
         self.assertEqual(watched["Curtain#translation"]["changes"], 1)
 
+    def test_a_refused_watch_leaves_nothing_subscribed(self):
+        self.fails("x3d_edit", {"edits": [{"edit": "insert", "text": "<Transform DEF='Door'/>"}],
+                                "watch": ["Door#translation", "Nope#translation"]})
+        self.assertEqual(self.adapter.client._subs, {})
+
     def test_a_change_that_was_made_is_never_reported_as_failed(self):
         done = self.ok("x3d_edit", {"edits": [{"edit": "insert", "as": "b", "text": "<Transform DEF='Dup'/>"}],
                                     "watch": ["$b#nosuch", "$b::Zed#translation", "$b#translation"], "seconds": 0})
@@ -215,6 +220,13 @@ class Setup(unittest.TestCase):
         out, _ = proc.communicate("".join(json.dumps(line) + "\n" for line in lines), timeout=60)
         first, second = [json.loads(line) for line in out.splitlines()]
         return first["result"]["instructions"], second["result"]
+
+    def test_a_usage_error_exits_1(self):
+        for flags in ((), ("--bogus",), ("--serve",)):
+            out = subprocess.run([sys.executable, "-m", "x3drc.mcp", *flags], stdin=subprocess.DEVNULL,
+                                 capture_output=True, text=True, timeout=30)
+            self.assertEqual((out.returncode, out.stdout), (1, ""), out.stderr)
+            self.assertIn("x3drc-mcp: error: ", out.stderr)
 
     def test_the_reason_reaches_the_agent(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -35,7 +35,7 @@ static const SubCmd kCmds[] = {
     {"canonicalize","Emit the X3D Canonical Form (X3DC14N)",        x3d::cli::cmdCanonicalize},
     // sim: headless behavior simulation / field-change trace
     {"sim",         "Headless behavior simulation + field-change trace", x3d::cli::cmdSim},
-    {"run",         "Run a scene under a scripted input scenario; prints a JSON trace", x3d::cli::cmdRun},
+    {"run",         "Play timed input to a scene and print its events as JSON", x3d::cli::cmdRun},
     {"render",      "Draw a picture of a scene as PNG",             x3d::cli::cmdRender},
     {"view",        "Serve a scene to the browser viewer and reload it on save", x3d::cli::cmdView},
 };
@@ -53,9 +53,9 @@ std::string topUsage() {
         s += "  " + cmd.name + std::string(14 - cmd.name.size(), ' ') + cmd.brief + "\n";
     return s +
            "\n"
-           "Exit codes: 0 ok, 1 usage error, 2 parse, IO or run failure, 3 'validate' or\n"
-           "'import --verify' found issues or 'render' drew an empty picture, 4 content\n"
-           "lost ('convert', or --fail-on-loss).\n";
+           "Exit codes: 0 ok, 1 usage or scenario error, 2 parse, IO or run failure,\n"
+           "3 'validate' or 'import --verify' found issues or 'render' drew an empty picture,\n"
+           "4 content lost ('convert', or --fail-on-loss).\n";
 }
 
 #ifdef _WIN32
