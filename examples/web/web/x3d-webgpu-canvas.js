@@ -48,12 +48,13 @@ export class WebGPUCanvas {
     this.ctx = canvas.getContext('webgpu');
     this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
     this.view = null; this.depth = null; this.size = [0, 0]; this.frames = 0; this.fps = 0;
+    this.drawing = true;   // false: the world runs and takes input, and only capture() draws
     this._bindInput();
     // X3D time is seconds since 1970, so a clock whose one cycle ended long ago stays still.
     browser.startTime = () => Date.now() / 1000;
     browser.browserOptions = { ...browser.browserOptions, Antialiased: 'TRUE', TextureQuality: 'Medium' };
     browser.addEventListener('load', () => this._onLoad());
-    browser.addEventListener('unload', () => this._drop());
+    browser.addEventListener('worldunload', () => this._drop());
     this._raf = requestAnimationFrame(() => this._frame());
   }
   /** Stops drawing and ignores later loads. */
@@ -110,7 +111,7 @@ export class WebGPUCanvas {
     // animation frames would otherwise pile up staged uploads (skinned meshes
     // write their vertices every frame) until the device runs out of memory.
     // The world runs on meanwhile, so a slow GPU delays pictures but not clicks.
-    const behind = this._inFlight >= 2 || this._capturing > 0;
+    const behind = !this.drawing || this._inFlight >= 2 || this._capturing > 0;
     if (!behind) this._resize();   // a new size clears the canvas, so only a frame that draws may set it
     if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
     this._tick();
@@ -161,6 +162,26 @@ export class WebGPUCanvas {
     const tx = aspect >= 1 ? tan * aspect : tan, ty = aspect >= 1 ? tan : tan / aspect;
     const d = rotate(rot, [nx * tx, ny * ty, -1]), n = Math.hypot(...d);
     return { origin: eye, direction: d.map(v => v / n), far: far * n };
+  }
+  /** Where a world point shows: `[x, y]` as a pointer event's clientX and clientY, or null behind the
+   *  camera. It is that of the active layer, and may lie outside the canvas or behind other geometry. */
+  screenPoint([px, py, pz]) {
+    const r = this.canvas.getBoundingClientRect(), c = this.browser.camera(), m = c.view;
+    const [left, right, bottom, top] = this.view?.layers?.find(l => l.active)?.viewport ?? [0, 1, 0, 1];
+    const w = (right - left) * r.width, h = (top - bottom) * r.height, aspect = w / h;
+    const [x, y, z] = [0, 1, 2].map(i => m[i] * px + m[4 + i] * py + m[8 + i] * pz + m[12 + i]);
+    let nx, ny;
+    if (z >= 0) return null;
+    if (c.ortho) {
+      const [l, b, rt, t] = c.ortho_extent;
+      let hw = (rt - l) / 2, hh = (t - b) / 2;
+      if (aspect > hw / hh) hw = hh * aspect; else hh = hw / aspect;
+      nx = (x - (l + rt) / 2) / hw; ny = (y - (b + t) / 2) / hh;
+    } else {
+      const tan = Math.tan((c.field_of_view > 0 ? c.field_of_view : Math.PI / 4) / 2);
+      nx = x / -z / (aspect >= 1 ? tan * aspect : tan); ny = y / -z / (aspect >= 1 ? tan : tan / aspect);
+    }
+    return [r.left + left * r.width + (nx + 1) / 2 * w, r.top + (1 - top) * r.height + (1 - ny) / 2 * h];
   }
   _bindInput() {
     const cv = this.canvas, br = this.browser;
@@ -245,7 +266,7 @@ export class WebGPUCanvas {
     // its key-down's (Shift changed in between), and a canvas that loses focus gets no key-up at all.
     const held = new Map();
     const release = code => { const up = held.get(code); held.delete(code); if (br.session) up?.(); };
-    br.addEventListener('unload', () => held.clear());
+    br.addEventListener('worldunload', () => held.clear());
     cv.addEventListener('keydown', ev => {
       if (!br.session) return;
       this._mods = modsOf(ev);

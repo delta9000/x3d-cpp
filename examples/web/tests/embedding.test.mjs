@@ -41,6 +41,42 @@ test('the world runs and takes clicks while the GPU has not finished its frames'
   } finally { done(); }
 });
 
+test('with drawing off the world runs and takes clicks, and no frame is drawn', async () => {
+  let submitted = 0;
+  const queue = new Proxy({}, { get: (_, key) => key === 'submit' ? () => { submitted++; } : standIn() });
+  const { browser, view, fire, done } = await running(BUTTON, { device: fakeDevice({ queue }) });
+  try {
+    pumpFrame();
+    const drawn = submitted, from = browser.time;
+    view.drawing = false;
+    let touches = 0;
+    browser.node('T').on('touchTime', () => touches++);
+    fire('pointerdown'); pumpFrame(); fire('pointerup'); pumpFrame();
+    assert.deepEqual([touches, submitted], [1, drawn]);
+    assert.ok(browser.time > from);
+    view.drawing = true; await new Promise(setImmediate); pumpFrame();
+    assert.ok(submitted > drawn);
+  } finally { done(); }
+});
+
+test('screenPoint gives the place where a pointer meets the world point', async () => {
+  const views = [`<Viewpoint position='1 2 9' orientation='0 1 0 0.3' fieldOfView='0.6'/>`,
+    `<OrthoViewpoint position='1 2 9' orientation='0 1 0 0.3' fieldOfView='-3 -2 5 4'/>`];
+  const layer = `<LayerSet activeLayer='1' order='1'><Layer><Viewport clipBoundary='0.5 1 0 0.5'/>${views[0]}<Shape><Box/></Shape></Layer></LayerSet>`;
+  for (const body of [...views, layer]) for (const [width, height] of [[640, 300], [200, 500]]) {
+    const { browser, canvas, view, done } = await running(`${body}<Shape><Box/></Shape>`);
+    try {
+      Object.assign(canvas, { clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ left: 10, top: 20, width, height }) });
+      pumpFrame();
+      const c = browser.camera(), [l, r, b, t] = body === layer ? [0.5, 1, 0, 0.5] : [0, 1, 0, 1];
+      const ray = view._ray(c, 0.2, 0.7, width * (r - l) / (height * (t - b)));
+      const [x, y] = view.screenPoint(ray.origin.map((o, i) => o + 7 * ray.direction[i]));
+      assert.ok(Math.abs(x - (10 + width * (l + 0.2 * (r - l)))) < 0.01 && Math.abs(y - (20 + height * (1 - t + 0.7 * (t - b)))) < 0.01, `${x} ${y}`);
+      assert.equal(view.screenPoint(ray.origin.map((o, i) => o - 7 * ray.direction[i])), null);
+    } finally { done(); }
+  }
+});
+
 // A canvas whose GPU finishes frames only when told to.
 async function behind(body) {
   let waiting = [];

@@ -34,7 +34,7 @@ export class NavigationPickers {
     viewpoints.onchange = () => browser.session && browser.bindViewpoint(+viewpoints.value);
     modes.onchange = () => browser.session && browser.setNavigationMode(modes.value || null);
     browser.addEventListener('load', () => this._load());
-    browser.addEventListener('unload', () => { viewpoints.hidden = modes.hidden = true; });
+    browser.addEventListener('worldunload', () => { viewpoints.hidden = modes.hidden = true; });
   }
   _load() {
     const list = this.browser.viewpoints();

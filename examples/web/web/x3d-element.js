@@ -94,6 +94,7 @@ export class X3DViewerElement extends HTMLElement {
         this.view = await startWebGPUCanvas(this.canvas, browser,
           { glyphAtlas: glyphs.atlas, pageScroll: this.getAttribute('scroll') === 'page',
             onFrame: () => this.pickers.sync(), onLost: why => this._noWebGPU(why) });
+        this.view.drawing = this.drawing;
       } catch (e) { this._noWebGPU(e.message); }
       browser.addEventListener('anchor', ev => this._anchor(ev, 'x3d-anchor'));
       browser.addEventListener('loadurl', ev => this._anchor(ev, 'x3d-loadurl'));
@@ -122,6 +123,11 @@ export class X3DViewerElement extends HTMLElement {
     if (this.gpuProblem) throw new Error(this.gpuProblem);
     try { return await this.view.capture(); } catch (e) { throw this.gpuProblem ? new Error(this.gpuProblem) : e; }
   }
+  /** False stops the drawing but not the world, which still runs and takes input; capture() still draws. */
+  get drawing() { return this._drawing !== false; }
+  set drawing(on) { this._drawing = !!on; if (this.view) this.view.drawing = !!on; }
+  /** Where a world point shows on the page, as `[clientX, clientY]`; null behind the camera or without a world. */
+  screenPoint(point) { return this.view && this.browser?.session ? this.view.screenPoint(point) : null; }
   async _load(name, start) {
     this._say(name ? `Loading ${name}…` : 'Loading…', 'busy');
     try { await start(); } catch (e) {
