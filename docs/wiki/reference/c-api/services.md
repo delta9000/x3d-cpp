@@ -35,7 +35,7 @@ A negative or non-finite time, or a count past its maximum, is
 
 `x3d_build_info.physics_backend` is `"jolt"` when the library includes Jolt and
 NULL otherwise. A build without physics ignores `disable_physics`. The browser
-WebAssembly build omits Jolt.
+WebAssembly build includes Jolt and runs it on the page's thread.
 
 `x3d_session_body_state` reads a RigidBody's engine state in world coordinates:
 position, axis-angle orientation, linear and angular velocity, and `awake` (0

@@ -85,7 +85,7 @@ The interfaces can change until the first release ([API stability](api-stability
 
 | Capability | What it covers | Contract |
 |---|---|---|
-| Rigid bodies | Optional, on Jolt: every collidable, all six joints with motors and stops, chains and loops of joints, contacts with their impulse, and kinematic bodies | [Physics](subsystems/physics.md) |
+| Rigid bodies | Optional, on Jolt, and part of the browser viewer: every collidable, all six joints with motors and stops, chains and loops of joints, contacts with their impulse, and kinematic bodies | [Physics](subsystems/physics.md) |
 | H-Anim | Skinning on the CPU or with data for the GPU, displacers, motion playback, poses, joint limits, inverse kinematics and name mapping for imported skeletons | [H-Anim](subsystems/hanim.md) |
 | Particles | Every emitter and force of ParticleSystem, bounded physics, colour and texture ramps. Particles can be picked and collided with | [Particle systems](subsystems/particles.md) |
 | Sound | A built-in processor for the Sound component, rendering 1 to 32 channels with HRTF, Doppler and convolution. The host plays the samples and feeds a microphone. WAV decoding; optional MP3 | [Sound](subsystems/sound.md) |

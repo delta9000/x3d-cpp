@@ -24,6 +24,30 @@ export const captureMethods = {
     });
   },
 
+  // Remembers what the tick skip() read asks to capture.
+  _noteCaptures() {
+    const br = this.browser, b = br.b;
+    if (br.session !== this.captureSession) return;
+    b.scoped(a => {
+      const count = a.out();
+      br._check(b.fn.x3d_session_rendered_texture_count(br.session, count));
+      for (let i = 0; i < b.u32(count); i++) {
+        const t = br._read('x3d_rendered_texture_data', b.fn.x3d_session_rendered_texture_at, br.session, i);
+        if (t.render) this.pendingCaptures.add(t.target);
+      }
+      const out = a.out();
+      br._check(b.fn.x3d_session_generated_cube_maps(br.session, out));
+      const maps = b.u32(out);
+      try {
+        br._check(b.fn.x3d_generated_cube_maps_count(maps, count));
+        for (let i = 0; i < b.u32(count); i++) {
+          const cube = br._read('x3d_generated_cube_map_data', b.fn.x3d_generated_cube_maps_at, maps, i);
+          if (cube.render) this.pendingCaptures.add(cube.target);
+        }
+      } finally { b.fn.x3d_generated_cube_maps_free(maps); }
+    });
+  },
+
   _readCaptures() {
     const br = this.browser, b = br.b;
     for (const L of this.rendered) {

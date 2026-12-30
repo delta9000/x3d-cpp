@@ -14,11 +14,11 @@ export const CONTROLS = [
   ['Page Up, Page Down', 'Previous or next viewpoint'],
   ['Ctrl, Alt or Shift', 'In Explore: zoom, pan, or click to set the centre'],
 ];
-/** A <dl> of CONTROLS. */
-export function controlsList() {
+/** A <dl> of CONTROLS. With `pageScroll` the plain wheel belongs to the page. */
+export function controlsList(pageScroll = false) {
   const dl = document.createElement('dl');
   for (const [input, effect] of CONTROLS)
-    dl.append(Object.assign(document.createElement('dt'), { textContent: input }),
+    dl.append(Object.assign(document.createElement('dt'), { textContent: pageScroll ? input.replace('Wheel', 'Ctrl and wheel') : input }),
       Object.assign(document.createElement('dd'), { textContent: effect }));
   return dl;
 }

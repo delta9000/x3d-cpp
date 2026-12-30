@@ -2,7 +2,7 @@
 // (x3d-webgpu.js): ticks the runtime from the frame clock, syncs the render feed, draws into the
 // canvas, and turns pointer, wheel, touch and keyboard input into runtime navigation and sensors.
 import { MODIFIERS, NAV_KEYS } from './x3d.js';
-import { X3DWebGPUView, requestDevice } from './x3d-webgpu.js';
+import { X3DWebGPUView, renderToPixels, requestDevice } from './x3d-webgpu.js';
 
 const ACTION_KEYS = { F1: 1, F2: 2, F3: 3, F4: 4, F5: 5, F6: 6, F7: 7, F8: 8, F9: 9, F10: 10, F11: 11, F12: 12,
   Home: 13, End: 14, PageUp: 15, PageDown: 16, ArrowUp: 17, ArrowDown: 18, ArrowLeft: 19, ArrowRight: 20 };
@@ -41,8 +41,9 @@ export async function startWebGPUCanvas(canvas, browser, { onLost, ...options } 
 }
 
 export class WebGPUCanvas {
-  constructor(canvas, device, browser, { glyphAtlas, onFrame } = {}) {
-    Object.assign(this, { canvas, device, browser, glyphAtlas, onFrame });
+  /** With `pageScroll` the wheel and vertical swipes scroll the page around the canvas; Ctrl and the wheel, or a pinch, still zoom. */
+  constructor(canvas, device, browser, { glyphAtlas, onFrame, pageScroll = false } = {}) {
+    Object.assign(this, { canvas, device, browser, glyphAtlas, onFrame, pageScroll });
     this.format = navigator.gpu.getPreferredCanvasFormat();
     this.ctx = canvas.getContext('webgpu');
     this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
@@ -79,9 +80,12 @@ export class WebGPUCanvas {
     this.samples = samples; this._sized = false;
     if (this.view) this.view.samples = samples;
   }
+  _pixels() {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    return [this.canvas.clientWidth, this.canvas.clientHeight].map(n => Math.round(Math.max(1, n) * dpr));
+  }
   _resize() {
-    const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.max(1, this.canvas.clientWidth), ch = Math.max(1, this.canvas.clientHeight);
-    const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
+    const [w, h] = this._pixels();
     if (w === this.size[0] && h === this.size[1] && this._sized) return;
     this.size = [w, h]; this._sized = true;
     this.canvas.width = w; this.canvas.height = h;
@@ -91,7 +95,7 @@ export class WebGPUCanvas {
     const { samples } = this;
     this.depth = this.device.createTexture({ size: [w, h], format: 'depth32float', sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     this.msaa = samples === 1 ? null : this.device.createTexture({ size: [w, h], format: this.format, sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT });
-    if (this.browser.session) this.browser.setSurface(cw, ch);   // Layout PIXEL units are CSS pixels
+    if (this.browser.session) this.browser.setSurface(Math.max(1, this.canvas.clientWidth), Math.max(1, this.canvas.clientHeight));   // Layout PIXEL units are CSS pixels
   }
   _tick() {
     const br = this.browser;
@@ -105,10 +109,12 @@ export class WebGPUCanvas {
     // At most two frames queued on the GPU: a browser whose GPU falls behind the
     // animation frames would otherwise pile up staged uploads (skinned meshes
     // write their vertices every frame) until the device runs out of memory.
-    if (this._inFlight >= 2) return;
-    this._resize();
+    // The world runs on meanwhile, so a slow GPU delays pictures but not clicks.
+    const behind = this._inFlight >= 2 || this._capturing > 0;
+    if (!behind) this._resize();   // a new size clears the canvas, so only a frame that draws may set it
     if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
     this._tick();
+    if (behind) { this.view.skip(); return; }
     this._readOptions(); this._resize();
     this.view.sync(false);
     const enc = this.device.createCommandEncoder();
@@ -122,6 +128,22 @@ export class WebGPUCanvas {
     if (!this._fpsAt) this._fpsAt = now;
     if (now - this._fpsAt >= 1000) { this.fps = Math.round(this.frames * 1000 / (now - this._fpsAt)); this.frames = 0; this._fpsAt = now; }
     this.onFrame?.(this);
+  }
+  /** Draws the world as it is now, at the canvas's size in pixels, and resolves to a PNG Blob. It
+   *  does not read the canvas, so it also works where the page's canvas is not shown. */
+  async capture() {
+    let view;
+    do { ({ view } = this); if (!view) throw new Error('no world is loaded'); await this.ready; } while (view !== this.view);
+    this._readOptions(); view.sync(false);
+    const [w, h] = this._pixels(), most = this.device.limits.maxTextureDimension2D;
+    if (w > most || h > most) throw new Error(`the picture would be ${w} x ${h} pixels, and this GPU draws at most ${most} x ${most}`);
+    this._capturing = (this._capturing || 0) + 1;   // a slow GPU draws the picture before more frames
+    const px = await renderToPixels(view, w, h).finally(() => { this._capturing--; });
+    if (this.format === 'bgra8unorm') for (let i = 0; i < px.length; i += 4) [px[i], px[i + 2]] = [px[i + 2], px[i]];
+    for (let i = 3; i < px.length; i += 4) px[i] = 255;   // the canvas is opaque
+    const image = new OffscreenCanvas(w, h);
+    image.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h), 0, 0);
+    return image.convertToBlob({ type: 'image/png' });
   }
   // The pick ray through a point (x, y in [0, 1] from the top left) of a viewport, from camera `c`,
   // and the distance along it to the far plane.
@@ -142,7 +164,7 @@ export class WebGPUCanvas {
   }
   _bindInput() {
     const cv = this.canvas, br = this.browser;
-    cv.style.touchAction = 'none'; if (!cv.hasAttribute('tabindex')) cv.tabIndex = 0;
+    cv.style.touchAction = this.pageScroll ? 'pan-y' : 'none'; if (!cv.hasAttribute('tabindex')) cv.tabIndex = 0;
     this._pointers = new Map(); this._mods = 0; this._wheel = 0;
     const norm = ev => { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; };
     const send = (x, y, button, present = true) => {
@@ -210,7 +232,8 @@ export class WebGPUCanvas {
     cv.addEventListener('pointerleave', ev => { if (!this._pointers.size && br.session) { const [x, y] = norm(ev); send(x, y, false, false); } });
     cv.addEventListener('contextmenu', ev => ev.preventDefault());
     cv.addEventListener('wheel', ev => {
-      if (!br.session) return; ev.preventDefault();
+      if (!br.session || (this.pageScroll && !ev.ctrlKey)) return;
+      ev.preventDefault();
       const px = ev.deltaMode === 1 ? ev.deltaY * 16 : ev.deltaMode === 2 ? ev.deltaY * 400 : ev.deltaY;
       this._wheel -= px * (ev.ctrlKey ? 0.01 : 0.0015);
     }, { passive: false });

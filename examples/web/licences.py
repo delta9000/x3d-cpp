@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Writes the licence texts of everything in the browser viewer's WebAssembly modules.
 
-    licences.py SITE DRACO
+    licences.py SITE DRACO JOLT
 
-SITE gets licences/third-party.txt, licences/rust-library.html, LICENSE and NOTICE. DRACO is
-Draco's source folder. Needs cargo, and emsdk's environment (EMSDK).
+SITE gets licences/third-party.txt, licences/rust-library.html, LICENSE and NOTICE. DRACO and
+JOLT are the source folders of Draco and Jolt Physics. Needs cargo, and emsdk's environment (EMSDK).
 """
 
 import os
@@ -19,9 +19,9 @@ from licences import Notices, importers  # noqa: E402
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) != 4:
         sys.exit(__doc__)
-    out, draco = Path(sys.argv[1]) / "licences", Path(sys.argv[2])
+    out, draco, jolt = Path(sys.argv[1]) / "licences", Path(sys.argv[2]), Path(sys.argv[3])
     emscripten = Path(os.environ["EMSDK"]) / "upstream/emscripten"
     notices = Notices()
     crates = notices.add_crates(ROOT / "examples/web/glsl/Cargo.toml", "wasm32-unknown-unknown")
@@ -31,6 +31,7 @@ def main():
         "quickjs-ng": ROOT / "runtime/script/vendor/quickjs/QUICKJS_LICENSE.txt",
         "zstd": ROOT / "runtime/import/splats/vendor/ZSTD_LICENSE.txt",
         "Draco": draco / "LICENSE",
+        "Jolt Physics": jolt / "LICENSE",
         "Emscripten": emscripten / "LICENSE",
         "musl": emscripten / "system/lib/libc/musl/COPYRIGHT",
         "libc++": emscripten / "system/lib/libcxx/LICENSE.TXT",

@@ -22,7 +22,7 @@ with Emscripten and a page-script API over it. Every page draws with the
 
 | File | Role |
 |---|---|
-| `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
+| `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine and Jolt for [rigid bodies](../subsystems/physics.md) (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
 | `gen_bindings.py` | Reads `x3d_c.h` and writes `x3d_c.js` (all enum constants including `X3D_REPLACEMENT_*`, wasm32 struct layouts, signatures), `x3d_c.exports` and `layout_check.c` (a `_Static_assert` per struct field, compiled into the build so a layout drift fails it) |
 | `gen_preloads.py` | Adds a preload link for the wasm runtime and every module a staged page imports (`index.html`, `embed.html`, `playground.html`, `tiles.html`) |
 | `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`, `startTime`, [`browserOptions`](#browser-options), `browserOption`, `setBrowserOption`; events `load`, `unload`, `anchor`, `loadurl`, `error`, `resource` when a file the world asked for arrives or fails, and `shader` when a shader program fails to compile). When loads overlap the latest wins and the older one rejects with a `SupersededError`; also `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
@@ -80,8 +80,10 @@ not move the bound Viewpoint for avatar collision.
 
 ## Embed a world
 
-Copy `build-web/site/` into your site as `viewer/`, and serve it over http;
-`file://` does not work:
+[Put a world on your own web page](../../how-to/put-a-world-on-your-web-page.md) is the guide. The
+[download page](https://delta9000.github.io/x3d-cpp/download/#viewer) has the viewer as
+`x3d-viewer.zip`, which `scripts/package_viewer.py` packs from `build-web/site/` without the demo
+pages; a copy of `build-web/site/` works too. Serve it over https, or over http on localhost:
 
 ```html
 <script type="module" src="viewer/x3d-element.js"></script>
@@ -98,14 +100,17 @@ with `viewer/` in front of each `href`, and add
 |---|---|
 | `src` | The world's url. Changing it loads the new world; when loads overlap the latest wins |
 | `toolbar="none"` | Hides the toolbar and its list of controls |
+| `scroll="page"` | The wheel and vertical swipes scroll the page around the element; Ctrl with the wheel, or a pinch, zooms. Read once, when the element starts |
 | `ready` | A promise of `browser`, once the first `src` has loaded. It rejects when the viewer or that world does not |
 | `browser` | The page-script API, an `X3DBrowser` from `x3d.js` |
 | `load(url)`, `loadString(text, baseURL)` | Load a world from a url or from text; the promise rejects with the reason when it does not load |
+| `capture()` | A promise of a PNG `Blob` of the world as it is now, at the element's size in device pixels. It draws the picture anew instead of reading the canvas. It rejects without WebGPU or a world |
+| `gpuProblem` | Why there is no picture, when WebGPU is missing or was lost; otherwise undefined. The world does not run then |
 | Event `x3d-load` | A world has loaded; `detail.browser` runs it |
 | Events `x3d-anchor`, `x3d-loadurl` | The user followed an Anchor out of the world, or a Script called `Browser.loadURL`. `detail` has `urls` and `parameters`; `preventDefault()` keeps the element from following it |
 
-Read and write the running world through `browser`. A field listener returns
-the function that removes it:
+Read and write the running world through `browser`. What `set` writes takes effect at the next
+tick. A field listener returns the function that removes it:
 
 ```js
 const viewer = document.querySelector('x3d-viewer');
@@ -118,7 +123,7 @@ viewer.addEventListener('x3d-load', ({ detail: { browser } }) => {
 ## Load time
 
 A first visit to `embed.html?src=worlds/lab.x3d` downloads 2.8 MB gzipped in
-31 requests: 2.58 MB is `x3d_viewer.wasm` (7.39 MB uncompressed) and 0.05 MB
+31 requests: 2.58 MB is `x3d_viewer.wasm` and 0.05 MB
 the shaders. The time from opening the page to submitting the first frame:
 
 | Network | Without preloads | With preloads |
@@ -128,7 +133,8 @@ the shaders. The time from opening the page to submitting the first frame:
 | 8.1 Mbit/s, 165 ms latency | 4.72 s | 3.43 s |
 
 Median of three cold loads in headless Chromium over HTTP/2 with gzip,
-2026-12-23, on a machine without a GPU. The GPU's own time for the first frame,
+2026-12-23, on a machine without a GPU. Since then the runtime has grown to 3.27 MB gzipped
+(9.3 MB uncompressed), 0.4 MB of it the Jolt physics engine. The GPU's own time for the first frame,
 mostly compiling the surface shader, comes on top and is not measured here.
 A world with author shader programs downloads another 0.28 MB, `webgpu/glsl.wasm`,
 before they draw. On a slow network the wasm download is nearly all of the wait. Its code is
@@ -154,6 +160,8 @@ the module or leaving components out would shrink it much.
 
 Ctrl, Alt and Command combinations never navigate, so the browser's own
 shortcuts keep working. A canvas that loses focus releases the keys it held.
+The world runs on every animation frame. Drawing skips frames while two are
+queued on the GPU, so a slow GPU delays pictures but not clicks.
 In a LayerSet scene the pointer picks in each layer with that layer's camera
 and viewport.
 
