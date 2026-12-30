@@ -13,7 +13,7 @@ namespace {
 struct Fixed : imp::ImportSource {
   imp::ImportScene load(const std::string &) override {
     imp::ImportScene s;
-    s.warnings.push_back("fixed");
+    s.warnings.push_back({.message = "fixed"});
     return s;
   }
 };
@@ -76,5 +76,5 @@ TEST_CASE("registry: importFile uses the backend it selected and reports it") {
   const imp::ImportResult res = imp::importFile("m.x", o, r);
   CHECK(res.report.backend == "fixed");
   REQUIRE(res.report.warnings.size() == 1);
-  CHECK(res.report.warnings[0] == "fixed");
+  CHECK(res.report.warnings[0].message == "fixed");
 }

@@ -21,6 +21,8 @@
 namespace x3d::runtime::importer {
 
 namespace {
+using Content = ImportWarning::Content;
+using Effect = ImportWarning::Effect;
 
 namespace tu = tinyusdz;
 namespace value = tinyusdz::value;
@@ -349,7 +351,7 @@ std::optional<UsdStrokes> strokes(PrimSpec &ps) {
 
 class Builder {
 public:
-  Builder(std::vector<std::string> &warnings) : warnings_(warnings) {}
+  Builder(ImportWarnings &warnings) : warnings_(warnings) {}
 
   UsdStage run(tu::Layer &layer) {
     for (auto &[name, ps] : layer.primspecs()) index(ps, "/" + name);
@@ -361,14 +363,14 @@ public:
         out_.stage.add_root_prim(std::move(*prim));
       it->second = PrimSpec(); // its data now lives in the stage
     }
-    if (hiddenPurposes_) warn(std::to_string(hiddenPurposes_) + " prims of purpose 'guide' or 'proxy' left out");
+    if (hiddenPurposes_) dropped(Content::Hierarchy, std::to_string(hiddenPurposes_) + " prims of purpose 'guide' or 'proxy' left out");
     for (const auto &[type, count] : unsupported_)
-      warn(std::to_string(count) + " " + type + " prims dropped: this geometry is not supported");
+      dropped(Content::Geometry, std::to_string(count) + " " + type + " prims dropped: this geometry is not supported");
     return std::move(out_);
   }
 
 private:
-  std::vector<std::string> &warnings_;
+  ImportWarnings &warnings_;
   std::set<std::string> warned_;
   UsdStage out_;
   std::set<std::string> prototypes_;
@@ -376,9 +378,10 @@ private:
   std::size_t hiddenPurposes_ = 0;
   std::map<std::string, std::size_t> unsupported_;
 
-  void warn(std::string w) {
-    if (warned_.insert(w).second) warnings_.push_back(std::move(w));
+  void warn(Content content, Effect effect, std::string w) {
+    if (warned_.insert(w).second) warnings_.push_back({content, effect, std::move(w)});
   }
+  void dropped(Content content, std::string w) { warn(content, Effect::Dropped, std::move(w)); }
 
   /// The prototypes and shaders under the prim at `path`.
   void index(PrimSpec &ps, const std::string &path) {
@@ -417,7 +420,7 @@ private:
       if (surface && kConstant.count(name)) {
         const auto from = shaders_.find(source.prim_part());
         const bool texture = from != shaders_.end() && from->second == "UsdUVTexture";
-        warn("shader '" + path + "': " +
+        dropped(Content::Material, "shader '" + path + "': " +
              (texture ? "X3D has no texture for " + name : "the connection of " + name + " is not read") + "; " +
              (valued ? "the input's own value is used" : "its default is used"));
         if (!valued) unconnected.push_back(name);
@@ -429,7 +432,7 @@ private:
       const bool followed = (id == "UsdUVTexture" && (!surface || kTextured.count(name))) ||
                             (!surface && (id == "UsdTransform2d" || id.compare(0, 16, "UsdPrimvarReader") == 0));
       if (!followed || a.connections().size() != 1) {
-        warn("shader '" + path + "': the connection of " + name + " to '" + source.full_path_name() +
+        dropped(Content::Material, "shader '" + path + "': the connection of " + name + " to '" + source.full_path_name() +
              "' is not read; the input's own value is used");
         continue;
       }
@@ -560,7 +563,7 @@ private:
     T out;
     std::string warning, err;
     if (!tu::prim::ReconstructPrim(ps.specifier(), ps.props(), {}, &out, &warning, &err)) {
-      warn("prim '" + path + "' could not be read: " + usdMessage(err));
+      dropped(Content::Hierarchy, "prim '" + path + "' could not be read: " + usdMessage(err));
       return std::nullopt;
     }
     name(out, ps);
@@ -595,7 +598,7 @@ private:
 
 } // namespace
 
-UsdStage buildUsdStage(tinyusdz::Layer layer, std::vector<std::string> &warnings) {
+UsdStage buildUsdStage(tinyusdz::Layer layer, ImportWarnings &warnings) {
   return Builder(warnings).run(layer);
 }
 

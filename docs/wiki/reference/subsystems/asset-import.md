@@ -140,7 +140,11 @@ See [KTX2 decoding](system-texture-decode.md#ktx2-images).
 
 ### What is refused or left out
 
-Each backend reports what it does not read in `ImportReport::warnings`.
+Each backend reports what it does not read in `ImportReport::warnings`. An
+`ImportWarning` has the text (`message`), what it concerns (`content`, named by
+`contentName`), whether that was dropped or approximated (`effect`), and how many
+times it happened (`count`). `ImportReport::allWarnings()` adds the emitter's and
+the textures' warnings.
 
 glTF refuses these files. All but the first check run before cgltf validates the file.
 
@@ -345,10 +349,11 @@ The rules every command shares are on [CLI suite](cli-suite.md#commands).
 | `--emit-glsl <dir>` | Write `<material>.frag` per material |
 | `--verify` | Re-read the written document and check its reader, structural, and ROUTE diagnostics |
 | `--stats` | Print counts to stderr |
+| `--report <file>`, `--fail-on-loss` | [Loss report](cli-suite.md#loss-report) as JSON, and exit code 4 when something was dropped |
 | `--list-backends` | List this build's backends and their extensions |
 
 Exit codes: 0 ok, 1 usage error, 2 import or I/O failure, 3 `--verify` found
-issues. The CLI links the Assimp and USD backends when they are built. For
+issues, 4 something was dropped and `--fail-on-loss` was given. The CLI links the Assimp and USD backends when they are built. For
 texture decoding it uses stb when available, or the standalone KTX2 resolver
 in a KTX2-only build. Steps are in
 [Import a model](../../how-to/import-a-model.md).
@@ -364,6 +369,9 @@ directly, or an Inline a `.spz` or, with the optional backends, OBJ, STL, PLY or
 | One that a backend in the given registry claims | Imported with `textures = false`; the document becomes the loaded scene |
 | Any other local file | X3D, through `parseFile` with the same resolver, so nested documents load mesh files too |
 | A document that contains itself, or a remote url | Skipped |
+
+Its second argument, an `InlineObserver`, is called with each loaded file, the
+document with its warnings, and the `ImportReport` of a model file.
 
 Paths are confined as for the parser's local loader (ADR-0038). Pass the resolver to the
 `parseFile` overload that takes loaders, or to `SessionOptions::inlineResolver` for run-time loads.

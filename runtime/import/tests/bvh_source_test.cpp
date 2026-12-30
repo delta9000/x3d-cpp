@@ -241,8 +241,8 @@ TEST_CASE("BVH: --hanim maps CMU joint names and the motion follows them") {
   options.autoplay = imp::Autoplay::All;
   auto imported = sdk::importFile(file.path.string(), options);
   const auto &warnings = imported.report.emit.warnings;
-  CHECK(std::any_of(warnings.begin(), warnings.end(), [](const std::string &w) {
-    return w.find("unmapped joint 'Tail'") != std::string::npos;
+  CHECK(std::any_of(warnings.begin(), warnings.end(), [](const auto &w) {
+    return w.message.find("unmapped joint 'Tail'") != std::string::npos;
   }));
   auto session = sdk::RuntimeSession::create(std::move(imported.document));
   const auto *humanoid =

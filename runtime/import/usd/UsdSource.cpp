@@ -41,6 +41,30 @@ namespace x3d::runtime::importer {
 
 namespace {
 
+/// tinyusdz warns in prose only. A text about a default or a conversion is an
+/// approximation; any other names something it skipped.
+ImportWarning converterWarning(const std::string &text) {
+  using Content = ImportWarning::Content;
+  using Effect = ImportWarning::Effect;
+  std::string lower = text;
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  const auto has = [&](const char *word) { return lower.find(word) != std::string::npos; };
+  const bool substituted = has("default material") || has("default to") || has("set to raw") || has("is converted to");
+  const Content content = has("blendshape")                                        ? Content::Animation
+                          : has("skel:")                                           ? Content::Skin
+                          : has("texture") || has("texcoord") || has("colorspace") ? Content::Texture
+                          : has("material") || has("shader")                       ? Content::Material
+                                                                                   : Content::File;
+  return {content, substituted ? Effect::Approximated : Effect::Dropped, "tinyusdz: " + text};
+}
+
+} // namespace
+
+namespace {
+using Content = ImportWarning::Content;
+using Effect = ImportWarning::Effect;
+
 namespace tu = tinyusdz;
 namespace ty = tinyusdz::tydra;
 
@@ -231,6 +255,7 @@ private:
   const tu::Stage &stage_;
   const ty::RenderScene &rs_;
   ImportScene &out_;
+  std::set<std::string> warned_;
   double tcps_ = 24.0;
   std::map<std::string, InstanceSet> instancers_;
   std::unordered_map<std::string, const tu::Prim *> primByPath_;
@@ -257,10 +282,11 @@ private:
   /// Keys that addTurnKeys() may still add to the whole model.
   std::size_t turnKeysLeft_ = std::size_t{1} << 16;
 
-  void warn(const std::string &w) {
-    if (std::find(out_.warnings.begin(), out_.warnings.end(), w) == out_.warnings.end())
-      out_.warnings.push_back(w);
+  void warn(Content content, Effect effect, const std::string &w) {
+    if (warned_.insert(w).second) out_.warnings.push_back({content, effect, w});
   }
+  void dropped(Content content, const std::string & w) { warn(content, Effect::Dropped, w); }
+  void approximated(Content content, const std::string & w) { warn(content, Effect::Approximated, w); }
 
   // ---- materials ---------------------------------------------------------
 
@@ -293,7 +319,7 @@ private:
         case ty::UVTexture::WrapMode::REPEAT: return TextureWrap::Repeat;
         case ty::UVTexture::WrapMode::MIRROR: return TextureWrap::MirroredRepeat;
         case ty::UVTexture::WrapMode::CLAMP_TO_BORDER:
-          warn("UsdUVTexture wrap 'black' mapped to clamp-to-edge");
+          approximated(Content::Texture, "UsdUVTexture wrap 'black' mapped to clamp-to-edge");
           return TextureWrap::ClampToEdge;
         default: return TextureWrap::ClampToEdge;
       }
@@ -318,7 +344,7 @@ private:
   }
 
   void ignoresAdjustment(const char *slot, const std::string &mat) {
-    warn("material '" + mat + "': UsdUVTexture scale/bias on the " + slot + " texture ignored");
+    approximated(Content::Texture, "material '" + mat + "': UsdUVTexture scale/bias on the " + slot + " texture ignored");
   }
 
   /// The factor for a colour texture: its scale, as far as X3D can hold it.
@@ -340,7 +366,7 @@ private:
     if (!rough && !metal) return;
     out = rough ? rough : metal;
     if (rough && metal && !rough->samplesLike(*metal)) {
-      warn("material '" + mat + "': the metallic texture's own coordinates are ignored");
+      approximated(Content::Texture, "material '" + mat + "': the metallic texture's own coordinates are ignored");
     }
     const bool direct = (rough ? rough->channel == 1 && !rough->adjusted(1, 1) : pbr.roughness == 0) &&
                         (metal ? metal->channel == 2 && !metal->adjusted(2, 2) : pbr.metallic == 0) &&
@@ -360,7 +386,7 @@ private:
   void opacity(const std::optional<PendingTexture> &alpha, std::optional<PendingTexture> &base, const std::string &mat) {
     if (!alpha) return;
     if (base && !base->samplesLike(*alpha))
-      warn("material '" + mat + "': the opacity texture's own coordinates are ignored");
+      approximated(Content::Texture, "material '" + mat + "': the opacity texture's own coordinates are ignored");
     if (base && sameImage(base->ref, alpha->ref) && alpha->channel == 3 && !alpha->adjusted(3, 3)) return;
     PackedTexture pack;
     for (int c = 0; c < 3; ++c)
@@ -407,10 +433,10 @@ private:
       p.metallic = s.metallic.value;
       p.roughness = s.roughness.value;
       if (s.useSpecularWorkflow)
-        warn("material '" + m.name + "' uses the specular workflow; X3D PhysicalMaterial is metallic-roughness, "
+        dropped(Content::Material, "material '" + m.name + "' uses the specular workflow; X3D PhysicalMaterial is metallic-roughness, "
              "the specular colour reaches only materialGlsl()");
       if (s.displacement.is_texture() || s.displacement.value != 0.0f)
-        warn("material '" + m.name + "': displacement dropped");
+        dropped(Content::Material, "material '" + m.name + "': displacement dropped");
       std::optional<PendingTexture> packed;
       roughnessMetallic(rough, metal, p, m.name, packed);
       opacity(alpha, base, m.name);
@@ -556,7 +582,7 @@ private:
           }
         }
         if (!kv.second.inbetweens.empty())
-          warn("blend shape '" + kv.first + "': in-between shapes dropped");
+          dropped(Content::Animation, "blend shape '" + kv.first + "': in-between shapes dropped");
         base.morphTargets.push_back(std::move(t));
         base.morphWeights.push_back(0.0f);
         targetNames.push_back(kv.first);
@@ -568,7 +594,7 @@ private:
       const bool leftHanded = !um.is_rightHanded;
       if (!um.is_triangulated() && !um.faceVertexCounts().empty() &&
           std::any_of(um.faceVertexCounts().begin(), um.faceVertexCounts().end(), [](std::uint32_t c) { return c != 3; }))
-        warn("mesh '" + base.name + "' was not triangulated; non-triangle faces dropped");
+        dropped(Content::Geometry, "mesh '" + base.name + "' was not triangulated; non-triangle faces dropped");
       std::vector<int> owner(faces, -1);
       std::vector<int> partMaterial;
       for (const auto &kv : um.material_subsetMap) {
@@ -612,7 +638,7 @@ private:
             // Without coordinates USD reads the texel at (0, 0) everywhere.
             sets[i].assign(m.positions.size(), Vec2{0, 0});
             if (!wanted[i].empty())
-              warn("mesh '" + base.name + "' has no texture coordinates '" + wanted[i] + "'; its texture is read at (0, 0)");
+              approximated(Content::Texture, "mesh '" + base.name + "' has no texture coordinates '" + wanted[i] + "'; its texture is read at (0, 0)");
           }
           m.uvSets = std::move(sets);
         }
@@ -695,17 +721,17 @@ private:
   int flatten(const ty::Node &un, std::size_t depth = 0, bool instance = false) {
     if (!instance && usd_.abstract.count(un.abs_path)) return -1;
     if (instance && out_.nodes.size() >= kMaxInstancedNodes) {
-      warn("instances past " + std::to_string(kMaxInstancedNodes) + " scene nodes dropped");
+      dropped(Content::Hierarchy, "instances past " + std::to_string(kMaxInstancedNodes) + " scene nodes dropped");
       return -1;
     }
     if (depth >= x3d::kMaxNestingDepth) {
-      warn("USD hierarchy levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
+      dropped(Content::Hierarchy, "USD hierarchy levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
       return -1;
     }
     ImportNode n;
     n.name = un.prim_name;
     n.localTransform = toMat4(un.local_matrix);
-    if (un.has_resetXform) warn("node '" + un.prim_name + "' resets the parent transform; kept under its parent");
+    if (un.has_resetXform) approximated(Content::Hierarchy, "node '" + un.prim_name + "' resets the parent transform; kept under its parent");
     const int idx = static_cast<int>(out_.nodes.size());
     out_.nodes.push_back(n);
     nodeByPath_[un.abs_path] = idx;
@@ -742,7 +768,7 @@ private:
       const auto proto = tydraNodes_.find(inst->prototypePaths[i]);
       if (proto == tydraNodes_.end()) continue;
       if (out_.nodes.size() >= kMaxInstancedNodes) {
-        warn("instances past " + std::to_string(kMaxInstancedNodes) + " scene nodes dropped");
+        dropped(Content::Hierarchy, "instances past " + std::to_string(kMaxInstancedNodes) + " scene nodes dropped");
         break;
       }
       ImportNode in;
@@ -821,7 +847,7 @@ private:
     out.color = {c[0], c[1], c[2]};
     out.intensity = attr(l.intensity, 1.0f) * std::pow(2.0f, attr(l.exposure, 0.0f));
     if (attr(l.enableColorTemperature, false))
-      warn("light '" + out.name + "': colour temperature ignored, the colour input is used");
+      approximated(Content::Light, "light '" + out.name + "': colour temperature ignored, the colour input is used");
   }
 
   void light(const tu::Prim &p, int node) {
@@ -845,19 +871,19 @@ private:
       out.kind = ImportLight::Kind::Spot;
       out.outerConeAngle = kPi / 2;
       out.innerConeAngle = 0;
-      warn("rect light '" + out.name + "' approximated as a hemispherical spot light");
+      approximated(Content::Light, "rect light '" + out.name + "' approximated as a hemispherical spot light");
     } else if (const auto *k = p.as<tu::DiskLight>()) {
       lightCommon(*k, out);
       out.kind = ImportLight::Kind::Spot;
       out.outerConeAngle = kPi / 2;
       out.innerConeAngle = 0;
-      warn("disk light '" + out.name + "' approximated as a hemispherical spot light");
+      approximated(Content::Light, "disk light '" + out.name + "' approximated as a hemispherical spot light");
     } else if (const auto *y = p.as<tu::CylinderLight>()) {
       lightCommon(*y, out);
       out.kind = ImportLight::Kind::Point;
-      warn("cylinder light '" + out.name + "' approximated as a point light");
+      approximated(Content::Light, "cylinder light '" + out.name + "' approximated as a point light");
     } else if (p.as<tu::DomeLight>()) {
-      warn("dome light '" + out.name + "' dropped; X3D 4.0 has no environment light");
+      dropped(Content::Light, "dome light '" + out.name + "' dropped; X3D 4.0 has no environment light");
       return;
     } else {
       return;
@@ -925,7 +951,7 @@ private:
       turnKeysLeft_ -= static_cast<std::size_t>(n) - 1;
     }
     times.insert(extra.begin(), extra.end());
-    if (dropped) warn("prim '" + name + "' turns too often between two keys; its rotation there is approximated");
+    if (dropped) approximated(Content::Animation, "prim '" + name + "' turns too often between two keys; its rotation there is approximated");
   }
 
   /// Time-sampled xformOps become TRS channels sampled at their key times,
@@ -969,7 +995,7 @@ private:
   int addJoint(const ty::SkelNode &j, int parent, std::vector<int> &byId, std::map<std::string, int> &byName,
                std::size_t depth = 0) {
     if (depth >= x3d::kMaxNestingDepth) {
-      warn("USD skeleton levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
+      dropped(Content::Skin, "USD skeleton levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
       return -1;
     }
     ImportNode n;
@@ -1021,7 +1047,7 @@ private:
           out_.skins.push_back(std::move(skin));
           const int si = static_cast<int>(out_.skins.size()) - 1;
           if (out_.nodes[static_cast<std::size_t>(node)].skin >= 0)
-            warn("node '" + out_.nodes[static_cast<std::size_t>(node)].name +
+            approximated(Content::Skin, "node '" + out_.nodes[static_cast<std::size_t>(node)].name +
                  "' binds more than one skinned mesh; the first binding is used");
           else
             out_.nodes[static_cast<std::size_t>(node)].skin = si;
@@ -1072,7 +1098,7 @@ private:
     for (const auto &[jointName, byType] : anim.channels_map) {
       auto jt = joints.find(jointName);
       if (jt == joints.end()) {
-        warn("SkelAnimation '" + anim.prim_name + "' drives unknown joint '" + jointName + "'");
+        dropped(Content::Animation, "SkelAnimation '" + anim.prim_name + "' drives unknown joint '" + jointName + "'");
         continue;
       }
       const int node = jt->second;
@@ -1234,7 +1260,7 @@ private:
   void stageFrame() {
     const tu::Axis up = stage_.metas().upAxis.get_value();
     const float k = metres();
-    if (up == tu::Axis::X) warn("stage upAxis X is not converted");
+    if (up == tu::Axis::X) approximated(Content::Hierarchy, "stage upAxis X is not converted");
     const bool zUp = up == tu::Axis::Z;
     if (!zUp && k == 1.0f) return;
     ImportNode root;
@@ -1285,13 +1311,15 @@ ImportScene UsdSource::load(const std::string &path) {
     throw std::runtime_error("could not convert USD stage '" + path + "': " + usdMessage(converter.GetError()));
 
   for (const std::string &file : files.unresolved())
-    out.warnings.push_back(file.empty() ? "a texture names no file"
-                                        : "texture '" + file + "' is missing or outside the model's directory");
+    out.warnings.push_back({Content::Texture, Effect::Dropped,
+                            file.empty() ? "a texture names no file"
+                                         : "texture '" + file + "' is missing or outside the model's directory"});
   Reader(usd, composed.instances, rs, out).run();
   std::set<std::string> seen;
   std::istringstream lines(converter.GetWarning());
   for (std::string line; std::getline(lines, line);)
-    if (std::string w = usdMessage(line); !w.empty() && seen.insert(w).second) out.warnings.push_back("tinyusdz: " + w);
+    if (std::string w = usdMessage(line); !w.empty() && seen.insert(w).second)
+      out.warnings.push_back(converterWarning(w));
   return out;
 }
 

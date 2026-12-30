@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cctype>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <string>
 #include <new>
@@ -31,10 +32,18 @@
 
 namespace x3d::runtime::importer {
 
+/// Called with each local file an Inline loaded, before its scene is spliced
+/// in: the document with its warnings, and the import report of a model file
+/// (null for an X3D document). A file that several Inlines name is seen each
+/// time it is loaded.
+using InlineObserver = std::function<void(const std::string &path, const X3DDocument &document,
+                                          const ImportReport *import)>;
+
 namespace inline_import_detail {
 
 struct MeshInlineLoader {
   std::shared_ptr<const BackendRegistry> registry;
+  InlineObserver observer{};
 
   std::shared_ptr<Scene> operator()(const std::vector<std::string> &urls,
                                     const std::string &baseUrl) const {
@@ -63,11 +72,13 @@ struct MeshInlineLoader {
           ImportOptions options;
           options.textures = false; // the content is used in place, not written out
           ImportResult result = importFile(*path, options, *registry);
+          if (observer) observer(*path, result.document, &result.report);
           return std::make_shared<Scene>(std::move(result.document.scene));
         }
         auto doc = x3d::codec::parseFile(*path, "", x3d::codec::LoadLimitsScope::current(),
                                          x3d::codec::localFileProtoResolver, InlineResolver(*this));
         x3d::codec::detail::requireX3D(doc, *path);
+        if (observer) observer(*path, doc, nullptr);
         return std::make_shared<Scene>(std::move(doc.scene));
       } catch (const ::x3d::ParseResourceLimitError &) {
         throw;
@@ -203,9 +214,11 @@ struct AssetGltfLoader {
 /// imported (without textures) as a scene; any other url is parsed as an X3D
 /// document whose own Inline and InlineGeometry urls load the same way.
 /// Fragments are left to the caller (InlineGeometry selects its node by one).
-inline InlineResolver meshInlineResolver(BackendRegistry registry = builtinBackends()) {
+/// `observer`, when set, sees what each loaded file warned about.
+inline InlineResolver meshInlineResolver(BackendRegistry registry = builtinBackends(),
+                                         InlineObserver observer = {}) {
   return inline_import_detail::MeshInlineLoader{
-      std::make_shared<const BackendRegistry>(std::move(registry))};
+      std::make_shared<const BackendRegistry>(std::move(registry)), std::move(observer)};
 }
 
 /// Document loaders over a host asset policy (x3d::codec::assetResolversFrom)

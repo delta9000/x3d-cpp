@@ -79,6 +79,12 @@ out-of-range authored value still gives a valid file.
   counted in `GltfWriteReport::skippedVolumes`.
 - §40 particle systems (`RenderItem.particles` set) change every tick and are
   skipped, counted in `GltfWriteReport::skippedParticles`.
+- `GltfWriteReport::externalImageUrls` lists the image urls left as references.
+- `GltfWriteReport::skippedRouteNodes` and `skippedChannelTargets` name the nodes
+  behind the skipped animation counts.
+- Sound, Scripts, sensors, Anchor links, physics, DIS, followers, NavigationInfo,
+  ClipPlanes and metadata nodes have no glTF form. `writeGlb` does not count them;
+  `x3d extract` names them in its [loss report](cli-suite.md#loss-report).
 
 ## Environment extras
 

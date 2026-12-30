@@ -134,6 +134,7 @@ or return C++ types and stay in the C++ SDK
 | `loadFile` with a `confineRoot` above the file's directory | `x3d_doc_load_file` reads includes only under the file's own directory. To read `../` urls, load from memory with a `resource_handler` |
 | `CanonicalXmlWriter` | The installed `x3d convert` writes canonical XML |
 | `ValidateOptions` (`fileHeader`, `resourceResolver`, `assetFiles`) | `x3d_doc_validate` checks the document alone. The installed `x3d validate --assets` checks its files |
+| `ImportWarning::content`, `effect` and `count` | The text of each warning in `x3d_diagnostics`. The installed `x3d import --report` writes all of it as JSON |
 | `ImportOptions::recompress` and `decoder` | `x3d_doc_import_file` keeps the model's own images. The installed `x3d import --recompress` rewrites them |
 | `MeshBuildOptions::nurbsWeightMode` | Premultiplied control points, as the X3D standard gives them |
 | `SessionOptions::disOptions`, and a `disNetwork` other than UDP | [`dis_handler`](services.md#dis) opens UDP with the default options |

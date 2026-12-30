@@ -31,6 +31,8 @@
 namespace x3d::runtime::importer {
 
 namespace {
+using Content = ImportWarning::Content;
+using Effect = ImportWarning::Effect;
 
 namespace tu = tinyusdz;
 namespace value = tinyusdz::value;
@@ -221,7 +223,7 @@ private:
 
 class Composer {
 public:
-  Composer(UsdFiles &files, std::size_t maxBytes, std::vector<std::string> &warnings)
+  Composer(UsdFiles &files, std::size_t maxBytes, ImportWarnings &warnings)
       : files_(files), left_(maxBytes), warnings_(warnings) {}
 
   UsdComposition run(const std::string &rootKey) {
@@ -240,7 +242,7 @@ public:
       out.primspecs()[name] = std::move(*prim);
     }
     if (animatedMeshes_)
-      warn(std::to_string(animatedMeshes_) + " meshes with animated points keep their first shape");
+      dropped(Content::Animation, std::to_string(animatedMeshes_) + " meshes with animated points keep their first shape");
     result.instances = std::move(instances_);
     return result;
   }
@@ -248,7 +250,7 @@ public:
 private:
   UsdFiles &files_;
   std::size_t left_;
-  std::vector<std::string> &warnings_;
+  ImportWarnings &warnings_;
   std::set<std::string> warned_;
   std::size_t animatedMeshes_ = 0;
   std::map<std::string, std::unique_ptr<Stack>> stacks_;
@@ -268,9 +270,11 @@ private:
 
   using Selections = std::map<std::string, std::string>;
 
-  void warn(std::string w) {
-    if (warned_.insert(w).second) warnings_.push_back(std::move(w));
+  void warn(Content content, Effect effect, std::string w) {
+    if (warned_.insert(w).second) warnings_.push_back({content, effect, std::move(w)});
   }
+  void dropped(Content content, std::string w) { warn(content, Effect::Dropped, std::move(w)); }
+  void approximated(Content content, std::string w) { warn(content, Effect::Approximated, std::move(w)); }
   void charge(std::size_t bytes) {
     if (bytes > left_) throw std::runtime_error("Composition grows too large.");
     left_ -= bytes;
@@ -339,7 +343,7 @@ private:
       const TimeMap offset{sub.layerOffset._offset, sub.layerOffset._scale};
       if (subKey.empty()) subErr = "missing or outside the model's directory";
       if (subKey.empty() || !addLayer(stack, subKey, then(offset, time), above, subErr))
-        warn("sublayer '" + name + "' skipped: " + usdMessage(subErr));
+        dropped(Content::File, "sublayer '" + name + "' skipped: " + usdMessage(subErr));
     }
     above.pop_back();
     return true;
@@ -484,7 +488,7 @@ private:
         list += (list.empty() ? "'" : ", '") + other + "'";
       }
       if (others.size() > kNamed) list += " and " + std::to_string(others.size() - kNamed) + " more";
-      warn("prim '" + sites.front().path + "': variant set '" + name + "' imports " + (!exists ? "no variant" : "'" + selected + "' only") +
+      dropped(Content::Hierarchy, "prim '" + sites.front().path + "': variant set '" + name + "' imports " + (!exists ? "no variant" : "'" + selected + "' only") +
            "; left out: " + list);
     }
   }
@@ -549,7 +553,7 @@ private:
     else
       stack = open(key, err);
     if (!stack) {
-      warn("reference to '" + name + "' skipped: " + usdMessage(err));
+      dropped(Content::File, "reference to '" + name + "' skipped: " + usdMessage(err));
       return;
     }
     time.scale *= site.stack->timeCodesPerSecond / stack->timeCodesPerSecond;
@@ -561,7 +565,7 @@ private:
     if (prim.empty()) {
       const auto names = rootNames(*stack);
       if (names.size() != 1) {
-        warn("reference to '" + name + "' skipped: it names no prim and the file has no defaultPrim");
+        dropped(Content::File, "reference to '" + name + "' skipped: it names no prim and the file has no defaultPrim");
         return;
       }
       prim = names.front();
@@ -576,7 +580,7 @@ private:
     const auto found = path.size() > 1 ? unexpanded(stack, path) : std::vector<Site>{};
     if (found.empty()) {
       // USD lets a class be missing.
-      if (!keepOthers) warn("reference to prim '" + path + "' of '" + stack.key + "' skipped: there is no such prim");
+      if (!keepOthers) dropped(Content::File, "reference to prim '" + path + "' of '" + stack.key + "' skipped: there is no such prim");
       return;
     }
     for (Site s : found) {
@@ -829,7 +833,7 @@ private:
 } // namespace
 
 UsdComposition composeUsd(UsdFiles &files, const std::string &rootKey, std::size_t maxBytes,
-                          std::vector<std::string> &warnings) {
+                          ImportWarnings &warnings) {
   return Composer(files, maxBytes, warnings).run(rootKey);
 }
 

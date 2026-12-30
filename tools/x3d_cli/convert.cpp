@@ -1,6 +1,7 @@
 #include "../cli_args.hpp"
 #include "../cli_report.hpp"
 #include "detail.hpp"
+#include "loss_report.hpp"
 
 #include "FieldRead.hpp"
 #include "x3d/document.hpp"
@@ -11,6 +12,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <unordered_set>
+#include <utility>
 
 namespace x3d::cli {
 
@@ -58,7 +60,8 @@ void noteVrmlLinks(const sdk::Scene &scene) {
 int cmdConvert(const std::vector<std::string> &args) {
     static const char *kUsage =
         "usage: x3d convert <input> [<output> | -o <output>] [-f xml|vrml|vrml97|json]\n"
-        "                   [--precision N] [--allow-lossy]\n"
+        "                   [--precision N] [--allow-lossy] [--report <file>]\n"
+        "                   [--fail-on-loss]\n"
         "\n"
         "  Convert an X3D scene between encodings.\n"
         "\n"
@@ -76,14 +79,18 @@ int cmdConvert(const std::vector<std::string> &args) {
         "    -f <format>      output encoding, whatever the extension\n"
         "    --precision N    round floating-point fields to N significant digits (1-17)\n"
         "    --allow-lossy    write the output even when content is lost\n"
+        "    --report <file>  write what was lost as JSON ('-' is stdout), also when the\n"
+        "                     conversion fails\n"
+        "    --fail-on-loss   exit 4 when more than metadata was dropped; the output\n"
+        "                     is still written\n"
         "\n"
         "  A conversion that would lose content (unknown nodes or fields, input skipped\n"
         "  while recovering from bad syntax) stops before it writes, unless\n"
-        "  --allow-lossy is given. Warnings, including what VRML97 cannot hold, go to\n"
-        "  stderr.\n"
+        "  --allow-lossy is given. What else VRML97 cannot hold is a warning, and an exit 4\n"
+        "  with --fail-on-loss. Warnings go to stderr.\n"
         "\n"
-        "  Exit codes: 0 ok, 1 usage error, 2 parse or IO failure, or content would be\n"
-        "  lost.\n";
+        "  Exit codes: 0 ok, 1 usage error, 2 parse or IO failure, 4 content would be\n"
+        "  lost, or was dropped (with --fail-on-loss).\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
@@ -101,8 +108,9 @@ int cmdConvert(const std::vector<std::string> &args) {
     std::string precision;
     sdk::WriterOptions options;
     bool allowLossy = false;
+    LossReport losses("convert");
     while (a.next()) {
-        if (a.output("-o", outPath) || a.value("-f", fmtFlag)) continue;
+        if (a.output("-o", outPath) || a.value("-f", fmtFlag) || losses.option(a)) continue;
         if (a.value("--precision", precision))
             options.significantDigits = parseInteger("--precision", precision, 1, 17);
         else if (a.flag("--allow-lossy")) allowLossy = true;
@@ -128,28 +136,33 @@ int cmdConvert(const std::vector<std::string> &args) {
                              "-f xml|vrml|vrml97|json");
     }
 
+    return losses.run(inPath, outPath, [&]() -> int {
     // Parse.
     sdk::X3DDocument doc = loadInput(inPath);
     printWarnings(doc, std::cerr);
+    // With --allow-lossy the VRML97 writer names the unknown nodes it omits.
+    losses.addReaderLosses(doc, fmt != OutFmt::VRML97 || allowLossy);
 
     // XML, ClassicVRML and JSON retain opaque unknown nodes; VRML97 cannot.
     // A reader may also already have discarded unknown content: an unknown
     // node or field, or input skipped while recovering from bad syntax. Fail
     // before opening the output file so a rejected conversion cannot
     // truncate it.
+    const auto refuse = [&](const std::string &error) {
+        std::cerr << "error: " << error << "; use --allow-lossy to permit this loss\n";
+        losses.setError(error);
+        return kExitLoss;
+    };
     using ReaderKind = x3d::runtime::ReaderWarning::Kind;
     for (const auto &w : doc.readerWarnings) {
         if (allowLossy) break;
         if (w.kind == ReaderKind::UnknownNode && (!w.preserved || fmt == OutFmt::VRML97)) {
-            std::cerr << "error: conversion would lose unknown-node content; "
-                         "use --allow-lossy to permit this loss\n";
-            return 2;
+            return refuse("conversion would lose unknown-node content");
         }
         if ((w.kind == ReaderKind::UnknownField || w.kind == ReaderKind::Syntax) &&
             !w.preserved) {
-            std::cerr << "error: conversion would lose content the reader discarded ("
-                      << printable(w.detail) << "); use --allow-lossy to permit this loss\n";
-            return 2;
+            return refuse("conversion would lose content the reader discarded (" +
+                          printable(w.detail) + ")");
         }
     }
 
@@ -162,8 +175,19 @@ int cmdConvert(const std::vector<std::string> &args) {
         case OutFmt::VRML97: {
             sdk::Vrml97Writer w(options);
             output = w.writeDocument(doc);
-            for (const auto &warning : w.warnings())
+            for (const auto &warning : w.warnings()) {
                 std::cerr << "warning: vrml97: " << printable(warning.message) << "\n";
+                using Kind = x3d::codec::Vrml97WriteWarning::Kind;
+                Loss loss{.content = warning.kind == Kind::Metadata           ? "metadata"
+                                     : warning.kind == Kind::UnsupportedField ? "field"
+                                     : warning.kind == Kind::UnsupportedRoute ? "route"
+                                     : warning.kind == Kind::UnsupportedNode  ? "node"
+                                                                              : "statement",
+                          .message = warning.message};
+                if (!warning.nodeType.empty())
+                    loss.nodes.push_back({.type = warning.nodeType, .def = warning.defName});
+                losses.add(std::move(loss));
+            }
             break;
         }
         case OutFmt::Unknown: throw std::logic_error("no output format"); // resolved above
@@ -171,6 +195,7 @@ int cmdConvert(const std::vector<std::string> &args) {
     writeOutput(outPath, output);
     if (fmt != OutFmt::VRML97) noteVrmlLinks(doc.scene);
     return 0;
+    });
 }
 
 } // namespace x3d::cli

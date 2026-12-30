@@ -50,8 +50,9 @@ Rules shared by every command:
 |---|---|
 | 0 | Done, warnings included |
 | 1 | Usage error; also a scenario error in `run`, and no viewer site in `view` |
-| 2 | The input cannot be read or parsed, the run fails, the output (stdout too) cannot be written, `convert` would lose content, or `extract` hits a walk or vertex limit |
+| 2 | The input cannot be read or parsed, the run fails, the output (stdout too) cannot be written, or `extract` hits a walk or vertex limit |
 | 3 | `validate` found something, or `import --verify` did |
+| 4 | Content was lost: `convert` stopped before writing, or `--fail-on-loss` was given and the output lacks something. See [Loss report](#loss-report) |
 
 ## Options
 
@@ -60,6 +61,7 @@ Rules shared by every command:
 | `convert` | `-o <output>` or a second path | Output file |
 | | `-f xml\|vrml\|vrml97\|json` | Output encoding; required for stdout |
 | | `--precision N`, `--allow-lossy` | See [Convert](#convert) |
+| | `--report <file>`, `--fail-on-loss` | See [Loss report](#loss-report); `extract` and `import` take them too |
 | `validate` | `--json` | Print the report as JSON |
 | | `--assets` | Also check local files. See [Validation](#validation) |
 | `extract` | `-o <output>` | Output file |
@@ -76,6 +78,49 @@ Rules shared by every command:
 | | `--java`, `--java-classpath CP` | Run Java Scripts |
 | `run` | `--batch` | Read `scene scenario` pairs from stdin |
 | `view` | `--edit`, `--port N`, `--site DIR`, `--open` | See [Live view](#live-view) |
+
+## Loss report
+
+`import`, `convert` and `extract` print what they drop or approximate on stderr.
+Two options make that usable from a program:
+
+| Option | Effect |
+|---|---|
+| `--report <file>` | Write the losses as JSON, also when the command fails or refuses. `-` is stdout, and a usage error when the output goes there too. A usage error writes no report. Missing directories are created |
+| `--fail-on-loss` | Exit 4 when something was dropped. The output is still written. An approximation does not count, and neither does `metadata` (`<meta>` statements, WorldInfo, Metadata nodes): the report lists it, but most scenes have some |
+
+```sh
+x3d extract scene.x3d -o scene.glb --report loss.json --fail-on-loss
+```
+
+| Key | Value |
+|---|---|
+| `command`, `input`, `output` | What ran; `output` is `-` for stdout |
+| `status` | `ok` (nothing dropped but `metadata`), `lossy` (something dropped, output written), `refused` (`convert` stopped before writing), `invalid` (`import --verify` found issues) or `failed` |
+| `exitCode` | The exit code of the command |
+| `error` | What went wrong, for `refused`, `invalid` and `failed` |
+| `losses` | One object per kind of loss |
+| `stats` | Counts of what was written, for `import` and `extract` |
+
+| Key of a loss | Value |
+|---|---|
+| `effect` | `dropped` or `approximated` |
+| `content` | What it concerns, from the table below |
+| `count` | How many times it happened |
+| `message` | The text printed on stderr |
+| `line` | Line of the input, when known |
+| `file` | The inlined file the loss is in; absent for the input itself. `line` is then a line of that file |
+| `nodes` | Up to 20 of the nodes: `type`, and `def` and `line` when known. A node of an Inline has the line of its own file |
+
+| Command | `content` |
+|---|---|
+| `import` | `file`, `extension`, `hierarchy`, `geometry`, `material`, `texture`, `light`, `camera`, `environment`, `animation`, `skin` |
+| `convert` | `node`, `field`, `value`, `syntax`, `header`; for VRML97 also `metadata`, `route`, `statement` |
+| `extract` | The reader's, as for `convert`, `file` (an Inline that did not load), and `import`'s for a model an Inline names. STL and GLB: `geometry`, `hierarchy` (shapes the scene does not show), `text`, `volume`, `particles`. GLB: `route`, `texture`, `material`, `light`, `environment`, `animation`, `skin`, `sound`, `script`, `interaction`, `physics`, `network`, `navigation`, `metadata` |
+
+STL holds triangles only, so for STL `extract` lists lost geometry and not the
+materials, lights and behaviour that no STL file has. What the reader discards in
+an EXTERNPROTO's file is not listed.
 
 ## Extract
 
@@ -100,6 +145,8 @@ resolved against its document, inside the input file's directory, and at most
 256 MiB. Any other texture stays an external url.
 Canonical output is described in [canonical XML](canonical-xml.md).
 
+Text is exported as blank rectangles: the command has no font to draw letters with.
+
 ## Convert
 
 Give the output path as the second argument or with `-o`. The extension picks
@@ -120,7 +167,7 @@ VRML97 down-conversion warnings go to stderr and permit output. The
 the mappings and omissions. See [Convert a scene](../../how-to/convert-a-scene.md)
 for examples.
 
-`convert` rejects data loss before opening its output file: an unknown node
+`convert` rejects data loss before opening its output file, with exit code 4: an unknown node
 the output cannot carry, an unknown field, or input a ClassicVRML/VRML97 reader
 skipped while recovering from bad syntax. XML, ClassicVRML and JSON output
 preserve opaque unknown nodes from any reader. For VRML97 output, or content a
