@@ -1502,8 +1502,8 @@ struct Server::Impl {
                 d.resource->reason == runtime::extract::ResourceDiagnostic::Reason::Unresolved);
       });
       out.valid = !out.problem && report.valid();
-      std::ranges::stable_partition(report.diagnostics,
-                                    [](const auto &d) { return d.category != Category::ProfileLimit; });
+      std::stable_partition(report.diagnostics.begin(), report.diagnostics.end(),
+                            [](const auto &d) { return d.category != Category::ProfileLimit; });
       for (const auto &d : report.diagnostics)
         out.findings.push_back(std::string(runtime::severityName(d.severity)) + ": " + d.message);
     } catch (const std::bad_alloc &) {
