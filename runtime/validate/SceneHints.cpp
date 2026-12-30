@@ -199,14 +199,30 @@ private:
       std::reverse(pending.begin() + static_cast<std::ptrdiff_t>(first), pending.end());
     }
 
+    const auto leaves = [&](const X3DNode *from) { sources_.insert(from); };
+    const auto enters = [&](const X3DNode *to, const std::string &field) {
+      inputs_[to].insert(field);
+      grows_ |= field.ends_with("children") || field == "addChildren" || field.ends_with("geometry");
+    };
     const auto &context = session_.context();
     context.graph().forEachRoute([&](const FieldAddress &from, const FieldAddress &to) {
       // A removed node keeps its ROUTEs for when it is put back.
       if (!context.sceneNodes().contains(from.node) || !context.sceneNodes().contains(to.node)) return;
-      sources_.insert(from.node);
-      inputs_[to.node].insert(to.field);
-      grows_ |= to.field.ends_with("children") || to.field == "addChildren" || to.field.ends_with("geometry");
+      leaves(from.node);
+      enters(to.node, to.field);
     });
+    // The graph has no ROUTE with an end in a file that did not load, or not yet.
+    std::unordered_set<std::string> imported;
+    for (const auto &entry : scene_.imports) imported.insert(entry.as.empty() ? entry.importedDEF : entry.as);
+    const auto awaited = [&](const std::string &def, const Node &node) {
+      return !doc_.protoWarnings.empty() || (!node && imported.contains(def));
+    };
+    for (const Route &route : scene_.routes) {
+      if (route.binding != Route::Binding::DefNames) continue;
+      const Node from = scene_.resolve(route.fromNode), to = scene_.resolve(route.toNode);
+      if (from && awaited(route.toNode, to)) leaves(from.get());
+      if (to && awaited(route.fromNode, from)) enters(to.get(), route.toField);
+    }
 
     // Nodes that something other than a ROUTE in this file can drive: PROTO
     // bodies, whose events go through the interface, exported nodes, and nodes

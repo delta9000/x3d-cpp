@@ -190,7 +190,8 @@ x3d_extract_tests --no-skip --test-case='CADInterchange validates the exact grou
 or not the one it looks like. `validate` never reports it, and a hint does not make a document
 invalid. Call it after the session's first `tick()`. Each entry has the category and severity
 `Hint` (`hint`) and the message format above. It takes a snapshot of its own, so the session's
-next `delta()` is unchanged.
+next `delta()` is unchanged. Hints go by the nodes and ROUTEs that the scene has at the time of the
+call, edits included.
 
 | Hint | When |
 |---|---|
@@ -202,7 +203,7 @@ next `delta()` is unchanged.
 | `Transform.scale` with a 0 | The Transform has children |
 | A rotation angle beyond a full turn | Any SFRotation field, or an MFRotation field with a step of more than a turn between two values; the message gives the angle in radians, as if it was meant in degrees. Not in a file with a UNIT for angles |
 | An OrientationInterpolator that runs backwards or not at all between two keys | The keys are half a turn or a whole turn apart; interpolation takes the short way round |
-| A TimeSensor, interpolator, sequencer or sensor that drives nothing | No ROUTE starts at it. A pointing sensor with a `description` is left out |
+| A TimeSensor, interpolator, sequencer or sensor that drives nothing | No ROUTE that works starts at it. A pointing sensor with a `description` is left out |
 | An interpolator or sequencer that never runs | No ROUTE to `set_fraction` (or `next`, `previous`) |
 | A TimeSensor that never or no longer runs | `enabled` FALSE, or `loop` FALSE with no `startTime`, and nothing sets them |
 | An environment sensor that is never active | `size` 0 0 0, the default |
