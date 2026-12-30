@@ -170,6 +170,7 @@ struct ImportMaterial {
   float ior = 1.5f;
   float clearcoat = 0.0f;
   float clearcoatRoughness = 0.01f;
+  std::vector<std::string> clearcoatImages; ///< names of its images, which are not read
   float opacityThreshold = 0.0f; ///< >0: alpha-test cutout
   /// KHR_materials_transmission factor; emitted as a tinted, blended
   /// PhysicalMaterial (X3D has no transmission field).
@@ -252,7 +253,8 @@ struct ImportCamera {
 };
 
 struct ImportLight {
-  enum class Kind { Directional, Point, Spot };
+  /// Environment: a uniform sky of radiance `color` x `intensity` all round.
+  enum class Kind { Directional, Point, Spot, Environment };
   std::string name;
   Kind kind = Kind::Directional;
   Vec3 color{1, 1, 1};
@@ -265,6 +267,7 @@ struct ImportLight {
   Vec3 attenuation{0, 0, 1};
   Vec3 position{0, 0, 0};   ///< within the node
   Vec3 direction{0, 0, -1}; ///< within the node
+  bool shadows = false;
 };
 
 struct ImportBackground {

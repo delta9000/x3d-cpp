@@ -91,6 +91,9 @@ struct Collector {
   void node(const std::shared_ptr<nodes::X3DNode> &n,
             const AuthoredScalarFields &authored);
 
+  /// The nodes that a PROTO instance passes to its fields.
+  void passed(const ProtoInstance &instance, const AuthoredScalarFields &authored);
+
   /// The descriptions of IMPORT and EXPORT, and the PROTO declarations.
   void statements(const Scene &scene);
 

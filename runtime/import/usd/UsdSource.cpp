@@ -186,12 +186,12 @@ template <class T> T attr(const tu::TypedAttributeWithFallback<tu::Animatable<T>
   return v;
 }
 
-/// A float input stored only in a prim's generic properties (for example
+/// An input stored only in a prim's generic properties (for example
 /// ShapingAPI's "inputs:shaping:cone:angle", which tinyusdz does not model).
-template <class Light> std::optional<float> extraFloat(const Light &l, const std::string &name) {
+template <class T, class Light> std::optional<T> extra(const Light &l, const std::string &name) {
   auto it = l.props.find(name);
   if (it == l.props.end() || !it->second.is_attribute()) return std::nullopt;
-  if (auto v = it->second.get_attribute().template get_value<float>()) return v.value();
+  if (auto v = it->second.get_attribute().template get_value<T>()) return v.value();
   return std::nullopt;
 }
 
@@ -441,11 +441,23 @@ private:
       roughnessMetallic(rough, metal, p, m.name, packed);
       opacity(alpha, base, m.name);
       m.pbr = p;
-      // The usual normal map scale 2 and bias -1 is what X3D applies itself.
+      // X3D reads a normal map as 2 x texel - 1, the usual scale and bias of
+      // USD. Another pair, such as one that turns green over, goes into the image.
       if (normal && normal->adjusted(0, 2) &&
           !(normal->gain[0] == 2 && normal->gain[1] == 2 && normal->gain[2] == 2 && normal->bias[0] == -1 &&
-            normal->bias[1] == -1 && normal->bias[2] == -1))
-        ignoresAdjustment("normal", m.name);
+            normal->bias[1] == -1 && normal->bias[2] == -1)) {
+        PackedTexture pack;
+        for (std::size_t c = 0; c < 3; ++c)
+          pack.channels[c] = {normal->ref, static_cast<int>(c), normal->gain[c] / 2, (normal->bias[c] + 1) / 2};
+        pack.channels[3] = PackedChannel::constant(1);
+        pack.fallback = normal->ref;
+        for (std::size_t c = 0; c < 3; ++c)
+          if (const float end = normal->gain[c] + normal->bias[c]; std::max(std::fabs(end), std::fabs(normal->bias[c])) > 1.0001f) {
+            approximated(Content::Texture, "material '" + m.name + "': the normal texture's scale and bias go beyond [-1, 1], where the normals are clipped");
+            break;
+          }
+        normal->ref = addPacked(out_, pack, normal->ref);
+      }
       if (occlusion && (occlusion->channel != 0 || occlusion->adjusted(0, 0))) {
         const PackedChannel c = occlusion->connected();
         occlusion->ref = addPacked(out_, {{c, c, c, PackedChannel::constant(1)}, occlusion->ref}, occlusion->ref);
@@ -848,6 +860,15 @@ private:
     out.intensity = attr(l.intensity, 1.0f) * std::pow(2.0f, attr(l.exposure, 0.0f));
     if (attr(l.enableColorTemperature, false))
       approximated(Content::Light, "light '" + out.name + "': colour temperature ignored, the colour input is used");
+    // ShadowAPI turns shadows on where it does not say otherwise.
+    bool applied = false;
+    if (const auto &schemas = l.meta.apiSchemas)
+      for (const auto &[api, _] : schemas->names) applied = applied || api == tu::APISchemas::APIName::ShadowAPI;
+    out.shadows = extra<bool>(l, "inputs:shadow:enable").value_or(applied);
+    if (std::any_of(l.props.begin(), l.props.end(), [](const auto &prop) {
+          return prop.first.starts_with("inputs:shadow:") && prop.first != "inputs:shadow:enable";
+        }))
+      approximated(Content::Light, "light '" + out.name + "': shadow settings other than enable ignored");
   }
 
   void light(const tu::Prim &p, int node) {
@@ -860,10 +881,10 @@ private:
       lightCommon(*s, out);
       out.kind = ImportLight::Kind::Point;
       // ShapingAPI cone: angle is the half angle in degrees.
-      if (auto angle = extraFloat(*s, "inputs:shaping:cone:angle"); angle && *angle < 180.0f) {
+      if (auto angle = extra<float>(*s, "inputs:shaping:cone:angle"); angle && *angle < 180.0f) {
         out.kind = ImportLight::Kind::Spot;
         out.outerConeAngle = *angle * kPi / 180.0f;
-        const float soft = std::clamp(extraFloat(*s, "inputs:shaping:cone:softness").value_or(0.0f), 0.0f, 1.0f);
+        const float soft = std::clamp(extra<float>(*s, "inputs:shaping:cone:softness").value_or(0.0f), 0.0f, 1.0f);
         out.innerConeAngle = out.outerConeAngle * (1.0f - soft);
       }
     } else if (const auto *r = p.as<tu::RectLight>()) {
@@ -882,9 +903,20 @@ private:
       lightCommon(*y, out);
       out.kind = ImportLight::Kind::Point;
       approximated(Content::Light, "cylinder light '" + out.name + "' approximated as a point light");
-    } else if (p.as<tu::DomeLight>()) {
-      dropped(Content::Light, "dome light '" + out.name + "' dropped; X3D 4.0 has no environment light");
-      return;
+    } else if (const auto *e = p.as<tu::DomeLight>()) {
+      // tinyusdz leaves the image in the generic properties. One that is
+      // animated or connected has no value there.
+      if (e->props.count("inputs:texture:file")) {
+        const auto image = extra<tu::value::AssetPath>(*e, "inputs:texture:file");
+        if (!image || !image->GetAssetPath().empty()) {
+          dropped(Content::Light, "dome light '" + out.name + "' dropped; its image" +
+                                      (image ? " '" + image->GetAssetPath() + "'" : "") +
+                                      " is not converted to the cube map of an EnvironmentLight");
+          return;
+        }
+      }
+      lightCommon(*e, out);
+      out.kind = ImportLight::Kind::Environment;
     } else {
       return;
     }

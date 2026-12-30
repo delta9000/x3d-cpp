@@ -194,6 +194,14 @@ TEST_CASE("PROTO declarations inside others and default nodes count too") {
   CHECK(needed("<ProtoBody><ProtoDeclare name='In'><ProtoBody><EnvironmentLight/></ProtoBody></ProtoDeclare><Group/></ProtoBody>") == 1);
   CHECK(needed("<ProtoInterface><field name='l' type='SFNode' accessType='initializeOnly'><EnvironmentLight/></field>"
                "</ProtoInterface><ProtoBody><Group/></ProtoBody>") == 1);
+  for (const std::string def : {"", " DEF='D'"}) {
+    CAPTURE(def);
+    const std::string instance = "<ProtoInstance name='Other'" + def + "><fieldValue name='l'><EnvironmentLight/></fieldValue></ProtoInstance>";
+    CHECK(needed("<ProtoBody><Group/>" + instance + "</ProtoBody>") == 1);
+    CHECK(needed("<ProtoBody><Group>" + instance + "</Group></ProtoBody>") == 1);
+    CHECK(needed("<ProtoInterface><field name='l' type='SFNode' accessType='initializeOnly'>" + instance +
+                 "</field></ProtoInterface><ProtoBody><Group/></ProtoBody>") == 1);
+  }
 }
 
 TEST_CASE("ROUTEs and IS connections to newer fields are reported") {

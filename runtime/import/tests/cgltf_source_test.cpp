@@ -597,6 +597,30 @@ TEST_CASE("cgltf: transmission is read, and other unread extensions are reported
   CHECK_FALSE(warned("KHR_materials_transmission"));
 }
 
+TEST_CASE("cgltf: the images of a dropped clearcoat are named") {
+  Buffer b;
+  const auto load = [&](const std::string &name, const std::string &factor) {
+    return imp::CgltfSource{}.load(write(name, triangleGltf(
+        b, ",\"material\":0",
+        ",\"images\":[{\"uri\":\"coat.png\"},{\"uri\":\"data:image/png;base64,AA==\",\"name\":\"bumps\"}],"
+        "\"textures\":[{\"source\":0},{\"source\":1}],\"extensionsUsed\":[\"KHR_materials_clearcoat\"],"
+        "\"materials\":[{\"name\":\"Car\",\"extensions\":{\"KHR_materials_clearcoat\":{\"clearcoatFactor\":" + factor +
+        ",\"clearcoatTexture\":{\"index\":0},\"clearcoatRoughnessTexture\":{\"index\":0},"
+        "\"clearcoatNormalTexture\":{\"index\":1}}}}]")));
+  };
+  const imp::ImportScene s = load("coat.gltf", "1");
+  const auto named = [](const imp::ImportScene &scene) {
+    imp::EmitReport report;
+    (void)imp::emitDocument(scene, {}, &report);
+    return std::count_if(report.warnings.begin(), report.warnings.end(), [](const auto &w) {
+      return w.message.starts_with("material Car: clearcoat images 'coat.png', 'bumps' dropped") &&
+             w.content == imp::ImportWarning::Content::Texture;
+    });
+  };
+  CHECK(named(s) == 1);
+  CHECK(named(load("no_coat.gltf", "0")) == 0);
+}
+
 TEST_CASE("cgltf: a required material extension imports with a warning") {
   Buffer b;
   const imp::ImportScene s = imp::CgltfSource{}.load(write("sheen_required.gltf", triangleGltf(
@@ -912,7 +936,7 @@ TEST_CASE("import: allWarnings holds the backend's, the emitter's and the textur
   CHECK(all[0].message == "backend");
   CHECK(all[1].message == "emitter");
   CHECK(all[2].message == "texture not found: gone.png");
-  CHECK(all[3].message.starts_with("2 materials keep in separate images"));
+  CHECK(all[3].message.starts_with("2 textures are used as they are"));
   CHECK(std::string(imp::contentName(all[2].content)) == "texture");
   CHECK(std::string(imp::effectName(all[2].effect)) == "dropped");
   CHECK(all[3].effect == imp::ImportWarning::Effect::Approximated);

@@ -1043,6 +1043,23 @@ private:
     return ref;
   }
 
+  /// The names of the images of a coat, which emitDocument() drops with it.
+  std::vector<std::string> coatImages(const cgltf_clearcoat &coat) {
+    std::vector<std::string> names;
+    for (const auto *view : {&coat.clearcoat_texture, &coat.clearcoat_roughness_texture, &coat.clearcoat_normal_texture}) {
+      const cgltf_texture *t = view->texture;
+      if (!t) continue;
+      const cgltf_image *image = t->image ? t->image : t->basisu_image;
+      std::string name = "of texture " + std::to_string(indexOf(d_->textures, t));
+      if (image && image->uri && *image->uri && std::strncmp(image->uri, "data:", 5) != 0)
+        name = "'" + std::string(image->uri) + "'";
+      else if (image && image->name && *image->name)
+        name = "'" + std::string(image->name) + "'";
+      if (std::find(names.begin(), names.end(), name) == names.end()) names.push_back(std::move(name));
+    }
+    return names;
+  }
+
   std::optional<TextureRef> imageRef(const cgltf_image &image) {
     TextureRef ref;
     if (image.uri ? !*image.uri : !image.buffer_view) {
@@ -1174,6 +1191,7 @@ private:
       if (gm.has_clearcoat) {
         m.clearcoat = gm.clearcoat.clearcoat_factor;
         m.clearcoatRoughness = gm.clearcoat.clearcoat_roughness_factor;
+        m.clearcoatImages = coatImages(gm.clearcoat);
       }
       if (gm.has_transmission) {
         // The texture says where the surface transmits. Without it the factor
