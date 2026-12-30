@@ -24,8 +24,9 @@ std::uint64_t X3DExecutionContext::pickCallCount() {
 
 void X3DExecutionContext::setPointer(const Ray &worldRay) { state_->pointer_.setRay(worldRay); }
 
-void X3DExecutionContext::setPointerLayerRays(std::vector<PointerState::LayerRay> rays) {
-  state_->pointer_.setLayerRays(std::move(rays));
+void X3DExecutionContext::setPointerLayerRays(std::vector<PointerState::LayerRay> rays,
+                                              bool untilNextPointer) {
+  state_->pointer_.setLayerRays(std::move(rays), untilNextPointer);
 }
 
 void X3DExecutionContext::setPointerButton(bool down) { state_->pointer_.setButtonDown(down); }

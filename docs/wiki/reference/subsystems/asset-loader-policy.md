@@ -55,7 +55,8 @@ auto doc = x3d::codec::parseDocument(text, encoding, sourceDirectory,
 - Independently supplied callbacks are opaque: pass the intended override to
   the helper as well as the top-level parser, or use the paired factory.
 - No global or thread-local loader policy is installed.
-- Failed/unparseable candidates remain lenient and try the next URL.
+- Failed/unparseable candidates remain lenient and try the next URL. When none loads, the report
+  names the first that did not parse, with the parser's message.
 - A Pending Inline document throws `InlinePendingError`: that Inline stays
   pending (no warning) and a session asks again on a later tick, while its
   parent document still loads. An Inline whose document names a pending

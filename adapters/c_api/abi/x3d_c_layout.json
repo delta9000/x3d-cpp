@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 32,
+ "minor": 33,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -164,6 +164,7 @@
   "x3d_session_item_order",
   "x3d_session_item_particle_mesh",
   "x3d_session_item_particles",
+  "x3d_session_item_path",
   "x3d_session_item_shader",
   "x3d_session_item_skin",
   "x3d_session_item_skin_pose",
@@ -231,6 +232,7 @@
   "x3d_session_set_view_offset",
   "x3d_session_set_viewer_pose",
   "x3d_session_set_views",
+  "x3d_session_set_window_pointer",
   "x3d_session_shader_uniforms",
   "x3d_session_show_tiles",
   "x3d_session_snapshot",
@@ -3859,6 +3861,37 @@
     [
      "pick_distance",
      32
+    ]
+   ]
+  },
+  "x3d_window_pointer": {
+   "growth": "struct_size",
+   "size": 20,
+   "align": 4,
+   "members": [
+    [
+     "struct_size",
+     0
+    ],
+    [
+     "x",
+     4
+    ],
+    [
+     "y",
+     8
+    ],
+    [
+     "present",
+     12
+    ],
+    [
+     "button",
+     13
+    ],
+    [
+     "modifiers",
+     16
     ]
    ]
   },

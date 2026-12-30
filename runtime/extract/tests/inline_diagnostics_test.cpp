@@ -5,7 +5,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <map>
+#include <random>
 #include <string>
 
 using namespace x3d::runtime;
@@ -239,7 +242,7 @@ TEST_CASE("Inline diagnostics: newInlineWarnings hands each entry over once") {
                                [](const InlineWarning &w) { return w.inlineDEF == "Later"; });
   REQUIRE(it != later.end());
   CHECK(it->resource.reason == ResourceDiagnostic::Reason::Unresolved);
-  CHECK(it->resource.url.empty());
+  CHECK(it->resource.url == "b.x3d");
   session->tick(1);
   CHECK(session->newInlineWarnings(cursor).empty());
 }
@@ -348,4 +351,124 @@ TEST_CASE("Inline diagnostics: a run-time load over a parse limit fails only tha
   CHECK(session->scene().expandedInlineScenes.size() == 1);
   CHECK_NOTHROW(session->tick(1));
   CHECK(session->document().inlineWarnings.size() == 1);
+}
+
+namespace {
+const std::string kBroken = "<X3D><Scene><Group></Scene></X3D>";
+const std::string kTag = "end tag </Scene> does not match <Group>";
+} // namespace
+
+TEST_CASE("Resource diagnostics: a file that does not parse is malformed, a missing one is not") {
+  using Reason = ResourceDiagnostic::Reason;
+  const auto loaders = codec::assetResolversFrom(memory({
+      {"memory://cave/bad.x3d", kBroken},
+      {"memory://cave/noise.bin", std::string("\x01\x02\x03", 3)},
+      {"memory://cave/good.x3d", document("<Shape><Box/></Shape>")},
+      {"memory://cave/nest.x3d", document("<Inline DEF='Deep' url='&quot;bad.x3d&quot;'/>")}}));
+  const auto doc = codec::parseDocument(document(
+      "<Inline DEF='Bad' url='&quot;bad.x3d&quot;'/>"
+      "<Inline DEF='Noise' url='&quot;noise.bin&quot;'/>"
+      "<Inline DEF='Gone' url='&quot;gone.x3d&quot;'/>"
+      "<Inline DEF='Both' url='&quot;gone.x3d&quot; &quot;bad.x3d&quot;'/>"
+      "<Inline DEF='Saved' url='&quot;bad.x3d&quot; &quot;good.x3d&quot;'/>"
+      "<Inline DEF='Nest' url='&quot;nest.x3d&quot;'/>"
+      "<ExternProtoDeclare name='P' url='&quot;bad.x3d#P&quot;'/><ProtoInstance name='P'/>"
+      "<ExternProtoDeclare name='Q' url='&quot;gone.x3d#Q&quot;'/><ProtoInstance name='Q'/>"),
+      codec::Encoding::XML, "memory://cave", loaders.proto, loaders.inlineScene);
+  const auto of = [](const auto &warnings, const std::string &def) {
+    const auto found = std::find_if(warnings.begin(), warnings.end(),
+                                    [&](const auto &w) { return w.resource.nodeDEF == def; });
+    REQUIRE_MESSAGE(found != warnings.end(), def);
+    return *found;
+  };
+  const auto bad = of(doc.inlineWarnings, "Bad");
+  CHECK(bad.kind == InlineWarning::Kind::LoadError);
+  CHECK(bad.resource.reason == Reason::Malformed);
+  CHECK(bad.resource.url == "bad.x3d");
+  CHECK_MESSAGE(bad.detail.starts_with("could not load 'bad.x3d', which is malformed (XML: " + kTag), bad.detail);
+  const auto noise = of(doc.inlineWarnings, "Noise");
+  CHECK(noise.resource.reason == Reason::Malformed);
+  CHECK_MESSAGE(noise.detail.find("known encoding") != std::string::npos, noise.detail);
+  const auto gone = of(doc.inlineWarnings, "Gone");
+  CHECK(gone.kind == InlineWarning::Kind::UnresolvedUrl);
+  CHECK(gone.resource.reason == Reason::Unresolved);
+  CHECK(gone.resource.url == "gone.x3d");
+  CHECK(gone.detail.starts_with("could not load 'gone.x3d'"));
+  CHECK(gone.detail.find("malformed") == std::string::npos);
+  const auto both = of(doc.inlineWarnings, "Both");
+  CHECK(both.resource.reason == Reason::Malformed);
+  CHECK(both.resource.url == "bad.x3d");
+  CHECK_MESSAGE(both.detail.starts_with(
+      "could not load 'gone.x3d' or its 1 alternate url; 'bad.x3d' is malformed (XML: " + kTag), both.detail);
+  CHECK(std::none_of(doc.inlineWarnings.begin(), doc.inlineWarnings.end(),
+                     [](const InlineWarning &w) { return w.resource.nodeDEF == "Saved"; }));
+  CHECK(of(doc.inlineWarnings, "Deep").resource.reason == Reason::Malformed);
+  const auto p = of(doc.protoWarnings, "P"), q = of(doc.protoWarnings, "Q");
+  CHECK(p.kind == ProtoWarning::Kind::UnresolvedExtern);
+  CHECK(p.resource.reason == Reason::Malformed);
+  CHECK(p.resource.url == "bad.x3d#P");
+  CHECK_MESSAGE(p.detail.find(kTag) != std::string::npos, p.detail);
+  CHECK(q.resource.reason == Reason::Unresolved);
+}
+
+TEST_CASE("Resource diagnostics: files on disk and Inlines loaded late say what is malformed") {
+  using Reason = ResourceDiagnostic::Reason;
+  const auto folder = std::filesystem::temp_directory_path() /
+                      ("x3d_malformed_inline_" + std::to_string(std::random_device{}()));
+  std::filesystem::create_directory(folder);
+  const auto write = [&](const char *name, const std::string &text) {
+    std::ofstream(folder / name, std::ios::binary) << text;
+  };
+  write("bad.x3d", kBroken);
+  write("world.x3d", document("<Inline DEF='Bad' url='&quot;bad.x3d&quot;'/>"
+                              "<Inline DEF='Gone' url='&quot;gone.x3d&quot;'/>"
+                              "<ExternProtoDeclare name='P' url='&quot;bad.x3d#P&quot;'/>"
+                              "<ProtoInstance name='P'/>"));
+  const auto onDisk = codec::parseFile((folder / "world.x3d").string());
+  std::filesystem::remove_all(folder);
+  REQUIRE(onDisk.inlineWarnings.size() == 2);
+  CHECK(onDisk.inlineWarnings[0].resource.reason == Reason::Malformed);
+  CHECK(onDisk.inlineWarnings[0].detail.find(kTag) != std::string::npos);
+  CHECK(onDisk.inlineWarnings[1].resource.reason == Reason::Unresolved);
+  REQUIRE(onDisk.protoWarnings.size() == 1);
+  CHECK(onDisk.protoWarnings[0].resource.reason == Reason::Malformed);
+
+  // A candidate that is still on its way keeps what an earlier one said.
+  bool arrived = false;
+  const auto loaders = codec::assetResolversFrom([&](const std::string &url, AssetKind) {
+    if (url.ends_with("bad.x3d")) return AssetResult::makeReady({kBroken.begin(), kBroken.end()});
+    return arrived ? AssetResult::makeFailed() : AssetResult::makePending();
+  });
+  SessionOptions options;
+  options.inlineResolver = loaders.inlineScene;
+  options.baseUrl = "memory://cave";
+  auto session = RuntimeSession::create(codec::parseDocument(
+      document("<Inline DEF='Late' url='&quot;bad.x3d&quot; &quot;slow.x3d&quot;'/>"),
+      codec::Encoding::XML, "memory://cave", loaders.proto, loaders.inlineScene), options);
+  session->tick(0);
+  CHECK(session->document().inlineWarnings.empty());
+  arrived = true;
+  session->tick(1);
+  const auto &late = session->document().inlineWarnings;
+  REQUIRE(late.size() == 1);
+  CHECK(late[0].resource.reason == Reason::Malformed);
+  CHECK(late[0].resource.url == "bad.x3d");
+  CHECK(late[0].detail.find(kTag) != std::string::npos);
+
+  // So does an EXTERNPROTO.
+  arrived = false;
+  options.protoResolver = loaders.proto;
+  session = RuntimeSession::create(codec::parseDocument(
+      document("<ExternProtoDeclare name='P' url='&quot;bad.x3d#P&quot; &quot;slow.x3d#P&quot;'/>"
+               "<ProtoInstance name='P'/>"),
+      codec::Encoding::XML, "memory://cave", loaders.proto, loaders.inlineScene), options);
+  session->tick(0);
+  CHECK(session->document().protoWarnings.empty());
+  arrived = true;
+  session->tick(1);
+  const auto &lost = session->document().protoWarnings;
+  REQUIRE(lost.size() == 1);
+  CHECK(lost[0].resource.reason == Reason::Malformed);
+  CHECK(lost[0].resource.url == "bad.x3d#P");
+  CHECK(lost[0].detail.find(kTag) != std::string::npos);
 }

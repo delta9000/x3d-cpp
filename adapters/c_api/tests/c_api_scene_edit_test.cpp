@@ -139,6 +139,26 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 
+TEST_CASE("C API: a DEF name finds no node that left the scene") {
+  x3d_session *s = start("<X3D profile='Full' version='4.0'><Scene>"
+                         "<Group DEF='Root'><Transform DEF='Lamp'><Group DEF='Shade'/></Transform></Group>"
+                         "</Scene></X3D>");
+  const x3d_node *root = nullptr, *lamp = nullptr, *found = nullptr;
+  REQUIRE(x3d_session_find_def(s, "Root", &root) == X3D_OK);
+  REQUIRE(x3d_session_find_def(s, "Lamp", &lamp) == X3D_OK);
+  REQUIRE(x3d_session_find_path(s, "Lamp", &found) == X3D_OK);
+  REQUIRE(x3d_session_remove(s, root, "children", 0) == X3D_OK);
+  const float at[3] = {1, 2, 3};
+  const x3d_value value{X3D_SFVEC3F, 1, at};
+  CHECK(x3d_session_set_field(s, lamp, "translation", &value) == X3D_ERR_DETACHED);
+  for (const char *name : {"Lamp", "Shade"}) {
+    CHECK(x3d_session_find_path(s, name, &found) == X3D_ERR_NOT_FOUND);
+    CHECK(x3d_session_find_def(s, name, &found) == X3D_ERR_NOT_FOUND);
+    CHECK(std::string(x3d_last_error()) == "no node has the DEF name '" + std::string(name) + "'");
+  }
+  CHECK(x3d_session_destroy(s) == X3D_OK);
+}
+
 TEST_CASE("C feed: the item order places a late placement where a snapshot lists it") {
   x3d_session *session = start(R"(<X3D profile="Full" version="4.1"><Scene>
     <Switch DEF="S" whichChoice="-1"><Shape><Box/></Shape></Switch>
@@ -406,6 +426,7 @@ TEST_CASE("C API reads and writes SFImage and MFImage values") {
   CHECK(x3d_session_set_field(session, pixels, "image", &huge) == X3D_ERR_LIMIT);
   const x3d_value wrong{X3D_MFIMAGE, 1, &next};
   CHECK(x3d_session_set_field(session, pixels, "image", &wrong) == X3D_ERR_TYPE);
+  CHECK(std::string(x3d_last_error()).starts_with("image is SFImage, and the value is "));
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   REQUIRE(x3d_session_get_field(session, pixels, "image", &value) == X3D_OK);
   REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);

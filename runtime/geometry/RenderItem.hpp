@@ -254,9 +254,8 @@ struct TextureRef {
 //     X3D convention alpha = 1.0 - transparency (Material default transparency=0
 //     => alpha=1; a naive alpha=transparency would make spec-default materials
 //     fully invisible).
-//   * Null material under a present Appearance => Phong diffuse=0.8 grey (the
-//     spec default Material). Null Appearance entirely => Unlit white emissive,
-//     an absolute always-draws debug fallback (flagged non-spec).
+//   * Null material under a present Appearance => Unlit white (§12.4.2). Null
+//     Appearance entirely => the same, so that the shape always shows.
 enum class MaterialModel : uint8_t { Phong, Physical, Unlit };
 
 // Transparency/alpha handling mode read off the Appearance.

@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 32
+X3D_C_API_MINOR = 33
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -1736,6 +1736,19 @@ class x3d_layer_ray(C.Structure):
 _verify(x3d_layer_ray, 36, 4, (0, 4, 8, 20, 32))
 
 
+class x3d_window_pointer(C.Structure):
+    _fields_ = [
+        ("struct_size", C.c_uint32),
+        ("x", C.c_float),
+        ("y", C.c_float),
+        ("present", C.c_uint8),
+        ("button", C.c_uint8),
+        ("modifiers", C.c_uint32),
+    ]
+
+_verify(x3d_window_pointer, 20, 4, (0, 4, 8, 12, 13, 16))
+
+
 class x3d_navigation_data(C.Structure):
     _fields_ = [
         ("mode", C.c_uint32),
@@ -2273,6 +2286,7 @@ FUNCTIONS = {
     "x3d_session_font_library_at": (C.c_int32, [C.c_void_p, C.c_size_t, C.POINTER(x3d_font_library_data), C.c_size_t]),
     "x3d_session_set_pointer": (C.c_int32, [C.c_void_p, C.POINTER(x3d_pointer)]),
     "x3d_session_set_layer_rays": (C.c_int32, [C.c_void_p, C.POINTER(x3d_layer_ray), C.c_size_t]),
+    "x3d_session_set_window_pointer": (C.c_int32, [C.c_void_p, C.POINTER(x3d_window_pointer)]),
     "x3d_session_set_nav_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),
     "x3d_session_key_character": (C.c_int32, [C.c_void_p, C.c_char_p, C.c_uint8]),
     "x3d_session_action_key": (C.c_int32, [C.c_void_p, C.c_int32, C.c_uint8]),
@@ -2305,6 +2319,7 @@ FUNCTIONS = {
     "x3d_session_room_diagnostics": (C.c_int32, [C.c_void_p, C.POINTER(C.c_void_p)]),
     "x3d_session_pointer_target": (C.c_int32, [C.c_void_p, C.POINTER(x3d_pointer_target), C.c_size_t]),
     "x3d_session_pick": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(x3d_pick_query), C.POINTER(x3d_pick_hit), C.c_size_t, C.c_size_t, C.POINTER(C.c_size_t)]),
+    "x3d_session_item_path": (C.c_int32, [C.c_void_p, C.c_uint32, C.POINTER(C.c_void_p), C.POINTER(C.c_size_t)]),
     "x3d_tileset_frame_of": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.POINTER(x3d_tileset_frame), C.c_size_t]),
     "x3d_tileset_create": (C.c_int32, [C.POINTER(C.c_uint8), C.c_size_t, C.c_char_p, C.POINTER(x3d_tileset_options), C.POINTER(C.c_void_p)]),
     "x3d_tileset_destroy": (C.c_int32, [C.c_void_p]),

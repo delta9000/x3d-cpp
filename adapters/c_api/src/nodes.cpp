@@ -14,7 +14,7 @@ std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node
   // An anonymous handle (no DEF name) follows its node until it is detached.
   if (handle.unplaced) return {};
   const auto &context = session.runtime->context();
-  auto node = handle.def.empty() ? context.lockById(handle.id) : session.runtime->scene().resolve(handle.def);
+  auto node = handle.def.empty() ? context.lockById(handle.id) : session.runtime->findDef(handle.def);
   if (node && !context.isStaticDescendant(node.get()) && session.runtime->nodeById(handle.id) == node.get())
     return node;
   return {};
@@ -30,7 +30,7 @@ std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_
 
 const x3d_node *handleFor(const x3d_session &session, sdk::NodeId id, const sdk::X3DNode *node) {
   const std::string &def = node->getDEF();
-  if (!def.empty() && session.runtime->scene().resolve(def).get() == node) {
+  if (!def.empty() && session.runtime->findDef(def).get() == node) {
     auto &handles = session.nodes[def];
     if (handles.empty() || handles.back()->id != id)
       handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def, id, {}}));
@@ -130,7 +130,7 @@ x3d_status x3d_session_find_def(const x3d_session *pointer, const char *def_name
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     require(def_name && *def_name, X3D_ERR_ARGUMENT, "DEF name is empty");
-    auto node = session.runtime->scene().resolve(def_name);
+    auto node = session.runtime->findDef(def_name);
     if (!node || session.runtime->context().isStaticDescendant(node.get()))
       throw OwnedError{X3D_ERR_NOT_FOUND, "no node has the DEF name '" + std::string(def_name) + "'"};
     const auto id = session.runtime->idOf(node);

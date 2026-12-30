@@ -25,6 +25,7 @@
 #include <exception>
 #include <memory>
 #include <string>
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -70,8 +71,12 @@ struct MeshInlineLoader {
         return std::make_shared<Scene>(std::move(doc.scene));
       } catch (const ::x3d::ParseResourceLimitError &) {
         throw;
-      } catch (const std::exception &) {
-        // lenient: try the next candidate
+      } catch (const std::bad_alloc &) {
+        throw;
+      } catch (const x3d::codec::FileReadError &) {
+        // lenient: a file that cannot be read is as good as missing
+      } catch (const std::exception &error) {
+        LoadFailureScope::note(raw, error.what()); // lenient: try the next candidate
       }
     }
     if (!cycle.empty()) throw InlineCycleError("Inline cycle rejected: " + cycle, cycle);
@@ -147,8 +152,8 @@ struct AssetGltfLoader {
         if (auto scene = parse()) return scene;
         continue;
       }
+      std::vector<std::uint8_t> bytes;
       try {
-        std::vector<std::uint8_t> bytes;
         std::string source = url;
         if (url.rfind("data:", 0) == 0) {
           auto decoded = extract::shader_detail::decodeDataUrl(url);
@@ -183,8 +188,8 @@ struct AssetGltfLoader {
         throw;
       } catch (const std::bad_alloc &) {
         throw;
-      } catch (const std::exception &) {
-        // lenient: try the next candidate
+      } catch (const std::exception &error) {
+        if (!bytes.empty()) LoadFailureScope::note(raw, error.what()); // lenient: try the next candidate
       }
     }
     if (!cycleUrl.empty()) throw InlineCycleError("Inline cycle rejected: " + cycleUrl, cycleUrl);

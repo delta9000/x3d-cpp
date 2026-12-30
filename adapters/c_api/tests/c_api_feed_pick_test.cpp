@@ -620,4 +620,35 @@ TEST_CASE("C feed: projection helpers refuse cameras and walls without a project
   CHECK(x3d_off_axis_projection(eye, ll, lr, ul, 10, 10, 1, 1, m, view) == X3D_ERR_ARGUMENT);
 }
 
+TEST_CASE("C feed: an item names the nodes it comes from") {
+  Session scene(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform DEF='Left' translation='-2 0 0'><Shape DEF='Ball'><Sphere/></Shape></Transform>
+    <Transform DEF='Right' translation='2 0 0'><Shape USE='Ball'/></Transform>
+  </Scene></X3D>)");
+  auto *s = scene.session;
+  scene.snapshot();
+  size_t count = 0;
+  REQUIRE(x3d_session_item_order(s, nullptr, 0, &count) == X3D_OK);
+  REQUIRE(count == 2);
+  uint32_t items[2];
+  REQUIRE(x3d_session_item_order(s, items, 2, &count) == X3D_OK);
+  const x3d_pick_step *path = nullptr;
+  for (int i : {0, 1}) {
+    REQUIRE(x3d_session_item_path(s, items[i], &path, &count) == X3D_OK);
+    REQUIRE(count == 2);
+    CHECK(path[0].node == named(s, i ? "Right" : "Left"));
+    CHECK(path[0].field.size == 0);
+    CHECK(path[0].index == size_t(i));
+    CHECK(path[1].node == named(s, "Ball"));
+    CHECK(std::string(path[1].field.data, path[1].field.size) == "children");
+    CHECK(std::string(path[1].def.data, path[1].def.size) == "Ball");
+  }
+  CHECK(x3d_session_item_path(s, 999, &path, &count) == X3D_ERR_NOT_FOUND);
+  CHECK(x3d_session_item_path(s, items[0], nullptr, &count) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_remove(s, nullptr, nullptr, 0) == X3D_OK);
+  CHECK(x3d_session_item_path(s, items[0], &path, &count) == X3D_ERR_DETACHED);
+  REQUIRE(x3d_session_item_path(s, items[1], &path, &count) == X3D_OK);
+  CHECK(path[0].index == 0);
+}
+
 TEST_SUITE_END();

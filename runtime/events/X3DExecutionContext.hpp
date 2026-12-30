@@ -439,9 +439,10 @@ public:
   BrowserState &browser();
   const BrowserState &browser() const;
 
-  /// Feed host pointer state between ticks. Layer rays are in bottom-to-top order.
+  /// Feed host pointer state between ticks. Layer rays are in bottom-to-top order,
+  /// and stay until others are set or, with untilNextPointer, the next setPointer.
   void setPointer(const Ray &worldRay);
-  void setPointerLayerRays(std::vector<PointerState::LayerRay> rays);
+  void setPointerLayerRays(std::vector<PointerState::LayerRay> rays, bool untilNextPointer = false);
   void setPointerButton(bool down);
   void setPointerPresent(bool present);
   /// Normalized coordinates, rightward and upward.

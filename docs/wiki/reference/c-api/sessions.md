@@ -29,9 +29,9 @@ threads and callbacks are on [Calling rules](calling-rules.md), field value layo
 | `x3d_session_set_views` | Registers the [host's views](views.md#multiple-views) before a tick. |
 | `x3d_session_destroy` | Runs each Script's `shutdown()`, frees the session and invalidates its node handles and listener IDs. Works on a failed session; `X3D_ERR_BUSY` from a callback. A session call from a handler that a `shutdown()` reaches is `X3D_ERR_BUSY` too. |
 | `x3d_session_failure` | The status and text of the failure that ended the session, or `X3D_OK` and an empty message. Free the message in both cases. |
-| `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants return `X3D_ERR_NOT_FOUND`. |
-| `x3d_session_node_path`, `x3d_session_find_path` | A node's [`NodePath`](../subsystems/execution-context.md#node-identity-and-paths) as text, and the node a path text names. The text is `[inline '::']* name` for a DEF or IMPORT AS name (Inline contexts by DEF, outermost first) or `/roots/n(/field/n)*` for a position from the root nodes; names write `:` `$` `/` `%` `#` `[` `]` as `%XX`. X3DRC addresses use the same text. Malformed text is `X3D_ERR_ARGUMENT`; an unreachable node, an empty position or a StaticGroup descendant is `X3D_ERR_NOT_FOUND`. |
-| `x3d_session_inline_diagnostics` | Inline load reports appended since the host's cursor (start at 0 to include parse-time reports), advancing the cursor. Deferred loads report during ticks. |
+| `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. StaticGroup descendants, and nodes that have left the scene, return `X3D_ERR_NOT_FOUND`. |
+| `x3d_session_node_path`, `x3d_session_find_path` | A node's [`NodePath`](../subsystems/execution-context.md#node-identity-and-paths) as text, and the node a path text names. The text is `[inline '::']* name` for a DEF or IMPORT AS name (Inline contexts by DEF, outermost first) or `/roots/n(/field/n)*` for a position from the root nodes; names write `:` `$` `/` `%` `#` `[` `]` as `%XX`. X3DRC addresses use the same text. Malformed text is `X3D_ERR_ARGUMENT`; an unreachable node, one that has left the scene, an empty position or a StaticGroup descendant is `X3D_ERR_NOT_FOUND`. |
+| `x3d_session_inline_diagnostics` | Inline load reports appended since the host's cursor (start at 0 to include parse-time reports), advancing the cursor. Deferred loads report during ticks. [What a report says](#load-reports). |
 | `x3d_session_anchor_diagnostics` | Every in-scene `#Viewpoint` an Anchor activation missed, in activation order. |
 | `x3d_session_route_report` | How many authored ROUTEs are bound (`routes().routesAdded`) and an `x3d_diagnostics` list of the rejected ones, each "ROUTE a.b TO c.d: reason" in category `ROUTE`. ROUTEs to an IMPORTed node join when its Inline loads. A ROUTE naming an unknown node counts in neither; `x3d_doc_validate` reports it. Either output may be NULL, not both. |
 | `x3d_resource_diagnostics_count`, `x3d_resource_diagnostics_at`, `x3d_resource_diagnostics_free` | Read a report list: `reason` (`X3D_RESOURCE_REASON_UNRESOLVED`, `_PENDING`, `_MALFORMED`, `_UNSUPPORTED`, `_CYCLE`, `_SOURCE`, `_CAPABILITY_MISMATCH`, `_INTERFACE_MISMATCH`), `source_url`, `url`, `node_type`, `node_def`, `field`, `detail` and, since minor 29, [`line`](documents.md#lines-of-problems), borrowed until the list is freed ([ADR-0079](../../explanation/decisions/0079-resource-requests-and-typed-diagnostics.md)). |
@@ -41,6 +41,20 @@ threads and callbacks are on [Calling rules](calling-rules.md), field value layo
 | `x3d_session_post_event` | Queues a value for an `inputOnly` or `inputOutput` field. |
 | `x3d_session_add_field_listener` | Registers a callback for observed writes to a readable `inputOutput` or `outputOnly` field. Returns a session-local ID. |
 | `x3d_session_remove_field_listener` | Removes the registration identified by the ID. |
+
+### Load reports
+
+An Inline that cannot load leaves its place empty and adds a report.
+
+| `reason` | Cause | `url` | `detail` |
+|---|---|---|---|
+| `X3D_RESOURCE_REASON_UNRESOLVED` | No url gave a file | The url as authored, or empty for a list of several | `could not load 'room.x3d'` |
+| `X3D_RESOURCE_REASON_MALFORMED` | A file arrived and is not X3D that parses. The first such url of the list is named | The url as authored | The parser's message: `could not load 'room.x3d', which is malformed (XML: end tag </Scene> does not match <Group> ...)` |
+| `X3D_RESOURCE_REASON_CYCLE` | The file is loading already, further out | The file | |
+| `X3D_RESOURCE_REASON_SOURCE` | The file loaded, and something in it was dropped or repaired | The file | The reader's message |
+| `X3D_RESOURCE_REASON_CAPABILITY_MISMATCH`, `_INTERFACE_MISMATCH` | The file asks for more than the world's profile and components, or a PROTO has other fields than declared | The candidate | |
+
+A url that is still `X3D_RESOURCE_STATUS_PENDING` has no report. `x3d_doc_validate` reports the EXTERNPROTOs that did not load.
 
 ### Session options
 
@@ -124,7 +138,7 @@ by ID.
 | Unknown field | `X3D_ERR_NOT_FOUND` |
 | Reading an inputOnly field, or listening to an inputOnly or initializeOnly one | `X3D_ERR_NOT_READABLE` |
 | Setting a field that is not inputOutput, or posting to one that is neither inputOnly nor inputOutput | `X3D_ERR_NOT_WRITABLE` |
-| A value with another type tag | `X3D_ERR_TYPE` |
+| A value with another type tag | `X3D_ERR_TYPE`, with a message such as "diffuseColor is SFColor, and the value is SFVec3f" |
 | A node field | `X3D_ERR_UNSUPPORTED`; see [Editing a running scene](#editing-a-running-scene) |
 | NULL or misaligned data, an SF count other than 1, a bool above 1, an unknown enum token | `X3D_ERR_ARGUMENT` |
 | An image whose size overflows | `X3D_ERR_LIMIT` |
@@ -183,24 +197,27 @@ Each call marshals one `RuntimeSession` edit (`childNodes`, `createNodes`,
 | Rule | Behavior |
 |---|---|
 | Timing | An edit changes the scene when it is made. Transforms, bounds, sensors and the render feed follow at the next tick, whose delta lists the added and removed items. Values queued with `x3d_session_set_field` are delivered at that tick, after the edits. |
+| The draw list | Children that come or go below one Group or Transform in a tick usually change only their own items. Edits below several parents in one tick, or a write to another node field, replace the draw list: the delta lists every item in `removed` and again in `added`, and [`replacement`](render-feed.md#changes-meshes-and-textures) is `X3D_REPLACEMENT_NODE_EDIT`. The meshes have new versions too, so the host reads everything again. To avoid that, tick and take a delta between the edits; a tick at an unchanged time will do. [Other causes](../subsystems/extract-deltas.md#replacement-reasons). |
 | Refusals | A refused edit changes nothing. Any other failure inside an edit fails the session, as a failed tick does. |
 | Created nodes | A created node's handle is `ERR_DETACHED` to every call but `x3d_session_insert` and `x3d_session_edit` until it is placed. One that is never placed is freed with the session. The text's PROTO instances, ROUTEs and Script or shader fields work in the session; its DEF and IMPORT names stay local to it. Its EXTERNPROTOs load as the scene's do, and one still pending is filled in after its nodes are placed; its Inlines load once placed. |
 | Removal | A node left with no placement leaves the scene with its subtree: their handles report `ERR_DETACHED` and their ROUTEs are deleted. |
 | Moves | A node that `x3d_session_edit` moves never leaves the scene: its clocks run on, a bound viewpoint stays bound, and its handle, ROUTEs and values last. |
 | Documents | A session edit is not written to any `x3d_doc`. `x3d_session_write` gives the scene with its edits as text; load that and call `x3d_doc_write_with` for VRML97 or other urls. |
-| What saved text has | Field values, nodes and ROUTEs as they are, whoever changed them, and the interface values of a PROTO instance. An Inline is its url, so what changed inside an Inline or a PROTO instance's body is not in the text. Comments and layout are lost. Each ROUTE the text cannot say is an `X3D_DIAGNOSTIC_CATEGORY_OMITTED` warning. |
+| What saved text has | Field values, nodes and ROUTEs as they are, whoever changed them, and the interface values of a PROTO instance. A Script's `initializeOnly` fields have the values the file gave them, not what its code assigned since. An Inline is its url, so what changed inside an Inline or a PROTO instance's body is not in the text. Comments and layout are lost. Each ROUTE the text cannot say is an `X3D_DIAGNOSTIC_CATEGORY_OMITTED` warning. |
 | What starts again | Scripts, with the initial values of their `initializeOnly` and `inputOutput` fields as they stand, looping TimeSensors, followers, sequencers and physics. A node that a Script built in `initialize` is in the text, and the Script builds it again. |
 | Names | A DEF name that two nodes share gets a number in the text (`Lamp_2`), and a nameless node that a ROUTE or a second place needs gets one from its type. |
 | Callbacks | From a callback during a tick the calls are `ERR_BUSY`. |
 
 ## Interaction
 
+[Let the user navigate and click](../../how-to/use-x3d-cpp-from-c.md#let-the-user-navigate-and-click) shows these calls in a program.
+
 `x3d_session_options.interaction` selects what the session does with the
 host's input. A call that needs a missing bit returns `X3D_ERR_UNSUPPORTED`.
 
 | Bit | Behavior | Calls that need it |
 |---|---|---|
-| `X3D_INTERACTION_SENSORS` | Pointing-device, touch and key-device sensors | The KeySensor and StringSensor calls; `x3d_session_set_pointer` and `x3d_session_set_layer_rays` need any bit |
+| `X3D_INTERACTION_SENSORS` | Pointing-device, touch and key-device sensors | The KeySensor and StringSensor calls; `x3d_session_set_window_pointer`, `x3d_session_set_pointer` and `x3d_session_set_layer_rays` need any bit |
 | `X3D_INTERACTION_ANCHORS` | A click follows an Anchor | |
 | `X3D_INTERACTION_NAVIGATION` | NavigationInfo gestures move the viewer | The `x3d_session_nav_*` gestures, `x3d_session_set_nav_key`, `x3d_session_set_nav_mode`, `x3d_session_view_offset`, `x3d_session_set_view_offset` |
 | `X3D_INTERACTION_ALL` | All three | |
@@ -213,8 +230,9 @@ as a tracked room, leaves `X3D_INTERACTION_NAVIGATION` out.
 
 | Function | Behavior |
 |---|---|
+| `x3d_session_set_window_pointer` | The pointer as a window reports it: pixels of the [`x3d_session_set_surface`](render-feed.md#render-feed) size from the top left, `present`, the primary `button` and the `modifiers`. The library works out the ray through the pixel with each layer's own camera as it stands, so a host that draws with the session's cameras needs neither of the next two calls (minor 33). |
 | `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. Each change of `button` is queued with that call's position and each tick takes one change, so call it for every press and release as it happens. A non-finite position or ray component returns `X3D_ERR_ARGUMENT`. |
-| `x3d_session_set_layer_rays` | In a LayerSet scene, one world ray and pick distance per layer for the same cursor position, set before `x3d_session_set_pointer`. Each layer has its own camera; without these the pointer's ray serves every layer. |
+| `x3d_session_set_layer_rays` | In a LayerSet scene, one world ray and pick distance per layer for the same cursor position, set before `x3d_session_set_pointer`. Each layer has its own camera; without these the pointer's ray serves every layer. They stay until the next call; those that `x3d_session_set_window_pointer` works out go with that call. |
 | `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor, an Anchor or (for a sensor directly in an Anchor) both would activate, and the description of the sensor, else the Anchor's. It changes no pointer, hover or grab state. |
 | `x3d_session_pick` | [Select placements](#selecting-placements) under the pointer, along a world ray or through a pixel of a view. Works without installed sensors and leaves pointer, hover and grab state unchanged. |
 | `x3d_session_set_nav_key` | Holds or releases a navigation key (`X3D_NAV_KEY_FORWARD`, `_BACK`, `_LEFT`, `_RIGHT`). |
@@ -320,8 +338,14 @@ in their own scopes. An editor can follow `field` and `index` with
 `x3d_doc_child_at` in a matching document up to the Inline or PROTO instance.
 The document API treats a PROTO instance as one node.
 
-Paths and their strings last until the next pick, tick, edit or session
-destruction. Node handles remain allocated until session destruction
+`x3d_session_item_path(session, id, &path, &count)` (minor 33) gives the same steps for an item of the
+[draw list](render-feed.md), without a ray: which node, Inline or PROTO instance it belongs to. The
+path of an item with a `render_target` starts at its RenderedTexture. When a node of the path has
+left the scene or moved since the last extraction it returns `X3D_ERR_DETACHED`. It searches the
+child lists on the way, so ask once for each added item.
+
+Paths and their strings last until the next call that gives one, tick, edit or session
+destruction. A pick keeps the last item path, and the other way round. Node handles remain allocated until session destruction
 and report `X3D_ERR_DETACHED` after detachment.
 
 ## Related

@@ -1,6 +1,7 @@
 #include "field_value.hpp"
 
 #include "FieldValue.hpp"
+#include "ProtoNameMaps.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 
@@ -209,12 +210,29 @@ x3d_field_value readValue(const FieldInfo &field, const X3DNode &node) {
   return wireValue(*value);
 }
 
+namespace {
+
+std::string nameOfTag(uint32_t tag) {
+  if (tag == X3D_SFENUM) return "SFEnum";
+  if (tag == X3D_MFENUM) return "MFEnum";
+  for (int i = 0; i <= static_cast<int>(X3DFieldType::MFEnum); ++i)
+    if (const auto type = static_cast<X3DFieldType>(i); typeTag(type) == tag) return codec::fieldTypeName(type);
+  return "of unknown type " + std::to_string(tag);
+}
+
+void requireType(const FieldInfo &field, const x3d_value &value, x3d_field_type expected) {
+  if (value.type == expected) return;
+  throw OwnedError{X3D_ERR_TYPE, field.x3dName + " is " + nameOfTag(expected) + ", and the value is " +
+                                     nameOfTag(value.type)};
+}
+
+} // namespace
+
 runtime::FieldValue copyInput(const FieldInfo &field, const x3d_value &value) {
   const auto type = field.type;
   if (field.isEnum()) {
     const bool multi = type == X3DFieldType::MFEnum;
-    require(value.type == (multi ? X3D_MFENUM : X3D_SFENUM), X3D_ERR_TYPE,
-            "value type does not match the field");
+    requireType(field, value, multi ? X3D_MFENUM : X3D_SFENUM);
     require(multi || value.count == 1, X3D_ERR_ARGUMENT, "SF values require one element");
     require(value.data || value.count == 0, X3D_ERR_ARGUMENT, "null field data");
     require(value.count <= std::numeric_limits<ptrdiff_t>::max() / sizeof(x3d_string),
@@ -238,8 +256,7 @@ runtime::FieldValue copyInput(const FieldInfo &field, const x3d_value &value) {
   }
   if (isImage(type)) {
     const bool multi = type == X3DFieldType::MFImage;
-    require(value.type == (multi ? X3D_MFIMAGE : X3D_SFIMAGE), X3D_ERR_TYPE,
-            "value type does not match the field");
+    requireType(field, value, multi ? X3D_MFIMAGE : X3D_SFIMAGE);
     require(multi || value.count == 1, X3D_ERR_ARGUMENT, "SF values require one element");
     require(value.data || value.count == 0, X3D_ERR_ARGUMENT, "null field data");
     require(value.count <= std::numeric_limits<ptrdiff_t>::max() / sizeof(x3d_image),
@@ -255,7 +272,7 @@ runtime::FieldValue copyInput(const FieldInfo &field, const x3d_value &value) {
   }
   return dispatch(type, [&]<class Native, class Wire, size_t Width, bool Multi>(
       x3d_field_type tag) -> runtime::FieldValue {
-    require(value.type == tag, X3D_ERR_TYPE, "value type does not match the field");
+    requireType(field, value, tag);
     require(Multi || value.count == 1, X3D_ERR_ARGUMENT, "SF values require one element");
     require(value.data || value.count == 0, X3D_ERR_ARGUMENT, "null field data");
     require(value.count <= std::numeric_limits<ptrdiff_t>::max() / (Width * sizeof(Wire)),
