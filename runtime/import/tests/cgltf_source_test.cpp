@@ -383,6 +383,15 @@ TEST_CASE("cgltf: a buffer view past its buffer is refused before sparse indices
                        doctest::Contains("past the end of its buffer"), std::runtime_error);
 }
 
+TEST_CASE("cgltf: a data URI shorter than its buffer's byteLength is refused before it is allocated") {
+  Buffer b;
+  std::string json = triangleGltf(b, "", "");
+  const std::string length = "{\"byteLength\":" + std::to_string(b.bytes.size());
+  json.replace(json.find(length), length.size(), "{\"byteLength\":9223372036854775807");
+  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("long_claim.gltf", json)),
+                       doctest::Contains("cannot load the buffers"), std::runtime_error);
+}
+
 TEST_CASE("cgltf: accessors misaligned to their component size are refused") {
   Buffer b;
   // A float accessor at byte offset 2, and a float view with a byte stride of 11.

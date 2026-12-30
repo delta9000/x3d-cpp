@@ -35,6 +35,7 @@ Choose a starting point:
 | Run a scene in a Python program | [Use x3d-cpp from Python](how-to/use-x3d-cpp-from-python.md) |
 | Run a scene in a Rust program | [Rust crate](reference/subsystems/rust-crate.md) |
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
+| Put a world on your own web page | [Put a world on your own web page](how-to/put-a-world-on-your-web-page.md) |
 | See a scene in a web browser while you edit it | [View a scene while you edit it](how-to/view-a-scene-live.md) |
 | Get a picture of a scene from the command line, and learn why one is empty | [Draw a picture of a scene](how-to/draw-a-picture-of-a-scene.md) |
 | Have an AI agent write a scene that works | [Write a scene with an agent](how-to/write-a-scene-with-an-agent.md) |

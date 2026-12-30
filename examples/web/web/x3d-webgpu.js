@@ -3,7 +3,10 @@ export { X3DWebGPUView } from './webgpu/view.js';
 import { SHADERS } from './webgpu/shaders.js';
 
 export async function requestDevice() {
-  if (!navigator.gpu) throw new Error('this browser does not offer WebGPU; open the page in a recent Chrome, Edge or Safari');
+  // Browsers hide navigator.gpu from pages on plain http, except on localhost.
+  if (!navigator.gpu) throw new Error(globalThis.isSecureContext === false
+    ? 'browsers offer WebGPU only to secure pages; open this one over https, or on localhost'
+    : 'this browser does not offer WebGPU; open the page in a recent Chrome, Edge or Safari');
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) throw new Error('the browser offers WebGPU but gave no GPU adapter, usually because the GPU is blocklisted or hardware acceleration is off');
   // Large SH streams can exceed WebGPU's default 128 MiB per binding.
@@ -47,9 +50,11 @@ export async function renderToPixels(view, w, h) {
   if (byteResolve) resolveBytes(view, enc, drawTarget, target);
   enc.copyTextureToBuffer({ texture: color }, { buffer: out, bytesPerRow: row }, [w, h]);
   d.queue.submit([enc.finish()]);
-  await out.mapAsync(GPUMapMode.READ);
-  const src = new Uint8Array(out.getMappedRange()), px = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) px.set(src.subarray(y * row, y * row + w * 4), y * w * 4);
-  out.unmap(); out.destroy(); color.destroy(); depth.destroy(); msaa?.destroy();
-  return px;
+  try {
+    await out.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(out.getMappedRange()), px = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) px.set(src.subarray(y * row, y * row + w * 4), y * w * 4);
+    out.unmap();
+    return px;
+  } finally { for (const made of [out, color, depth, msaa]) made?.destroy(); }
 }

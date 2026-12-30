@@ -4,10 +4,11 @@
     downloads.py _site/download
 
 Takes each system's packages from the newest scheduled or manual CI run of `main`
-that kept them, and writes a page with their dates, sizes and checksums, and the
-checksums again as SHA256SUMS. pip reads the page too (`--find-links`). A system
-without a package is named as such. Needs `gh` with GH_TOKEN and
-GITHUB_REPOSITORY. The Pages workflow runs it.
+that kept them, lists the browser viewer's archive if the folder has it, and
+writes a page with their dates, sizes and checksums, and the checksums again as
+SHA256SUMS. pip reads the page too (`--find-links`). A system without a package
+is named as such. Needs `gh` with GH_TOKEN and GITHUB_REPOSITORY. The Pages
+workflow runs it.
 """
 
 import hashlib
@@ -59,6 +60,8 @@ TOOLS = [
 ]
 GUIDE = "../how-to/use-the-desktop-browser/"
 TOOLS_GUIDE = "../how-to/get-the-tools/"
+VIEWER = "x3d-viewer.zip"
+VIEWER_GUIDE = "../how-to/put-a-world-on-your-web-page/"
 # Without --no-index pip would also take a package of the same name from PyPI, where these are not.
 PIP = "pip install --no-index --find-links https://delta9000.github.io/x3d-cpp/download/ x3d-c x3drc"
 
@@ -121,8 +124,20 @@ def size_text(size):
     return f"{size / 1e6:.0f} MB" if size >= 1e6 else f"{size / 1e3:.0f} kB"
 
 
-def page(browser, tools, repo):
-    """The page for both lists of [(system, artifact or None, files)]."""
+def viewer_section(viewer):
+    """The browser viewer's (name, size, sha256), which the Pages build made from the site's own commit."""
+    if viewer is None:
+        return ""
+    name, size, digest = viewer
+    return f"""<h2 id="viewer">Browser viewer for your own web page</h2>
+<p>The <code>&lt;x3d-viewer&gt;</code> element with its WebAssembly runtime. The
+<a href="{VIEWER_GUIDE}">guide</a> shows how to put a world on a page.</p>
+<ul><li><a href="{name}">{name}</a> ({size_text(size)}): static files for any web server
+<br><small>SHA-256 <code>{digest}</code></small></li></ul>"""
+
+
+def page(browser, tools, repo, viewer=None):
+    """The page for both lists of [(system, artifact or None, files)], and the viewer if it was built."""
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -146,6 +161,7 @@ has all the checksums.</p>
 <p>X3D Browser opens X3D, VRML and glTF worlds in a window of its own. macOS and Windows ask before the
 first start: the <a href="{GUIDE}">guide</a> shows how to install and start it.</p>
 {section(browser, repo)}
+{viewer_section(viewer)}
 <h2 id="tools">Command-line tools and Python packages</h2>
 <p>The <code>x3d</code> tool checks, converts and runs worlds, and <code>x3drc-serve</code> lets
 programs and AI agents control one. The <a href="{TOOLS_GUIDE}">guide</a> has the commands for each system.
@@ -186,8 +202,14 @@ def main():
     folder, repo = Path(sys.argv[1]), os.environ["GITHUB_REPOSITORY"]
     folder.mkdir(parents=True, exist_ok=True)
     browser, tools = collect(BROWSER, folder, repo), collect(TOOLS, folder, repo)
-    (folder / "index.html").write_text(page(browser, tools, repo), encoding="utf-8")
+    viewer = None
+    if (folder / VIEWER).exists():
+        data = (folder / VIEWER).read_bytes()
+        viewer = (VIEWER, len(data), hashlib.sha256(data).hexdigest())
+    (folder / "index.html").write_text(page(browser, tools, repo, viewer), encoding="utf-8")
     sums = [f"{digest}  {name}\n" for _, _, files in browser + tools for name, _, _, digest in files]
+    if viewer:
+        sums.append(f"{viewer[2]}  {VIEWER}\n")
     (folder / "SHA256SUMS").write_text("".join(sums), encoding="utf-8")
 
 

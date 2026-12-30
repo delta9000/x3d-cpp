@@ -214,7 +214,7 @@ TOOLS: list[dict] = [
                        "node#field. ops are those of x3d_write. The answer has the handles of new nodes. "
                        "Text cannot hold a Script, shader or Inline, or a url the policy does not allow, "
                        "unless the role is admin. insert with the handle of a node that you removed puts "
-                       "it back. watch reports how fields change after it, those of new nodes ($box#translation) too.",
+                       "it back. watch reports how fields change after it, those of new nodes too, by DEF or as $box#translation.",
         "inputSchema": {"type": "object", "required": ["edits"], "additionalProperties": False, "properties": {
             "edits": {"type": "array", "items": {"type": "object", "required": ["edit"],
                                                  "additionalProperties": False,
@@ -373,9 +373,9 @@ class Adapter:
         """Watches args["watch"] around a change. The body hands the change's final status to
         the function it gets, which waits and adds `watched` to it."""
         made = {f"${e['as']}": i for i, e in enumerate(args.get("edits", ())) if e.get("as")}
-        later = [f for f in args.get("watch", ()) if re.split("::|#", f)[0] in made]
-        now = [f for f in args.get("watch", ()) if f not in later]
-        subs: list[Subscription] = [c.subscribe(now, initial=True)] if now else []
+        texts = [str(e["text"]) for e in args.get("edits", ()) if e.get("text")]
+        subs: list[Subscription] = []
+        later, now = [], []
 
         def finish(status: dict) -> None:
             # The change is made: nothing that goes wrong here may hide its status.
@@ -385,7 +385,8 @@ class Adapter:
             refused = []
             for name in later:
                 try:
-                    subs.append(c.subscribe([self._new_name(name, made, status)], initial=True))
+                    at = self._new_name(name, made, status) if name.startswith("$") else name
+                    subs.append(c.subscribe([at], initial=True))
                     subs[-1].initial[0]["at"] = name
                 except (RpcError, ValueError, ConnectionClosed, TimeoutError) as e:
                     refused.append({"at": name, "error": {"message": tool_names(getattr(e, "message", str(e)))}})
@@ -396,6 +397,22 @@ class Adapter:
                 status["note"] = "the change was made, and the connection dropped while watching it"
 
         try:
+            for field in args.get("watch", ()):
+                node = re.split("::|#", field)[0]
+                if node in made:
+                    later.append(field)
+                elif any(node in text for text in texts):
+                    # A node of the scene, or one that the text adds.
+                    try:
+                        subs.append(c.subscribe([field], initial=True))
+                    except RpcError as e:
+                        if e.kind != "not_found":
+                            raise
+                        later.append(field)
+                else:
+                    now.append(field)
+            if now:
+                subs.append(c.subscribe(now, initial=True))
             yield finish
         finally:
             for sub in subs:

@@ -15,6 +15,19 @@ import { volumeMethods } from './volumes.js';
 import { frameMethods } from './frame.js';
 import { programMethods } from './programs.js';
 
+// Changes of two ticks as one, in the form of X3DBrowser.delta(): the second tick can remove what the
+// first added, or give a removed item's id to another. An added item is read whole.
+function mergeChanges(first, next) {
+  if (!first) return next;
+  const removed = new Set(first.removed), added = new Set(first.added), gone = new Set(next.removed), changed = {};
+  for (const id of gone) if (!added.delete(id)) removed.add(id);
+  for (const id of next.added) added.add(id);
+  for (const kind of ['transform', 'geometry', 'skin', 'material'])
+    changed[kind] = [...new Set([...first[kind].filter(id => !gone.has(id)), ...next[kind]])].filter(id => !added.has(id));
+  for (const flag of ['camera', 'background', 'fog', 'lights']) changed[flag] = first[flag] || next[flag];
+  return { added: [...added], removed: [...removed], ...changed };
+}
+
 export class X3DWebGPUView {
   /** Draws `browser` into colour targets of `format`; `render(view)` encodes one frame. */
   // options.clearColor: the colour without a Background (black, the default sky).
@@ -387,12 +400,18 @@ export class X3DWebGPUView {
     return { clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) };
   }
 
+  /** Notes what a tick changed, for a host that will not draw it: the session reports the latest
+   *  tick only, and a later sync that missed one has to read the whole scene again. */
+  skip() { this.skipped = mergeChanges(this.skipped, this._changes(false)); this._noteCaptures(); }
+  _changes(full) { return this.browser.delta(full, this.hostCamera ? 0 : C.X3D_VIEW_NONE); }
+
   /** Pull the whole feed (snapshot) or the changes since the last call. */
   sync(full = false) {
     this._sweepTextures();   // what an earlier sync released and no frame has taken back
     this.meshAliases.clear();  // node identities hold for one sync
     if (this.retryNormalFrames) full = true;
-    const br = this.browser, d = br.delta(full, this.hostCamera ? 0 : C.X3D_VIEW_NONE);
+    const br = this.browser, now = this._changes(full), d = full || !this.skipped ? now : mergeChanges(this.skipped, now);
+    this.skipped = null;
     let releasedMapping = false;
     const changedMeshes = new Set([...d.added, ...d.geometry]);
     const touched = new Set([...changedMeshes, ...d.material]);
