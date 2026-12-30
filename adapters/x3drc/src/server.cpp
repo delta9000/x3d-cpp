@@ -11,14 +11,18 @@
 
 #include "DynamicField.hpp"
 #include "FieldValue.hpp"
+#include "AnchorSystem.hpp"
 #include "NodePath.hpp"
+#include "PointingSensorSystem.hpp"
 #include "RuntimeSession.hpp"
 #include "SceneNames.hpp"
+#include "X3DParse.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DSceneBridge.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <exception>
 #include <new>
@@ -341,6 +345,26 @@ struct TargetPlan {
   std::map<std::size_t, std::size_t> lastSetIndex;
 };
 
+/// pointer.click: a press, a drag when `to` is set, and a release, one tick each step.
+struct ClickPlan {
+  runtime::ViewRequest view;
+  NodeId viewpoint, frame; ///< the nodes `view` names
+  X3DNode *target = nullptr;
+  NodeId targetId;
+  std::string at; ///< the target as the client wrote it
+  float x = 0, y = 0; ///< without a target
+  std::optional<std::pair<float, float>> to;
+  int width = 0, height = 0;
+  // Once pressed:
+  runtime::SessionView camera;
+  runtime::PointerState pointer; ///< the click's own, which ticks see in place of the host's
+  float fromX = 0, fromY = 0;
+  int step = 0;
+  bool released = false;
+  std::uint64_t pressTick = 0;
+  std::string met; ///< what the press met, as members of the status
+};
+
 struct Submission {
   std::string id;
   std::uint64_t session = 0;
@@ -350,6 +374,7 @@ struct Submission {
   std::vector<TargetPlan> targets;
   std::vector<SendPlan> sends;
   std::unique_ptr<EditPlan> edits; ///< update.structure
+  std::unique_ptr<ClickPlan> click; ///< pointer.click
   std::vector<const char *> outcomes; ///< per op: "applied" or "superseded"
 };
 
@@ -365,7 +390,6 @@ struct Session {
   std::string client;
   std::unordered_map<std::string, NodeId> handles;
   std::unordered_map<std::uint64_t, std::string> handleOf;
-  std::uint64_t nextHandle = 1;
   std::size_t sweepAt = 1024; ///< the table size at which dead handles are dropped
   /// Nodes this session removed, oldest first, for an insert to put back.
   struct Removed {
@@ -454,6 +478,10 @@ struct Server::Impl {
   std::map<std::uint64_t, std::unique_ptr<Session>> sessions;
   std::deque<Submission> queue;
   std::uint64_t nextSubmission = 1;
+  std::uint64_t nextHandle = 1; ///< of all sessions: a handle names one node for as long as the world runs
+  static constexpr std::size_t kNearWork = 20'000;
+  std::size_t nearWork = kNearWork; ///< what is left for noNodeText() in this message
+  std::optional<Submission> clicking; ///< pressed and not yet released
   std::vector<NodeRule> rules;
   ListenerId detachListener = 0;
   bool faulted = false;
@@ -524,6 +552,7 @@ struct Server::Impl {
   }
 
   ~Impl() {
+    if (clicking) ctx().borrowPointer({}); // the session may live on without this server
     for (auto &[id, s] : sessions) dropSubscriptions(*s);
     ctx().removeListener(detachListener);
   }
@@ -663,19 +692,68 @@ struct Server::Impl {
       });
       s.sweepAt = std::max<std::size_t>(1024, 2 * s.handles.size());
     }
-    std::string h = "n-" + std::to_string(s.nextHandle++);
+    std::string h = "n-" + std::to_string(nextHandle++);
     s.handleOf.emplace(key(id), h);
     s.handles.emplace(h, id);
     return h;
   }
 
-  /// Whether this session was once given `handle`: a dead one is not kept.
-  static bool gaveHandle(const Session &s, const std::string &handle) {
+  /// Whether some session was once given `handle`: a dead one is not kept, and
+  /// neither are those of a session that ended.
+  bool gaveHandle(const std::string &handle) const {
     std::uint64_t n = 0;
     const auto end = handle.data() + handle.size();
     if (!handle.starts_with("n-") || handle.size() < 3 || handle[2] == '0') return false;
     const auto r = std::from_chars(handle.data() + 2, end, n);
-    return r.ec == std::errc{} && r.ptr == end && n < s.nextHandle;
+    return r.ec == std::errc{} && r.ptr == end && n < nextHandle;
+  }
+
+  static constexpr std::size_t kNearLetters = 64;
+
+  /// How many letters to add, drop or change to get from `a` to `b`, in any
+  /// letter case; 3 for more than two. Looks at five places a letter.
+  static std::size_t lettersApart(std::string_view a, std::string_view b) {
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; };
+    if (a.size() > b.size()) std::swap(a, b);
+    if (b.size() - a.size() > 2 || b.size() > kNearLetters) return 3;
+    std::array<std::uint8_t, kNearLetters + 3> before{}, row{};
+    before.fill(3);
+    for (std::size_t i = 0; i <= std::min<std::size_t>(2, a.size()); ++i) before[i] = static_cast<std::uint8_t>(i);
+    for (std::size_t j = 1; j <= b.size(); ++j) {
+      row.fill(3);
+      std::uint8_t least = 3;
+      for (std::size_t i = j > 2 ? j - 2 : 0; i <= std::min(j + 2, a.size()); ++i) {
+        int here = before[i] + 1;
+        if (i > 0) here = std::min({here, row[i - 1] + 1, before[i - 1] + (lower(a[i - 1]) != lower(b[j - 1]))});
+        row[i] = static_cast<std::uint8_t>(std::min(here, 3));
+        least = std::min(least, row[i]);
+      }
+      if (least == 3) return 3;
+      std::swap(before, row);
+    }
+    return before[a.size()];
+  }
+
+  /// Why an address finds nothing, with the name that was probably meant. All
+  /// addresses of one message share a bound on the search, `nearWork`.
+  std::string noNodeText(const Session &s, const Address &a, std::string_view node) {
+    std::string text = "no node at " + std::string(node);
+    if (serverHandle(node)) return text + "; write $" + std::string(node) + " for the handle";
+    const std::string *near = nullptr;
+    if (const std::string &meant = a.path.name; a.path.contexts.empty() && !meant.empty() && meant.size() <= kNearLetters + 2) {
+      std::size_t best = meant.size() < 4 ? 1 : 2;
+      const std::size_t cost = 1 + rules.size() + meant.size() / 4;
+      for (const auto &[name, there] : rt.scene().defs) {
+        if (nearWork < cost) break;
+        nearWork -= cost;
+        if (!there || !visible(s, there.get())) continue;
+        const auto apart = lettersApart(meant, name);
+        if (apart > best || (near && apart == best)) continue;
+        near = &name;
+        best = apart;
+      }
+    }
+    return text + (near ? "; did you mean " + *near + "?" : "") + (near ? " scene.query" : "; scene.query") + " lists the nodes";
   }
 
   struct NodeTarget {
@@ -693,15 +771,16 @@ struct Server::Impl {
       throw notFound("no insert before this one in the request has as: \"" + a.handle + "\"");
     if (!a.handle.empty()) {
       auto it = s.handles.find(a.handle);
-      if (it == s.handles.end() && !gaveHandle(s, a.handle))
-        throw notFound("no handle $" + a.handle + " in this session");
+      if (it == s.handles.end() && !gaveHandle(a.handle))
+        throw notFound("no handle $" + a.handle + " in this world");
       if (it != s.handles.end()) id = it->second;
       node = it != s.handles.end() ? ctx().nodeById(id) : nullptr;
-      if (!node) throw err(code::StaleHandle, "stale_handle", "$" + a.handle + " names a deleted node");
+      if (!node) throw err(code::StaleHandle, "stale_handle", "$" + a.handle + " names a deleted node, or came from another connection");
     } else {
       node = rt.findByPath(a.path);
       if (node) id = ctx().idOf(node);
-      if (!node || !id) throw notFound("no node at " + std::string(text.substr(0, text.find('#'))) + "; scene.query lists the nodes");
+      // A node that the session may not see gives the same answer as none.
+      if (!node || !id || !visible(s, node)) throw notFound(noNodeText(s, a, text.substr(0, text.find('#'))));
     }
     if (!visible(s, node)) throw denied("the node is not exposed to the " + std::string(roleName(s.role)) + " role");
     return {node, id};
@@ -1061,6 +1140,7 @@ struct Server::Impl {
   }
 
   void handle(Session &s, const std::string &text) {
+    nearWork = kNearWork;
     if (!s.hello) {
       s.preHelloBytes += text.size();
       if (s.preHelloBytes > options.limits.preHelloBytes) {
@@ -1124,6 +1204,8 @@ struct Server::Impl {
       else if (m == "scene.export") result = exportText(s, *params);
       else if (m == "update.submit") result = submit(s, *params, text.size(), id, isRequest);
       else if (m == "update.structure") result = structure(s, *params, text.size(), id, isRequest);
+      else if (m == "view.render") result = render(s, *params);
+      else if (m == "pointer.click") result = click(s, *params, text.size(), id, isRequest);
       else if (m == "events.subscribe") result = subscribe(s, *params);
       else if (m == "events.unsubscribe") result = unsubscribe(s, *params);
       else throw rpc(code::MethodNotFound, "unknown method " + m);
@@ -1189,6 +1271,8 @@ struct Server::Impl {
     std::set<std::string> allowed{"scene.read", "events.subscribe"};
     if (*role >= Role::Operator) allowed.insert("update.submit");
     if (options.policy.structure && *role >= *options.policy.structure) allowed.insert("update.structure");
+    if (options.picture && *role >= options.policy.picture) allowed.insert("view.render");
+    if (*role >= std::max(Role::Operator, options.policy.pointer) && takesPointer()) allowed.insert("pointer.click");
     const JsonValue *want = member(p, "want");
     if (want && !want->isArray()) throw invalidParams("want must be an array of strings");
     std::set<std::string> granted;
@@ -1233,6 +1317,7 @@ struct Server::Impl {
                            .num("maxSelectedFields", l.maxSelectedFields)
                            .num("maxOps", l.maxOps)
                            .num("queryPageMax", l.queryPageMax)
+                           .num("maxPictureSide", l.maxPictureSide)
                            .num("maxEdits", l.maxEdits)
                            .num("maxEditTextBytes", l.maxEditTextBytes)
                            .num("maxEditNodes", l.maxEditNodes)
@@ -1388,6 +1473,23 @@ struct Server::Impl {
         .done();
   }
 
+  /// What a loader finds wrong in an exported text, or nothing. Fetches no file
+  /// that the text names.
+  static std::optional<std::string> loadProblem(const std::string &text, codec::Encoding encoding) {
+    try {
+      const auto document = codec::parseDocument(
+          text, encoding, "", [](const auto &...) { return std::shared_ptr<runtime::ProtoDeclaration>(); },
+          [](const auto &...) { return std::shared_ptr<runtime::Scene>(); });
+      if (const auto problems = codec::sceneTextProblems(document); !problems.empty())
+        return (problems[0].line > 0 ? "line " + std::to_string(problems[0].line) + ": " : "") + problems[0].message;
+      return std::nullopt;
+    } catch (const std::bad_alloc &) {
+      throw;
+    } catch (const std::exception &e) {
+      return std::string(e.what());
+    }
+  }
+
   std::string exportText(Session &s, const JsonValue &p) {
     needEditor(s, "scene.export");
     need(s, "scene.read");
@@ -1399,10 +1501,13 @@ struct Server::Impl {
     X3DNode *at = optionalNode(s, p);
     if (const X3DNode *instance = at ? rt.authored().bodyOf(at) : nullptr)
       throw invalidParams("the node is in the body of the PROTO instance $" + handleOf(s, instance) + "; export the instance");
+    const bool check = boolMember(p, "check").value_or(false);
     std::vector<std::string> omitted;
-    std::optional<std::string> text;
+    std::optional<std::string> text, problem;
     try {
-      text = quote(rt.writeScene(encoding, at ? ctx().sceneNodeRef(at) : nullptr, &omitted, readBudget()));
+      const std::string plain = rt.writeScene(encoding, at ? ctx().sceneNodeRef(at) : nullptr, &omitted, readBudget());
+      if (check) problem = loadProblem(plain, encoding);
+      text = quote(plain);
     } catch (const std::length_error &) {
     }
     std::string result;
@@ -1410,6 +1515,8 @@ struct Server::Impl {
       Obj o;
       o.str("world", world).num("tick", ctx().tickGeneration()).num("time", ctx().now());
       o.raw("text", *text);
+      if (check) o.flag("loads", !problem);
+      if (problem) o.str("problem", cut(*problem, 400));
       Arr left;
       for (const auto &sentence : omitted) left.str(sentence);
       if (!left.empty()) o.raw("omitted", left.done());
@@ -1839,6 +1946,279 @@ struct Server::Impl {
     return id ? ctx().nodeById(id) == node : sub.edits && sub.edits->made.count(node);
   }
 
+  // --- view.render and pointer.click -----------------------------------------------
+
+  /// Whether the host's session answers a pointer at all.
+  bool takesPointer() const {
+    return rt.context().template findSystem<runtime::PointingSensorSystem>() ||
+           rt.context().template findSystem<runtime::AnchorSystem>();
+  }
+
+  static x3d::core::SFVec3f pointMember(const JsonValue &p, const char *name) {
+    const JsonValue *v = member(p, name);
+    const Decoded d = decodeValue(x3d::core::X3DFieldType::SFVec3f, *v);
+    const auto *point = d.value ? d.value->get<x3d::core::SFVec3f>() : nullptr;
+    if (!point) throw invalidParams(std::string(name) + " must be a point [x, y, z] in world coordinates");
+    return *point;
+  }
+
+  /// The members that say where to look from: viewpoint, frame, whole, or from and to.
+  runtime::ViewRequest viewRequest(Session &s, const JsonValue *p) {
+    runtime::ViewRequest out;
+    if (!p) return out;
+    if (!p->isObject()) throw invalidParams("view must be an object");
+    for (const auto &[k, v] : p->object())
+      if (k != "viewpoint" && k != "frame" && k != "whole" && k != "from" && k != "to")
+        throw invalidParams("unknown member '" + std::string(k) + "' in view; there are viewpoint, frame, whole, from and to");
+    const JsonValue *viewpoint = member(*p, "viewpoint"), *frame = member(*p, "frame");
+    const bool eye = member(*p, "from") != nullptr;
+    if (const JsonValue *whole = member(*p, "whole")) {
+      if (!whole->isBool()) throw invalidParams("whole must be true or false");
+      out.whole = whole->boolean;
+    }
+    if ((viewpoint != nullptr) + (frame != nullptr) + out.whole + eye > 1)
+      throw invalidParams("a view takes one of viewpoint, frame, whole and from");
+    if (member(*p, "to") && !eye) throw invalidParams("to needs from");
+    if (viewpoint) {
+      const std::string name = stringMember(*p, "viewpoint", true);
+      if (name.starts_with('$')) {
+        out.viewpoint = resolveNode(s, parse(viewpoint, false, "viewpoint"), name).node;
+      } else {
+        // The list in the message holds names that a lower role may not see, and
+        // one that it does not see is as good as none.
+        std::string why = "no such Viewpoint that this role can see";
+        try {
+          out.viewpoint = runtime::findViewpoint(rt, name);
+        } catch (const std::invalid_argument &e) {
+          if (s.role >= Role::Editor) why = e.what();
+        }
+        if (!out.viewpoint || !visible(s, out.viewpoint)) throw notFound(why);
+      }
+    }
+    if (frame) {
+      const Address a = parse(frame, false, "frame");
+      if (a.hasField) throw invalidParams("frame must name a node, not a field");
+      out.frame = resolveNode(s, a, frame->str()).node;
+    }
+    if (eye)
+      out.eye = runtime::ViewRequest::Eye{pointMember(*p, "from"),
+                                          member(*p, "to") ? pointMember(*p, "to") : x3d::core::SFVec3f{0, 0, 0}};
+    return out;
+  }
+
+  runtime::SessionView lookFrom(const runtime::ViewRequest &request) {
+    try {
+      return runtime::sessionView(rt, request);
+    } catch (const std::invalid_argument &e) {
+      throw invalidValue(e.what());
+    }
+  }
+
+  std::pair<int, int> pictureSize(const JsonValue &p) const {
+    const std::size_t max = options.limits.maxPictureSide;
+    const auto side = [&](const char *name, std::size_t usual) {
+      const std::size_t v = indexMember(p, name).value_or(std::min(usual, max));
+      if (v < 1 || v > max) throw invalidParams(std::string(name) + " must be 1 to " + std::to_string(max));
+      return static_cast<int>(v);
+    };
+    return {side("width", 640), side("height", 480)};
+  }
+
+  static void onlyMembers(const JsonValue &p, const char *method, std::initializer_list<std::string_view> known) {
+    for (const auto &[k, v] : p.object())
+      if (std::ranges::find(known, std::string_view(k)) == known.end())
+        throw invalidParams("unknown member '" + std::string(k) + "' in " + method);
+  }
+
+  std::string render(Session &s, const JsonValue &p) {
+    if (!options.picture) throw denied("this server draws no pictures");
+    if (s.role < options.policy.picture)
+      throw denied("view.render needs the " + std::string(roleName(options.policy.picture)) + " role");
+    need(s, "view.render");
+    onlyMembers(p, "view.render", {"view", "width", "height"});
+    const auto [width, height] = pictureSize(p);
+    const auto view = lookFrom(viewRequest(s, member(p, "view")));
+    const PictureReply picture = options.picture(rt, view, width, height);
+    if (picture.png.empty()) throw rpc(code::Internal, "the picture could not be encoded");
+    Obj o;
+    o.str("world", world).num("tick", ctx().tickGeneration()).num("time", ctx().now());
+    o.num("width", width).num("height", height);
+    if (view.viewpoint && visible(s, view.viewpoint)) o.str("viewpoint", handleOf(s, view.viewpoint));
+    o.num("shapes", picture.shapes).num("inView", picture.inView).raw("coverage", number(picture.coverage));
+    const auto list = [&](const char *name, const std::vector<std::string> &lines) {
+      if (lines.empty()) return;
+      constexpr std::size_t kLines = 20, kLineBytes = 300;
+      Arr out;
+      for (std::size_t i = 0; i < std::min(lines.size(), kLines); ++i) out.str(cut(lines[i], kLineBytes));
+      o.raw(name, out.done());
+    };
+    list("empty", picture.empty);
+    // They can name what the policy does not expose.
+    if (s.role < Role::Editor && !picture.warnings.empty())
+      list("warnings", {std::to_string(picture.warnings.size()) + (picture.warnings.size() == 1 ? " warning" : " warnings") +
+                        ", for the editor role to read"});
+    else
+      list("warnings", picture.warnings);
+    if (o.size() + picture.png.size() / 3 * 4 + 64 > readBudget())
+      throw resourceLimit("maxMessageBytes", "the picture is larger than a message; ask for a smaller width and height");
+    return o.str("png", base64(picture.png)).done();
+  }
+
+  static std::string cut(const std::string &text, std::size_t max) {
+    if (text.size() <= max) return text;
+    std::size_t end = max;
+    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
+    return text.substr(0, end) + "...";
+  }
+
+  static std::string base64(std::string_view bytes) {
+    static constexpr char kLetters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve((bytes.size() + 2) / 3 * 4);
+    for (std::size_t i = 0; i < bytes.size(); i += 3) {
+      const auto at = [&](std::size_t k) { return k < bytes.size() ? unsigned(static_cast<unsigned char>(bytes[k])) : 0u; };
+      const unsigned v = at(i) << 16 | at(i + 1) << 8 | at(i + 2);
+      out += kLetters[v >> 18];
+      out += kLetters[v >> 12 & 63];
+      out += i + 1 < bytes.size() ? kLetters[v >> 6 & 63] : '=';
+      out += i + 2 < bytes.size() ? kLetters[v & 63] : '=';
+    }
+    return out;
+  }
+
+  static float shareMember(const JsonValue &v, const std::string &name) {
+    if (!v.isNumber() || !(v.number >= 0 && v.number <= 1))
+      throw invalidParams(name + " must be from 0 to 1, counted from the top left corner of the picture");
+    return static_cast<float>(v.number);
+  }
+
+  std::string click(Session &s, const JsonValue &p, std::size_t bytes, const std::string &rpcId, bool isRequest) {
+    if (!isRequest) throw invalidParams("pointer.click must be a request");
+    if (!takesPointer()) throw denied("this world takes no pointer");
+    if (const Role lowest = std::max(Role::Operator, options.policy.pointer); s.role < lowest)
+      throw denied("pointer.click needs the " + std::string(roleName(lowest)) + " role");
+    need(s, "pointer.click");
+    onlyMembers(p, "pointer.click", {"at", "x", "y", "to", "view", "width", "height"});
+    checkQueue(s, bytes);
+    auto plan = std::make_unique<ClickPlan>();
+    const JsonValue *at = member(p, "at"), *x = member(p, "x"), *y = member(p, "y");
+    if ((at != nullptr) == (x != nullptr) || !x != !y) throw invalidParams("a click takes a node as at, or x and y");
+    if (at) {
+      const Address a = parse(at, false);
+      if (a.hasField) throw invalidParams("at must name a node, not a field");
+      const auto target = resolveNode(s, a, at->str());
+      plan->target = target.node;
+      plan->targetId = target.id;
+      plan->at = at->str();
+    } else {
+      plan->x = shareMember(*x, "x");
+      plan->y = shareMember(*y, "y");
+    }
+    if (const JsonValue *to = member(p, "to")) {
+      if (!to->isArray() || to->array().size() != 2) throw invalidParams("to must be [x, y]");
+      plan->to = {shareMember(to->array()[0], "to[0]"), shareMember(to->array()[1], "to[1]")};
+    }
+    std::tie(plan->width, plan->height) = pictureSize(p);
+    plan->view = viewRequest(s, member(p, "view"));
+    if (plan->view.viewpoint) plan->viewpoint = ctx().idOf(plan->view.viewpoint);
+    if (plan->view.frame) plan->frame = ctx().idOf(plan->view.frame);
+    Submission sub;
+    sub.session = s.id;
+    sub.role = s.role;
+    sub.bytes = bytes;
+    sub.click = std::move(plan);
+    accept(s, std::move(sub), rpcId);
+    return {};
+  }
+
+  /// The press: aims in the scene as of the last tick and puts the button down
+  /// for the tick that comes.
+  std::optional<Fail> press(Session &s, ClickPlan &plan) {
+    const auto gone = [&](const X3DNode *node, NodeId id) { return node && ctx().nodeById(id) != node; };
+    if (gone(plan.target, plan.targetId) || gone(plan.view.viewpoint, plan.viewpoint) || gone(plan.view.frame, plan.frame))
+      return err(code::StaleHandle, "stale_handle", "a node of the click was deleted");
+    if (const auto &host = ctx().pointerState(); host.buttonDown || !host.edges.empty())
+      return err(code::NotClickable, "not_clickable", "the host's own pointer is pressed; click again when it is released");
+    try {
+      plan.camera = lookFrom(plan.view);
+    } catch (const Fail &f) {
+      return f;
+    }
+    const auto aim = plan.target ? runtime::aimAtNode(rt, plan.camera, plan.target, plan.width, plan.height)
+                                 : runtime::aimAtPoint(rt, plan.camera, plan.x, plan.y, plan.width, plan.height);
+    if (aim.problem != runtime::PointerAim::Problem::None) {
+      std::string blocker;
+      Fail fail = err(code::NotClickable, "not_clickable", runtime::describeProblem(aim, plan.at, [&](const X3DNode *node) {
+        if (!node || !visible(s, node)) return std::string("another node");
+        const NodeId id = ctx().idOf(node);
+        blocker = id ? handleFor(s, id) : "";
+        const std::string type = node->nodeTypeName();
+        return node->getDEF().empty() ? (blocker.empty() ? type : type + " $" + blocker) : node->getDEF();
+      }));
+      if (aim.problem == runtime::PointerAim::Problem::OutOfView) fail.message += "; give view to look from elsewhere";
+      if (!blocker.empty()) fail.with("blocker", quote(blocker));
+      return fail;
+    }
+    plan.fromX = aim.bearing.x;
+    plan.fromY = aim.bearing.y;
+    plan.met = describeAim(s, aim);
+    plan.pointer = ctx().pointerState();
+    plan.pointer.setModifiers(0);
+    point(plan, &aim.bearing, true);
+    return std::nullopt;
+  }
+
+  std::string describeAim(Session &s, const runtime::PointerAim &aim) {
+    const auto named = [&](const X3DNode *node) {
+      Obj o;
+      o.str("h", handleOf(s, node)).str("type", node->nodeTypeName());
+      if (!node->getDEF().empty()) o.str("def", node->getDEF());
+      return o;
+    };
+    const auto known = [&](const X3DNode *node) { return node && ctx().idOf(node) && visible(s, node); };
+    Obj o;
+    o.raw("at", Arr().raw(number(aim.bearing.x)).raw(number(aim.bearing.y)).done()).flag("hit", aim.pick.hit);
+    if (!aim.pick.hit) return o.done();
+    o.raw("point", Arr().raw(number(aim.pick.point.x)).raw(number(aim.pick.point.y)).raw(number(aim.pick.point.z)).done());
+    if (known(aim.pick.node)) o.raw("node", named(aim.pick.node).done());
+    Arr sensors;
+    for (const X3DNode *sensor : aim.targets.sensors)
+      if (known(sensor)) sensors.raw(named(sensor).done());
+    o.raw("sensors", sensors.done());
+    if (known(aim.targets.anchor)) o.raw("anchor", named(aim.targets.anchor).done());
+    return o.done();
+  }
+
+  /// The click's pointer for the next tick: at `bearing`, or where it is.
+  void point(ClickPlan &plan, const runtime::PointerBearing *bearing, bool down) {
+    if (bearing) runtime::setPointer(plan.pointer, *bearing);
+    plan.pointer.setButtonDown(down);
+    ctx().borrowPointer(plan.pointer);
+  }
+
+  /// One step after the press: along the drag, then the release.
+  void moveOn(ClickPlan &plan) {
+    constexpr int kDragSteps = 10;
+    const int steps = plan.to ? kDragSteps : 0;
+    if (++plan.step > steps) {
+      point(plan, nullptr, false);
+      plan.released = true;
+      return;
+    }
+    const float t = static_cast<float>(plan.step) / static_cast<float>(steps);
+    const auto bearing = runtime::pointerAt(rt, plan.camera, plan.fromX + (plan.to->first - plan.fromX) * t,
+                                      plan.fromY + (plan.to->second - plan.fromY) * t, plan.width, plan.height);
+    point(plan, &bearing, true);
+  }
+
+  /// The world ends, or its host stopped a tick, while the button is down.
+  void letGo(Session *owner, const Fail &why) {
+    if (!clicking) return;
+    ctx().borrowPointer({});
+    if (owner && !owner->ended) sendFailed(*owner, *clicking, why, true);
+    clicking.reset();
+  }
+
   // --- update.structure ------------------------------------------------------------
 
   static const Session::Removed *removedBy(const Session &s, const X3DNode *node) {
@@ -1851,6 +2231,9 @@ struct Server::Impl {
   NodeRef editedNode(Session &s, EditPlan &plan, const JsonValue *at, const char *what, bool removed = false) {
     const Address a = parse(at, false, what, true);
     if (a.hasField) throw invalidParams(std::string(what) + " must name a node, not a field");
+    if (what == std::string_view("into") && a.path.contexts.empty() && lettersApart(a.path.name, "scene") == 0 &&
+        !rt.findByPath(a.path))
+      throw notFound("no node at " + std::string(at->str()) + "; leave into out to add to the scene's root nodes");
     return editedNode(s, plan, a, at->str(), removed);
   }
 
@@ -2509,7 +2892,9 @@ struct Server::Impl {
     service();
     std::optional<Submission> sub;
     Session *owner = nullptr;
-    if (!faulted && !queue.empty()) {
+    if (clicking) {
+      moveOn(*clicking->click);
+    } else if (!faulted && !queue.empty() && !(queue.front().click && ctx().pointerReturning())) {
       sub = std::move(queue.front());
       queue.pop_front();
       auto it = sessions.find(sub->session);
@@ -2534,7 +2919,12 @@ struct Server::Impl {
     std::optional<Fail> early;
     std::string edited; // the outcome of the edits, once they are made
     std::vector<runtime::X3DExecutionContext::RetainedInput> ingress;
-    if (sub) {
+    if (sub && sub->click && owner) {
+      if (!(early = press(*owner, *sub->click))) {
+        sub->click->pressTick = before + 1;
+        clicking = std::exchange(sub, std::nullopt);
+      }
+    } else if (sub) {
       early = preflight(*sub);
       if (early && sub->edits) early->with("list", quote("ops"));
       if (!early)
@@ -2562,6 +2952,7 @@ struct Server::Impl {
     } catch (const OperationCancelled &) {
       // A host cancellation at runtime entry is recoverable. Do not retry
       // it as invalid ingress or fault the world.
+      if (clicking) letGo(clickOwner(), err(code::Cancelled, "cancelled", "host cancelled the tick during the click"));
       if (sub && owner) {
         if (edited.empty()) send(*owner, cancelledStatus(*sub, "host cancelled the tick"));
         else sendFailed(*owner, *sub, err(code::Cancelled, "cancelled", "host cancelled the tick after the edits"), true);
@@ -2599,21 +2990,24 @@ struct Server::Impl {
     const auto tickNo = ctx().tickGeneration();
     const double time = ctx().now();
     if (threw) {
+      const std::string id = clicking ? clicking->id : sub ? sub->id : "";
+      letGo(clickOwner(), err(code::Faulted, "faulted", why));
       if (sub && owner) {
         sendFailed(*owner, *sub, err(code::Faulted, "faulted", why), true);
       }
       audit("faulted tick=" + std::to_string(tickNo) + " reason=" + quote(why));
-      faultReason = (sub ? "submission " + sub->id + " " : std::string()) + "at tick " +
+      faultReason = (id.empty() ? std::string() : "submission " + id + " ") + "at tick " +
                     std::to_string(tickNo) + ": " + why;
       fault();
       removeEnded();
       // A fault the host's own systems raised, with no submission in the
       // tick, is the host's error, and so is running out of memory: either
       // propagates after the sessions hear of it.
-      if (!sub || outOfMemory(error)) std::rethrow_exception(error);
+      if (id.empty() || outOfMemory(error)) std::rethrow_exception(error);
       return;
     }
     sendFrames();
+    if (clicking && clicking->click->released) finishClick(tickNo, time);
     if (sub && owner && !owner->ended) {
       if (early) {
         sendFailed(*owner, *sub, *early, !edited.empty() || (threwBefore && !sub->sends.empty()));
@@ -2638,6 +3032,29 @@ struct Server::Impl {
       }
     }
     removeEnded();
+  }
+
+  Session *clickOwner() {
+    const auto it = clicking ? sessions.find(clicking->session) : sessions.end();
+    return it == sessions.end() ? nullptr : it->second.get();
+  }
+
+  void finishClick(std::uint64_t tickNo, double time) {
+    Session *owner = clickOwner();
+    const Submission sub = std::move(*clicking);
+    clicking.reset();
+    ctx().borrowPointer({});
+    if (!owner || owner->ended) return;
+    send(*owner, notification("update.status", Obj()
+                                                   .str("submission", sub.id)
+                                                   .str("state", "processed")
+                                                   .str("world", world)
+                                                   .num("tick", tickNo)
+                                                   .num("time", time)
+                                                   .num("pressTick", sub.click->pressTick)
+                                                   .raw("click", sub.click->met)
+                                                   .done()));
+    audit("processed submission=" + sub.id + " " + who(*owner) + " tick=" + std::to_string(tickNo) + " click");
   }
 
   void sendFailed(Session &s, const Submission &sub, const Fail &why, bool effects) {

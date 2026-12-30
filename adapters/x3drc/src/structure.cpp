@@ -72,7 +72,20 @@ std::size_t bytesOf(const X3DNode &node) {
   return bytes;
 }
 
-Fail badText(std::vector<runtime::SceneTextProblem> problems) {
+/// New text knows its own names only: how to reach the node of the scene that
+/// `message` found no node of the text for.
+std::string howToReach(RuntimeSession &rt, const std::string &message) {
+  const bool use = message.find("names no earlier node") != std::string::npos;
+  constexpr std::string_view kNoNode = "no node is DEF'd as '";
+  const auto route = message.find(kNoNode);
+  if (!use && route == std::string::npos) return {};
+  const auto start = use ? message.find('\'') + 1 : route + kNoNode.size(), end = message.find('\'', start);
+  if (end == std::string::npos || !rt.scene().resolve(message.substr(start, end - start))) return {};
+  return use ? "; the text cannot USE a node of the scene: insert that one with node, in an edit of its own"
+             : "; a ROUTE in the text joins nodes of the text: use an addRoute edit for one to the scene";
+}
+
+Fail badText(RuntimeSession &rt, std::vector<runtime::SceneTextProblem> problems) {
   Arr list;
   for (std::size_t i = 0; i < std::min(problems.size(), kProblems); ++i) {
     auto &[line, message, route] = problems[i];
@@ -83,7 +96,9 @@ Fail badText(std::vector<runtime::SceneTextProblem> problems) {
     for (const std::string &tail : {" (line " + std::to_string(line) + ")", std::string(" discarded"), std::string(" skipped"),
           std::string(" and was dropped")})
       if (message.ends_with(tail)) message.resize(message.size() - tail.size());
+    const std::string hint = howToReach(rt, message);
     if (message.size() > kProblemBytes) message.replace(kProblemBytes, std::string::npos, "...");
+    message += hint;
     Obj one;
     if (line > 0) one.num("line", line);
     list.raw(one.str("message", message).done());
@@ -240,11 +255,11 @@ NewNodes createNodes(RuntimeSession &rt, const std::string &text, std::size_t no
   } catch (const std::bad_alloc &) {
     throw;
   } catch (const runtime::SceneTextFactory::NoNodes &) {
-    throw badText({{0, "it makes no nodes; an insert with node instead of text puts a node of the scene in one more place", false}});
+    throw badText(rt, {{0, "it makes no nodes; an insert with node instead of text puts a node of the scene in one more place", false}});
   } catch (const ParseError &e) {
-    throw badText({{e.line(), e.what(), false}});
+    throw badText(rt, {{e.line(), e.what(), false}});
   } catch (const std::exception &e) {
-    throw badText({{0, e.what(), false}});
+    throw badText(rt, {{0, e.what(), false}});
   }
   if (!admin && !document.scene.externProtoDeclarations.empty()) throw denied("EXTERNPROTO needs the admin role");
   for (const auto &warning : document.protoWarnings)
@@ -252,7 +267,7 @@ NewNodes createNodes(RuntimeSession &rt, const std::string &text, std::size_t no
       if (!admin) throw denied("EXTERNPROTO needs the admin role");
       problems.push_back({warning.line, "EXTERNPROTO " + warning.instanceName + " could not be loaded: " + warning.detail, false});
     }
-  if (!problems.empty()) throw badText(std::move(problems));
+  if (!problems.empty()) throw badText(rt, std::move(problems));
 
   auto &scene = document.scene;
   NewNodes made;

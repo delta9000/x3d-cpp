@@ -132,6 +132,8 @@ public:
   template <class T> Obj &num(std::string_view key, T value) { return raw(key, number(value)); }
   Obj &flag(std::string_view key, bool value) { return raw(key, boolean(value)); }
   std::string done() const { return first_ ? "{}" : text_ + "}"; }
+  /// The length of done().
+  std::size_t size() const { return first_ ? 2 : text_.size() + 1; }
 
 private:
   void member(std::string_view key) {

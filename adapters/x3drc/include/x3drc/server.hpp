@@ -8,6 +8,7 @@
 #ifndef X3DRC_SERVER_HPP
 #define X3DRC_SERVER_HPP
 
+#include "SessionView.hpp"
 #include "X3DExecutionContext.hpp"
 
 #include <chrono>
@@ -53,6 +54,12 @@ struct Policy {
   /// Who may add, move and remove nodes and ROUTEs with update.structure:
   /// Editor (and Admin) or Admin. Empty: nobody.
   std::optional<Role> structure;
+  /// The lowest role that gets pictures of the scene, hidden nodes included,
+  /// with view.render.
+  Role picture = Role::Editor;
+  /// The lowest role that presses what a picture shows with pointer.click:
+  /// Operator or higher. A press does what the scene's author made it do.
+  Role pointer = Role::Editor;
   /// Beginnings of the urls that an editor may have images, movies and sounds
   /// load: "data:", or a url that ends with "/". Admin is not limited.
   std::vector<std::string> urls;
@@ -82,6 +89,7 @@ struct Limits {
   std::size_t maxInboundBytes = 8u << 20;
   std::chrono::milliseconds helloTimeout{5000};
   std::size_t queryPageMax = 500;
+  std::size_t maxPictureSide = 1024; ///< pixels; view.render and pointer.click
   // update.structure, per request. A placement is one way to a node from what
   // the request adds, so nodes that are shared count at each place.
   std::size_t maxEdits = 64;
@@ -100,9 +108,22 @@ struct Limits {
   std::chrono::milliseconds serviceBudget{4};
 };
 
+/// What the host drew for view.render.
+struct PictureReply {
+  std::string png;                   ///< the file; empty when it cannot be encoded
+  std::size_t shapes = 0, inView = 0; ///< shapes the scene draws, and those within the view
+  double coverage = 0;               ///< share of the pixels that differ from the background
+  std::vector<std::string> empty;    ///< why there is nothing but background
+  std::vector<std::string> warnings; ///< such as a texture that did not load
+};
+
 struct ServerOptions {
   Policy policy;
   Limits limits;
+  /// Draws the session as of its last tick, on the owner thread between ticks.
+  /// Without it the server offers no view.render.
+  std::function<PictureReply(runtime::RuntimeSession &, const runtime::SessionView &, int width, int height)>
+      picture;
   std::string serverName = "x3d-cpp";
   std::string serverVersion; ///< the host's version; omitted when empty
   /// One line per admitted submission and outcome; empty to skip.
@@ -213,7 +234,7 @@ public:
 
   /// True once a submission failed after it started writing.
   bool faulted() const;
-  /// Once faulted: the submission, tick and exception text. Empty before.
+  /// Once faulted: the submission, if one was in the tick, the tick and exception text. Empty before.
   const std::string &faultReason() const;
   std::size_t sessionCount() const;
 

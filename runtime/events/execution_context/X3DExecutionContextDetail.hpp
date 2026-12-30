@@ -17,6 +17,7 @@
 #include "PickSystem.hpp"
 #include "TransformSystem.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -78,6 +79,17 @@ struct X3DExecutionContext::State {
   PickSystem pick_;
   PointerState pointer_;      // latest state, written by the host
   PointerState pointerTick_;  // the state this tick's systems see
+  std::optional<PointerState> pointerBorrowed_; // borrowPointer()
+  bool pointerReturning_ = false; // the next tick is the last to see it
+  void returnPointer() {
+    pointerReturning_ = false;
+    if (!pointerBorrowed_) return;
+    // Systems notice a change by these counters.
+    pointer_.revision = std::max(pointer_.revision, pointerBorrowed_->revision) + 1;
+    pointer_.motion = std::max(pointer_.motion, pointerBorrowed_->motion) + 1;
+    pointer_.edges.clear();
+    pointerBorrowed_.reset();
+  }
   KeyState keys_;
   std::optional<Mat4> viewerWorldPose_; // host-owned absolute camera override
   HeadPose head_;

@@ -269,6 +269,13 @@ PointerBearing pointerAt(RuntimeSession &session, const SessionView &view, float
   return bearingAt(layerViews(session, view, width, height), x, y, width, height);
 }
 
+void setPointer(PointerState &state, const PointerBearing &bearing) {
+  state.setScreen(bearing.screenX, bearing.screenY);
+  state.setRay(bearing.ray);
+  state.setPresent(bearing.present);
+  state.setLayerRays(bearing.rays);
+}
+
 void setPointer(X3DExecutionContext &ctx, const PointerBearing &bearing) {
   ctx.setPointerScreen(bearing.screenX, bearing.screenY);
   ctx.setPointer(bearing.ray);

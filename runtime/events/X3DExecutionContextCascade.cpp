@@ -159,7 +159,11 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   state_->pointerConsumedBySensor_ = false; // reset per-tick arbitration flag
   // §4.4.8.3: a field sends at most one event per timestamp, so a press and a
   // release queued between two ticks take one tick each, oldest first.
-  if (state_->pointer_.edges.empty()) {
+  if (state_->pointerBorrowed_) {
+    state_->pointerTick_ = *state_->pointerBorrowed_;
+    state_->pointer_.edges.clear();
+    if (state_->pointerReturning_) state_->returnPointer();
+  } else if (state_->pointer_.edges.empty()) {
     state_->pointerTick_ = state_->pointer_;
   } else {
     state_->pointerTick_ = std::move(state_->pointer_.edges.front());
