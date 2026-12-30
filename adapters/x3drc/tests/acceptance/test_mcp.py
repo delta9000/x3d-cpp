@@ -115,6 +115,17 @@ class Room(unittest.TestCase):
         self.assertEqual(watched["$ball::In#translation"]["changes"], 0)
         self.assertGreater(watched["Ball#translation"]["changes"], 0)
         self.assertGreater(watched["Door#translation"]["changes"], 0)
+        # By DEF from JSON too; a DEF that the scene has already still means the scene's node.
+        done = self.ok("x3d_edit", {
+            "edits": [{"edit": "insert", "text":
+                       '{"X3D": {"@profile": "Interchange", "@version": "4.0", "Scene": '
+                       '{"-children": [{"Transform": {"@DEF": "Json"}}]}}}'},
+                      {"edit": "insert", "text": "<Transform DEF='Curtain'/>"}],
+            "ops": [{"op": "set", "at": "Curtain#translation", "value": [5, 5, 5]}],
+            "watch": ["Json#translation", "Curtain#translation"], "seconds": 0.2})
+        watched = {w["at"]: w for w in done["watched"]}
+        self.assertEqual(watched["Json#translation"]["changes"], 0)
+        self.assertEqual(watched["Curtain#translation"]["changes"], 1)
 
     def test_a_change_that_was_made_is_never_reported_as_failed(self):
         done = self.ok("x3d_edit", {"edits": [{"edit": "insert", "as": "b", "text": "<Transform DEF='Dup'/>"}],

@@ -311,6 +311,7 @@ result = emissive + occlusion * sum(light)
 
 A physical item takes the same lights with `1 / pi` in its diffuse term:
 `base * (1 - metallic) * 0.96 * (1 - (1 - dot(V, H))^5) / pi`, plus the GGX specular term.
+Its ambient term is `ambient_intensity * base * (1 - metallic)`, without that factor.
 
 An unlit item is its base colour alone. Fog comes last, for every model: with `d` the distance to
 the eye and `v` the visibility range, the share of the item's own colour is `(v - d) / v` for

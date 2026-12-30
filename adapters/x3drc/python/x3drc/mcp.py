@@ -373,11 +373,24 @@ class Adapter:
         """Watches args["watch"] around a change. The body hands the change's final status to
         the function it gets, which waits and adds `watched` to it."""
         made = {f"${e['as']}": i for i, e in enumerate(args.get("edits", ())) if e.get("as")}
-        written = {name for e in args.get("edits", ())
-                   for name in re.findall(r"""\bDEF\s*=?\s*['"]?([^\s'"=]+)""", str(e.get("text", "")))}
-        later = [f for f in args.get("watch", ()) if re.split("::|#", f)[0] in made.keys() | written]
-        now = [f for f in args.get("watch", ()) if f not in later]
-        subs: list[Subscription] = [c.subscribe(now, initial=True)] if now else []
+        texts = [str(e["text"]) for e in args.get("edits", ()) if e.get("text")]
+        later, now, subs = [], [], []
+        for field in args.get("watch", ()):
+            node = re.split("::|#", field)[0]
+            if node in made:
+                later.append(field)
+            elif any(node in text for text in texts):
+                # A node of the scene, or one that the text adds.
+                try:
+                    subs.append(c.subscribe([field], initial=True))
+                except RpcError as e:
+                    if e.kind != "not_found":
+                        raise
+                    later.append(field)
+            else:
+                now.append(field)
+        if now:
+            subs.append(c.subscribe(now, initial=True))
 
         def finish(status: dict) -> None:
             # The change is made: nothing that goes wrong here may hide its status.

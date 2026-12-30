@@ -68,8 +68,8 @@ const char *const kUsage =
     "                                        streams in the current pose\n"
     "  T counts from tick 0. An action runs before the first tick at or after T.\n"
     "  A click presses in that tick and releases in the next, which sends touchTime.\n"
-    "  After `send VIEW.set_bind TRUE` the camera travels to that Viewpoint, for 1 s\n"
-    "  unless NavigationInfo.transitionTime says otherwise: click after that.\n"
+    "  With a NavigationInfo, `send VIEW.set_bind TRUE` moves the camera to that\n"
+    "  Viewpoint over transitionTime (1 s by default); X Y are in the view of the moment.\n"
     "\n"
     "  Exit codes: 0 ok, 1 usage or scenario error, 2 parse, IO or run\n"
     "  failure. --batch exits 0 and gives each scene's code as \"status\".\n";

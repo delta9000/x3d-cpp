@@ -279,10 +279,10 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
     // depend on world translation, model size or the chosen UNIT.
     // Single-precision coordinates are themselves rounded, in proportion to
     // their size and not to the extent of the face.
-    double magnitude = 0;
+    FacePoint magnitude{};
     if (single)
       for (const auto &p : points)
-        for (const auto component : p) magnitude = std::max(magnitude, std::abs(component));
+        for (std::size_t i = 0; i < p.size(); ++i) magnitude[i] = std::max(magnitude[i], std::abs(p[i]));
     const auto origin = points.front();
     double extent = 0;
     for (auto &p : points)
@@ -293,7 +293,6 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
     for (auto &p : points)
       for (auto &component : p) component /= extent;
 
-    const double tolerance = 1.0e-6 + 4 * std::numeric_limits<float>::epsilon() * magnitude / extent;
     const auto axis = *std::ranges::max_element(points, {}, [](const auto &p) { return faceDot(p, p); });
     FacePoint normal{};
     for (const auto &p : points) {
@@ -301,8 +300,11 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
       if (faceDot(candidate, candidate) > faceDot(normal, normal)) normal = candidate;
     }
     const auto length = std::sqrt(faceDot(normal, normal));
+    double rounding = 0; // along the normal
+    for (std::size_t i = 0; i < normal.size(); ++i) rounding += std::abs(normal[i]) * magnitude[i] / extent;
+    const double tolerance = 1.0e-6 * length + 4 * std::numeric_limits<float>::epsilon() * rounding;
     if (length == 0 || std::ranges::any_of(points, [&](const auto &p) {
-          return std::abs(faceDot(normal, p)) > tolerance * length;
+          return std::abs(faceDot(normal, p)) > tolerance;
         })) {
       if (!nonPlanar) nonPlanar = faceNumber;
       return;
