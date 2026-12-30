@@ -2,7 +2,7 @@
 title: x3drc-serve
 summary: "Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes."
 tags: [reference, x3drc, cli, server]
-updated: 2026-12-25
+updated: 2026-12-30
 related:
   - x3drc.md
   - subsystems/x3drc-server.md
@@ -110,8 +110,10 @@ against the scene's directory.
 
 ## Exit codes
 
+They mean the same as those of the [`x3d` command](subsystems/cli-suite.md#commands).
+
 | Code | When |
 |---|---|
 | 0 | Stopped by a signal, stdin closed under `--stdio`, or `--help` |
-| 1 | The scene failed to load, or a transport could not start (for example the port is in use, or `--listen` names another interface without `--allow-remote`) |
-| 2 | Bad options, a `--listen` that is not `HOST:PORT`, a policy error, an unreadable `--console` or `--audit` file, or `--java` in a build without the Java host |
+| 1 | Usage error: bad options, a `--listen` that is not `HOST:PORT`, or `--java` in a build without the Java host |
+| 2 | The scene failed to load, a policy error, a `--console` or `--audit` file that cannot be opened, or a transport that could not start (for example the port is in use, or `--listen` names another interface without `--allow-remote`) |

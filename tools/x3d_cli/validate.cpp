@@ -137,7 +137,8 @@ int cmdValidate(const std::vector<std::string> &args) {
         "  Validate an X3D file, including its header, and report diagnostics.\n"
         "\n"
         "  Options:\n"
-        "    --json      print the report as JSON\n"
+        "    --json      print the report as JSON. A file that does not parse has no report,\n"
+        "                only the error on stderr\n"
         "    --assets    also check local files: texture, movie, sound and Script\n"
         "                urls that resolve to nothing, and AudioClip files for the Immersive and\n"
         "                Full profiles\n"
@@ -184,7 +185,7 @@ int cmdValidate(const std::vector<std::string> &args) {
         "  the scene) and the version fit (the lowest X3D version that does).\n"
         "\n"
         "  Exit codes: 0 no diagnostics, 1 usage error, 2 parse or IO failure, 3 any\n"
-        "  diagnostic, warnings included.\n";
+        "  diagnostic, warnings included. Hints do not count.\n";
 
     if (args.empty()) {
         std::cerr << kUsage;

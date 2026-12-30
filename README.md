@@ -173,6 +173,7 @@ cp examples/web/web/worlds/campfire.x3d scene.x3d
 install/bin/x3d validate scene.x3d               # check it against the standard
 install/bin/x3d convert scene.x3d -o scene.x3dv  # XML to ClassicVRML
 install/bin/x3d sim scene.x3d --ticks 3          # run it, print the fields that change
+install/bin/x3d render scene.x3d -o scene.png    # draw a picture of it
 install/bin/x3d extract scene.x3d -o scene.glb   # export glTF
 install/bin/x3d import scene.glb -o model.x3d    # and import it back
 ```

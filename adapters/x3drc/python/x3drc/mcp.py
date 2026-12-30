@@ -33,7 +33,7 @@ import sys
 import tempfile
 import threading
 import time
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, NoReturn
 
 from ._watch import ClickEffects, report
 from .client import Client, ConnectionClosed, RpcError, StdioTransport, Subscription
@@ -746,16 +746,27 @@ def connect(args: argparse.Namespace) -> Client:
         raise Unavailable(f"cannot serve {args.serve}: " + (said or f"{e}.")) from e
 
 
+class _Parser(argparse.ArgumentParser):
+    """Exits 1 on a usage error, as x3d and x3drc-serve do."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(1, f"{self.prog}: error: {message}\n")
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="x3drc-mcp", description="An MCP server on stdin and stdout whose tools read, "
-                                 "write, edit and watch a running X3D scene over X3DRC.")
+    ap = _Parser(prog="x3drc-mcp", description="An MCP server on stdin and stdout whose tools read, write, edit, "
+                 "watch, look at, click in and save a running X3D scene over X3DRC.",
+                 epilog="Exit codes: 0 stdin closed, 1 usage error. A scene, policy or server that cannot be "
+                 "used does not end the adapter: each tool call gives the reason.")
     target = ap.add_mutually_exclusive_group(required=True)
     target.add_argument("--connect", metavar="URL", help="ws:// URL of a running X3DRC server")
     target.add_argument("--serve", metavar="SCENE", help="start x3drc-serve on SCENE over stdio")
     ap.add_argument("--token", help="X3DRC token (with --connect); its role comes from the server policy")
-    ap.add_argument("--policy", help="policy file for --serve")
-    ap.add_argument("--role", help="stdio role for --serve (default: the policy's stdio role, else operator)")
-    ap.add_argument("--server-binary", default=os.environ.get("X3DRC_SERVE") or shutil.which("x3drc-serve")
+    ap.add_argument("--policy", metavar="FILE", help="policy file for --serve")
+    ap.add_argument("--role", help="observer, operator, editor or admin, for --serve (default: the policy's stdio role, "
+                    "else operator)")
+    ap.add_argument("--server-binary", metavar="PATH", default=os.environ.get("X3DRC_SERVE") or shutil.which("x3drc-serve")
                     or "x3drc-serve",
                     help="the x3drc-serve binary for --serve (default: $X3DRC_SERVE, else x3drc-serve on PATH)")
     ap.add_argument("--write-dir", metavar="DIR", help="a folder that x3d_save may write scene files to (default: none)")

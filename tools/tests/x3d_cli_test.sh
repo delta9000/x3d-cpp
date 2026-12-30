@@ -1759,7 +1759,7 @@ check "-o - is stdout" "$("$CLI" canonicalize "$FIXTURE_XML" -o - | cksum)" \
 cp "$FIXTURE_XML" "$TD/-dash.x3d"
 ec=$(cd "$TD" && "$CLI" validate -- -dash.x3d >/dev/null 2>&1; echo $?)
 check "-- ends the options" "$ec" "0"
-for sub in convert validate extract import canonicalize sim run; do
+for sub in convert validate extract import canonicalize sim run render; do
     check "help $sub is $sub --help" "$("$CLI" help "$sub")" "$("$CLI" "$sub" --help)"
 done
 err=$("$CLI" help frobnicate 2>&1); ec=$?
@@ -1885,6 +1885,15 @@ check "render says why the view is empty" "$(head -1 <<< "$out")" "empty picture
 err=$("$CLI" render "$TD/press.x3d" -o "$TD/p.png" --viewpoint Nowhere 2>&1)
 check "render from an unknown viewpoint exits 1" "$?" "1"
 check "render lists the viewpoints" "$err" "error: no Viewpoint 'Nowhere'; the scene has 1 Front 'The front', 2 Away"
+err=$("$CLI" render "$TD/press.x3d" -o "$TD/gone/p.png" --size 64x48 2>&1)
+check "render to a missing folder exits 2" "$?" "2"
+check "render to a missing folder says why" "${err/"$TD/"/}" \
+    "error: cannot write 'gone/p.png': No such file or directory"
+printf '<X3D><Scene><Shape></Scene>' > "$TD/broken.x3d"
+want=$("$CLI" validate "$TD/broken.x3d" 2>&1)
+check "a scene that does not parse is named" "$(grep -c "^error: failed to parse '" <<< "$want")" "1"
+check "render says the same of it as validate" "$("$CLI" render "$TD/broken.x3d" -o "$TD/p.png" 2>&1)" "$want"
+check "run says the same of it as validate" "$("$CLI" run "$TD/broken.x3d" "$TD/click.sc" 2>&1)" "$want"
 "$CLI" render "$TD/press.x3d" -o "$TD/p.png" --size 64x48 --frame Wall >/dev/null
 check "render frames a node" "$?" "0"
 printf 'at 3 click Button\n' > "$TD/late.sc"

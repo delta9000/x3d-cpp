@@ -95,7 +95,7 @@ void usage(std::ostream &out) {
          "  --allow-remote       allow a non-loopback --listen host (put TLS in front)\n"
          "  --stdio              serve one session on stdin/stdout\n"
          "  --stdio-role ROLE    role of the stdio session (default: the policy's, else operator)\n"
-         "  --rate HZ            ticks per second (default 60)\n"
+         "  --rate HZ            ticks per second, 0.001 to 1000 (default 60)\n"
          "  --paused             start with the clock stopped (SIGUSR1 toggles, or\n"
          "                       Ctrl+Break on Windows)\n"
          "  --audit FILE         append the audit log to FILE ('-' for stderr)\n"
@@ -112,13 +112,16 @@ void usage(std::ostream &out) {
          "                       maxEditPlacements, maxClientNodes, maxClientBytes,\n"
          "                       maxClientRoutes, maxClientPlacements,\n"
          "                       serviceBudgetMs)\n"
-         "  --help               print this and exit\n";
+         "  --help               print this and exit\n"
+         "\n"
+         "Exit codes: 0 stopped by a signal or by the end of stdin, 1 usage error, 2 a scene,\n"
+         "policy or other file that cannot be used, or an address it cannot listen on.\n";
 }
 
 /// A command line that cannot be run: one line that says why.
 int misuse(const std::string &why) {
   std::cerr << "x3drc-serve: " << why << "\nSee x3drc-serve --help.\n";
-  return 2;
+  return 1;
 }
 
 } // namespace
@@ -134,7 +137,7 @@ int main(int argc, char **argv) {
   const std::vector<std::string> args(argv + 1, argv + argc);
   if (args.empty()) {
     usage(std::cerr);
-    return 2;
+    return 1;
   }
   x3d::cli::Args a(args);
   if (a.wantsHelp()) {
@@ -185,7 +188,7 @@ int main(int argc, char **argv) {
 #ifndef X3DRC_HAVE_JAVA
   if (java) {
     std::cerr << "x3drc-serve: built without the Java Script host (needs a JDK 17+ at configure time)\n";
-    return 2;
+    return 1;
   }
 #endif
 
@@ -253,12 +256,12 @@ int main(int argc, char **argv) {
     x3d::cli::requireFile(scenePath);
   } catch (const std::exception &e) {
     std::cerr << "x3drc-serve: " << e.what() << "\n";
-    return 1;
+    return 2;
   }
   auto loaded = x3d::sdk::loadFile(scenePath);
   if (!loaded.ok()) {
     std::cerr << "x3drc-serve: cannot load '" << scenePath << "': " << x3d::cli::printable(loaded.message) << "\n";
-    return 1;
+    return 2;
   }
   x3d::sdk::SessionOptions sessionOptions;
   sessionOptions.baseUrl = std::filesystem::absolute(scenePath).parent_path().string() + "/";
@@ -363,7 +366,7 @@ int main(int argc, char **argv) {
                                                 options.limits.maxMessageBytes);
   } catch (const std::exception &e) {
     std::cerr << "x3drc-serve: " << e.what() << "\n";
-    return 1;
+    return 2;
   }
 
   handleSignals();

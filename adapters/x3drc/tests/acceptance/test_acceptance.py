@@ -851,24 +851,24 @@ class PolicyChecks(unittest.TestCase):
         self.assertTrue(out.stdout.startswith("usage: x3drc-serve SCENE"))
         out = self.run_serve(str(WORLD), "--bogus")
         self.assertEqual((out.returncode, out.stderr),
-                         (2, "x3drc-serve: unknown option: --bogus\nSee x3drc-serve --help.\n"))
+                         (1, "x3drc-serve: unknown option: --bogus\nSee x3drc-serve --help.\n"))
 
         out = self.run_serve(str(WORLD), "--stdio", "--listen=here")
         self.assertEqual((out.returncode, out.stderr),
-                         (2, "x3drc-serve: --listen takes HOST:PORT with a port from 0 to 65535, not 'here'\n"
+                         (1, "x3drc-serve: --listen takes HOST:PORT with a port from 0 to 65535, not 'here'\n"
                              "See x3drc-serve --help.\n"))
         out = self.run_serve("nowhere.x3d", "--stdio")
         self.assertEqual((out.returncode, out.stderr),
-                         (1, "x3drc-serve: cannot read 'nowhere.x3d': no such file\n"))
+                         (2, "x3drc-serve: cannot read 'nowhere.x3d': no such file\n"))
         for listen in ("127.0.0.1", "127.0.0.1:http", "127.0.0.1:70000"):
-            self.assertEqual(self.run_serve(str(WORLD), "--listen", listen).returncode, 2, listen)
+            self.assertEqual(self.run_serve(str(WORLD), "--listen", listen).returncode, 1, listen)
 
     def test_rate_takes_a_whole_number_in_range(self):
         for rate in ("5x", "1e-12", "0", "nan", "2000"):
             with self.subTest(rate=rate):
                 out = subprocess.run([SERVE, str(WORLD), "--stdio", "--rate", rate], stdin=subprocess.DEVNULL,
                                      capture_output=True, text=True, timeout=30)
-                self.assertEqual(out.returncode, 2, out.stderr)
+                self.assertEqual(out.returncode, 1, out.stderr)
 
 
 class Structure(AcceptanceBase):

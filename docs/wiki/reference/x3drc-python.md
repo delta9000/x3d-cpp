@@ -2,7 +2,7 @@
 title: X3DRC Python client and MCP adapter
 summary: API reference for the x3drc Python package — Client, Submission, Subscription, Writer, the transports and errors — and the x3drc.mcp tools.
 tags: [reference, x3drc, python, mcp, client]
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - x3drc.md
   - ../how-to/x3drc-python-client.md
@@ -151,6 +151,8 @@ change something, `x3d_write`, `x3d_edit`, `x3d_click` and `x3d_save`, are not a
 | `--role ROLE` | The policy's `stdio` role, else `operator` | Stdio role under `--serve` |
 | `--server-binary PATH` | `$X3DRC_SERVE`, else `x3drc-serve` on `PATH` | The server binary for `--serve` |
 | `--write-dir DIR` | None: `x3d_save` is refused | The folder below which `x3d_save` may write |
+
+It exits 0 when stdin closes and 1 on a usage error. Nothing else ends it: see the table of failures below.
 
 | Tool | Arguments | Wire calls | Result |
 |---|---|---|---|

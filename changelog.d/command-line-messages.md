@@ -9,8 +9,11 @@
   no field of its node prints a warning.
 - `x3d import` with an unknown `--backend` is a usage error (exit 1).
 - `x3drc-serve` takes `--name=value` options, refuses an option in place of a
-  value, checks `--listen` before it loads the scene (exit 2) and names the
+  value, checks `--listen` before it loads the scene and names the
   scene file it cannot load.
+- **Breaking:** `x3drc-serve` exits 1 on a usage error and 2 when the scene does not load or the port is
+  taken, as `x3d` does; it was the other way round. `x3drc-mcp` exits 1 on a usage error, not 2.
+- `x3d run` and `x3d render` say `failed to parse` for a scene that does not parse, as the other commands do.
 
 ### Fixed
 
