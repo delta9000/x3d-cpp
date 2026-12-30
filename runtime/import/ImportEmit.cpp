@@ -1808,11 +1808,20 @@ private:
 
   /// Adds the joint's entries to the binding fields, so that its bind matrix
   /// below `parentBind` is `worldBind`. The fields go through the joint's own
-  /// center and scaleOrientation.
-  void appendJointBind(SkinGroup &g, HAnimJoint &joint, bool scaleAnimated,
+  /// center and scaleOrientation. Returns false, adding nothing, when they
+  /// cannot hold it: a sheared bind under a joint that uses scaleOrientation
+  /// for an uneven scale of its own.
+  bool appendJointBind(SkinGroup &g, HAnimJoint &joint, bool scaleAnimated,
                        const RtMat4 &parentBind, const RtMat4 &worldBind) {
     const auto parentInv = parentBind.tryInverse();
-    const RtMat4 local = parentInv ? *parentInv * worldBind : worldBind;
+    const RtMat4 local = parentBind.m == worldBind.m ? RtMat4::identity()
+                         : parentInv ? *parentInv * worldBind : worldBind;
+    if (local.m == RtMat4::identity().m) {
+      g.bindT.push_back({0, 0, 0});
+      g.bindR.push_back({0, 0, 1, 0});
+      g.bindS.push_back({1, 1, 1});
+      return true;
+    }
     const auto split = [&](const SFRotation &axes, float &shear) {
       if (axes.angle == 0) {
         const Trs t = decompose(fromRt(local), &shear);
@@ -1826,7 +1835,8 @@ private:
     float shear = 0;
     auto [rotation, scale] = split(joint.getScaleOrientation(), shear);
     const SFVec3f &live = joint.getScale();
-    if (shear > 1e-5f && !scaleAnimated && live.x == live.y && live.y == live.z) {
+    if (shear > 1e-5f) {
+      if (scaleAnimated || live.x != live.y || live.y != live.z) return false;
       // One scale on every axis has no orientation, which leaves the field to
       // the binding pose.
       joint.setScaleOrientation(scaleAxes(local));
@@ -1839,6 +1849,7 @@ private:
                        local.m[14] - c.z + turned.z});
     g.bindR.push_back(rotation);
     g.bindS.push_back(scale);
+    return true;
   }
 
   /// One HAnimJoint's transform, spread over up to three glTF nodes.
@@ -1937,7 +1948,8 @@ private:
     // A node that no skin names is bound with its parent.
     RtMat4 worldBind = parentBind;
     if (isJoint) {
-      worldBind = parentBind * matFromTrs(t);
+      worldBind = parentBind * transformMatrix(joint->getTranslation(), joint->getRotation(), joint->getScale(),
+                                               joint->getCenter(), joint->getScaleOrientation());
       if (const auto ibm = g.inverseBind.find(node); ibm != g.inverseBind.end()) {
         if (const auto bind = ibm->second.tryInverse()) {
           worldBind = g.reflected ? mirror() * *bind * mirror() : *bind;
@@ -1946,7 +1958,21 @@ private:
         else approximated(Content::Skin, "singular inverse bind matrices replaced by the rest pose");
       }
     }
-    appendJointBind(g, *joint, scaledNodes_.count(parts.size) > 0, parentBind, worldBind);
+    NodePtr top = joint;
+    if (!appendJointBind(g, *joint, scaledNodes_.count(parts.size) > 0, parentBind, worldBind)) {
+      // A joint above that stays at rest takes the whole bind.
+      auto holder = std::make_shared<HAnimJoint>();
+      const std::string holderName = names_.make(def + "_bind", "BindJoint");
+      holder->setName(holderName);
+      define(holder, holderName);
+      appendJointBind(g, *holder, false, parentBind, worldBind);
+      appendJointBind(g, *joint, true, worldBind, worldBind);
+      g.jointNodes.push_back(-1);
+      jointList.push_back(holder);
+      ++rep_.joints;
+      holder->setChildren({joint});
+      top = holder;
+    }
     g.jointNodes.push_back(isJoint ? node : -1);
     jointList.push_back(joint);
     ++rep_.joints;
@@ -1975,7 +2001,7 @@ private:
       segments.push_back(seg);
     }
     joint->setChildren(std::move(children));
-    return joint;
+    return top;
   }
 
   NodePtr emitHumanoid(int gi) {
@@ -2101,6 +2127,8 @@ private:
       g.bindR.clear();
       g.bindS.clear();
     }
+    // Without a joint, one value still has to back up a named configuration.
+    if (jointList.empty() && h->getSkeletalConfiguration() != "BASIC") g.bindT.push_back({0, 0, 0});
     // §26.3.2: BASIC, the default, means that there are no binding fields.
     if (!(g.bindT.empty() && g.bindR.empty() && g.bindS.empty()) && h->getSkeletalConfiguration() == "BASIC")
       h->setSkeletalConfiguration("CUSTOM");

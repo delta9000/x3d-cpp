@@ -4,4 +4,4 @@
   with their `center` and `scaleOrientation`, one joint for each original, where Sites used to stand
   between them.
 - `x3d import --hanim` writes valid skeletons for rotated, scaled and mirrored rigs. An uneven rig scale
-  takes an extra joint above the skeleton, with a warning.
+  takes an extra joint above the skeleton, with a warning and an `loa` of −1.

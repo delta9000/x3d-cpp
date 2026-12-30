@@ -394,6 +394,8 @@ TEST_CASE("roundtrip: channels on a joint with a center reach the joint they cam
     CAPTURE(drive.field);
     CAPTURE(drive.oriented);
     const std::string orientation = drive.oriented ? " scaleOrientation='0 0 1 0.6'" : "";
+    // A binding pose follows the live center and scaleOrientation in X3D, and
+    // stays as it was at export in glTF, so those two are compared without one.
     const std::string binding = drive.field == "center" || drive.field == "scaleOrientation"
         ? "" : " jointBindingPositions='0.1 0.2 0.3  0 0.1 0' jointBindingRotations='0 0 1 0.1  0 1 0 0.2'"
                " jointBindingScales='1.3 0.9 1.1  0.8 1.2 1' skeletalConfiguration='Capture'";
@@ -426,6 +428,47 @@ TEST_CASE("roundtrip: channels on a joint with a center reach the joint they cam
       }
     compareOver(rt, {0.0, 0.5, 1.3});
   }
+}
+
+TEST_CASE("roundtrip: binding poses at the edge of what a joint holds") {
+  const std::string skin =
+      "<Coordinate DEF='P' containerField='skinCoord' point='0 0 0  1 0 0  0 1 0'/>"
+      "<Shape containerField='skin'><Appearance><Material/></Appearance>"
+      "<IndexedFaceSet coordIndex='0 1 2 -1' solid='false'><Coordinate USE='P'/></IndexedFaceSet></Shape>"
+      "</HAnimHumanoid>";
+  const std::string weights = " skinCoordIndex='0 1 2' skinCoordWeight='1 1 1'";
+  std::string human;
+  std::size_t joints = 0;
+  std::string configuration = "BASIC";
+  SUBCASE("a sheared bind below a joint with an uneven scale") {
+    human = "<HAnimHumanoid name='H' skeletalConfiguration='Rig' jointBindingRotations='0 0 1 0.6'"
+            " jointBindingScales='1 2 1'>"
+            "<HAnimJoint DEF='A' name='a' containerField='skeleton'><HAnimJoint name='b'>"
+            "<HAnimJoint DEF='C' name='c' center='0 1 0' scale='1 1.5 1'" + weights + "/>"
+            "</HAnimJoint></HAnimJoint>"
+            "<HAnimJoint USE='A' containerField='joints'/><HAnimJoint USE='C' containerField='joints'/>";
+    joints = 3; // one holds the bind
+    configuration = "Rig";
+  }
+  SUBCASE("no binding pose stays none") {
+    human = "<HAnimHumanoid name='H'><HAnimJoint DEF='A' name='a' containerField='skeleton' center='0 1 0'"
+            " scale='1 2 1' scaleOrientation='1 2 3 1'" + weights + "/>"
+            "<HAnimJoint USE='A' containerField='joints'/>";
+    joints = 1;
+  }
+  SUBCASE("a named configuration without joints") {
+    human = "<HAnimHumanoid name='H' skeletalConfiguration='Rig' jointBindingPositions='0 0 0'>";
+    configuration = "Rig";
+  }
+  RoundTrip rt = roundTrip(human + skin, "bind_edges");
+  CHECK(rt.imported.report.emit.joints == joints);
+  CHECK(rt.imported.report.emit.warnings.empty());
+  for (const auto &[def, node] : rt.imported.document.scene.defs)
+    if (const auto *h = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(node.get())) {
+      CHECK(h->getSkeletalConfiguration() == configuration);
+      CHECK(h->getJointBindingPositions().empty() == (configuration == "BASIC"));
+    }
+  compareOver(rt, {0.0}, 1e-4f);
 }
 
 TEST_CASE("roundtrip: a frame-only skin keeps its identity and unweighted geometry") {

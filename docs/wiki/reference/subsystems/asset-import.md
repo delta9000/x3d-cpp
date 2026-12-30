@@ -258,6 +258,7 @@ frame counts or row widths. Each nonblank motion row contains one complete frame
 | Triangles with out-of-range indices | dropped |
 | Joint matrix, or animated node, with shear | approximated by translation, rotation and scale |
 | Singular inverse bind matrix | rest pose used |
+| Mirrored joint, or a joint bound with a mirroring matrix | negative scale kept, which `--verify` reports: a joint's scale and binding scale are positive in X3D |
 | Joint bound differently by two skins | first binding used |
 | Skins with no shared joint whose joints have the same common ancestor | emitted as one humanoid |
 | Clearcoat; an index of refraction other than 1.5 | dropped (see `materialGlsl` below) |
