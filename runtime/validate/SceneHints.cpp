@@ -199,19 +199,30 @@ private:
       std::reverse(pending.begin() + static_cast<std::ptrdiff_t>(first), pending.end());
     }
 
-    const auto link = [&](const X3DNode *from, const X3DNode *to, const std::string &field) {
-      if (from) sources_.insert(from);
-      if (!to) return;
+    const auto leaves = [&](const X3DNode *from) { sources_.insert(from); };
+    const auto enters = [&](const X3DNode *to, const std::string &field) {
       inputs_[to].insert(field);
       grows_ |= field.ends_with("children") || field == "addChildren" || field.ends_with("geometry");
     };
+    const auto &context = session_.context();
+    context.graph().forEachRoute([&](const FieldAddress &from, const FieldAddress &to) {
+      // A removed node keeps its ROUTEs for when it is put back.
+      if (!context.sceneNodes().contains(from.node) || !context.sceneNodes().contains(to.node)) return;
+      leaves(from.node);
+      enters(to.node, to.field);
+    });
+    // The graph has no ROUTE with an end in a file that did not load, or not yet.
+    std::unordered_set<std::string> imported;
+    for (const auto &entry : scene_.imports) imported.insert(entry.as.empty() ? entry.importedDEF : entry.as);
+    const auto awaited = [&](const std::string &def, const Node &node) {
+      return !doc_.protoWarnings.empty() || (!node && imported.contains(def));
+    };
     for (const Route &route : scene_.routes) {
-      const bool direct = route.binding == Route::Binding::DirectNodes;
-      link((direct ? route.from.lock() : scene_.resolve(route.fromNode)).get(),
-           (direct ? route.to.lock() : scene_.resolve(route.toNode)).get(), route.toField);
+      if (route.binding != Route::Binding::DefNames) continue;
+      const Node from = scene_.resolve(route.fromNode), to = scene_.resolve(route.toNode);
+      if (from && awaited(route.toNode, to)) leaves(from.get());
+      if (to && awaited(route.fromNode, from)) enters(to.get(), route.toField);
     }
-    for (const auto *routes : {&scene_.resolvedProtoRoutes, &scene_.resolvedInlineRoutes})
-      for (const ResolvedProtoRoute &route : *routes) link(route.from.get(), route.to.get(), route.toField);
 
     // Nodes that something other than a ROUTE in this file can drive: PROTO
     // bodies, whose events go through the interface, exported nodes, and nodes
@@ -577,7 +588,7 @@ private:
     for (const auto id : extractor.placementOrder())
       if (const RenderItem &item = extractor.item(id); visual(item)) items.push_back(&item);
     // What a file that could not be read, or a Script, would draw is unknown.
-    const bool complete = !opaque_ && !grows_ && !hasInline_ && doc_.protoWarnings.empty() && doc_.inlineWarnings.empty() &&
+    const bool complete = !opaque_ && !grows_ && !hasInline_ && doc_.protoWarnings.empty() &&
                           !extractor.budgetExceeded();
     const auto layers = extractor.layers();
     if (items.empty()) {

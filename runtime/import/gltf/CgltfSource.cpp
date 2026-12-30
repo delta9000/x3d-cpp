@@ -327,9 +327,21 @@ std::vector<MeshoptView> meshoptViews(cgltf_data &data, const std::string &path)
   return result;
 }
 
+cgltf_result loadBufferUris(const cgltf_options &options, cgltf_data &data, const std::string &path) {
+  // byteLength is a claim: cgltf allocates that much before it decodes a data URI.
+  for (cgltf_size i = 0; i < data.buffers_count; ++i) {
+    const std::string_view uri = data.buffers[i].uri ? data.buffers[i].uri : "";
+    const auto comma = uri.find(',');
+    if (uri.starts_with("data:") && comma != uri.npos &&
+        data.buffers[i].size > (uri.size() - comma) / 4 * 3 + 3)
+      return cgltf_result_data_too_short;
+  }
+  return cgltf_load_buffers(&options, &data, path.c_str());
+}
+
 cgltf_result loadBuffers(const cgltf_options &options, cgltf_data &data, const std::string &path,
                          const std::vector<MeshoptView> &compressed) {
-  if (compressed.empty()) return cgltf_load_buffers(&options, &data, path.c_str());
+  if (compressed.empty()) return loadBufferUris(options, data, path);
 
   // A fallback may share a buffer with data we need. Skip I/O only for
   // buffers whose only consumers are the fallback sides of compressed views.
@@ -354,7 +366,7 @@ cgltf_result loadBuffers(const cgltf_options &options, cgltf_data &data, const s
     }
   const void *bin = data.bin;
   if (!uses.empty() && uses.front() == Fallback) data.bin = nullptr;
-  const auto result = cgltf_load_buffers(&options, &data, path.c_str());
+  const auto result = loadBufferUris(options, data, path);
   data.bin = bin;
   for (cgltf_size i = 0; i < data.buffers_count; ++i)
     if (uses[i] == Fallback) data.buffers[i].uri = uris[i];
