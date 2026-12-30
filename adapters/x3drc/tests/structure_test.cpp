@@ -4,7 +4,10 @@
 
 #include <doctest/doctest.h>
 
+#include "x3d/nodes/Group.hpp"
+
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <random>
 #include <set>
@@ -299,6 +302,47 @@ TEST_CASE("x3drc structure: bounds of a reused node") {
   const auto cut = d.call("scene.describe", R"({"at":"X0"})");
   REQUIRE(result(cut)->member("bounds"));
   CHECK(result(cut)->member("moreBounds"));
+}
+
+TEST_CASE("x3drc structure: describing a node with thousands of parents") {
+  // Time that grows with the square of the parents takes over 10 s here.
+  std::string rows = "<Group><Group DEF='Peg'><Shape><Box/></Shape></Group></Group>";
+  for (int i = 1; i < 20'000; ++i) rows += "<Group><Group USE='Peg'/></Group>";
+  // Three levels of 150 nodes, each with all of the level below, in a PROTO body.
+  std::string levels, below = "<Shape DEF='Pin'><Box/></Shape>";
+  for (int level = 0; level < 3; ++level) {
+    std::string uses;
+    for (int i = 0; i < 150; ++i) {
+      const auto name = "L" + std::to_string(level) + "_" + std::to_string(i);
+      levels += "<Group DEF='" + name + "'>" + below + "</Group>";
+      uses += "<Group USE='" + name + "'/>";
+      if (level == 0) below = "<Shape USE='Pin'/>";
+    }
+    below = uses;
+  }
+  const std::string world = "<X3D profile='Full' version='4.0'><Scene><ProtoDeclare name='Net'><ProtoBody><Group>" + levels +
+      "</Group></ProtoBody></ProtoDeclare><Group DEF='Row'>" + rows + "</Group><ProtoInstance name='Net' DEF='Home'/></Scene></X3D>";
+  Harness h({}, world.c_str(), kTokens);
+  h.tick();
+  const auto child = [](const X3DNode &node) {
+    const auto *group = dynamic_cast<const x3d::nodes::Group *>(&node);
+    REQUIRE(group);
+    return group->getChildren().front();
+  };
+  const auto peg = h.rt->scene().resolve("Peg");
+  const auto pin = child(*child(*h.rt->scene().resolve("Home")));
+  auto authored = h.rt->authored();
+  const auto start = std::chrono::steady_clock::now();
+  const auto pegs = authored.placeOf(peg), pins = authored.placeOf(pin);
+  const auto boxes = authored.worldBoxes(*peg, 64);
+  const auto took = std::chrono::steady_clock::now() - start;
+  CHECK(pegs.slots.size() == 20'000);
+  CHECK(pegs.slots.back().index == 0);
+  CHECK(pins.slots.empty());
+  CHECK(pins.instance == h.rt->scene().resolve("Home"));
+  CHECK(boxes.boxes.size() == 64);
+  CHECK(boxes.more);
+  CHECK(took < std::chrono::seconds(8));
 }
 
 TEST_CASE("x3drc structure: only editors see it") {

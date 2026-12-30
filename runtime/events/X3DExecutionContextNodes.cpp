@@ -781,8 +781,9 @@ bool X3DExecutionContext::indexParents(const std::vector<const X3DNode *> &dropp
 std::vector<const X3DNode *> X3DExecutionContext::parentsOf(const X3DNode *node) {
   if (!state_->parents_.valid()) indexParents({});
   std::vector<const X3DNode *> parents;
+  std::unordered_set<const X3DNode *> seen;
   state_->parents_.eachParent(node, [&](const X3DNode *parent) {
-    if (sceneNodes_.contains(parent) && std::ranges::find(parents, parent) == parents.end()) parents.push_back(parent);
+    if (sceneNodes_.contains(parent) && seen.insert(parent).second) parents.push_back(parent);
   });
   return parents;
 }
