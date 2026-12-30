@@ -273,4 +273,51 @@ TEST_CASE("asking for hints leaves the next delta alone") {
   CHECK(next.removed.empty());
 }
 
+TEST_CASE("hints go by the ROUTEs the running scene has") {
+  const auto doc = parse(("<X3D version='4.0' profile='Full'><Scene>"
+                          "<TimeSensor DEF='Clock' loop='true'/>"
+                          "<PositionInterpolator DEF='Path' key='0 1' keyValue='0 0 0 1 0 0'/>"
+                          "<Transform DEF='T'>" + kBall + "</Transform>" +
+                          route("Path.value_changed", "T.translation") + "</Scene></X3D>").c_str());
+  const auto session = sdk::RuntimeSession::create(doc);
+  session->tick(0);
+  const auto node = [&](const char *def) { return session->scene().resolve(def).get(); };
+  CHECK(sdk::sceneHints(*session).size() == 2);
+  session->addRoute(node("Clock"), "fraction_changed", node("Path"), "set_fraction");
+  CHECK(sdk::sceneHints(*session).empty());
+  session->removeRoute(node("Path"), "value_changed", node("T"), "translation");
+  CHECK(sdk::sceneHints(*session).size() == 1);
+  session->addRoute(node("Path"), "value_changed", node("T"), "translation");
+  CHECK(sdk::sceneHints(*session).empty());
+  session->removeNode(nullptr, "", 2); // T, and with it what Path drives
+  const auto left = sdk::sceneHints(*session);
+  REQUIRE(left.size() == 2);
+  CHECK(left[1].message == "PositionInterpolator 'Path' drives nothing: no ROUTE starts at it (line 1)");
+}
+
+TEST_CASE("a ROUTE to or from a file that is not loaded counts") {
+  const std::string clock = "<TimeSensor DEF='Clock' loop='true'/>";
+  const std::string flat = "<Transform DEF='T' scale='0 0 0'>" + kBall + "</Transform>";
+  const std::string later = "<Inline DEF='I' load='false' url='\"child.x3d\"'/><IMPORT inlineDEF='I' importedDEF='N' AS='Far'/>";
+  const std::string gone = "<ExternProtoDeclare name='P' url='\"gone.x3d#P\"'>"
+                           "<field name='set_fraction' type='SFFloat' accessType='inputOnly'/>"
+                           "<field name='value_changed' type='SFVec3f' accessType='outputOnly'/></ExternProtoDeclare>"
+                           "<ProtoInstance name='P' DEF='Far'/>";
+  for (const auto &file : {later, gone}) {
+    CAPTURE(file);
+    CHECK(hints(clock + kBall + file + route("Clock.fraction_changed", "Far.set_fraction")).empty());
+    CHECK(hints(flat + file + route("Far.value_changed", "T.scale")).empty());
+    CHECK_FALSE(hints(clock + flat + file).empty());
+  }
+}
+
+TEST_CASE("a removed Inline no longer explains an empty picture") {
+  const auto doc = parse("<X3D version='4.0' profile='Full'><Scene><Inline url='\"gone.x3d\"'/></Scene></X3D>");
+  const auto session = sdk::RuntimeSession::create(doc);
+  session->tick(0);
+  CHECK(sdk::sceneHints(*session).empty());
+  session->removeNode(nullptr, "", 0);
+  CHECK(sdk::sceneHints(*session).size() == 1);
+}
+
 TEST_SUITE_END();
