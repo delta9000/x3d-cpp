@@ -32,7 +32,7 @@ use an infinite perspective projection in this case.
 | `x3d_delta_view`, `x3d_delta_free` | Borrow the arrays and flags, or release the delta. |
 | `x3d_session_write_glb` | Binary glTF 2.0 of the last extraction's live placements with their lights, cameras, background, fog and TimeSensor-driven animations (`writeGlb`). `x3d_glb_options` (NULL keeps the defaults) carries an `image_handler` asked for each texture url resolved against its base with `X3D_RESOURCE_KIND_TEXTURE` (PNG and JPEG are embedded, anything else stays a url reference), `cancel` and `timeout_seconds` (`X3D_ERR_CANCELLED`), `max_bytes` (`X3D_ERR_LIMIT`) and `generator`. Session calls from the `image_handler` return `X3D_ERR_BUSY`. Before the first extraction the file is valid and has no meshes. |
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
-| `x3d_session_item_order` | Writes the live placement IDs in [scene order](../subsystems/extract-deltas.md#placement-identity) into a caller buffer and reports the total. Draw in this order: it decides coplanar surfaces and blended surfaces at one distance. Read it again after a delta with added IDs. Minor 7. |
+| `x3d_session_item_order` | Writes the live placement IDs in [scene order](../subsystems/extract-deltas.md#placement-identity) into a caller buffer and reports the total. Draw in this order: of coplanar surfaces the first one drawn shows, and blended surfaces at one distance are blended in it. Read it again after a delta with added IDs. Minor 7. |
 | `x3d_session_item_path` | The nodes from a root to the Shape that the placement comes from ([steps](sessions.md#selecting-placements), minor 33). |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
 | `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh, unpacking [external geometry](#external-geometry). |
@@ -308,6 +308,9 @@ result = emissive + occlusion * sum(light)
 | `attenuation` | 1 for a directional light. Else, with `d` the length of the offset from `location` mapped by `world_to_falloff`: 0 beyond `radius`, and `1 / max(a[0] + a[1] d + a[2] d², 1)` within |
 | `spot` | 1 but for a spot light. With `t` the angle between that offset and `direction`, both mapped: 1 below `beam_width`, 0 above `cut_off_angle`, and `(t - cut_off_angle) / (beam_width - cut_off_angle)` between |
 | `occlusion` | `mix(1, red of the X3D_TEXTURE_SLOT_OCCLUSION texture, occlusion_strength)`, or 1 without one |
+
+A physical item takes the same lights with `1 / pi` in its diffuse term:
+`base * (1 - metallic) * 0.96 * (1 - (1 - dot(V, H))^5) / pi`, plus the GGX specular term.
 
 An unlit item is its base colour alone. Fog comes last, for every model: with `d` the distance to
 the eye and `v` the visibility range, the share of the item's own colour is `(v - d) / v` for

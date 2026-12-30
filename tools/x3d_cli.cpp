@@ -35,7 +35,7 @@ static const SubCmd kCmds[] = {
     {"canonicalize","Emit the X3D Canonical Form (X3DC14N)",        x3d::cli::cmdCanonicalize},
     // sim: headless behavior simulation / field-change trace
     {"sim",         "Headless behavior simulation + field-change trace", x3d::cli::cmdSim},
-    {"run",         "Run a scene under a scripted input scenario (JSON)", x3d::cli::cmdRun},
+    {"run",         "Run a scene under a scripted input scenario; prints a JSON trace", x3d::cli::cmdRun},
     {"render",      "Draw a picture of a scene as PNG",             x3d::cli::cmdRender},
     {"view",        "Serve a scene to the browser viewer and reload it on save", x3d::cli::cmdView},
 };

@@ -169,8 +169,8 @@ change something, `x3d_write`, `x3d_edit`, `x3d_click` and `x3d_save`, are not a
 | `x3d_status` | | `session.ping` | The clock |
 
 `seconds` is 0 to 30, default 1. In `x3d_write`, `x3d_edit` and `x3d_click`, `watch` names fields to
-watch from before the change until `seconds` after it. In `x3d_edit` that may be a new node, such as
-`$box#translation`.
+watch from before the change until `seconds` after it. In `x3d_edit` that may be a new node, by its
+DEF (`Ball#translation`) or by the name the edit gives it (`$box#translation`).
 
 | Member | Content |
 |---|---|

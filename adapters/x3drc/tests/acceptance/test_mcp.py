@@ -107,11 +107,13 @@ class Room(unittest.TestCase):
                        "text": "<Transform DEF='Ball'><Transform DEF='In'/></Transform>"},
                       {"edit": "addRoute", "from": "Open#value_changed", "to": "$ball#translation"}],
             "ops": [{"op": "set", "at": "Swing#startTime", "value": 0}, {"op": "set", "at": "Swing#loop", "value": True}],
-            "watch": ["$ball#translation", "$ball::In#translation", "Door#translation"], "seconds": 0.5})
+            "watch": ["$ball#translation", "$ball::In#translation", "Ball#translation", "Door#translation"],
+            "seconds": 0.5})
         self.assertEqual(done["state"], "processed")
         watched = {w["at"]: w for w in done["watched"]}
         self.assertGreater(watched["$ball#translation"]["changes"], 0)
         self.assertEqual(watched["$ball::In#translation"]["changes"], 0)
+        self.assertGreater(watched["Ball#translation"]["changes"], 0)
         self.assertGreater(watched["Door#translation"]["changes"], 0)
 
     def test_a_change_that_was_made_is_never_reported_as_failed(self):

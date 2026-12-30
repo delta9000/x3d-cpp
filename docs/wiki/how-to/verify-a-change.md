@@ -46,7 +46,8 @@ list.
 `--test-case` takes a pattern of case names; `--list-test-cases` prints them.
 Run the whole binary once the case passes.
 
-What to expect on 4 cores, without ccache:
+What to expect on 4 cores with nothing else running, without ccache (two jobs or a busy machine take
+three times as long):
 
 | Step | Time |
 |---|---|

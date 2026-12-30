@@ -110,6 +110,8 @@ TEST_CASE("hints about rotations") {
   CHECK(turn("0 1", "0 1 0 0 0 1 0 6.2832").starts_with("OrientationInterpolator.keyValue turns by 6.283 between keys 0 and 1, a whole turn"));
   CHECK(turn("0 0.5 1", "0 1 0 0 0 1 0 3.1416 0 1 0 6.2832").find("runs backwards") != std::string::npos);
   CHECK(turn("0 0.5 1", "0 1 0 0 0 1 0 3.14159 0 1 0 6.28318").starts_with("0 hints"));
+  // An axis that changes sign near half a turn, as in converted quaternions: it goes on forwards.
+  CHECK(turn("0 1", "0 0 1 3.01 0 0 -1 3.01").starts_with("0 hints"));
 }
 
 TEST_CASE("hints about events that go nowhere") {

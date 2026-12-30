@@ -241,6 +241,7 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
   const auto indices = std::span<const int>(mesh.getCoordIndex());
   if (indices.empty()) return;
   const auto coordinates = indexedFacePoints(mesh);
+  const bool single = dynamic_cast<const nodes::Coordinate *>(mesh.getCoord().get()) != nullptr;
   const auto outOfBounds = std::ranges::find_if(indices, [&](int index) {
     return index < -1 || (index >= 0 && static_cast<std::size_t>(index) >= coordinates.size());
   });
@@ -276,6 +277,12 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
 
     // Work in units of the face extent, so the planarity tolerance does not
     // depend on world translation, model size or the chosen UNIT.
+    // Single-precision coordinates are themselves rounded, in proportion to
+    // their size and not to the extent of the face.
+    double magnitude = 0;
+    if (single)
+      for (const auto &p : points)
+        for (const auto component : p) magnitude = std::max(magnitude, std::abs(component));
     const auto origin = points.front();
     double extent = 0;
     for (auto &p : points)
@@ -286,6 +293,7 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
     for (auto &p : points)
       for (auto &component : p) component /= extent;
 
+    const double tolerance = 1.0e-6 + 4 * std::numeric_limits<float>::epsilon() * magnitude / extent;
     const auto axis = *std::ranges::max_element(points, {}, [](const auto &p) { return faceDot(p, p); });
     FacePoint normal{};
     for (const auto &p : points) {
@@ -294,7 +302,7 @@ void indexedFaceSetValues(const nodes::IndexedFaceSet &mesh, Diagnostics &out) {
     }
     const auto length = std::sqrt(faceDot(normal, normal));
     if (length == 0 || std::ranges::any_of(points, [&](const auto &p) {
-          return std::abs(faceDot(normal, p)) > 1.0e-6 * length;
+          return std::abs(faceDot(normal, p)) > tolerance * length;
         })) {
       if (!nonPlanar) nonPlanar = faceNumber;
       return;
