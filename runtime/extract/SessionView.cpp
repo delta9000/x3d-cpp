@@ -157,8 +157,9 @@ private:
     const auto [found, added] = holds_.try_emplace(group, false);
     if (added)
       forEachSceneChild(ctx_.inlineScenes(), *group,
-                        [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
-                          if (child.get() == &node_) found->second = true;
+                        [this, &held = found->second](const FieldInfo &,
+                                                      const std::shared_ptr<X3DNode> &child) {
+                          if (child.get() == &node_) held = true;
                         });
     return found->second;
   }
