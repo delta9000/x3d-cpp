@@ -1,0 +1,14 @@
+- id: HANIM-IMPORT-JOINT-CHAIN
+  nodes: [HAnimHumanoid, HAnimJoint, HAnimSite]
+  component: HAnim
+  clause: "26.3.2, 26.3.3"
+  severity: major
+  status: fixed
+  summary: "Mesh import put an HAnimSite between joints, for a joint with a center that came back from glTF and for a rotated or scaled rig with --hanim. HAnimJoint is allowed only below HAnimJoint or in HAnimHumanoid.skeleton."
+  note: >-
+    A joint's glTF nodes fold back into one HAnimJoint with its center, scaleOrientation and animation.
+    A node that cannot fold becomes a joint. The rig's rotation and scale go to the top joints. A
+    mirrored rig gave a negative jointBindingScales entry and is now posed as its mirror image. A
+    single joint bound with a mirroring matrix still gives a negative entry, which --verify reports. A
+    humanoid of another HAnim version than 2.0 makes the document X3D 4.1. Tests: every round trip in
+    roundtrip_test.cpp runs the checks of `x3d import --verify`.

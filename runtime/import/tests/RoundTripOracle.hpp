@@ -145,7 +145,7 @@ struct RoundTrip {
 
 inline RoundTrip roundTrip(const std::string &body, const std::string &name,
                            const imp::BackendRegistry &registry = imp::builtinBackends(),
-                           const std::string &backend = "") {
+                           const std::string &backend = "", bool hanim = false) {
   const std::string text = "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>";
   RoundTrip rt;
   rt.original = sdk::parseDocument(text, sdk::Encoding::XML);
@@ -166,6 +166,7 @@ inline RoundTrip roundTrip(const std::string &body, const std::string &name,
   opts.outputPath = (dir / (name + ".x3d")).string();
   opts.autoplay = imp::Autoplay::All;
   opts.backend = backend;
+  opts.hanim = hanim;
   rt.imported = imp::importFile(file.string(), opts, registry);
   return rt;
 }
@@ -176,7 +177,12 @@ inline void compareOver(RoundTrip &rt, const std::vector<double> &times, float t
   // and reader.
   const std::string xml = sdk::XmlWriter{}.writeDocument(rt.imported.document);
   auto a = sdk::RuntimeSession::create(std::move(rt.original));
-  auto b = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
+  auto reread = sdk::parseDocument(xml, sdk::Encoding::XML);
+  // The checks of `x3d import --verify`.
+  for (const auto &d : sdk::validate(reread, {.routes = true, .hanim = false, .profile = false,
+                                              .defNames = false}).diagnostics)
+    FAIL_CHECK(d.message);
+  auto b = sdk::RuntimeSession::create(std::move(reread));
   CHECK(b->routes().rejected.empty());
   for (double t : times) {
     CAPTURE(t);

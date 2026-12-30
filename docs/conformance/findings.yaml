@@ -1761,7 +1761,7 @@
   severity: major
   status: fixed
   summary: "glTF skin export and re-import preserve HAnim identity and joint count."
-  note: "The marked skin frame carries humanoid identity and the joint-name map, including an empty palette of real joints. Import preserves oriented joint binds and unweighted vertices. gltf_writer_hanim_test.cpp checks the wire format, cgltf_source_test.cpp covers marker validation and roundtrip_test.cpp compares animated geometry."
+  note: "The marked skin frame carries humanoid identity and the joint-name map, including an empty palette of real joints. Import preserves joint binds and unweighted vertices. gltf_writer_hanim_test.cpp checks the wire format, cgltf_source_test.cpp covers marker validation and roundtrip_test.cpp compares animated geometry."
 - id: HANIM-NAMES
   nodes: [HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite, HAnimMotion]
   component: HAnim
