@@ -53,6 +53,7 @@ add_executable(x3d_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/extract.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/import.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/loss_report.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/render.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/run.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/sim.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d_cli/unexported.cpp"
@@ -63,6 +64,7 @@ add_executable(x3d_cli
     ${_x3d_builtin_dsp_sources})
 set_target_properties(x3d_cli PROPERTIES OUTPUT_NAME "x3d")
 _x3d_configure_scene_runner(x3d_cli)
+target_link_libraries(x3d_cli PRIVATE x3d_picture)
 x3d_utf8_executable(x3d_cli)
 install(TARGETS x3d_cli RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 # `x3d view` serves the browser viewer staged by `mise run web`. From a build

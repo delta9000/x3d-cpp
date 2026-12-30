@@ -15,6 +15,7 @@
 #include "RuntimeSession.hpp"
 #include "SaiContext.hpp"
 #include "SceneFragment.hpp"
+#include "SessionView.hpp"
 #include "ScriptEngine.hpp"
 #include "ScriptSystem.hpp"
 
@@ -47,6 +48,19 @@ using x3d::runtime::AnchorCandidateHandler;
 using x3d::runtime::PickHit;
 using x3d::runtime::PickHits;
 using x3d::runtime::PickPathStep;
+// Press what a picture shows, without a window: sessionView gives a camera, and
+// aimAtNode or aimAtPoint the pointer for setPointer.
+using x3d::runtime::PointerAim;
+using x3d::runtime::PointerBearing;
+using x3d::runtime::SessionView;
+using x3d::runtime::ViewRequest;
+using x3d::runtime::aimAtNode;
+using x3d::runtime::aimAtPoint;
+using x3d::runtime::describeProblem; ///< the sentence for PointerAim::problem
+using x3d::runtime::findViewpoint;
+using x3d::runtime::pointerAt;
+using x3d::runtime::sessionView;
+using x3d::runtime::setPointer;
 using x3d::runtime::NavigationSystem;  ///< RuntimeSession::navigation()
 using x3d::runtime::NavigationMode;
 using x3d::runtime::navigationModeBit; ///< a mode's bit in NavigationState::offered

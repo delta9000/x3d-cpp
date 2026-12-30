@@ -11,9 +11,15 @@
 #include "X3DSceneBridge.hpp"
 #include "io/file/FileResolver.hpp"
 #include "ImportInlineResolver.hpp"
-#include "SchemeRouter.hpp"
 #ifdef X3D_CPURASTER_CURL
 #include "HttpResolver.hpp"
+#endif
+
+#include "x3d/extract.hpp"
+
+#include "../../tools/cli_report.hpp"
+#ifdef X3D_CPURASTER_SCRIPT
+#include "QuickJsBackend.hpp"
 #endif
 
 #include "cpuraster/AuthorShader.hpp"
@@ -22,6 +28,7 @@
 #include "cpuraster/GlslInterpreter.hpp"
 #include "cpuraster/MaterialShader.hpp"
 #include "cpuraster/ProceduralTexture.hpp"
+#include "cpuraster/SceneFiles.hpp"
 #include "cpuraster/SceneRender.hpp"
 #include "cpuraster/glsl.hpp"
 
@@ -30,10 +37,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
-#include <map>
-#include <set>
+#include <iostream>
+#include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ex = x3d::runtime::extract;
@@ -53,7 +62,7 @@ const char *const kUsage =
     "  --samples <1|4>        samples per pixel; 4 is 4x multisample antialiasing\n"
     "  --frag <file.glsl>     run an author fragment shader through the interpreter\n"
     "  --headless             extract and self-check only; print counts, no image\n"
-    "  --animate              render frames over time into --frames-dir\n"
+    "  --animate              render frames over time into --frames-dir, with Scripts\n"
     "  --fps <n>              frames per second with --animate (default 30)\n"
     "  --duration <s>         seconds to render with --animate (default 4)\n"
     "  --frames-dir <dir>     where --animate writes frame_NNNN.ppm\n"
@@ -175,11 +184,11 @@ int main(int argc, char **argv) {
 
   std::fprintf(stderr, "[cpu-raster] loading %s\n", scenePath.c_str());
 
+  // glTF Inlines keep their images as data: urls for the texture resolver.
+  const auto loaders = x3d::runtime::importer::assetResolversWithGltf(
+      x3d::runtime::io::file::makeFileDocumentResolver(dirOf(scenePath)));
   x3d::runtime::X3DDocument doc;
   try {
-    // glTF Inlines keep their images as data: urls for the texture resolver.
-    const auto loaders = x3d::runtime::importer::assetResolversWithGltf(
-        x3d::runtime::io::file::makeFileDocumentResolver(dirOf(scenePath)));
     doc = x3d::codec::parseFile(scenePath, "", {}, loaders.proto, loaders.inlineScene);
   } catch (const std::exception &e) {
     std::fprintf(stderr, "[cpu-raster] parse failed: %s\n", e.what());
@@ -201,48 +210,46 @@ int main(int argc, char **argv) {
   cr::BuiltinFont font = cr::makeBuiltinFont();
   ex::MeshBuildOptions meshOpts;
   meshOpts.fontMetrics = font.metrics;
-  // Bytes of a url authored in a document in `base` (the scene's directory or
-  // an Inline's below it). Local files stay inside the scene's directory.
   const std::string sceneDir = dirOf(scenePath);
-  const auto localFile = x3d::runtime::io::file::makeFileResourceResolver(sceneDir);
+  cr::SceneFiles::Schemes schemes;
 #ifdef X3D_CPURASTER_CURL
-  const auto http = x3d::runtime::io::curl::makeHttpResolver();
+  schemes["http"] = schemes["https"] = x3d::runtime::io::curl::makeHttpResolver();
+  schemes["ftp"] = x3d::runtime::io::curl::makeFtpResolver();
 #endif
-  const auto fetchFrom = [&](const std::string &base) {
-    const ex::AssetResolver file = [localFile, base](const std::string &url, ex::AssetKind kind) {
-      ex::ResourceRequest request;
-      request.url = url;
-      request.baseUrl = base;
-      request.kind = kind;
-      return localFile(request);
-    };
-    return ex::makeSchemeRouter({{"data", ex::makeDataUrlResolver()},
-#ifdef X3D_CPURASTER_CURL
-                                 {"http", http},
-                                 {"https", http},
-                                 {"ftp", x3d::runtime::io::curl::makeFtpResolver()},
-#endif
-                                 {"file", file}},
-                                file);
-  };
-  // Textures: procedural images and stb-decoded bytes. Name each url that does
-  // not load, once; its surface draws without the texture.
-  std::map<std::string, ex::TextureResolver> textureResolvers;
-  std::set<std::string> missingTextures;
-  const auto resolveTexture = [&](const std::string &url, const std::string &base) {
-    auto &resolver = textureResolvers[base];
-    if (!resolver) resolver = cr::makeTextureResolver(base, fetchFrom(base));
-    auto result = resolver(url);
-    if (result.failed() && missingTextures.insert(url).second)
-      std::fprintf(stderr, "[cpu-raster] texture not loaded: %.200s\n", url.c_str());
-    return result;
+  cr::SceneFiles files(sceneDir, std::move(schemes), [](const std::string &url) {
+    std::fprintf(stderr, "[cpu-raster] texture not loaded: %.200s\n", url.c_str());
+  });
+  const auto resolveTexture = [&files](const std::string &url, const std::string &base) {
+    return files.texture(url, base);
   };
   // §31: ShaderPart urls load like textures; a program is valid when its
   // fragment stage compiles in the interpreter (else selection falls through).
-  meshOpts.shaders.resolver = fetchFrom(sceneDir);
+  meshOpts.shaders.resolver = files.fetchFrom(sceneDir);
   meshOpts.shaders.validator = cr::interpreterShaderValidator();
-  if (animate)
+#ifdef X3D_CPURASTER_SCRIPT
+  std::optional<x3d::cli::ScriptLogs> scriptLogs;
+#endif
+  if (animate) {
     x3d::runtime::attachStandardRuntime(scene, ctx, nullptr, {}, {}, meshOpts.shaders);
+#ifdef X3D_CPURASTER_SCRIPT
+    const auto scripts = std::make_shared<x3d::runtime::ScriptSystem>(
+        std::make_shared<x3d::runtime::QuickJsBackend>(), "x3d_cpu_raster", "4.1",
+        x3d::runtime::io::file::makeFileResolver(sceneDir));
+    scripts->setScene(&scene);
+    scripts->setDocument(&doc);
+    scripts->setProtoResolver(loaders.proto);
+    scripts->setSceneFactory(x3d::codec::makeStringSceneFactory());
+    x3d::runtime::ScriptSystem::attachTo(scripts, scene, ctx);
+    scriptLogs.emplace(scripts.get(), [&](auto &&visit) { x3d::sdk::forEachNode(scene, visit); },
+                       [](const X3DNode *n) { return n->getDEF(); });
+    scriptLogs->print("load", std::cerr);
+#else
+    std::size_t inert = 0;
+    x3d::sdk::forEachNode(scene, [&](X3DNode *n) { inert += n->nodeTypeName() == "Script"; });
+    if (inert)
+      std::fprintf(stderr, "[cpu-raster] built without a Script engine: %zu Script node(s) do nothing\n", inert);
+#endif
+  }
   std::optional<std::size_t> viewIndex;
   if (opt.hostCamera) {
     using namespace x3d::runtime;
@@ -358,6 +365,9 @@ int main(int argc, char **argv) {
     }
     for (int f = 0; f < nFrames; ++f) {
       ctx.tick(static_cast<double>(f) / fps);
+#ifdef X3D_CPURASTER_SCRIPT
+      scriptLogs->print("frame " + std::to_string(f), std::cerr);
+#endif
       extractor.fullSnapshot(viewIndex);
       cr::Framebuffer frame = cr::renderScene(ctx, extractor, opt);
       char suffix[32];

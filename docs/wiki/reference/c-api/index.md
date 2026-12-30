@@ -142,6 +142,7 @@ or return C++ types and stay in the C++ SDK
 | `SessionOptions::hostCapabilities` | `x3d_doc_profile_shortfalls` before `x3d_session_create` |
 | `ScriptSystem::setNativeMemoryLimit` | The [default cap](../subsystems/system-script.md#limits), 512 MiB, on what Scripts make the host hold |
 | `X3DExecutionContext::setHeadPose` | `x3d_session_set_viewer_pose`, which replaces navigation instead of adding to it |
+| `sessionView`, `aimAtNode`, `aimAtPoint` | The installed `x3d render` draws a picture and `x3d run` clicks a node by name. A host with a window sends its own pointer rays |
 | `SoundSystem::setListener` and `setAudioOutputSink` | The scene's listener; the host plays what [`x3d_session_render_audio`](services.md#audio) returns |
 | X3DRC server limits, audit trail, remote binding and stdio (`x3drc::ServerOptions`, `WebSocketOptions`) | [`x3d_session_x3drc_listen`](sessions.md#x3drc) uses the default limits on a loopback port. The installed `x3drc-serve` has options for them |
 | `RuntimeSession::authored`, which has the ROUTEs and hides PROTO bodies | [`x3d_session_outline`](sessions.md#outline) and `x3d_session_child_at` for the nodes. Over [X3DRC](sessions.md#x3drc), `scene.tree` and `scene.routes` |

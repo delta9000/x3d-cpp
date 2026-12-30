@@ -250,6 +250,8 @@ mv "$prefix" "$moved"
 trap restore EXIT
 if [ -f "$build_jar" ]; then mv "$build_jar" "$build_jar.hidden"; fi
 "$moved/bin/x3d" --help >/dev/null
+"$moved/bin/x3d" render "$repo_root/examples/cpu_raster/assets/raster_smoke.x3d" \
+  -o "$work_dir/picture.png" --size 64x48 || fail "x3d render"
 run_host "$moved" "$work_dir/relocated/host-build"
 ran="C99 host with CMake and pkg-config"
 if command -v clang >/dev/null; then ran="$ran, Clang module"; fi
