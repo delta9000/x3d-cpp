@@ -43,5 +43,7 @@ other output extensions and flags.
 | `conversion would lose ...` | Correct the misspelt node or field, or pass `--allow-lossy` to write the file without that content |
 | `cannot tell the output format from ...` | Use one of the extensions the message lists, or pass `-f` |
 
-A `warning:` line does not stop the conversion. `x3d validate scene.x3d` lists
+A `warning:` line does not stop the conversion, and neither does a `note:` that an
+Inline still names a `.wrl` file. Convert that file too and change the url if your viewer
+reads no VRML97. `x3d validate scene.x3d` lists
 every problem in the scene at once.

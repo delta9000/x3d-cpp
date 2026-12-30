@@ -159,8 +159,8 @@ Text {
   string [ "one" "two" ]
   fontStyle FontStyle {
     family [ "SANS" "SERIF" ]
-    justify [ MIDDLE END ]
-    style BOLD
+    justify [ "MIDDLE" "END" ]
+    style "BOLD"
   }
 }
 

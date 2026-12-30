@@ -191,6 +191,10 @@ public:
       else
         copy(*ref, key);
     }
+    for (auto *list : {&rep_.missing, &rep_.failed}) {
+      std::set<std::string> seen;
+      std::erase_if(*list, [&](const std::string &item) { return !seen.insert(item).second; });
+    }
     return std::move(plan_);
   }
 
@@ -215,6 +219,7 @@ private:
   std::optional<SourceImage> load(const TextureRef &ref, const std::string &key) {
     SourceImage out;
     if (ref.externalPath) {
+      if (ref.externalPath->empty()) return std::nullopt; // the backend has reported it
       // ADR-0038 confinement: relative to the model, inside the texture root.
       const auto confined = x3d::codec::confineLocalIncludePath(
           uriDecode(*ref.externalPath), opts_.modelDir,
@@ -352,8 +357,11 @@ private:
     if (index < 0 || static_cast<std::size_t>(index) >= scene_.packed.size()) return;
     const PackedTexture &pack = scene_.packed[static_cast<std::size_t>(index)];
     if (opts_.decoder && packedTexelsLeft_ && assemble(pack, key)) return;
-    if (!pack.fallback || pack.fallback->packedIndex) return;
     rep_.unpacked.push_back(key);
+    // Assembly stops at the first image it cannot use: name every missing one.
+    for (const PackedChannel &c : pack.channels)
+      if (c.image && !c.image->packedIndex) (void)load(*c.image, textureKey(*c.image));
+    if (!pack.fallback || pack.fallback->packedIndex) return;
     const std::string other = textureKey(*pack.fallback);
     if (done_.insert(other).second) copy(*pack.fallback, other);
     if (const auto it = plan_.urlByKey.find(other); it != plan_.urlByKey.end()) {

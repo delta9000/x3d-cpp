@@ -447,13 +447,45 @@ private:
         for (const PrimSpec *spec : s.specs)
           for (const auto &[name, set] : spec->variantSets())
             if (!open && !selections.count(name)) open = &name;
-      if (!open) return all;
+      if (!open) {
+        reportVariants(all, selections);
+        return all;
+      }
       std::string &selected = selections[*open];
       for (const Site &s : all)
         for (const PrimSpec *spec : s.specs)
           if (selected.empty() && spec->metas().variants)
             if (const auto it = spec->metas().variants.value().find(*open); it != spec->metas().variants.value().end())
               selected = it->second;
+    }
+  }
+
+  /// A document holds one look: names the variants that stay behind.
+  void reportVariants(const std::vector<Site> &sites, const Selections &selections) {
+    constexpr std::size_t kNamed = 8;
+    for (const auto &[name, selected] : selections) {
+      std::set<std::string> others;
+      for (const Site &s : sites)
+        for (const PrimSpec *spec : s.specs)
+          if (const auto set = spec->variantSets().find(name); set != spec->variantSets().end())
+            for (const auto &variant : set->second.variantSet)
+              if (variant.first != selected) others.insert(variant.first);
+      if (others.empty()) continue;
+      const bool exists = std::any_of(sites.begin(), sites.end(), [&](const Site &s) {
+        return std::any_of(s.specs.begin(), s.specs.end(), [&](const PrimSpec *spec) {
+          const auto set = spec->variantSets().find(name);
+          return set != spec->variantSets().end() && set->second.variantSet.count(selected);
+        });
+      });
+      std::string list;
+      std::size_t listed = 0;
+      for (const std::string &other : others) {
+        if (listed++ == kNamed) break;
+        list += (list.empty() ? "'" : ", '") + other + "'";
+      }
+      if (others.size() > kNamed) list += " and " + std::to_string(others.size() - kNamed) + " more";
+      warn("prim '" + sites.front().path + "': variant set '" + name + "' imports " + (!exists ? "no variant" : "'" + selected + "' only") +
+           "; left out: " + list);
     }
   }
 

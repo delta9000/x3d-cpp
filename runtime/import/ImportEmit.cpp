@@ -438,6 +438,7 @@ public:
   x3d::runtime::X3DDocument run() {
     doc_.version = "4.0";
     doc_.profile = x3d::runtime::Profile::Full;
+    if (!s_.copyright.empty()) doc_.head.meta.push_back({"rights", s_.copyright, {}, {}, {}, {}});
     const std::size_t nn = s_.nodes.size();
     parent_.assign(nn, -1);
     for (std::size_t i = 0; i < nn; ++i)
@@ -769,6 +770,10 @@ private:
       clamped("transmission approximated as PhysicalMaterial transparency");
     }
     const float transparency = 1.0f - clamp01(base.w);
+    if (m.pbr && !m.unlit && !linesOrPoints) {
+      if (m.clearcoat > 0) clamped("clearcoat dropped; X3D materials have no coat layer");
+      if (m.ior != 1.5f) clamped("index of refraction dropped; X3D materials reflect as 1.5");
+    }
 
     if (m.unlit || linesOrPoints) {
       auto mat = std::make_shared<UnlitMaterial>();
@@ -1932,6 +1937,9 @@ private:
     h->setJoints(jointList);
     h->setSegments(segments);
     h->setSites(sites);
+    // §26.3.2: BASIC, the default, means that there are no binding fields.
+    if (!(g.bindT.empty() && g.bindR.empty() && g.bindS.empty()) && h->getSkeletalConfiguration() == "BASIC")
+      h->setSkeletalConfiguration("CUSTOM");
     h->setJointBindingPositions(std::move(g.bindT));
     h->setJointBindingRotations(std::move(g.bindR));
     h->setJointBindingScales(std::move(g.bindS));

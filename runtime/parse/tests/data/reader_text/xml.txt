@@ -327,7 +327,7 @@ Value: Fog.fogType="BOGUS": not one of LINEAR, EXPONENTIAL; the default is kept 
     <NavigationInfo type="&quot;WALK ANY&quot;"/>
     <Fog fogType="EXPONENTIAL"/>
     <Fog/>
-    <FontStyle justify="MIDDLE END" style="BOLD"/>
+    <FontStyle justify="&quot;MIDDLE&quot; &quot;END&quot;" style="BOLD"/>
   </Scene>
 </X3D>
 === booleans

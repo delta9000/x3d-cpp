@@ -2,10 +2,15 @@
 #include "../cli_report.hpp"
 #include "detail.hpp"
 
+#include "FieldRead.hpp"
 #include "x3d/document.hpp"
+#include "x3d/nodes/Inline.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <iostream>
 #include <stdexcept>
+#include <unordered_set>
 
 namespace x3d::cli {
 
@@ -16,6 +21,39 @@ using detail::OutFmt;
 using detail::loadInput;
 using detail::toLower;
 using detail::writeOutput;
+
+namespace {
+
+// Conversion does not follow Inline urls: say which still name VRML files,
+// which some X3D browsers do not read.
+void noteVrmlLinks(const sdk::Scene &scene) {
+    std::vector<const sdk::X3DNode *> stack;
+    for (const auto &root : scene.rootNodes)
+        if (root) stack.push_back(root.get());
+    std::reverse(stack.begin(), stack.end());
+    std::unordered_set<const sdk::X3DNode *> seen;
+    while (!stack.empty()) {
+        const sdk::X3DNode &node = *stack.back();
+        stack.pop_back();
+        if (!seen.insert(&node).second) continue;
+        if (const auto *link = dynamic_cast<const x3d::nodes::Inline *>(&node)) {
+            for (const auto &url : link->getUrl()) {
+                const std::string extension = ext(url.substr(0, url.find_first_of("?#")));
+                if (extension != ".wrl" && extension != ".wrz") continue;
+                std::cerr << "note: Inline.url still names a VRML file: " << printable(url);
+                if (link->sourceLine()) std::cerr << " (line " << link->sourceLine() << ")";
+                std::cerr << "\n";
+            }
+        }
+        const auto first = static_cast<std::ptrdiff_t>(stack.size());
+        x3d::runtime::forEachChildNode(node, [&](const auto &, const auto &child) {
+            if (child) stack.push_back(child.get());
+        });
+        std::reverse(stack.begin() + first, stack.end());
+    }
+}
+
+} // namespace
 
 int cmdConvert(const std::vector<std::string> &args) {
     static const char *kUsage =
@@ -131,6 +169,7 @@ int cmdConvert(const std::vector<std::string> &args) {
         case OutFmt::Unknown: throw std::logic_error("no output format"); // resolved above
     }
     writeOutput(outPath, output);
+    if (fmt != OutFmt::VRML97) noteVrmlLinks(doc.scene);
     return 0;
 }
 

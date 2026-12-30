@@ -928,3 +928,28 @@ TEST_CASE("emit: a sheared node matrix is kept exactly") {
   for (std::size_t i = 0; i < 16; ++i)
     CHECK(world.m[i] == doctest::Approx(n.localTransform.m[i]).epsilon(1e-4));
 }
+
+TEST_CASE("emit: a coat layer and an index of refraction are reported as dropped") {
+  imp::ImportScene s;
+  imp::ImportMaterial m;
+  m.pbr = imp::PbrParams{};
+  m.clearcoat = 1;
+  m.ior = 1.33f;
+  s.materials.push_back(m);
+  imp::ImportMesh mesh;
+  mesh.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+  mesh.indices = {0, 1, 2};
+  mesh.materialIndex = 0;
+  s.meshes.push_back(mesh);
+  imp::ImportNode node;
+  node.meshIndices = {0};
+  s.nodes.push_back(node);
+  s.roots = {0};
+  imp::EmitReport report;
+  imp::emitDocument(s, {}, &report);
+  const auto warned = [&](const std::string &text) {
+    return std::ranges::any_of(report.warnings, [&](const auto &w) { return w.find(text) != std::string::npos; });
+  };
+  CHECK(warned("clearcoat"));
+  CHECK(warned("index of refraction"));
+}

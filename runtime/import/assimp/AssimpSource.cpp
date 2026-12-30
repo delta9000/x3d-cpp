@@ -14,6 +14,7 @@
 #include <assimp/DefaultIOSystem.h>
 #include <assimp/GltfMaterial.h>
 #include <assimp/Importer.hpp>
+#include <assimp/commonMetaData.h>
 #include <assimp/config.h>
 #include <assimp/material.h>
 #include <assimp/postprocess.h>
@@ -125,7 +126,13 @@ private:
 
 class Reader {
 public:
-  Reader(const aiScene &s, const std::string &path, ImportScene &out) : s_(s), out_(out), files_(path) {}
+  Reader(const aiScene &s, const std::string &path, ImportScene &out) : s_(s), out_(out), files_(path) {
+    // The root of an FBX or Collada file carries the file's unit.
+    if (s.mRootNode && hasExtension(path, {".fbx", ".dae"})) {
+      const float unit = std::cbrt(std::fabs(static_cast<float>(s.mRootNode->mTransformation.Determinant())));
+      if (std::isfinite(unit) && unit > 0) unit_ = unit;
+    }
+  }
 
   void run() {
     for (unsigned i = 0; i < s_.mNumMaterials; ++i) out_.materials.push_back(material(*s_.mMaterials[i]));
@@ -157,6 +164,7 @@ private:
   const aiScene &s_;
   ImportScene &out_;
   TextureFiles files_;
+  float unit_ = 1; ///< metres per unit of the file
   std::unordered_map<std::string, int> nodeByName_;
   std::map<int, bool> animated_;
   std::vector<int> meshSkin_; ///< skin index each mesh's influences use
@@ -474,15 +482,16 @@ private:
       if (c.mOrthographicWidth > 0) {
         // Assimp stores the half width.
         cam.kind = ImportCamera::Kind::Orthographic;
-        cam.xmag = c.mOrthographicWidth;
-        cam.ymag = c.mOrthographicWidth / aspect;
+        cam.xmag = c.mOrthographicWidth * unit_;
+        cam.ymag = c.mOrthographicWidth * unit_ / aspect;
       } else {
         // aiCamera documents mHorizontalFOV as the half angle, but the
         // glTF, FBX and Collada importers all store the full angle.
         cam.yfov = 2.0f * std::atan(std::tan(0.5f * c.mHorizontalFOV) / aspect);
       }
-      cam.znear = c.mClipPlaneNear;
-      cam.zfar = c.mClipPlaneFar;
+      // X3D measures these in world units, whatever the node's own scale.
+      cam.znear = c.mClipPlaneNear * unit_;
+      cam.zfar = c.mClipPlaneFar * unit_;
       cam.local = frame(toVec3(c.mPosition), toVec3(c.mLookAt), toVec3(c.mUp));
       out_.cameras.push_back(cam);
       const int idx = static_cast<int>(out_.cameras.size()) - 1;
@@ -712,6 +721,25 @@ void applyFbxAxes(aiScene &s) {
   s.mRootNode->mTransformation = m * s.mRootNode->mTransformation;
 }
 
+/// FBX files state how many centimetres one unit is, and X3D measures in
+/// metres. Assimp applies it only with aiProcess_GlobalScale, which rewrites
+/// every mesh; the root's transform does it here.
+void applyFbxUnits(aiScene &s, std::vector<std::string> &warnings) {
+  if (!s.mMetaData || !s.mRootNode) return;
+  double centimetres = 1; // what FBX assumes
+  float single = 0;
+  if (!s.mMetaData->Get("UnitScaleFactor", centimetres) && s.mMetaData->Get("UnitScaleFactor", single))
+    centimetres = static_cast<double>(single);
+  if (!(centimetres >= 1e-9 && centimetres <= 1e9)) {
+    warnings.push_back("the file's UnitScaleFactor is not usable; one unit is read as a centimetre");
+    centimetres = 1;
+  }
+  const auto k = static_cast<ai_real>(centimetres * 0.01);
+  if (std::fabs(k - 1) < 1e-6f) return;
+  aiMatrix4x4 m;
+  s.mRootNode->mTransformation = aiMatrix4x4::Scaling(aiVector3D(k, k, k), m) * s.mRootNode->mTransformation;
+}
+
 /// Assimp's validation refuses a whole file for a mesh without vertices or
 /// faces, and for a scene without meshes. Drops the empty meshes, makes a mesh
 /// of vertices alone the point cloud it is, and marks a scene without meshes
@@ -789,7 +817,6 @@ ImportScene AssimpSource::load(const std::string &path) {
   Assimp::Importer importer;
   importer.SetIOHandler(new ConfinedFiles(path)); // owned by the importer
   importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
-  importer.SetPropertyBool(AI_CONFIG_FBX_CONVERT_TO_M, true);
   // Otherwise a file without meshes gets a made-up one along its joints.
   importer.SetPropertyBool(AI_CONFIG_IMPORT_NO_SKELETON_MESHES, true);
   const unsigned flags = aiProcess_Triangulate | aiProcess_JoinIdenticalVertices |
@@ -805,8 +832,13 @@ ImportScene AssimpSource::load(const std::string &path) {
   const bool useful = scene->mNumCameras || scene->mNumLights || scene->mNumAnimations;
   if ((scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) && (scene->mNumMeshes || !useful))
     throw std::runtime_error("assimp read '" + path + "' only partly (incomplete scene)");
-  if (hasExtension(path, {".fbx"})) applyFbxAxes(*const_cast<aiScene *>(scene));
   ImportScene out;
+  if (hasExtension(path, {".fbx"})) {
+    applyFbxAxes(*const_cast<aiScene *>(scene));
+    applyFbxUnits(*const_cast<aiScene *>(scene), out.warnings);
+  }
+  if (aiString notice; scene->mMetaData && scene->mMetaData->Get(AI_METADATA_SOURCE_COPYRIGHT, notice))
+    out.copyright = notice.C_Str();
   Reader(*scene, path, out).run();
   return out;
 }

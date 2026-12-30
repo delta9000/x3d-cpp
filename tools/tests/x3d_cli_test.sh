@@ -1201,6 +1201,37 @@ check "validate exits 3 on an HAnim finding" "$ec" "3"
 printf '%s\n' "$out" | grep -q "non-standard joint name 'TailHelper'"
 check "validate reports the unmapped HAnim joint" "$?" "0"
 
+ec=$("$CLI" import "$TD/hanim.gltf" -o "$TD/hanim-verify.x3d" --verify >/dev/null 2>&1; echo $?)
+check "an imported skin passes --verify" "$ec" "0"
+
+# --profile auto looks at the size limits of each profile: Interchange allows 15,000 indices.
+python3 - "$TD/grid.gltf" <<'PY'
+import base64, json, struct, sys
+n = 6000
+points = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+data = points + struct.pack("<%dH" % (3 * n), *([0, 1, 2] * n))
+json.dump({
+    "asset": {"version": "2.0"},
+    "buffers": [{"byteLength": len(data), "uri": "data:application/octet-stream;base64," + base64.b64encode(data).decode()}],
+    "bufferViews": [{"buffer": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 6 * n}],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+                  {"bufferView": 1, "componentType": 5123, "count": 3 * n, "type": "SCALAR"}],
+    "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+    "nodes": [{"mesh": 0}], "scenes": [{"nodes": [0]}]}, open(sys.argv[1], "w"))
+PY
+out=$("$CLI" import "$TD/grid.gltf" -o "$TD/grid.x3d" 2>&1); ec=$?
+check "import of a mesh past every profile's limits exits 0" "$ec" "0"
+grep -q "warning: the document exceeds a limit of the .* profile: .*15,000" <<<"$out"
+check "import warns when no profile's limits hold the mesh" "$?" "0"
+
+# convert: Inline urls that still name VRML files.
+printf '%s\n' '#VRML V2.0 utf8' 'Transform { children Inline { url "shop.wrl" } }' 'Inline { url "hall.x3d" }' > "$TD/lobby.wrl"
+out=$("$CLI" convert "$TD/lobby.wrl" "$TD/lobby.x3d" 2>&1); ec=$?
+check "convert of a scene with Inline .wrl urls exits 0" "$ec" "0"
+check "convert names the Inline .wrl url" "$(grep "^note:" <<<"$out")" "note: Inline.url still names a VRML file: shop.wrl (line 2)"
+out=$("$CLI" convert "$TD/lobby.wrl" "$TD/lobby-out.wrl" 2>&1)
+check "convert to VRML97 has no such note" "$(grep -c "^note:" <<<"$out")" "0"
+
 # Round trip: extract the fixture to glb, import it back, and check it.
 ec=$("$CLI" extract "$FIXTURE_XML" -o "$TD/rt.glb" >/dev/null 2>&1; echo $?)
 check "extract fixture to glb" "$ec" "0"

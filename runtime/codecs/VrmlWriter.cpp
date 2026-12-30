@@ -120,10 +120,8 @@ std::string inlineShaderUrl(const std::string &source) {
 std::string defaultVrmlValue(X3DFieldType type) {
   if (type == X3DFieldType::SFNode)
     return "NULL";
-  if (type == X3DFieldType::MFNode || type == X3DFieldType::MFEnum)
+  if (type == X3DFieldType::MFNode)
     return "";
-  if (type == X3DFieldType::SFEnum)
-    return "\"\"";
   return formatValue(type, parseValue(type, ""));
 }
 
@@ -132,18 +130,15 @@ std::string defaultVrmlValue(X3DFieldType type) {
 void VrmlWriter::writeInterfaceValue(std::ostringstream &os,
                                      X3DFieldType type,
                                      const std::any &value) {
-  if (vrml97_) {
-    if (type == X3DFieldType::SFEnum) type = X3DFieldType::SFString;
-    if (type == X3DFieldType::MFEnum) type = X3DFieldType::MFString;
-  }
+  // No encoding has an enumeration type: these are strings on the wire.
+  if (type == X3DFieldType::SFEnum) type = X3DFieldType::SFString;
+  if (type == X3DFieldType::MFEnum) type = X3DFieldType::MFString;
   std::string val = value.has_value() ? formatValue(type, value, options_)
                                       : defaultVrmlValue(type);
   if (vrml97_)
     requireVrml97Literal(type, val);
   if (type == X3DFieldType::SFString)
     os << " \"" << vrmlEscapeString(val) << "\"";
-  else if (type == X3DFieldType::SFEnum)
-    os << " " << (value.has_value() ? val : "\"\"");
   else if (type == X3DFieldType::MFNode || isMF(type))
     os << " [ " << vrmlBoolCase(type, std::move(val)) << " ]";
   else
@@ -755,9 +750,9 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
     if (vrml97_) requireVrml97Literal(valueType, text);
     // ClassicVRML wraps SFString in quotes; MFString already self-quotes.
     pad(os, depth + 1);
-    if (vrml97_ && f.type == X3DFieldType::MFEnum)
+    if (f.type == X3DFieldType::MFEnum) // SFEnum and MFEnum are strings on the wire
       os << spelling << " [ " << fmtMFString(tokenize(text)) << " ]\n";
-    else if (f.type == X3DFieldType::SFString || (vrml97_ && f.type == X3DFieldType::SFEnum))
+    else if (f.type == X3DFieldType::SFString || f.type == X3DFieldType::SFEnum)
       os << spelling << " \"" << vrmlEscapeString(text) << "\"\n";
     else if (f.type == X3DFieldType::MFNode || isMF(f.type))
       os << spelling << " [ " << vrmlBoolCase(f.type, std::move(text)) << " ]\n";

@@ -254,6 +254,9 @@ private:
   /// (meshes are shared). Instancing stops at this many nodes.
   static constexpr std::size_t kMaxInstancedNodes = std::size_t{1} << 20;
 
+  /// Keys that addTurnKeys() may still add to the whole model.
+  std::size_t turnKeysLeft_ = std::size_t{1} << 16;
+
   void warn(const std::string &w) {
     if (std::find(out_.warnings.begin(), out_.warnings.end(), w) == out_.warnings.end())
       out_.warnings.push_back(w);
@@ -283,7 +286,6 @@ private:
         out_.embedded.push_back(std::move(e));
       }
     } else {
-      if (img.asset_identifier.empty()) warn("a texture file is missing or outside the model's directory");
       p.ref.externalPath = encodedPath(img.asset_identifier);
     }
     auto wrap = [&](ty::UVTexture::WrapMode w) {
@@ -563,6 +565,7 @@ private:
       // Faces, split by materialBind GeomSubsets.
       const std::vector<std::uint32_t> &idx = um.faceVertexIndices();
       const std::size_t faces = idx.size() / 3;
+      const bool leftHanded = !um.is_rightHanded;
       if (!um.is_triangulated() && !um.faceVertexCounts().empty() &&
           std::any_of(um.faceVertexCounts().begin(), um.faceVertexCounts().end(), [](std::uint32_t c) { return c != 3; }))
         warn("mesh '" + base.name + "' was not triangulated; non-triangle faces dropped");
@@ -591,6 +594,9 @@ private:
         } else {
           m = compact(base, idx, faceList, vertices);
         }
+        // X3D's front faces wind counterclockwise, a left-handed mesh's clockwise.
+        if (leftHanded)
+          for (std::size_t i = 0; i + 2 < m.indices.size(); i += 3) std::swap(m.indices[i + 1], m.indices[i + 2]);
         const int usdMat = partMaterial[static_cast<std::size_t>(part)];
         m.materialIndex = usdMat >= 0 ? materialFor(usdMat, um.doubleSided)
                                       : displayMaterial(display, displayOpacity, um.doubleSided);
@@ -798,13 +804,14 @@ private:
     if (proj == tu::GeomCamera::Projection::Orthographic) {
       // Orthographic apertures are in tenths of a scene unit; xmag is half.
       cam.kind = ImportCamera::Kind::Orthographic;
-      cam.xmag = hAp * 0.1f * 0.5f;
-      cam.ymag = vAp * 0.1f * 0.5f;
+      cam.xmag = hAp * 0.1f * 0.5f * metres();
+      cam.ymag = vAp * 0.1f * 0.5f * metres();
     } else {
       cam.yfov = focal > 0 ? 2.0f * std::atan(0.5f * vAp / focal) : 0.785398f;
     }
-    cam.znear = clip[0];
-    cam.zfar = clip[1];
+    // X3D measures these in world units, whatever the node's own scale.
+    cam.znear = clip[0] * metres();
+    cam.zfar = clip[1] * metres();
     out_.cameras.push_back(cam);
     out_.nodes[static_cast<std::size_t>(node)].camera = static_cast<int>(out_.cameras.size()) - 1;
   }
@@ -859,7 +866,70 @@ private:
     out_.nodes[static_cast<std::size_t>(node)].light = static_cast<int>(out_.lights.size()) - 1;
   }
 
-  /// Time-sampled xformOps become TRS channels sampled at their key times.
+  /// The Euler angles in degrees of a time-sampled rotation op, one entry per
+  /// sample; empty for any other op.
+  static std::vector<std::pair<double, std::array<double, 3>>> turns(const tu::XformOp &op) {
+    using Op = tu::XformOp::OpType;
+    std::vector<std::pair<double, std::array<double, 3>>> out;
+    if (op.op_type < Op::RotateX || op.op_type > Op::RotateZYX) return out;
+    const auto samples = op.get_timesamples();
+    if (!samples) return out;
+    for (const auto &sample : samples->get_samples()) {
+      if (sample.blocked) continue;
+      const tu::value::Value &v = sample.value;
+      std::array<double, 3> a{};
+      if (const auto *d = v.as<double>()) a[0] = *d;
+      else if (const auto *f = v.as<float>()) a[0] = static_cast<double>(*f);
+      else if (const auto *h = v.as<tu::value::half>()) a[0] = static_cast<double>(tu::value::half_to_float(*h));
+      else if (const auto *d3 = v.as<tu::value::double3>()) a = {(*d3)[0], (*d3)[1], (*d3)[2]};
+      else if (const auto *f3 = v.as<tu::value::float3>())
+        for (std::size_t i = 0; i < 3; ++i) a[i] = static_cast<double>((*f3)[i]);
+      else if (const auto *h3 = v.as<tu::value::half3>())
+        for (std::size_t i = 0; i < 3; ++i) a[i] = static_cast<double>(tu::value::half_to_float((*h3)[i]));
+      else continue;
+      out.emplace_back(sample.t, a);
+    }
+    return out;
+  }
+
+  /// USD interpolates the angles of a rotation op, X3D the shortest way
+  /// between two orientations. Adds the times in between at which the angles
+  /// have turned by kTurnStep, so that both go the same way round.
+  void addTurnKeys(const tu::Xformable &x, std::set<double> &times, const std::string &name) {
+    constexpr double kTurnStep = 15; // degrees
+    std::map<double, double> steps; // start of an interval between keys -> steps wanted in it
+    for (const auto &op : x.xformOps) {
+      const auto angles = turns(op);
+      for (std::size_t i = 1; i < angles.size(); ++i) {
+        const auto &[t0, a0] = angles[i - 1];
+        const auto &[t1, a1] = angles[i];
+        if (!(t1 > t0)) continue;
+        double sweep = 0;
+        for (std::size_t c = 0; c < 3; ++c) sweep += std::fabs(a1[c] - a0[c]);
+        for (auto it = times.find(t0); it != times.end() && *it < t1; ++it)
+          if (const auto next = std::next(it); next != times.end())
+            steps[*it] += sweep * (std::min(*next, t1) - *it) / (t1 - t0) / kTurnStep;
+      }
+    }
+    std::vector<double> extra;
+    bool dropped = false;
+    for (const auto &[start, wanted] : steps) {
+      const double end = *std::next(times.find(start));
+      const double n = std::ceil(wanted - 1e-6);
+      if (!(n > 1)) continue;
+      if (!(n <= static_cast<double>(turnKeysLeft_))) {
+        dropped = true;
+        continue;
+      }
+      for (double k = 1; k < n; ++k) extra.push_back(start + (end - start) * k / n);
+      turnKeysLeft_ -= static_cast<std::size_t>(n) - 1;
+    }
+    times.insert(extra.begin(), extra.end());
+    if (dropped) warn("prim '" + name + "' turns too often between two keys; its rotation there is approximated");
+  }
+
+  /// Time-sampled xformOps become TRS channels sampled at their key times,
+  /// and between them where a rotation turns far.
   void xformAnimation(const tu::Prim &p, int node) {
     const tu::Xformable *x = nullptr;
     if (!tu::CastToXformable(p, &x) || !x || !x->has_timesamples()) return;
@@ -869,6 +939,7 @@ private:
         for (std::size_t i = 0; i < ts->size(); ++i)
           if (auto t = ts->get_time(i)) times.insert(*t);
     if (times.empty()) return;
+    addTurnKeys(*x, times, p.element_name());
     AnimationChannel t, r, s;
     t.path = AnimationChannel::Path::Translation;
     r.path = AnimationChannel::Path::Rotation;
@@ -1153,15 +1224,19 @@ private:
 
   // ---- stage frame -------------------------------------------------------
 
+  /// Metres per stage unit.
+  float metres() const {
+    const double mpu = stage_.metas().metersPerUnit.get_value();
+    return mpu > 0 && std::isfinite(mpu) ? static_cast<float>(mpu) : 1.0f;
+  }
+
   /// X3D is Y-up in metres: wrap the roots when the stage says otherwise.
   void stageFrame() {
     const tu::Axis up = stage_.metas().upAxis.get_value();
-    const double mpu = stage_.metas().metersPerUnit.get_value();
+    const float k = metres();
     if (up == tu::Axis::X) warn("stage upAxis X is not converted");
     const bool zUp = up == tu::Axis::Z;
-    const bool scaled = mpu > 0 && std::fabs(mpu - 1.0) > 1e-9;
-    if (!zUp && !scaled) return;
-    const float k = scaled ? static_cast<float>(mpu) : 1.0f;
+    if (!zUp && k == 1.0f) return;
     ImportNode root;
     root.name = "stage";
     Trs trs;
@@ -1209,6 +1284,9 @@ ImportScene UsdSource::load(const std::string &path) {
   if (!converter.ConvertToRenderScene(env, &rs))
     throw std::runtime_error("could not convert USD stage '" + path + "': " + usdMessage(converter.GetError()));
 
+  for (const std::string &file : files.unresolved())
+    out.warnings.push_back(file.empty() ? "a texture names no file"
+                                        : "texture '" + file + "' is missing or outside the model's directory");
   Reader(usd, composed.instances, rs, out).run();
   std::set<std::string> seen;
   std::istringstream lines(converter.GetWarning());

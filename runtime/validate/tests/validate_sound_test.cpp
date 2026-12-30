@@ -284,6 +284,7 @@ TEST_CASE("assetFiles reports local url lists that resolve nothing") {
       R"(<Shape><Appearance><ImageTexture load='false' url='"off.png"'/></Appearance></Shape>)"
       R"(<Script url='"ecmascript:function f(){}"'/>)"
       R"(<Script url='"file:gone.js"'/>)"
+      R"(<Sound><AudioClip url='"gone.wav"'/></Sound>)"
       R"(</Scene></X3D>)");
   sdk::ValidateOptions options;
   options.resourceResolver = [](const ResourceRequest &request) {
@@ -299,5 +300,18 @@ TEST_CASE("assetFiles reports local url lists that resolve nothing") {
   options.assetFiles = true;
   CHECK(assets() == std::vector<std::string>{
                         "ImageTexture.url could not be resolved: a.png (or 1 more) (DEF 'Skin', line 1)",
-                        "Script.url could not be resolved: file:gone.js (line 1)"});
+                        "Script.url could not be resolved: file:gone.js (line 1)",
+                        "AudioClip.url could not be resolved: gone.wav (line 1)"});
+
+  // Every node that names a missing file is reported.
+  const auto twice = parse(R"(<X3D profile='Full' version='3.3'><Scene><Shape><Appearance><ImageTexture DEF='A' url='"a.png"'/>)"
+                           R"(</Appearance></Shape><Shape><Appearance><ImageTexture DEF='B' url='"a.png"'/></Appearance></Shape></Scene></X3D>)");
+  CHECK(sdk::validate(twice, options).diagnostics.size() == 2);
+
+  // The Immersive and Full profile check of X3D 4.0 reads sound files too and
+  // reports the clip first.
+  const auto full = parse(R"(<X3D profile='Full' version='4.0'><Scene><Sound><AudioClip url='"gone.wav"'/></Sound></Scene></X3D>)");
+  std::vector<std::string> clips;
+  for (const auto &d : sdk::validate(full, options).diagnostics) clips.push_back(d.message);
+  CHECK(clips == std::vector<std::string>{"Full AudioClip.url could not be resolved: gone.wav (line 1)"});
 }

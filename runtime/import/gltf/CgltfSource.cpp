@@ -809,12 +809,22 @@ public:
     }
     // Extensions used (not required) that this backend does not read: the
     // file still loads, without the data only they hold.
+    std::set<std::string> used;
     for (cgltf_size i = 0; i < d_->extensions_used_count; ++i) {
       const std::string ext = str(d_->extensions_used[i]);
+      if (!used.insert(ext).second) continue;
       if (ext == "KHR_materials_volume")
         warn("glTF extension KHR_materials_volume is read as a tint of transmissive materials only");
+      else if (ext == "KHR_materials_variants")
+        warnVariants();
       else if (!supportedRequired(ext))
         warn("glTF extension " + ext + " is not read; data that only it holds is lost");
+    }
+    if (d_->asset.copyright) {
+      std::string text = d_->asset.copyright;
+      text.resize(cgltf_decode_string(text.data()));
+      charge(1, text.size());
+      s_.copyright = std::move(text);
     }
     // An explicitly empty scene may consist solely of environment extras.
     // The emitter infers roots for backends that supply a node forest.
@@ -867,6 +877,35 @@ private:
   void warn(std::string text) {
     charge(1, sizeof(text) + text.size());
     s_.warnings.push_back(std::move(text));
+  }
+
+  /// The model imports with each primitive's default material. Name the
+  /// variants and the materials that only they use.
+  void warnVariants() {
+    std::set<const cgltf_material *> used;
+    std::set<const cgltf_material *> mapped;
+    for (cgltf_size m = 0; m < d_->meshes_count; ++m)
+      for (cgltf_size p = 0; p < d_->meshes[m].primitives_count; ++p) {
+        const cgltf_primitive &prim = d_->meshes[m].primitives[p];
+        used.insert(prim.material);
+        for (cgltf_size k = 0; k < prim.mappings_count; ++k) mapped.insert(prim.mappings[k].material);
+      }
+    std::erase_if(mapped, [&](const cgltf_material *material) { return used.contains(material); });
+    std::string text = "glTF material variants are not read; the default materials are used";
+    const auto list = [&](const char *label, std::size_t total, auto &&name) {
+      constexpr std::size_t kNamed = 8;
+      if (!total) return;
+      text += std::string("; ") + label + ": ";
+      for (std::size_t i = 0; i < std::min(total, kNamed); ++i) text += (i ? ", " : "") + name(i);
+      if (total > kNamed) text += " and " + std::to_string(total - kNamed) + " more";
+    };
+    list("variants", d_->variants_count, [&](std::size_t i) { return str(d_->variants[i].name); });
+    std::vector<std::string> names;
+    for (cgltf_size i = 0; i < d_->materials_count; ++i)
+      if (mapped.contains(&d_->materials[i]))
+        names.push_back(d_->materials[i].name ? d_->materials[i].name : "material" + std::to_string(i));
+    list("materials left out", names.size(), [&](std::size_t i) { return names[i]; });
+    warn(std::move(text));
   }
 
   std::vector<float> floats(const cgltf_accessor *a) {
@@ -990,6 +1029,10 @@ private:
 
   std::optional<TextureRef> imageRef(const cgltf_image &image) {
     TextureRef ref;
+    if (image.uri && !*image.uri) {
+      warn("glTF image " + std::to_string(indexOf(d_->images, &image)) + " names no file");
+      return std::nullopt;
+    }
     if (image.uri && std::strncmp(image.uri, "data:", 5) != 0)
       ref.externalPath = image.uri;
     else if (auto index = embedImage(&image))
