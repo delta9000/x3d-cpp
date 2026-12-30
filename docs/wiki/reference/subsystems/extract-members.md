@@ -28,7 +28,7 @@ C structs carry the same numbers.
 | `indices` | `std::vector<std::uint32_t>` | Three for a triangle, two for a line segment, one for a point. Always filled |
 | `topology` | `sdk::Topology` | `Triangles`, `Lines` or `Points` |
 | `normals`, `hasNormals` | `std::vector<SFVec3f>`, `bool` | Lines and points without them are not lit |
-| `texcoords` | `std::vector<SFVec2f>` | The first coordinate set, or places in the glyph atlas for a glyph mesh |
+| `texcoords` | `std::vector<SFVec2f>` | The first coordinate set, with its TextureTransform applied, or places in the glyph atlas for a glyph mesh |
 | `texcoordSets` | `std::vector<std::vector<SFVec2f>>` | The sets that `TextureRef::channel` numbers. Empty: `texcoords` is the only one |
 | `colors`, `hasColors`, `colorsHaveAlpha` | `std::vector<SFColorRGBA>`, `bool`, `bool` | They replace the diffuse or base colour. Their alpha counts only with `colorsHaveAlpha` |
 | `tangents`, `hasTangents` | `std::vector<SFVec4f>`, `bool` | Authored tangents, with the sign of the bitangent in `w` |
@@ -68,7 +68,7 @@ C structs carry the same numbers.
 | `source` | `TextureRef::Source` | Where the pixels are: the table below |
 | `url`, `baseUrl` | `MFString`, `std::string` | The files in order of preference, and the directory they start from |
 | `resolvedPixels` | `sdk::TexturePixelResult` | What the host's texture resolver gave: `ready()`, `pending()` or `failed()`, and `pixels`, an `sdk::TexturePixelsRef`. Read again when a delta lists the item in `updatedMaterial` |
-| `inlinePixels` | `SFImage` | `width`, `height`, `numComponents` and `data` (rows from the bottom up) of a PixelTexture |
+| `inlinePixels` | `SFImage` | `width`, `height`, `numComponents` and `data` of a PixelTexture. `data` has one byte for each component, not one packed value for each pixel, in rows from the bottom up |
 | `channel` | `int` | The coordinate set to sample |
 | `extSampler` | `sdk::ExtendedSamplerParams` | Boundary modes, filters and mipmaps: below |
 | `multiStage`, `multiMode`, `multiSource`, `multiFunction`, `multiColor`, `multiAlpha` | | How a MultiTexture combines this stage. Refs of one slot are its stages in order |
@@ -150,3 +150,26 @@ yourself where `headlight()` is true: directional, along the camera's view, whit
 | `orientation` | `sdk::Mat4` | Its rotation in the world |
 | `revision` | `std::uint64_t` | Differs when anything above does |
 | `backgroundChanged` | `bool` | `revision` differs from the last one handed out |
+
+## FogDesc
+
+`extractor.fog()`, or `fog` of an entry of `layers()`. The entries of `snapshotLocalFogs()` are
+`sdk::LocalFogDesc`, with the first four members and the grouping node they hold for, `scopeRoot` and
+`scopePath`.
+
+| Member | Type | Meaning |
+|---|---|---|
+| `color` | `SFColor` | |
+| `fogType` | `FogDesc::Type` | `Linear` or `Exponential` |
+| `visibilityRange` | `float` | 0 is no fog |
+| `worldToFogDistance` | `sdk::Mat4` | Maps a world offset from the eye to the units of the range |
+| `fogChanged` | `bool` | Differs from the last one handed out |
+
+## ClipPlaneDesc
+
+An entry of `item.clipPlanes`, at most six.
+
+| Member | Type | Meaning |
+|---|---|---|
+| `planeWorld` | `SFVec4f` | `a`, `b`, `c`, `d` in `x`, `y`, `z`, `w`. A world point shows where `a x + b y + c z + d` is not negative |
+| `node` | `const X3DNode *` | The ClipPlane |

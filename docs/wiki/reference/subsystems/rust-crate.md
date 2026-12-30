@@ -30,6 +30,9 @@ for view in session.viewpoints()? {
 }
 ```
 
+`request.url` keeps the percent escapes that the document has: decode them to open a file whose name has a
+space.
+
 `cargo doc --open` in `adapters/c_api/rust` shows every type and call, those of `x3d::sys` too.
 Two programs in its `examples` directory show a whole host:
 

@@ -260,6 +260,20 @@ TEST_CASE("assimp: an FBX unit is UnitScaleFactor centimetres") {
   CHECK(width("unstated.fbx", "") == doctest::Approx(2));
 }
 
+TEST_CASE("assimp: an FBX camera keeps its field of view") {
+  TempDir t;
+  const imp::ImportScene s = imp::AssimpSource{}.load(t.file("camera.fbx",
+      "; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n\tFBXHeaderVersion: 1003\n\tFBXVersion: 7400\n}\n"
+      "Objects:  {\n\tNodeAttribute: 1, \"NodeAttribute::C\", \"Camera\" {\n\t\tProperties70:  {\n"
+      "\t\t\tP: \"AspectWidth\", \"double\", \"Number\", \"\",200\n\t\t\tP: \"AspectHeight\", \"double\", \"Number\", \"\",100\n"
+      "\t\t\tP: \"FieldOfView\", \"FieldOfView\", \"\", \"A\",90\n\t\t}\n\t\tTypeFlags: \"Camera\"\n\t}\n"
+      "\tModel: 2, \"Model::C\", \"Camera\" {\n\t\tVersion: 232\n\t}\n}\n"
+      "Connections:  {\n\tC: \"OO\",1,2\n\tC: \"OO\",2,0\n}\n"));
+  REQUIRE(s.cameras.size() == 1);
+  CHECK(s.cameras[0].aspectRatio == doctest::Approx(2));
+  CHECK(s.cameras[0].yfov == doctest::Approx(2 * std::atan(0.5f)));  // 90 degrees across
+}
+
 TEST_CASE("assimp: camera clipping distances follow the unit of the file") {
   TempDir t;
   const imp::ImportScene s = imp::AssimpSource{}.load(t.file("camera.dae",

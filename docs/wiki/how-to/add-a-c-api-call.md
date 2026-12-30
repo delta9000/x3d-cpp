@@ -56,9 +56,9 @@ inside `extern "C"`. A new file goes in `src/sources.cmake`. The helpers are in
 x3d_status x3d_session_last_tick(const x3d_session *pointer, double *out) {
   return boundary([&] {
     auto &result = output(out);
-    const auto &session = checkedSession(pointer);
-    require(session.lastTick.has_value(), X3D_ERR_NOT_FOUND, "the session has not ticked");
-    result = *session.lastTick;
+    const auto &context = checkedSession(pointer).runtime->context();
+    require(context.tickGeneration() != 0, X3D_ERR_NOT_FOUND, "the session has not ticked");
+    result = context.now();
   });
 }
 ```

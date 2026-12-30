@@ -759,6 +759,17 @@ TEST_CASE("Geometry3D level 2 validates complete and well-defined IndexedFaceSet
   CHECK(sdk::validate(mesh("Interchange", "", "0 1 2 3 -1",
       "10000000 10000000 10000000 10000002 10000000 10000002 "
       "10000002 10000002 10000004 10000000 10000002 10000002")).valid());
+  // A small face away from the origin, flat but for the rounding of its floats.
+  CHECK(sdk::validate(mesh("Interchange", "", "0 1 2 3 -1",
+      "0.1507371 1.07 -0.1156647 0.1343503 1.07 -0.1343503 "
+      "0.0777817 0.98 -0.0777817 0.0872689 0.98 -0.0669638")).valid());
+  // The same face with one corner a hundredth of its size off the plane.
+  CHECK_FALSE(sdk::validate(mesh("Interchange", "", "0 1 2 3 -1",
+      "0.1507371 1.071 -0.1156647 0.1343503 1.07 -0.1343503 "
+      "0.0777817 0.98 -0.0777817 0.0872689 0.98 -0.0669638")).valid());
+  // The coordinates that say how far a corner is off are exact here, however far away the face is.
+  CHECK_FALSE(sdk::validate(mesh("Interchange", "", "0 1 2 3 -1",
+      "500000 0 0 500001 0 0 500001 0 1 500000 0.2 1")).valid());
   // Adjacent edges may meet and a straight run may have intermediate vertices.
   CHECK(sdk::validate(mesh("Interchange", "", "0 1 2 3 4 -1",
       "0 0 0 1 0 0 2 0 0 2 2 0 0 2 0")).valid());
