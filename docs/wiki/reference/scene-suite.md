@@ -184,7 +184,16 @@ QuickJS; the suite and the spec models then check that host.
 | `feeds[].feed.items.<Analyser>` | With the same action, each Analyser's [snapshot](subsystems/sound.md#analyser-data) after that block: `timeDomain`, `byteTimeDomain`, `frequency` (null for silence) and `byteFrequency` |
 | `meshes[].items` | Only when the scenario has `at T mesh`: each item's streams after that tick, keyed like feed items |
 
-A node is named by its DEF, else `<Type>#<index>` in document order. A feed
+A node is named by its DEF, else `<Type>#<index>` in document order. The parts
+of PROTO instances and Inlines have a name that leads to them:
+
+| Node | Name | Example |
+|---|---|---|
+| In the body of a PROTO instance | `<instance>/<name>`. The name is the DEF in the body, else `<Type>#<index>` counted in that body | `Left/Glow`, `Left/Material#0` |
+| A PROTO instance without a DEF | `<PROTO name>#<index>` | `Lamp#1`, and `Lamp#1/Glow` for a part |
+| In the content of an Inline | `<Inline>::<name>` | `Room::Door` |
+
+A feed
 item is named by the DEF nearest the leaf of its path. An unnamed Shape takes
 the DEF of its geometry before an ancestor's, and a DEF inside a loaded Inline
 counts like one of the scene. A repeat gets `@2`, `@3`.

@@ -2,6 +2,7 @@
 // Pass the fixtures directory as X3D_TEST_DATA_DIR.
 #include "doctest/doctest.h"
 #include "x3d/document.hpp"
+#include "RuntimeSession.hpp"
 
 #include "sim_runtime.hpp"
 #include "sim_tracer.hpp"
@@ -142,4 +143,40 @@ TEST_CASE("field tracer indexes a very deep scene graph") {
   // Unlink top-down so destruction does not recurse through the chain.
   scene.rootNodes.clear();
   for (auto &g : chain) g->setChildren({});
+}
+
+TEST_CASE("trace names lead to the parts of PROTO instances and Inlines") {
+  const auto doc = x3d::sdk::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Socket'><ProtoBody><Transform><Shape><Sphere DEF='Pin'/></Shape></Transform></ProtoBody></ProtoDeclare>
+    <ProtoDeclare name='Lamp'><ProtoBody>
+      <Transform><Shape><Appearance><Material DEF='Glow'/></Appearance><Box/></Shape><Shape/><ProtoInstance name='Socket' DEF='Low'/></Transform>
+      <TimeSensor DEF='Clock'/><ScalarInterpolator/></ProtoBody></ProtoDeclare>
+    <Shape><Box/></Shape>
+    <ProtoInstance name='Lamp' DEF='Left'/><ProtoInstance name='Lamp'/><ProtoInstance name='Lamp'/>
+    <Shape><Box/></Shape></Scene></X3D>)", x3d::sdk::Encoding::XML);
+  x3d::sim::FieldTracer tracer(doc.scene, {});
+  for (const char *name : {"Left", "Left/Shape#0", "Left/Glow", "Left/Box#0", "Left/Shape#1", "Left/Low", "Left/Low/Pin",
+                           "Left/Clock", "Left/ScalarInterpolator#0", "Lamp#0/Glow", "Lamp#1", "Lamp#1/Clock",
+                           "Shape#0", "Shape#1", "Box#1"}) {
+    CAPTURE(name);
+    const auto *node = tracer.nodeNamed(name);
+    REQUIRE(node);
+    CHECK(tracer.nameOf(node) == name);
+  }
+  CHECK(tracer.nodeNamed("Shape#1") == doc.scene.rootNodes.back().get());
+  CHECK_FALSE(tracer.nodeNamed("Shape#2"));
+
+  auto inlined = x3d::sdk::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene><Inline DEF='Room' url='\"r.x3d\"'/><Group DEF='Lid'/></Scene></X3D>", x3d::sdk::Encoding::XML);
+  x3d::runtime::SessionOptions options;
+  options.inlineResolver = [](const x3d::core::MFString &, const std::string &) {
+    return std::make_shared<x3d::runtime::Scene>(std::move(x3d::sdk::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><Group DEF='Lid'><Group/></Group></Scene></X3D>", x3d::sdk::Encoding::XML).scene));
+  };
+  const auto session = x3d::runtime::RuntimeSession::create(inlined, options);
+  session->tick(0);
+  const x3d::sim::FieldTracer inside(session->scene(), {});
+  REQUIRE(inside.nodeNamed("Room::Lid"));
+  CHECK(inside.nodeNamed("Room::Lid") != inside.nodeNamed("Lid"));
+  CHECK(inside.nodeNamed("Room::Group#0"));
 }

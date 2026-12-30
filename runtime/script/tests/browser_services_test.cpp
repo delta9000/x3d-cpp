@@ -2248,3 +2248,73 @@ TEST_CASE("a Script that adds a node and a ROUTE back to itself on each event le
     }
   }
 }
+
+TEST_CASE("browser services: an output that is not sent is named in the log") {
+  // ISO/IEC 19777-1 4.3.5.3: of several calls in one timestamp, only the
+  // first event of an output field is sent.
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<WorldInfo DEF='W'/><IntegerTrigger DEF='K'/>"
+        "<Script DEF='S'>"
+        "<field name='a' type='SFInt32' accessType='inputOnly'/>"
+        "<field name='b' type='SFInt32' accessType='inputOnly'/>"
+        "<field name='count' type='SFInt32' accessType='outputOnly'/>"
+        "<field name='on' type='SFBool' accessType='outputOnly'/>"
+        "<field name='kept' type='SFInt32' accessType='inputOutput' value='0'/>"
+        "<field name='alone' type='SFInt32' accessType='inputOutput' value='0'/>"
+        "<field name='text' type='SFString' accessType='outputOnly'/>"
+        "<![CDATA[ecmascript: var n = 0;"
+        " function add() { n++; count = n; on = true; kept = n; alone = n; text = n + '\\n' + Array(100).join('x'); }"
+        " function a() { add(); } function b() { add(); }]]></Script>"
+        "<ROUTE fromNode='S' fromField='kept' toNode='K' toField='integerKey'/>");
+    auto *script = dynamic_cast<nodes::Script *>(session->scene().resolve("S").get());
+    REQUIRE(script);
+    const auto &log = session->scripts()->saiFor(script)->log();
+    const auto send = [&](const char *field) { session->context().postEvent(script, field, std::any(core::SFInt32{1})); };
+    send("a");
+    session->tick(1);
+    CHECK(log.empty());
+    send("a");
+    send("b");
+    session->tick(2);
+    CAPTURE(log);
+    CHECK(log.find("count: the later value 3 is dropped, because a field sends one event per timestamp and this one sent 2") !=
+          std::string::npos);
+    CHECK(log.find("kept: the later value 3 is stored but goes to no ROUTE") != std::string::npos);
+    CHECK(log.find("text: the later value 3 xx") != std::string::npos);
+    CHECK(log.find("on:") == std::string::npos);    // sent with the same value
+    CHECK(log.find("alone:") == std::string::npos); // no ROUTE misses it
+    CHECK(std::ranges::count(log, '\n') == 3);
+    CHECK(log.size() < 1000);
+    auto key = std::dynamic_pointer_cast<nodes::IntegerTrigger>(session->scene().resolve("K"));
+    CHECK(key->getIntegerKey() == 2);
+    const auto size = log.size();
+    send("a");
+    send("b");
+    session->tick(3);
+    CHECK(log.size() == size);
+  }
+}
+
+TEST_CASE("browser services: a Script that changes the value it was sent is told that its ROUTEs miss it") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    const auto run = [&](const std::string &handler) {
+      auto session = start(engine,
+          "<IntegerTrigger DEF='K'/><IntegerTrigger DEF='In'/><Script DEF='S'>"
+          "<field name='level' type='SFInt32' accessType='inputOutput' value='0'/>"
+          "<![CDATA[ecmascript: function set_level(v) { " + handler + " }]]></Script>"
+          "<ROUTE fromNode='S' fromField='level' toNode='K' toField='integerKey'/>");
+      auto *script = dynamic_cast<nodes::Script *>(session->scene().resolve("S").get());
+      session->context().postEvent(script, "level", std::any(core::SFInt32{12}));
+      session->tick(1);
+      session->context().postEvent(script, "level", std::any(core::SFInt32{4}));
+      session->context().postEvent(script, "level", std::any(core::SFInt32{5}));
+      session->tick(2);
+      return session->scripts()->saiFor(script)->log();
+    };
+    CHECK(run("if (v > 10) level = 10;").find("level: the later value 10 is stored but goes to no ROUTE") == 0);
+    CHECK(run("").empty()); // the host's own second event is not the Script's
+  }
+}

@@ -3,6 +3,8 @@
 #include "FieldRead.hpp"
 #include "FieldValueIO.hpp"
 #include "RecursionLimits.hpp"
+#include "SceneEdge.hpp"
+#include "TransformSystem.hpp"
 #include "UnitConversion.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
@@ -301,6 +303,51 @@ NodePlace AuthoredScene::placeOf(const std::shared_ptr<X3DNode> &node) {
   if (place.slots.empty())
     if (const auto *instance = bodyOf(node.get())) place.instance = ctx_.sceneNodeRef(instance);
   return place;
+}
+
+std::vector<Aabb> AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
+  std::vector<Aabb> boxes;
+  const Aabb local = ctx_.localBounds(&node);
+  if (local.empty || most == 0) return boxes;
+  // Follow each way up to a root node. Parents that only name the node, or that
+  // draw it in a picture of their own, do not place it.
+  const auto places = [&](const X3DNode &parent, const X3DNode *child) {
+    const auto same = [&](const SFNode &held) { return held.get() == child; };
+    if (const auto *roots = inlineRoots(scene_.expandedInlineScenes, parent); roots && std::ranges::any_of(*roots, same))
+      return true;
+    for (const auto &field : parent.fields()) {
+      if (!field.isNode() || !field.get) continue;
+      const auto edge = sceneEdge(parent, field);
+      if (edge != SceneEdge::Placed && edge != SceneEdge::Replaced && edge != SceneEdge::Proxy) continue;
+      if (field.type == X3DFieldType::SFNode) {
+        if (const FieldRef<SFNode> held(parent, field); held && same(*held)) return true;
+      } else if (const FieldRef<MFNode> held(parent, field); held && std::ranges::any_of(*held, same)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  constexpr std::size_t kSteps = 10'000; // ways up can multiply at every level and still end at no root
+  struct Way {
+    const X3DNode *node;
+    Mat4 below;
+    std::size_t depth;
+  };
+  std::vector<Way> ways{{&node, Mat4::identity(), 0}};
+  for (std::size_t step = 0; !ways.empty() && boxes.size() < most && step < kSteps; ++step) {
+    const Way way = ways.back();
+    ways.pop_back();
+    const Mat4 to = TransformSystem::isTransform(way.node)
+        ? TransformSystem::localMatrix(way.node, ctx_.geoProjection()) * way.below : way.below;
+    if (std::ranges::any_of(scene_.rootNodes, [&](const auto &root) { return root.get() == way.node; }))
+      boxes.push_back(local.transformed(to));
+    if (way.depth >= kMaxNestingDepth) continue;
+    const auto parents = ctx_.parentsOf(way.node);
+    for (auto parent = parents.rbegin(); parent != parents.rend(); ++parent)
+      if (places(**parent, way.node)) ways.push_back({*parent, to, way.depth + 1});
+  }
+  if (boxes.empty()) boxes.push_back(ctx_.worldBounds(&node)); // named only, by a sensor for one
+  return boxes;
 }
 
 std::optional<std::vector<const X3DNode *>> AuthoredScene::changedSince(std::uint64_t revision) const {

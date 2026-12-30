@@ -93,7 +93,9 @@ TOOLS: list[dict] = [
         "annotations": READ_ONLY,
         "description": "List a node's fields: name, type, access, whether readable and "
                        "writable, enum tokens, allowed range and label. Editors also get the "
-                       "node's placements (parent, field, index) and its world bounding box.",
+                       "node's placements (parent, field, index) and bounds, its box in world "
+                       "coordinates. A reused node has one box around all its places in bounds and "
+                       "the box of each in boundsEach.",
         "inputSchema": {"type": "object", "required": ["at"], "additionalProperties": False, "properties": {
             "at": {"type": "string", "description": "node address: Name, $n-…, /roots/0"}}},
     },

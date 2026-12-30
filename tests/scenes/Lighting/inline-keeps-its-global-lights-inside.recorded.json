@@ -190,7 +190,7 @@
         },
         "lights": [
           {
-            "node": "PointLight#0",
+            "node": "Lamp::Lamp",
             "type": "POINT",
             "color": [
               1,
@@ -448,7 +448,7 @@
         },
         "lights": [
           {
-            "node": "PointLight#0",
+            "node": "Lamp::Lamp",
             "type": "POINT",
             "color": [
               1,
@@ -706,7 +706,7 @@
         },
         "lights": [
           {
-            "node": "PointLight#0",
+            "node": "Lamp::Lamp",
             "type": "POINT",
             "color": [
               1,

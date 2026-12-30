@@ -271,6 +271,10 @@ public:
                     const std::any &value) {
           sys->onAuthorInput(addr.node, info, value, *this);
         });
+    cascade_.addUnsentListener(
+        [sys](const FieldAddress &addr, const FieldInfo &info, const std::any &value) {
+          sys->onUnsent(addr.node, info, value);
+        });
   }
 
   /// Ok means queued. Filters run on delivery.

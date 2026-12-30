@@ -1,9 +1,11 @@
 {
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
-    {"t": 0.1, "changes": [["Receiver.startTime", "0.1"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["Receiver.startTime", "0.30000000000000004"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.5, "changes": [["Receiver.startTime", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]}
+    {"t": 0.1, "changes": [["Clock/TimeSensor#0.cycleTime", "0.1"], ["Clock/TimeSensor#0.elapsedTime", "0"], ["Clock/TimeSensor#0.isActive", "true"], ["Clock/TimeSensor#0.time", "0.1"], ["Receiver.startTime", "0.1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Clock/TimeSensor#0.elapsedTime", "0.1"], ["Clock/TimeSensor#0.fraction_changed", "0.5"], ["Clock/TimeSensor#0.time", "0.2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Clock/TimeSensor#0.cycleComplete", "true"], ["Clock/TimeSensor#0.cycleCompleteTime", "0.30000000000000004"], ["Clock/TimeSensor#0.cycleCount", "1"], ["Clock/TimeSensor#0.cycleTime", "0.30000000000000004"], ["Clock/TimeSensor#0.elapsedTime", "0.20000000000000004"], ["Clock/TimeSensor#0.fraction_changed", "1"], ["Clock/TimeSensor#0.time", "0.30000000000000004"], ["Receiver.startTime", "0.30000000000000004"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Clock/TimeSensor#0.elapsedTime", "0.30000000000000004"], ["Clock/TimeSensor#0.fraction_changed", "0.5"], ["Clock/TimeSensor#0.time", "0.4"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Clock/TimeSensor#0.cycleCompleteTime", "0.5"], ["Clock/TimeSensor#0.cycleCount", "2"], ["Clock/TimeSensor#0.cycleTime", "0.5"], ["Clock/TimeSensor#0.elapsedTime", "0.4"], ["Clock/TimeSensor#0.fraction_changed", "1"], ["Clock/TimeSensor#0.time", "0.5"], ["Receiver.startTime", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": [
     {

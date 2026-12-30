@@ -189,6 +189,12 @@ public:
       const FieldAddress &, const FieldInfo &, const std::any &)>;
   void addAuthorInputListener(AuthorInputListener listener);
 
+  /// Called when a value posted to an author-declared field cannot be sent
+  /// because the field had its event of this timestamp (§4.4.8.3), before the
+  /// value is stored: an outputOnly value is dropped, and an inputOutput one
+  /// is stored but does not follow the field's ROUTEs. The listener only reads.
+  void addUnsentListener(AuthorInputListener listener);
+
 private:
   friend class X3DExecutionContext;
   friend class SceneStage;
@@ -339,7 +345,9 @@ private:
   bool hasGeneralFilters_ = false;
   std::vector<std::function<bool(const FieldAddress &, const std::any &)>> inputFilters_;
   void (*normalizeInput_)(const FieldAddress &, std::any &) = nullptr;
+  void reportUnsent(const FieldAddress &addr, const FieldInfo &field, const std::any &value) const;
   std::vector<AuthorInputListener> authorInputListeners_;
+  std::vector<AuthorInputListener> unsentListeners_;
   std::vector<DeliveryTap> deliveryTaps_;
   // Per-timestamp guards (reset by beginTimestamp). They persist across the
   // several process() calls one tick may make (the §4.4.8.3 step-4 re-eval

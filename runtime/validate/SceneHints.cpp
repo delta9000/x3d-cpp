@@ -82,10 +82,12 @@ double dot(const SFVec3f &a, const SFVec3f &b) {
 // a few times and then counted.
 class Hints {
 public:
+  explicit Hints(const Scene &scene) : around_(scene) {}
+
   void add(std::string_view kind, std::string message, const X3DNode *node) {
     Diagnostics one;
     validation_detail::add(one, Category::Hint, Severity::Hint, std::move(message));
-    if (node) locate(one, 0, *node);
+    if (node) locate(one, 0, *node, &around_);
     // Instances of a PROTO repeat the node of its declaration.
     if (!seen_.insert(one.front().message).second) return;
     auto &group = groups_[std::string(kind)];
@@ -113,6 +115,7 @@ private:
     Diagnostics shown;
     std::size_t more = 0;
   };
+  Surroundings around_;
   std::map<std::string, Group> groups_;
   std::set<std::string> seen_;
 };
@@ -158,7 +161,7 @@ std::vector<std::string> definedFunctions(std::string_view source, bool declared
 class SceneHints {
 public:
   explicit SceneHints(const RuntimeSession &session)
-      : session_(session), doc_(session.document()), scene_(doc_.scene) {}
+      : session_(session), doc_(session.document()), scene_(doc_.scene), hints_(scene_) {}
 
   Diagnostics run() {
     collect();

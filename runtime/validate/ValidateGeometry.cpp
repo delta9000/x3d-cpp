@@ -26,18 +26,52 @@
 
 namespace x3d::runtime::validation_detail {
 
-void locate(Diagnostics &out, std::size_t first, const X3DNode &node) {
+void Surroundings::read(const std::shared_ptr<X3DNode> &root, const X3DNode *above) {
+  if (!root || !above_.emplace(root.get(), above).second) return;
+  std::vector<const X3DNode *> pending{root.get()};
+  while (!pending.empty()) {
+    const auto *node = pending.back();
+    pending.pop_back();
+    forEachChild(*node, [&](const auto &child) {
+      if (above_.emplace(child.get(), node).second) pending.push_back(child.get());
+    });
+  }
+}
+
+std::string Surroundings::of(const X3DNode &node) {
+  if (!std::exchange(read_, true)) {
+    if (scene_) {
+      for (const auto &root : scene_->rootNodes) read(root, nullptr);
+      for (const auto &placement : scene_->protoPeerPlacements) read(placement.peer.lock(), placement.primary.lock().get());
+    } else {
+      for (const auto &root : declaration_->body.nodes) read(root, nullptr);
+    }
+  }
+  const auto *at = &node;
+  for (auto step = above_.find(at); step != above_.end(); step = above_.find(at)) {
+    // The first node of a PROTO body has the DEF of its instance.
+    if (scene_)
+      if (const auto instance = scene_->expandedSources.find(const_cast<X3DNode *>(at));
+          instance != scene_->expandedSources.end())
+        return "in PROTO '" + instance->second.name + "'";
+    if (!at->getDEF().empty()) return "in DEF '" + at->getDEF() + "'";
+    if (!(at = step->second)) break;
+  }
+  return declaration_ ? "in PROTO '" + declaration_->name + "'" : std::string();
+}
+
+void locate(Diagnostics &out, std::size_t first, const X3DNode &node, Surroundings *around) {
   const std::string &def = node.getDEF();
   for (std::size_t i = first; i < out.size(); ++i) {
     std::string &message = out[i].message;
     if (out[i].line == 0) out[i].line = node.sourceLine();
-    if (message.find("(DEF '") != std::string::npos || message.find("(line ") != std::string::npos)
-      continue;
-    if (def.empty() || message.find("'" + def + "'") != std::string::npos)
+    const auto has = [&](const char *text) { return message.find(text) != std::string::npos; };
+    if (has("(DEF '") || has("(in DEF '") || has("(in PROTO '") || has("(line ")) continue;
+    const auto place = def.empty() ? (around ? around->of(node) : std::string()) : "DEF '" + def + "'";
+    if (place.empty() || (!def.empty() && message.find("'" + def + "'") != std::string::npos))
       message += lineSuffix(node.sourceLine());
     else
-      message += " (DEF '" + def + "'" +
-                 (node.sourceLine() ? ", line " + std::to_string(node.sourceLine()) : "") + ")";
+      message += " (" + place + (node.sourceLine() ? ", line " + std::to_string(node.sourceLine()) : "") + ")";
   }
 }
 
@@ -58,7 +92,7 @@ void coordIndexCheck(const X3DNode &node, Category category, const char *type, D
 // Checks each indexed geometry node once, however many USEs reach it, with an
 // explicit stack (a doubling DAG of USEs made the per-use walk exponential).
 void walkCoordIndex(const X3DNode &root, Diagnostics &out,
-                    std::unordered_set<const X3DNode *> &seen) {
+                    std::unordered_set<const X3DNode *> &seen, Surroundings &around) {
   std::vector<const X3DNode *> stack{&root};
   while (!stack.empty()) {
     const X3DNode *node = stack.back();
@@ -70,7 +104,7 @@ void walkCoordIndex(const X3DNode &root, Diagnostics &out,
       coordIndexCheck<x3d::nodes::IndexedFaceSet>(*node, Category::IfsCoordIndex, "IndexedFaceSet", out);
     else if (type == "IndexedLineSet")
       coordIndexCheck<x3d::nodes::IndexedLineSet>(*node, Category::IlsCoordIndex, "IndexedLineSet", out);
-    locate(out, firstIssue, *node);
+    locate(out, firstIssue, *node, &around);
     forEachChild(*node, [&](const auto &child) { stack.push_back(child.get()); });
   }
 }
@@ -81,11 +115,12 @@ void walkCoordIndex(const X3DNode &root, Diagnostics &out,
 void indexedGeometry(const X3DDocument &doc, Diagnostics &out) {
   if (doc.version.empty() || doc.version < "4.0") return;
   std::unordered_set<const X3DNode *> seen;
+  Surroundings around(doc.scene);
   for (const auto &root : doc.scene.rootNodes)
-    if (root) walkCoordIndex(*root, out, seen);
+    if (root) walkCoordIndex(*root, out, seen, around);
   // Expanded PROTO bodies keep their non-primary nodes beside the scene.
   for (const auto &peer : doc.scene.protoPeerNodes)
-    if (peer) walkCoordIndex(*peer, out, seen);
+    if (peer) walkCoordIndex(*peer, out, seen, around);
 }
 
 // Use the authored precision to test coincidence. Geospatial

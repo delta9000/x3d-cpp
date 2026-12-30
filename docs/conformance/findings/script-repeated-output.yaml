@@ -1,0 +1,10 @@
+- id: SCRIPT-REPEATED-OUTPUT-SILENT
+  nodes: [Script]
+  clause: "ISO/IEC 19775-1:2023, 4.4.8.3; ISO/IEC 19777-1, 4.3.5.3"
+  severity: minor
+  status: fixed
+  summary: "A Script's second value for one output field in one timestamp was dropped without a message."
+  note: >-
+    The drop is what the standard asks for: of several calls within one timestamp, only the first event
+    generated from an output field is queued. The Script's log now names the field and both values, once
+    per field. Tests in browser_services_test.cpp.

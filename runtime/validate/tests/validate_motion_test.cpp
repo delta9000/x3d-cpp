@@ -276,7 +276,8 @@ TEST_CASE("validate checks interpolator arrays in unused PROTO declarations") {
       R"(</ProtoBody></ProtoDeclare></Scene></X3D>)");
   const auto issues = only(doc, Category::Value);
   REQUIRE(issues.size() == 1);
-  CHECK(bare(issues.front().message) == "PositionInterpolator.keyValue requires exactly one value per key, got 2 keys and 1 value");
+  CHECK(issues.front().message ==
+        "PositionInterpolator.keyValue requires exactly one value per key, got 2 keys and 1 value (in PROTO 'Example', line 1)");
 }
 
 TEST_CASE("validate reports zero TimeSensor cycle intervals") {

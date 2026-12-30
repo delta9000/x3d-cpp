@@ -4,6 +4,7 @@
 #ifndef X3D_RUNTIME_AUTHORED_SCENE_HPP
 #define X3D_RUNTIME_AUTHORED_SCENE_HPP
 
+#include "Aabb.hpp"
 #include "CoreTypes.hpp"
 #include "X3DFieldAddress.hpp"
 
@@ -83,6 +84,10 @@ public:
                    const std::function<bool(const SceneTreeRow &)> &visit);
 
   NodePlace placeOf(const std::shared_ptr<X3DNode> &node);
+  /// The box around the node and what is below it in world coordinates, once for
+  /// each place where the world has it: a node below a reused one has as many as
+  /// that. Empty when nothing there has a size. Stops after `most` places.
+  std::vector<Aabb> worldBoxes(const X3DNode &node, std::size_t most);
   /// The instance whose PROTO body holds the node, or null.
   const X3DNode *bodyOf(const X3DNode *node);
   /// The Inline whose content holds the node, the innermost of several, or null.

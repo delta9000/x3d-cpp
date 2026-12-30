@@ -239,6 +239,46 @@ TEST_CASE("x3drc structure: the tree, ROUTEs, places and text of a scene") {
   CHECK(errorCode(c.call("scene.tree", R"({"at":"Room#children"})")) == -32602);
 }
 
+TEST_CASE("x3drc structure: bounds of a reused node") {
+  // Tree stands in Orchard and Lone, and Orchard stands in the root nodes and in Copy.
+  std::string rows;
+  for (int i = 0; i < 70; ++i) rows += "<Transform translation='0 " + std::to_string(i) + " 0'><Group USE='Peg'/></Transform>";
+  const std::string world = "<X3D profile='Full' version='4.1'><Scene>"
+      "<Transform DEF='Orchard' translation='10 0 0'><Transform DEF='Tree' scale='2 2 2'><Shape DEF='Trunk'><Box/></Shape></Transform></Transform>"
+      "<Transform DEF='Copy' translation='0 0 50'><Transform USE='Orchard'/></Transform>"
+      "<Transform DEF='Lone' translation='-5 0 0'><Transform USE='Tree'/></Transform>"
+      "<TransformSensor><Transform USE='Tree' containerField='targetObject'/></TransformSensor>"
+      "<Group DEF='Row'><Group DEF='Peg'><Shape><Box/></Shape></Group>" + rows + "</Group></Scene></X3D>";
+  Harness h({}, world.c_str(), kTokens);
+  h.tick();
+  Client c(h);
+  REQUIRE(result(c.hello("ed")));
+  const auto box = [](const JsonValue *b) {
+    std::vector<double> v;
+    for (const char *corner : {"min", "max"})
+      for (int i = 0; i < 3; ++i) v.push_back(b->member(corner)->at(i).number);
+    return v;
+  };
+  for (const char *name : {"Tree", "Trunk"}) {
+    CAPTURE(name);
+    const auto reply = c.call("scene.describe", std::string(R"({"at":")") + name + "\"}");
+    const auto *d = result(reply);
+    REQUIRE(d->member("boundsEach"));
+    std::set<std::vector<double>> each;
+    for (const auto &one : d->member("boundsEach")->array()) each.insert(box(&one));
+    CHECK(each == std::set<std::vector<double>>{{8, -2, -2, 12, 2, 2}, {8, -2, 48, 12, 2, 52}, {-7, -2, -2, -3, 2, 2}});
+    CHECK(d->member("boundsEach")->array().size() == 3);
+    CHECK(box(d->member("bounds")) == std::vector<double>{-7, -2, -2, 12, 2, 52});
+    CHECK_FALSE(d->member("moreBounds"));
+  }
+  const auto once = c.call("scene.describe", R"({"at":"Lone"})");
+  CHECK_FALSE(result(once)->member("boundsEach"));
+  CHECK(box(result(once)->member("bounds")) == std::vector<double>{-7, -2, -2, -3, 2, 2});
+  const auto many = c.call("scene.describe", R"({"at":"Peg"})");
+  CHECK(result(many)->member("boundsEach")->array().size() == 64);
+  CHECK(result(many)->member("moreBounds"));
+}
+
 TEST_CASE("x3drc structure: only editors see it") {
   Harness h({}, kWorldText, kTokens, {}, withYard());
   h.tick();
@@ -250,7 +290,7 @@ TEST_CASE("x3drc structure: only editors see it") {
     CHECK(errorKind(c.call("events.subscribe", R"({"structure":true})")) == "denied");
     const auto d = c.call("scene.describe", R"({"at":"Room"})");
     REQUIRE(result(d));
-    for (const char *extra : {"placements", "bounds", "proto", "body"}) CHECK_FALSE(result(d)->member(extra));
+    for (const char *extra : {"placements", "bounds", "boundsEach", "proto", "body"}) CHECK_FALSE(result(d)->member(extra));
   }
   // Text is scene content, which a session can go without.
   Client c(h);
