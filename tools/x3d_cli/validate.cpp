@@ -4,6 +4,7 @@
 
 #include "io/file/FileResolver.hpp"
 #include "x3d/document.hpp"
+#include "x3d/session.hpp"
 #ifdef X3D_SIM_HAVE_SCRIPT
 #include "QuickJsBackend.hpp"
 #include "ScriptSystem.hpp"
@@ -14,6 +15,7 @@
 #include <iostream>
 #include <optional>
 #include <string_view>
+#include <utility>
 
 namespace x3d::cli {
 
@@ -29,17 +31,8 @@ namespace json_out {
 
 using detail::escapeString;
 
-std::string buildReport(const std::string &file, bool valid,
-                        const std::string &profileFit,
-                        const std::string &versionFit,
-                        const std::vector<sdk::Diagnostic> &diags) {
+std::string listOf(const std::vector<sdk::Diagnostic> &diags) {
     std::string s;
-    s += "{\n";
-    s += "  \"file\": "       + escapeString(file) + ",\n";
-    s += std::string("  \"valid\": ") + (valid ? "true" : "false") + ",\n";
-    s += "  \"profileFit\": " + escapeString(profileFit) + ",\n";
-    s += "  \"versionFit\": " + escapeString(versionFit) + ",\n";
-    s += "  \"diagnostics\": [\n";
     for (size_t i = 0; i < diags.size(); ++i) {
         const auto &d = diags[i];
         s += "    {";
@@ -51,9 +44,25 @@ std::string buildReport(const std::string &file, bool valid,
         if (i + 1 < diags.size()) s += ",";
         s += "\n";
     }
-    s += "  ],\n";
+    return s;
+}
+
+std::string buildReport(const std::string &file, bool valid,
+                        const std::string &profileFit,
+                        const std::string &versionFit,
+                        const std::vector<sdk::Diagnostic> &diags,
+                        const std::vector<sdk::Diagnostic> &hints) {
+    std::string s;
+    s += "{\n";
+    s += "  \"file\": "       + escapeString(file) + ",\n";
+    s += std::string("  \"valid\": ") + (valid ? "true" : "false") + ",\n";
+    s += "  \"profileFit\": " + escapeString(profileFit) + ",\n";
+    s += "  \"versionFit\": " + escapeString(versionFit) + ",\n";
+    s += "  \"diagnostics\": [\n" + listOf(diags) + "  ],\n";
+    s += "  \"hints\": [\n" + listOf(hints) + "  ],\n";
     s += "  \"counts\": {";
     s += "\"total\": " + std::to_string(diags.size());
+    s += ", \"hints\": " + std::to_string(hints.size());
     s += "}\n";
     s += "}\n";
     return s;
@@ -71,6 +80,26 @@ void addScriptDiagnostics([[maybe_unused]] sdk::X3DDocument &doc,
         diags.push_back({sdk::DiagnosticCategory::Syntax, sdk::DiagnosticSeverity::Error,
                          std::move(error.message), std::nullopt, error.line});
 #endif
+}
+
+// sdk::sceneHints after the scene's first tick. Its Scripts do not run. `doc`
+// shares its nodes with the caller's document, which the tick changes.
+std::vector<sdk::Diagnostic> hintsFor(const sdk::X3DDocument &doc, const std::string &path) {
+    try {
+        sdk::SessionOptions options;
+        options.baseUrl = fs::absolute(path).parent_path().string();
+        const auto session = sdk::RuntimeSession::create(doc, std::move(options));
+        session->tick(0.0);
+        return sdk::sceneHints(*session);
+    } catch (const std::bad_alloc &) {
+        throw;
+    } catch (const std::exception &e) {
+        sdk::Diagnostic none;
+        none.category = sdk::DiagnosticCategory::Hint;
+        none.severity = sdk::DiagnosticSeverity::Hint;
+        none.message = std::string("no hints, because the scene does not run: ") + e.what();
+        return {none};
+    }
 }
 
 } // namespace
@@ -97,13 +126,13 @@ std::string detail::validateJson(const std::string &path) {
     return json_out::buildReport(
         path, diags.empty(),
         report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)",
-        report.versionFit.str(), diags);
+        report.versionFit.str(), diags, hintsFor(doc, path));
 }
 
 int cmdValidate(const std::vector<std::string> &args) {
-    // x3d validate <in> [--json] [--assets]
+    // x3d validate <in> [--json] [--assets] [--no-hints]
     static const char *kUsage =
-        "usage: x3d validate <input> [--json] [--assets]\n"
+        "usage: x3d validate <input> [--json] [--assets] [--no-hints]\n"
         "\n"
         "  Validate an X3D file, including its header, and report diagnostics.\n"
         "\n"
@@ -112,6 +141,7 @@ int cmdValidate(const std::vector<std::string> &args) {
         "    --assets    also check local files: texture, movie, sound and Script\n"
         "                urls that resolve to nothing, and AudioClip files for the Immersive and\n"
         "                Full profiles\n"
+        "    --no-hints  leave out the hints\n"
         "\n"
         "  Diagnostic categories:\n"
         "    value     a value the reader could not take as written: a bad number\n"
@@ -144,6 +174,12 @@ int cmdValidate(const std::vector<std::string> &args) {
         "    asset     with --assets, a texture, movie, sound or Script url list\n"
         "              naming only local files, none of them readable inside the input's directory\n"
         "\n"
+        "  Hints follow the diagnostics. They name valid content that has no effect in\n"
+        "  the scene as it starts: a first view with nothing in it, a rotation in\n"
+        "  degrees, a surface that faces away, a sensor with no shape to point at, an\n"
+        "  animation that nothing starts, a Script input without a function. A hint\n"
+        "  leaves the file valid and the exit code as it is.\n"
+        "\n"
         "  The report also gives the profile fit (the smallest profile that covers\n"
         "  the scene) and the version fit (the lowest X3D version that does).\n"
         "\n"
@@ -163,9 +199,11 @@ int cmdValidate(const std::vector<std::string> &args) {
     std::string inPath;
     bool jsonMode = false;
     bool checkAssets = false;
+    bool noHints = false;
     while (a.next()) {
         if (a.flag("--json")) jsonMode = true;
         else if (a.flag("--assets")) checkAssets = true;
+        else if (a.flag("--no-hints")) noHints = true;
         else a.input(inPath);
     }
     if (inPath.empty()) throw UsageError("missing input file");
@@ -186,13 +224,15 @@ int cmdValidate(const std::vector<std::string> &args) {
         report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)";
     const std::string versionFitName = report.versionFit.str();
 
+    const auto hints = noHints ? std::vector<sdk::Diagnostic>{} : hintsFor(doc, inPath);
+
     const bool valid = diags.empty();
     const int exitCode = valid ? 0 : 3;
 
     // Output
     if (jsonMode) {
         std::cout << json_out::buildReport(inPath, valid, profileFitName,
-                                           versionFitName, diags);
+                                           versionFitName, diags, hints);
     } else {
         // Human-readable. Scene-derived text goes through printable().
         std::cout << "file:          " << printable(inPath) << "\n";
@@ -220,6 +260,10 @@ int cmdValidate(const std::vector<std::string> &args) {
             }
             std::cout << "\n";
             std::cout << "Total: " << diags.size() << " diagnostic(s)\n";
+        }
+        if (!hints.empty()) {
+            std::cout << "\nHints (valid, but probably not what you meant):\n";
+            for (const auto &hint : hints) std::cout << "  " << printable(hint.message) << "\n";
         }
     }
 

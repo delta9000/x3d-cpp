@@ -59,6 +59,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Feature | C++ entry | C entry | Page |
 |---|---|---|---|
 | Document load, validation and writers | `x3d/document.hpp`: `loadDocument`, `validate`, writers, `WriterOptions::seeResourceUrls` | `x3d_doc_load_memory`, `x3d_doc_validate`, `x3d_doc_write`, `x3d_doc_write_with`, `x3d_doc_resource_urls` | [Documents](documents.md) |
+| Hints about valid content without effect | `sceneHints` | `x3d_session_hints` | [Documents](documents.md#documents-and-diagnostics) |
 | Model import | `x3d/import.hpp`: `importFile`, `importGltf`, `importSplats` | `x3d_doc_import_file`, `x3d_doc_import_gltf`, `x3d_doc_import_splats` | [Documents](documents.md) |
 | Document metadata | `X3DDocument::head` | `x3d_doc_meta_count`, `x3d_doc_meta_at` | [Documents](documents.md) |
 | Profile and version fit | `fittingProfile`, `profileShortfalls`, `requiredVersion` | `x3d_doc_fitting_profile`, `x3d_doc_profile_shortfalls`, `x3d_doc_required_version` | [Documents](documents.md) |
@@ -298,6 +299,7 @@ What each minor added. A struct that came with a call is not listed.
 | 32 | `x3d_session_item_normal_frames`, `x3d_session_item_normal_frame_key`, `x3d_session_item_normal_frame_range` | [Render feed](render-feed.md#normal-map-frames) |
 | 33 | `x3d_session_set_window_pointer`, `x3d_session_item_path` | [Sessions](sessions.md#interaction) |
 | 34 | `x3d_session_children` | [Sessions](sessions.md#editing-a-running-scene) |
+| 35 | `x3d_session_hints`; `X3D_DIAGNOSTIC_CATEGORY_HINT`, `X3D_DIAGNOSTIC_SEVERITY_HINT` | [Documents](documents.md#documents-and-diagnostics) |
 
 ## Related
 

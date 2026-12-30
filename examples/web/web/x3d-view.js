@@ -119,7 +119,7 @@ let shown = '';   // the problems the report last opened by itself for
 function showReport() {
   const list = [...notes];
   if (validation?.error) list.push({ severity: 'error', category: 'parse', message: validation.error });
-  list.push(...validation?.diagnostics || []);
+  list.push(...validation?.diagnostics || [], ...validation?.hints || []);
   if (loadError) list.push({ severity: 'error', category: 'load', message: String(loadError.message || loadError) });
   for (const r of missing)
     list.push({ severity: 'warning', category: r.kind, message: `${r.url.replace(`${location.origin}/scene/`, '')} did not load: ${r.error}` });

@@ -39,12 +39,18 @@ std::string_view categoryName(DiagnosticCategory category) {
   case Category::UnknownField: return "field";
   case Category::Syntax: return "syntax";
   case Category::Asset: return "asset";
+  case Category::Hint: return "hint";
   }
   return "unknown";
 }
 
 std::string_view severityName(DiagnosticSeverity severity) {
-  return severity == Severity::Error ? "error" : "warning";
+  switch (severity) {
+  case Severity::Warning: return "warning";
+  case Severity::Error: return "error";
+  case Severity::Hint: return "hint";
+  }
+  return "unknown";
 }
 
 namespace {

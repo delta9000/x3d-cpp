@@ -1328,6 +1328,15 @@ class Session(_Handle):
         self._check(self._lib.x3d_session_create_diagnostics(self._handle, C.byref(found)))
         return self._diagnostics(found)
 
+    def hints(self) -> tuple[Diagnostic, ...]:
+        """Valid content that has no effect, such as an empty first view or an animation nothing starts.
+
+        Call after the first tick(). It walks the whole scene.
+        """
+        found = C.c_void_p()
+        self._check(self._lib.x3d_session_hints(self._handle, C.byref(found)))
+        return self._diagnostics(found)
+
     def insert(self, child: str | Node, parent: str | Node | None = None, field: str | None = None,
                index: int | None = None):
         """Place a created node, or another use of one in the scene; at the end without an index."""

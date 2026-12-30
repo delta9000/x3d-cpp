@@ -218,7 +218,7 @@ def inline_child(index: int, seed: int) -> Iterator[str]:
                f"{PRIMITIVES[s % 4]}</Shape></Transform>\n")
     yield "</Transform>\n"
     yield (f"<TimeSensor DEF='Clock' loop='true' cycleInterval='{f(3 + index * 0.1)}'/>\n"
-           "<OrientationInterpolator DEF='Turn' key='0 0.5 1' keyValue='0 1 0 0, 0 1 0 3.1416, 0 1 0 6.2832'/>\n"
+           "<OrientationInterpolator DEF='Turn' key='0 0.25 0.5 0.75 1' keyValue='0 1 0 0, 0 1 0 1.5708, 0 1 0 3.1416, 0 1 0 4.7124, 0 1 0 6.2832'/>\n"
            "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Turn' toField='set_fraction'/>\n"
            "<ROUTE fromNode='Turn' fromField='value_changed' toNode='Spin' toField='set_rotation'/>\n")
     yield TAIL

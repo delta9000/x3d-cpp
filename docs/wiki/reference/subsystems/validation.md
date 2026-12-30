@@ -21,6 +21,7 @@ X3DRC control protocol all call it.
 | Call | Contract |
 |---|---|
 | `sdk::validate(doc, options)` | A `ValidationReport`: the diagnostics, `profileFit` and `versionFit`. The document is not modified; the ROUTE check binds a copy of the scene. |
+| `sdk::sceneHints(session)` | [Hints](#hints): valid content of a session's document that has no effect |
 | `sdk::categoryName(c)`, `sdk::severityName(s)` | The stable tokens below, e.g. `"route"`, `"error"` |
 | `sdk::fittingProfile(scene, candidates)` | The first candidate profile whose components cover the scene; with no candidates, the smallest of all profiles. Also in `x3d/authoring.hpp`. |
 | `sdk::profileShortfalls(scene, profile, components)` | Each component the scene uses above `profile` plus the `<component>` statements, with up to three node types. Also in `x3d/authoring.hpp`. |
@@ -183,6 +184,47 @@ separate resource policy.
 x3d_extract_tests --no-skip --test-case='CADInterchange validates the exact group child capacity'
 ```
 
+## Hints
+
+`sdk::sceneHints(session)` (`SceneHints.cpp`) names content that is valid and has no effect,
+or not the one it looks like. `validate` never reports it, and a hint does not make a document
+invalid. Call it after the session's first `tick()`. Each entry has the category and severity
+`Hint` (`hint`) and the message format above. It takes a snapshot of its own, so the session's
+next `delta()` is unchanged.
+
+| Hint | When |
+|---|---|
+| The scene draws nothing | No Shape is drawn and there is no Background, unless an LOD, or a ROUTE to a Switch, `visible` or `scale`, may bring one |
+| The scene opens on an empty view, or with its shapes too small to see | Every shape is outside a view twice as wide as the bound Viewpoint's, or none is larger than 0.4% of its height. Points and lines in the view are never too small |
+| Every shape is black | No light, `headlight` FALSE, and no unlit or emissive material |
+| A shape is invisible | `transparency` 1, unless a pointing sensor, an Anchor or a Collision uses it; or `solid` TRUE with every face turned away from each Viewpoint, which includes a Viewpoint inside a closed shape |
+| A Shape without geometry | |
+| `Transform.scale` with a 0 | The Transform has children |
+| A rotation angle beyond a full turn | Any SFRotation field, or an MFRotation field with a step of more than a turn between two values; the message gives the angle in radians, as if it was meant in degrees. Not in a file with a UNIT for angles |
+| An OrientationInterpolator that runs backwards or not at all between two keys | The keys are half a turn or a whole turn apart; interpolation takes the short way round |
+| A TimeSensor, interpolator, sequencer or sensor that drives nothing | No ROUTE starts at it. A pointing sensor with a `description` is left out |
+| An interpolator or sequencer that never runs | No ROUTE to `set_fraction` (or `next`, `previous`) |
+| A TimeSensor that never or no longer runs | `enabled` FALSE, or `loop` FALSE with no `startTime`, and nothing sets them |
+| An environment sensor that is never active | `size` 0 0 0, the default |
+| A pointing sensor that never reacts | No shape in the node that holds it, at the root, in a grouping node or in a Layer |
+| A Script without a program, or an input without a function of its name | No hint for an input when the program defines `eventsProcessed` |
+| A force or wind on particles without a mass | The emitter's `mass` is 0, its default |
+
+A check gives way to what may supply the missing part: a ROUTE into the field, a Script that
+holds the node or can reach any node (`Browser` other than `Browser.print`, `currentScene`), a program in another file, an
+unresolved EXTERNPROTO or an exported node.
+
+| Scene | Left out |
+|---|---|
+| With an Inline | The empty and black views, and surfaces that face away. The content of the Inline is not checked |
+| With a ROUTE into `children`, `addChildren` or a geometry | The same, and pointing sensors that never react |
+| With a Viewpoint that a ROUTE to it, or to a node above it, can move | The empty view and surfaces that face away |
+| With a shape that a ROUTE can move, resize or swing into view | The empty view |
+| With PROTO instances | In the instances, all but rotation angles, interpolator turns and Script inputs |
+
+A kind of hint is listed five times and then counted. Hints about surfaces that face away stop
+after 5,000,000 triangles and shapes looked at.
+
 ## Profile tables
 
 `runtime/validate/profile_defs.gen.inc`, `node_component_table.gen.inc`, and
@@ -228,6 +270,7 @@ CTest registers each suite separately.
 | Profiles and field limits | `validate_profiles_test.cpp`, `validate_field_limits_test.cpp` |
 | Geometry and appearance | `validate_geometry_test.cpp`, `validate_appearance_test.cpp` |
 | Environment and sound | `validate_environment_test.cpp`, `validate_sound_test.cpp` |
+| Hints | `validate_hints_test.cpp` |
 | Motion and H-Anim | `validate_motion_test.cpp`, `validate_hanim_test.cpp` |
 
 CLI goldens are in `tools/x3d-cli/goldens/`. C API tests are in `adapters/c_api/tests/`.

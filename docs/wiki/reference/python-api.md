@@ -96,6 +96,7 @@ again in `added`, with `replacement` set: [why, and how to avoid it](c-api/sessi
 | `find_path(path)` | The `Node` at a path such as `"Inline::Name"` or `"/roots/0/children/1"`. |
 | `children(parent=None, field=None)` | The nodes of a node field, or the root nodes. |
 | `create_nodes(source, capacity=256)` | Parses X3D text into at most `capacity` nodes outside the scene. |
+| `hints()` | `Diagnostic` records of valid content that has no effect, such as an empty first view ([hints](subsystems/validation.md#hints)). Call it after the first `tick()`. |
 | `create_diagnostics()` | `Diagnostic` records of what the last created text lost: dropped content, and ROUTEs that do not bind. |
 | `insert(child, parent=None, field=None, index=None)` | Places a created node, or another use of one in the scene. Without an index it goes last. |
 | `remove(parent, field, index)` | Takes out the node at `index`. |

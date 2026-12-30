@@ -158,6 +158,7 @@ pub fn open(address: &Url, surface: Surface, drawn: Drawn, load: Arc<Load>) -> R
         let kind = match note.severity {
             Severity::Warning => "warning",
             Severity::Error => "error",
+            Severity::Hint => "hint",
         };
         let line = note.line.map(|line| line as usize);
         Message::problem(&format!("{kind}: {}", note.message)).at(line)

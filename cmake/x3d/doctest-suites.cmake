@@ -333,6 +333,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         validate_field_limits
         validate_geometry
         validate_hanim
+        validate_hints
         validate_motion
         validate_profiles
         validate_sound)

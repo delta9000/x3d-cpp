@@ -499,6 +499,12 @@ impl Session {
         Ok((bytes, diagnostics(omitted)?))
     }
 
+    /// Valid content that has no effect, such as an empty first view or an
+    /// animation nothing starts. Call after the first tick. Walks the whole scene.
+    pub fn hints(&self) -> Result<Vec<Diagnostic>> {
+        diagnostics(ptr_out(|p| unsafe { x3d_session_hints(self.as_ptr(), p) })?)
+    }
+
     pub fn find_path(&self, path: &str) -> Result<Node> {
         let path = c_string(path)?;
         let mut node = ptr::null();

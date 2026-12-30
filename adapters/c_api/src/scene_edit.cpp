@@ -267,6 +267,16 @@ x3d_status x3d_session_create_diagnostics(const x3d_session *pointer, x3d_diagno
   });
 }
 
+x3d_status x3d_session_hints(const x3d_session *pointer, x3d_diagnostics **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto list = std::make_unique<x3d_diagnostics>();
+    for (auto &hint : sdk::sceneHints(*checkedSession(pointer).runtime))
+      list->entries.push_back({X3D_DIAGNOSTIC_CATEGORY_HINT, X3D_DIAGNOSTIC_SEVERITY_HINT, std::move(hint.message), hint.line});
+    result = list.release();
+  });
+}
+
 x3d_status x3d_session_insert(x3d_session *pointer, const x3d_node *parent, const char *field,
                               size_t index, const x3d_node *child) {
   return sessionBoundary(pointer, [&] {
