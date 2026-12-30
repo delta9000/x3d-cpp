@@ -30,7 +30,7 @@ int runBatch() {
       std::cout << "{\"result\":" << result << '}' << std::endl;
     }
   }
-  return std::cin.bad() ? 2 : 0;
+  return std::cin.bad() || !std::cout ? 2 : 0;
 }
 
 } // namespace x3d::scene_run::detail

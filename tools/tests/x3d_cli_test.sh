@@ -1866,7 +1866,7 @@ usage_error "give one of --viewpoint, --frame, --fit and --from" render "$TD/pre
     --frame Wall --viewpoint Away
 out=$("$CLI" render "$TD/press.x3d" -o "$TD/before.png" --size 64x48 2>&1)
 check "render exits 0" "$?" "0"
-check "render says what it drew" "${out#"$TD/"}" \
+check "render says what it drew" "${out##*/}" \
     "before.png: 64x48 at 0 s, from Viewpoint Front 'The front'; 3 of 3 shapes in view, covering ${out##*covering }"
 check "render writes a PNG" "$(head -c 4 "$TD/before.png" | tail -c 3)" "PNG"
 "$CLI" render "$TD/press.x3d" -o - --size 64x48 2>/dev/null | cmp -s - "$TD/before.png"
@@ -1887,8 +1887,8 @@ check "render from an unknown viewpoint exits 1" "$?" "1"
 check "render lists the viewpoints" "$err" "error: no Viewpoint 'Nowhere'; the scene has 1 Front 'The front', 2 Away"
 err=$("$CLI" render "$TD/press.x3d" -o "$TD/gone/p.png" --size 64x48 2>&1)
 check "render to a missing folder exits 2" "$?" "2"
-check "render to a missing folder says why" "${err/"$TD/"/}" \
-    "error: cannot write 'gone/p.png': No such file or directory"
+check "render to a missing folder says why" \
+    "$(grep -c "^error: cannot write '.*gone/p.png': No such file or directory$" <<< "$err")" "1"
 printf '<X3D><Scene><Shape></Scene>' > "$TD/broken.x3d"
 want=$("$CLI" validate "$TD/broken.x3d" 2>&1)
 check "a scene that does not parse is named" "$(grep -c "^error: failed to parse '" <<< "$want")" "1"

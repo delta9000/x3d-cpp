@@ -862,6 +862,31 @@ class PolicyChecks(unittest.TestCase):
                          (2, "x3drc-serve: cannot read 'nowhere.x3d': no such file\n"))
         for listen in ("127.0.0.1", "127.0.0.1:http", "127.0.0.1:70000"):
             self.assertEqual(self.run_serve(str(WORLD), "--listen", listen).returncode, 1, listen)
+        for side in ("0", "9000"):
+            out = self.run_serve(str(WORLD), "--stdio", "--limit", f"maxPictureSide={side}")
+            self.assertEqual(out.returncode, 1, out.stderr)
+        out = self.run_serve(str(WORLD), "--stdio", "--console", tempfile.gettempdir())
+        self.assertEqual(out.returncode, 2, out.stderr)
+        self.assertIn("cannot open", out.stderr)
+
+    def test_inlines_load_as_the_x3d_commands_load_them(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "model.gltf").write_text('{"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], '
+                                             '"nodes": [{"name": "FromModel", "translation": [1, 2, 3]}]}')
+            scene = Path(d, "scene.x3d")
+            scene.write_text("<X3D profile='Full' version='4.0'><Scene>"
+                             "<Inline DEF='Model' url='\"model.gltf\"'/><Inline DEF='Gone' url='\"gone.x3d\"'/>"
+                             "</Scene></X3D>")
+            self.assertIn("could not load 'gone.x3d'", self.run_serve(str(scene), "--stdio").stderr)
+            with Client.stdio([SERVE, str(scene), "--stdio", "--stdio-role", "editor"],
+                              stderr=subprocess.DEVNULL) as c:
+                rows = c.tree(depth=4)
+                self.assertIn("FromModel", [row.get("def") for row in rows], rows)
+            broken = Path(d, "broken.x3d")
+            broken.write_text("<X3D><Scene>")
+            out = self.run_serve(str(broken), "--stdio")
+            self.assertEqual(out.returncode, 2, out.stderr)
+            self.assertIn("x3drc-serve: failed to parse '", out.stderr)
 
     def test_rate_takes_a_whole_number_in_range(self):
         for rate in ("5x", "1e-12", "0", "nan", "2000"):

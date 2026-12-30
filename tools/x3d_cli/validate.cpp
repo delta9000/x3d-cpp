@@ -155,7 +155,7 @@ int cmdValidate(const std::vector<std::string> &args) {
         "              PROTO/EXTERNPROTO that reuses a built-in node name\n"
         "    inline    an unresolved Inline url\n"
         "    node      an unknown or misspelled node element (kept as opaque\n"
-        "              content by the XML reader, discarded by the others)\n"
+        "              content)\n"
         "    field     an unknown or misspelled field name (discarded)\n"
         "    syntax    an authored statement error, reader syntax recovery, or a\n"
         "              Script program that does not compile in the linked engine\n"

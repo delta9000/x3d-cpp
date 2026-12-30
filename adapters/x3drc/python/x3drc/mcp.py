@@ -747,7 +747,7 @@ def connect(args: argparse.Namespace) -> Client:
 
 
 class _Parser(argparse.ArgumentParser):
-    """Exits 1 on a usage error, as x3d and x3drc-serve do."""
+    """Exits 1, as x3d and x3drc-serve do, and not argparse's 2."""
 
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
@@ -757,8 +757,8 @@ class _Parser(argparse.ArgumentParser):
 def main(argv: list[str] | None = None) -> int:
     ap = _Parser(prog="x3drc-mcp", description="An MCP server on stdin and stdout whose tools read, write, edit, "
                  "watch, look at, click in and save a running X3D scene over X3DRC.",
-                 epilog="Exit codes: 0 stdin closed, 1 usage error. A scene, policy or server that cannot be "
-                 "used does not end the adapter: each tool call gives the reason.")
+                 epilog="Exit codes: 0 stdin closed, 1 a command line that does not parse. A scene, policy, role "
+                 "or server that cannot be used does not end the adapter: each tool call gives the reason.")
     target = ap.add_mutually_exclusive_group(required=True)
     target.add_argument("--connect", metavar="URL", help="ws:// URL of a running X3DRC server")
     target.add_argument("--serve", metavar="SCENE", help="start x3drc-serve on SCENE over stdio")

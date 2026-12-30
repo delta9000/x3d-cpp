@@ -57,7 +57,8 @@ Rules shared by every command:
 | 4 | Content was lost: `convert` stopped before writing, or `--fail-on-loss` was given and the output lacks something. See [Loss report](#loss-report) |
 
 `import` with both `--verify` and `--fail-on-loss` exits 3 when both have something to say.
-`x3drc-serve` and `x3drc-mcp` use 0, 1 and 2 [in the same sense](../x3drc-serve.md#exit-codes).
+`x3drc-serve` uses 0, 1 and 2 [in the same sense](../x3drc-serve.md#exit-codes). `x3drc-mcp` exits 1 on a
+command line that does not parse and [keeps running](../x3drc-python.md#mcp-adapter) after any other failure.
 
 ## Options
 
@@ -225,7 +226,7 @@ and duration for X3D 4.0 Immersive and Full. Relative URLs use the authoring
 document's directory, with resolution confined to the input file's directory
 and its descendants.
 
-A `node` warning for an unknown element means the XML reader kept it as opaque
+A `node` warning for an unknown element means the reader kept it as opaque
 content: `canonicalize`, and `convert` to XML, ClassicVRML or JSON, write it again with its
 attributes and children. VRML97 output cannot hold it. An unknown field is discarded:
 `convert` stops there, and `canonicalize` goes on with the warning.

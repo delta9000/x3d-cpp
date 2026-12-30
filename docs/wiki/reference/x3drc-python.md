@@ -152,7 +152,9 @@ change something, `x3d_write`, `x3d_edit`, `x3d_click` and `x3d_save`, are not a
 | `--server-binary PATH` | `$X3DRC_SERVE`, else `x3drc-serve` on `PATH` | The server binary for `--serve` |
 | `--write-dir DIR` | None: `x3d_save` is refused | The folder below which `x3d_save` may write |
 
-It exits 0 when stdin closes and 1 on a usage error. Nothing else ends it: see the table of failures below.
+It exits 0 when stdin closes and 1 on a command line that does not parse: an unknown option, a missing
+value, or neither `--connect` nor `--serve`. Nothing else ends it. An option that does not go with the
+others, or a role that does not exist, is a [failure](#failures) that the agent hears of.
 
 | Tool | Arguments | Wire calls | Result |
 |---|---|---|---|
@@ -178,6 +180,8 @@ watch from before the change until `seconds` after it. In `x3d_edit` that may be
 |---|---|
 | `watched[i]`, `fields[i]`, `effects[i]` | `at`, `changes` (how many), and `values` when they are at most 8, else `first`, `last`, `min`, `max` and `perSecond`. `watched` and `fields` also have `before`. A long list or text is cut to `{length, start}` |
 | `effects` | What the click set off: changes of fields that ROUTEs start from, at the sensors that took the press and the nodes their ROUTEs lead on to. For editors and admins. At most 24 fields; `note` says when there are more |
+
+### Failures
 
 A tool result is JSON text, after the image in `x3d_render`. An error result has `isError: true` with
 `{"error": {code, kind, message, data}}`. No request ends the adapter.

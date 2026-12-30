@@ -68,7 +68,7 @@ milliseconds); a sign or a suffix is an error.
 | `maxClientBytes` | 67108864 | `maxClientBytes` |
 | `maxClientRoutes` | 4096 | `maxClientRoutes` |
 | `maxClientPlacements` | 100000 | `maxClientPlacements` |
-| `maxPictureSide` | 1024 | `maxPictureSide` |
+| `maxPictureSide` | 1024, from 1 to 8192 | `maxPictureSide` |
 | `serviceBudgetMs` | 4 | how long to go on answering requests before returning to the clock |
 
 ## Pictures and the pointer
@@ -78,6 +78,7 @@ milliseconds); a sign or a suffix is an error.
 | Pictures | [`view.render`](x3drc.md#pictures-and-clicks) draws with the CPU renderer, on the thread that ticks: a large picture of a heavy scene delays the next tick |
 | Pointer | The pointing-device sensors and Anchors run, and only `pointer.click` moves the pointer |
 | An Anchor that is clicked | Binds a `#Viewpoint` of the scene. Any other url is written to stderr and not loaded |
+| Inlines | Loaded with the scene as `x3d render` loads them, glTF, BVH and splat files included. A later change of `load` or `url` loads nothing |
 | Files | Textures and other assets are read from the scene's directory and below |
 
 ## Clock
@@ -105,7 +106,7 @@ against the scene's directory.
 
 | Stream | Content |
 |---|---|
-| stderr | `listening on ws://HOST:PORT/x3drc`, `console at http://HOST:PORT/`, a note when the policy exposes nothing to its observers and operators, errors, Java host messages, and the audit log under `--audit -` |
+| stderr | `listening on ws://HOST:PORT/x3drc`, `console at http://HOST:PORT/`, a note when the policy exposes nothing to its observers and operators, the [scene warnings](subsystems/cli-suite.md#commands) of `x3d run`, errors, Java host messages, and the audit log under `--audit -` |
 | stdout | Under `--stdio`, the protocol; the usage under `--help`; otherwise nothing |
 
 ## Exit codes
