@@ -47,7 +47,6 @@
 #include <numbers>
 #include <optional>
 #include <set>
-#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -583,7 +582,8 @@ private:
     Aabb box = bounds(item);
     if (box.empty || std::ranges::none_of(item.path, turns)) return box;
     box = local(item);
-    for (const X3DNode *node : std::views::reverse(item.path)) {
+    for (auto at = item.path.rbegin(); at != item.path.rend(); ++at) {
+      const X3DNode *node = *at;
       if (dynamic_cast<const nodes::Billboard *>(node) || layout::isLayoutFrame(node)) return {};
       if (!TransformSystem::isTransform(node)) continue;
       const auto *transform = dynamic_cast<const nodes::Transform *>(node);
