@@ -67,18 +67,18 @@ void LossReport::addReaderLosses(const sdk::X3DDocument &doc, bool keepsUnknownN
     }
 }
 
-void LossReport::addSceneLosses(const sdk::X3DDocument &doc, const std::string &file) {
+void LossReport::addSceneLosses(const sdk::X3DDocument &doc, const std::string &file, bool read, bool loads) {
     using Proto = x3d::runtime::ProtoWarning::Kind;
     for (const auto &w : doc.protoWarnings)
-        if (w.kind == Proto::UnresolvedExtern || w.kind == Proto::MissingDeclaration ||
-            w.kind == Proto::RecursionLimit)
-            add({.content = "node", .message = w.detail, .line = w.line, .file = file});
-        else if (w.kind == Proto::UnknownField || w.kind == Proto::InterfaceMismatch)
-            add({.content = "field", .message = w.detail, .line = w.line, .file = file});
+        if (w.kind == Proto::MissingDeclaration ? read
+                                                : loads && (w.kind == Proto::UnresolvedExtern || w.kind == Proto::RecursionLimit))
+            add({.content = "node", .message = w.detail, .line = w.line, .file = file, .subject = w.instanceName});
+        else if (read && (w.kind == Proto::UnknownField || w.kind == Proto::InterfaceMismatch))
+            add({.content = "field", .message = w.detail, .line = w.line, .file = file, .subject = w.instanceName});
     using Link = x3d::runtime::InlineWarning::Kind;
     for (const auto &w : doc.inlineWarnings)
-        if (w.kind != Link::SourceWarning && w.kind != Link::CapabilityMismatch)
-            add({.content = "file", .message = w.detail, .line = w.line, .file = file});
+        if (loads && w.kind != Link::SourceWarning && w.kind != Link::CapabilityMismatch)
+            add({.content = "file", .message = w.detail, .line = w.line, .file = file, .subject = w.inlineDEF});
 }
 
 bool LossReport::lossy() const {

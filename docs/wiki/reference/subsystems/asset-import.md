@@ -258,6 +258,7 @@ frame counts or row widths. Each nonblank motion row contains one complete frame
 | Triangles with out-of-range indices | dropped |
 | Joint matrix, or animated node, with shear | approximated by translation, rotation and scale |
 | Singular inverse bind matrix | rest pose used |
+| Mirrored joint, or a joint bound with a mirroring matrix | negative scale kept, which `--verify` reports: a joint's scale and binding scale are positive in X3D |
 | Joint bound differently by two skins | first binding used |
 | Skins with no shared joint whose joints have the same common ancestor | emitted as one humanoid |
 | Clearcoat; an index of refraction other than 1.5 | dropped (see `materialGlsl` below) |
@@ -285,7 +286,9 @@ to false.
 | `HAnimJoint.description` | The original, unmodified source node name. |
 | Unmapped name | The original name remains in `HAnimJoint.name`. The import report lists it under `emit.warnings`, along with duplicate names produced by mapping. |
 | `HAnimHumanoid.loa` | The highest level whose required joints each occur once under their expected parents. A missing, duplicated, or misplaced `humanoid_root` gives −1. |
-| Rig frame | The importer transfers ancestor rotations and scales within the selected scene to skeleton sites, skin coordinates, normals, and morph keys. The humanoid keeps its rest position and animation routes continue to target the source transforms. |
+| Rig frame | The importer transfers ancestor rotations and scales within the selected scene to the joints at the top of the skeleton, skin coordinates, normals, morph keys and the animation of those joints. The humanoid keeps its rest position, and animation routes continue to target the source transforms and joints. |
+| Uneven rig scale | Extra joints named `…_Basis` hold it above the skeleton, listed last in `joints`. A standard root joint is then no root, so `loa` is −1. The importer reports a warning. |
+| Mirrored rig frame | Joint scales have to be positive, so the skeleton becomes its mirror image. Rigid content in segments and sites is mirrored back by a Transform. |
 | Singular rig frame | The importer keeps the source basis and reports a warning. |
 | BVH capture | Joint names and LOA map the same way, and the HAnimMotion `joints` list names the mapped joints. A BVH skeleton has no skin, so its rest frame is not rebased. |
 | glTF HAnim identity extras | The mapped names and LOA replace the names and LOA from `extras.x3d.hanim`. |
@@ -371,7 +374,9 @@ directly, or an Inline a `.spz` or, with the optional backends, OBJ, STL, PLY or
 | A document that contains itself, or a remote url | Skipped |
 
 Its second argument, an `InlineObserver`, is called with each loaded file, the
-document with its warnings, and the `ImportReport` of a model file.
+document with its warnings, and the `ImportReport` of a model file. The third loads the
+EXTERNPROTOs of those documents; `makeLocalFileProtoResolver(observer)` is the parser's own loader
+with an observer of each file that gave a prototype.
 
 Paths are confined as for the parser's local loader (ADR-0038). Pass the resolver to the
 `parseFile` overload that takes loaders, or to `SessionOptions::inlineResolver` for run-time loads.

@@ -33,7 +33,8 @@ struct Loss {
     std::string message;
     std::size_t count = 1;
     std::uint32_t line = 0;
-    std::string file{};        ///< the inlined file it happened in, else empty
+    std::string file{};        ///< the inlined or EXTERNPROTO file it happened in, else empty
+    std::string subject{};     ///< the PROTO instance or the DEF of the Inline it is about; not written
     std::vector<Node> nodes{}; ///< the first kMaxNodes of them
     static constexpr std::size_t kMaxNodes = 20;
 
@@ -62,8 +63,9 @@ public:
     /// The warnings of a model import.
     void addImportLosses(const x3d::runtime::importer::ImportReport &report, const std::string &file = {});
     /// PROTO instances and Inlines that did not resolve, for a command
-    /// whose output holds what they stand for.
-    void addSceneLosses(const sdk::X3DDocument &doc, const std::string &file = {});
+    /// whose output holds what they stand for. `read`: what the document asks
+    /// of its prototypes in vain; `loads`: the files it could not load.
+    void addSceneLosses(const sdk::X3DDocument &doc, const std::string &file = {}, bool read = true, bool loads = true);
     /// Why the command gave up, for a body that returns an exit code instead
     /// of throwing.
     void setError(std::string error) { error_ = std::move(error); }

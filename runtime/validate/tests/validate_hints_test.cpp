@@ -76,6 +76,25 @@ TEST_CASE("hints about the first view") {
               "<TimeSensor DEF='Clock' loop='true'/><PositionInterpolator DEF='Path' key='0 1' keyValue='0 0 10 0 0 9'/>" +
               route("Clock.fraction_changed", "Path.set_fraction") + route("Path.value_changed", "V.position"))
             .empty());
+  // A turn swings a shape round the centre of the turn.
+  const auto swung = [](const std::string &transform, const std::string &z) {
+    return "<Transform DEF='T' " + transform + "><Shape><IndexedFaceSet solid='false' coordIndex='0 1 2 -1'><Coordinate point='0 0 " +
+           z + " 1 0 " + z + " 0 1 " + z + "'/></IndexedFaceSet></Shape></Transform><TimeSensor DEF='Clock' loop='true'/>"
+           "<OrientationInterpolator DEF='Turn' key='0 0.5 1' keyValue='0 1 0 0 0 1 0 3 0 1 0 6'/>" +
+           route("Clock.fraction_changed", "Turn.set_fraction") + route("Turn.value_changed", "T.rotation");
+  };
+  CHECK(hints(swung("", "20")).empty());
+  CHECK(hints("<Transform scale='1 1 20'>" + swung("", "1") + "</Transform>").empty());
+  CHECK(hints(swung("translation='0 0 21' center='0 0 -20'", "0")).empty());
+  CHECK(hint(swung("translation='0 0 40'", "20")).starts_with("the scene opens on an empty view, with every shape behind it"));
+  CHECK(hint(swung("center='0 0 20'", "20")).starts_with("the scene opens on an empty view"));
+  // In a layout the units are not metres.
+  const std::string clock = "<TimeSensor DEF='Clock' loop='true'/><OrientationInterpolator DEF='Turn' key='0 1' keyValue='0 0 1 0 0 0 1 3'/>" +
+                            route("Clock.fraction_changed", "Turn.set_fraction") + route("Turn.value_changed", "T.rotation");
+  CHECK(hints("<ScreenGroup><Transform translation='150 0 0'><Transform DEF='T'><Shape><Box size='40 40 1'/></Shape></Transform>"
+              "</Transform></ScreenGroup>" + clock).empty());
+  CHECK(hints("<LayerSet order='1' activeLayer='1'><LayoutLayer><Viewpoint position='100 0 0'/><Layout containerField='layout'/>"
+              "<Transform DEF='T'><Shape><Box size='.4 .4 .1'/></Shape></Transform></LayoutLayer></LayerSet>" + clock).empty());
   CHECK(hint("<NavigationInfo headlight='false'/>" + kBall) ==
         "every shape is black: NavigationInfo.headlight is FALSE and the scene has no light");
   CHECK(hints("<NavigationInfo headlight='false'/><DirectionalLight/>" + kBall).empty());

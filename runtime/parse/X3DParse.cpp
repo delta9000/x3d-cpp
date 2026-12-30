@@ -636,9 +636,9 @@ runtime::X3DDocument detail::parseFetchedDocument(
                                         /*fetched=*/true));
 }
 
-std::shared_ptr<runtime::ProtoDeclaration>
-localFileProtoResolver(const std::vector<std::string> &urls,
-                       const std::string &baseUrl) {
+static std::shared_ptr<runtime::ProtoDeclaration>
+loadLocalProto(const std::vector<std::string> &urls, const std::string &baseUrl,
+               const ProtoFileObserver &observer) {
   static thread_local std::vector<std::string> activeFiles;
   for (const std::string &u : urls) {
     std::string url = u, frag;
@@ -668,6 +668,7 @@ localFileProtoResolver(const std::vector<std::string> &urls,
       else if (!sub.scene.protoDeclarations.empty())
         found = sub.scene.protoDeclarations.front();
       if (found) {
+        if (observer) observer(path, sub);
         for (auto &warning : sub.readerWarnings) {
           if (!warning.resource.isAuthoredDocumentError()) continue;
           found->sourceWarnings.push_back({runtime::ProtoWarning::Kind::SourceWarning,
@@ -694,6 +695,17 @@ localFileProtoResolver(const std::vector<std::string> &urls,
       return found;
   }
   return nullptr;
+}
+
+std::shared_ptr<runtime::ProtoDeclaration>
+localFileProtoResolver(const std::vector<std::string> &urls, const std::string &baseUrl) {
+  return loadLocalProto(urls, baseUrl, {});
+}
+
+ProtoDeclarationResolver makeLocalFileProtoResolver(ProtoFileObserver observer) {
+  return [observer = std::move(observer)](const auto &urls, const auto &baseUrl) {
+    return loadLocalProto(urls, baseUrl, observer);
+  };
 }
 
 namespace {
@@ -741,10 +753,10 @@ void detail::keepChildWarnings(runtime::X3DDocument &sub, const std::string &pat
   using Kind = runtime::InlineWarning::Kind;
   using Reason = runtime::extract::ResourceDiagnostic::Reason;
   auto &kept = sub.scene.pendingInlineWarnings;
-  // Every instance of an EXTERNPROTO that did not load says so: once is enough.
-  std::unordered_set<std::string> failures;
-  const auto keepFailure = [&](std::string detail, runtime::extract::ResourceDiagnostic &resource) {
-    if (failures.insert(detail).second)
+  // Every instance of an EXTERNPROTO repeats what is wrong with it: once is enough.
+  std::unordered_set<std::string> texts;
+  const auto keepOnce = [&](std::string detail, runtime::extract::ResourceDiagnostic &resource) {
+    if (texts.insert(detail).second)
       kept.push_back({Kind::SourceWarning, {}, std::move(detail), std::move(resource)});
   };
   for (auto &warning : sub.readerWarnings)
@@ -759,25 +771,19 @@ void detail::keepChildWarnings(runtime::X3DDocument &sub, const std::string &pat
                warning.resource.isAuthoredDocumentError()) {
       kept.push_back(std::move(warning));
     } else if (isLoadFailure(warning.resource)) {
-      keepFailure(warning.kind == Kind::SourceWarning
-                      ? std::move(warning.detail)
-                      : nestedDetail(path, warning.inlineDEF, warning.detail),
-                  warning.resource);
+      keepOnce(warning.kind == Kind::SourceWarning
+                   ? std::move(warning.detail)
+                   : nestedDetail(path, warning.inlineDEF, warning.detail),
+               warning.resource);
     }
   for (auto &warning : sub.protoWarnings) {
     const auto reason = warning.resource.reason;
-    if (isLoadFailure(warning.resource))
-      keepFailure(warning.kind == runtime::ProtoWarning::Kind::SourceWarning
-                      ? std::move(warning.detail)
-                      : nestedDetail(path, warning.instanceName, warning.detail),
-                  warning.resource);
-    else if (reason == Reason::CapabilityMismatch || reason == Reason::InterfaceMismatch ||
-             warning.resource.isAuthoredDocumentError())
-      kept.push_back({Kind::SourceWarning, {},
-                      warning.kind == runtime::ProtoWarning::Kind::CapabilityMismatch
-                          ? nestedDetail(path, warning.instanceName, warning.detail)
-                          : std::move(warning.detail),
-                      std::move(warning.resource)});
+    if (isLoadFailure(warning.resource) || reason == Reason::CapabilityMismatch ||
+        reason == Reason::InterfaceMismatch || warning.resource.isAuthoredDocumentError())
+      keepOnce(warning.kind == runtime::ProtoWarning::Kind::SourceWarning
+                   ? std::move(warning.detail)
+                   : nestedDetail(path, warning.instanceName, warning.detail),
+               warning.resource);
   }
 }
 

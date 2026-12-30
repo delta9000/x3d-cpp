@@ -4,6 +4,7 @@
 #include "BoundsSystem.hpp"
 #include "CoordDisplacers.hpp"
 #include "DirtyTracker.hpp"
+#include "DrawnRegion.hpp"
 #include "GeoFrame.hpp"
 #include "GeometryBounds.hpp"
 #include "GeometryContent.hpp"
@@ -21,6 +22,7 @@
 #include "X3DProtoClone.hpp"
 
 #include "x3d/nodes/Billboard.hpp"
+#include "x3d/nodes/ClipPlane.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
@@ -35,6 +37,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <deque>
 #include <iterator>
 #include <limits>
 #include <utility>
@@ -98,6 +101,82 @@ PickResult PickSystem::pickClosest(const Ray &worldRay, const BoundsSystem &boun
       }, unsettled);
   return best;
 }
+
+// The half-spaces that the ClipPlanes leave, worked out for the placements a pick meets.
+struct PickSystem::ClipCuts {
+  ClipCuts(const PickSystem &picks, const TransformSystem *ts, const SFVec3f &cameraPos,
+           const SFVec3f &cameraUp, const layout::FrameSource *frames)
+      : picks_(picks), ts_(ts), cameraPos_(cameraPos), cameraUp_(cameraUp), frames_(frames) {}
+
+  // The part of `ray` that `clip` and the planes around it leave, if any.
+  std::optional<VisibleSpan> span(std::uint32_t clip, const Ray &ray) {
+    if (clip == kNone) return VisibleSpan{};
+    double from = 0, to = std::numeric_limits<double>::infinity();
+    for (const SFVec4f &p : planesOf(clip)) {
+      const double at = double(p.x) * ray.origin.x + double(p.y) * ray.origin.y + double(p.z) * ray.origin.z + p.w;
+      const double per = double(p.x) * ray.direction.x + double(p.y) * ray.direction.y + double(p.z) * ray.direction.z;
+      if (per > 0) from = std::max(from, -at / per);
+      else if (per < 0) to = std::min(to, -at / per);
+      else if (at < 0) return std::nullopt;
+    }
+    if (!(from <= to)) return std::nullopt;
+    if (from <= 0 && !std::isfinite(to)) return VisibleSpan{};
+    // A surface in the plane shows. Hits round with the size of the coordinates.
+    const double length = vec3::length(ray.direction);
+    const auto slack = [&](double t) { return 1e-6 * (vec3::length(ray.origin) / length + 4 * t); };
+    return VisibleSpan{static_cast<float>(std::max(0.0, from - slack(from))),
+                       static_cast<float>(std::isfinite(to) ? to + slack(to) : to)};
+  }
+
+private:
+  using Planes = std::vector<SFVec4f>;
+  static constexpr std::size_t kMost = 6; // as extract::ClipPlaneList
+
+  const Planes &planesOf(std::uint32_t clip) {
+    if (planes_.empty()) {
+      planes_.emplace_back();
+      listOf_.assign(picks_.clips_.size(), kNone);
+    }
+    std::vector<std::uint32_t> pending;
+    std::uint32_t list = 0;
+    for (std::uint32_t at = clip; at != kNone; at = picks_.clips_[at].outer) {
+      if (listOf_[at] != kNone) {
+        list = listOf_[at];
+        break;
+      }
+      pending.push_back(at);
+    }
+    // Outermost and first counts first: a renderer has room for a few.
+    for (auto it = pending.rbegin(); it != pending.rend(); ++it) {
+      if (planes_[list].size() < kMost)
+        if (const auto plane = planeOf(picks_.clips_[*it])) {
+          Planes more = planes_[list];
+          more.push_back(*plane);
+          list = static_cast<std::uint32_t>(planes_.size());
+          planes_.push_back(std::move(more));
+        }
+      listOf_[*it] = list;
+    }
+    return planes_[list];
+  }
+
+  std::optional<SFVec4f> planeOf(const ClipScope &scope) const {
+    const auto &node = dynamic_cast<const x3d::nodes::ClipPlane &>(*scope.plane);
+    if (!node.getEnabled()) return std::nullopt;
+    extract::PathKey path = *scope.parents;
+    path.push_back(scope.plane);
+    const Mat4 world = scope.frame == Frame::Still ? picks_.settledWorld(path, ts_)
+                                                   : picks_.liveWorldM(path, cameraPos_, cameraUp_, frames_);
+    return tryTransformPlane(world, node.getPlane()); // a zero scale clips nothing
+  }
+
+  const PickSystem &picks_;
+  const TransformSystem *ts_;
+  SFVec3f cameraPos_, cameraUp_;
+  const layout::FrameSource *frames_;
+  std::deque<Planes> planes_;
+  std::vector<std::uint32_t> listOf_; // by clips_
+};
 
 bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
                                const SFVec3f &cameraPos, const SFVec3f &cameraUp, std::size_t maxVisits,
@@ -166,6 +245,13 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     return it->second;
   };
   const layout::Surface surface = frames ? frames->surface : layout::Surface{};
+  std::optional<extract::Picture> given;
+  if (layerSelect.picture) {
+    given = *layerSelect.picture;
+    if (given->width <= 0) given->width = surface.width, given->height = surface.height;
+  }
+  const int pictureWidth = given ? given->width : surface.width;
+  const int pictureHeight = given ? given->height : surface.height;
   for (SurfacePlacements &of : surfaces_)
     if (allowed(of.layer)) refitSurface(of, bounds, cameraOf(of.layer), surface, cameraPos, cameraUp);
   for (const std::size_t i : surfaceMoved_) // in a layer that sits this pick out
@@ -173,69 +259,104 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
   surfaceMoved_.clear();
 
   if (!widthsValid_) refitWidths();
-  std::vector<RayReach> pixels(thinRegions_.size()); // the size of a pixel
-  RayReach most;
-  for (std::size_t i = 0; i < pixels.size(); ++i) {
-    const ThinRegion &region = thinRegions_[i];
-    if (!allowed(region.layer)) continue;
-    layout::FrameWalker walker(cameraOf(region.layer), surface);
-    for (const X3DNode *n : region.viewports) walker.enterRegion(*n, n);
-    const double at0 = walker.metersPerPixel(0), at1 = walker.metersPerPixel(1);
-    if (!std::isfinite(at0) || !std::isfinite(at1)) continue;
-    pixels[i] = {std::max(at0, 0.0), std::max(at1 - at0, 0.0)};
-    most = {std::max(most.base, pixels[i].base), std::max(most.perDistance, pixels[i].perDistance)};
-  }
-  tree_.update();
-  thinTree_.update();
-
-  // Each query yields boxes by entry distance, a lower bound of the hit's, and
-  // then in DFS order, so the closest query can break ties by order.
-  BoxTree::RayQuery solid(tree_, worldRay);
-  BoxTree::RayQuery thin(thinTree_, worldRay, most.scaled(thinPixels_));
-  std::unordered_map<std::size_t, Mat4> live; // frames of the live placements looked at
-  // Queue a Turning placement again, with the box it has for this viewer.
-  const auto resolve = [&](std::size_t i) {
-    ++lastLiveFrames_;
-    const Placement &p = placements_[i];
-    const Mat4 &wm = live.emplace(i, liveWorldM(p.path, cameraPos, cameraUp, frames)).first->second;
-    Aabb local;
-    if (isParticles(p.node)) {
-      const auto mesh = particleSource_ ? particleSource_(p.node) : nullptr;
-      if (!mesh) return;
-      for (const SFVec3f &v : mesh->positions) local.expand(v);
-    } else {
-      local = localBox(p, bounds);
-    }
-    const Aabb box = local.transformed(wm);
-    if (p.thin == kNone) solid.add(box, static_cast<std::uint32_t>(i));
-    else thin.add(box, p.thin);
+  // The picture of each layer that draws some of its content in a part of its own.
+  std::unordered_map<const X3DNode *, std::optional<PointerSight>> sights;
+  const auto pictureOf = [&](const X3DNode *layer) {
+    return given && layer == layerSelect.pictured
+               ? *given
+               : extract::Picture{cameraOf(layer), pictureWidth, pictureHeight};
+  };
+  const auto sightOf = [&](const DrawnRegion &drawn, const X3DNode *layer) -> const std::optional<PointerSight> & {
+    auto it = sights.find(layer);
+    if (it == sights.end())
+      it = sights.emplace(layer, PointerSight::of(pictureOf(layer), drawn.layer, worldRay)).first;
+    return it->second;
   };
   float limit = std::numeric_limits<float>::infinity();
   meshDropped_ = false;
-  for (;;) {
-    auto found = solid.peek();
-    if (auto near = thin.peek()) {
-      near->box = static_cast<std::uint32_t>(thin_[near->box].placement);
-      if (!found || near->entry < found->entry || (near->entry == found->entry && near->box < found->box))
-        found = near;
+  ClipCuts cuts(*this, ts, cameraPos, cameraUp, frames);
+  refitRegions(pictureWidth, pictureHeight);
+  for (std::size_t r = 0, next = 0; r < regions_.size(); r = next) {
+    next = r + 1;
+    Region &region = regions_[r];
+    if (!allowed(region.layer)) continue;
+    const DrawnRegion &drawn = region.drawn;
+    Ray ray = worldRay;
+    float perDistance = 1; // of a distance on `ray`, on `worldRay`
+    if (drawn.cut())
+      if (const auto &sight = sightOf(drawn, region.layer)) {
+        if (!sight->within(drawn.viewport)) next = region.end; // what is inside it is not there either
+        if (!sight->shows(drawn)) continue;
+        if (region.empty()) continue;
+        const auto through = sight->through(drawn);
+        if (!through) continue;
+        ray = *through;
+        if (drawn.viewport != drawn.layer) perDistance = sight->perDistance(ray);
+      }
+    if (region.empty()) continue;
+
+    RayReach pixel; // the size of one
+    if (!region.thin.placements.empty()) {
+      const auto picture = pictureOf(region.layer);
+      layout::Surface size = surface;
+      size.width = picture.width;
+      size.height = picture.height;
+      layout::FrameWalker walker(picture.camera, size);
+      walker.setRegion(drawn.viewport);
+      const double at0 = walker.metersPerPixel(0), at1 = walker.metersPerPixel(1);
+      if (std::isfinite(at0) && std::isfinite(at1)) pixel = {std::max(at0, 0.0), std::max(at1 - at0, 0.0)};
     }
-    if (!found || found->entry > limit) break;
-    const Placement &p = placements_[found->box];
-    (p.thin == kNone ? solid : thin).next();
-    if (!allowed(layering::layerOfPath(p.path))) continue;
-    if (p.frame == Frame::Turning && !live.contains(found->box)) {
-      resolve(found->box); // the tree held the box of every place it can take
-      continue;
-    }
-    ++lastCandidateTests_;
-    PickResult hit;
-    const ThinPlacement *line = p.thin == kNone ? nullptr : &thin_[p.thin];
-    evaluate(worldRay, p, p.frame == Frame::Turning ? live.at(found->box) : p.worldM, cameraPos, cameraUp, hit,
-             layerSelect.levels ? layerSelect.levels : forcedLodLevels_, frames,
-             line ? &line->width : nullptr, line ? pixels[line->region] : RayReach{});
-    if (hit.hit) {
-      hit.layer = layering::layerOfPath(p.path);
-      limit = visit(std::move(hit), p.path, found->box);
+    region.solid.tree.update();
+    region.thin.tree.update();
+
+    // Each query yields boxes by entry distance, a lower bound of the hit's, and
+    // then in DFS order, so the closest query can break ties by order.
+    BoxTree::RayQuery solid(region.solid.tree, ray);
+    BoxTree::RayQuery thin(region.thin.tree, ray, pixel.scaled(region.pixels));
+    std::unordered_map<std::size_t, Mat4> live; // frames of the live placements looked at
+    // Queue a Turning placement again, with the box it has for this viewer.
+    const auto resolve = [&](std::size_t i) {
+      ++lastLiveFrames_;
+      const Placement &p = placements_[i];
+      const Mat4 &wm = live.emplace(i, liveWorldM(p.path, cameraPos, cameraUp, frames)).first->second;
+      Aabb local;
+      if (isParticles(p.node)) {
+        const auto mesh = particleSource_ ? particleSource_(p.node) : nullptr;
+        if (!mesh) return;
+        for (const SFVec3f &v : mesh->positions) local.expand(v);
+      } else {
+        local = localBox(p, bounds);
+      }
+      const Aabb box = local.transformed(wm);
+      (p.thin ? thin : solid).add(box, p.slot);
+    };
+    for (;;) {
+      auto found = solid.peek();
+      if (found) found->box = region.solid.placements[found->box];
+      if (auto near = thin.peek()) {
+        near->box = region.thin.placements[near->box];
+        if (!found || near->entry < found->entry || (near->entry == found->entry && near->box < found->box))
+          found = near;
+      }
+      if (!found || found->entry * perDistance > limit) break;
+      const Placement &p = placements_[found->box];
+      (p.thin ? thin : solid).next();
+      if (p.frame == Frame::Turning && !live.contains(found->box)) {
+        resolve(found->box); // the tree held the box of every place it can take
+        continue;
+      }
+      ++lastCandidateTests_;
+      const auto visible = cuts.span(p.clip, ray);
+      if (!visible) continue;
+      PickResult hit;
+      evaluate(ray, p, p.frame == Frame::Turning ? live.at(found->box) : p.worldM, cameraPos, cameraUp, hit,
+               layerSelect.levels ? layerSelect.levels : forcedLodLevels_, frames,
+               p.thin ? &region.widths[p.slot] : nullptr, pixel, *visible);
+      if (hit.hit) {
+        hit.layer = region.layer;
+        hit.distance *= perDistance;
+        limit = visit(std::move(hit), p.path, found->box);
+      }
     }
   }
   return budgetTripped_ || meshDropped_;
@@ -249,14 +370,17 @@ Mat4 PickSystem::liveWorld(const extract::PathKey &path, const SFVec3f &cameraPo
 void PickSystem::fieldWritten(const X3DNode *written) const {
   const auto kind = nodeKind(written);
   if (kind & kKindDrawnWidth) widthsValid_ = false;
-  if (kind & kKindLayoutFrameSource)
+  if (kind & kKindLayoutFrameSource) {
+    regionsValid_ = false;
     for (SurfacePlacements &of : surfaces_) of.valid = false;
+  }
   if (kind & kKindPickMeshSource) invalidateMeshes(written);
 }
 
 void PickSystem::invalidateMeshes(const X3DNode *written) const {
   if (!written || !CollisionIndex::changesOnlyReaders(written)) { // it can be anything
     widthsValid_ = false;
+    regionsValid_ = false;
     for (SurfacePlacements &of : surfaces_) of.valid = false;
   }
   displacedMoved_ = true;
@@ -480,9 +604,11 @@ bool PickSystem::isParticles(const X3DNode *n) {
   return dynamic_cast<const x3d::nodes::ParticleSystem *>(n) != nullptr;
 }
 
-bool PickSystem::isSelfPlaced(const X3DNode *n) {
-  return isSplats(n) || dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(n) != nullptr;
+bool PickSystem::isVolume(const X3DNode *n) {
+  return dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(n) != nullptr;
 }
+
+bool PickSystem::isSelfPlaced(const X3DNode *n) { return isSplats(n) || isVolume(n); }
 
 // Longitude → s for the body-of-revolution surfaces (Sphere/Cone/Cylinder
 // sides). Seam at X=0, Z<0 (the back) → s=0/1; front (+Z) → s=0.5; +X → 0.75;
@@ -846,20 +972,44 @@ std::optional<NarrowHit> PickSystem::narrowPhase(const X3DNode *geom,
   return std::nullopt;
 }
 
+namespace {
+
+bool isClipPlane(const X3DNode &n) { return dynamic_cast<const x3d::nodes::ClipPlane *>(&n) != nullptr; }
+
+// Whether a ClipPlane among the children cuts those after it, as in what is
+// drawn. A Switch and an LOD show one child, and the others hold no ClipPlane.
+bool scopesClips(const X3DNode &n) {
+  const std::string type = n.nodeTypeName();
+  return type != "Switch" && type != "LOD" && type != "LayerSet" && type != "HAnimHumanoid" && type != "CADFace";
+}
+
+} // namespace
+
 // Record geometry placements in DFS order, with a world box for each.
 // Bound traversal by node visits and nesting depth; reject cycles.
 void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
-                           const BoundsSystem &bounds, extract::PathKey &path,
-                           WalkBudget &budget, std::vector<Aabb> &boxes,
-                           std::vector<Aabb> &thinBoxes) const {
-  if (!budget.spend()) return;
+                           const BoundsSystem &bounds, IndexWalk &walk) const {
+  if (!walk.budget.spend()) return;
   ++lastIndexVisits_;
+  auto &path = walk.path;
   if (path.size() >= kMaxNestingDepth) return;
   for (const X3DNode *ancestor : path)
     if (ancestor == n) return; // n is its own ancestor: containment cycle.
   path.push_back(n);
   const Mat4 childM =
       TransformSystem::isTransform(n) ? worldM * TransformSystem::localMatrix(n, geoProjection()) : worldM;
+  const IndexWalk::Scope above = walk.scope;
+  const std::size_t before = placements_.size(), regionsBefore = regions_.size(), clipsBefore = clips_.size();
+  const bool isLayer = path.size() == 2 && layering::layerOfPath(path) == n;
+  if (isLayer || DrawnRegion::changedBy(*n)) {
+    Region region;
+    region.outer = walk.scope.region;
+    region.layer = isLayer ? n : regions_[walk.scope.region].layer;
+    region.node = n;
+    region.isLayer = isLayer;
+    walk.scope.region = static_cast<std::uint32_t>(regions_.size());
+    regions_.push_back(std::move(region));
+  }
   Frame childFrame = frame;
   if (layout::isLayoutFrame(n)) childFrame = Frame::Surface;
   else if (frame == Frame::Still && dynamic_cast<const x3d::nodes::Billboard *>(n))
@@ -891,21 +1041,48 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
     }
     hasLive_ |= p.frame != Frame::Still;
     placementsOf_[n].push_back(placements_.size());
-    if (geometry && CollisionIndex::isLineOrPointGeometry(geometry->nodeTypeName())) {
-      p.thin = static_cast<std::uint32_t>(thin_.size());
-      thin_.push_back({placements_.size(), thinRegionOf(path), {}});
-      thinBoxes.push_back(std::exchange(box, {}));
-    }
-    boxes.push_back(box);
+    p.thin = geometry && CollisionIndex::isLineOrPointGeometry(geometry->nodeTypeName());
+    p.clip = above.clip;
+    p.region = above.region;
+    Region &region = regions_[p.region];
+    BoxSet &set = p.thin ? region.thin : region.solid;
+    p.slot = static_cast<std::uint32_t>(set.boxes.size());
+    set.boxes.push_back(box);
+    set.placements.push_back(static_cast<std::uint32_t>(placements_.size()));
     placements_.push_back(std::move(p));
   }
   const std::size_t under = placements_.size();
+  const bool clips = scopesClips(*n);
   forEachChild(n, [&](const X3DNode *c, SceneEdge edge) {
-    if (edge == SceneEdge::Placed) enumerate(c, childM, childFrame, bounds, path, budget, boxes, thinBoxes);
+    if (edge != SceneEdge::Placed) return;
+    enumerate(c, childM, childFrame, bounds, walk);
+    if (clips) enterClip(c, childFrame, walk);
   });
   if (placements_.size() > under && TransformSystem::isTransform(n))
     movedBy_[n].emplace_back(under, placements_.size());
+  // Keep only the regions and planes that something pickable is in.
+  if (placements_.size() == before) regions_.resize(regionsBefore);
+  if (regions_.size() > regionsBefore && walk.scope.region != above.region)
+    regions_[regionsBefore].end = static_cast<std::uint32_t>(regions_.size());
+  while (clips_.size() > clipsBefore && clips_.back().before == placements_.size()) clips_.pop_back();
+  walk.scope = above;
   path.pop_back();
+}
+
+void PickSystem::enterClip(const X3DNode *n, Frame frame, IndexWalk &walk) const {
+  if (walk.budget.tripped || !isClipPlane(*n)) return;
+  ClipScope scope;
+  scope.plane = n;
+  scope.outer = walk.scope.clip;
+  scope.before = placements_.size();
+  scope.frame = frame;
+  // One in scope that is as deep is a sibling.
+  if (scope.outer != kNone && clips_[scope.outer].parents->size() == walk.path.size())
+    scope.parents = clips_[scope.outer].parents;
+  else
+    scope.parents = std::make_shared<const extract::PathKey>(walk.path);
+  walk.scope.clip = static_cast<std::uint32_t>(clips_.size());
+  clips_.push_back(std::move(scope));
 }
 
 namespace {
@@ -1031,19 +1208,6 @@ void PickSystem::refitSurface(SurfacePlacements &of, const BoundsSystem &bounds,
   of.valid = true;
 }
 
-std::uint32_t PickSystem::thinRegionOf(const extract::PathKey &path) const {
-  ThinRegion region{layering::layerOfPath(path), {}};
-  for (const X3DNode *n : path)
-    if (hasNodeKind(n, kKindLayoutFrameSource) &&
-        (layout::detail::isViewport(n) || layout::detail::isViewport(layout::detail::node(*n, "viewport").get())))
-      region.viewports.push_back(n);
-  // Neighbours mostly share one.
-  const auto it = std::find(thinRegions_.rbegin(), thinRegions_.rend(), region);
-  if (it != thinRegions_.rend()) return static_cast<std::uint32_t>(thinRegions_.rend() - it - 1);
-  thinRegions_.push_back(std::move(region));
-  return static_cast<std::uint32_t>(thinRegions_.size() - 1);
-}
-
 // As the reference renderers size lines (§12.4.4) and points (§12.4.7).
 PickWidth PickSystem::widthOf(const X3DNode &shape) const {
   PickWidth width;
@@ -1066,18 +1230,32 @@ PickWidth PickSystem::widthOf(const X3DNode &shape) const {
 }
 
 void PickSystem::refitWidths() const {
-  thinPixels_ = 0;
-  for (ThinPlacement &t : thin_) {
-    t.width = widthOf(*placements_[t.placement].node);
-    thinPixels_ = std::max(thinPixels_, t.width.most());
+  for (Region &region : regions_) {
+    region.pixels = 0;
+    region.widths.clear();
+    for (const auto i : region.thin.placements) {
+      region.widths.push_back(widthOf(*placements_[i].node));
+      region.pixels = std::max(region.pixels, region.widths.back().most());
+    }
   }
   widthsValid_ = true;
 }
 
+void PickSystem::refitRegions(int surfaceWidth, int surfaceHeight) const {
+  if (regionsValid_ && regionsWidth_ == surfaceWidth && regionsHeight_ == surfaceHeight) return;
+  for (Region &region : regions_) {
+    region.drawn = region.outer == kNone ? DrawnRegion{} : regions_[region.outer].drawn;
+    if (region.node) region.drawn.enter(*region.node, region.isLayer, surfaceWidth, surfaceHeight);
+  }
+  regionsWidth_ = surfaceWidth;
+  regionsHeight_ = surfaceHeight;
+  regionsValid_ = true;
+}
+
 void PickSystem::setBox(std::size_t i, const Aabb &box) const {
-  const auto thin = placements_[i].thin;
-  if (thin == kNone) tree_.set(i, box);
-  else thinTree_.set(thin, box);
+  const Placement &p = placements_[i];
+  Region &region = regions_[p.region];
+  (p.thin ? region.thin : region.solid).tree.set(p.slot, box);
 }
 
 Aabb PickSystem::localBox(const Placement &p, const BoundsSystem &bounds) const {
@@ -1149,7 +1327,7 @@ void PickSystem::evaluate(const Ray &worldRay, const Placement &placement, const
                           const SFVec3f &cameraPos, const SFVec3f &cameraUp,
                           PickResult &hit, const ForcedLodLevels *levels,
                           const layout::FrameSource *frames, const PickWidth *width,
-                          const RayReach &pixel) const {
+                          const RayReach &pixel, const VisibleSpan &visible) const {
   X3DNode *const shape = placement.node;
   const extract::PathKey &path = placement.path;
   if (!pathActive(path, cameraPos, cameraUp, levels, frames)) return;
@@ -1163,7 +1341,9 @@ void PickSystem::evaluate(const Ray &worldRay, const Placement &placement, const
   const auto inverse = worldM.tryInverse();
   if (!inverse) return;
   const Mat4 &inv = *inverse;
-  const Ray local{inv.transformPoint(worldRay.origin), inv.transformDirection(worldRay.direction)};
+  // What the planes cut away in front of `from` is not there.
+  const Ray start{visible.from > 0 ? worldRay.pointAt(visible.from) : worldRay.origin, worldRay.direction};
+  const Ray local{inv.transformPoint(start.origin), inv.transformDirection(worldRay.direction)};
   std::shared_ptr<X3DNode> geom;
   std::optional<NarrowHit> particleHit;
   if (isParticles(shape)) {
@@ -1180,19 +1360,27 @@ void PickSystem::evaluate(const Ray &worldRay, const Placement &placement, const
   if (!geom && !particleHit) return;
   if (width)
     if (const PickMesh &mesh = meshOf(*geom, placement.owner); mesh.thin()) {
-      const auto thin = mesh.closestThin(worldRay, worldM, pixel, *width);
-      if (!thin) return;
+      const float length = vec3::length(worldRay.direction);
+      const float before = visible.from * length;
+      const auto thin = mesh.closestThin(start, worldM, {pixel.at(before), pixel.perDistance}, *width);
+      if (!thin || before + thin->distance > visible.to * length) return;
       hit.hit = true;
       hit.node = shape;
       hit.geometry = geom.get();
       hit.point = thin->point;
-      hit.distance = thin->distance;
+      hit.distance = before + thin->distance;
       // It has no surface: the normal faces the ray.
       hit.normal = vec3::normalize(vec3::scale(worldRay.direction, -1));
       return;
     }
   auto h = particleHit ? particleHit : narrowPhase(geom.get(), geoProjection(), local, nurbsWeightMode_, this, placement.owner);
-  if (!h) return;
+  if (h && visible.from > 0 && isVolume(shape) &&
+      localGeometryBounds(shape, geoProjection()).contains(local.origin)) {
+    // A volume is drawn from the cut on, which faces the ray.
+    h->t = 0;
+    h->normal = vec3::scale(inv.transformDirection(vec3::normalize(worldRay.direction)), -1);
+  }
+  if (!h || visible.from + h->t > visible.to) return;
   SFVec3f wp = worldM.transformPoint(local.pointAt(h->t));
   float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
         dz = wp.z - worldRay.origin.z;
@@ -1212,9 +1400,11 @@ void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits)
   placements_.clear();
   surfaces_.clear();
   surfaceMoved_.clear();
-  thin_.clear();
-  thinRegions_.clear();
+  regions_.clear();
+  regions_.emplace_back(); // the content of layer 0
+  clips_.clear();
   widthsValid_ = false;
+  regionsValid_ = false;
   particles_.clear();
   displaced_.clear();
   unsettledBoxes_.clear();
@@ -1222,14 +1412,15 @@ void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits)
   movedBy_.clear();
   placementsOf_.clear();
   lastIndexVisits_ = 0;
-  WalkBudget budget(maxVisits);
-  extract::PathKey path;
-  std::vector<Aabb> boxes, thinBoxes;
-  for (X3DNode *r : roots_)
-    enumerate(r, Mat4::identity(), Frame::Still, bounds, path, budget, boxes, thinBoxes);
-  tree_.reset(std::move(boxes));
-  thinTree_.reset(std::move(thinBoxes));
-  budgetTripped_ = budget.tripped;
+  IndexWalk walk{WalkBudget(maxVisits), {}, {}};
+  for (X3DNode *r : roots_) {
+    enumerate(r, Mat4::identity(), Frame::Still, bounds, walk);
+    enterClip(r, Frame::Still, walk);
+  }
+  regions_.front().end = static_cast<std::uint32_t>(regions_.size());
+  for (Region &region : regions_)
+    for (BoxSet *set : {&region.solid, &region.thin}) set->tree.reset(std::exchange(set->boxes, {}));
+  budgetTripped_ = walk.budget.tripped;
 }
 
 // Each affine output coordinate is monotone in each input coordinate.
@@ -1340,6 +1531,17 @@ void PickSystem::refitUnsettled(const BoundsSystem &bounds,
     if (placements_[i].frame == Frame::Surface) surfaceMoved_.push_back(i);
     else setBox(i, reachBox(placements_[i], bounds));
   }
+}
+
+// The world frame of a path's last node, as the placements at rest have it.
+Mat4 PickSystem::settledWorld(const extract::PathKey &path, const TransformSystem *ts) const {
+  Mat4 world = Mat4::identity();
+  for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+    const X3DNode *n = path[i];
+    if (const Mat4 *cached = !ts || readsGeoOrigin(n) ? nullptr : ts->cachedLocal(n)) world = world * *cached;
+    else if (TransformSystem::isTransform(n)) world = world * TransformSystem::localMatrix(n, geoProjection());
+  }
+  return world;
 }
 
 // Adjacent DFS placements often share all but their last Transform. Keep

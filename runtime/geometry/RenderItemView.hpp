@@ -103,6 +103,13 @@ struct CameraDesc {
   bool sameValue(const CameraDesc &o) const;
 };
 
+// What a picture was drawn with: the camera of a layer and the size of the surface.
+struct Picture {
+  CameraDesc camera;
+  int width = 0, height = 0;
+  std::optional<std::size_t> view{}; // the indexed view it is of, if known
+};
+
 // §23.4.5: center the authored rectangle and expand it to the viewport aspect.
 struct OrthoExtents {
   double centerX, centerY, halfWidth, halfHeight;

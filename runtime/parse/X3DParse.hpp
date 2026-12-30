@@ -73,6 +73,15 @@ std::shared_ptr<runtime::ProtoDeclaration>
 localFileProtoResolver(const std::vector<std::string> &urls,
                        const std::string &baseUrl);
 
+/// Called with each file that gave an EXTERNPROTO its prototype: the document
+/// with its warnings. Every instance loads its declaration, so a file is seen
+/// more than once.
+using ProtoFileObserver =
+    std::function<void(const std::string &path, const runtime::X3DDocument &document)>;
+
+/// localFileProtoResolver with an observer of what each loaded file warned about.
+ProtoDeclarationResolver makeLocalFileProtoResolver(ProtoFileObserver observer);
+
 /// Default Inline resolver: resolve file-like urls relative to `baseUrl`, parse
 /// the target, return its Scene. Like localFileProtoResolver above, resolved
 /// paths are confined to the SEC-3 confinement root (bare absolute paths and

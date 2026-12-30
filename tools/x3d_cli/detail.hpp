@@ -17,6 +17,11 @@ using InlineObserver = std::function<void(const std::string &path, const X3DDocu
                                           const ImportReport *import)>;
 }
 
+namespace x3d::codec {
+using ProtoFileObserver =
+    std::function<void(const std::string &path, const runtime::X3DDocument &document)>;
+}
+
 namespace x3d::cli {
 
 int cmdConvert(const std::vector<std::string> &args);
@@ -40,13 +45,16 @@ OutFmt fmtFromExt(const std::string &e);
 OutFmt fmtFromFlag(const std::string &f);
 
 runtime::importer::BackendRegistry importBackends();
-/// `onInline` sees each file that an Inline loads (importer::InlineObserver).
+/// `onInline` sees each file that an Inline loads (importer::InlineObserver),
+/// `onProto` each that an EXTERNPROTO loads, from an inlined file too.
 runtime::X3DDocument parseInput(const std::string &path,
-                                const runtime::importer::InlineObserver &onInline = {});
+                                const runtime::importer::InlineObserver &onInline = {},
+                                const codec::ProtoFileObserver &onProto = {});
 /// parseInput() with a command's error text: names the path, and says when
 /// there is no such file or it is a directory.
 runtime::X3DDocument loadInput(const std::string &path,
-                               const runtime::importer::InlineObserver &onInline = {});
+                               const runtime::importer::InlineObserver &onInline = {},
+                               const codec::ProtoFileObserver &onProto = {});
 std::string validateJson(const std::string &path);
 
 void writeOutput(const std::string &out, const std::string &content);

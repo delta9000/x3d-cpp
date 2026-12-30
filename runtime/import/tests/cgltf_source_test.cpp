@@ -767,11 +767,17 @@ TEST_CASE("cgltf: the largest float fog range survives JSON rounding and local s
 
 TEST_CASE("cgltf: only a complete HAnim marker folds palette entry zero") {
   std::string fields = R"("name":"Actor","loa":4,"version":"2.0","jointNames":{"1":"knee/left"})";
+  std::string configuration = "BASIC";
   bool marked = false;
   SUBCASE("older extras without optional identity fields") { marked = true; }
   SUBCASE("the highest LOA requires X3D 4.1") {
     fields.replace(fields.find("4"), 1, "5");
     marked = true;
+  }
+  SUBCASE("a named configuration keeps its binding fields") {
+    fields += R"(,"skeletalConfiguration":"Capture")";
+    marked = true;
+    configuration = "Capture";
   }
   SUBCASE("unknown version") { fields.replace(fields.find("2.0"), 3, "9.0"); }
   SUBCASE("out-of-range LOA") { fields.replace(fields.find("4"), 1, "6"); }
@@ -799,7 +805,9 @@ TEST_CASE("cgltf: only a complete HAnim marker folds palette entry zero") {
   CHECK(joint->getName() == (marked ? "knee/left" : "Joint"));
   CHECK(h->getName() == (marked ? "Actor" : "Humanoid"));
   CHECK(h->getInfo().empty());
-  CHECK(h->getSkeletalConfiguration() == "CUSTOM"); // it holds the bind pose
+  // A marked joint bound without a transform needs no binding fields.
+  CHECK(h->getSkeletalConfiguration() == (marked ? configuration : "CUSTOM"));
+  CHECK(h->getJointBindingPositions().empty() == (marked && configuration == "BASIC"));
   CHECK(result.document.version == (fields.find("\"loa\":5") == std::string::npos ? "4.0" : "4.1"));
 }
 

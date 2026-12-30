@@ -73,15 +73,18 @@ x3d::runtime::importer::BackendRegistry importBackends() {
 // Parse an input file. Inline and X3D 4.1 InlineGeometry urls that name a mesh
 // file (glTF, and with the optional backends OBJ, STL, PLY, USD, ...) are
 // imported in place.
-sdk::X3DDocument parseInput(const std::string &path, const x3d::runtime::importer::InlineObserver &onInline) {
-    return x3d::codec::parseFile(path, "", {}, x3d::codec::localFileProtoResolver,
-                                 sdk::meshInlineResolver(importBackends(), onInline));
+sdk::X3DDocument parseInput(const std::string &path, const x3d::runtime::importer::InlineObserver &onInline,
+                            const x3d::codec::ProtoFileObserver &onProto) {
+    const auto protos = x3d::codec::makeLocalFileProtoResolver(onProto);
+    return x3d::codec::parseFile(path, "", {}, protos,
+                                 sdk::meshInlineResolver(importBackends(), onInline, protos));
 }
 
-sdk::X3DDocument loadInput(const std::string &path, const x3d::runtime::importer::InlineObserver &onInline) {
+sdk::X3DDocument loadInput(const std::string &path, const x3d::runtime::importer::InlineObserver &onInline,
+                           const x3d::codec::ProtoFileObserver &onProto) {
     requireFile(path);
     try {
-        return parseInput(path, onInline);
+        return parseInput(path, onInline, onProto);
     } catch (const std::exception &e) {
         throw std::runtime_error("failed to parse '" + path + "': " + printable(e.what()));
     }

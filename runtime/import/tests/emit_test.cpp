@@ -9,7 +9,6 @@
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/Normal.hpp"
 #include "x3d/nodes/PointSet.hpp"
-#include "x3d/nodes/HAnimSite.hpp"
 #include "x3d/nodes/PhysicalMaterial.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"
 #include "x3d/nodes/Shape.hpp"
@@ -417,7 +416,8 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
   for (std::size_t i = 0; i < names.size(); ++i) s.nodes[i].name = names[i];
   constexpr float quarterTurn = 0.70710678118f;
   float xScale = 2;
-  SUBCASE("a positive rig scale") { xScale = 2; }
+  SUBCASE("one rig scale") { xScale = 1; }
+  SUBCASE("a positive uneven rig scale") { xScale = 2; }
   SUBCASE("a reflected rig frame") { xScale = -2; }
   s.nodes[0].trs = imp::Trs{{3, 4, 5}, {-quarterTurn, 0, 0, quarterTurn},
                             {0.01f, 0.01f, 0.01f}};
@@ -450,20 +450,25 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
   opts.hanim = true;
   auto mapped = imp::importScene(s, ".", opts);
   const auto &warnings = mapped.report.emit.warnings;
-  REQUIRE(warnings.size() == 2);
+  // A joint of its own holds an uneven basis, so humanoid_root is no root.
+  const bool even = xScale == 1;
+  REQUIRE(warnings.size() == (even ? 2 : 3));
   CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w.message, "unmapped joint 'rig:tail spring'"); }));
   CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w.message, "duplicate joint name 'l_elbow'"); }));
 
   // Check the persisted document, including descriptions, references and ROUTEs.
   const auto xml = sdk::XmlWriter{}.writeDocument(mapped.document);
-  auto aligned = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
+  auto reread = sdk::parseDocument(xml, sdk::Encoding::XML);
+  for (const auto &d : sdk::validate(reread, {.hanim = false, .profile = false}).diagnostics)
+    if (std::string_view(sdk::severityName(d.severity)) == "error") FAIL_CHECK(d.message);
+  auto aligned = sdk::RuntimeSession::create(std::move(reread));
   auto source = sdk::RuntimeSession::create(std::move(plain.document));
   const HAnimHumanoid *human = nullptr;
   sdk::forEachNode(aligned->scene(), [&](const auto *node) {
     if (const auto *h = dynamic_cast<const HAnimHumanoid *>(node)) human = h;
   });
   REQUIRE(human);
-  CHECK(human->getLoa() == 0);
+  CHECK(human->getLoa() == (even ? 0 : -1));
   auto nameFor = [&](std::string_view description) -> std::string {
     for (const auto &ref : human->getJoints())
       if (const auto *joint = dynamic_cast<const HAnimJoint *>(ref.get());
@@ -677,9 +682,9 @@ TEST_CASE("HAnim import keeps small rig rotations and morphed point positions") 
   const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.resolve("Rig"));
   REQUIRE(human);
   REQUIRE(human->getSkeleton().size() == 1);
-  const auto site = std::dynamic_pointer_cast<x3d::nodes::HAnimSite>(human->getSkeleton().front());
-  REQUIRE(site);
-  CHECK(std::abs(site->getRotation().angle - 0.0001f) < 1e-8f);
+  const auto basis = std::dynamic_pointer_cast<x3d::nodes::HAnimJoint>(human->getSkeleton().front());
+  REQUIRE(basis);
+  CHECK(std::abs(basis->getRotation().angle - 0.0001f) < 1e-8f);
   const x3d::nodes::PointSet *pointSet = nullptr;
   sdk::forEachNode(document.scene, [&](const auto *node) {
     if (const auto *ps = dynamic_cast<const x3d::nodes::PointSet *>(node)) pointSet = ps;
@@ -690,6 +695,47 @@ TEST_CASE("HAnim import keeps small rig rotations and morphed point positions") 
   REQUIRE(coord->getPoint().size() == 1);
   CHECK(coord->getPoint()[0].x == doctest::Approx(4));
   CHECK(std::abs(coord->getPoint()[0].y - 0.0004f) < 1e-7f);
+}
+
+TEST_CASE("HAnim import adds no joint for the rounding of a large bind") {
+  // Rotated joints below a rig in centimetres, with the constant scale
+  // channels that many exporters write.
+  imp::ImportScene s;
+  const std::vector<std::string> names = {"Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase"};
+  s.nodes.resize(names.size() + 1);
+  s.nodes[0].trs = imp::Trs{{}, {0, 0, 0, 1}, {100, 100, 100}};
+  s.nodes[0].childIndices = {1};
+  s.roots = {0};
+  imp::ImportSkin skin;
+  imp::ImportAnimation move;
+  auto world = sdk::Mat4::scale({100, 100, 100});
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    const int node = static_cast<int>(i) + 1;
+    const float x = 0.3f + 0.1f * static_cast<float>(i), y = 0.5f, z = -0.2f;
+    const float w = std::sqrt(1 - x * x - y * y - z * z);
+    auto &joint = s.nodes[i + 1];
+    joint.name = names[i];
+    joint.trs = imp::Trs{{0.1f, 0.4f, 0.3f}, {x, y, z, w}, {1, 1, 1}};
+    if (i + 1 < names.size()) joint.childIndices = {node + 1};
+    const float angle = 2 * std::acos(w), sine = std::sqrt(1 - w * w);
+    world = world * sdk::Mat4::translation({0.1f, 0.4f, 0.3f}) *
+            sdk::Mat4::rotation({x / sine, y / sine, z / sine, angle});
+    imp::Mat4 inverse;
+    inverse.m = world.inverse().m;
+    skin.joints.push_back(node);
+    skin.inverseBind.push_back(inverse);
+    move.channels.push_back({imp::AnimationChannel::Path::Scale, imp::AnimationChannel::Interpolation::Linear,
+                             node, {0, 1}, {1, 1, 1, 1, 1, 1}});
+  }
+  s.skins.push_back(skin);
+  s.animations.push_back(move);
+  imp::EmitOptions opts;
+  SUBCASE("plain") {}
+  SUBCASE("aligned") { opts.hanim = true; }
+  imp::EmitReport report;
+  imp::emitDocument(s, opts, &report);
+  CHECK(report.joints == names.size());
+  CHECK(report.warnings.empty());
 }
 
 TEST_CASE("HAnim import retains a singular frame and maps the joints") {

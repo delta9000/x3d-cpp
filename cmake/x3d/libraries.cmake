@@ -169,6 +169,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/geometry/GeometryBounds.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/NodeKind.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickMesh.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/DrawnRegion.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PickSystem.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/PrimitiveBoxes.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/scene/SceneEdge.cpp"
