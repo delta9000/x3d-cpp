@@ -24,6 +24,8 @@ struct DrawnRegion {
   static bool changedBy(const nodes::X3DNode &n);
   /// Continue below `n`. `isLayer`: it is an entry of LayerSet.layers.
   void enter(const nodes::X3DNode &n, bool isLayer, int surfaceWidth, int surfaceHeight);
+  /// The whole of a layer: an entry of LayerSet.layers, or null.
+  static DrawnRegion ofLayer(const nodes::X3DNode *layer, int surfaceWidth, int surfaceHeight);
   static DrawnRegion of(const extract::PathKey &path, int surfaceWidth, int surfaceHeight);
 
   bool cut() const { return viewport != layer || !clip.full(); }
@@ -37,6 +39,7 @@ public:
   static std::optional<PointerSight> of(const extract::Picture &picture,
                                         const extract::ViewportFractions &layer, const Ray &ray);
 
+  /// Whether it is in this part of the picture.
   bool within(const extract::ViewportFractions &viewport) const;
   /// Whether content of `region` can show at the position.
   bool shows(const DrawnRegion &region) const;

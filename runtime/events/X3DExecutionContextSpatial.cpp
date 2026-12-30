@@ -29,13 +29,19 @@ std::shared_ptr<const extract::Picture> X3DExecutionContext::pictureNow(const X3
   if (!scene_ || (layer && !layering::ordinalOf(layerIndex().layerSet(), layer))) return nullptr;
   auto picture = std::make_shared<extract::Picture>(extract::Picture{cameraOf(layer)});
   if (viewCount() < 2 || layer != activeLayer()) return picture;
-  // The host does not say which of its views the ray points into.
+  // The host does not say which of its views the ray points into. Views from one
+  // eye share their lines of sight, so prefer one with the ray in its picture.
+  bool found = false;
   for (std::size_t view = 0; view < viewCount(); ++view) {
     const auto size = viewSurface(view);
-    DrawnRegion region;
-    if (layer) region.enter(*layer, true, size.width, size.height);
+    const auto region = DrawnRegion::ofLayer(layer, size.width, size.height);
     extract::Picture seen{cameraOf(layer, view), size.width, size.height};
-    if (PointerSight::of(seen, region.layer, ray)) return std::make_shared<extract::Picture>(std::move(seen));
+    const auto sight = PointerSight::of(seen, region.layer, ray);
+    if (!sight) continue;
+    const bool inside = sight->within(region.layer);
+    if (inside || !found) *picture = std::move(seen);
+    if (inside) break;
+    found = true;
   }
   return picture;
 }
@@ -300,6 +306,13 @@ bool X3DExecutionContext::visitPicks(
   if (view && !eye) throw std::out_of_range("view has no eye");
   const auto *scope = layer.restrict ? layer.layer : activeLayer();
   const auto frames = frameSource(view);
+  if (view && layer.picture) {
+    // The caller names the view: what else the ray could point into does not count.
+    const auto &size = frames.surface;
+    if (PointerSight::of({frames.camera(scope), size.width, size.height},
+                         DrawnRegion::ofLayer(scope, size.width, size.height).layer, worldRay))
+      layer.picture = nullptr;
+  }
   return pick_.visitHits(worldRay, bounds_, eye ? eye->position : cameraWorldPosition(scope),
                          eye ? eye->up : cameraWorldUp(scope), kMaxGraphWalkVisits, &transforms_,
                          layer, &frames, visit,

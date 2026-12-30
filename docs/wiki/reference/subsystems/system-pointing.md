@@ -92,7 +92,7 @@ ctx.setPointerLayerRays(std::vector<PointerState::LayerRay>{{layer, ray}, ...});
 | Drag | A grab tracks its layer's ray (`PointerState::rayFor(layer)`). A host can supply a bearing with `pickDistance = 0` outside the viewport to continue the drag. |
 | Occurrence frames | A sensor takes its frame from the pick path (`ctx.worldOf(sensor, pick.path)`): a DEF/USE'd sensor reports `hitPoint_changed`, `hitNormal_changed` and drag outputs in the coordinates of the occurrence that was picked (§20.2.1), and one under a LayoutGroup, LayoutLayer or ScreenGroup in its layout coordinates (see [Layout](layout.md)). |
 | Clip distance | A positive `LayerRay.pickDistance` limits hits to that world distance from the ray origin. The default is unlimited. |
-| The picture | Setting a ray also keeps the camera of that moment, so that a camera which moves in the next tick does not move the pointer in the picture. With views of `setViews`, it is the camera of the first view that has the ray as a line of sight. `LayerRay.picture` names another camera and size; from C it is always what the library kept. |
+| The picture | Setting a ray also keeps the camera of that moment, so that a camera which moves in the next tick does not move the pointer in the picture. With views of `setViews`, it is the camera of the first view whose picture the ray falls in, so for an inset over a wider view from the same eye name the view in `pickAll`. `LayerRay.picture` names another camera and size; from C it is always what the library kept. |
 | No layer rays | `pickPointer()` is `pick(ray)` with the single `setPointer` ray. |
 
 `PickResult.layer` names the hit's layer (nullptr for layer 0).

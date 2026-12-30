@@ -2021,7 +2021,17 @@ check "a missing prototype in an EXTERNPROTO's file exits 4" "$ec" "4"
 check "each loss there is listed once" \
     "$(loss "$TD/loss.json" 'sorted((l["content"], l["file"].split("/")[-1]) for l in r["losses"])')" \
     "[('field', 'nested.x3d'), ('node', 'nested.x3d')]"
-check "each loss there is printed once" "$(grep -c Undeclared "$TD/loss.err"),$(grep -c nofield "$TD/loss.err")" "1,1"
+check "each loss there is printed once" "$(grep -c "Undeclared" "$TD/loss.err"),$(grep -c nofield "$TD/loss.err")" "1,1"
+# What only the file's own scene loads is no loss, unless an Inline shows that scene.
+echo "<X3D profile='Full' version='4.0'><Scene><ProtoDeclare name='P'><ProtoBody><Shape><Box/></Shape></ProtoBody></ProtoDeclare><ProtoInstance name='P'/><Inline url='\"away.x3d\"'/></Scene></X3D>" > "$TD/protos/demo.x3d"
+extern="<ExternProtoDeclare name='P' url='\"demo.x3d#P\"'/><ProtoInstance name='P'/>"
+echo "<X3D profile='Full' version='4.0'><Scene>$extern</Scene></X3D>" > "$TD/protos/only.x3d"
+echo "<X3D profile='Full' version='4.0'><Scene>$extern<Inline url='\"demo.x3d\"'/></Scene></X3D>" > "$TD/protos/both.x3d"
+check "a library's own scene loses nothing of its prototype" \
+    "$("$CLI" extract "$TD/protos/only.x3d" -o "$TD/protos/out.stl" --fail-on-loss 2>&1 >/dev/null | grep -c away; "$CLI" extract "$TD/protos/only.x3d" -o "$TD/protos/out.stl" --fail-on-loss 2>/dev/null; echo $?)" "0
+0"
+ec=$("$CLI" extract "$TD/protos/both.x3d" -o "$TD/protos/out.stl" --fail-on-loss 2>"$TD/loss.err"; echo $?)
+check "a library that is also inlined loses what its scene could not load" "$ec,$(grep -c away "$TD/loss.err")" "4,1"
 
 # What a GLB cannot hold although a RenderItem or extras exist for its kind.
 cat > "$TD/kinds.x3d" <<'X3D'

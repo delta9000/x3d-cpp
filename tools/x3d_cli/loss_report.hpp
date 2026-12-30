@@ -63,8 +63,9 @@ public:
     /// The warnings of a model import.
     void addImportLosses(const x3d::runtime::importer::ImportReport &report, const std::string &file = {});
     /// PROTO instances and Inlines that did not resolve, for a command
-    /// whose output holds what they stand for.
-    void addSceneLosses(const sdk::X3DDocument &doc, const std::string &file = {});
+    /// whose output holds what they stand for. `read`: what the document asks
+    /// of its prototypes in vain; `loads`: the files it could not load.
+    void addSceneLosses(const sdk::X3DDocument &doc, const std::string &file = {}, bool read = true, bool loads = true);
     /// Why the command gave up, for a body that returns an exit code instead
     /// of throwing.
     void setError(std::string error) { error_ = std::move(error); }

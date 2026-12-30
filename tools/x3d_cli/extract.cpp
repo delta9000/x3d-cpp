@@ -186,11 +186,13 @@ int cmdExtract(const std::vector<std::string> &args) {
                                                  const x3d::runtime::importer::ImportReport *import) {
         if (!inlined.insert(path).second) return;
         if (read.insert(path).second) nested.addReaderLosses(child, false, path);
-        if (!libraries.contains(path)) nested.addSceneLosses(child, path);
+        nested.addSceneLosses(child, path, !libraries.contains(path));
         if (import) nested.addImportLosses(*import, path);
     }, [&](const std::string &path, const sdk::X3DDocument &library) {
         if (read.insert(path).second) nested.addReaderLosses(library, false, path);
-        if (libraries.insert(path).second && !inlined.contains(path)) nested.addSceneLosses(library, path);
+        // What its own scene loads is not part of the prototype, and what a
+        // prototype loads the main scene reports.
+        if (libraries.insert(path).second && !inlined.contains(path)) nested.addSceneLosses(library, path, true, false);
     });
     printWarnings(doc, std::cerr);
     losses.addReaderLosses(doc, false);

@@ -121,6 +121,12 @@ void DrawnRegion::enter(const nodes::X3DNode &n, bool isLayer, int surfaceWidth,
   if (isLayer) layer = viewport;
 }
 
+DrawnRegion DrawnRegion::ofLayer(const nodes::X3DNode *layer, int surfaceWidth, int surfaceHeight) {
+  DrawnRegion region;
+  if (layer) region.enter(*layer, true, surfaceWidth, surfaceHeight);
+  return region;
+}
+
 DrawnRegion DrawnRegion::of(const extract::PathKey &path, int surfaceWidth, int surfaceHeight) {
   DrawnRegion region;
   const auto *layer = layering::layerOfPath(path);

@@ -226,6 +226,41 @@ TEST_CASE("a camera that moves in the tick leaves the pointer where it was in th
   }
 }
 
+TEST_CASE("a pointer in the second of two views from one eye") {
+  auto session = loadCut(kEye + "<Viewport clipBoundary='0 0.5 0 1'>" + boxAt("Ahead", "0 0 0") + boxAt("Side", "10 0 1.6") + "</Viewport>");
+  auto &ctx = session->context();
+  // Two walls of a room, and a zoomed view of the first.
+  const Mat4 ahead = Mat4::translation({0, 0, -10}), side = Mat4::rotation(SFRotation{0, 1, 0, 0.87f}) * ahead;
+  std::vector<Mat4> views;
+  for (const auto &[matrix, angle] : {std::pair{ahead, 0.8f}, {side, 0.8f}, {ahead, 0.4f}}) {
+    extract::CameraDesc camera;
+    camera.fieldOfView = angle;
+    camera.nearPlane = 0.1f;
+    camera.farPlane = 100;
+    views.push_back(extract::projection(camera, 1) * matrix);
+  }
+  const std::vector<ViewPixels> sizes(3, {400, 400});
+  REQUIRE(session->setViewVolumes(views, {}, ClipDepth::ZeroToOne, sizes));
+  session->tick(1);
+  const auto point = [&](std::size_t view, float px) {
+    ctx.setPointer(extract::cameraRay(ctx.cameraOf(nullptr, view), {0, 0, 400, 400}, px, 200));
+    ctx.setPointerPresent(true);
+    const auto met = ctx.pickPointer();
+    const auto named = session->pickAll(std::nullopt, 1, view);
+    const auto pixel = session->pickPixel(view, px, 200, 1);
+    CHECK(named.hits.empty() == pixel.hits.empty());
+    if (!named.hits.empty() && !pixel.hits.empty()) CHECK(named.hits[0].node == pixel.hits[0].node);
+    return std::pair{met.hit ? met.node->getDEF() : "nothing", named.hits.empty() ? "nothing" : named.hits[0].node->getDEF()};
+  };
+  using Names = std::pair<std::string, std::string>;
+  CHECK(point(0, 100) == Names{"Ahead", "Ahead"}); // the middle of the left half
+  CHECK(point(0, 200) == Names{"nothing", "nothing"});
+  CHECK(point(1, 100) == Names{"Side", "Side"});
+  CHECK(point(1, 300) == Names{"nothing", "nothing"});
+  CHECK(point(2, 100).second == "Ahead");
+  CHECK(point(2, 300).second == "nothing");
+}
+
 TEST_CASE("cuts that come, go and move with the scene") {
   auto session = loadCut(kEye + "<LayerSet activeLayer='1' order='1'><Layer DEF='L'>" + kEye +
                          "<Transform DEF='Moved'><Group DEF='G'>" + boxAt("Box", "0 0 0") + "</Group></Transform></Layer></LayerSet>");
