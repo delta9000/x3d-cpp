@@ -195,7 +195,8 @@ of PROTO instances and Inlines have a name that leads to them:
 
 An instance that is the first node of another PROTO's body has no name of its own:
 its parts are named as parts of the outer instance. A name longer than 256 bytes
-is not repeated in the names below it.
+is not repeated in the names below it, and a PROTO name or a body DEF of that length
+gives way to `<Type>#<index>`.
 
 A feed
 item is named by the DEF nearest the leaf of its path. An unnamed Shape takes

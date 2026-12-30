@@ -167,7 +167,7 @@ TEST_CASE("trace names lead to the parts of PROTO instances and Inlines") {
   CHECK_FALSE(tracer.nodeNamed("Shape#2"));
 
   auto inlined = x3d::sdk::parseDocument(
-      "<X3D profile='Full' version='4.0'><Scene><Inline DEF='Room' url='\"r.x3d\"'/><Group DEF='Lid'/></Scene></X3D>", x3d::sdk::Encoding::XML);
+      "<X3D profile='Full' version='4.0'><Scene><Inline DEF='Room' url='\"trace-names-room.x3d\"'/><Group DEF='Lid'/></Scene></X3D>", x3d::sdk::Encoding::XML);
   x3d::runtime::SessionOptions options;
   options.inlineResolver = [](const x3d::core::MFString &, const std::string &) {
     return std::make_shared<x3d::runtime::Scene>(std::move(x3d::sdk::parseDocument(
