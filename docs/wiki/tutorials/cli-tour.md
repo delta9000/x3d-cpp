@@ -16,7 +16,11 @@ convert it to another encoding, validate it, watch its behavior run, drive it
 with input, export its geometry, write its canonical form, and import the
 exported model back. You write no code.
 
-You need an x3d-cpp checkout, and a C++20 compiler, a C compiler, CMake 3.21 or
+You need the `x3d` tool. The quickest way is to [download a development
+build](../how-to/get-the-tools.md) and put its `bin` folder on your `PATH`; then
+go to [step 1](#1-write-the-scene).
+
+To build it yourself, you need an x3d-cpp checkout, and a C++20 compiler, a C compiler, CMake 3.21 or
 later, Ninja and `git` to build it. If you already ran the
 [install](../how-to/build-and-install.md#install-the-c-library-and-the-tools),
 run this in the checkout to put the tool on your `PATH`:

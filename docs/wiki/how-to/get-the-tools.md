@@ -102,4 +102,5 @@ x3drc-mcp --serve scene.x3d --role editor
 ## Next steps
 
 - [Tour the x3d command line](../tutorials/cli-tour.md)
+- [Write a scene with an agent](write-a-scene-with-an-agent.md)
 - [Use x3d-cpp from Python](use-x3d-cpp-from-python.md)
