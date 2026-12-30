@@ -77,6 +77,35 @@ test('screenPoint gives the place where a pointer meets the world point', async 
   }
 });
 
+test('with drawing off, clicks and screenPoint follow layers, a new size and a stretched canvas', async () => {
+  const { browser, canvas, view, fire, done } = await running(`<LayerSet activeLayer='1' order='0 1'><Layer DEF='L'>
+    <Viewport DEF='P' clipBoundary='0 1 0 1'/><Viewpoint DEF='V' position='0 0 10'/>
+    <Group><TouchSensor DEF='T'/><Shape><Box/></Shape></Group></Layer></LayerSet>`);
+  try {
+    pumpFrame();
+    view.drawing = false;
+    let touches = 0;
+    browser.node('T').on('touchTime', () => touches++);
+    const click = () => { const [clientX, clientY] = view.screenPoint([0, 0, 0]); fire('pointerdown', { clientX, clientY }); pumpFrame(); fire('pointerup', { clientX, clientY }); pumpFrame(); return clientX; };
+    assert.equal(Math.round(click()), 32);
+    browser.node('V').set('position', [3, 0, 10]); pumpFrame();
+    assert.ok(click() < 32);
+    browser.node('P').set('clipBoundary', [0.5, 1, 0, 1]); browser.node('V').set('position', [0, 0, 10]); pumpFrame();
+    assert.equal(Math.round(click()), 48);
+    browser.node('P').set('clipBoundary', [0, 1, 0, 1]); browser.node('V').set('position', [3, 0, 10]);
+    const sizes = [], { setSurface } = browser;
+    browser.setSurface = function (...a) { sizes.push(a); return setSurface.apply(this, a); };
+    canvas.clientWidth = 128; pumpFrame(); pumpFrame();
+    assert.deepEqual(sizes, [[128, 64]]);
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 64, height: 64 });   // squeezed to half
+    click();
+    assert.equal(touches, 4);
+    browser.unload();
+    assert.equal(view.view, null, 'an unloaded world is dropped');
+    assert.equal(view.screenPoint([0, 0, 0]), null);
+  } finally { done(); }
+});
+
 // A canvas whose GPU finishes frames only when told to.
 async function behind(body) {
   let waiting = [];
@@ -245,4 +274,17 @@ test('<x3d-viewer> captures the world it has, whatever became of the first one',
   await assert.rejects(capture({ ready: Promise.resolve(), gpuProblem: 'WebGPU required.' }), /WebGPU required/);
   const lost = { ready: Promise.resolve(), view: { async capture() { lost.gpuProblem = 'The GPU device was lost.'; throw new Error('mapAsync'); } } };
   await assert.rejects(capture(lost), /device was lost/);
+});
+
+test('<x3d-viewer> passes drawing and screenPoint on to its canvas', async () => {
+  const { X3DViewerElement } = await page('x3d-element.js');
+  const element = Object.create(X3DViewerElement.prototype);
+  assert.equal(element.drawing, true);
+  assert.equal(element.screenPoint([0, 0, 0]), null);
+  element.drawing = false;   // before the viewer has started
+  assert.equal(element.drawing, false);
+  Object.assign(element, { browser: { session: 1 }, view: { screenPoint: p => p.slice(0, 2) } });
+  element.drawing = true;
+  assert.equal(element.view.drawing, true);
+  assert.deepEqual(element.screenPoint([1, 2, 3]), [1, 2]);
 });

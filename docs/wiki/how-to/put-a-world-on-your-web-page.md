@@ -54,8 +54,8 @@ and this as `crate.x3d`:
 </Scene></X3D>
 ```
 
-A world with rigid bodies or PointProperties needs `profile="Full"`. [`x3d validate`](get-the-tools.md)
-names what a profile lacks.
+Rigid bodies, PointProperties and some other nodes are not in the Immersive profile:
+[`x3d validate`](get-the-tools.md) names them, and `profile="Full"` has them all.
 
 ## 3. Connect the page and the world
 
@@ -152,7 +152,7 @@ a blue box.
 - The first picture takes about 10 seconds, and a world with many materials a minute, because the
   CPU compiles each shader. Later ones take seconds, and on a busy machine as long as the first. Use a
   small window and one browser at a time.
-- Set `viewer.drawing = false` once the world has loaded. The world runs on and takes clicks at full
+- Set `viewer.drawing = false` in `page.js`, or as soon as `ready` resolves. The world runs on and takes clicks at full
   speed, and `capture()` still draws the pictures you ask for.
 - `viewer.screenPoint([x, y, z])` gives the place to click for a point of the world.
 - Wait for what a click should change, with `waitForFunction`, not for a fixed time. Check behaviour

@@ -106,7 +106,7 @@ with `viewer/` in front of each `href`, and add
 | `load(url)`, `loadString(text, baseURL)` | Load a world from a url or from text; the promise rejects with the reason when it does not load |
 | `capture()` | A promise of a PNG `Blob` of the world as it is now, at the element's size in device pixels. It draws the picture anew instead of reading the canvas. It rejects without WebGPU or a world |
 | `drawing` | `false` stops the drawing, not the world: clicks, fields, Scripts and animation go on, and `capture()` still draws. Default `true` |
-| `screenPoint([x, y, z])` | Where a world point shows, as `[clientX, clientY]`: a place for a label, or for a test to click. `null` behind the camera. Other geometry may cover the point, and it can lie outside the element |
+| `screenPoint([x, y, z])` | Where a world point shows, as `[clientX, clientY]`: a place for a label, or for a test to click. In a world with layers it is a point of the active layer. `null` behind the camera. Other geometry may cover the point, and it can lie outside the element |
 | `gpuProblem` | Why there is no picture, when WebGPU is missing or was lost; otherwise undefined. The world does not run then |
 | Event `x3d-load` | A world has loaded; `detail.browser` runs it |
 | Events `x3d-anchor`, `x3d-loadurl` | The user followed an Anchor out of the world, or a Script called `Browser.loadURL`. `detail` has `urls` and `parameters`; `preventDefault()` keeps the element from following it |

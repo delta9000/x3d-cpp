@@ -80,6 +80,10 @@ export class X3DViewerElement extends HTMLElement {
       if (this.browser?.session && this.msg.classList.contains('error')) this._say('');   // the world before the failed load is still running
     });
     bindFullscreen($('.full'), this);
+    if (Object.hasOwn(this, 'drawing')) {   // a page set it before this class was there
+      const { drawing } = this;
+      delete this.drawing; this.drawing = drawing;
+    }
     this.ready = this._init();
     this.ready.catch(() => {});   // the message shows it; callers awaiting `ready` still get it
   }
@@ -93,7 +97,7 @@ export class X3DViewerElement extends HTMLElement {
       try {
         this.view = await startWebGPUCanvas(this.canvas, browser,
           { glyphAtlas: glyphs.atlas, pageScroll: this.getAttribute('scroll') === 'page',
-            onFrame: () => this.pickers.sync(), onLost: why => this._noWebGPU(why) });
+            onFrame: () => this.pickers.sync(), onSkip: () => this.pickers.sync(), onLost: why => this._noWebGPU(why) });
         this.view.drawing = this.drawing;
       } catch (e) { this._noWebGPU(e.message); }
       browser.addEventListener('anchor', ev => this._anchor(ev, 'x3d-anchor'));
