@@ -18,9 +18,9 @@ with Library().load_string(DOOR, session=session) as scene:
     scene.listen("Handle", "touchTime", opened)
     scene.listen("Handle", "isOver", lambda over: print("pointer over the door:", over))
 
-    eye, forward = (0, 0, 10), (0, 0, -1)
+    scene.set_surface(800, 600)
     scene.tick(0)
     for time, button in ((1, False), (2, True), (3, False), (4, False)):
-        scene.set_pointer(eye, forward, button=button)
+        scene.set_window_pointer(400, 300, button=button)
         scene.tick(time)
     print("door rotation:", [round(v, 2) for v in scene.get_field("Door", "rotation")])

@@ -1,0 +1,9 @@
+- id: CONF-ENUM-STRING-QUOTES
+  component: Text
+  nodes: [FontStyle, Fog, NavigationInfo]
+  clause: "ISO/IEC 19776-1 5.15, ISO/IEC 19776-2"
+  severity: major
+  status: fixed
+  fields: [FontStyle.justify, Fog.fogType]
+  summary: "The XML writers left the values of enumerated string lists such as FontStyle.justify unquoted, and the ClassicVRML writer every enumerated value, so other readers rejected or misread them."
+  note: "Test: enum_quote_test."

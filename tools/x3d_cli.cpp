@@ -54,7 +54,8 @@ std::string topUsage() {
     return s +
            "\n"
            "Exit codes: 0 ok, 1 usage error, 2 parse, IO or run failure, 3 'validate' or\n"
-           "'import --verify' found issues, or 'render' drew an empty picture.\n";
+           "'import --verify' found issues or 'render' drew an empty picture, 4 content\n"
+           "lost ('convert', or --fail-on-loss).\n";
 }
 
 #ifdef _WIN32

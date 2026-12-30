@@ -408,6 +408,7 @@ static std::shared_ptr<ProtoDeclaration> resolveCompatibleExtern(
 struct PreparedPrototype {
   Scene::ProtoExpansionFrame frame;
   std::vector<ProtoBodyStatement> body;
+  std::optional<UnreadableDocument> unreadable = {}; // why an external frame has no declaration
 };
 
 static const std::string &declarationOrigin(const Scene::ProtoExpansionFrame &frame) {
@@ -466,12 +467,15 @@ static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
     if (!prepared.empty()) parse_meter::chargeProtoInstance();
     Scene::ProtoExpansionFrame frame{instance.declaration, {}};
     auto &declaration = frame.declaration;
+    LoadFailureScope failures;
+    std::optional<UnreadableDocument> unreadable; // met before a pending candidate
     if (const auto &external = instance.externDeclaration) {
       Scene::ExternCandidate candidate{external, external->sourceBaseUrl.value_or(base)};
       const bool separateCandidates = declaringCapabilities(instance, scene).limitsReferences();
       if (resume && resume->base == candidate.base && resume->declaration->name == external->name &&
           resume->declaration->url == external->url) {
         candidate.index = resume->index;
+        unreadable = std::move(resume->unreadable);
         resume.reset();
       }
       bool rejectedRecursion = false;
@@ -479,6 +483,7 @@ static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
         try {
           declaration = resolveCompatibleExtern(instance, scene, resolver, base, warnings, candidate.index);
         } catch (const x3d::codec::ProtoPendingError &pending) {
+          candidate.unreadable = unreadable ? std::move(unreadable) : failures.first();
           return Scene::PendingExternInstance{{}, pending.url(), std::move(candidate),
                                                guard.activeDeclarations, guard.depth};
         }
@@ -506,7 +511,8 @@ static std::optional<Scene::PendingExternInstance> preparePrimaryChain(
       return std::nullopt;
     }
     prepared.push_back({frame, declaration ? declaration->body.orderedStatements()
-                                           : std::vector<ProtoBodyStatement>{}});
+                                           : std::vector<ProtoBodyStatement>{},
+                        unreadable ? std::move(unreadable) : failures.first()});
     if (!declaration) break;
     const auto &body = prepared.back().body;
     const auto first = firstBodyNode(body);
@@ -619,15 +625,15 @@ static std::shared_ptr<X3DNode> expandInstanceWithPendingBody(
     inst.declaration = decl;
     if (!decl) {
       extract::ResourceDiagnostic typed;
-      typed.reason = extract::ResourceDiagnostic::Reason::Unresolved;
       typed.sourceUrl = inst.externDeclaration->sourceBaseUrl.value_or(baseUrl);
       typed.nodeType = "ExternProtoDeclare";
       typed.nodeDEF = inst.externDeclaration->name;
       typed.field = "url";
-      warnings.push_back(
-          {ProtoWarning::Kind::UnresolvedExtern, inst.name,
-           inline_detail::unresolvedDetail(inst.externDeclaration->url),
-           std::move(typed)});
+      std::string detail;
+      inline_detail::describeLoadFailure(inst.externDeclaration->url, primaryChain.front().unreadable,
+                                         detail, typed);
+      warnings.push_back({ProtoWarning::Kind::UnresolvedExtern, inst.name, std::move(detail),
+                          std::move(typed)});
       return nullptr;
     }
     // Retain the selected external source on the expanded ProtoInstance. The

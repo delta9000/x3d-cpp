@@ -65,9 +65,9 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Sessions and ticks | `x3d/session.hpp`: `RuntimeSession::create`, `tick` | `x3d_session_create`, `x3d_session_tick` | [Sessions](sessions.md) |
 | Loopback X3DRC | `x3drc::Server`, `WebSocketListener` | `x3d_session_x3drc_listen`, `x3d_session_x3drc_listen_text`, `x3d_session_x3drc_disconnect` | [Sessions](sessions.md#x3drc) |
 | Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` | [Sessions](sessions.md) |
-| Node paths | `RuntimeSession::pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
+| Node names and paths | `RuntimeSession::findDef`, `pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_find_def`, `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
 | Scene outline | `RuntimeSession::outline` | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at` | [Sessions](sessions.md#outline) |
-| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `editScene`, `addRoute`, `removeRoute` | `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_create_diagnostics`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_edit`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
+| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `editScene`, `addRoute`, `removeRoute` | `x3d_session_children`, `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_create_diagnostics`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_edit`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
 | Movies | `SceneExtractor::movies`, `MovieDecoder`, `SoundSystem::setMovieTrack` | `x3d_session_movie_at`, `x3d_movie_open`, `x3d_movie_frame_at`, `x3d_session_set_movie` | [Render feed](render-feed.md#movies) |
 | Microphones and streams | `SoundSystem::setAudioInputOpener` | `x3d_session_options.audio_input_handler` | [Services](services.md#audio) |
 | The running scene as text | `RuntimeSession::writeScene` | `x3d_session_write` | [Sessions](sessions.md#editing-a-running-scene) |
@@ -82,6 +82,8 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Requests made by autoRefresh | `extract::RefreshScope::current` | `x3d_resource_reply_refresh` | [Documents](documents.md#resource-handler) |
 | Limits of documents loaded at run time | `SessionOptions::parseLimits` | `x3d_load_options` of the session's document | [Documents](documents.md#load-options-and-cancel) |
 | Physics clock and capacity, Script and extraction limits, tessellation, voice count | `PhysicsOptions`, `JoltOptions`, `ScriptEngine`, `MeshBuildOptions`, `SoundSystem::setMaxVoices` | `x3d_session_options` | [Sessions](sessions.md#session-options) |
+| A window's pointer | `RuntimeSession::setPointer` | `x3d_session_set_window_pointer` | [Sessions](sessions.md#interaction) |
+| The nodes of a placement | `RuntimeSession::itemPath` | `x3d_session_item_path` | [Sessions](sessions.md#selecting-placements) |
 | Pointer rays per layer | `X3DExecutionContext::setPointerLayerRays` | `x3d_session_set_layer_rays` | [Sessions](sessions.md#interaction) |
 | Move the viewer in a held scene | `X3DExecutionContext::advanceViewer` | `x3d_session_advance_viewer` | [Sessions](sessions.md#interaction) |
 | View an object, level view, speed factor, collision off | `NavigationSystem::viewObject`, `levelView`, `setSpeedScale`, `setCollision` | `x3d_session_nav_view_object`, `x3d_session_nav_level`, `x3d_session_set_nav_speed`, `x3d_session_set_nav_collision` | [Sessions](sessions.md#interaction) |
@@ -127,10 +129,12 @@ or return C++ types and stay in the C++ SDK
 | C++ SDK feature | What a C host has |
 |---|---|
 | Host-implemented `ScriptEngine`, `PhysicsBackend`, `AudioBackend`, `TextureResolver` and `GeoProjection` | The backends linked into the library (`x3d_build_info.script_engine` and `physics_backend`, `enable_audio`), an out-of-process Script host (`x3d_script_host`), and the resource, texture decoder, glyph and shader callbacks in `x3d_session_options` |
+| [`NativePhysics`](../subsystems/physics-jolt.md#native-world-queries): segment casts, linear closing speeds and joint reactions of a world the host steps itself | None: a C host has no physics world of its own. A session reports [contacts](services.md#contacts) and body states |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | No native class registration. For foreign geometry, see [host document adaptation](render-feed.md#host-document-adaptation). |
 | `loadFile` with a `confineRoot` above the file's directory | `x3d_doc_load_file` reads includes only under the file's own directory. To read `../` urls, load from memory with a `resource_handler` |
 | `CanonicalXmlWriter` | The installed `x3d convert` writes canonical XML |
 | `ValidateOptions` (`fileHeader`, `resourceResolver`, `assetFiles`) | `x3d_doc_validate` checks the document alone. The installed `x3d validate --assets` checks its files |
+| `ImportWarning::content`, `effect` and `count` | The text of each warning in `x3d_diagnostics`. The installed `x3d import --report` writes all of it as JSON |
 | `ImportOptions::recompress` and `decoder` | `x3d_doc_import_file` keeps the model's own images. The installed `x3d import --recompress` rewrites them |
 | `MeshBuildOptions::nurbsWeightMode` | Premultiplied control points, as the X3D standard gives them |
 | `SessionOptions::disOptions`, and a `disNetwork` other than UDP | [`dis_handler`](services.md#dis) opens UDP with the default options |
@@ -293,6 +297,8 @@ What each minor added. A struct that came with a call is not listed.
 | 30 | `x3d_mesh_texcoord_weights_at` | [Render feed](render-feed.md) |
 | 31 | `x3d_session_contact_count`, `x3d_session_contact_at`; `x3d_session_options.report_contacts` | [Services](services.md#contacts) |
 | 32 | `x3d_session_item_normal_frames`, `x3d_session_item_normal_frame_key`, `x3d_session_item_normal_frame_range` | [Render feed](render-feed.md#normal-map-frames) |
+| 33 | `x3d_session_set_window_pointer`, `x3d_session_item_path` | [Sessions](sessions.md#interaction) |
+| 34 | `x3d_session_children` | [Sessions](sessions.md#editing-a-running-scene) |
 
 ## Related
 

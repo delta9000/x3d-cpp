@@ -6,6 +6,8 @@
 #ifndef X3D_RUNTIME_IMPORT_USD_USDCOMPOSE_HPP
 #define X3D_RUNTIME_IMPORT_USD_USDCOMPOSE_HPP
 
+#include "ImportScene.hpp"
+
 #include "prim-types.hh"
 
 #include <cstddef>
@@ -33,7 +35,7 @@ struct UsdComposition {
 /// be read, when arcs nest without end, or when the result would hold more
 /// than about `maxBytes`.
 UsdComposition composeUsd(UsdFiles &files, const std::string &rootKey, std::size_t maxBytes,
-                          std::vector<std::string> &warnings);
+                          ImportWarnings &warnings);
 
 } // namespace x3d::runtime::importer
 

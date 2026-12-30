@@ -226,7 +226,7 @@ current pose. An item a host draws from packed buffers has
 
 A failed assertion has two possible causes: the assertion misreads the
 specification, or the runtime does. Settle it against the clause text. Correct
-the assertion, or record a finding in `docs/conformance/findings.yaml` and mark
+the assertion, or [record a finding](../how-to/audit-a-requirement.md#record-a-finding) and mark
 the assertion with `finding: ID`.
 
 ## Relations

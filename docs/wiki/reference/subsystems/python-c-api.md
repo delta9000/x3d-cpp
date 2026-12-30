@@ -54,8 +54,11 @@ returns.
 ## Calling any C function
 
 `library.native` is the loaded `ctypes.CDLL` with every function of `x3d_c.h` declared,
-and `x3d_c.abi` has every struct, callback type and constant under its C name. Pass
-`scene.handle` where a function takes an `x3d_session *`:
+and `x3d_c.abi` has every struct with members, callback type and constant under its C name. Pass
+`scene.handle` where a function takes an `x3d_session *`. A type that C only declares, such as
+`x3d_mesh` or `x3d_delta`, is not in `abi`: make a `ctypes.c_void_p()` and pass `byref` of it where
+the function gives one. A pointer to a list of structs is one too; `ctypes.cast` it to
+`POINTER(abi.x3d_pick_step)`.
 
 ```python
 import ctypes
@@ -80,10 +83,10 @@ These parts of the C API have no method of their own:
 |---|---|
 | Documents | Editing, profile and version checks, resource urls (`x3d_doc_*` with `doc.handle`) |
 | Drawing | Glyph atlases, packed and external geometry, GPU skinning, particles, volumes, splats, shaders, generated textures, shadows and projectors, environment lights, outlines, bounding boxes, visible items, movies |
-| Navigation | Mouse, key and analog navigation (`x3d_session_nav_*`, `x3d_session_set_nav_*`), viewpoint groups, `x3d_fit_camera`, view offsets |
+| Navigation | Mouse and analog navigation, speed and mode (`x3d_session_nav_*`, `x3d_session_set_nav_*`), viewpoint groups, `x3d_fit_camera`, view offsets |
 | Host settings and state | Browser options, rendering properties, descriptions, font libraries, physics and H-Anim state, DIS |
 | Input and control | Touches, text input (`x3d_session_string_key`), room frames |
-| Paths and problems | NodePath objects; the Inline, Anchor, resource and room diagnostics |
+| Problems | The Anchor and room diagnostics |
 
 ## Generated declarations
 

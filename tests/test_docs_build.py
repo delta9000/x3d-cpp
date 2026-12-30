@@ -50,6 +50,42 @@ def test_strict_docs_build_rejects_missing_anchors_and_orphans(tmp_path, pages, 
     assert "WARNING" in output and diagnostic in output, output
 
 
+def test_docs_build_publishes_markdown_and_llms_txt(tmp_path):
+    front = "---\ntitle: {0}\nsummary: About {0}.\ntags: []\nupdated: 2026-01-01\nrelated: []\n---\n"
+    (tmp_path / "example.cpp").write_text(
+        "// --8<-- [start:part]\n  int included = 1;\n// --8<-- [end:part]\nint left_out;\n",
+        encoding="utf-8")
+    config = tmp_path / "mkdocs.yml"
+    docs = tmp_path / "docs"
+    (docs / "how-to").mkdir(parents=True)
+    (docs / "index.md").write_text(
+        front.format("Home") + "# Home\n\n[Task](how-to/task.md)\n", encoding="utf-8")
+    (docs / "how-to/task.md").write_text(
+        front.format("Task") + '# Task\n\n```cpp\n--8<-- "example.cpp:part"\n```\n', encoding="utf-8")
+    hook = tmp_path / "hook.py"
+    # The production hook without on_pre_build, which writes to the real docs tree.
+    hook.write_text((REPO / "scripts/mkdocs_hooks.py").read_text(encoding="utf-8")
+                    + "\ndel on_pre_build\n", encoding="utf-8")
+    config.write_text(yaml.safe_dump({
+        "site_name": "Wiki", "site_description": "All of it.", "site_url": "https://example.org/",
+        "docs_dir": str(docs), "site_dir": str(tmp_path / "site"), "hooks": [str(hook)],
+        "theme": {"name": "material"},
+        "markdown_extensions": [{"pymdownx.snippets": {
+            "base_path": [str(tmp_path)], "check_paths": True, "dedent_subsections": True}}],
+        "nav": [{"Home": "index.md"}, {"How-to": [{"Work": [{"Task": "how-to/task.md"}]}]}],
+    }), encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-m", "mkdocs", "build", "--strict", "-f", str(config)],
+        capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    site = tmp_path / "site"
+    assert (site / "how-to/task.md").read_text(encoding="utf-8") == (
+        "# Task\n\n```cpp\nint included = 1;\n```\n")
+    text = (site / "llms.txt").read_text(encoding="utf-8")
+    assert text.startswith("# Wiki\n\n> All of it.\n")
+    assert "## How-to: Work\n\n- [Task](https://example.org/how-to/task.md): About Task.\n" in text
+
+
 def test_docs_build_emits_a_mermaid_diagram(tmp_path):
     result = build_docs(tmp_path, {
         "index.md": "# Home\n\n```mermaid\nflowchart TB\n  A --> B\n```\n",
@@ -164,3 +200,11 @@ def test_not_found_page_links_from_any_address(hooks, caplog):
     assert not caplog.records
     hooks.not_found_page("<h1>Other</h1>", "https://example.org/wiki/")
     assert "heading changed" in caplog.text
+
+
+def test_llms_txt_lists_generated_sections_by_their_index_page(hooks):
+    nodes, decisions = hooks.NODE_INDEX, hooks.DECISION_INDEX
+    nav = [{"Reference": [{"X3D nodes": [{"Nodes": [nodes, {"Box": "reference/nodes/G/Box.md"}]}]}]},
+           {"Explanation": [{"Decisions": [decisions, {"1": "explanation/decisions/0001-x.md"}]}]}]
+    text = hooks.llms_txt(nav, {nodes: {"title": "Nodes", "summary": "All."}}, "W", "S", "https://e.org/")
+    assert re.findall(r"\]\(https://e.org/(.*?)\)", text) == [nodes, decisions]

@@ -44,6 +44,19 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   const x3d_node *first = nullptr;
   REQUIRE(x3d_session_child_at(session, nullptr, nullptr, 0, &first) == X3D_OK);
   CHECK(first == root);
+  const x3d_node *roots[3] = {};
+  REQUIRE(x3d_session_children(session, nullptr, nullptr, roots, 1, &count) == X3D_OK);
+  CHECK(count == 3);
+  CHECK((roots[0] == root && !roots[1]));
+  REQUIRE(x3d_session_children(session, nullptr, nullptr, roots, 3, &count) == X3D_OK);
+  for (size_t i = 0; i < 3; ++i) {
+    const x3d_node *at = nullptr;
+    CHECK(x3d_session_child_at(session, nullptr, nullptr, i, &at) == X3D_OK);
+    CHECK(roots[i] == at);
+  }
+  CHECK(x3d_session_children(session, root, "nope", roots, 3, &count) == X3D_ERR_NOT_FOUND);
+  CHECK(count == 0);
+  CHECK(x3d_session_children(session, nullptr, nullptr, nullptr, 1, &count) == X3D_ERR_ARGUMENT);
   REQUIRE(x3d_session_child_count(session, root, "children", &count) == X3D_OK);
   CHECK(count == 1);
   const x3d_node *shape = nullptr;
@@ -137,6 +150,26 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   CHECK(lost("<Group/>").empty());
   CHECK(x3d_session_create_diagnostics(session, nullptr) == X3D_ERR_ARGUMENT);
   CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API: a DEF name finds no node that left the scene") {
+  x3d_session *s = start("<X3D profile='Full' version='4.0'><Scene>"
+                         "<Group DEF='Root'><Transform DEF='Lamp'><Group DEF='Shade'/></Transform></Group>"
+                         "</Scene></X3D>");
+  const x3d_node *root = nullptr, *lamp = nullptr, *found = nullptr;
+  REQUIRE(x3d_session_find_def(s, "Root", &root) == X3D_OK);
+  REQUIRE(x3d_session_find_def(s, "Lamp", &lamp) == X3D_OK);
+  REQUIRE(x3d_session_find_path(s, "Lamp", &found) == X3D_OK);
+  REQUIRE(x3d_session_remove(s, root, "children", 0) == X3D_OK);
+  const float at[3] = {1, 2, 3};
+  const x3d_value value{X3D_SFVEC3F, 1, at};
+  CHECK(x3d_session_set_field(s, lamp, "translation", &value) == X3D_ERR_DETACHED);
+  for (const char *name : {"Lamp", "Shade"}) {
+    CHECK(x3d_session_find_path(s, name, &found) == X3D_ERR_NOT_FOUND);
+    CHECK(x3d_session_find_def(s, name, &found) == X3D_ERR_NOT_FOUND);
+    CHECK(std::string(x3d_last_error()) == "no node has the DEF name '" + std::string(name) + "'");
+  }
+  CHECK(x3d_session_destroy(s) == X3D_OK);
 }
 
 TEST_CASE("C feed: the item order places a late placement where a snapshot lists it") {
@@ -406,6 +439,7 @@ TEST_CASE("C API reads and writes SFImage and MFImage values") {
   CHECK(x3d_session_set_field(session, pixels, "image", &huge) == X3D_ERR_LIMIT);
   const x3d_value wrong{X3D_MFIMAGE, 1, &next};
   CHECK(x3d_session_set_field(session, pixels, "image", &wrong) == X3D_ERR_TYPE);
+  CHECK(std::string(x3d_last_error()).starts_with("image is SFImage, and the value is "));
   REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
   REQUIRE(x3d_session_get_field(session, pixels, "image", &value) == X3D_OK);
   REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);

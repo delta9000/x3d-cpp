@@ -29,12 +29,23 @@ On macOS: `xcode-select --install`, then `brew install cmake ninja`.
 The default options need nothing else and no network access.
 [Optional dependencies](#optional-dependencies) lists what each option adds.
 Running the test suite also needs [uv](https://docs.astral.sh/uv/), or Python 3
-with PyYAML.
+with PyYAML. `uv sync` installs the Python tools and the clang-format that
+formats the generated bindings; a system clang-format is not used.
 
-The tasks run on [mise](https://mise.jdx.dev/getting-started.html); each one's
-commands are in `mise.toml` for running by hand.
+The tasks run on [mise](https://mise.jdx.dev/getting-started.html).
 `mise install` installs the tools pinned in `mise.toml`. Tasks use `uv run`
 for Python commands, so you don't need to activate a virtual environment.
+[Commands without mise](gates.md#commands-without-mise) has the gates' commands
+for running by hand.
+
+Where the network allows npm but not mise's own downloads, as in many
+containers, take mise from npm and let it use the uv that is on `PATH`:
+
+```sh
+npm install -g @jdxcode/mise
+mise trust
+export MISE_DISABLE_TOOLS=uv,conda:shader-slang
+```
 
 ### Python and architectures
 

@@ -12,6 +12,7 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -47,9 +48,16 @@ TEST_CASE("meshInlineResolver: InlineGeometry reads a glTF file") {
 <Shape DEF='Direct'><InlineGeometry DEF='IG' solid='true' url='"sub/twobox.glb"'/></Shape>
 <Inline url='"sub/part.x3d"'/>)"));
 
+  std::vector<std::pair<std::string, bool>> loaded; // file, whether it is a model
   auto doc = x3d::codec::parseFile((dir / "scene.x3d").string(), "", {},
                                    x3d::codec::localFileProtoResolver,
-                                   importer::meshInlineResolver());
+                                   importer::meshInlineResolver(importer::builtinBackends(), [&](const std::string &path, const X3DDocument &, const importer::ImportReport *import) {
+                                     loaded.emplace_back(fs::path(path).filename().string(), import != nullptr);
+                                   }));
+  // The observer sees every file once loaded, nested ones first, and which
+  // are models.
+  CHECK(std::ranges::count(loaded, std::pair<std::string, bool>{"twobox.glb", true}) == 2);
+  CHECK(std::ranges::count(loaded, std::pair<std::string, bool>{"part.x3d", false}) == 1);
   for (const auto &w : doc.inlineWarnings) MESSAGE(w.detail);
   CHECK(doc.inlineWarnings.empty());
   auto direct = geometryOf(doc.scene, "Direct");
@@ -220,6 +228,33 @@ TEST_CASE("meshInlineResolver: a file that is not X3D is passed over") {
   const auto scene = load({"page.x3d", "backup.x3d"}, dir.generic_string());
   REQUIRE(scene);
   CHECK(scene->resolve("Backup"));
+  fs::remove_all(dir);
+}
+
+TEST_CASE("Inline loaders for models say why a file they got could not be used") {
+  const std::string broken = "<X3D><Scene><Group></Scene></X3D>";
+  const auto reason = [](const InlineResolver &load, const std::string &url, const std::string &base) {
+    const LoadFailureScope failures;
+    CHECK_FALSE(load({"missing.x3d", url}, base));
+    REQUIRE_MESSAGE(failures.first().has_value(), url);
+    CHECK(failures.first()->url == url);
+    return failures.first()->reason;
+  };
+  const auto loaders = importer::assetResolversWithGltf([&](const std::string &url, extract::AssetKind) {
+    if (url.ends_with("missing.x3d")) return extract::AssetResult::makeFailed();
+    return extract::AssetResult::makeReady(bytesOf(url.ends_with(".gltf") ? "{\"asset\"" : broken));
+  });
+  CHECK(reason(loaders.inlineScene, "bad.x3d", "https://example.org").find("</Scene>") != std::string::npos);
+  CHECK_FALSE(reason(loaders.inlineScene, "bad.gltf", "https://example.org").empty());
+
+  const fs::path dir = fs::temp_directory_path() / "x3d_mesh_inline_malformed";
+  fs::create_directories(dir);
+  write(dir / "bad.x3d", broken);
+  const InlineResolver load = importer::meshInlineResolver();
+  CHECK(reason(load, "bad.x3d", dir.generic_string()).find("</Scene>") != std::string::npos);
+  const LoadFailureScope failures;
+  CHECK_FALSE(load({"missing.x3d"}, dir.generic_string()));
+  CHECK_FALSE(failures.first());
   fs::remove_all(dir);
 }
 

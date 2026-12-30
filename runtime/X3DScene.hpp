@@ -6,6 +6,7 @@
 #include "CoreTypes.hpp"
 #include "DynamicField.hpp"
 #include "FieldRead.hpp"
+#include "InlineResolver.hpp"
 #include "X3DImportExport.hpp"
 #include "X3DAuthoredScalarFields.hpp"
 #include "X3DHeader.hpp"
@@ -145,6 +146,7 @@ public:
     std::vector<std::string> urls;
     std::size_t candidate = 0;
     bool rejectedCapabilities = false;
+    std::optional<UnreadableDocument> unreadable = {};
   };
   std::unordered_map<const X3DNode *, InlineFallbackCursor> pendingInlineFallbacks;
   /// EXTERNPROTO candidate URLs whose bytes were pending during expansion, in
@@ -156,6 +158,7 @@ public:
     std::shared_ptr<ExternProtoDeclaration> declaration;
     std::string base;
     std::size_t index = 0;
+    std::optional<UnreadableDocument> unreadable = {}; // met before `index`
   };
   struct ProtoExpansionFrame {
     std::shared_ptr<ProtoDeclaration> declaration;

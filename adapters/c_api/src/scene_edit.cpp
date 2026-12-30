@@ -198,6 +198,27 @@ x3d_status x3d_session_child_at(const x3d_session *pointer, const x3d_node *pare
   });
 }
 
+x3d_status x3d_session_children(const x3d_session *pointer, const x3d_node *parent, const char *field,
+                                const x3d_node **out, size_t capacity, size_t *count) {
+  if (count) *count = 0;
+  return boundary([&] {
+    auto &total = output(count);
+    require(out || capacity == 0, X3D_ERR_ARGUMENT, "out is null");
+    const auto &session = checkedSession(pointer);
+    std::shared_ptr<sdk::X3DNode> hold;
+    auto *node = parentOf(session, parent, hold);
+    std::vector<std::shared_ptr<sdk::X3DNode>> nodes;
+    try {
+      nodes = session.runtime->childNodes(node, fieldName(field));
+    } catch (const x3d::runtime::SceneEditError &e) {
+      throw OwnedError{statusOf(e.kind), e.what()};
+    }
+    for (std::size_t i = 0; i < nodes.size() && i < capacity; ++i)
+      out[i] = nodes[i] ? handleFor(session, nodes[i]) : nullptr;
+    total = nodes.size();
+  });
+}
+
 x3d_status x3d_session_create_nodes(x3d_session *pointer, const char *text, const x3d_node **out,
                                     size_t capacity, size_t *count) {
   if (count) *count = 0;

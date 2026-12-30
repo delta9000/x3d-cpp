@@ -2,6 +2,7 @@
 #ifndef X3D_CLI_DETAIL_HPP
 #define X3D_CLI_DETAIL_HPP
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,9 @@ class X3DDocument;
 
 namespace x3d::runtime::importer {
 class BackendRegistry;
+struct ImportReport;
+using InlineObserver = std::function<void(const std::string &path, const X3DDocument &document,
+                                          const ImportReport *import)>;
 }
 
 namespace x3d::cli {
@@ -36,10 +40,13 @@ OutFmt fmtFromExt(const std::string &e);
 OutFmt fmtFromFlag(const std::string &f);
 
 runtime::importer::BackendRegistry importBackends();
-runtime::X3DDocument parseInput(const std::string &path);
+/// `onInline` sees each file that an Inline loads (importer::InlineObserver).
+runtime::X3DDocument parseInput(const std::string &path,
+                                const runtime::importer::InlineObserver &onInline = {});
 /// parseInput() with a command's error text: names the path, and says when
 /// there is no such file or it is a directory.
-runtime::X3DDocument loadInput(const std::string &path);
+runtime::X3DDocument loadInput(const std::string &path,
+                               const runtime::importer::InlineObserver &onInline = {});
 std::string validateJson(const std::string &path);
 
 void writeOutput(const std::string &out, const std::string &content);

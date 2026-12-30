@@ -312,6 +312,13 @@ def test_field_references_must_exist():
         "B": ["fields: NurbsSet.nope is not a field of NurbsSet"]}
 
 
+def test_style_is_a_field_of_the_font_style_nodes_only():
+    nodes, _, _ = cv.load_uom_model(cv.pathlib.Path(__file__).resolve().parents[1])
+    with_style = {name for name, node in nodes.items()
+                  if not node.is_abstract and "style" in {f.x3d_name or f.name for f in node.fields if cv.is_field(f)}}
+    assert with_style == {"FontStyle", "ScreenFontStyle"}
+
+
 # scene evidence
 def test_scene_field_refs_read_expectations_and_inputs():
     doc = {"inputs": [{"at": 0.1, "send": "Set.set_visible", "value": False}],

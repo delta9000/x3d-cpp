@@ -112,8 +112,9 @@ keep the session, call `x3d_session_tick` with elapsed seconds, and read
 `x3d_session_delta` after each tick. To draw the item, read its material and
 textures with `x3d_session_item_material`, its lights with
 `x3d_session_item_lights`, and the camera and background with
-`x3d_session_camera` and `x3d_session_environment`. See the
-[C API reference](../reference/c-api/index.md).
+`x3d_session_camera` and `x3d_session_environment`.
+[Drawing one frame](../reference/c-api/render-feed.md#drawing-one-frame) has the loop and the
+shading rules.
 
 ## Build without CMake
 
@@ -173,20 +174,58 @@ Create the session with options to install pointing-device sensors, Anchors,
 key-device sensors and navigation:
 
 ```c
-x3d_session_options options = { sizeof options };
+x3d_session_options options = { .struct_size = sizeof options };
 options.interaction = X3D_INTERACTION_ALL;
 options.anchor_handler = on_anchor;
 options.anchor_user = app;
 x3d_session_create(&doc, &options, &session);
+x3d_session_set_surface(session, 1280, 720, 0);   /* again when the window changes */
 ```
 
-Before each tick, pass the input that arrived since the last one:
+Pass the window's events on as they arrive. The library finds the ray through the pixel with the
+session's own camera:
+
+```c
+/* On every move, press and release. x and y count from the window's top left. */
+static void on_mouse(x3d_session *session, float x, float y, int button_down)
+{
+    x3d_window_pointer at = { .struct_size = sizeof at };
+    at.x = x;
+    at.y = y;
+    at.present = 1;
+    at.button = button_down != 0;
+    x3d_session_set_window_pointer(session, &at);
+}
+
+/* On the press and the release of W or the up arrow. */
+static void on_forward(x3d_session *session, int down)
+{
+    x3d_session_set_nav_key(session, X3D_NAV_KEY_FORWARD, down != 0);
+}
+```
+
+A tick takes one change of the button, so a click takes two: `touchTime` of a TouchSensor comes with
+the tick that takes the release. To drag a PlaneSensor, or the view, keep `button` 1 while you pass
+the moves. To make a click from code, tick between its parts:
+
+```c
+on_mouse(session, 640, 360, 1);
+x3d_session_tick(session, now);
+on_mouse(session, 640, 360, 0);
+x3d_session_tick(session, now + 0.016);
+```
+
+To hear what the click did, add a listener for the sensor's `touchTime` or `isActive` with
+`x3d_session_add_field_listener`, or watch the draw list.
+A held navigation key walks at each tick by the time that went by, along the ground in WALK. It does
+nothing where `NavigationInfo.type` is `"NONE"`. The keys that KeySensor nodes read are separate
+calls: `x3d_session_key_character` and `x3d_session_action_key`.
+
+The other input, all of it for the next tick:
 
 | Input | Call |
 |---|---|
-| Pointer moved | `x3d_session_set_pointer` with the normalized screen position, the world ray through it from your camera, the button and the Shift, Ctrl and Alt modifiers |
-| Button pressed or released | `x3d_session_set_pointer` again as each event arrives, so that a click shorter than a frame is queued |
-| Arrow key held | `x3d_session_set_nav_key` |
+| Pointer in a host that draws with a projection of its own | `x3d_session_set_pointer` with the normalized screen position, the world ray through it from your camera, the button and the Shift, Ctrl and Alt modifiers |
 | Wheel | `x3d_session_nav_zoom` |
 | Secondary-button drag | `x3d_session_nav_pan` |
 | View All and Home commands | `x3d_session_nav_view_all` and `x3d_session_nav_reset` |

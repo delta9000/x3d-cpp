@@ -164,6 +164,11 @@ TEST_CASE("parse budget: maxFieldElements bounds a field value") {
   CHECK(limitError([&] { (void)parseDocument(text, Encoding::XML, "", localFileProtoResolver,
                                               localFileInlineResolver, "", limits); })
             .find("maxFieldElements") != std::string::npos);
+  // A single value that cannot be read counts too.
+  CHECK(limitError([&] { (void)parseDocument("<X3D version='4.0'><Scene><Transform scale='x 1 1 1 1 1 1 1'/></Scene></X3D>",
+                                              Encoding::XML, "", localFileProtoResolver,
+                                              localFileInlineResolver, "", limits); })
+            .find("maxFieldElements") != std::string::npos);
   limits.maxFieldElements = 12;
   CHECK_NOTHROW((void)parseDocument(text, Encoding::XML, "", localFileProtoResolver,
                                     localFileInlineResolver, "", limits));

@@ -685,8 +685,10 @@ localFileProtoResolver(const std::vector<std::string> &urls,
       throw;
     } catch (const std::bad_alloc &) {
       throw; // out of memory is fatal, not a lenient candidate failure
-    } catch (const std::exception &) {
-      // lenient: fall through to the next candidate url
+    } catch (const FileReadError &) {
+      // lenient: a file that cannot be read is as good as missing
+    } catch (const std::exception &error) {
+      runtime::LoadFailureScope::note(u, error.what()); // lenient: try the next candidate url
     }
     if (found)
       return found;
@@ -797,8 +799,10 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
       throw;
     } catch (const std::bad_alloc &) {
       throw; // out of memory is fatal, not a lenient candidate failure
-    } catch (const std::exception &) {
-      // lenient: try the next candidate url
+    } catch (const FileReadError &) {
+      // lenient: a file that cannot be read is as good as missing
+    } catch (const std::exception &error) {
+      runtime::LoadFailureScope::note(u, error.what()); // lenient: try the next candidate url
     }
     if (result)
       return result;

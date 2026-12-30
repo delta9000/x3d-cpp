@@ -17,6 +17,8 @@ hand-kept list:
   decision records and their status; appends the `related` pages that the text
   does not link; and sets how search ranks the page.
 - on_post_template gives the "not found" page links to go on from.
+- on_post_build publishes the Markdown of each page beside its HTML, at the
+  page's path in docs/wiki, and lists the pages in llms.txt.
 """
 from __future__ import annotations
 
@@ -27,6 +29,7 @@ import re
 import sys
 
 import yaml
+from markdown import Markdown
 from mkdocs.exceptions import PluginError
 
 REPO = pathlib.Path(__file__).resolve().parents[1]
@@ -61,6 +64,7 @@ STATUSES = ("Accepted", "Proposed", "Superseded", "Deprecated")
 
 _nav: list = []
 _meta: dict[str, dict] = {}
+_markdown: dict[str, str] = {}
 
 
 def on_pre_build(config, **kwargs) -> None:
@@ -98,7 +102,20 @@ def on_page_markdown(markdown, page, config, files, **kwargs):
         if uri.startswith(prefix):
             page.meta.setdefault("search", {"boost": boost})
             break
-    return add_related(markdown, uri, _meta)
+    _markdown[uri] = add_related(markdown, uri, _meta)
+    return _markdown[uri]
+
+
+def on_post_build(config, **kwargs):
+    site = pathlib.Path(config.site_dir)
+    includes = config.mdx_configs.get("pymdownx.snippets", {})
+    for uri, markdown in _markdown.items():
+        page = site / uri
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(with_snippets(markdown, includes).strip() + "\n", encoding="utf-8")
+    (site / "llms.txt").write_text(
+        llms_txt(_nav, _meta, config.site_name, config.site_description, config.site_url),
+        encoding="utf-8")
 
 
 def on_post_template(output, template_name, config, **kwargs):
@@ -354,3 +371,47 @@ def add_related(markdown: str, uri: str, meta: dict[str, dict]) -> str:
             gap = "\n" if re.match(r"(- |  )", section.rsplit("\n", 1)[-1]) else "\n\n"
             return section + gap + "\n".join(bullets) + "\n\n" + markdown[end:]
     return markdown.rstrip() + "\n\n## Related\n\n" + "\n".join(bullets) + "\n"
+
+
+# --- llms.txt -----------------------------------------------------------------
+
+def with_snippets(markdown: str, settings: dict) -> str:
+    """The text with the examples that pymdownx.snippets includes at render time."""
+    md = Markdown(extensions=["pymdownx.snippets"], extension_configs={"pymdownx.snippets": settings})
+    return "\n".join(md.preprocessors["snippet"].run(markdown.split("\n")))
+
+
+def llms_txt(nav: list, meta: dict[str, dict], name: str, summary: str, site_url: str) -> str:
+    """The page list of https://llmstxt.org: a heading per nav group, a line per page.
+
+    The node pages and the decision records are reached from their index pages.
+    """
+    def line(uri: str) -> str:
+        about = " ".join(str(meta.get(uri, {}).get("summary", "")).split())
+        return f"- [{_title(meta, uri)}]({site_url}{uri})" + (f": {about}" if about else "")
+
+    def pages(children: list):
+        if _index_of(children) in (NODE_INDEX, DECISION_INDEX):
+            children = [_index_of(children)]
+        for _, value in _entries(children):
+            if isinstance(value, list):
+                yield from pages(value)
+            else:
+                yield value
+
+    sections: dict[str, list[str]] = {}
+    for tab, value in _entries(nav):
+        if not isinstance(value, list):
+            sections.setdefault("Start here", []).append(value)
+            continue
+        for title, child in _entries(value):
+            if isinstance(child, list):
+                sections.setdefault(f"{tab}: {title}", []).extend(pages(child))
+            else:
+                sections.setdefault(tab, []).append(child)
+    text = [f"# {name}", "", f"> {summary}", "",
+            "Each link is the Markdown of a page. The address without `.md`, or without "
+            "`index.md`, is its web page.", ""]
+    for title, uris in sections.items():
+        text += [f"## {title}", "", *map(line, uris), ""]
+    return "\n".join(text)

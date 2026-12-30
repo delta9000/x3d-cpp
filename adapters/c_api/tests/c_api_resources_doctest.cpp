@@ -122,12 +122,12 @@ TEST_CASE("C API: Inline load failures arrive as typed resource diagnostics") {
   CHECK(cursor >= count);
   x3d_resource_diagnostic d{};
   REQUIRE(x3d_resource_diagnostics_at(list, 0, &d, sizeof d) == X3D_OK);
-  // No candidate parsed: the whole url list is unresolved.
-  CHECK(d.reason == X3D_RESOURCE_REASON_UNRESOLVED);
+  CHECK(d.reason == X3D_RESOURCE_REASON_MALFORMED);
+  CHECK(text(d.url) == "bad.x3d");
   CHECK(text(d.node_type) == "Inline");
   CHECK(text(d.node_def) == "Broken");
   CHECK(text(d.field) == "url");
-  CHECK(text(d.detail).find("bad.x3d") != std::string::npos);
+  CHECK(text(d.detail).find("'bad.x3d', which is malformed (") != std::string::npos);
   CHECK(d.line == 2);
   CHECK(x3d_resource_diagnostics_at(list, count, &d, sizeof d) == X3D_ERR_NOT_FOUND);
   x3d_resource_diagnostics_free(list);

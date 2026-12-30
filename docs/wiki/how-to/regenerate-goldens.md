@@ -17,10 +17,10 @@ compares it with a fresh run;
 
 ## Regenerate and review
 
-From the checkout, install the pinned tools and regenerate:
+From the checkout, regenerate. `uv run`, which the task uses, installs the pinned
+formatter:
 
 ```sh
-mise install
 mise run gen
 git status --short
 git diff -- generated_cpp_bindings/ '*.gen.inc'
@@ -39,14 +39,14 @@ mise run golden
 ## Diagnose drift
 
 If the comparison reports drift, check the input model and generator diff.
-Verify that your formatter matches the pin in `mise.toml`:
+Verify that your formatter matches the pin in `pyproject.toml`:
 
 ```sh
-mise exec -- clang-format --version
+uv run clang-format --version
 ```
 
-If you set `CLANG_FORMAT`, check that executable's version. Correct a version
-mismatch before regenerating.
+`CLANG_FORMAT` overrides it: unset the variable, or name an executable of the
+pinned version, before regenerating.
 
 For CLI and canonical corpus baselines, see the
 [corpus regression gate](../reference/gates.md#corpus-regressions).

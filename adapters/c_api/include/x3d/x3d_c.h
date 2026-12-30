@@ -36,7 +36,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 32u
+#define X3D_C_API_MINOR 34u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -576,8 +576,8 @@ X3D_C_API x3d_status x3d_session_failure(const x3d_session *session, x3d_status 
                                         x3d_buffer *message);
 /* A borrowed handle to a DEF binding, valid until the session is destroyed.
  * ERR_NOT_FOUND for an unknown name and for StaticGroup descendants, which are
- * hidden from session lookup.
- * A detached binding is reported as ERR_DETACHED when its handle is used. */
+ * hidden from session lookup, and for a node that has left the scene.
+ * A handle found before the node left is ERR_DETACHED when it is used. */
 X3D_C_API x3d_status x3d_session_find_def(const x3d_session *session, const char *def_name,
                                          const x3d_node **out);
 /* A node's path text: `[inline '::']* name` for a DEF or IMPORT AS name (the
@@ -815,8 +815,8 @@ X3D_C_API x3d_status x3d_session_item_order(const x3d_session *session, uint32_t
 X3D_C_API x3d_status x3d_session_item_transform(const x3d_session *session, uint32_t id,
                                                float world[16]); /* Column-major. */
 /* The placement's mesh in its local frame, to read with x3d_mesh_view and release
- * with x3d_mesh_free. ERR_NOT_FOUND for a placement without a mesh, such as
- * particles. */
+ * with x3d_mesh_free. It has no vertices for particles, and is the box of a
+ * volume: see x3d_item_info.kind. */
 X3D_C_API x3d_status x3d_session_item_mesh(const x3d_session *session, uint32_t id, x3d_mesh **out);
 
 /* Experimental. Borrows (a,b,orientation,0) per triangle until the next session
@@ -1966,6 +1966,12 @@ X3D_C_API x3d_status x3d_session_child_count(const x3d_session *session, const x
                                             const char *field, size_t *out);
 X3D_C_API x3d_status x3d_session_child_at(const x3d_session *session, const x3d_node *parent,
                                           const char *field, size_t index, const x3d_node **out);
+/* All of them at once, for a list that may be long: x3d_session_child_at reads
+ * the whole list on each call. Sized as x3d_session_item_lights. An empty place
+ * in the list is NULL. Added in minor 34. */
+X3D_C_API x3d_status x3d_session_children(const x3d_session *session, const x3d_node *parent,
+                                          const char *field, const x3d_node **out, size_t capacity,
+                                          size_t *count);
 /* One line of the running scene as an indented list, for a scene tree. The
  * strings are valid until the outline is freed. The outline calls were added in
  * minor 15. */
@@ -2368,7 +2374,8 @@ X3D_C_API x3d_status x3d_session_check_anchor_world(const x3d_session *session,
 typedef enum x3d_resource_reason X3D_ENUM_BASE(uint32_t) {
   X3D_RESOURCE_REASON_UNRESOLVED = 1,  /* no candidate resolved, or an Anchor #Viewpoint is missing */
   X3D_RESOURCE_REASON_PENDING = 2,     /* PENDING where only READY or FAILED is legal */
-  X3D_RESOURCE_REASON_MALFORMED = 3,   /* bytes arrived but did not decode or parse */
+  X3D_RESOURCE_REASON_MALFORMED = 3,   /* bytes arrived but did not decode or parse; `detail`
+                                        * has the parser's message */
   X3D_RESOURCE_REASON_UNSUPPORTED = 4,
   X3D_RESOURCE_REASON_CYCLE = 5,       /* the load would recurse into a loading document */
   X3D_RESOURCE_REASON_SOURCE = 6,      /* a warning inside a fetched child document */
@@ -2378,7 +2385,7 @@ typedef enum x3d_resource_reason X3D_ENUM_BASE(uint32_t) {
 typedef struct x3d_resource_diagnostic {
   x3d_resource_reason reason;
   x3d_string source_url;  /* Base of the document that authored the request. */
-  x3d_string url;         /* The candidate concerned; empty for the whole list. */
+  x3d_string url;         /* The candidate concerned; empty for a list of several. */
   x3d_string node_type;   /* "Inline", "Anchor", ... */
   x3d_string node_def;    /* DEF of the authoring node; may be empty. */
   x3d_string field;       /* Authoring field, e.g. "url". */
@@ -3045,6 +3052,24 @@ typedef struct x3d_layer_ray {
 X3D_C_API x3d_status x3d_session_set_layer_rays(x3d_session *session, const x3d_layer_ray *rays,
                                                 size_t count);
 
+/* The pointer as a window reports it. Added in minor 33, as is the call. */
+typedef struct x3d_window_pointer {
+  uint32_t struct_size;
+  float x, y;                  /* Pixels of the x3d_session_set_surface size, from its TOP left. */
+  uint8_t present;             /* Over the surface, or dragging from it. */
+  uint8_t button;              /* Primary button held. */
+  x3d_modifiers modifiers;     /* Held modifier keys, as in x3d_pointer. */
+} x3d_window_pointer;
+/* x3d_session_set_pointer and x3d_session_set_layer_rays from a window position:
+ * the library works out the ray through the pixel with the camera of each layer
+ * as it stands. For a host that draws the whole surface with the session's
+ * cameras; one with a projection of its own passes its own ray. The next
+ * x3d_session_set_pointer goes by its own ray for every layer. Call it for
+ * each press and release: a tick takes one change of `button`, so a click is a
+ * press, a tick, a release and a tick. Errors as x3d_session_set_pointer. */
+X3D_C_API x3d_status x3d_session_set_window_pointer(x3d_session *session,
+                                                    const x3d_window_pointer *pointer);
+
 typedef enum x3d_nav_key X3D_ENUM_BASE(int32_t) {
   X3D_NAV_KEY_FORWARD = 1, X3D_NAV_KEY_BACK = 2, X3D_NAV_KEY_LEFT = 3, X3D_NAV_KEY_RIGHT = 4
 } x3d_nav_key;
@@ -3303,6 +3328,17 @@ typedef struct x3d_pick_query {
 X3D_C_API x3d_status x3d_session_pick(const x3d_session *session, uint32_t view,
                                      const x3d_pick_query *query, x3d_pick_hit *hits,
                                      size_t hit_size, size_t capacity, size_t *count);
+
+/* The nodes a live item comes from, as in x3d_pick_hit.path: from a root node to
+ * the Shape or other drawn node. Tells which node or Inline an item of `added`
+ * belongs to, and tells the placements of one USE'd Shape apart. The path of an
+ * item with a render_target starts at its RenderedTexture. ERR_DETACHED when a
+ * node of the path has left the scene or moved since the last extraction. *path
+ * lasts until the next x3d_session_item_path, tick, edit or session destruction.
+ * The call searches the child lists on the way, so ask once for each item that
+ * is added. Added in minor 33. */
+X3D_C_API x3d_status x3d_session_item_path(const x3d_session *session, uint32_t id,
+                                          const x3d_pick_step **path, size_t *count);
 
 /* OGC 3D Tiles. Both handlers use the resource contract above. The asset
  * handler supplies original tile bytes. The Inline handler, or the asset

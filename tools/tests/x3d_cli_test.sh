@@ -1089,7 +1089,7 @@ grep -q 'intensity="0.5"' "$TD/unknown-copy.x3d"
 check "opaque XML attributes retained" "$?" "0"
 printf 'keep me' > "$TD/unknown.wrl"
 ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/unknown.wrl" >/dev/null 2>&1; echo $?)
-check "lossy XML to VRML97 rejected" "$ec" "2"
+check "lossy XML to VRML97 rejected" "$ec" "4"
 check "rejected conversion leaves output untouched" "$(cat "$TD/unknown.wrl")" "keep me"
 ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/unknown.wrl" --allow-lossy >/dev/null 2>&1; echo $?)
 check "explicit lossy opt-in accepted" "$ec" "0"
@@ -1114,7 +1114,7 @@ cat > "$TD/unknown-proto-instance.x3d" <<'XML'
 XML
 printf 'keep proto output' > "$TD/unknown-proto-copy.x3d"
 ec=$("$CLI" convert "$TD/unknown-proto-instance.x3d" -o "$TD/unknown-proto-copy.x3d" >/dev/null 2>&1; echo $?)
-check "discarded PROTO instance under an opaque node rejected" "$ec" "2"
+check "discarded PROTO instance under an opaque node rejected" "$ec" "4"
 check "rejected PROTO conversion leaves output untouched" "$(cat "$TD/unknown-proto-copy.x3d")" "keep proto output"
 ec=$("$CLI" convert "$TD/unknown-proto-instance.x3d" -f xml --allow-lossy >/dev/null 2>&1; echo $?)
 check "discarded PROTO instance permits explicit lossy opt-in" "$ec" "0"
@@ -1200,6 +1200,37 @@ out=$("$CLI" validate "$TD/hanim.x3d" 2>&1); ec=$?
 check "validate exits 3 on an HAnim finding" "$ec" "3"
 printf '%s\n' "$out" | grep -q "non-standard joint name 'TailHelper'"
 check "validate reports the unmapped HAnim joint" "$?" "0"
+
+ec=$("$CLI" import "$TD/hanim.gltf" -o "$TD/hanim-verify.x3d" --verify >/dev/null 2>&1; echo $?)
+check "an imported skin passes --verify" "$ec" "0"
+
+# --profile auto looks at the size limits of each profile: Interchange allows 15,000 indices.
+python3 - "$TD/grid.gltf" <<'PY'
+import base64, json, struct, sys
+n = 6000
+points = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+data = points + struct.pack("<%dH" % (3 * n), *([0, 1, 2] * n))
+json.dump({
+    "asset": {"version": "2.0"},
+    "buffers": [{"byteLength": len(data), "uri": "data:application/octet-stream;base64," + base64.b64encode(data).decode()}],
+    "bufferViews": [{"buffer": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 6 * n}],
+    "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 1, 0]},
+                  {"bufferView": 1, "componentType": 5123, "count": 3 * n, "type": "SCALAR"}],
+    "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+    "nodes": [{"mesh": 0}], "scenes": [{"nodes": [0]}]}, open(sys.argv[1], "w"))
+PY
+out=$("$CLI" import "$TD/grid.gltf" -o "$TD/grid.x3d" 2>&1); ec=$?
+check "import of a mesh past every profile's limits exits 0" "$ec" "0"
+grep -q "warning: the document exceeds a limit of the .* profile: .*15,000" <<<"$out"
+check "import warns when no profile's limits hold the mesh" "$?" "0"
+
+# convert: Inline urls that still name VRML files.
+printf '%s\n' '#VRML V2.0 utf8' 'Transform { children Inline { url "shop.wrl" } }' 'Inline { url "hall.x3d" }' > "$TD/lobby.wrl"
+out=$("$CLI" convert "$TD/lobby.wrl" "$TD/lobby.x3d" 2>&1); ec=$?
+check "convert of a scene with Inline .wrl urls exits 0" "$ec" "0"
+check "convert names the Inline .wrl url" "$(grep "^note:" <<<"$out")" "note: Inline.url still names a VRML file: shop.wrl (line 2)"
+out=$("$CLI" convert "$TD/lobby.wrl" "$TD/lobby-out.wrl" 2>&1)
+check "convert to VRML97 has no such note" "$(grep -c "^note:" <<<"$out")" "0"
 
 # Round trip: extract the fixture to glb, import it back, and check it.
 ec=$("$CLI" extract "$FIXTURE_XML" -o "$TD/rt.glb" >/dev/null 2>&1; echo $?)
@@ -1830,6 +1861,160 @@ printf 'at 3 click Button\n' > "$TD/late.sc"
 err=$("$CLI" render "$TD/press.x3d" -o "$TD/p.png" --scenario "$TD/late.sc" 2>&1)
 check "render refuses an action past the scenario's end" "$err" \
     "error: scenario line 1: action is after the last tick; give --time or a longer ticks"
+
+# --report and --fail-on-loss: what a conversion dropped, for a program.
+# loss <report> <expression>: the expression over r, the report, and by(content),
+# its losses with that content.
+loss() {
+    python3 -I -c 'import json, sys
+r = json.load(open(sys.argv[1]))
+def by(content): return [l for l in r["losses"] if l["content"] == content]
+print(eval(sys.argv[2]))' "$@" 2>&1
+}
+cat > "$TD/loss.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><Scene>
+<WorldInfo title='t'/>
+<Shape><Appearance><Material/></Appearance><Text DEF='Label' string='"Hi"'/></Shape>
+<Switch whichChoice='0'><Shape DEF='On'><Box/></Shape><Shape DEF='Off'><Sphere/></Shape></Switch>
+<Sound><AudioClip DEF='Clip' url='"a.wav"'/></Sound>
+<Script DEF='Js' url='"ecmascript:"'/>
+<Shape><Appearance><MovieTexture DEF='Film' url='"a.mpg"'/></Appearance><Box/></Shape>
+<Shape><Appearance><ImageTexture url='"gone.png"'/></Appearance><Box/></Shape>
+<Shape><IndexedLineSet DEF='Line' coordIndex='0 1'><Coordinate point='0 0 0 1 1 1'/></IndexedLineSet></Shape>
+<ParticleSystem DEF='Ps'><PointEmitter/></ParticleSystem>
+<TimeSensor DEF='Ts'/><PositionInterpolator DEF='Pi' key='0 1' keyValue='0 0 0 1 1 1'/>
+<Transform DEF='Tr'><Shape><Box/></Shape></Transform>
+<ROUTE fromNode='Ts' fromField='fraction_changed' toNode='Pi' toField='set_fraction'/>
+<ROUTE fromNode='Pi' fromField='value_changed' toNode='Tr' toField='set_bboxCenter'/>
+</Scene></X3D>
+X3D
+ec=$("$CLI" extract "$TD/loss.x3d" -o "$TD/loss.glb" --report "$TD/loss.json" 2>"$TD/loss.err"; echo $?)
+check "a lossy export exits 0 without --fail-on-loss" "$ec" "0"
+check "the report says lossy and exit 0" "$(loss "$TD/loss.json" 'r["command"], r["status"], r["exitCode"]')" "('extract', 'lossy', 0)"
+for want in text:Label hierarchy:Off script:Js texture:Film particles:Ps; do
+    check "extract reports ${want%:*} with its node" \
+        "$(loss "$TD/loss.json" "[n['def'] for l in by('${want%:*}') if l['effect'] == 'dropped' for n in l['nodes']]")" \
+        "['${want#*:}']"
+done
+check "extract reports sound nodes" "$(loss "$TD/loss.json" 'by("sound")[0]["count"], by("sound")[0]["nodes"][1]')" \
+    "(2, {'type': 'AudioClip', 'def': 'Clip', 'line': 5})"
+check "extract names an image it could not embed" "$(loss "$TD/loss.json" 'any("gone.png" in l["message"] for l in by("texture"))')" "True"
+check "a Material is an approximation" "$(loss "$TD/loss.json" '[l["effect"] for l in by("material")]')" "['approximated']"
+check "extract prints each loss too" "$(grep -c "Text 'Label'" "$TD/loss.err")" "1"
+ec=$("$CLI" extract "$TD/loss.x3d" -o "$TD/loss.stl" --report - --fail-on-loss 2>/dev/null >"$TD/loss.json"; echo $?)
+check "--fail-on-loss exits 4" "$ec" "4"
+check "--fail-on-loss still writes the output" "$([[ -s "$TD/loss.stl" ]] && echo written)" "written"
+check "an STL report lists geometry only" "$(loss "$TD/loss.json" 'sorted({l["content"] for l in r["losses"]}), r["exitCode"]')" \
+    "(['geometry', 'hierarchy', 'particles', 'text'], 4)"
+check "an STL report names the lines left out" "$(loss "$TD/loss.json" 'by("geometry")[0]["nodes"][0]["def"]')" "Line"
+echo "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>" > "$TD/whole.x3d"
+ec=$("$CLI" extract "$TD/whole.x3d" -o "$TD/whole.glb" --report "$TD/loss.json" --fail-on-loss 2>/dev/null; echo $?)
+check "a complete export passes --fail-on-loss" "$ec" "0"
+check "a complete export reports ok" "$(loss "$TD/loss.json" 'r["status"], r["losses"], r["stats"]["triangles"]')" "('ok', [], 12)"
+
+ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/refused.wrl" --report "$TD/loss.json" >/dev/null 2>&1; echo $?)
+check "a refused conversion reports why" "$(loss "$TD/loss.json" 'r["status"], r["exitCode"], len(by("node")) > 0, "unknown-node" in r["error"]') $ec" "('refused', 4, True, True) 4"
+check "a refused conversion writes nothing" "$([[ -e "$TD/refused.wrl" ]] && echo made || echo absent)" "absent"
+ec=$("$CLI" convert "$TD/loss.x3d" -o "$TD/lossy.wrl" --report "$TD/loss.json" --fail-on-loss >/dev/null 2>&1; echo $?)
+check "VRML97 losses exit 4 with --fail-on-loss" "$ec" "4"
+check "VRML97 losses name the node" "$(loss "$TD/loss.json" '[n["def"] for l in by("node") for n in l["nodes"] if n["type"] == "ParticleSystem"]')" "['Ps']"
+ec=$("$CLI" convert "$TD/loss.x3d" -o "$TD/same.x3dv" --fail-on-loss >/dev/null 2>&1; echo $?)
+check "a lossless conversion passes --fail-on-loss" "$ec" "0"
+
+ec=$("$CLI" import "$TD/none.glb" -o "$TD/x.x3d" --report "$TD/loss.json" >/dev/null 2>&1; echo $?)
+check "a failed import still reports" "$(loss "$TD/loss.json" 'r["status"], r["exitCode"], "no such file" in r["error"]') $ec" "('failed', 2, True) 2"
+cat > "$TD/lossy.gltf" <<'GLTF'
+{"asset":{"version":"2.0"},"extensionsUsed":["VENDOR_thing"],"scene":0,"scenes":[{"nodes":[0]}],
+ "nodes":[{"name":"n"}],
+ "materials":[{"extensions":{"KHR_materials_clearcoat":{"clearcoatFactor":1}},"name":"paint"}]}
+GLTF
+ec=$("$CLI" import "$TD/lossy.gltf" -o "$TD/lossy.x3d" --report "$TD/loss.json" --fail-on-loss >/dev/null 2>&1; echo $?)
+check "an import that drops something exits 4 with --fail-on-loss" "$ec" "4"
+check "import reports effect, content and counts" "$(loss "$TD/loss.json" 'by("extension")[0]["effect"], by("extension")[0]["count"], "shapes" in r["stats"]')" "('dropped', 1, True)"
+cp "$TD/whole.x3d" "$TD/whole-copy.x3d"
+# Losses inside an Inline count, once for a file named twice.
+cat > "$TD/child.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><Scene><Vendor/><Shape><Box bogus='1'/></Shape></Scene></X3D>
+X3D
+cat > "$TD/parent.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><Scene><Inline url='"child.x3d"'/><Inline url='"child.x3d"'/><Inline url='"lossy.gltf"'/></Scene></X3D>
+X3D
+ec=$("$CLI" extract "$TD/parent.x3d" -o "$TD/parent.stl" --report "$TD/loss.json" --fail-on-loss 2>"$TD/loss.err"; echo $?)
+check "a loss inside an Inline exits 4" "$ec" "4"
+check "a loss inside an Inline names its file" \
+    "$(loss "$TD/loss.json" '[(l["content"], l["file"].split("/")[-1]) for l in r["losses"] if "file" in l]')" \
+    "[('node', 'child.x3d'), ('field', 'child.x3d'), ('extension', 'lossy.gltf')]"
+check "a loss inside an Inline is printed" "$(grep -c '^warning: inline: .*Vendor' "$TD/loss.err")" "1"
+
+# What a GLB cannot hold although a RenderItem or extras exist for its kind.
+cat > "$TD/kinds.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><head><meta name='license' content='x'/></head><Scene>
+<Switch><ParticleSystem DEF='HiddenPs'><PointEmitter/></ParticleSystem></Switch>
+<Background DEF='B1'/><Background DEF='B2'/><Fog DEF='F1' visibilityRange='9'/><Fog DEF='F2'/>
+<PointLight DEF='On'/><PointLight DEF='Off' on='false'/>
+<ClipPlane DEF='Idle' enabled='false'/>
+<Shape><Appearance><LineProperties applied='false'/><FillProperties hatched='false'/></Appearance><Box/></Shape>
+<ROUTE fromNode='On' fromField='nope' toNode='Off' toField='set_on'/>
+</Scene></X3D>
+X3D
+"$CLI" extract "$TD/kinds.x3d" -o "$TD/kinds.glb" --report "$TD/loss.json" 2>/dev/null
+check "extract names hidden, unbound and unlit nodes, and no idle ones" \
+    "$(loss "$TD/loss.json" 'sorted((l["content"], n["def"]) for l in r["losses"] for n in l.get("nodes", []))')" \
+    "[('environment', 'B2'), ('environment', 'F2'), ('hierarchy', 'HiddenPs'), ('light', 'Off')]"
+check "extract reports the ROUTE it drops and the meta statements" \
+    "$(loss "$TD/loss.json" 'len(by("route")), by("metadata")[0]["count"]')" "(1, 1)"
+
+cat > "$TD/bound.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><Scene><LayerSet activeLayer='2' order='1 2'>
+<Layer><Fog DEF='Lost' visibilityRange='11'/></Layer><Layer><Fog DEF='Kept' visibilityRange='22'/></Layer>
+</LayerSet></Scene></X3D>
+X3D
+"$CLI" extract "$TD/bound.x3d" -o "$TD/bound.glb" --report "$TD/loss.json" 2>/dev/null
+check "extract names the Fog that is not bound" "$(loss "$TD/loss.json" '[n["def"] for l in by("environment") for n in l["nodes"]]')" "['Lost']"
+echo "<X3D profile='Full' version='4.0'><head><meta name='a' content='b'/></head><Scene><Shape><Box/></Shape></Scene></X3D>" > "$TD/meta.x3d"
+ec=$("$CLI" extract "$TD/meta.x3d" -o "$TD/meta.glb" --report "$TD/loss.json" --fail-on-loss 2>/dev/null; echo $?)
+check "metadata alone is listed and does not fail" "$(loss "$TD/loss.json" 'r["status"], len(by("metadata"))') $ec" "('ok', 1) 0"
+cat > "$TD/coat.gltf" <<'GLTF'
+{"asset":{"version":"2.0"},"extensionsUsed":["KHR_materials_clearcoat"],"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+ "meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],
+ "materials":[{"extensions":{"KHR_materials_clearcoat":{"clearcoatFactor":1}}}],
+ "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],
+ "bufferViews":[{"buffer":0,"byteLength":36}],
+ "buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA"}]}
+GLTF
+echo "<X3D profile='Full' version='4.0'><Scene><Inline url='\"coat.gltf\"'/></Scene></X3D>" > "$TD/coat.x3d"
+for want in stl:0 glb:4; do
+    ec=$("$CLI" extract "$TD/coat.x3d" -o "$TD/coat.${want%:*}" --fail-on-loss 2>/dev/null; echo $?)
+    check "a lost coat of an inlined model exits ${want#*:} for ${want%:*}" "$ec" "${want#*:}"
+done
+
+# A url is scene text: bounded, and only one that stays a reference is named.
+python3 -c 'print("""<X3D profile="Full" version="4.0"><Scene>
+<Shape><Appearance><ImageTexture url=\x27"%s.png"\x27/></Appearance><Box/></Shape>
+<Shape><Appearance><ImageTexture url=\x27"first.png" "photo.png"\x27/></Appearance><Sphere/></Shape>
+</Scene></X3D>""" % ("u" * 100000))' > "$TD/tex_in/long.x3d"
+"$CLI" extract "$TD/tex_in/long.x3d" -o "$TD/long.glb" --report "$TD/loss.json" 2>/dev/null
+check "a long url is cut, a replaced one not named" \
+    "$(loss "$TD/loss.json" 'len(by("texture")[0]["message"]) < 400, "first.png" in str(r)')" "(True, False)"
+
+# The report is JSON whatever the scene holds.
+printf '#X3D V4.0 utf8\nPROFILE Full\nDEF a\xff\xfe Script { url "x" }\n' > "$TD/bytes.x3dv"
+"$CLI" extract "$TD/bytes.x3dv" -o "$TD/bytes.glb" --report "$TD/loss.json" 2>/dev/null
+check "a malformed UTF-8 name leaves the report valid" "$(loss "$TD/loss.json" 'by("script")[0]["count"]')" "1"
+"$CLI" validate "$TD/bytes.x3dv" --json > "$TD/loss.json" 2>/dev/null
+check "a malformed UTF-8 name leaves validate --json valid" "$(loss "$TD/loss.json" '"file" in r')" "True"
+
+"$CLI" import "$TD/none.glb" -o "$TD/fresh/x.x3d" --report "$TD/fresh/loss.json" >/dev/null 2>&1
+check "a failed import reports into a new directory" "$(loss "$TD/fresh/loss.json" 'r["status"]')" "failed"
+usage_error "--report names the output file" extract "$TD/whole.x3d" -o "$TD/nodir/../spelled.stl" --report "$TD/./spelled.stl"
+if [[ $POSIX == 1 ]]; then
+    ln -s . "$TD/link"
+    usage_error "--report names the output file" extract "$TD/whole.x3d" -o "$TD/linked.stl" --report "$TD/link/linked.stl"
+fi
+usage_error "--report - and the output cannot both go to stdout" extract "$TD/whole.x3d" -f stl --report -
+usage_error "--report names the input file" extract "$TD/whole.x3d" -o "$TD/w.stl" --report "$TD/./whole.x3d"
+usage_error "--report names the output file" extract "$TD/whole.x3d" -o "$TD/w.stl" --report "$TD/w.stl"
+check "a refused --report leaves the input alone" "$(cmp "$TD/whole.x3d" "$TD/whole-copy.x3d" && echo same)" "same"
 
 if [[ "$failures" -gt 0 ]]; then
     echo "x3d_cli_test: $failures failure(s)"

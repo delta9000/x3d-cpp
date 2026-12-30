@@ -35,7 +35,7 @@ inline constexpr unsigned kSpzRightUpBack = 4;
 /// Throws std::runtime_error for malformed data and ParseResourceLimitError
 /// past the budget.
 ImportMesh decodeSpz(std::span<const std::uint8_t> bytes, std::size_t &budget,
-                     std::vector<std::string> &warnings, unsigned &axes);
+                     ImportWarnings &warnings, unsigned &axes);
 
 /// Mirrors the axes in `mask` (1 x, 2 y, 4 z): centres, rotations and
 /// spherical harmonics. Two axes make a half turn about the third.

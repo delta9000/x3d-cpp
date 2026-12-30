@@ -147,6 +147,7 @@ nav:
           - Add a scene to the suite: how-to/add-a-scene-to-the-suite.md
           - Add a spec model: how-to/add-a-spec-model.md
           - Add a pixel model: how-to/add-a-pixel-model.md
+          - Add a C API call: how-to/add-a-c-api-call.md
           - Add a CLI command: how-to/add-a-cli-command.md
           - Audit a requirement: how-to/audit-a-requirement.md
           - Report a bug with a scene: how-to/report-a-bug.md
@@ -243,6 +244,7 @@ nav:
               - Room and device input: reference/subsystems/room-and-device-input.md
           - Extraction:
               - Extraction pipeline: reference/subsystems/extract.md
+              - Members of the drawing data: reference/subsystems/extract-members.md
               - Extraction delta contracts: reference/subsystems/extract-deltas.md
               - Layering: reference/subsystems/layering.md
               - Layout: reference/subsystems/layout.md

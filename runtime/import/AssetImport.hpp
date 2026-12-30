@@ -60,12 +60,12 @@ struct ImportOptions {
 
 struct ImportReport {
   std::string backend;               ///< the backend that read the file
-  std::vector<std::string> warnings; ///< from the backend
+  ImportWarnings warnings;           ///< from the backend
   TexturePlanReport textures;
   EmitReport emit;
 
   /// Every warning: the backend's, the emitter's, then the textures'.
-  std::vector<std::string> allWarnings() const;
+  ImportWarnings allWarnings() const;
 };
 
 struct ImportResult {

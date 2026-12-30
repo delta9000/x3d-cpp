@@ -106,7 +106,7 @@ the same number.
 | `Proto` (`proto`) | warning or error | always | A warning for an unresolved EXTERNPROTO or a reused built-in name; an error for an interface mismatch (a field the interface does not declare, a type or access type that differs, an IS or ROUTE in a PROTO body that names something missing), a cyclic or malformed declaration, a repeated field name and, from X3D 4.0 on, an instance without a declaration |
 | `Inline` (`inline`) | warning | always | An Inline that did not load |
 | `UnknownNode` (`node`), `UnknownField` (`field`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)). The XML reader keeps an unknown element as opaque content; a USE inside the node it names is dropped |
-| `Value` (`value`) | warning or error | always | A warning for an authored value the reader coerced (an unparsable number, the wrong tuple size, a token an enumerated field does not allow), PROTO and Script default values included; an error for field values that contradict each other, such as an index past the coordinates |
+| `Value` (`value`) | warning or error | always | A warning for an authored value the reader could not take as written (an unparsable number, the wrong tuple size, a token an enumerated field does not allow); [parse readers](parse-readers.md) says what the field holds then, PROTO and Script default values included; an error for field values that contradict each other, such as an index past the coordinates |
 | `Syntax` (`syntax`) | warning or error | always | A warning for text the reader recovered from (a stray token, a missing `}`, a USE of an unknown name; [full list](parse-readers.md)); an error for a malformed statement |
 | `Version` (`version`) | error | always | Content newer than the declared version (ADR-0077) |
 | `ProfileToken` (`profile`) | warning or error | always | An unknown profile token or a missing profile in a versioned X3D 4.x document |
@@ -119,7 +119,7 @@ the same number.
 | `ProfileExceeded` (`profile`) | error | `profile` | A component above the declared profile and its `<component>` statements |
 | `DefName` (`def`) | warning | `defNames` | A DEF or IMPORT AS name that is not an XML Name |
 | `DefName` (`def`) | error | always | A DEF, IMPORT AS or EXPORT AS name used twice |
-| `Asset` (`asset`) | warning | `assetFiles` | A texture, movie or Script url list naming only local files that cannot be read |
+| `Asset` (`asset`) | warning | `assetFiles` | A texture, movie, sound or Script url list naming only local files that cannot be read |
 
 `ValidateOptions` enables the routes, HAnim, profile-level and DEF-name
 checks by default. The cli-gate verdict omits them, and the import verifier
@@ -139,9 +139,10 @@ documents and PROTO values keep their authoring base. The CLI enables
 local asset checks with `x3d validate --assets input.x3d`.
 
 With `ValidateOptions.assetFiles` set as well (C++ only; off by default, and on
-for `--assets`), the resolver is also asked for texture, movie and Script url
-lists, in any profile. A list of local candidates that resolves none of them is
-an `asset` warning (`DiagnosticCategory::Asset`).
+for `--assets`), the resolver is also asked for texture, movie,
+sound and Script url lists, in any profile. A list of local candidates that resolves none of them is
+an `asset` warning (`DiagnosticCategory::Asset`), except an AudioClip that the profile check
+above has already reported.
 
 For documents of X3D 4.0 or later, `Value` errors also cover NURBS trimming contours and CAD
 faces:

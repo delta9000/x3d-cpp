@@ -1,4 +1,4 @@
-"""Headers carry no using-directives (CLAUDE.md, generated-bindings.md)."""
+"""Headers carry no using-directives (AGENTS.md, generated-bindings.md)."""
 
 from __future__ import annotations
 

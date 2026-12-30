@@ -192,9 +192,12 @@ std::string writeGlb(const std::vector<const RenderItem *> &shown,
   // gltfExtrasFrom reports what it skipped before the writer runs; keep it.
   const std::size_t skippedRoutes = report ? r.skippedAnimationRoutes : 0;
   const std::size_t skippedMotions = report ? r.skippedMotions : 0;
+  std::vector<const X3DNode *> skippedRouteNodes;
+  if (report) skippedRouteNodes = std::move(r.skippedRouteNodes);
   r = GltfWriteReport{};
   r.skippedAnimationRoutes = skippedRoutes;
   r.skippedMotions = skippedMotions;
+  r.skippedRouteNodes = std::move(skippedRouteNodes);
   Writer writer(options, r);
   writer.setMorphs(extras.morphs);
   writer.setAnimations(extras.animations);

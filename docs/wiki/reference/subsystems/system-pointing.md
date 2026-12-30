@@ -83,6 +83,7 @@ ctx.setPointerLayerRays(std::vector<PointerState::LayerRay>{{layer, ray}, ...});
 
 | Rule | What the SDK does |
 |---|---|
+| Lifetime | The rays stay until the next `setPointerLayerRays`, and `setPointer` leaves them alone. With `untilNextPointer` true, the next `setPointer` drops them; `RuntimeSession::setPointer` passes its rays that way. |
 | Topmost first | Pass the rays bottom layer first, in `SceneExtractor::layers()` order. `ctx.pickPointer()` tries them from the last (the top layer) and returns the first hit, so a miss falls through to the layer below. |
 | Restricted pick | `ctx.pick(ray, layer)` hits only that layer's geometry. `ctx.pick(ray)` hits any drawn, pickable layer. |
 | Unlisted layers | Geometry in a layer absent from `order` is never hit. A layer with `visible` FALSE is still picked while `pickable` is TRUE (§35.4.2). |

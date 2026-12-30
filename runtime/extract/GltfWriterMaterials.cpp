@@ -193,7 +193,10 @@ int Writer::imageFor(const TextureRef &ref) {
   }
   if (!external) return -1;
   ++report_.externalImages;
-  return intern(images_, "{\"uri\":" + quote(escapeUri(*external)) + "}");
+  const std::size_t known = images_.size();
+  const int image = intern(images_, "{\"uri\":" + quote(escapeUri(*external)) + "}");
+  if (images_.size() > known) report_.externalImageUrls.push_back(*external);
+  return image;
 }
 
 // A textureInfo object for `ref`, or "" (counted) when it cannot be written.

@@ -691,7 +691,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
       bySegment; // (Segment, clock)
   std::vector<std::pair<const X3DNode *, const X3DNode *>> segmentOrder;
 
-  std::size_t skippedRoutes = 0;
+  std::vector<const X3DNode *> skippedRoutes; // see GltfWriteReport::skippedRouteNodes
   std::vector<const X3DNode *> clocks; // animation order: first use
   std::unordered_map<const X3DNode *, GltfAnimation> byClock;
   auto animationFor = [&](const X3DNode *clock) -> GltfAnimation & {
@@ -709,13 +709,13 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     const std::string output = fieldName(route.fromField);
     if (output != "value") {
       if (output == "geovalue" && to->nodeTypeName() == "GeoViewpoint" &&
-          fieldName(route.toField) == "position") ++skippedRoutes;
+          fieldName(route.toField) == "position") skippedRoutes.push_back(from.get());
       continue;
     }
 
     const auto driver = clockOf(from);
     if (!driver) {
-      ++skippedRoutes;
+      skippedRoutes.push_back(from.get());
       continue;
     }
     const X3DNode *clock = *driver;
@@ -728,7 +728,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
       const auto geometries = texturedGeometriesOf.find(to.get());
       if (!drivesTextureTransform(type, field) ||
           geometries == texturedGeometriesOf.end()) {
-        ++skippedRoutes;
+        skippedRoutes.push_back(from.get());
         continue;
       }
       for (const auto &geometry : geometries->second) {
@@ -744,7 +744,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
         type == "NormalInterpolator") {
       const auto geometries = geometriesOf.find(to.get());
       if (geometries == geometriesOf.end()) {
-        ++skippedRoutes;
+        skippedRoutes.push_back(from.get());
         continue;
       }
       for (const auto &geometry : geometries->second) {
@@ -764,7 +764,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
         if (owner == displacerOwner.end() ||
             !sampleInterpolator(*from, false, ctx.geoProjection(), samples) ||
             samples.kind != SampleKind::Scalar) {
-          ++skippedRoutes;
+          skippedRoutes.push_back(from.get());
           continue;
         }
         if (owner->second->nodeTypeName() == "HAnimSegment" ||
@@ -794,7 +794,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     if (dest.kind == SampleKind::None ||
         !sampleInterpolator(*from, dest.densify, ctx.geoProjection(), samples) ||
         samples.kind != dest.kind) {
-      ++skippedRoutes;
+      skippedRoutes.push_back(from.get());
       continue;
     }
     GltfAnimationChannel channel;
@@ -826,7 +826,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
   for (const auto &surface : surfaceOrder) {
     const auto &sources = bySurface[surface];
     if (!morphed.insert(surface.first).second) {
-      skippedRoutes += sources.size();
+      for (const auto &source : sources) skippedRoutes.push_back(source.interpolator.get());
       continue;
     }
     GltfMorph morph;
@@ -834,7 +834,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     if (!morphTargets(geometryNode[surface.first], sources,
                       extractor.meshOptions(), ctx.geoProjection(), morph,
                       fractions)) {
-      skippedRoutes += sources.size();
+      for (const auto &source : sources) skippedRoutes.push_back(source.interpolator.get());
       continue;
     }
     GltfAnimationChannel channel;
@@ -861,7 +861,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     const auto segmentPtr = shared.find(segment);
     const auto coord = sfNode(*segment, "coord");
     if (!displacedSegments.insert(segment).second || segmentPtr == shared.end() || !coord) {
-      skippedRoutes += sources.size();
+      for (const auto &source : sources) skippedRoutes.push_back(source.displacer);
       continue;
     }
     std::vector<const X3DNode *> displacers;
@@ -966,7 +966,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
       animationFor(segmentKey.second).channels.push_back(std::move(channel));
       any = true;
     }
-    if (!any) skippedRoutes += sources.size();
+    if (!any) for (const auto &source : sources) skippedRoutes.push_back(source.displacer);
   }
 
   // HAnimMotion: one animation per enabled motion, its frames as STEP keys
@@ -1066,7 +1066,8 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
         growing.insert(channel.target);
   if (!growing.empty()) extras.zeroScaleItems = extractor.zeroScaleItems(growing);
   if (report) {
-    report->skippedAnimationRoutes = skippedRoutes;
+    report->skippedAnimationRoutes = skippedRoutes.size();
+    report->skippedRouteNodes = std::move(skippedRoutes);
     report->skippedMotions = skippedMotions;
   }
   return extras;

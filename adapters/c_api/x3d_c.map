@@ -121,6 +121,7 @@ X3D_C_7 {
     x3d_session_check_anchor_world;
     x3d_session_child_at;
     x3d_session_child_count;
+    x3d_session_children;
     x3d_session_contact_at;
     x3d_session_contact_count;
     x3d_session_create;
@@ -151,6 +152,7 @@ X3D_C_7 {
     x3d_session_font_library_count;
     x3d_session_invalidate_text;
     x3d_session_item_count;
+    x3d_session_item_path;
     x3d_session_item_deformed_mesh;
     x3d_session_item_info;
     x3d_session_item_lights;
@@ -229,6 +231,7 @@ X3D_C_7 {
     x3d_session_set_rendering_properties;
     x3d_session_set_surface;
     x3d_session_set_view_offset;
+    x3d_session_set_window_pointer;
     x3d_session_set_viewer_pose;
     x3d_session_set_views;
     x3d_session_shader_uniforms;

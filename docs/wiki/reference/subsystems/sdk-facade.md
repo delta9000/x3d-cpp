@@ -113,7 +113,8 @@ See [the extension firewall](ext-firewall.md).
 The experimental `sdk::forEachNode(scene, visit)` and
 `sdk::readField<T>(node, name)` let a host discover nodes and read field values
 without naming runtime helpers. See
-[ADR-0071](../../explanation/decisions/0071-public-node-inspection.md).
+[ADR-0071](../../explanation/decisions/0071-public-node-inspection.md). The code is the part
+`node-inspection` of `include/x3d/tests/sdk_reference_examples_test.cpp`:
 
 ```cpp
 --8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:node-inspection"

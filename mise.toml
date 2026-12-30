@@ -3,9 +3,6 @@
 [tools]
 # Keep the uv pin synchronized with setup-uv in CI.
 uv = "0.10.4"
-# Formatter output is part of the byte-exact generated tree. Update the full
-# version here, and regenerate the bindings when it changes.
-clang-format = "22.1.8"
 # slangc compiles the renderer shaders in examples/web/shaders to WGSL.
 "conda:shader-slang" = "2026.24.2"
 
@@ -537,7 +534,7 @@ CORPUS="${1:-${X3D_CORPUS_DIR:-$PWD/.x3d-corpus}}"
 """
 
 [tasks.cli-gate-regression]
-description = "Local corpus regression gate: both cli_gate + canon_gate in --gate mode. Fails if any baseline-PASS item now fails. Requires: corpus at default path + committed baselines."
+description = "Corpus regression gate: both cli_gate + canon_gate in --gate mode. Fails if any baseline-PASS item now fails. Fetches what .x3d-corpus/ lacks first, unless an argument or X3D_CORPUS_DIR names another corpus."
 # Shares build/ with the build task; wait for it when both run, so the two
 # configures do not race on the same Ninja files.
 wait_for = ["build"]
@@ -545,6 +542,7 @@ run = """
 cmake --preset dev
 cmake --build --preset dev --target x3d_cli x3d_cli_gate x3d_canon_gate
 CORPUS="${1:-${X3D_CORPUS_DIR:-$PWD/.x3d-corpus}}"
+[ "$CORPUS" != "$PWD/.x3d-corpus" ] || scripts/fetch_corpus.sh
 echo "=== cli_gate regression gate ==="
 ./build/x3d_cli_gate ./build/x3d "$CORPUS" tools/x3d-cli/goldens --gate
 echo "=== canon_gate regression gate ==="

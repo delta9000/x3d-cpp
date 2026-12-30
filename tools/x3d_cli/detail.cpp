@@ -1,6 +1,8 @@
 // Shared option normalization, scene loading, and CLI output.
 #include "detail.hpp"
 
+#include "JsonString.hpp"
+
 #include "../cli_report.hpp"
 
 #include "x3d/import.hpp"
@@ -71,15 +73,15 @@ x3d::runtime::importer::BackendRegistry importBackends() {
 // Parse an input file. Inline and X3D 4.1 InlineGeometry urls that name a mesh
 // file (glTF, and with the optional backends OBJ, STL, PLY, USD, ...) are
 // imported in place.
-sdk::X3DDocument parseInput(const std::string &path) {
+sdk::X3DDocument parseInput(const std::string &path, const x3d::runtime::importer::InlineObserver &onInline) {
     return x3d::codec::parseFile(path, "", {}, x3d::codec::localFileProtoResolver,
-                                 sdk::meshInlineResolver(importBackends()));
+                                 sdk::meshInlineResolver(importBackends(), onInline));
 }
 
-sdk::X3DDocument loadInput(const std::string &path) {
+sdk::X3DDocument loadInput(const std::string &path, const x3d::runtime::importer::InlineObserver &onInline) {
     requireFile(path);
     try {
-        return parseInput(path);
+        return parseInput(path, onInline);
     } catch (const std::exception &e) {
         throw std::runtime_error("failed to parse '" + path + "': " + printable(e.what()));
     }
@@ -109,33 +111,7 @@ bool flushStdout() {
     return false;
 }
 
-// Very small JSON builder — no dependency on a JSON library.
-std::string escapeString(const std::string &s) {
-    std::string out;
-    out.reserve(s.size() + 2);
-    out += '"';
-    for (char c : s) {
-        switch (c) {
-            case '"':  out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n";  break;
-            case '\r': out += "\\r";  break;
-            case '\t': out += "\\t";  break;
-            default:
-                if (static_cast<unsigned char>(c) < 0x20) {
-                    // RFC 8259: every control character must be escaped.
-                    static const char *const kHex = "0123456789abcdef";
-                    out += "\\u00";
-                    out += kHex[(static_cast<unsigned char>(c) >> 4) & 0xF];
-                    out += kHex[static_cast<unsigned char>(c) & 0xF];
-                } else {
-                    out += c;
-                }
-        }
-    }
-    out += '"';
-    return out;
-}
+std::string escapeString(const std::string &s) { return x3d::json::quote(s); }
 
 bool stdoutIsTerminal() {
 #ifdef _WIN32

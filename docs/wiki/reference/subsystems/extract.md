@@ -26,6 +26,13 @@ Include `x3d/extract.hpp`. A `RuntimeSession` owns an extractor:
 call `session->fullSnapshot()` and `session->delta()`, and reach the rest
 through `session->extractor()`. The names below are in `x3d::sdk`.
 
+[Members of the drawing data](extract-members.md) lists what `MeshData`, `MaterialDesc`, `TextureRef`,
+`LightDesc`, `CameraDesc` and `BackgroundDesc` hold.
+
+The code blocks of this page are parts of `include/x3d/tests/sdk_reference_examples_test.cpp`, a program that
+the tests run. In the Markdown source each is a line that names its part, such as `renderer`; the
+code stands there between `[start:renderer]` and `[end:renderer]`.
+
 ## Reading a frame
 
 One full snapshot, then one delta after each tick. Apply both the same way:
