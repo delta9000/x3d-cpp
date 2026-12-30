@@ -455,7 +455,7 @@ export class X3DBrowser extends EventTarget {
     this._listeners.clear(); this._nodes.clear();
     this.b.fn.x3d_session_destroy(this.session);
     this.session = 0;
-    this.dispatchEvent(new Event('unload'));
+    this.dispatchEvent(new Event('worldunload'));   // Chromium logs an error for a listener of any "unload"
   }
 
   /** Advance the world to `seconds` (monotonic). */

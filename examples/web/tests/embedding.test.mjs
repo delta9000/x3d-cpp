@@ -41,6 +41,71 @@ test('the world runs and takes clicks while the GPU has not finished its frames'
   } finally { done(); }
 });
 
+test('with drawing off the world runs and takes clicks, and no frame is drawn', async () => {
+  let submitted = 0;
+  const queue = new Proxy({}, { get: (_, key) => key === 'submit' ? () => { submitted++; } : standIn() });
+  const { browser, view, fire, done } = await running(BUTTON, { device: fakeDevice({ queue }) });
+  try {
+    pumpFrame();
+    const drawn = submitted, from = browser.time;
+    view.drawing = false;
+    let touches = 0;
+    browser.node('T').on('touchTime', () => touches++);
+    fire('pointerdown'); pumpFrame(); fire('pointerup'); pumpFrame();
+    assert.deepEqual([touches, submitted], [1, drawn]);
+    assert.ok(browser.time > from);
+    view.drawing = true; await new Promise(setImmediate); pumpFrame();
+    assert.ok(submitted > drawn);
+  } finally { done(); }
+});
+
+test('screenPoint gives the place where a pointer meets the world point', async () => {
+  const views = [`<Viewpoint position='1 2 9' orientation='0 1 0 0.3' fieldOfView='0.6'/>`,
+    `<OrthoViewpoint position='1 2 9' orientation='0 1 0 0.3' fieldOfView='-3 -2 5 4'/>`];
+  const layer = `<LayerSet activeLayer='1' order='1'><Layer><Viewport clipBoundary='0.5 1 0 0.5'/>${views[0]}<Shape><Box/></Shape></Layer></LayerSet>`;
+  for (const body of [...views, layer]) for (const [width, height] of [[640, 300], [200, 500]]) {
+    const { browser, canvas, view, done } = await running(`${body}<Shape><Box/></Shape>`);
+    try {
+      Object.assign(canvas, { clientWidth: width, clientHeight: height, getBoundingClientRect: () => ({ left: 10, top: 20, width, height }) });
+      pumpFrame();
+      const c = browser.camera(), [l, r, b, t] = body === layer ? [0.5, 1, 0, 0.5] : [0, 1, 0, 1];
+      const ray = view._ray(c, 0.2, 0.7, width * (r - l) / (height * (t - b)));
+      const [x, y] = view.screenPoint(ray.origin.map((o, i) => o + 7 * ray.direction[i]));
+      assert.ok(Math.abs(x - (10 + width * (l + 0.2 * (r - l)))) < 0.01 && Math.abs(y - (20 + height * (1 - t + 0.7 * (t - b)))) < 0.01, `${x} ${y}`);
+      assert.equal(view.screenPoint(ray.origin.map((o, i) => o - 7 * ray.direction[i])), null);
+    } finally { done(); }
+  }
+});
+
+test('with drawing off, clicks and screenPoint follow layers, a new size and a stretched canvas', async () => {
+  const { browser, canvas, view, fire, done } = await running(`<LayerSet activeLayer='1' order='0 1'><Layer DEF='L'>
+    <Viewport DEF='P' clipBoundary='0 1 0 1'/><Viewpoint DEF='V' position='0 0 10'/>
+    <Group><TouchSensor DEF='T'/><Shape><Box/></Shape></Group></Layer></LayerSet>`);
+  try {
+    pumpFrame();
+    view.drawing = false;
+    let touches = 0;
+    browser.node('T').on('touchTime', () => touches++);
+    const click = () => { const [clientX, clientY] = view.screenPoint([0, 0, 0]); fire('pointerdown', { clientX, clientY }); pumpFrame(); fire('pointerup', { clientX, clientY }); pumpFrame(); return clientX; };
+    assert.equal(Math.round(click()), 32);
+    browser.node('V').set('position', [3, 0, 10]); pumpFrame();
+    assert.ok(click() < 32);
+    browser.node('P').set('clipBoundary', [0.5, 1, 0, 1]); browser.node('V').set('position', [0, 0, 10]); pumpFrame();
+    assert.equal(Math.round(click()), 48);
+    browser.node('P').set('clipBoundary', [0, 1, 0, 1]); browser.node('V').set('position', [3, 0, 10]);
+    const sizes = [], { setSurface } = browser;
+    browser.setSurface = function (...a) { sizes.push(a); return setSurface.apply(this, a); };
+    canvas.clientWidth = 128; pumpFrame(); pumpFrame();
+    assert.deepEqual(sizes, [[128, 64]]);
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 64, height: 64 });   // squeezed to half
+    click();
+    assert.equal(touches, 4);
+    browser.unload();
+    assert.ok(view.view === null, 'an unloaded world is dropped');
+    assert.equal(view.screenPoint([0, 0, 0]), null);
+  } finally { done(); }
+});
+
 // A canvas whose GPU finishes frames only when told to.
 async function behind(body) {
   let waiting = [];
@@ -209,4 +274,30 @@ test('<x3d-viewer> captures the world it has, whatever became of the first one',
   await assert.rejects(capture({ ready: Promise.resolve(), gpuProblem: 'WebGPU required.' }), /WebGPU required/);
   const lost = { ready: Promise.resolve(), view: { async capture() { lost.gpuProblem = 'The GPU device was lost.'; throw new Error('mapAsync'); } } };
   await assert.rejects(capture(lost), /device was lost/);
+});
+
+test('<x3d-viewer> passes drawing and screenPoint on to its canvas', async () => {
+  const { X3DViewerElement } = await page('x3d-element.js');
+  const element = Object.create(X3DViewerElement.prototype);
+  assert.equal(element.drawing, true);
+  assert.equal(element.screenPoint([0, 0, 0]), null);
+  element.drawing = false;   // before the viewer has started
+  assert.equal(element.drawing, false);
+  Object.assign(element, { browser: { session: 1 }, view: { screenPoint: p => p.slice(0, 2) } });
+  element.drawing = true;
+  assert.equal(element.view.drawing, true);
+  assert.deepEqual(element.screenPoint([1, 2, 3]), [1, 2]);
+});
+
+test('each world is told the size of the canvas, and skipped frames are reported', async () => {
+  let skipped = 0;
+  const { browser, view, done } = await running(BUTTON, { onSkip: () => skipped++ });
+  try {
+    const sizes = [], { setSurface } = browser;
+    browser.setSurface = function (...a) { sizes.push(a); return setSurface.apply(this, a); };
+    await browser.loadString(world(BUTTON), 'http://localhost/', 'http://localhost/next.x3d');
+    await view.ready;
+    view.drawing = false; pumpFrame(); pumpFrame();
+    assert.deepEqual([sizes, skipped], [[[64, 64]], 2]);
+  } finally { done(); }
 });

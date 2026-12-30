@@ -25,7 +25,7 @@ with Emscripten and a page-script API over it. Every page draws with the
 | `CMakeLists.txt` | Builds `x3d_viewer.{js,wasm}` from `adapters/c_api` with QuickJS as the Script engine and Jolt for [rigid bodies](../subsystems/physics.md) (`-Oz`, LTO, wasm exceptions, no filesystem, 2 MB stack for QuickJS's stack check), and `x3d_viewer_pagejs.{js,wasm}` without QuickJS, for Scripts on the page's engine |
 | `gen_bindings.py` | Reads `x3d_c.h` and writes `x3d_c.js` (all enum constants including `X3D_REPLACEMENT_*`, wasm32 struct layouts, signatures), `x3d_c.exports` and `layout_check.c` (a `_Static_assert` per struct field, compiled into the build so a layout drift fails it) |
 | `gen_preloads.py` | Adds a preload link for the wasm runtime and every module a staged page imports (`index.html`, `embed.html`, `playground.html`, `tiles.html`) |
-| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`, `startTime`, [`browserOptions`](#browser-options), `browserOption`, `setBrowserOption`; events `load`, `unload`, `anchor`, `loadurl`, `error`, `resource` when a file the world asked for arrives or fails, and `shader` when a shader program fails to compile). When loads overlap the latest wins and the older one rejects with a `SupersededError`; also `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
+| `web/x3d.js` | Page-script API: `loadRuntime`, `X3DBrowser` (load, node, viewpoints, navigation, input, render feed, `resources()`, `viewOffset`/`setViewOffset`, `scriptEngine`, `scriptHost`, `scriptLog()`, `worldURL`, `interactive`, `startTime`, [`browserOptions`](#browser-options), `browserOption`, `setBrowserOption`; events `load`, `worldunload`, `anchor`, `loadurl`, `error`, `resource` when a file the world asked for arrives or fails, and `shader` when a shader program fails to compile). When loads overlap the latest wins and the older one rejects with a `SupersededError`; also `X3DNode` (`get`, `set`, `post`, `on`, `fields`) |
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
@@ -105,12 +105,15 @@ with `viewer/` in front of each `href`, and add
 | `browser` | The page-script API, an `X3DBrowser` from `x3d.js` |
 | `load(url)`, `loadString(text, baseURL)` | Load a world from a url or from text; the promise rejects with the reason when it does not load |
 | `capture()` | A promise of a PNG `Blob` of the world as it is now, at the element's size in device pixels. It draws the picture anew instead of reading the canvas. It rejects without WebGPU or a world |
+| `drawing` | `false` stops the drawing, not the world: clicks, fields, Scripts and animation go on, and `capture()` still draws. Default `true` |
+| `screenPoint([x, y, z])` | Where a world point shows, as `[clientX, clientY]`: a place for a label, or for a test to click. In a world with layers it is a point of the active layer. `null` behind the camera. Other geometry may cover the point, and it can lie outside the element |
 | `gpuProblem` | Why there is no picture, when WebGPU is missing or was lost; otherwise undefined. The world does not run then |
 | Event `x3d-load` | A world has loaded; `detail.browser` runs it |
 | Events `x3d-anchor`, `x3d-loadurl` | The user followed an Anchor out of the world, or a Script called `Browser.loadURL`. `detail` has `urls` and `parameters`; `preventDefault()` keeps the element from following it |
 
 Read and write the running world through `browser`. What `set` writes takes effect at the next
-tick. A field listener returns the function that removes it:
+tick. Vectors, colours and rotations are arrays, and a multiple-value field is an array of those: `[1, 0, 0]`
+for an SFColor, `[[1, 0, 0]]` for an MFColor. A field listener returns the function that removes it:
 
 ```js
 const viewer = document.querySelector('x3d-viewer');

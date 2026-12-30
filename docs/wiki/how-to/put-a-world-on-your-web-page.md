@@ -54,6 +54,9 @@ and this as `crate.x3d`:
 </Scene></X3D>
 ```
 
+Rigid bodies, PointProperties and some other nodes are not in the Immersive profile:
+[`x3d validate`](get-the-tools.md) names them, and `profile="Full"` has them all.
+
 ## 3. Connect the page and the world
 
 Give each node the page uses a `DEF` name. The page loads `page.js` before the viewer, so that it is
@@ -72,7 +75,8 @@ viewer.addEventListener('x3d-load', ({ detail: { browser } }) => {
 
 - `x3d-load` fires for each world that loads. Add listeners there, since a new world has new nodes.
 - What `set` writes takes effect at the next tick, which is the next animation frame. `get` returns
-  the old value until then.
+  the old value until then. The first ticks wait until the world's images and shaders are ready.
+- A TouchSensor senses all geometry of the group it is in, also in groups below that.
 - To start an animation, set its TimeSensor's `startTime` to `browser.time`.
 - To move the camera yourself, put `<NavigationInfo type='"NONE"'/>` in the world and set the
   Viewpoint's `position` and `orientation`.
@@ -146,9 +150,13 @@ a blue box.
 - Take pictures of the world with `capture()`. A screenshot of the page shows the canvas black or
   white here.
 - The first picture takes about 10 seconds, and a world with many materials a minute, because the
-  CPU compiles each shader. Use a small window and one browser at a time.
-- Clicks, fields and Scripts do not wait for the pictures, so check behaviour through
-  `browser.node(...).get(...)` and the page's own text.
+  CPU compiles each shader. Later ones take seconds, and on a busy machine as long as the first. Use a
+  small window and one browser at a time.
+- Set `viewer.drawing = false` in `page.js`, or as soon as `ready` resolves. The world runs on and
+  takes clicks at full speed, and `capture()` still draws the pictures you ask for.
+- `viewer.screenPoint([x, y, z])` gives the place to click for a point of the world.
+- Wait for what a click should change, with `waitForFunction`, not for a fixed time. Check behaviour
+  through `browser.node(...).get(...)` and the page's own text.
 
 ## Related
 

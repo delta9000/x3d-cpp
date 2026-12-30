@@ -93,7 +93,7 @@ let validation = null, loadError = null;
 let scriptLines = [];   // what the world's Scripts printed or raised since it loaded, the last 50 lines
 let missing = [];       // files the world asked for that did not load
 let shaders = [];       // why each unusable shader program was rejected
-browser.addEventListener('unload', () => { scriptLines = []; });
+browser.addEventListener('worldunload', () => { scriptLines = []; });
 browser.addEventListener('error', ev => { loadError = ev.detail.error; showReport(); });
 browser.addEventListener('resource', ({ detail: r }) => {
   if (r.state !== 'failed' || missing.some(m => m.url === r.url)) return;

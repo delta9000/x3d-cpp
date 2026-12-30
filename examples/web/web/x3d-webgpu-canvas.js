@@ -42,18 +42,19 @@ export async function startWebGPUCanvas(canvas, browser, { onLost, ...options } 
 
 export class WebGPUCanvas {
   /** With `pageScroll` the wheel and vertical swipes scroll the page around the canvas; Ctrl and the wheel, or a pinch, still zoom. */
-  constructor(canvas, device, browser, { glyphAtlas, onFrame, pageScroll = false } = {}) {
-    Object.assign(this, { canvas, device, browser, glyphAtlas, onFrame, pageScroll });
+  constructor(canvas, device, browser, { glyphAtlas, onFrame, onSkip, pageScroll = false } = {}) {
+    Object.assign(this, { canvas, device, browser, glyphAtlas, onFrame, onSkip, pageScroll });
     this.format = navigator.gpu.getPreferredCanvasFormat();
     this.ctx = canvas.getContext('webgpu');
     this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
     this.view = null; this.depth = null; this.size = [0, 0]; this.frames = 0; this.fps = 0;
+    this.drawing = true;   // false: the world runs and takes input, and only capture() draws
     this._bindInput();
     // X3D time is seconds since 1970, so a clock whose one cycle ended long ago stays still.
     browser.startTime = () => Date.now() / 1000;
     browser.browserOptions = { ...browser.browserOptions, Antialiased: 'TRUE', TextureQuality: 'Medium' };
     browser.addEventListener('load', () => this._onLoad());
-    browser.addEventListener('unload', () => this._drop());
+    browser.addEventListener('worldunload', () => this._drop());
     this._raf = requestAnimationFrame(() => this._frame());
   }
   /** Stops drawing and ignores later loads. */
@@ -64,6 +65,7 @@ export class WebGPUCanvas {
     this._drop();
     this._readOptions();
     this._t0 = this.browser.time - performance.now() / 1000; this._sized = false;
+    this.surface = null; this._surface();
     this._resize();
     this._tick();
     this.view = new X3DWebGPUView(this.device, this.browser, this.format, { fitCamera: false, glyphAtlas: this.glyphAtlas, samples: this.samples });
@@ -95,7 +97,13 @@ export class WebGPUCanvas {
     const { samples } = this;
     this.depth = this.device.createTexture({ size: [w, h], format: 'depth32float', sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     this.msaa = samples === 1 ? null : this.device.createTexture({ size: [w, h], format: this.format, sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT });
-    if (this.browser.session) this.browser.setSurface(Math.max(1, this.canvas.clientWidth), Math.max(1, this.canvas.clientHeight));   // Layout PIXEL units are CSS pixels
+  }
+  // Tells the runtime the size of the canvas, drawn or not: Layout PIXEL units are CSS pixels.
+  _surface() {
+    const w = Math.max(1, this.canvas.clientWidth), h = Math.max(1, this.canvas.clientHeight);
+    if (this.surface?.[0] === w && this.surface[1] === h) return;
+    this.surface = [w, h];
+    this.browser.setSurface(w, h);
   }
   _tick() {
     const br = this.browser;
@@ -110,11 +118,12 @@ export class WebGPUCanvas {
     // animation frames would otherwise pile up staged uploads (skinned meshes
     // write their vertices every frame) until the device runs out of memory.
     // The world runs on meanwhile, so a slow GPU delays pictures but not clicks.
-    const behind = this._inFlight >= 2 || this._capturing > 0;
+    const behind = !this.drawing || this._inFlight >= 2 || this._capturing > 0;
     if (!behind) this._resize();   // a new size clears the canvas, so only a frame that draws may set it
     if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
+    this._surface();
     this._tick();
-    if (behind) { this.view.skip(); return; }
+    if (behind) { this.view.skip(); this.onSkip?.(this); return; }
     this._readOptions(); this._resize();
     this.view.sync(false);
     const enc = this.device.createCommandEncoder();
@@ -162,13 +171,35 @@ export class WebGPUCanvas {
     const d = rotate(rot, [nx * tx, ny * ty, -1]), n = Math.hypot(...d);
     return { origin: eye, direction: d.map(v => v / n), far: far * n };
   }
+  /** Where a world point shows: `[x, y]` as a pointer event's clientX and clientY, or null behind the
+   *  camera. It is that of the active layer, and may lie outside the canvas or behind other geometry. */
+  screenPoint([px, py, pz]) {
+    if (!this.browser.session) return null;
+    const r = this.canvas.getBoundingClientRect(), c = this.browser.camera(), m = c.view;
+    const [left, right, bottom, top] = this.browser.layers().find(l => l.active)?.viewport ?? [0, 1, 0, 1];
+    const w = (right - left) * r.width, h = (top - bottom) * r.height;
+    const aspect = (right - left) * this.canvas.clientWidth / ((top - bottom) * this.canvas.clientHeight);   // CSS may stretch the picture
+    const [x, y, z] = [0, 1, 2].map(i => m[i] * px + m[4 + i] * py + m[8 + i] * pz + m[12 + i]);
+    let nx, ny;
+    if (z >= 0) return null;
+    if (c.ortho) {
+      const [l, b, rt, t] = c.ortho_extent;
+      let hw = (rt - l) / 2, hh = (t - b) / 2;
+      if (aspect > hw / hh) hw = hh * aspect; else hh = hw / aspect;
+      nx = (x - (l + rt) / 2) / hw; ny = (y - (b + t) / 2) / hh;
+    } else {
+      const tan = Math.tan((c.field_of_view > 0 ? c.field_of_view : Math.PI / 4) / 2);
+      nx = x / -z / (aspect >= 1 ? tan * aspect : tan); ny = y / -z / (aspect >= 1 ? tan : tan / aspect);
+    }
+    return [r.left + left * r.width + (nx + 1) / 2 * w, r.top + (1 - top) * r.height + (1 - ny) / 2 * h];
+  }
   _bindInput() {
     const cv = this.canvas, br = this.browser;
     cv.style.touchAction = this.pageScroll ? 'pan-y' : 'none'; if (!cv.hasAttribute('tabindex')) cv.tabIndex = 0;
     this._pointers = new Map(); this._mods = 0; this._wheel = 0;
     const norm = ev => { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; };
     const send = (x, y, button, present = true) => {
-      const aspect = cv.clientWidth / Math.max(1, cv.clientHeight), layers = this.view?.layers || [];
+      const aspect = cv.clientWidth / Math.max(1, cv.clientHeight), layers = br.layers();   // as of the last tick, drawn or not
       const whole = l => l.viewport.join() === '0,1,0,1';
       let own = null;   // where the pointer is in the navigation layer's viewport
       if (layers.length > 1 || layers.some(l => !whole(l))) {
@@ -245,7 +276,7 @@ export class WebGPUCanvas {
     // its key-down's (Shift changed in between), and a canvas that loses focus gets no key-up at all.
     const held = new Map();
     const release = code => { const up = held.get(code); held.delete(code); if (br.session) up?.(); };
-    br.addEventListener('unload', () => held.clear());
+    br.addEventListener('worldunload', () => held.clear());
     cv.addEventListener('keydown', ev => {
       if (!br.session) return;
       this._mods = modsOf(ev);
