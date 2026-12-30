@@ -571,21 +571,21 @@ TEST_CASE("Full and Immersive validate lexical PROTO depth across encodings") {
     CAPTURE(profile);
     for (bool inGroup : {false, true}) {
       CAPTURE(inGroup);
-      CHECK(sdk::validate(world(profile, "4.0", lexicalChain(5, inGroup))).valid());
+      CHECK(sdk::validate(world(profile, "4.0", lexicalChain(5, inGroup))).diagnostics.empty());
       const auto overflow = world(profile, "4.0", lexicalChain(6, inGroup));
       const auto check = [&](const auto &doc) {
-        const auto issues = only(doc, Category::Range);
+        const auto issues = only(doc, Category::ProfileLimit);
         REQUIRE(issues.size() == 1);
-        CHECK(issues.front().severity == Severity::Error);
+        CHECK(issues.front().severity == Severity::Warning);
         CHECK(bare(issues.front().message) == "PROTO 'Level6' exceeds 5 definition levels in " + profile);
         sdk::ValidateOptions withoutProfile;
         withoutProfile.profile = false;
-        CHECK(sdk::validate(doc, withoutProfile).valid());
+        CHECK(sdk::validate(doc, withoutProfile).diagnostics.empty());
       };
       check(overflow);
       check(sdk::parseDocument(sdk::VrmlWriter().writeDocument(overflow), sdk::Encoding::ClassicVRML));
       check(sdk::parseDocument(sdk::JsonWriter().writeDocument(overflow), sdk::Encoding::JSON));
-      CHECK(only(world(profile, "4.1", lexicalChain(6, inGroup)), Category::Range).empty());
+      CHECK(only(world(profile, "4.1", lexicalChain(6, inGroup)), Category::ProfileLimit).empty());
     }
   }
 
@@ -597,7 +597,7 @@ TEST_CASE("Full and Immersive validate lexical PROTO depth across encodings") {
         "</ProtoBody></ProtoDeclare>";
     body = "<ProtoInstance name='" + name + "'/>";
   }
-  CHECK(sdk::validate(world("Full", "4.0", declarations + body)).valid());
+  CHECK(sdk::validate(world("Full", "4.0", declarations + body)).diagnostics.empty());
 }
 
 TEST_CASE("PROTO depth uses the source scope for Inline and EXTERNPROTO") {
@@ -633,7 +633,7 @@ TEST_CASE("PROTO depth uses the source scope for Inline and EXTERNPROTO") {
           });
       REQUIRE(inlined.scene.expandedInlineScenes.size() == 1);
       for (const auto &doc : {&external, &inlined}) {
-        const auto issues = only(*doc, Category::Range);
+        const auto issues = only(*doc, Category::ProfileLimit);
         REQUIRE(issues.size() == (depth == 5 ? 0u : 1u));
         if (!issues.empty())
           CHECK(bare(issues.front().message) == "PROTO 'Level6' exceeds 5 definition levels in " + profile);
@@ -654,7 +654,7 @@ TEST_CASE("PROTO depth uses the source scope for Inline and EXTERNPROTO") {
       sdk::Encoding::XML, "", [&](const auto &, const auto &) {
         return source("Full", 5).scene.findProto("Level1");
       });
-  CHECK(sdk::validate(separate).valid());
+  CHECK(sdk::validate(separate).diagnostics.empty());
 
   const auto sharedPrimary = sdk::parseDocument(
       R"(<X3D profile='Full' version='4.0'><Scene>
@@ -666,7 +666,7 @@ TEST_CASE("PROTO depth uses the source scope for Inline and EXTERNPROTO") {
   const auto resolved = sharedPrimary.scene.resolve("Resolved");
   REQUIRE(resolved);
   CHECK(resolved->nodeTypeName() == "Transform");
-  const auto issues = only(sharedPrimary, Category::Range);
+  const auto issues = only(sharedPrimary, Category::ProfileLimit);
   REQUIRE(issues.size() == 1);
   CHECK(bare(issues.front().message) == "PROTO 'Level6' exceeds 5 definition levels in Immersive");
 }
@@ -764,12 +764,12 @@ TEST_CASE("X3D 4.0 profiles count UTF-8 octets in authored DEF names") {
   for (const std::string profile : {"Core", "Interchange", "Interactive", "MPEG4Interactive",
                                     "Immersive", "CADInterchange", "MedicalInterchange", "Full"}) {
     CAPTURE(profile);
-    const auto ranges = only(doc("4.0", profile), Category::Range);
+    const auto ranges = only(doc("4.0", profile), Category::ProfileLimit);
     REQUIRE(ranges.size() == 1);
-    CHECK(ranges.front().severity == Severity::Error);
+    CHECK(ranges.front().severity == Severity::Warning);
     CHECK(bare(ranges.front().message) == profile + " DEF '" + prefix + "a' exceeds 50 UTF-8 octets");
   }
-  CHECK(only(doc("4.1", "Full"), Category::Range).empty());
+  CHECK(only(doc("4.1", "Full"), Category::ProfileLimit).empty());
 }
 
 TEST_CASE("MPEG4Interactive checks dynamic field and prototype DEF lengths across encodings") {
@@ -796,23 +796,23 @@ TEST_CASE("MPEG4Interactive checks dynamic field and prototype DEF lengths acros
   for (const auto &encoded : {sdk::XmlWriter().writeDocument(invalid),
                               sdk::VrmlWriter().writeDocument(invalid),
                               sdk::JsonWriter().writeDocument(invalid)}) {
-    const auto diagnostics = only(sdk::parseDocument(encoded), Category::Range);
+    const auto diagnostics = only(sdk::parseDocument(encoded), Category::ProfileLimit);
     REQUIRE(diagnostics.size() == 4);
     CHECK(bare(diagnostics[0].message) == "MPEG4Interactive DEF '" + limit + "dda' exceeds 50 UTF-8 octets");
     CHECK(bare(diagnostics[1].message) == "MPEG4Interactive field '" + limit + "eea' exceeds 50 UTF-8 octets");
     CHECK(bare(diagnostics[2].message) == "MPEG4Interactive field '" + limit + "ppa' exceeds 50 UTF-8 octets");
     CHECK(bare(diagnostics[3].message) == "MPEG4Interactive field '" + limit + "ssa' exceeds 50 UTF-8 octets");
   }
-  CHECK(only(make("MPEG4Interactive", ""), Category::Range).empty());
+  CHECK(only(make("MPEG4Interactive", ""), Category::ProfileLimit).empty());
   for (const std::string profile : {"Core", "Interchange", "Interactive", "Immersive",
                                     "CADInterchange", "MedicalInterchange", "Full"}) {
     CAPTURE(profile);
-    CHECK(only(make(profile, "a"), Category::Range).size() == 4);
+    CHECK(only(make(profile, "a"), Category::ProfileLimit).size() == 4);
   }
   sdk::ValidateOptions options;
   options.profile = false;
   CHECK(std::ranges::none_of(sdk::validate(invalid, options).diagnostics, [](const auto &issue) {
-    return issue.category == Category::Range;
+    return issue.category == Category::ProfileLimit;
   }));
 }
 
@@ -826,13 +826,13 @@ TEST_CASE("Immersive and Full limit local and external PROTO names") {
         "</Scene></X3D>").c_str());
   };
   for (const std::string profile : {"Immersive", "Full"}) {
-    CHECK(only(doc(profile, 50), Category::Range).empty());
-    const auto issues = only(doc(profile, 51), Category::Range);
+    CHECK(only(doc(profile, 50), Category::ProfileLimit).empty());
+    const auto issues = only(doc(profile, 51), Category::ProfileLimit);
     REQUIRE(issues.size() == 2);
     CHECK(bare(issues[0].message) == profile + " PROTO '" + std::string(51, 'a') + "' exceeds 50 UTF-8 octets");
     CHECK(bare(issues[1].message) == profile + " PROTO '" + std::string(51, 'b') + "' exceeds 50 UTF-8 octets");
   }
-  CHECK(only(doc("MPEG4Interactive", 51), Category::Range).empty());
+  CHECK(only(doc("MPEG4Interactive", 51), Category::ProfileLimit).empty());
 }
 
 TEST_CASE("X3D 4.0 identifier limits follow loaded Inline and EXTERNPROTO source editions") {
@@ -859,11 +859,11 @@ TEST_CASE("X3D 4.0 identifier limits follow loaded Inline and EXTERNPROTO source
   for (const bool external : {false, true}) {
     CAPTURE(external);
     const auto applicable = load("4.1", "4.0", "MPEG4Interactive", external);
-    const auto issues = only(applicable, Category::Range);
+    const auto issues = only(applicable, Category::ProfileLimit);
     REQUIRE(issues.size() == 2);
     CHECK(bare(issues[0].message) == "MPEG4Interactive DEF '" + name + "' exceeds 50 UTF-8 octets");
     CHECK(bare(issues[1].message) == "MPEG4Interactive field '" + name + "' exceeds 50 UTF-8 octets");
-    CHECK(only(load("4.0", "4.1", "Full", external), Category::Range).empty());
+    CHECK(only(load("4.0", "4.1", "Full", external), Category::ProfileLimit).empty());
   }
 }
 

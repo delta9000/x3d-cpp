@@ -120,11 +120,11 @@ std::string detail::validateJson(const std::string &path) {
     }
     sdk::ValidateOptions options;
     options.fileHeader = true;
-    const sdk::ValidationReport report = sdk::validate(doc, options);
-    std::vector<sdk::Diagnostic> diags = report.diagnostics;
-    addScriptDiagnostics(doc, diags);
+    sdk::ValidationReport report = sdk::validate(doc, options);
+    const auto &diags = report.diagnostics;
+    addScriptDiagnostics(doc, report.diagnostics);
     return json_out::buildReport(
-        path, diags.empty(),
+        path, report.valid(),
         report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)",
         report.versionFit.str(), diags, hintsFor(doc, path));
 }
@@ -164,6 +164,9 @@ int cmdValidate(const std::vector<std::string> &args) {
         "              X3D version (error)\n"
         "    profile   an unknown profile= token coerced to Interchange, or a\n"
         "              component that exceeds the declared profile (error)\n"
+        "    limit     more of something than every browser of the declared profile has to\n"
+        "              support, such as 15,000 indices in Full 4.0 (warning). The file is\n"
+        "              valid, and this SDK has no such limit\n"
         "    dup-meta  the same <meta> (name, content) pair more than once\n"
         "    unused-proto     a ProtoDeclare with no ProtoInstance\n"
         "    ifs-coord-index  an IndexedFaceSet with coordinates but no coordIndex\n"
@@ -185,7 +188,7 @@ int cmdValidate(const std::vector<std::string> &args) {
         "  the scene) and the version fit (the lowest X3D version that does).\n"
         "\n"
         "  Exit codes: 0 no diagnostics, 1 usage error, 2 parse or IO failure, 3 any\n"
-        "  diagnostic, warnings included. Hints do not count.\n";
+        "  diagnostic, warnings included, but limit. Hints do not count either.\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
@@ -218,16 +221,16 @@ int cmdValidate(const std::vector<std::string> &args) {
     if (checkAssets)
         options.resourceResolver = x3d::runtime::io::file::makeFileResourceResolver(
             fs::absolute(inPath).parent_path().string());
-    const sdk::ValidationReport report = sdk::validate(doc, options);
-    std::vector<sdk::Diagnostic> diags = report.diagnostics;
-    addScriptDiagnostics(doc, diags);
+    sdk::ValidationReport report = sdk::validate(doc, options);
+    const auto &diags = report.diagnostics;
+    addScriptDiagnostics(doc, report.diagnostics);
     const std::string profileFitName =
         report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)";
     const std::string versionFitName = report.versionFit.str();
 
     const auto hints = noHints ? std::vector<sdk::Diagnostic>{} : hintsFor(doc, inPath);
 
-    const bool valid = diags.empty();
+    const bool valid = report.valid();
     const int exitCode = valid ? 0 : 3;
 
     // Output
@@ -254,7 +257,10 @@ int cmdValidate(const std::vector<std::string> &args) {
             for (const auto &d : diags) {
                 if (sdk::categoryName(d.category) != curCat) {
                     curCat = sdk::categoryName(d.category);
-                    std::cout << "[" << curCat << "]\n";
+                    std::cout << "[" << curCat << "]"
+                              << (d.category == sdk::DiagnosticCategory::ProfileLimit
+                                      ? " more than every browser of the profile must support; still valid\n"
+                                      : "\n");
                 }
                 std::cout << "  " << sdk::severityName(d.severity) << ": " << printable(d.message)
                           << "\n";

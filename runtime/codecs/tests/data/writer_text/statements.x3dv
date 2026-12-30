@@ -170,9 +170,9 @@ DEF Z TimeSensor {
   loop TRUE
 }
 
-ROUTE Z.isActive TO X.visible
-ROUTE Z.time TO S.i
 IMPORT IL.A AS B
 IMPORT IL.C AS C
+ROUTE Z.isActive TO X.visible
+ROUTE Z.time TO S.i
 EXPORT X AS Y
 EXPORT G3 AS G3

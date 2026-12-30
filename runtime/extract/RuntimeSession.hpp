@@ -484,6 +484,7 @@ public:
   /// animated value is saved as it stands, and a node that a Script built is
   /// saved like any other. A DEF name that two nodes share gets a number, and
   /// so does the name of a PROTO that differs from another of that name.
+  /// A 4.0 document whose content now needs X3D 4.1 is written as 4.1.
   /// `omitted`, when given, receives a sentence for each thing the text cannot
   /// say. Throws std::length_error when the text is longer than `maxBytes`.
   /// `encoding` is XML, ClassicVRML or JSON.

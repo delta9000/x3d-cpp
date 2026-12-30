@@ -35,6 +35,12 @@ inline void add(Diagnostics &out, Category category, Severity severity, std::str
   out.push_back(std::move(d));
 }
 
+/// Content above what a browser of the declared profile must support, which
+/// leaves the document valid.
+inline void addLimit(Diagnostics &out, std::string message) {
+  add(out, Category::ProfileLimit, Severity::Warning, std::move(message));
+}
+
 /// " (line N)", or nothing for an unknown line.
 inline std::string lineSuffix(std::uint32_t line) {
   return line == 0 ? std::string() : " (line " + std::to_string(line) + ")";

@@ -2,7 +2,7 @@
 title: Edit and save a running scene
 summary: Add, wire, move and remove nodes in a running scene over X3DRC, follow the changes other programs make, and save the result as X3D.
 tags: [how-to, x3drc, python, editing]
-updated: 2026-12-25
+updated: 2026-12-30
 related:
   - ../reference/x3drc.md
   - ../reference/x3drc-python.md
@@ -180,7 +180,8 @@ The change in step 4 is one [`update.structure`](../reference/x3drc.md#editing-t
           {"op": "send", "at": "$seat#set_bind", "value": true}]}}
 ```
 
-The answer says `accepted`, and a later `update.status` has the outcome. Saving is `scene.export`. An
+The answer says `accepted`, and a later `update.status` has the outcome. Saving is `scene.export`,
+which with `check` also says whether the text is valid. An
 AI agent does the same with the [MCP tools](x3drc-mcp-agent.md) `x3d_edit` and `x3d_save`, and the
 [browser console](x3drc-browser-console.md) has buttons to insert, remove and put back.
 

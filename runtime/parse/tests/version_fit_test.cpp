@@ -184,6 +184,18 @@ TEST_CASE("PROTO bodies count toward the needed version") {
   CHECK(warnings[0] == "EnvironmentLight needs X3D 4.1 but the document declares 4.0");
 }
 
+TEST_CASE("PROTO declarations inside others and default nodes count too") {
+  const auto needed = [](const std::string &declaration) {
+    return versionWarnings(read("<X3D profile='Full' version='4.0'><Scene><ProtoDeclare name='Out'>" + declaration +
+                                    "</ProtoDeclare></Scene></X3D>", Encoding::XML)).size();
+  };
+  CHECK(needed("<ProtoBody><Group><ProtoDeclare name='In'><ProtoBody><Group/></ProtoBody></ProtoDeclare></Group></ProtoBody>") == 0);
+  CHECK(needed("<ProtoBody><Group><ProtoDeclare name='In'><ProtoBody><EnvironmentLight/></ProtoBody></ProtoDeclare></Group></ProtoBody>") == 1);
+  CHECK(needed("<ProtoBody><ProtoDeclare name='In'><ProtoBody><EnvironmentLight/></ProtoBody></ProtoDeclare><Group/></ProtoBody>") == 1);
+  CHECK(needed("<ProtoInterface><field name='l' type='SFNode' accessType='initializeOnly'><EnvironmentLight/></field>"
+               "</ProtoInterface><ProtoBody><Group/></ProtoBody>") == 1);
+}
+
 TEST_CASE("ROUTEs and IS connections to newer fields are reported") {
   // ImageTexture.width (4.1) used only as a ROUTE source, in each encoding.
   auto xml = read("<X3D profile='Full' version='4.0'><Scene>"

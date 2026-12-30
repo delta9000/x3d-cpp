@@ -2,7 +2,7 @@
 title: X3DRC 0.2 wire protocol
 summary: "Look up X3DRC 0.2, the JSON-RPC protocol for controlling a running scene: transports, handshake, addresses, values, methods, errors and limits."
 tags: [reference, x3drc, protocol, json-rpc, control]
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - subsystems/x3drc-server.md
   - x3drc-serve.md
@@ -145,7 +145,7 @@ gives each field's type, so values carry no type tag.
 | `scene.describe` | — | `at` (a node, or a node and field) | `{h, path, type, fields: [{name, type, access, readable, writable, tokens?, range?, label?}]}`; the XML encoding attributes `DEF`, `USE`, `class`, `id`, `style` and `IS` are not fields. `writable` says whether this session may `set` the field, or `send` to it when it is inputOnly |
 | `scene.tree` | —, editor role | `at`, `depth` (default 2), `cursor`, `limit` | `{rows, next}`, see [Structure](#structure) |
 | `scene.routes` | —, editor role | `at`, `cursor`, `limit` | `{routes: [{from: {h, field}, to: {h, field}, inline?}], next}` |
-| `scene.export` | `scene.read`, editor role | `at`, `encoding` (`XML`, `ClassicVRML` or `JSON`; default `XML`), `check` | `{world, tick, time, text, omitted?}`; with `check: true` also `loads`, whether the text loads again, and `problem` when it does not |
+| `scene.export` | `scene.read`, editor role | `at`, `encoding` (`XML`, `ClassicVRML` or `JSON`; default `XML`), `check` | `{world, tick, time, text, omitted?}`; with `check: true` also `loads`, whether the text loads again, `problem` when it does not, `valid`, whether `x3d validate` accepts it, and `findings`, what it reports (size limits do not make a text invalid). Files that the text names are not read, and with an EXTERNPROTO its ROUTEs are not checked |
 | `scene.read` | `scene.read` | `fields`: addresses with fields | `{world, tick, time, fields: [{value} or {error}]}` |
 | `update.submit` | `update.submit` | `ops` | `{submission, state: "accepted"}` |
 | `update.structure` | `update.structure` | `edits`, `ops`, see [Editing the structure](#editing-the-structure) | `{submission, state: "accepted"}` |
@@ -175,7 +175,7 @@ methods need the editor role, which sees the whole graph.
 | Left out | Node fields that only report nodes, and the children of a StaticGroup |
 | Paging | `next` is a position. When the scene changes between two pages, a row can be missed or come twice; `events.structure` says which parents to read again |
 | `scene.routes` | All ROUTEs but those inside PROTO bodies, with canonical field names. With `at`, those that start or end at that node. `inline` is the Inline that brought a ROUTE. A ROUTE that waits for an Inline to load is not listed |
-| `scene.export` | A complete document that loads back into the same scene, or into the node `at`, with every change since the scene loaded but those inside an Inline, which is saved as its url, and inside a PROTO body. Relative urls stay as written. Its DEF names can carry a number where two nodes share one. An animated value is saved as it stands. `omitted` has a sentence for each thing the text cannot say. Text that does not fit in a message gives `resource_limit` |
+| `scene.export` | A complete document that loads back into the same scene, or into the node `at`, with every change since the scene loaded but those inside an Inline, which is saved as its url, and inside a PROTO body. Relative urls stay as written. Its DEF names can carry a number where two nodes share one. An animated value is saved as it stands, and so is a state such as an open door. A 4.0 document that has got 4.1 content is saved as 4.1. `check` reads no file that the text names and compiles no Script. `omitted` has a sentence for each thing the text cannot say. Text that does not fit in a message gives `resource_limit` |
 
 For editors `scene.describe` of a node adds:
 

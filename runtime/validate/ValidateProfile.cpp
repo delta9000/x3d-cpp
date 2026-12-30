@@ -109,15 +109,13 @@ void interpolatorProfileLimits(const X3DNode &node, Profile profile, Diagnostics
                 type == "GeoPositionInterpolator"));
   const auto profileName = toString(profile);
   if (hasKeyLimit && keys.size() > 1000)
-    add(out, Category::Range, Severity::Error,
-        type + ".key allows at most 1,000 key-value pairs in " + profileName);
+    addLimit(out, type + ".key allows at most 1,000 key-value pairs in " + profileName);
 
   const auto checkRow = [&](std::size_t count, std::string_view item) {
     // Cardinality is diagnosed separately. A missing key array may arrive
     // through an event, so its row width is not known during validation.
     if (!keys.empty() && count % keys.size() == 0 && count / keys.size() > 15000)
-      add(out, Category::Range, Severity::Error,
-          type + ".keyValue allows at most 15,000 " + std::string(item) + " per key in " + profileName);
+      addLimit(out, type + ".keyValue allows at most 15,000 " + std::string(item) + " per key in " + profileName);
   };
   if (const auto *coord = dynamic_cast<const nodes::CoordinateInterpolator *>(&node)) {
     checkRow(coord->getKeyValue().size(), "coordinates");
@@ -129,8 +127,7 @@ void interpolatorProfileLimits(const X3DNode &node, Profile profile, Diagnostics
     if (full || profile == Profile::Immersive) {
       checkRow(count, "normals");
     } else if ((profile == Profile::Interchange || profile == Profile::Interactive) && count > 15000) {
-      add(out, Category::Range, Severity::Error,
-          type + ".keyValue allows at most 15,000 normals in " + profileName);
+      addLimit(out, type + ".keyValue allows at most 15,000 normals in " + profileName);
     }
   }
 }
@@ -192,7 +189,7 @@ std::string profileArrayLimitMessage(const X3DNode &node, Profile profile, std::
 void profileArrayLimit(const X3DNode &node, Profile profile, std::string_view field,
                        std::uint64_t count, std::size_t limit, std::string_view item, Diagnostics &out) {
   if (limit != 0 && count > limit)
-    add(out, Category::Range, Severity::Error, profileArrayLimitMessage(node, profile, field, limit, item));
+    addLimit(out, profileArrayLimitMessage(node, profile, field, limit, item));
 }
 
 std::size_t coordinatePointCount(const X3DNode *node) {
@@ -449,7 +446,8 @@ void audioClipFileLimits(const extract::ResourceResolver &resolver, Profile prof
   extract::ResourceRequest request{{}, base, extract::AssetKind::Audio, &clip, "url", 0, urls.size()};
   const std::string label = toString(profile) + " AudioClip.url" +
       (clip.getDEF().empty() ? "" : " (DEF '" + clip.getDEF() + "')");
-  const auto report = [&](Reason reason, Severity severity, const std::string &url, std::string message) {
+  const auto report = [&](Reason reason, Category category, Severity severity, const std::string &url,
+                          std::string message) {
     const extract::ResourceDiagnostic resource{reason, base, url, "AudioClip", clip.getDEF(), "url"};
     // An instantiated PROTO may expose the same default as its declaration.
     if (std::ranges::any_of(out, [&](const Diagnostic &d) {
@@ -458,7 +456,7 @@ void audioClipFileLimits(const extract::ResourceResolver &resolver, Profile prof
         }))
       return;
     const auto first = out.size();
-    add(out, Category::ProfileExceeded, severity, std::move(message), &resource);
+    add(out, category, severity, std::move(message), &resource);
     locate(out, first, clip);
   };
 
@@ -472,7 +470,7 @@ void audioClipFileLimits(const extract::ResourceResolver &resolver, Profile prof
     request.candidate = i;
     const auto asset = resolver(request);
     if (asset.pending()) {
-      report(Reason::Pending, Severity::Warning, url, label + " asset is pending validation");
+      report(Reason::Pending, Category::ProfileExceeded, Severity::Warning, url, label + " asset is pending validation");
       return;
     }
     if (!asset.ready()) continue;
@@ -482,15 +480,16 @@ void audioClipFileLimits(const extract::ResourceResolver &resolver, Profile prof
       continue;
     }
     if (wave->frames > std::uint64_t{30} * wave->sampleRate)
-      report(Reason::CapabilityMismatch, Severity::Error, url,
+      report(Reason::CapabilityMismatch, Category::ProfileLimit, Severity::Warning, url,
              label + " exceeds the 30-second PCM WAV file limit");
     return;
   }
   if (firstNonPcm)
-    report(Reason::Unsupported, Severity::Error, *firstNonPcm,
+    report(Reason::Unsupported, Category::ProfileLimit, Severity::Warning, *firstNonPcm,
            label + " has no resolvable uncompressed PCM WAV candidate");
   else if (firstUrl)
-    report(Reason::Unresolved, Severity::Error, *firstUrl, label + " could not be resolved: " + *firstUrl);
+    report(Reason::Unresolved, Category::ProfileExceeded, Severity::Error, *firstUrl,
+           label + " could not be resolved: " + *firstUrl);
 }
 
 std::string assetBase(const Scene &scene, const core::SFNode &node, const std::string &fallback = {}) {
@@ -760,9 +759,9 @@ void visitAnnexAuthoredFieldLimits(Profile profile, const X3DNode &node,
 
 void addProfileValueIssue(Diagnostics &out, std::string issue) {
   if (!issue.empty() && std::ranges::none_of(out, [&](const auto &diagnostic) {
-        return diagnostic.category == Category::Range && diagnostic.message.starts_with(issue);
+        return diagnostic.category == Category::ProfileLimit && diagnostic.message.starts_with(issue);
       }))
-    add(out, Category::Range, Severity::Error, std::move(issue));
+    addLimit(out, std::move(issue));
 }
 
 // Tables B.3, C.3, D.3, E.3, F.3 and M.3 specify profile-specific file limits.
@@ -774,8 +773,7 @@ void profileFaceLimits(const nodes::IndexedFaceSet &mesh, bool interchange, Diag
            std::pair{"normalIndex", mesh.getNormalIndex().size()},
            std::pair{"texCoordIndex", mesh.getTexCoordIndex().size()}}) {
     if (count >= (interchange ? 65535u : 15000u))
-      add(out, Category::Range, Severity::Error,
-          std::string("IndexedFaceSet profile limit requires fewer than ") +
+      addLimit(out, std::string("IndexedFaceSet profile limit requires fewer than ") +
           (interchange ? "65,535 " : "15,000 ") + field + " entries");
   }
   constexpr std::size_t maxVertices = 10;
@@ -791,11 +789,9 @@ void profileFaceLimits(const nodes::IndexedFaceSet &mesh, bool interchange, Diag
     }
   }
   if (faces + (size != 0) > 5000)
-    add(out, Category::Range, Severity::Error,
-        "IndexedFaceSet profile limit allows at most 5,000 faces");
+    addLimit(out, "IndexedFaceSet profile limit allows at most 5,000 faces");
   if (tooManyVertices)
-    add(out, Category::Range, Severity::Error,
-        "IndexedFaceSet profile limit allows at most 10 vertices per face");
+    addLimit(out, "IndexedFaceSet profile limit allows at most 10 vertices per face");
 }
 
 void restrictedFaceListLimits(const Scene &scene, Profile profile,
@@ -1017,8 +1013,7 @@ void profileAuthoredLimits(const Scene &scene, const extract::ResourceResolver &
   for (const auto &message : oversizedValues)
     addProfileValueIssue(out, message);
   for (const auto &[profile, kind, name] : oversized)
-    add(out, Category::Range, Severity::Error,
-        toString(profile) + " " + std::string(kind) + " '" + name + "' exceeds 50 UTF-8 octets");
+    addLimit(out, toString(profile) + " " + std::string(kind) + " '" + name + "' exceeds 50 UTF-8 octets");
 }
 
 void profileExceedances(const X3DDocument &doc, const extract::ResourceResolver &resolver,

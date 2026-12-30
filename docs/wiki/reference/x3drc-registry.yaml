@@ -362,7 +362,7 @@ methods:
       properties:
         at: {$ref: "#/definitions/address"}
         encoding: {enum: [XML, ClassicVRML, JSON], default: XML}
-        check: {type: boolean, description: "load the text again and tell whether that works"}
+        check: {type: boolean, description: "load and validate the text and tell the outcome"}
     result:
       type: object
       required: [world, tick, time, text]
@@ -373,6 +373,8 @@ methods:
         text: {type: string}
         loads: {type: boolean, description: "with check"}
         problem: {type: string, description: "why the text does not load"}
+        valid: {type: boolean, description: "with check: x3d validate has nothing against the text, apart from size limits, files it names, ROUTEs when an EXTERNPROTO is among them, and Script programs"}
+        findings: {type: array, items: {type: string}, description: "what x3d validate reports of the text, size limits last, ten at most and a count of the rest"}
         omitted: {type: array, items: {type: string}}
     errors: [-32602, -32012, -32013, -32014, -32022]
 

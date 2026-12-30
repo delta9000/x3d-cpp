@@ -69,11 +69,34 @@ struct Collector {
   /// node type (the node's own entry covers fields as old as the type).
   void field(const nodes::X3DNode &node, const core::FieldInfo &f);
 
+  void endpoint(const nodes::X3DNode &node, const std::string &name,
+                const DynamicFieldStore &store);
   void endpoint(const std::shared_ptr<nodes::X3DNode> &node,
-                const std::string &name, const DynamicFieldStore &store);
+                const std::string &name, const DynamicFieldStore &store) {
+    if (node) endpoint(*node, name, store);
+  }
 
+  /// The type, fields and values of `n` alone. `wrote(field)` tells whether its
+  /// document gives a field that holds no nodes.
+  template <class Wrote>
+  void own(const nodes::X3DNode &n, Wrote &&wrote) {
+    type(n);
+    for (const auto &f : n.fields()) {
+      if (!(floor < f.since)) continue;
+      if (!f.isNode() ? wrote(f) : holdsNode(n, f)) field(n, f);
+    }
+  }
+
+  /// `n` and the nodes below it.
   void node(const std::shared_ptr<nodes::X3DNode> &n,
             const AuthoredScalarFields &authored);
+
+  /// The descriptions of IMPORT and EXPORT, and the PROTO declarations.
+  void statements(const Scene &scene);
+
+private:
+  void type(const nodes::X3DNode &n);
+  static bool holdsNode(const nodes::X3DNode &n, const core::FieldInfo &f);
 };
 
 /// The node a DEF name labels among `roots` and their descendants (PROTO

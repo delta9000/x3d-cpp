@@ -186,7 +186,7 @@ TEST_CASE("CADInterchange accepts the geometric property limits and extracts the
     store(*property, field, data);
     const auto tooMany = validate(doc);
     REQUIRE(tooMany.diagnostics.size() == 1);
-    CHECK(tooMany.diagnostics.front().category == DiagnosticCategory::Range);
+    CHECK(tooMany.diagnostics.front().category == DiagnosticCategory::ProfileLimit);
     CHECK(tooMany.diagnostics.front().message.starts_with(std::string(type) + "." + std::string(field)));
     values.pop_back();
     values.back() = tail;
@@ -203,7 +203,7 @@ TEST_CASE("CADInterchange accepts the geometric property limits and extracts the
       positions.back() = {0, 1, 0};
       store(*coord, "point", std::move(positions));
     }
-    CHECK(validate(doc).valid());
+    CHECK(validate(doc).diagnostics.empty());
 
     auto session = RuntimeSession::create(std::move(doc));
     const auto snapshot = session->fullSnapshot();
@@ -262,14 +262,14 @@ TEST_CASE("CADInterchange validates the exact group child capacity" * doctest::s
   REQUIRE(parent->getChildren().size() == childLimit);
   REQUIRE(doc.scene.resolve("Last"));
   CHECK(parent->getChildren().back() == doc.scene.resolve("Last"));
-  CHECK(validate(doc).valid());
+  CHECK(validate(doc).diagnostics.empty());
 
   auto children = parent->getChildren();
   children.push_back(std::make_shared<x3d::nodes::Group>());
   parent->setChildren(std::move(children));
   const auto over = validate(doc);
   REQUIRE(over.diagnostics.size() == 1);
-  CHECK(over.diagnostics.front().category == DiagnosticCategory::Range);
+  CHECK(over.diagnostics.front().category == DiagnosticCategory::ProfileLimit);
   CHECK(over.diagnostics.front().message ==
         "Group.children allows at most 16,777,216 values in CADInterchange");
 }
@@ -293,7 +293,7 @@ TEST_CASE("RuntimeSession: PointSet reaches the authored capacity of each profil
     MFVec3f values(count);
     values.back() = {0, 1, 0};
     field->set(*coordinate, std::move(values));
-    CHECK(validate(doc).valid());
+    CHECK(validate(doc).diagnostics.empty());
     auto session = RuntimeSession::create(std::move(doc));
     const auto snapshot = session->fullSnapshot();
     REQUIRE(snapshot.added.size() == 1);
@@ -320,7 +320,7 @@ TEST_CASE("RuntimeSession: extracts line and triangle runs at authored profile c
     const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
         "'><Scene><Shape>" + std::string(geometry) + "</Shape></Scene></X3D>";
     auto doc = x3d::codec::parseDocument(xml);
-    REQUIRE(validate(doc).valid());
+    REQUIRE(validate(doc).diagnostics.empty());
     auto session = RuntimeSession::create(std::move(doc));
     const auto snapshot = session->fullSnapshot();
     REQUIRE(snapshot.added.size() == 1);
@@ -429,7 +429,7 @@ void checkCadCapacity(std::initializer_list<CadCapacityCase> cases) {
       }
       if (!c.browserFaceProbe) {
         field->set(*geometry, indices);
-        CHECK_FALSE(validate(doc).valid());
+        CHECK_FALSE(validate(doc).diagnostics.empty());
       }
       const auto extra = values.back();
       values.pop_back();
@@ -439,17 +439,17 @@ void checkCadCapacity(std::initializer_list<CadCapacityCase> cases) {
         REQUIRE(colorIndex);
         values.push_back(extra);
         colorIndex->set(*geometry, indices);
-        CHECK_FALSE(validate(doc).valid());
+        CHECK_FALSE(validate(doc).diagnostics.empty());
         values.pop_back();
         colorIndex->set(*geometry, indices);
       }
     } else if (field) {
       field->set(*geometry, MFInt32{static_cast<int>(c.coordinateCount + 1)});
-      CHECK_FALSE(validate(doc).valid());
+      CHECK_FALSE(validate(doc).diagnostics.empty());
       field->set(*geometry, MFInt32{static_cast<int>(c.coordinateCount)});
     } else if (!c.browserFaceProbe) {
       coord->setPoint(MFVec3f(c.coordinateCount + 3));
-      CHECK_FALSE(validate(doc).valid());
+      CHECK_FALSE(validate(doc).diagnostics.empty());
     }
     constexpr std::array<SFVec3f, 3> triangle{{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}}};
     constexpr std::array<SFVec3f, 4> quad{{{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}}};
@@ -459,9 +459,9 @@ void checkCadCapacity(std::initializer_list<CadCapacityCase> cases) {
       points.push_back(c.groupSize == 3 ? triangle[i % 3] : quad[i % 4]);
     coord->setPoint(std::move(points));
     if (c.browserFaceProbe)
-      CHECK_FALSE(validate(doc).valid());
+      CHECK_FALSE(validate(doc).diagnostics.empty());
     else
-      REQUIRE(validate(doc).valid());
+      REQUIRE(validate(doc).diagnostics.empty());
 
     auto session = RuntimeSession::create(std::move(doc));
     const auto snapshot = session->fullSnapshot();

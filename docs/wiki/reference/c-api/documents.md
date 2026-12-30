@@ -2,7 +2,7 @@
 title: "C API: documents"
 summary: "Load, validate, edit, import and write documents through the C ABI, bound the work of a load, and supply resource bytes."
 tags: [reference, c-api, sdk]
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - index.md
   - ../subsystems/validation.md
@@ -25,7 +25,7 @@ every default.
 | `x3d_doc_load_file` | Loads a file using SDK encoding detection, including gzip input. Its Inline and EXTERNPROTO files come from the local file system. `X3D_ERR_IO` for a file that cannot be read. |
 | `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. Gzip input is unpacked. `X3D_ENCODING_AUTO`, the default, sniffs the content. The `base_dir` option anchors relative includes, and with a `resource_handler` every Inline and EXTERNPROTO document comes from it. An empty input is `X3D_ERR_ARGUMENT`. |
 | `x3d_cancel_create`, `x3d_cancel_request`, `x3d_cancel_reset`, `x3d_cancel_free` | A cancel flag for loads and sessions. `x3d_cancel_request` may be called from any thread. |
-| `x3d_doc_validate` | Reports every [`sdk::validate`](../subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, `IMPORT` (import warnings only, see `x3d_doc_import_file`), and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
+| `x3d_doc_validate` | Reports every [`sdk::validate`](../subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE` (a [size limit](../subsystems/validation.md#size-limits) is a warning), `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`, `IMPORT` (import warnings only, see `x3d_doc_import_file`), and `SCRIPT`: an error per Script program (`sourceCode` or inline `ecmascript:` url entry) that the linked engine does not compile, "Script 'DEF': message" (none without an engine). |
 | `x3d_session_hints` (minor 35) | Reports the [hints](../subsystems/validation.md#hints) of a running session: valid content without effect, each with `X3D_DIAGNOSTIC_CATEGORY_HINT` and `X3D_DIAGNOSTIC_SEVERITY_HINT`. Call it after the first `x3d_session_tick`. |
 | `x3d_diagnostics_count`, `x3d_diagnostics_at` | Count or read diagnostics by zero-based index: `category`, `severity`, `message` and, since minor 29, [`line`](#lines-of-problems). |
 | `x3d_doc_meta_count`, `x3d_doc_meta_at` | The head's `<meta>` statements in document order: `name`, `content`, `dir`, `http_equiv`, `lang` and `scheme`, empty when absent. Names may repeat. An index past the end is `X3D_ERR_NOT_FOUND`. |

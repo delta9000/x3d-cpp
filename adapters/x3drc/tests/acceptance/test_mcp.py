@@ -155,6 +155,7 @@ class Room(unittest.TestCase):
     def test_a_scene_is_saved_below_the_allowed_folder(self):
         saved = self.ok("x3d_save", {"file": "copy.x3d"})
         self.assertTrue(saved["loads"])
+        self.assertTrue(saved["valid"], saved)
         self.assertIn("DEF='Handle'", (self.folder / "copy.x3d").read_text().replace('"', "'"))
         self.assertIn("is there already", self.fails("x3d_save", {"file": "copy.x3d"})["message"])
         self.ok("x3d_save", {"file": "copy.x3d", "overwrite": True, "at": "Door"})
@@ -184,6 +185,13 @@ class Room(unittest.TestCase):
         self.assertEqual([p.name for p in self.folder.glob(".x3d-save-*")], [])
         self.adapter.write_dir = None
         self.assertIn("--write-dir", self.fails("x3d_save", {"file": "a.x3d"})["message"])
+
+    def test_a_save_says_what_validate_would_report(self):
+        self.ok("x3d_edit", {"edits": [{"edit": "insert", "text": "<Group DEF='a b'/>"}]})
+        saved = self.ok("x3d_save", {"file": "copy.x3d"})
+        self.assertTrue(saved["loads"])
+        self.assertFalse(saved["valid"])
+        self.assertIn("a b", " ".join(saved["findings"]))
 
     def test_messages_name_the_tools(self):
         message = self.fails("x3d_describe", {"at": "Dor"})["message"]

@@ -2,10 +2,14 @@
 
 #include "DynamicField.hpp"
 #include "FieldRead.hpp"
+#include "FieldValueIO.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneNames.hpp"
+#include "VersionHeader.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DVersionFit.hpp"
 #include "XmlWriter.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
 #include <set>
@@ -142,6 +146,7 @@ LiveDocument::LiveDocument(X3DExecutionContext &ctx, const X3DDocument &source, 
     addRoutes();
     addWaitingRoutes();
     addDeclarations();
+    raiseVersion();
   } catch (...) {
     for (const auto &[node, name] : oldNames_) node->setDEF(name);
     for (const auto &[text, title] : oldTitles_) *text = title;
@@ -152,6 +157,46 @@ LiveDocument::LiveDocument(X3DExecutionContext &ctx, const X3DDocument &source, 
 LiveDocument::~LiveDocument() {
   for (const auto &[node, name] : oldNames_) node->setDEF(name);
   for (const auto &[text, title] : oldTitles_) *text = title;
+}
+
+// Edits and Scripts can bring content newer than the version that the file
+// declares. A later minor version takes everything that an earlier one does;
+// 4.0 changes what 3.x content means, so a 3.x document stays 3.x.
+void LiveDocument::raiseVersion() {
+  const auto declared = parseX3DVersion(out_.version);
+  if (!declared) return;
+  version_fit_detail::Collector newer{*declared, {}, {}, {}};
+  std::unordered_map<std::string, std::shared_ptr<X3DNode>> defaults;
+  std::unordered_map<std::string_view, const X3DNode *> byName;
+  for (const auto &node : nodes_) {
+    const auto name = nameOf_.find(node.get());
+    if (name != nameOf_.end()) byName.emplace(name->second, node.get());
+    // A PROTO instance is written by its interface.
+    if (out_.scene.expandedSources.contains(node.get())) continue;
+    newer.own(*node, [&](const FieldInfo &field) {
+      if (!field.isReadable() || field.access == AccessType::OutputOnly) return false;
+      if (out_.scene.authoredScalarFields.contains(node, field.x3dName) ||
+          codec::defaultVariesByVersion(*node, field.x3dName))
+        return true;
+      auto &fresh = defaults[node->nodeTypeName()];
+      if (!fresh) fresh = nodes::X3DNodeFactory::create(node->nodeTypeName());
+      if (!fresh) return true;
+      if (field.isEnum()) return field.getEnumString && field.getEnumString(*node) != field.getEnumString(*fresh);
+      return codec::formatValue(field.type, field.get(*node)) != codec::formatValue(field.type, field.get(*fresh));
+    });
+  }
+  for (const auto &route : out_.scene.routes) {
+    const auto end = [&](const std::string &name, const std::string &field) {
+      if (const auto node = byName.find(name); node != byName.end())
+        newer.endpoint(*node->second, field, ctx_.authorFields());
+    };
+    end(route.fromNode, route.fromField);
+    end(route.toNode, route.toField);
+  }
+  newer.statements(out_.scene);
+  core::X3DVersion needed = *declared;
+  for (const auto &use : newer.uses) needed = std::max(needed, use.since);
+  if (*declared < needed && needed.major == declared->major) out_.version = needed.str();
 }
 
 void LiveDocument::count(const X3DNode &node) {

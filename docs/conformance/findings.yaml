@@ -8286,9 +8286,9 @@
     annex. Text retains its node-specific character and string counts,
     and the validator checks UTF-8 octets on other strings and counts
     ordered entries in MFString. The checks follow Inline source
-    profiles and both default and initialized PROTO fields. Group and
-    Transform reject one child beyond 500 for the applicable profiles
-    with that limit. CADInterchange's separate ceiling is 16,777,216
+    profiles and both default and initialized PROTO fields. One child
+    beyond 500 in a Group or Transform gives a size limit warning
+    (PROFILE-SIZE-LIMITS-SEVERITY) in the profiles with that limit. CADInterchange's separate ceiling is 16,777,216
     children. The native tests verify 501 is accepted there and leave
     the exact 16,777,216 boundary untested.
 
@@ -8323,7 +8323,7 @@
     The opt-in native test parses a Classic document containing
     16,777,216 distinct Group children, with maxNodes raised to
     16,777,217 for the parent and its children. Strict validation
-    accepts that tree and reports a range error after one more
+    accepts that tree and gives a size limit warning after one more
     distinct child is authored. The configured browser's rendering
     and presentation capacity remains with the application.
 
@@ -8335,8 +8335,9 @@
   status: fixed
   summary: Strict profile validation reports a provable ninth simultaneous authored light.
   note: >-
-    Previously, x3d validate accepted an Interchange file with nine
-    enabled DirectionalLight nodes and a lit Box in one Group.
+    Previously, x3d validate said nothing of an Interchange file with nine
+    enabled DirectionalLight nodes and a lit Box in one Group. It gives a
+    size limit warning (PROFILE-SIZE-LIMITS-SEVERITY).
     Strict X3D 4.0 profile validation now counts enabled eligible
     placements within the initial authored presentation. Disabled
     lights, unselected Switch branches and unlisted layers

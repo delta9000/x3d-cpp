@@ -177,8 +177,8 @@ TEST_CASE("Profile validation checks resolved AudioClip WAV duration in every en
       frames = limit + 1;
       const auto rejected = audioAssetIssues(doc, options);
       REQUIRE(rejected.size() == 1);
-      CHECK(rejected.front().category == Category::ProfileExceeded);
-      CHECK(rejected.front().severity == Severity::Error);
+      CHECK(rejected.front().category == Category::ProfileLimit);
+      CHECK(rejected.front().severity == Severity::Warning);
       CHECK(rejected.front().resource->url == "sound.asset");
       CHECK(bare(rejected.front().message).ends_with("exceeds the 30-second PCM WAV file limit"));
       CHECK(audioAssetIssues(doc, {}).empty());
