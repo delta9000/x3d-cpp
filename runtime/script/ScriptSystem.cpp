@@ -1,9 +1,33 @@
 #include "ScriptSystem.hpp"
 
-#include "X3DSceneBridge.hpp"
+#include "FieldValueIO.hpp"
 #include "InlineExpand.hpp"
+#include "X3DSceneBridge.hpp"
 
 namespace x3d::runtime {
+namespace {
+
+// A field value for a one-line message, or nothing for a type whose values can
+// be long to write out.
+std::string shortText(X3DFieldType type, const std::any &value) {
+  constexpr std::size_t kMost = 60;
+  if (!value.has_value() || type == X3DFieldType::SFNode || type == X3DFieldType::SFImage || codec::isMF(type)) return {};
+  std::string text;
+  try {
+    text = codec::formatValue(type, value);
+  } catch (const std::bad_alloc &) {
+    throw;
+  } catch (const std::exception &) {
+    return {};
+  }
+  std::ranges::replace_if(text, [](unsigned char c) { return c < 0x20; }, ' ');
+  if (text.size() <= kMost) return text;
+  std::size_t end = kMost;
+  while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end; // whole UTF-8 characters
+  return text.substr(0, end) + "...";
+}
+
+} // namespace
 
 ModelCapabilities ScriptSystem::sceneCapabilitiesFor(const X3DNode *script,
                                                     const X3DExecutionContext &ctx) const {
@@ -132,6 +156,26 @@ void ScriptSystem::noteOverTime(Entry &e) {
   if (std::exchange(e.overTimeLogged, true)) return;
   e.sai.print("event functions used " + std::to_string(e.engine->callBudget().count()) +
               " ms of one tick; the other events wait for the next\n");
+}
+
+void ScriptSystem::onUnsent(X3DNode *node, const FieldInfo &info, const std::any &value) {
+  auto *script = dynamic_cast<x3d::nodes::Script *>(node);
+  Entry *e = script ? entryFor(script) : nullptr;
+  if (!e || e->unsentLogged.contains(info.x3dName)) return;
+  const bool kept = info.access == AccessType::InputOutput;
+  if (kept && !e->sai.ownPost(info.x3dName, info.type, value)) return; // sent to the Script
+  // An engine stores a new inputOutput value before it posts the event, and
+  // posts none for the value the field already has.
+  const std::any current = !kept && info.get ? info.get(*node) : std::any{};
+  if (current.has_value() && SaiContext::sameValue(info.type, current, value)) return;
+  e->unsentLogged.insert(info.x3dName);
+  const auto lost = shortText(info.type, value), sent = shortText(info.type, current);
+  e->sai.printError(info.x3dName + (lost.empty() ? ": a later value" : ": the later value " + lost) +
+                    (kept ? " is stored but goes to no ROUTE" : " is dropped") +
+                    ", because a field sends one event per timestamp and this one" +
+                    (sent.empty() ? " had its event" : " sent " + sent) +
+                    ". Keep the value in a variable and assign the field once, in eventsProcessed(). "
+                    "Not reported again for this field\n");
 }
 
 void ScriptSystem::runEvent(Entry &e, const std::string &name, const std::any &value, X3DFieldType type,

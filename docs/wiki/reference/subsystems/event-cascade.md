@@ -37,8 +37,14 @@ separate handler deliveries.
   field in the same cascade are dropped before the reflection setter,
   observer, or ROUTEs see them.
 - The selected value therefore agrees with readback and every routed copy.
-- First-admitted is this implementation's policy, not a uniquely mandated ISO
-  selection among simultaneous events.
+- For a Script, ISO/IEC 19777-1 §4.3.5.3 asks for the first event. For the other
+  nodes first-admitted is this implementation's policy, not a uniquely mandated
+  ISO selection among simultaneous events.
+- `EventCascade::addUnsentListener` registers a call for each event of an
+  author-declared field that is not sent: a dropped outputOnly value, and an
+  inputOutput value that is stored when the field's ROUTEs have already fired.
+  `ScriptSystem` reports them in the
+  [Script's log](system-script.md#outputs-that-are-not-sent).
 - The single-value and multi-value template families in
   `InterpolatorSystem.hpp`, plus the Spline/Squad/Ease, NURBS and GeoPosition
   systems, use this admission rule.

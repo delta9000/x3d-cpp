@@ -8,7 +8,9 @@
 
 #include <any>
 #include <cstdint>
+#include <memory>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 namespace x3d::nodes {
@@ -52,9 +54,32 @@ inline void addAt(Diagnostics &out, std::uint32_t line, Category category, Sever
   add(out, category, severity, std::move(message) + lineSuffix(line), resource, line);
 }
 
+/// What a node without a DEF stands in: the nearest node above it that has one,
+/// or the PROTO whose body holds it. Reads the graph at the first question, and
+/// must not outlive it.
+class Surroundings {
+public:
+  explicit Surroundings(const Scene &scene) : scene_(&scene) {}
+  explicit Surroundings(const ProtoDeclaration &declaration) : declaration_(&declaration) {}
+
+  /// "in DEF 'Vase'", "in PROTO 'Lamp'", or nothing.
+  std::string of(const X3DNode &node);
+
+private:
+  void read(const std::shared_ptr<X3DNode> &root, const X3DNode *above);
+  const Scene *scene_ = nullptr;
+  const ProtoDeclaration *declaration_ = nullptr;
+  bool read_ = false;
+  std::unordered_map<const X3DNode *, const X3DNode *> above_;
+  /// Nodes given to a node field of an instance -> its first node. They stand
+  /// in the graph below the body and are not part of it.
+  std::unordered_multimap<const X3DNode *, const X3DNode *> given_;
+};
+
 /// End the diagnostics added since index `first` with the DEF and line of the
-/// node they are about. A message that names either already is left with it.
-void locate(Diagnostics &out, std::size_t first, const X3DNode &node);
+/// node they are about, or with what the node stands in when it has no DEF. A
+/// message that names a DEF or line already is left with it.
+void locate(Diagnostics &out, std::size_t first, const X3DNode &node, Surroundings *around = nullptr);
 
 template <class Visit>
 void visitNodeField(const X3DNode &node, const core::FieldInfo &field, Visit &&visit) {

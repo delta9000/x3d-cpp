@@ -605,6 +605,16 @@ public:
     pending.pop_front();
     return true;
   }
+  /// The next event on inputOutput `fieldName` is the script's own write of
+  /// `value` (takeSelfPost would answer true).
+  bool ownPost(const std::string &fieldName, X3DFieldType type, const std::any &value) const {
+    const auto it = selfPosts_.find(fieldName);
+    return it != selfPosts_.end() && !it->second.empty() && it->second.front().matches(type, value);
+  }
+  /// Two values of a field hold the same: node values when they name the same nodes.
+  static bool sameValue(X3DFieldType type, const std::any &a, const std::any &b) {
+    return SelfPost::of(type, a).matches(type, b);
+  }
   /// Forget writes whose event never arrived (the cascade refused the value).
   void clearSelfPosts() { selfPosts_.clear(); }
 

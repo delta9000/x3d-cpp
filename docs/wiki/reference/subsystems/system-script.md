@@ -113,6 +113,22 @@ engine, or supplies its own `ScriptEngine`. The `x3d_embed_script` test builds
 - A Script's program is replaced at most `kMaxReloads` (8) times per tick, so a program that sets its
   own url as it starts cannot reload without end. A later change waits for the next tick.
 
+### Outputs that are not sent
+
+An output field sends one event per timestamp (§4.4.8.3). When a Script's functions are called several
+times in one timestamp, the first event of each field is sent (ISO/IEC 19777-1 §4.3.5.3). The Script's log
+names a field whose later value was different:
+
+| Field | The later value | Log line |
+|---|---|---|
+| `outputOnly` | Is dropped | `count: the later value 5 is dropped, because a field sends one event per timestamp and this one sent 4. …` |
+| `inputOutput` with a ROUTE from it | Is stored but goes to no ROUTE. This includes a value the Script sets in answer to an event that the field received | `level: the later value 10 is stored but goes to no ROUTE, because …` |
+
+Each field is named once for each Script. The line has the values of single-value fields, except SFNode and
+SFImage. To send the last value, keep it in a variable and assign the
+field in `eventsProcessed()`, which runs after the other functions. A value that a Script writes to a
+field of another node is not reported.
+
 ### When a TransformSensor sees a Script output
 
 A host queues one input per tick to move a Transform from x = 0 to 1, 2 and

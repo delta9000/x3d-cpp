@@ -83,11 +83,13 @@ with the value that was read, and ends with where it is:
 ```text
 Sphere.radius: radius is 0, must be greater than 0 (DEF 'Ball', line 8)
 PositionInterpolator.keyValue requires exactly one value per key, got 2 keys and 1 value (DEF 'Move', line 12)
+IndexedFaceSet coordIndex refers to a missing coordinate: index 9, but coord has 3 point(s) (in DEF 'Vase', line 20)
 ```
 
 | Part | Rule |
 |---|---|
 | `DEF 'Ball'` | Present when the node has a DEF name the message does not already give |
+| `in DEF 'Vase'`, `in PROTO 'Lamp'` | In place of the DEF for a node without one: the nearest DEF above the node, or the PROTO whose body holds it (the outer one, where the body of one PROTO starts with an instance of another). A node given to a node field of an instance is in the DEF of that instance, or in a DEF of the body between the two. Range warnings and document statements do not have it |
 | `line 8` | The 1-based line of the element (XML), of the node type or field name (ClassicVRML, VRML97) or of the opening brace of the node or statement object (JSON), counted in the decompressed file. A ROUTE, IMPORT, EXPORT or PROTO message gives the line of that statement |
 | No line | The item has no place in this file: a node made by host code or a Script, or content of an Inline or EXTERNPROTO document, whose warnings name their own source |
 | Counts and indices | Counted values are given as authored. An index is given as it stands in the field; `face N of coordIndex` counts faces from 0 |

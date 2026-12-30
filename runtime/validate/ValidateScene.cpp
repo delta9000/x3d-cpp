@@ -402,6 +402,7 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
     if (instance.declaration) expanded.insert(instance.declaration.get());
 
   ProfileFieldChecks fieldChecks;
+  std::unordered_map<const ProtoDeclaration *, Surroundings> bodies;
   std::unordered_set<const X3DNode *> visitedNodes;
   const auto visitNode = [&](auto &&self, const std::shared_ptr<X3DNode> &node,
                              const ProtoDeclaration *declaration,
@@ -447,8 +448,9 @@ ProtoUse inspectProtoDeclarations(const Scene &scene, Diagnostics *statements,
         checkAngle("cutOffAngle", spot->getCutOffAngle());
       }
     }
-    if (statements) locate(*statements, firstStatement, *node);
-    if (profileLimits) locate(*profileLimits, firstLimit, *node);
+    auto *around = declaration ? &bodies.try_emplace(declaration, *declaration).first->second : nullptr;
+    if (statements) locate(*statements, firstStatement, *node, around);
+    if (profileLimits) locate(*profileLimits, firstLimit, *node, around);
     if (auto wrapper = std::dynamic_pointer_cast<ProtoInstanceTemplate>(node)) {
       if (declaration) {
         const auto &source = externalRoot ? externalRoot->sourceDocumentUrl : declaration->sourceDocumentUrl;
@@ -844,6 +846,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         }) > 1)
       add(out, Category::Syntax, Severity::Error, "a scene can have at most one root LayerSet");
 
+    Surroundings around(scene);
     std::unordered_set<const X3DNode *> misplacedLayerSets;
     using Placement = std::pair<std::shared_ptr<X3DNode>, const X3DNode *>;
     std::vector<Placement> children;
@@ -1231,7 +1234,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
         }
         children.emplace_back(child, staticGroup && field.x3dName == "children" ? node : scope);
       });
-      locate(out, firstIssue, *node);
+      locate(out, firstIssue, *node, &around);
     };
     for (const auto &root : scene.rootNodes) {
       if (!root) continue;

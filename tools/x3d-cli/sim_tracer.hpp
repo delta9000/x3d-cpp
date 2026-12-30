@@ -1,5 +1,9 @@
 // Snapshot readable non-node fields because dirty tracking owns the cascade observer slot.
-// DEF names identify named nodes; other IDs use type and document-order DFS index.
+// Names: the DEF, else "<Type>#<index>", counted in document order. A node in the
+// body of a PROTO instance is "<instance>/<name>", its name being the body's DEF or
+// "<Type>#<index>" counted in that body; an instance without a DEF is
+// "<PROTO name>#<index>". Content of an Inline is "<Inline>::<name>". Names that
+// would repeat more than kLongestPrefix bytes are left out of the names below them.
 #ifndef X3D_SIM_TRACER_HPP
 #define X3D_SIM_TRACER_HPP
 
@@ -15,6 +19,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d::sim {
@@ -25,7 +30,7 @@ using x3d::nodes::X3DNode;
 
 /// One traced field change in a tick.
 struct FieldChange {
-  std::string node;   ///< DEF name or "<Type>#<index>"
+  std::string node;   ///< trace name, as described above
   std::string field;  ///< X3D field name
   std::string value;  ///< formatValue() of the new value
 };
@@ -84,7 +89,7 @@ public:
     return out;
   }
 
-  /// The trace name of `node` (DEF name or "<Type>#<index>"), or "" when the
+  /// The trace name of `node`, or "" when the
   /// node was not in the scene when the tracer was built.
   std::string nameOf(const X3DNode *node) const {
     for (const NodeRec &rec : nodes_)
@@ -97,6 +102,14 @@ public:
     for (const NodeRec &rec : nodes_)
       if (rec.name == name) return rec.node;
     return nullptr;
+  }
+
+  /// The node that "Node.rest" starts with, and the rest. A node name can hold
+  /// dots, and so can the rest ("Script.loadURL.parameter"): the longest name wins.
+  std::pair<const X3DNode *, std::string> splitSpec(const std::string &spec) const {
+    for (auto dot = spec.rfind('.'); dot != std::string::npos && dot > 0; dot = spec.rfind('.', dot - 1))
+      if (const auto *node = nodeNamed(spec.substr(0, dot))) return {node, spec.substr(dot + 1)};
+    return {nullptr, {}};
   }
 
   /// Diff the current field values against the previous snapshot; returns the
@@ -197,7 +210,53 @@ private:
     }
   }
 
-  // Document-order DFS over the scene, assigning DEF names or "<Type>#<idx>".
+  // Every node below an instance or Inline repeats its name.
+  static constexpr std::size_t kLongestPrefix = 256;
+
+  static const std::string &noName() {
+    static const std::string none;
+    return none;
+  }
+
+  // PROTO instances and Inline contents, of the scene and of its Inlines.
+  class NodeScopes {
+  public:
+    explicit NodeScopes(const x3d::runtime::Scene &scene) : contents_(scene.expandedInlineScenes) {
+      add(scene);
+      for (const auto &[_, child] : scene.expandedInlineScenes)
+        if (child) add(*child);
+    }
+    const x3d::runtime::ProtoInstance *instanceOf(const X3DNode *n) const {
+      const auto it = instances_.find(n);
+      return it == instances_.end() ? nullptr : it->second;
+    }
+    const x3d::runtime::Scene *contentOf(const X3DNode *n) const {
+      const auto it = contents_.find(n);
+      return it == contents_.end() ? nullptr : it->second.get();
+    }
+    std::vector<std::shared_ptr<X3DNode>> peersOf(const X3DNode *n) const {
+      const auto it = peers_.find(n);
+      return it == peers_.end() ? std::vector<std::shared_ptr<X3DNode>>{} : it->second;
+    }
+    // Whether the DEF of `n` is a name of `scene`.
+    static bool names(const x3d::runtime::Scene &scene, const X3DNode *n) {
+      const auto it = scene.defs.find(n->getDEF());
+      return it != scene.defs.end() && it->second.get() == n;
+    }
+
+  private:
+    void add(const x3d::runtime::Scene &scene) {
+      for (const auto &[primary, instance] : scene.expandedSources) instances_.emplace(primary, &instance);
+      for (const auto &placement : scene.protoPeerPlacements)
+        if (auto peer = placement.peer.lock())
+          if (const auto primary = placement.primary.lock()) peers_[primary.get()].push_back(std::move(peer));
+    }
+    const x3d::runtime::Scene::InlineScenes &contents_;
+    std::unordered_map<const X3DNode *, const x3d::runtime::ProtoInstance *> instances_;
+    std::unordered_map<const X3DNode *, std::vector<std::shared_ptr<X3DNode>>> peers_;
+  };
+
+  // Document-order DFS over the scene that names each node (FieldTracer's comment).
   void buildNodeIndex(const x3d::runtime::Scene &scene) {
     // node ptr -> DEF name: iterate defs in sorted key order so the
     // lexicographically smallest DEF name wins for nodes with multiple names.
@@ -217,52 +276,78 @@ private:
         defOf.emplace(kv.second, kv.first);  // smallest key wins
     }
 
-    std::unordered_map<std::string, int> typeCounter;
+    const NodeScopes scopes(scene);
+    std::map<std::pair<std::string, std::string>, int> counters; // (prefix, type) -> next index
+    std::unordered_set<std::string> used;
+    for (const auto &[_, name] : defOf) used.insert(name);
+    // The names below one node: the start of theirs, and the scene whose DEF
+    // names count there (null in a PROTO body, whose nodes keep their own).
+    struct Below {
+      std::string prefix;
+      const x3d::runtime::Scene *scene;
+    };
+    struct Item {
+      std::shared_ptr<X3DNode> node;
+      std::shared_ptr<const Below> in;
+    };
     std::unordered_set<const X3DNode *> seen;
     // Iterative pre-order walk (an explicit stack, so a deep scene graph cannot
     // overflow the native stack); children are pushed in reverse so they pop
     // in document order, and `seen` is checked on pop as a recursive walk would.
-    std::vector<std::shared_ptr<X3DNode>> stack;
-    std::vector<std::shared_ptr<X3DNode>> kids;
+    std::vector<Item> stack, kids;
+    const auto top = std::make_shared<const Below>(Below{{}, &scene});
     auto rec = [&](const std::shared_ptr<X3DNode> &start) {
-      stack.push_back(start);
+      stack.push_back({start, top});
       while (!stack.empty()) {
-        std::shared_ptr<X3DNode> owned = std::move(stack.back());
+        const auto [owned, in] = std::move(stack.back());
         stack.pop_back();
         const X3DNode *n = owned.get();
         if (!n || !seen.insert(n).second) continue;
+        const auto *instance = scopes.instanceOf(n);
         NodeRec r;
         r.node = n;
         r.keep = owned;
-        auto dIt = defOf.find(n);
-        if (dIt != defOf.end()) {
+        if (auto dIt = defOf.find(n); dIt != defOf.end()) {
           r.name = dIt->second;
         } else {
-          const std::string ty = n->nodeTypeName();
-          r.name = ty + "#" + std::to_string(typeCounter[ty]++);
+          const std::string &def = in->scene && !scopes.names(*in->scene, n) ? noName() : n->getDEF();
+          if (!def.empty() && def.size() <= kLongestPrefix && in != top) r.name = in->prefix + def;
+          if (r.name.empty() || used.contains(r.name)) {
+            const std::string kind = instance && instance->name.size() <= kLongestPrefix ? instance->name : n->nodeTypeName();
+            do r.name = in->prefix + kind + "#" + std::to_string(counters[{in->prefix, kind}]++);
+            while (used.contains(r.name));
+          }
+          used.insert(r.name);
         }
-        nodes_.push_back(std::move(r));
+        const std::string way = r.name.size() <= kLongestPrefix ? r.name : std::string();
+        const auto below = instance ? std::make_shared<const Below>(Below{way.empty() ? way : way + "/", nullptr}) : in;
+        kids.clear();
         const auto fields = authorFields_
                                 ? x3d::runtime::effectiveFields(*n, *authorFields_)
                                 : n->fields();
-        kids.clear();
         for (const auto &f : fields) {
           if (!f.get) continue;
           if (f.type == X3DFieldType::SFNode) {
             // Pointer-form any_cast: a type mismatch is skipped, not thrown.
             std::any v = f.get(*n);
             const auto *p = std::any_cast<std::shared_ptr<X3DNode>>(&v);
-            if (p && *p) kids.push_back(*p);
+            if (p && *p) kids.push_back({*p, below});
           } else if (f.type == X3DFieldType::MFNode) {
             std::any v = f.get(*n);
             const auto *p = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(&v);
             if (p)
               for (const auto &c : *p)
-                if (c) kids.push_back(c);
+                if (c) kids.push_back({c, below});
           }
         }
-        x3d::runtime::forEachInlineChild(scene.expandedInlineScenes, *n,
-            [&](const FieldInfo &, const auto &child) { kids.push_back(child); });
+        if (const auto *content = scopes.contentOf(n)) {
+          const auto inside = std::make_shared<const Below>(Below{way.empty() ? way : way + "::", content});
+          x3d::runtime::forEachInlineChild(scene.expandedInlineScenes, *n,
+              [&](const FieldInfo &, const auto &child) { kids.push_back({child, inside}); });
+        }
+        // The other nodes of a PROTO body, such as its sensors and Scripts.
+        for (const auto &peer : scopes.peersOf(n)) kids.push_back({peer, below});
+        nodes_.push_back(std::move(r));
         stack.insert(stack.end(), kids.rbegin(), kids.rend());
       }
     };

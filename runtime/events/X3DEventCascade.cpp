@@ -244,8 +244,11 @@ std::size_t EventCascade::process(bool freshTimestamp) {
       const auto field = d.origin == Origin::Seed && norm.node
           ? findEffectiveField(*norm.node, *authorFields_, norm.field) : std::nullopt;
       if (d.origin == Origin::Output || (field && field->access == AccessType::OutputOnly) ||
-          (d.origin == Origin::Route && !isInputOnly(norm)))
+          (d.origin == Origin::Route && !isInputOnly(norm))) {
+        if (!reflected && field) reportUnsent(norm, *field, value);
         continue;
+      }
+      if (!reflected && field && field->access == AccessType::InputOutput) reportUnsent(norm, *field, value);
     }
 
     // Snapshot sinks before callbacks can mutate the graph. A later input
@@ -350,6 +353,19 @@ bool EventCascade::acceptsInput(const FieldAddress &addr, const std::any &value,
 
 void EventCascade::addAuthorInputListener(AuthorInputListener listener) {
   authorInputListeners_.push_back(std::move(listener));
+}
+
+void EventCascade::addUnsentListener(AuthorInputListener listener) {
+  unsentListeners_.push_back(std::move(listener));
+}
+
+void EventCascade::reportUnsent(const FieldAddress &addr, const FieldInfo &field, const std::any &value) const {
+  if (unsentListeners_.empty()) return;
+  if (field.access == AccessType::InputOutput) {
+    const auto sinks = graph_.canonicalSinks(addr.node, field.x3dName);
+    if (!sinks || sinks->empty()) return; // nothing to send it to
+  }
+  for (const auto &listener : unsentListeners_) listener(addr, field, value);
 }
 
 bool EventCascade::Endpoint::matches(X3DNode *node, std::string_view field) const {

@@ -427,6 +427,16 @@ public:
   }
 
   /**
+   * @brief Cascade listener: a value of an author field came after the field's
+   *        event of this timestamp, and was not sent.
+   * @details ISO/IEC 19777-1 4.3.5.3: of several calls of a Script in one
+   *          timestamp, only the first event of an output field is sent. Says so
+   *          in the Script's log, once for each field. An outputOnly value equal to
+   *          the one that was sent loses nothing and is not reported.
+   */
+  void onUnsent(X3DNode *node, const FieldInfo &info, const std::any &value);
+
+  /**
    * @brief Deliver a set_url event: shutdown old, swap url, load + initialize.
    * @details §29.2.2/§29.2.3: changing url shuts the running script down then
    *          loads + initializes the new content. The url preference list is
@@ -548,6 +558,7 @@ private:
     bool carried = false;       ///< `deferred` or `owesProcessed` is from an earlier tick
     bool owesProcessed = false; ///< an earlier tick's eventsProcessed() has not run
     bool dropped = false;       ///< "events dropped" printed
+    std::unordered_set<std::string> unsentLogged; ///< fields onUnsent() has reported
     std::chrono::steady_clock::duration eventTime{}; ///< its event functions took this in tick `eventTick`
     std::uint64_t eventTick = 0;
     bool overTimeLogged = false;

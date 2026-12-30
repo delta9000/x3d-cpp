@@ -177,8 +177,12 @@ void readAll(rt::RuntimeSession &session, std::set<ex::RenderItemId> &live, cons
   live.insert(delta.added.begin(), delta.added.end());
   if (!heavy) return;
   (void)x3d::scene_run::detail::feedJson(session, live, tracer, defs);
-  (void)x3d::scene_run::detail::meshJson(session, live, tracer, defs);
   auto &extractor = session.extractor();
+  // A tessellation of INT_MIN is a mesh at the size limit, which takes half a minute to write as text.
+  std::size_t vertices = 0;
+  for (const auto id : live)
+    if (const auto &item = extractor.item(id); item.mesh) vertices += item.mesh->positions.size();
+  if (vertices < 200'000) (void)x3d::scene_run::detail::meshJson(session, live, tracer, defs);
   (void)extractor.sceneWorldBounds();
   (void)extractor.camera();
   (void)extractor.projectors();

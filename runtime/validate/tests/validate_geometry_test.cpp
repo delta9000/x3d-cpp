@@ -991,4 +991,40 @@ TEST_CASE("CADFace.shape levels hold single shapes (32.4.2)") {
         Messages{"CADFace.shape Transform.children requires Shape, Transform or LOD, got Switch"});
 }
 
+TEST_CASE("validate names what a faulty geometry without a DEF is in") {
+  const std::string bad = "<Shape><IndexedFaceSet coordIndex='0 1 9 -1'><Coordinate point='0 0 0 1 0 0 0 1 0'/></IndexedFaceSet></Shape>";
+  const auto messages = [&](const std::string &body) {
+    const auto xml = "<X3D version='4.0' profile='Full'><Scene>\n" + body + "</Scene></X3D>";
+    std::vector<std::string> out;
+    for (const auto &issue : only(parse(xml.c_str()), Category::Value))
+      if (issue.message.find("coordIndex") != std::string::npos) out.push_back(issue.message);
+    return out;
+  };
+  const auto ends = [&](const std::string &body, const std::string &tail) {
+    const auto got = messages(body);
+    CAPTURE(body);
+    REQUIRE(got.size() == 1);
+    CAPTURE(got.front());
+    CHECK(got.front().ends_with(tail));
+  };
+  ends("<Transform DEF='Outer'><Transform DEF='Vase'><Group>" + bad + "</Group></Transform></Transform>", " (in DEF 'Vase', line 2)");
+  ends(bad, " (line 2)");
+  std::string named = bad;
+  named.insert(named.find(" coordIndex"), " DEF='Mesh'");
+  ends("<Transform DEF='Vase'>" + named + "</Transform>", " (DEF 'Mesh', line 2)");
+  ends("<ProtoDeclare name='Lamp'><ProtoBody><Transform>" + bad + "</Transform></ProtoBody></ProtoDeclare><ProtoInstance name='Lamp' DEF='Desk'/>",
+       " (in PROTO 'Lamp', line 2)");
+  ends("<ProtoDeclare name='Lamp'><ProtoBody><Group><Transform DEF='Shade'>" + bad + "</Transform></Group></ProtoBody></ProtoDeclare><ProtoInstance name='Lamp'/>",
+       " (in DEF 'Shade', line 2)");
+  // Nodes the author gives to an instance are not in its PROTO.
+  const std::string holder = "<ProtoDeclare name='Holder'><ProtoInterface><field name='kids' type='MFNode' accessType='inputOutput'/></ProtoInterface>"
+      "<ProtoBody><Group><IS><connect nodeField='children' protoField='kids'/></IS></Group></ProtoBody></ProtoDeclare>";
+  const auto held = [&](const std::string &def) {
+    return holder + "<Transform DEF='Outer'><ProtoInstance name='Holder'" + def + "><fieldValue name='kids'>" + bad +
+        "</fieldValue></ProtoInstance></Transform>";
+  };
+  ends(held(" DEF='H'"), " (in DEF 'H', line 2)");
+  ends(held(""), " (in DEF 'Outer', line 2)");
+}
+
 TEST_SUITE_END();

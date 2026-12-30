@@ -139,7 +139,9 @@ int cmdSim(const std::vector<std::string> &args) {
         "                   (needs a build with X3DRC and a JDK; java from JAVA_HOME or PATH)\n"
         "    --java-classpath CP  classes and jars for java: url entries (implies --java)\n"
         "\n"
-        "  Node names: DEF name if present, else a stable '<Type>#<index>' id.\n"
+        "  Node names: the DEF, else '<Type>#<index>'. A part of a PROTO instance is\n"
+        "  '<instance>/<name>', where an instance without a DEF is '<PROTO>#<index>',\n"
+        "  and Inline content is '<Inline>::<name>'.\n"
         "  Each Script's log (load errors and Browser.print output) goes to stderr\n"
         "  as 'script <name> (load|tick N): <line>'. For pointer, key and event\n"
         "  input, use 'x3d run'.\n"
@@ -308,7 +310,7 @@ int cmdSim(const std::vector<std::string> &args) {
                 if (!traced.count(w)) {
                     throw UsageError("--watch '" + printable(w) +
                                      "' names no traced field; expected 'Node.field' with a "
-                                     "DEF name or '<Type>#<index>' id");
+                                     "node name as the trace shows it");
                 }
             }
         }

@@ -69,7 +69,8 @@ Transform Table $n-4
 ```
 
 A node's address is its DEF name (`Room`) or `$` and its handle (`$n-3`). `c.describe("Room")`
-adds where the node stands (`placements`) and the box around it (`bounds`).
+adds where the node stands (`placements`) and the box around it (`bounds`, and `boundsEach`
+when a reused node stands in several places).
 
 ## 3. Add nodes and connect them
 

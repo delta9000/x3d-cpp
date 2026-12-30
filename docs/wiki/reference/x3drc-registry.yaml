@@ -64,6 +64,10 @@ definitions:
       type: {type: string}
       def: {type: string}
   point: {type: array, items: {type: number}, minItems: 3, maxItems: 3}
+  box:
+    type: object
+    required: [min, max]
+    properties: {min: {$ref: "#/definitions/point"}, max: {$ref: "#/definitions/point"}}
   value: {description: "A field value in the X3D JSON encoding value form; see x3drc.md#values"}
   error:
     type: object
@@ -272,10 +276,9 @@ methods:
         placements: {type: array, items: {$ref: "#/definitions/placement"}, description: "editors only"}
         morePlacements: {const: true}
         body: {$ref: "#/definitions/handle"}
-        bounds:
-          type: object
-          required: [min, max]
-          properties: {min: {$ref: "#/definitions/point"}, max: {$ref: "#/definitions/point"}}
+        bounds: {$ref: "#/definitions/box"}
+        boundsEach: {type: array, items: {$ref: "#/definitions/box"}, minItems: 2, maxItems: 64}
+        moreBounds: {const: true}
         fields:
           type: array
           items:

@@ -2,6 +2,7 @@
 // Pass the fixtures directory as X3D_TEST_DATA_DIR.
 #include "doctest/doctest.h"
 #include "x3d/document.hpp"
+#include "RuntimeSession.hpp"
 
 #include "sim_runtime.hpp"
 #include "sim_tracer.hpp"
@@ -142,4 +143,69 @@ TEST_CASE("field tracer indexes a very deep scene graph") {
   // Unlink top-down so destruction does not recurse through the chain.
   scene.rootNodes.clear();
   for (auto &g : chain) g->setChildren({});
+}
+
+TEST_CASE("trace names lead to the parts of PROTO instances and Inlines") {
+  const auto doc = x3d::sdk::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Socket'><ProtoBody><Transform><Shape><Sphere DEF='Pin'/></Shape></Transform></ProtoBody></ProtoDeclare>
+    <ProtoDeclare name='Lamp'><ProtoBody>
+      <Transform><Shape><Appearance><Material DEF='Glow'/></Appearance><Box/></Shape><Shape/><ProtoInstance name='Socket' DEF='Low'/></Transform>
+      <TimeSensor DEF='Clock'/><ScalarInterpolator/></ProtoBody></ProtoDeclare>
+    <Shape><Box/></Shape>
+    <ProtoInstance name='Lamp' DEF='Left'/><ProtoInstance name='Lamp'/><ProtoInstance name='Lamp'/>
+    <Shape><Box/></Shape></Scene></X3D>)", x3d::sdk::Encoding::XML);
+  x3d::sim::FieldTracer tracer(doc.scene, {});
+  for (const char *name : {"Left", "Left/Shape#0", "Left/Glow", "Left/Box#0", "Left/Shape#1", "Left/Low", "Left/Low/Pin",
+                           "Left/Clock", "Left/ScalarInterpolator#0", "Lamp#0/Glow", "Lamp#1", "Lamp#1/Clock",
+                           "Shape#0", "Shape#1", "Box#1"}) {
+    CAPTURE(name);
+    const auto *node = tracer.nodeNamed(name);
+    REQUIRE(node);
+    CHECK(tracer.nameOf(node) == name);
+  }
+  CHECK(tracer.nodeNamed("Shape#1") == doc.scene.rootNodes.back().get());
+  CHECK_FALSE(tracer.nodeNamed("Shape#2"));
+
+  auto inlined = x3d::sdk::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene><Inline DEF='Room' url='\"trace-names-room.x3d\"'/><Group DEF='Lid'/></Scene></X3D>", x3d::sdk::Encoding::XML);
+  x3d::runtime::SessionOptions options;
+  options.inlineResolver = [](const x3d::core::MFString &, const std::string &) {
+    return std::make_shared<x3d::runtime::Scene>(std::move(x3d::sdk::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><Group DEF='Lid'><Group/></Group></Scene></X3D>", x3d::sdk::Encoding::XML).scene));
+  };
+  const auto session = x3d::runtime::RuntimeSession::create(inlined, options);
+  session->tick(0);
+  const x3d::sim::FieldTracer inside(session->scene(), {});
+  REQUIRE(inside.nodeNamed("Room::Lid"));
+  CHECK(inside.nodeNamed("Room::Lid") != inside.nodeNamed("Lid"));
+  CHECK(inside.nodeNamed("Room::Group#0"));
+}
+
+TEST_CASE("a long PROTO name or DEF is not repeated in every trace name") {
+  const std::string text(5000, 'n');
+  std::string body;
+  for (int i = 0; i < 100; ++i) body += "<Group/>";
+  for (const bool def : {false, true}) {
+    const std::string proto = def ? "P" : text;
+    const auto doc = x3d::sdk::parseDocument("<X3D profile='Full' version='4.0'><Scene><ProtoDeclare name='" + proto +
+        "'><ProtoBody><Transform>" + body + "</Transform></ProtoBody></ProtoDeclare><ProtoInstance name='" + proto + "'" +
+        (def ? " DEF='" + text + "'" : "") + "/></Scene></X3D>", x3d::sdk::Encoding::XML);
+    const x3d::sim::FieldTracer tracer(doc.scene, {});
+    const auto *instance = doc.scene.rootNodes.front().get();
+    CHECK(tracer.nameOf(instance) == (def ? text : "Transform#0"));
+    CHECK(tracer.nodeNamed(def ? "Group#99" : "Transform#0/Group#99"));
+  }
+}
+
+TEST_CASE("a watched name can hold dots before and after the node") {
+  const auto doc = x3d::sdk::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene><Group DEF='A'/><Group DEF='A.b'/></Scene></X3D>", x3d::sdk::Encoding::XML);
+  const x3d::sim::FieldTracer tracer(doc.scene, {});
+  using Split = std::pair<const x3d::nodes::X3DNode *, std::string>;
+  const auto *a = tracer.nodeNamed("A"), *ab = tracer.nodeNamed("A.b");
+  CHECK(tracer.splitSpec("A.visible") == Split{a, "visible"});
+  CHECK(tracer.splitSpec("A.b.visible") == Split{ab, "visible"});
+  CHECK(tracer.splitSpec("A.loadURL.parameter") == Split{a, "loadURL.parameter"});
+  CHECK_FALSE(tracer.splitSpec("B.visible").first);
+  CHECK_FALSE(tracer.splitSpec("visible").first);
 }

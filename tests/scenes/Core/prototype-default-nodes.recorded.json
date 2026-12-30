@@ -2,8 +2,8 @@
   "routes": {"bound": 3, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [], "delta": [4, 0, 0, 0, 0, 0]},
-    {"t": 0.2, "changes": [["Material#0.transparency", "0.75"], ["Control.faded", "0.75"]], "delta": [0, 0, 0, 0, 1, 0]},
-    {"t": 0.4, "changes": [["Appearance#2.material", "Shared"], ["Script#1.held", "Shared"], ["Control.given", "Shared"]], "delta": [4, 4, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["First/Material#0.transparency", "0.75"], ["Control.faded", "0.75"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.4, "changes": [["Second/Appearance#0.material", "Shared"], ["Second/Script#0.held", "Shared"], ["Control.given", "Shared"]], "delta": [4, 4, 0, 0, 0, 0]},
     {"t": 0.6, "changes": [["Shared.transparency", "0.125"]], "delta": [0, 0, 0, 0, 3, 0]}
   ],
   "feeds": [

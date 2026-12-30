@@ -1675,12 +1675,24 @@ struct Server::Impl {
       o.raw("placements", placements.done());
       if (place.slots.size() > kPlacements) o.flag("morePlacements", true);
     }
-    if (const auto box = ctx().worldBounds(node); !box.empty) {
+    const auto [boxes, more] = authored.worldBoxes(*node, kPlacements);
+    if (boxes.empty()) return;
+    const auto corners = [](const runtime::Aabb &box) {
       const auto point = [](const x3d::core::SFVec3f &v) {
         return Arr().raw(number(v.x)).raw(number(v.y)).raw(number(v.z)).done();
       };
-      o.raw("bounds", Obj().raw("min", point(box.min)).raw("max", point(box.max)).done());
+      return Obj().raw("min", point(box.min)).raw("max", point(box.max)).done();
+    };
+    runtime::Aabb around;
+    Arr each;
+    for (const auto &box : boxes) {
+      around.unionWith(box);
+      each.raw(corners(box));
     }
+    if (around.empty) return;
+    o.raw("bounds", corners(around));
+    if (boxes.size() > 1) o.raw("boundsEach", each.done());
+    if (more) o.flag("moreBounds", true);
   }
 
   std::string read(Session &s, const JsonValue &p) {

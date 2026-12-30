@@ -39,7 +39,7 @@ on exit.
 | `ping()` | `session.ping` | `{world, tick, time, ticking, lastTickAgeMs}` |
 | `query(**params)` | `scene.query` | One page: `{nodes, next}`. Select with `name`, `type`, `exported` or `exposed`; `limit` sets the page size and `cursor` takes `next` |
 | `query_all(**params)` | `scene.query`, every page | A list of nodes |
-| `describe(at)` | `scene.describe` | `{h, path, type, fields}`, and for editors where the node stands and its box |
+| `describe(at)` | `scene.describe` | `{h, path, type, fields}`, and for editors where the node stands and the box of each place |
 | `tree(at=None, depth=2)` | `scene.tree`, every page | The rows below `at` or below the root nodes, as a list |
 | `routes(at=None)` | `scene.routes`, every page | The ROUTEs of the scene or at one node, as a list |
 | `export(at=None, encoding="XML", *, check=False)` | `scene.export` | `{world, tick, time, text, omitted?}`; with `check`, also `loads`, `valid`, `problem?` and `findings?` |

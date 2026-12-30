@@ -252,6 +252,7 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
     if (!checkedScopes.insert(&scene).second) continue;
     for (const auto &[_, child] : scene.expandedInlineScenes)
       if (child) scopes.push_back(child.get());
+    Surroundings around(scene);
     std::vector<core::SFNode> nodes(scene.rootNodes.rbegin(), scene.rootNodes.rend());
     while (!nodes.empty()) {
       auto node = std::move(nodes.back());
@@ -315,7 +316,7 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
         const extract::ResourceDiagnostic resource{Reason::Unresolved, base, first, type,
                                                    node->getDEF(), field.x3dName};
         add(out, Category::Asset, Severity::Warning, std::move(message), &resource);
-        locate(out, out.size() - 1, *node);
+        locate(out, out.size() - 1, *node, &around);
       }
     }
   }
