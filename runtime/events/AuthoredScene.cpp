@@ -240,7 +240,6 @@ std::vector<AuthoredScene::Edge> AuthoredScene::edgesOf(const X3DNode *node) {
   std::vector<Edge> edges;
   edgesIn(nullptr, node, edges);
   for (const auto *parent : ctx_.parentsOf(node)) edgesIn(parent, node, edges);
-  if (!edges.empty()) return edges;
   if (!std::exchange(readPeers_, true))
     for (const auto &placement : scene_.protoPeerPlacements)
       if (const auto peer = placement.peer.lock())
@@ -282,9 +281,11 @@ const X3DNode *AuthoredScene::climb(const X3DNode *node, std::unordered_set<cons
       return nullptr;
     };
     if (outside_.contains(at)) return leavesBody();
-    if (const auto known = bodies_.find(at); within.empty() && known != bodies_.end() && known->second) {
-      instances.push_back(known->second);
-      inBody.push_back(at);
+    if (const auto known = above_.find(at); known != above_.end()) {
+      if (known->second) {
+        instances.push_back(known->second);
+        inBody.push_back(at);
+      }
       continue;
     }
     for (const auto &edge : edgesOf(at)) {
@@ -299,6 +300,18 @@ const X3DNode *AuthoredScene::climb(const X3DNode *node, std::unordered_set<cons
       }
     }
   }
+  // Every way up was followed. Where they lead to one instance or to none, that
+  // holds for each node on them, and a later climb stops there.
+  if (std::ranges::all_of(instances, [&](const auto *instance) { return instance == instances.front(); })) {
+    while (!inBody.empty()) {
+      const auto *at = inBody.back();
+      inBody.pop_back();
+      if (from.erase(at) == 0) continue;
+      above_.emplace(at, instances.front());
+      for (auto [step, end] = below.equal_range(at); step != end; ++step) inBody.push_back(step->second);
+    }
+    for (const auto &[at, _] : from) above_.emplace(at, nullptr);
+  }
   within.insert(node);
   const X3DNode *found = nullptr;
   for (const auto *instance : instances) {
@@ -308,17 +321,6 @@ const X3DNode *AuthoredScene::climb(const X3DNode *node, std::unordered_set<cons
     break;
   }
   within.erase(node);
-  // With one instance above, every node on the ways up that leads to it has the
-  // same answer. An instance is left out: its own body may name it.
-  if (within.empty() && found && !instanceOf(*node) &&
-      std::ranges::all_of(instances, [&](const auto *instance) { return instance == instances.front(); }))
-    while (!inBody.empty()) {
-      const auto *at = inBody.back();
-      inBody.pop_back();
-      if (from.erase(at) == 0) continue;
-      if (!instanceOf(*at)) bodies_.emplace(at, found);
-      for (auto [step, end] = below.equal_range(at); step != end; ++step) inBody.push_back(step->second);
-    }
   return found;
 }
 
@@ -361,8 +363,10 @@ WorldBoxes AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
   if (local.empty) return found;
   // Follow each way up to a root node. Parents that only name the node, or that
   // draw it in a picture of their own, do not place it.
+  std::size_t looked = 0; // parents, and nodes in their fields
   const auto places = [&](const X3DNode &parent, const X3DNode *child) {
-    const auto same = [&](const SFNode &held) { return held.get() == child; };
+    ++looked;
+    const auto same = [&](const SFNode &held) { return ++looked, held.get() == child; };
     if (const auto *roots = inlineRoots(scene_.expandedInlineScenes, parent); roots && std::ranges::any_of(*roots, same))
       return true;
     for (const auto &field : parent.fields()) {
@@ -377,7 +381,8 @@ WorldBoxes AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
     }
     return false;
   };
-  constexpr std::size_t kSteps = 10'000; // ways up can multiply at every level and still end at no root
+  // Ways up can multiply at every level and still end at no root.
+  constexpr std::size_t kSteps = 10'000, kLooked = 2'000'000;
   struct Way {
     const X3DNode *node;
     Mat4 below;
@@ -387,7 +392,7 @@ WorldBoxes AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
   for (const auto &root : scene_.rootNodes) roots.insert(root.get());
   std::vector<Way> ways{{&node, Mat4::identity(), 0}};
   for (std::size_t step = 0; !ways.empty(); ++step) {
-    if (step == kSteps) {
+    if (step == kSteps || looked > kLooked) {
       found.more = true;
       break;
     }
@@ -407,6 +412,7 @@ WorldBoxes AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
       continue;
     }
     const auto parents = ctx_.parentsOf(way.node);
+    looked += parents.size();
     for (auto parent = parents.rbegin(); parent != parents.rend(); ++parent)
       if (places(**parent, way.node)) ways.push_back({*parent, to, way.depth + 1});
   }

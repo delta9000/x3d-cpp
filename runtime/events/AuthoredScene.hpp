@@ -132,6 +132,7 @@ private:
   const Scene &scene_;
   std::unordered_map<const X3DNode *, const X3DNode *> bodies_;
   std::unordered_set<const X3DNode *> outside_; // a way up from them ends at a root node, outside of PROTO bodies
+  std::unordered_map<const X3DNode *, const X3DNode *> above_; // the one instance that all ways up lead to first, or null for none
   std::unordered_map<const X3DNode *, Held> held_; // by parent, null for the root nodes
   std::unordered_multimap<const X3DNode *, const X3DNode *> peers_; // body node -> the primary it stands beside
   bool readPeers_ = false;

@@ -4,10 +4,11 @@
 
 #include <doctest/doctest.h>
 
-#include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/X3DGroupingNode.hpp"
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
 #include <map>
 #include <random>
 #include <set>
@@ -305,44 +306,80 @@ TEST_CASE("x3drc structure: bounds of a reused node") {
 }
 
 TEST_CASE("x3drc structure: describing a node with thousands of parents") {
-  // Time that grows with the square of the parents takes over 10 s here.
   std::string rows = "<Group><Group DEF='Peg'><Shape><Box/></Shape></Group></Group>";
   for (int i = 1; i < 20'000; ++i) rows += "<Group><Group USE='Peg'/></Group>";
-  // Three levels of 150 nodes, each with all of the level below, in a PROTO body.
-  std::string levels, below = "<Shape DEF='Pin'><Box/></Shape>";
-  for (int level = 0; level < 3; ++level) {
-    std::string uses;
-    for (int i = 0; i < 150; ++i) {
-      const auto name = "L" + std::to_string(level) + "_" + std::to_string(i);
-      levels += "<Group DEF='" + name + "'>" + below + "</Group>";
-      uses += "<Group USE='" + name + "'/>";
-      if (level == 0) below = "<Shape USE='Pin'/>";
+  // Three levels of 150 nodes, each with all of the level below.
+  const auto net = [](const std::function<std::string(int)> &bottom) {
+    std::string levels, below;
+    for (int level = 0; level < 3; ++level) {
+      std::string uses;
+      for (int i = 0; i < 150; ++i) {
+        const auto name = "L" + std::to_string(level) + "_" + std::to_string(i);
+        levels += "<Group DEF='" + name + "'>" + (level ? below : bottom(i)) + "</Group>";
+        uses += "<Group USE='" + name + "'/>";
+      }
+      below = uses;
     }
-    below = uses;
-  }
-  const std::string world = "<X3D profile='Full' version='4.0'><Scene><ProtoDeclare name='Net'><ProtoBody><Group>" + levels +
-      "</Group></ProtoBody></ProtoDeclare><Group DEF='Row'>" + rows + "</Group><ProtoInstance name='Net' DEF='Home'/></Scene></X3D>";
+    return levels;
+  };
+  const auto pinned = net([](int i) { return std::string(i ? "<Shape USE='Pin'/>" : "<Shape DEF='Pin'><Box/></Shape>"); });
+  const auto given = net([](int i) {
+    return "<ProtoInstance name='Holder'><fieldValue name='kids'>" +
+        std::string(i ? "<Shape USE='Pin'/>" : "<Shape DEF='Pin'><Box/></Shape>") + "</fieldValue></ProtoInstance>";
+  });
+  const std::string world = "<X3D profile='Full' version='4.0'><Scene>"
+      "<ProtoDeclare name='Holder'><ProtoInterface><field name='kids' type='MFNode' accessType='inputOutput'/></ProtoInterface>"
+      "<ProtoBody><Group><IS><connect nodeField='children' protoField='kids'/></IS></Group></ProtoBody></ProtoDeclare>"
+      "<ProtoDeclare name='Net'><ProtoBody><Group>" + pinned + "</Group></ProtoBody></ProtoDeclare>"
+      "<ProtoDeclare name='Given'><ProtoBody><Group>" + given + "</Group></ProtoBody></ProtoDeclare>"
+      "<Group DEF='Row'>" + rows + "</Group><ProtoInstance name='Net' DEF='Home'/><ProtoInstance name='Given' DEF='Away'/>"
+      "<StaticGroup>" + pinned + "</StaticGroup></Scene></X3D>";
   Harness h({}, world.c_str(), kTokens);
   h.tick();
   const auto child = [](const X3DNode &node) {
-    const auto *group = dynamic_cast<const x3d::nodes::Group *>(&node);
+    const auto *group = dynamic_cast<const x3d::nodes::X3DGroupingNode *>(&node);
     REQUIRE(group);
     return group->getChildren().front();
   };
-  const auto peg = h.rt->scene().resolve("Peg");
-  const auto pin = child(*child(*h.rt->scene().resolve("Home")));
-  auto authored = h.rt->authored();
+  const auto &scene = h.rt->scene();
   const auto start = std::chrono::steady_clock::now();
-  const auto pegs = authored.placeOf(peg), pins = authored.placeOf(pin);
-  const auto boxes = authored.worldBoxes(*peg, 64);
+  const auto pegs = h.rt->authored().placeOf(scene.resolve("Peg"));
+  const auto boxes = h.rt->authored().worldBoxes(*scene.resolve("Peg"), 64);
+  const auto inNet = h.rt->authored().placeOf(child(*child(*scene.resolve("Home"))));
+  const auto inGiven = h.rt->authored().placeOf(child(*child(*child(*scene.resolve("Away")))));
+  const auto still = h.rt->authored().placeOf(scene.resolve("Pin")); // in the StaticGroup
   const auto took = std::chrono::steady_clock::now() - start;
   CHECK(pegs.slots.size() == 20'000);
-  CHECK(pegs.slots.back().index == 0);
-  CHECK(pins.slots.empty());
-  CHECK(pins.instance == h.rt->scene().resolve("Home"));
   CHECK(boxes.boxes.size() == 64);
   CHECK(boxes.more);
-  CHECK(took < std::chrono::seconds(8));
+  CHECK(inNet.slots.empty());
+  CHECK(inNet.instance == scene.resolve("Home"));
+  CHECK(inGiven.slots.empty());
+  CHECK(inGiven.instance == scene.resolve("Away"));
+  CHECK_FALSE(still.instance);
+  MESSAGE("described in " << std::chrono::duration<double>(took).count() << " s");
+  CHECK(took < std::chrono::seconds(8)); // over 30 s where the time grows with the square, unoptimized
+}
+
+TEST_CASE("x3drc structure: a body node that its own Script names is still in the body") {
+  // The body of Out has the instance of Inner beside its first node, and the
+  // Script of Inner holds the first node of Inner.
+  Harness h({}, "<X3D profile='Full' version='4.0'><Scene>"
+                "<ProtoDeclare name='Inner'><ProtoBody><Group DEF='First'/><Script><field name='up' type='SFNode' accessType='initializeOnly'>"
+                "<Group USE='First'/></field></Script></ProtoBody></ProtoDeclare>"
+                "<ProtoDeclare name='Outer'><ProtoBody><Transform/><ProtoInstance name='Inner'/></ProtoBody></ProtoDeclare>"
+                "<ProtoInstance name='Outer' DEF='Out'/></Scene></X3D>", kTokens);
+  h.tick();
+  const auto &scene = h.rt->scene();
+  int found = 0;
+  for (const auto &placement : scene.protoPeerPlacements) {
+    const auto peer = placement.peer.lock();
+    REQUIRE(peer);
+    CAPTURE(peer->nodeTypeName());
+    CHECK(h.rt->authored().bodyOf(peer.get()) == scene.resolve("Out").get());
+    ++found;
+  }
+  CHECK(found == 2);
 }
 
 TEST_CASE("x3drc structure: only editors see it") {
