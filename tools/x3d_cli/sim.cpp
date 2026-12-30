@@ -241,7 +241,7 @@ int cmdSim(const std::vector<std::string> &args) {
         ctx.buildFrom(doc.scene);
         wiring = x3d::sim::attachFullRuntime(doc.scene, ctx, runtimeOptions);
     } catch (const std::exception &e) {
-        std::cerr << "error: failed to build runtime: " << e.what() << "\n";
+        std::cerr << "error: failed to build runtime: " << printable(e.what()) << "\n";
         return 2;
     }
     // Name what this build leaves inert, so a still scene is not a puzzle.
@@ -267,7 +267,7 @@ int cmdSim(const std::vector<std::string> &args) {
     try {
         tracer.emplace(doc.scene, watch);
     } catch (const std::exception &e) {
-        std::cerr << "error: failed to build field tracer: " << e.what() << "\n";
+        std::cerr << "error: failed to build field tracer: " << printable(e.what()) << "\n";
         return 2;
     }
 
@@ -322,7 +322,7 @@ int cmdSim(const std::vector<std::string> &args) {
     } catch (const UsageError &) {
         throw;
     } catch (const std::exception &e) {
-        std::cerr << "error: simulation failed: " << e.what() << "\n";
+        std::cerr << "error: simulation failed: " << printable(e.what()) << "\n";
         return 2;
     }
 

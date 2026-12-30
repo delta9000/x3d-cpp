@@ -2,7 +2,7 @@
 title: Tour the x3d command line
 summary: Convert, validate, simulate, drive, export, canonicalize and import one small scene with the x3d tool, without writing code.
 tags: [tutorial, cli, getting-started]
-updated: 2026-12-25
+updated: 2026-12-30
 related:
   - ../reference/subsystems/cli-suite.md
   - first-scene.md
@@ -16,7 +16,11 @@ convert it to another encoding, validate it, watch its behavior run, drive it
 with input, export its geometry, write its canonical form, and import the
 exported model back. You write no code.
 
-You need an x3d-cpp checkout, and a C++20 compiler, a C compiler, CMake 3.21 or
+You need the `x3d` tool. The quickest way is to [download a development
+build](../how-to/get-the-tools.md) and put its `bin` folder on your `PATH`; then
+go to [step 1](#1-write-the-scene).
+
+To build it yourself, you need an x3d-cpp checkout, and a C++20 compiler, a C compiler, CMake 3.21 or
 later, Ninja and `git` to build it. If you already ran the
 [install](../how-to/build-and-install.md#install-the-c-library-and-the-tools),
 run this in the checkout to put the tool on your `PATH`:
@@ -197,7 +201,7 @@ x3d run spin.x3d stop.txt
 
 ```text
 {
-  "scriptEngine": true, "scripts": 0, "physics": false,
+  "scriptEngine": true, "scripts": 0, "physics": true,
   "routes": {"bound": 2, "rejected": 0},
   "initial": {"Spin.rotation": "0 0 1 0"},
   "ticks": [
@@ -211,7 +215,8 @@ x3d run spin.x3d stop.txt
 }
 ```
 
-Read each line of `ticks` from left to right:
+`physics` is `false` if you built the tool yourself without `-DX3D_CPP_BUILD_PHYSICS=ON`. Read each
+line of `ticks` from left to right:
 
 - `events` lists every value delivered in that tick, in order: here the clock's
   outputs, then the interpolator's, then the box's rotation.
@@ -244,10 +249,12 @@ x3d extract spin.x3d -o spin.glb
 ```
 
 ```text
+note: 1 Material(s) exported as metallic-roughness (specular and ambient colour lost): Material
 extract: 1 node(s), 1 mesh(es), 1 material(s), 0 texture(s), 0 light(s), 0 camera(s), 1 animation(s), 12 triangle(s) written to 'spin.glb'
 ```
 
-Open `spin.glb` in any glTF viewer to see the box turn.
+A `note:` names what the format cannot hold as it was. Open `spin.glb` in any glTF
+viewer to see the box turn.
 
 ## 7. Write the canonical form
 
@@ -298,7 +305,8 @@ TimeSensor, the interpolator and the two ROUTEs are back.
 You converted, validated, simulated, drove, exported, canonicalized and
 imported a scene with seven subcommands. `x3d render` draws
 [a picture of it](../how-to/draw-a-picture-of-a-scene.md). `x3d view` shows it
-in the browser and needs the browser viewer, which is a separate build.
+in the browser on Linux and macOS. The downloaded tools have the page it needs; from a checkout,
+you build that page first.
 
 ## Next steps
 

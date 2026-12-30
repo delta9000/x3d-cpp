@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run, render and view commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, render, view]
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -51,10 +51,14 @@ Rules shared by every command:
 | Exit code | Meaning |
 |---|---|
 | 0 | Done, warnings included |
-| 1 | Usage error; also a scenario error in `run` and `render`, an unknown viewpoint in `render`, and no viewer site in `view` |
+| 1 | Usage error; also a scenario that has an error or cannot be read in `run` and `render`, a `--viewpoint` or `--frame` that the scene does not have in `render`, `--java` in a build without it in `sim`, and no viewer site, or Windows, in `view` |
 | 2 | The input cannot be read or parsed, the run fails, the output (stdout too) cannot be written, or `extract` hits a walk or vertex limit |
 | 3 | `validate` found something, or `import --verify` did, or `render` drew an empty picture |
 | 4 | Content was lost: `convert` stopped before writing, or `--fail-on-loss` was given and the output lacks something. See [Loss report](#loss-report) |
+
+`import` with both `--verify` and `--fail-on-loss` exits 3 when both have something to say.
+`x3drc-serve` uses 0, 1 and 2 [in the same sense](../x3drc-serve.md#exit-codes). `x3drc-mcp` exits 1 on a
+command line that does not parse and [keeps running](../x3drc-python.md#mcp-adapter) after any other failure.
 
 ## Options
 
@@ -194,14 +198,23 @@ remain visible.
 
 The report also prints `profile fit` (JSON `profileFit`), the smallest profile
 that covers the scene, and `version fit` (JSON `versionFit`), the lowest X3D
-version whose nodes and fields cover it (`requiredVersion`). A `--json`
-diagnostic has `category`, `severity`, `message` and, when the line is known,
-`line`.
+version whose nodes and fields cover it (`requiredVersion`).
+
+| Key of `--json` | Value |
+|---|---|
+| `file` | The input path |
+| `valid` | Whether `diagnostics` is empty |
+| `profileFit`, `versionFit` | As above |
+| `diagnostics` | Objects with `category`, `severity`, `message` and, when the line is known, `line` |
+| `hints` | The same, for [hints](validation.md#hints) |
+| `counts` | `total`, the number of diagnostics, and `hints` |
+
+A file that cannot be read or parsed has no report: the error goes to stderr, stdout stays empty
+and the exit code is 2.
 
 After the diagnostics it lists [hints](validation.md#hints): valid content that has no effect in the
 scene as it starts, such as an empty first view or an animation nothing starts. For them the scene
-runs for one tick, without its Scripts. Hints change neither `valid` nor the exit code. In JSON they
-are in `hints`, with the same members as `diagnostics`, and `counts.hints`:
+runs for one tick, without its Scripts. Hints change neither `valid` nor the exit code:
 
 ```text
 No diagnostics found.
@@ -216,9 +229,10 @@ and duration for X3D 4.0 Immersive and Full. Relative URLs use the authoring
 document's directory, with resolution confined to the input file's directory
 and its descendants.
 
-A `node` warning for an unknown element means the XML reader kept it as opaque
-content: `convert` and `canonicalize` to XML re-emit it unchanged, while
-ClassicVRML and JSON output keep only its type name and DEF.
+A `node` warning for an unknown element means the reader kept it as opaque
+content: `canonicalize`, and `convert` to XML, ClassicVRML or JSON, write it again with its
+attributes and children. VRML97 output cannot hold it. An unknown field is discarded:
+`convert` stops there, and `canonicalize` goes on with the warning.
 
 The differential gate leaves `value` and `route` out of its verdict until its
 X3DJSAIL baseline is refreshed against them.

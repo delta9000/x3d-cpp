@@ -106,7 +106,7 @@ the same number.
 | `Range` (`range`) | warning or error | always | A warning for an out-of-range value (`collectRangeWarnings`); an error for a value a node's rules or a profile's file limits exclude |
 | `Proto` (`proto`) | warning or error | always | A warning for an unresolved EXTERNPROTO or a reused built-in name; an error for an interface mismatch (a field the interface does not declare, a type or access type that differs, an IS or ROUTE in a PROTO body that names something missing), a cyclic or malformed declaration, a repeated field name and, from X3D 4.0 on, an instance without a declaration |
 | `Inline` (`inline`) | warning | always | An Inline that did not load, in the file itself or inside one it loads |
-| `UnknownNode` (`node`), `UnknownField` (`field`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)). The XML reader keeps an unknown element as opaque content; a USE inside the node it names is dropped |
+| `UnknownNode` (`node`), `UnknownField` (`field`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)). Every reader keeps an unknown node as opaque content; a USE inside the node it names is dropped |
 | `Value` (`value`) | warning or error | always | A warning for an authored value the reader could not take as written (an unparsable number, the wrong tuple size, a token an enumerated field does not allow); [parse readers](parse-readers.md) says what the field holds then, PROTO and Script default values included; an error for field values that contradict each other, such as an index past the coordinates |
 | `Syntax` (`syntax`) | warning or error | always | A warning for text the reader recovered from (a stray token, a missing `}`, a USE of an unknown name; [full list](parse-readers.md)); an error for a malformed statement |
 | `Version` (`version`) | error | always | Content newer than the declared version (ADR-0077) |
@@ -190,7 +190,8 @@ x3d_extract_tests --no-skip --test-case='CADInterchange validates the exact grou
 or not the one it looks like. `validate` never reports it, and a hint does not make a document
 invalid. Call it after the session's first `tick()`. Each entry has the category and severity
 `Hint` (`hint`) and the message format above. It takes a snapshot of its own, so the session's
-next `delta()` is unchanged.
+next `delta()` is unchanged. Hints go by the nodes and ROUTEs that the scene has at the time of the
+call, edits included.
 
 | Hint | When |
 |---|---|
@@ -202,7 +203,7 @@ next `delta()` is unchanged.
 | `Transform.scale` with a 0 | The Transform has children |
 | A rotation angle beyond a full turn | Any SFRotation field, or an MFRotation field with a step of more than a turn between two values; the message gives the angle in radians, as if it was meant in degrees. Not in a file with a UNIT for angles |
 | An OrientationInterpolator that runs backwards or not at all between two keys | The keys are half a turn or a whole turn apart; interpolation takes the short way round |
-| A TimeSensor, interpolator, sequencer or sensor that drives nothing | No ROUTE starts at it. A pointing sensor with a `description` is left out |
+| A TimeSensor, interpolator, sequencer or sensor that drives nothing | No ROUTE that works starts at it. A pointing sensor with a `description` is left out |
 | An interpolator or sequencer that never runs | No ROUTE to `set_fraction` (or `next`, `previous`) |
 | A TimeSensor that never or no longer runs | `enabled` FALSE, or `loop` FALSE with no `startTime`, and nothing sets them |
 | An environment sensor that is never active | `size` 0 0 0, the default |

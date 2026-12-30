@@ -2,7 +2,7 @@
 # and errata pages) to GitHub Pages on every push to main, and on dispatch,
 # with the browser viewer (`mise run web`) in viewer/, which the Learn X3D
 # lessons embed (`mise run pages-site`), and the newest development builds of the
-# desktop browser in download/. It also runs after each scheduled or manual CI run
+# desktop browser, the command-line tools and the Python packages in download/. It also runs after each scheduled or manual CI run
 # of main, which makes new packages. The repository's Pages source is
 # "GitHub Actions". The strict build gate itself runs in ci.yml's `checks` job.
 name: Pages
@@ -74,10 +74,10 @@ jobs:
           source ~/emsdk/emsdk_env.sh
           ccache --max-size=1G
           mise run pages-site
-      - name: Add the packages of the desktop browser
+      - name: Add the packages of the desktop browser and the tools
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/browser_downloads.py _site/download
+        run: python3 scripts/downloads.py _site/download
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
           path: _site

@@ -67,7 +67,8 @@ int cmdImport(const std::vector<std::string> &args) {
         "\n"
         "  Options:\n"
         "    -o <output>           output file, or '-' for stdout; the encoding follows its\n"
-        "                          extension (.x3d XML, .x3dv ClassicVRML, .json JSON)\n"
+        "                          extension (.x3d XML, .x3dv ClassicVRML, .x3dj or .json\n"
+        "                          JSON)\n"
         "    -f xml|vrml|json      output encoding (needed when writing to stdout)\n"
         "    --assets-dir <dir>    where assets/ goes (default: the output's directory)\n"
         "    --texture-root <dir>  read external textures only inside <dir>\n"
@@ -95,7 +96,7 @@ int cmdImport(const std::vector<std::string> &args) {
         "                          they read\n"
         "\n"
         "  Exit codes: 0 ok, 1 usage error, 2 import or IO failure, 3 --verify found\n"
-        "  issues, 4 content was dropped (with --fail-on-loss).\n";
+        "  issues, whatever was dropped, 4 content was dropped (with --fail-on-loss).\n";
 
     if (args.empty()) {
         std::cerr << kUsage;

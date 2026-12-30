@@ -2,7 +2,7 @@
 title: Build, embed and install x3d-cpp
 summary: Add x3d-cpp to a C++ project's build, or install the C library and the tools to a prefix.
 tags: [how-to, build, cmake, embedding, troubleshooting]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../reference/build-and-tasks.md
   - ../reference/api-stability.md
@@ -25,7 +25,7 @@ sudo apt-get install g++ cmake ninja-build git
 |---|---|
 | A C++ host | The source tree, added to your build ([below](#embed-it-in-a-c-project)) |
 | A host in C or another language | The installed C library ([below](#install-the-c-library-and-the-tools)) |
-| Nothing; you want the `x3d` tool | The install |
+| Nothing; you want the `x3d` tool | A [prebuilt package](get-the-tools.md), or the install |
 
 The install holds no C++ headers or C++ libraries
 ([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)).

@@ -26,6 +26,9 @@ int cmdCanonicalize(const std::vector<std::string> &args) {
         "  Options:\n"
         "    -o <output>    output file; '-', or no -o, is stdout\n"
         "\n"
+        "  Content the reader cannot keep, such as an unknown field, is a warning and does\n"
+        "  not stop the command. 'x3d convert -f xml' stops there.\n"
+        "\n"
         "  Exit codes: 0 ok, 1 usage error, 2 parse or IO failure.\n";
 
     if (args.empty()) {
