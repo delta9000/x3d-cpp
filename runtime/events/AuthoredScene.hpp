@@ -94,7 +94,8 @@ public:
   /// each place where the world has it: a node below a reused one has as many as
   /// that. Empty when nothing there has a size.
   WorldBoxes worldBoxes(const X3DNode &node, std::size_t most);
-  /// The instance whose PROTO body holds the node, or null.
+  /// The instance whose PROTO body holds the node, or null. An edit can put a
+  /// body node in several; it is then one of them.
   const X3DNode *bodyOf(const X3DNode *node);
   /// The Inline whose content holds the node, the innermost of several, or null.
   const X3DNode *mountOf(const X3DNode *node);
@@ -116,8 +117,15 @@ private:
     const X3DNode *parent; // null: a root node
     std::string field;
     std::size_t index = 0;
-    bool peer = false; // a body node beside `parent`, which is the primary
+    bool peer = false;  // a body node beside `parent`, which is the primary
+    bool fixed = false; // a child of a StaticGroup, which has no place for an author
   };
+  /// The children of one parent; `edges` is filled at the second question.
+  struct Held {
+    int asks = 0;
+    std::unordered_map<const X3DNode *, std::vector<Edge>> edges;
+  };
+  void edgesIn(const X3DNode *parent, const X3DNode *node, std::vector<Edge> &edges);
   std::vector<Edge> edgesOf(const X3DNode *node);
   std::vector<FieldAddress> exposing(const Edge &edge) const;
   const X3DNode *climb(const X3DNode *node, std::unordered_set<const X3DNode *> &within);
@@ -125,6 +133,11 @@ private:
   X3DExecutionContext &ctx_;
   const Scene &scene_;
   std::unordered_map<const X3DNode *, const X3DNode *> bodies_;
+  std::unordered_set<const X3DNode *> outside_; // a way up from them ends at a root node, outside of PROTO bodies
+  std::unordered_map<const X3DNode *, const X3DNode *> above_; // the one instance that all ways up lead to first, or null for none
+  std::unordered_map<const X3DNode *, Held> held_; // by parent, null for the root nodes
+  std::unordered_multimap<const X3DNode *, const X3DNode *> peers_; // body node -> the primary it stands beside
+  bool readPeers_ = false;
   std::unordered_map<const X3DNode *, const ProtoInstance *> mounted_; // instances inside Inlines
   bool readMounted_ = false;
 };

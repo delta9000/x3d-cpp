@@ -204,24 +204,50 @@ std::string AuthoredScene::tree(const std::shared_ptr<X3DNode> &at, std::size_t 
   return walk.run(at ? MFNode{at} : scene_.rootNodes);
 }
 
+// The places in one parent, or in the root nodes for null, that name the node.
+// A parent that is asked about a second node is indexed, so that asking about
+// each of its children takes one walk of them.
+void AuthoredScene::edgesIn(const X3DNode *parent, const X3DNode *node, std::vector<Edge> &edges) {
+  auto &held = held_[parent];
+  const auto each = [&](const auto &visit) {
+    bool fixed = false;
+    const auto list = [&](const std::string &field, const MFNode &nodes) {
+      for (std::size_t i = 0; i < nodes.size(); ++i) visit(nodes[i].get(), Edge{parent, field, i, false, fixed});
+      return true;
+    };
+    if (!parent) {
+      list({}, scene_.rootNodes);
+      return;
+    }
+    if (const auto *roots = inlineRoots(scene_.expandedInlineScenes, *parent)) list({}, *roots);
+    eachOwnField(*parent, ctx_.authorFields(), list);
+    fixed = true;
+    if (const auto *still = dynamic_cast<const nodes::StaticGroup *>(parent)) list("children", still->getChildren());
+  };
+  if (held.asks < 2 && ++held.asks == 1) {
+    each([&](const X3DNode *child, Edge edge) {
+      if (child == node) edges.push_back(std::move(edge));
+    });
+    return;
+  }
+  if (held.edges.empty())
+    each([&](const X3DNode *child, Edge edge) {
+      if (child) held.edges[child].push_back(std::move(edge));
+    });
+  if (const auto found = held.edges.find(node); found != held.edges.end())
+    edges.insert(edges.end(), found->second.begin(), found->second.end());
+}
+
 // Every place that names the node, PROTO bodies included.
 std::vector<AuthoredScene::Edge> AuthoredScene::edgesOf(const X3DNode *node) {
   std::vector<Edge> edges;
-  for (std::size_t i = 0; i < scene_.rootNodes.size(); ++i)
-    if (scene_.rootNodes[i].get() == node) edges.push_back({nullptr, {}, i});
-  for (const auto *parent : ctx_.parentsOf(node)) {
-    const auto find = [&](const std::string &field, const MFNode &nodes) {
-      for (std::size_t i = 0; i < nodes.size(); ++i)
-        if (nodes[i].get() == node) edges.push_back({parent, field, i});
-      return true;
-    };
-    if (const auto *roots = inlineRoots(scene_.expandedInlineScenes, *parent)) find({}, *roots);
-    eachOwnField(*parent, ctx_.authorFields(), find);
-  }
-  if (edges.empty())
+  edgesIn(nullptr, node, edges);
+  for (const auto *parent : ctx_.parentsOf(node)) edgesIn(parent, node, edges);
+  if (!std::exchange(readPeers_, true))
     for (const auto &placement : scene_.protoPeerPlacements)
-      if (placement.peer.lock().get() == node)
-        if (const auto primary = placement.primary.lock()) edges.push_back({primary.get(), {}, 0, true});
+      if (const auto peer = placement.peer.lock())
+        if (const auto primary = placement.primary.lock()) peers_.emplace(peer.get(), primary.get());
+  for (auto [peer, end] = peers_.equal_range(node); peer != end; ++peer) edges.push_back({peer->second, {}, 0, true});
   return edges;
 }
 
@@ -241,25 +267,53 @@ const X3DNode *AuthoredScene::bodyOf(const X3DNode *node) {
 // The outermost instance that has the node in its body on every way up from it.
 // `within` holds the instances being climbed from: their own body may name them.
 const X3DNode *AuthoredScene::climb(const X3DNode *node, std::unordered_set<const X3DNode *> &within) {
-  std::unordered_set<const X3DNode *> seen{node};
+  std::unordered_map<const X3DNode *, const X3DNode *> from{{node, nullptr}}; // the node each was entered from
   std::vector<const X3DNode *> pending{node};
   std::vector<const X3DNode *> instances;
-  const auto enter = [&](const X3DNode *parent) {
-    if (seen.insert(parent).second) pending.push_back(parent);
-  };
+  std::unordered_multimap<const X3DNode *, const X3DNode *> below; // parent -> the nodes that lead to it
+  std::vector<const X3DNode *> inBody;                             // nodes that an instance has itself
   while (!pending.empty()) {
     const auto *at = pending.back();
     pending.pop_back();
+    const auto enter = [&](const X3DNode *parent) {
+      below.emplace(parent, at);
+      if (from.emplace(parent, at).second) pending.push_back(parent);
+    };
+    const auto leavesBody = [&] { // so do the nodes on the way here
+      for (const auto *step = at; step; step = from.at(step)) outside_.insert(step);
+      return nullptr;
+    };
+    if (outside_.contains(at)) return leavesBody();
+    if (const auto known = above_.find(at); known != above_.end()) {
+      if (known->second) {
+        instances.push_back(known->second);
+        inBody.push_back(at);
+      }
+      continue;
+    }
     for (const auto &edge : edgesOf(at)) {
-      if (!edge.parent) return nullptr;
+      if (!edge.parent) return leavesBody();
       if (const auto shown = exposing(edge); !shown.empty()) {
         for (const auto &field : shown) enter(field.node);
       } else if (edge.peer || (!edge.field.empty() && instanceOf(*edge.parent))) {
         instances.push_back(edge.parent);
+        inBody.push_back(at);
       } else {
         enter(edge.parent);
       }
     }
+  }
+  // Every way up was followed. Where they lead to one instance or to none, that
+  // holds for each node on them, and a later climb stops there.
+  if (std::ranges::all_of(instances, [&](const auto *instance) { return instance == instances.front(); })) {
+    while (!inBody.empty()) {
+      const auto *at = inBody.back();
+      inBody.pop_back();
+      if (from.erase(at) == 0) continue;
+      above_.emplace(at, instances.front());
+      for (auto [step, end] = below.equal_range(at); step != end; ++step) inBody.push_back(step->second);
+    }
+    for (const auto &[at, _] : from) above_.emplace(at, nullptr);
   }
   within.insert(node);
   const X3DNode *found = nullptr;
@@ -291,6 +345,7 @@ const X3DNode *AuthoredScene::mountOf(const X3DNode *node) {
 NodePlace AuthoredScene::placeOf(const std::shared_ptr<X3DNode> &node) {
   NodePlace place;
   for (const auto &edge : edgesOf(node.get())) {
+    if (edge.fixed) continue;
     if (!edge.parent) {
       place.slots.push_back({nullptr, {}, edge.index});
     } else if (const auto shown = exposing(edge); !shown.empty()) {
@@ -312,31 +367,38 @@ WorldBoxes AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
   if (local.empty) return found;
   // Follow each way up to a root node. Parents that only name the node, or that
   // draw it in a picture of their own, do not place it.
+  std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> placedBy; // by parent
   const auto places = [&](const X3DNode &parent, const X3DNode *child) {
-    const auto same = [&](const SFNode &held) { return held.get() == child; };
-    if (const auto *roots = inlineRoots(scene_.expandedInlineScenes, parent); roots && std::ranges::any_of(*roots, same))
-      return true;
+    const auto [known, unread] = placedBy.try_emplace(&parent);
+    auto &placed = known->second;
+    if (!unread) return placed.contains(child);
+    if (const auto *roots = inlineRoots(scene_.expandedInlineScenes, parent))
+      for (const auto &root : *roots) placed.insert(root.get());
     for (const auto &field : parent.fields()) {
       if (!field.isNode() || !field.get) continue;
       const auto edge = sceneEdge(parent, field);
       if (edge != SceneEdge::Placed && edge != SceneEdge::Replaced && edge != SceneEdge::Proxy) continue;
       if (field.type == X3DFieldType::SFNode) {
-        if (const FieldRef<SFNode> held(parent, field); held && same(*held)) return true;
-      } else if (const FieldRef<MFNode> held(parent, field); held && std::ranges::any_of(*held, same)) {
-        return true;
+        if (const FieldRef<SFNode> held(parent, field); held) placed.insert(held->get());
+      } else if (const FieldRef<MFNode> held(parent, field); held) {
+        for (const auto &node : *held) placed.insert(node.get());
       }
     }
-    return false;
+    return placed.contains(child);
   };
-  constexpr std::size_t kSteps = 10'000; // ways up can multiply at every level and still end at no root
+  // Ways up can multiply at every level and still end at no root.
+  constexpr std::size_t kSteps = 10'000, kParents = 2'000'000;
   struct Way {
     const X3DNode *node;
     Mat4 below;
     std::size_t depth;
   };
+  std::unordered_set<const X3DNode *> roots;
+  for (const auto &root : scene_.rootNodes) roots.insert(root.get());
   std::vector<Way> ways{{&node, Mat4::identity(), 0}};
+  std::size_t parentsSeen = 0;
   for (std::size_t step = 0; !ways.empty(); ++step) {
-    if (step == kSteps) {
+    if (step == kSteps || parentsSeen > kParents) {
       found.more = true;
       break;
     }
@@ -344,7 +406,7 @@ WorldBoxes AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
     ways.pop_back();
     const Mat4 to = TransformSystem::isTransform(way.node)
         ? TransformSystem::localMatrix(way.node, ctx_.geoProjection()) * way.below : way.below;
-    if (std::ranges::any_of(scene_.rootNodes, [&](const auto &root) { return root.get() == way.node; })) {
+    if (roots.contains(way.node)) {
       if (boxes.size() == most) {
         found.more = true;
         break;
@@ -356,6 +418,7 @@ WorldBoxes AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
       continue;
     }
     const auto parents = ctx_.parentsOf(way.node);
+    parentsSeen += parents.size();
     for (auto parent = parents.rbegin(); parent != parents.rend(); ++parent)
       if (places(**parent, way.node)) ways.push_back({*parent, to, way.depth + 1});
   }
