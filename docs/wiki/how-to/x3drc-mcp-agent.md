@@ -7,6 +7,7 @@ related:
   - ../reference/x3drc-python.md
   - x3drc-write-a-policy.md
   - x3drc-serve-a-scene.md
+  - write-a-scene-with-an-agent.md
 ---
 
 # Connect an MCP agent
