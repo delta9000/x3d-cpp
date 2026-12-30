@@ -173,7 +173,8 @@ node becomes a joint of its own: X3D allows only a joint between two joints.
 Those extra joints have no weights and are bound with their parent. A joint's
 binding goes to the `jointBinding` fields, which stay empty when every joint
 is bound without a transform. A sheared binding below a joint with an uneven
-scale takes a joint of its own, named `…_bind`.
+scale takes a joint of its own, named `…_bind`. Above a standard root joint it
+lowers the `loa` that `--hanim` finds.
 
 ## Animation
 

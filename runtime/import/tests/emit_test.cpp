@@ -697,6 +697,47 @@ TEST_CASE("HAnim import keeps small rig rotations and morphed point positions") 
   CHECK(std::abs(coord->getPoint()[0].y - 0.0004f) < 1e-7f);
 }
 
+TEST_CASE("HAnim import adds no joint for the rounding of a large bind") {
+  // Rotated joints below a rig in centimetres, with the constant scale
+  // channels that many exporters write.
+  imp::ImportScene s;
+  const std::vector<std::string> names = {"Hips", "LeftUpLeg", "LeftLeg", "LeftFoot", "LeftToeBase"};
+  s.nodes.resize(names.size() + 1);
+  s.nodes[0].trs = imp::Trs{{}, {0, 0, 0, 1}, {100, 100, 100}};
+  s.nodes[0].childIndices = {1};
+  s.roots = {0};
+  imp::ImportSkin skin;
+  imp::ImportAnimation move;
+  auto world = sdk::Mat4::scale({100, 100, 100});
+  for (std::size_t i = 0; i < names.size(); ++i) {
+    const int node = static_cast<int>(i) + 1;
+    const float x = 0.3f + 0.1f * static_cast<float>(i), y = 0.5f, z = -0.2f;
+    const float w = std::sqrt(1 - x * x - y * y - z * z);
+    auto &joint = s.nodes[i + 1];
+    joint.name = names[i];
+    joint.trs = imp::Trs{{0.1f, 0.4f, 0.3f}, {x, y, z, w}, {1, 1, 1}};
+    if (i + 1 < names.size()) joint.childIndices = {node + 1};
+    const float angle = 2 * std::acos(w), sine = std::sqrt(1 - w * w);
+    world = world * sdk::Mat4::translation({0.1f, 0.4f, 0.3f}) *
+            sdk::Mat4::rotation({x / sine, y / sine, z / sine, angle});
+    imp::Mat4 inverse;
+    inverse.m = world.inverse().m;
+    skin.joints.push_back(node);
+    skin.inverseBind.push_back(inverse);
+    move.channels.push_back({imp::AnimationChannel::Path::Scale, imp::AnimationChannel::Interpolation::Linear,
+                             node, {0, 1}, {1, 1, 1, 1, 1, 1}});
+  }
+  s.skins.push_back(skin);
+  s.animations.push_back(move);
+  imp::EmitOptions opts;
+  SUBCASE("plain") {}
+  SUBCASE("aligned") { opts.hanim = true; }
+  imp::EmitReport report;
+  imp::emitDocument(s, opts, &report);
+  CHECK(report.joints == names.size());
+  CHECK(report.warnings.empty());
+}
+
 TEST_CASE("HAnim import retains a singular frame and maps the joints") {
   imp::ImportScene s;
   s.nodes.resize(3);

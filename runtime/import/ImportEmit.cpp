@@ -1835,14 +1835,19 @@ private:
     float shear = 0;
     auto [rotation, scale] = split(joint.getScaleOrientation(), shear);
     const SFVec3f &live = joint.getScale();
-    if (shear > 1e-5f) {
-      if (scaleAnimated || live.x != live.y || live.y != live.z) return false;
+    // The error of a matrix entry grows with the size of the bind.
+    float size = 0;
+    for (int i = 0; i < 12; ++i)
+      if (i % 4 != 3) size = std::max(size, std::fabs(local.m[i]));
+    const bool free = !scaleAnimated && live.x == live.y && live.y == live.z;
+    if (!free && shear > 1e-4f * size) return false;
+    if (free && shear > 1e-5f * size) {
       // One scale on every axis has no orientation, which leaves the field to
       // the binding pose.
       joint.setScaleOrientation(scaleAxes(local));
       std::tie(rotation, scale) = split(joint.getScaleOrientation(), shear);
     }
-    if (shear > 1e-3f) approximated(Content::Skin, "joint binding matrices with shear approximated");
+    if (shear > 1e-3f * size) approximated(Content::Skin, "joint binding matrices with shear approximated");
     const SFVec3f &c = joint.getCenter();
     const SFVec3f turned = local.transformDirection(c);
     g.bindT.push_back({local.m[12] - c.x + turned.x, local.m[13] - c.y + turned.y,
