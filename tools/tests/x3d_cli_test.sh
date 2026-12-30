@@ -238,6 +238,18 @@ else
     failures=$(( failures + 1 ))
 fi
 
+mkdir "$TD/nested"
+echo "<X3D version='4.0' profile='Immersive'><Scene><Inline url='middle.x3d'/></Scene></X3D>" > "$TD/nested/top.x3d"
+echo "<X3D version='4.0' profile='Immersive'><Scene><Inline DEF='Bad' url='bad.x3d'/></Scene></X3D>" > "$TD/nested/middle.x3d"
+echo "<X3D version='4.0' profile='Immersive'><Scene><Group></Scene></X3D>" > "$TD/nested/bad.x3d"
+out=$("$CLI" validate "$TD/nested/top.x3d" 2>&1)
+if [[ "$out" == *"middle.x3d: Bad: could not load 'bad.x3d'"* ]]; then
+    echo "ok:   validate reports a malformed file inside an Inline"
+else
+    echo "FAIL: validate says nothing of a malformed file inside an Inline (got: $out)"
+    failures=$(( failures + 1 ))
+fi
+
 out=$("$CLI" validate "$FIXTURE_PROFILE" 2>&1)
 check "validate profile-exceed exits 3" "$?" "3"
 if [[ "$out" == *"TouchSensor"* || "$out" == *"PointingDeviceSensor"* ]]; then

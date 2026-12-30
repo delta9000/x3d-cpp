@@ -84,7 +84,9 @@ own node fields.
 
 - The paired asset loaders forward selected child documents' reader, range,
   PROTO, and Inline warnings into the parent's `inlineWarnings` (or
-  `protoWarnings` for EXTERNPROTO), with source URLs in each detail.
+  `protoWarnings` for EXTERNPROTO), with source URLs in each detail. The local file
+  loader does so for authored errors, profile and interface mismatches, and
+  a url inside a loaded file that is missing, does not parse or is a cycle.
 - During a parse each Inline and InlineGeometry load attempt counts against
   `ParseLimits::maxInlineLoads`, and the default resolver reads each file
   once per top-level parse ([Parsing](parse-readers.md)).

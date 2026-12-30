@@ -425,6 +425,9 @@ TEST_CASE("Resource diagnostics: files on disk and Inlines loaded late say what 
                               "<ExternProtoDeclare name='P' url='&quot;bad.x3d#P&quot;'/>"
                               "<ProtoInstance name='P'/>"));
   const auto onDisk = codec::parseFile((folder / "world.x3d").string());
+  write("top.x3d", document("<Inline url='&quot;middle.x3d&quot;'/>"));
+  write("middle.x3d", document("<Inline url='&quot;world.x3d&quot;'/>"));
+  const auto nested = codec::parseFile((folder / "top.x3d").string());
   std::filesystem::remove_all(folder);
   REQUIRE(onDisk.inlineWarnings.size() == 2);
   CHECK(onDisk.inlineWarnings[0].resource.reason == Reason::Malformed);
@@ -432,6 +435,19 @@ TEST_CASE("Resource diagnostics: files on disk and Inlines loaded late say what 
   CHECK(onDisk.inlineWarnings[1].resource.reason == Reason::Unresolved);
   REQUIRE(onDisk.protoWarnings.size() == 1);
   CHECK(onDisk.protoWarnings[0].resource.reason == Reason::Malformed);
+
+  // The same from two Inlines down, with the file that names each url.
+  REQUIRE(nested.inlineWarnings.size() == 3);
+  for (const auto &[name, reason] : {std::pair{"Bad", Reason::Malformed}, {"Gone", Reason::Unresolved},
+                                     {"P", Reason::Malformed}}) {
+    const auto at = std::ranges::find(nested.inlineWarnings, name,
+                                      [](const auto &w) { return w.resource.nodeDEF; });
+    REQUIRE(at != nested.inlineWarnings.end());
+    CHECK(at->kind == InlineWarning::Kind::SourceWarning);
+    CHECK(at->resource.reason == reason);
+    CHECK(at->detail.find("world.x3d: " + std::string(name) + ": ") != std::string::npos);
+    CHECK((reason != Reason::Malformed || at->detail.find(kTag) != std::string::npos));
+  }
 
   // A candidate that is still on its way keeps what an earlier one said.
   bool arrived = false;
