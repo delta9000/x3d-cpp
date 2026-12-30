@@ -400,12 +400,12 @@ export class X3DWebGPUView {
     return { clipCount: Math.min(6, info.clip_plane_count), clipPlanes: Float32Array.from(info.clip_planes) };
   }
 
-  /** Pull the whole feed (snapshot) or the changes since the last call. */
   /** Notes what a tick changed, for a host that will not draw it: the session reports the latest
    *  tick only, and a later sync that missed one has to read the whole scene again. */
   skip() { this.skipped = mergeChanges(this.skipped, this._changes(false)); this._noteCaptures(); }
   _changes(full) { return this.browser.delta(full, this.hostCamera ? 0 : C.X3D_VIEW_NONE); }
 
+  /** Pull the whole feed (snapshot) or the changes since the last call. */
   sync(full = false) {
     this._sweepTextures();   // what an earlier sync released and no frame has taken back
     this.meshAliases.clear();  // node identities hold for one sync

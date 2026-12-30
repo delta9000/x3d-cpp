@@ -84,7 +84,9 @@ the hosts store them, so `mul(v, M)` is M times v.
 `X3DWebGPUView(device, browser, format, options)` pulls the feed with
 `sync(full)` and encodes a frame with
 `render(encoder, colorView, depthView, w, h, resolveView)`. `depthView` must
-come from a texture with `TEXTURE_BINDING` usage, because volumes read it.
+come from a texture with `TEXTURE_BINDING` usage, because volumes read it. After a tick that will not be
+drawn, call `skip()`: the session reports the changes of its latest tick only, and `skip()` keeps them
+for the next `sync()`.
 
 | Option | Effect |
 |---|---|
