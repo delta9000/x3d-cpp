@@ -33,7 +33,8 @@ struct Loss {
     std::string message;
     std::size_t count = 1;
     std::uint32_t line = 0;
-    std::string file{};        ///< the inlined file it happened in, else empty
+    std::string file{};        ///< the inlined or EXTERNPROTO file it happened in, else empty
+    std::string subject{};     ///< the PROTO instance or the DEF of the Inline it is about; not written
     std::vector<Node> nodes{}; ///< the first kMaxNodes of them
     static constexpr std::size_t kMaxNodes = 20;
 

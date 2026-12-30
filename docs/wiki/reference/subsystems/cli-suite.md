@@ -113,7 +113,7 @@ x3d extract scene.x3d -o scene.glb --report loss.json --fail-on-loss
 | `count` | How many times it happened |
 | `message` | The text printed on stderr |
 | `line` | Line of the input, when known |
-| `file` | The inlined file the loss is in; absent for the input itself. `line` is then a line of that file |
+| `file` | The Inline's or EXTERNPROTO's file the loss is in; absent for the input itself. `line` is then a line of that file |
 | `nodes` | Up to 20 of the nodes: `type`, and `def` and `line` when known. A node of an Inline has the line of its own file |
 
 | Command | `content` |
@@ -123,8 +123,11 @@ x3d extract scene.x3d -o scene.glb --report loss.json --fail-on-loss
 | `extract` | The reader's, as for `convert`, `file` (an Inline that did not load), and `import`'s for a model an Inline names. STL and GLB: `geometry`, `hierarchy` (shapes the scene does not show), `text`, `volume`, `particles`. GLB: `route`, `texture`, `material`, `light`, `environment`, `animation`, `skin`, `sound`, `script`, `interaction`, `physics`, `network`, `navigation`, `metadata` |
 
 STL holds triangles only, so for STL `extract` lists lost geometry and not the
-materials, lights and behaviour that no STL file has. What the reader discards in
-an EXTERNPROTO's file is not listed.
+materials, lights and behaviour that no STL file has.
+
+`extract` also lists what the reader discards in each file that an Inline or an EXTERNPROTO
+loads, once per file. For an EXTERNPROTO that is anything in its file, also in a prototype that the scene does
+not use. `convert` writes both as references and does not look into them.
 
 ## Extract
 
@@ -289,13 +292,9 @@ in a Layer that is not pickable, outside the view, covered by another node, not 
 tried, or a sensor nearer the geometry takes the press. The rules are `aimAtNode` in `runtime/extract/SessionView.hpp`, which a C++
 host can call too.
 
-A press meets some things that a picture leaves out, as any pointer in the runtime does:
-
-| Case | The press |
-|---|---|
-| Back faces that `solid` hides | Meets them |
-| Geometry cut away by a ClipPlane | Meets it (`PICKING-CLIP-PLANE`) |
-| Content of a Viewport node | Meets it where it would stand without the Viewport's `clipBoundary` (`PICKING-VIEWPORT-NODE`) |
+A press meets the back faces that `solid` hides, which a picture leaves out, as any pointer in the
+runtime does. What a ClipPlane cuts away it goes through, and the content of a Viewport node it meets
+where the picture shows it ([Pointing](system-pointing.md#what-a-pick-leaves-out)).
 
 ## Pictures
 

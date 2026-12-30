@@ -1975,6 +1975,30 @@ check "a loss inside an Inline names its file" \
     "$(loss "$TD/loss.json" '[(l["content"], l["file"].split("/")[-1]) for l in r["losses"] if "file" in l]')" \
     "[('node', 'child.x3d'), ('field', 'child.x3d'), ('extension', 'lossy.gltf')]"
 check "a loss inside an Inline is printed" "$(grep -c '^warning: inline: .*Vendor' "$TD/loss.err")" "1"
+# So do those in the file of an EXTERNPROTO, once for every instance and Inline of it.
+mkdir -p "$TD/protos"
+cat > "$TD/protos/library.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><Scene>
+<ProtoDeclare name='P'><ProtoInterface><field name='s' type='SFVec3f' accessType='initializeOnly' value='1 1 1'/></ProtoInterface>
+<ProtoBody><Shape><Box bogus='1'/></Shape></ProtoBody></ProtoDeclare></Scene></X3D>
+X3D
+cat > "$TD/protos/child.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><Scene>
+<ExternProtoDeclare name='P' url='"library.x3d#P"'><field name='s' type='SFFloat' accessType='initializeOnly'/></ExternProtoDeclare>
+<ExternProtoDeclare name='Q' url='"gone.x3d#Q"'/>
+<ProtoInstance name='P'/><ProtoInstance name='P'/><ProtoInstance name='Q'/><ProtoInstance name='Q'/></Scene></X3D>
+X3D
+echo "<X3D profile='Full' version='4.0'><Scene><Inline url='\"child.x3d\"'/><Inline url='\"library.x3d\"'/></Scene></X3D>" > "$TD/protos/parent.x3d"
+for scene in child parent; do
+    ec=$("$CLI" extract "$TD/protos/$scene.x3d" -o "$TD/protos/out.stl" --report "$TD/loss.json" --fail-on-loss 2>"$TD/loss.err"; echo $?)
+    check "a loss inside an EXTERNPROTO's file exits 4 ($scene)" "$ec" "4"
+    check "a loss inside an EXTERNPROTO's file is listed once ($scene)" \
+        "$(loss "$TD/loss.json" '[(l["message"], l["line"]) for l in r["losses"] if l.get("file", "").endswith("library.x3d")]')" \
+        "[(\"unknown field 'bogus' on Box discarded (line 3)\", 3)]"
+    check "a loss inside an EXTERNPROTO's file is printed once ($scene)" "$(grep -c "bogus" "$TD/loss.err")" "1"
+done
+check "extract prints each EXTERNPROTO problem of an Inlined file once" \
+    "$(grep -c "child.x3d: P: EXTERNPROTO field 's' has type" "$TD/loss.err"),$(grep -c "field 's' has type" "$TD/loss.err"),$(grep -c "gone.x3d" "$TD/loss.err")" "1,1,1"
 
 # What a GLB cannot hold although a RenderItem or extras exist for its kind.
 cat > "$TD/kinds.x3d" <<'X3D'

@@ -19,6 +19,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -173,28 +174,38 @@ int cmdExtract(const std::vector<std::string> &args) {
     };
 
     // Parse.
-    std::set<std::string> inlined; // a file that several Inlines name counts once
-    LossReport inlineLosses("extract");
+    // A file counts once, however often it is named; what the reader dropped
+    // in it also counts once when an Inline and an EXTERNPROTO both load it.
+    std::set<std::string> inlined;
+    std::set<std::string> read;
+    std::error_code ec;
+    if (const auto self = std::filesystem::canonical(inPath, ec); !ec) read.insert(self.string());
+    LossReport nested("extract");
     sdk::X3DDocument doc = loadInput(inPath, [&](const std::string &path, const sdk::X3DDocument &child,
                                                  const x3d::runtime::importer::ImportReport *import) {
         if (!inlined.insert(path).second) return;
-        inlineLosses.addReaderLosses(child, false, path);
-        inlineLosses.addSceneLosses(child, path);
-        if (import) inlineLosses.addImportLosses(*import, path);
+        if (read.insert(path).second) nested.addReaderLosses(child, false, path);
+        nested.addSceneLosses(child, path);
+        if (import) nested.addImportLosses(*import, path);
+    }, [&](const std::string &path, const sdk::X3DDocument &library) {
+        if (read.insert(path).second) nested.addReaderLosses(library, false, path);
     });
     printWarnings(doc, std::cerr);
     losses.addReaderLosses(doc, false);
     losses.addSceneLosses(doc);
     // What an STL lacks by design is not a loss (see unexportedContent()).
     const std::set<std::string> notInStl{"material", "texture", "light", "camera", "environment", "animation"};
-    for (const Loss &loss : inlineLosses.losses()) {
+    std::unordered_set<std::string> said; // by printWarnings()
+    for (const auto &w : doc.protoWarnings) said.insert(w.detail);
+    for (const auto &w : doc.inlineWarnings) said.insert(w.detail);
+    for (const Loss &loss : nested.losses()) {
         if (!glb && notInStl.contains(loss.content)) continue;
-        // printWarnings() has named the urls in an Inlined file that gave nothing.
-        const bool said = std::any_of(doc.inlineWarnings.begin(), doc.inlineWarnings.end(), [&](const auto &w) {
-            return w.detail.starts_with(loss.file + ": ") && w.detail.ends_with(": " + loss.message);
-        });
-        if (!said)
-            std::cerr << "warning: inline: " << printable(loss.file) << ": " << printable(loss.message) << "\n";
+        const std::string where = loss.file + ": ";
+        const std::string text = where + loss.message;
+        if (!said.contains(text) &&
+            (loss.subject.empty() || !said.contains(where + loss.subject + ": " + loss.message)))
+            std::cerr << "warning: " << (inlined.contains(loss.file) ? "inline: " : "proto: ") << printable(text)
+                      << "\n";
         losses.add(loss);
     }
     for (const auto &problem : x3d::runtime::routeDiagnostics(doc.scene)) {

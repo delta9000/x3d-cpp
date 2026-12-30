@@ -371,7 +371,9 @@ directly, or an Inline a `.spz` or, with the optional backends, OBJ, STL, PLY or
 | A document that contains itself, or a remote url | Skipped |
 
 Its second argument, an `InlineObserver`, is called with each loaded file, the
-document with its warnings, and the `ImportReport` of a model file.
+document with its warnings, and the `ImportReport` of a model file. The third loads the
+EXTERNPROTOs of those documents; `makeLocalFileProtoResolver(observer)` is the parser's own loader
+with an observer of each file that gave a prototype.
 
 Paths are confined as for the parser's local loader (ADR-0038). Pass the resolver to the
 `parseFile` overload that takes loaders, or to `SessionOptions::inlineResolver` for run-time loads.

@@ -72,13 +72,13 @@ void LossReport::addSceneLosses(const sdk::X3DDocument &doc, const std::string &
     for (const auto &w : doc.protoWarnings)
         if (w.kind == Proto::UnresolvedExtern || w.kind == Proto::MissingDeclaration ||
             w.kind == Proto::RecursionLimit)
-            add({.content = "node", .message = w.detail, .line = w.line, .file = file});
+            add({.content = "node", .message = w.detail, .line = w.line, .file = file, .subject = w.instanceName});
         else if (w.kind == Proto::UnknownField || w.kind == Proto::InterfaceMismatch)
-            add({.content = "field", .message = w.detail, .line = w.line, .file = file});
+            add({.content = "field", .message = w.detail, .line = w.line, .file = file, .subject = w.instanceName});
     using Link = x3d::runtime::InlineWarning::Kind;
     for (const auto &w : doc.inlineWarnings)
         if (w.kind != Link::SourceWarning && w.kind != Link::CapabilityMismatch)
-            add({.content = "file", .message = w.detail, .line = w.line, .file = file});
+            add({.content = "file", .message = w.detail, .line = w.line, .file = file, .subject = w.inlineDEF});
 }
 
 bool LossReport::lossy() const {
