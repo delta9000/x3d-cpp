@@ -16,3 +16,5 @@ Source = "https://github.com/delta9000/x3d-cpp"
 
 [tool.hatch.build.targets.wheel]
 packages = ["x3d_c"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]

@@ -16,7 +16,10 @@ A Script whose url names a Java class runs in a separate JVM. `x3d sim` and `x3d
 one when given `--java`; without it, and wherever no JVM starts, the Script runs the next entry
 of its url. How the host works is in [External Script hosts](../explanation/external-script-hosts.md).
 
-## Build with the Java host
+## Get the Java host
+
+The [downloaded tools](get-the-tools.md) have the host; running it needs Java 17 or newer. To build
+it instead:
 
 The host is built when X3DRC is on and CMake finds a JDK 17 or newer (`JAVA_HOME` or `PATH`).
 The `dev`, `ci` and `install` presets turn X3DRC on.
@@ -34,7 +37,8 @@ from `$JAVA_HOME/bin`, else from `PATH`.
 
 ## Write the Script
 
-With an installed x3d-cpp, compile against `share/x3d_cpp/x3drc-script-host.jar` under the prefix.
+With the downloaded tools or an install, run `x3d` in place of `build/x3d` and compile against
+`share/x3d_cpp/x3drc-script-host.jar` in that folder.
 
 Implement `org.web3d.x3d.sai.X3DScriptImplementation` in a public class with a public
 no-argument constructor, and compile it against the host jar. Save this as `Bump.java`:

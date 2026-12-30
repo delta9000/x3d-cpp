@@ -959,6 +959,139 @@ jobs:
             ~/.cargo/registry
           key: cargo-browser-${{ runner.os }}-${{ hashFiles('apps/browser/Cargo.lock', 'apps/browser/egui/*') }}
 
+  # The command-line tools and Python wheels that the download page offers
+  # (scripts/downloads.py), nightly and on dispatch. `tools-viewer` builds the
+  # page of `x3d view` once for every system; `tools` compiles the rest on the
+  # oldest system it is offered for and tries the packages.
+  tools-viewer:
+    name: Page of x3d view for the tool packages
+    needs: changes
+    if: needs.changes.outputs.skip != 'true' && (github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EMSDK_VERSION: "7.0.4"
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
+        with:
+          install_args: uv conda:shader-slang
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build ccache
+      - name: Restore emsdk
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+      - name: Install emsdk
+        run: |
+          [ -d ~/emsdk ] || git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install "$EMSDK_VERSION"
+          ~/emsdk/emsdk activate "$EMSDK_VERSION"
+      - name: Add the Rust WebAssembly target
+        run: rustup target add wasm32-unknown-unknown
+      # The Pages workflow compiles the same files and saves this cache.
+      - name: Restore the ccache of the Pages workflow
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/ccache
+          key: ccache-pages-${{ github.sha }}
+          restore-keys: ccache-pages-
+      - name: Build
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          mise run web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: tools-viewer
+          path: build-web/site/
+          retention-days: 1
+
+  tools:
+    name: Tools and Python wheels (${{ matrix.name }})
+    needs: tools-viewer
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64,   os: ubuntu-22.04 }
+          - { name: linux-arm64,    os: ubuntu-22.04-arm }
+          - { name: macos-arm64,    os: macos-latest }
+          - { name: windows-x86_64, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: tools-viewer
+          path: build-web/site
+      - name: Find the tools
+        shell: bash
+        run: |
+          case $RUNNER_OS in
+            Linux) sudo apt-get update && sudo apt-get install -y ninja-build g++-12 python3-venv ;;
+            macOS) brew install ninja ;;
+          esac
+          # The images have several JDKs; the Java Script host needs 17.
+          java=$(env | sed -n 's/^JAVA_HOME_17_[^=]*=//p')
+          echo "JAVA_HOME=$java" >> "$GITHUB_ENV"
+      # The C++ runtime is linked in, so an older system's does not matter.
+      - name: (Linux) Build
+        if: runner.os == 'Linux'
+        env:
+          CC: gcc-12
+          CXX: g++-12
+          LDFLAGS: -static-libstdc++ -static-libgcc
+        run: |
+          cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON -DX3D_CPP_X3DRC_REQUIRE_JAVA=ON
+          cmake --build --preset install
+      - name: (macOS) Build
+        if: runner.os == 'macOS'
+        run: |
+          cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON -DX3D_CPP_X3DRC_REQUIRE_JAVA=ON \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
+          cmake --build --preset install
+      - name: (Linux, macOS) Package
+        if: runner.os != 'Windows'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes -r scripts/wheel-requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" scripts/package_tools.py build-install packages
+      - name: (Windows) Build and package
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set "VSPATH=%%i"
+          call "%VSPATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 || exit /b 1
+          cmake --preset install -DX3D_CPP_BUILD_PHYSICS=ON -DX3D_CPP_X3DRC_REQUIRE_JAVA=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded || exit /b 1
+          cmake --build --preset install || exit /b 1
+          python -m venv "%RUNNER_TEMP%\venv" || exit /b 1
+          "%RUNNER_TEMP%\venv\Scripts\python" -m pip install --require-hashes -r scripts/wheel-requirements.txt || exit /b 1
+          "%RUNNER_TEMP%\venv\Scripts\python" scripts/package_tools.py build-install packages
+      - name: Try the packages
+        shell: bash
+        run: |
+          rm build-install/x3drc-script-host.jar  # The tools would fall back to it.
+          $([[ $RUNNER_OS == Windows ]] && echo python || echo python3) scripts/test_tool_packages.py packages
+      # Debian 12 has no compiler, no Java and an older libstdc++ in this image.
+      - name: (Linux) Try the packages on a system without build tools
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm --volume "$PWD:/src:ro" python:3.10-slim-bookworm \
+            python /src/scripts/test_tool_packages.py /src/packages
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: x3d-tools-${{ matrix.name }}
+          path: packages/
+          compression-level: 0
+
   # macOS (Apple Clang, arm64) and Windows (MSVC) build the behavior suite and
   # run all of it, on the schedules and on dispatch. macOS builds the full
   # preset and Homebrew's Assimp, then checks an install built for the oldest

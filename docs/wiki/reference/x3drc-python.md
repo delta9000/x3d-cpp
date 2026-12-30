@@ -13,8 +13,8 @@ related:
 # X3DRC Python client and MCP adapter
 
 Package `x3drc` in `adapters/x3drc/python` (version 0.2.0, Python 3.10+, no dependencies).
-Modules: `x3drc.client` and `x3drc.mcp`. Install with `pip install adapters/x3drc/python`,
-which also installs the `x3drc-mcp` command. Task guides:
+Modules: `x3drc.client` and `x3drc.mcp`. [Install it](../how-to/get-the-tools.md#install-the-python-packages) from the
+download page or with `pip install adapters/x3drc/python`; both add the `x3drc-mcp` command. Task guides:
 [Drive a scene from Python](../how-to/x3drc-python-client.md),
 [Edit and save a running scene](../how-to/x3drc-edit-a-scene.md) and
 [Connect an MCP agent](../how-to/x3drc-mcp-agent.md).

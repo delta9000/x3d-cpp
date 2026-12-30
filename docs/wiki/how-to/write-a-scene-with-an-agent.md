@@ -15,7 +15,7 @@ related:
 An agent, or a person, can write a scene as text and find out whether it works from the `x3d` command
 alone. No window, browser or GPU is needed. Give the agent this page, the
 [node reference](../reference/nodes/index.md) and the `x3d` binary, which
-[an installed build](build-and-install.md) has. To change a scene that is already
+is [ready to download](get-the-tools.md). To change a scene that is already
 running, [connect an MCP agent](x3drc-mcp-agent.md) instead.
 
 ## 1. Write the scene

@@ -2,7 +2,7 @@
 title: Connect an MCP agent
 summary: Give an AI agent tools to read, change, watch, look at and click in a live scene through the x3drc MCP adapter.
 tags: [how-to, x3drc, mcp, agent, troubleshooting]
-updated: 2026-12-25
+updated: 2026-12-29
 related:
   - ../reference/x3drc-python.md
   - x3drc-write-a-policy.md
@@ -20,10 +20,13 @@ their arguments are in the [MCP adapter reference](../reference/x3drc-python.md#
 
 ```sh
 python3 -m venv .venv && . .venv/bin/activate
-pip install adapters/x3drc/python        # installs the x3drc-mcp command
+pip install --no-index --find-links https://delta9000.github.io/x3d-cpp/download/ x3drc
 ```
 
-Or put `adapters/x3drc/python` on `PYTHONPATH` and run `python -m x3drc.mcp`.
+This installs the `x3drc-mcp` command. To let it serve a file, also
+[get the tools](get-the-tools.md), which have `x3drc-serve`. From a checkout, use
+`pip install adapters/x3drc/python`, or put that folder on `PYTHONPATH` and run
+`python -m x3drc.mcp`.
 
 ## 2. Choose how the agent reaches the scene
 
@@ -60,7 +63,7 @@ client does not run in your virtual environment. For example:
 }
 ```
 
-`/path/to/prefix` is the [install](build-and-install.md#install-the-c-library-and-the-tools); in a build tree the
+`/path/to/prefix` is the folder of the [downloaded tools](get-the-tools.md) or the [install](build-and-install.md#install-the-c-library-and-the-tools); in a build tree the
 binary is `build/x3drc-serve`.
 
 ## 4. Let the agent change the structure
