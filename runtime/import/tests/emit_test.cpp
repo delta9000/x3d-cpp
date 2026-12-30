@@ -9,7 +9,6 @@
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/Normal.hpp"
 #include "x3d/nodes/PointSet.hpp"
-#include "x3d/nodes/HAnimSite.hpp"
 #include "x3d/nodes/PhysicalMaterial.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"
 #include "x3d/nodes/Shape.hpp"
@@ -417,7 +416,8 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
   for (std::size_t i = 0; i < names.size(); ++i) s.nodes[i].name = names[i];
   constexpr float quarterTurn = 0.70710678118f;
   float xScale = 2;
-  SUBCASE("a positive rig scale") { xScale = 2; }
+  SUBCASE("one rig scale") { xScale = 1; }
+  SUBCASE("a positive uneven rig scale") { xScale = 2; }
   SUBCASE("a reflected rig frame") { xScale = -2; }
   s.nodes[0].trs = imp::Trs{{3, 4, 5}, {-quarterTurn, 0, 0, quarterTurn},
                             {0.01f, 0.01f, 0.01f}};
@@ -450,20 +450,25 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
   opts.hanim = true;
   auto mapped = imp::importScene(s, ".", opts);
   const auto &warnings = mapped.report.emit.warnings;
-  REQUIRE(warnings.size() == 2);
+  // A joint of its own holds an uneven basis, so humanoid_root is no root.
+  const bool even = xScale == 1;
+  REQUIRE(warnings.size() == (even ? 2 : 3));
   CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w.message, "unmapped joint 'rig:tail spring'"); }));
   CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w.message, "duplicate joint name 'l_elbow'"); }));
 
   // Check the persisted document, including descriptions, references and ROUTEs.
   const auto xml = sdk::XmlWriter{}.writeDocument(mapped.document);
-  auto aligned = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
+  auto reread = sdk::parseDocument(xml, sdk::Encoding::XML);
+  for (const auto &d : sdk::validate(reread, {.hanim = false, .profile = false}).diagnostics)
+    if (std::string_view(sdk::severityName(d.severity)) == "error") FAIL_CHECK(d.message);
+  auto aligned = sdk::RuntimeSession::create(std::move(reread));
   auto source = sdk::RuntimeSession::create(std::move(plain.document));
   const HAnimHumanoid *human = nullptr;
   sdk::forEachNode(aligned->scene(), [&](const auto *node) {
     if (const auto *h = dynamic_cast<const HAnimHumanoid *>(node)) human = h;
   });
   REQUIRE(human);
-  CHECK(human->getLoa() == 0);
+  CHECK(human->getLoa() == (even ? 0 : -1));
   auto nameFor = [&](std::string_view description) -> std::string {
     for (const auto &ref : human->getJoints())
       if (const auto *joint = dynamic_cast<const HAnimJoint *>(ref.get());
@@ -677,9 +682,9 @@ TEST_CASE("HAnim import keeps small rig rotations and morphed point positions") 
   const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.resolve("Rig"));
   REQUIRE(human);
   REQUIRE(human->getSkeleton().size() == 1);
-  const auto site = std::dynamic_pointer_cast<x3d::nodes::HAnimSite>(human->getSkeleton().front());
-  REQUIRE(site);
-  CHECK(std::abs(site->getRotation().angle - 0.0001f) < 1e-8f);
+  const auto basis = std::dynamic_pointer_cast<x3d::nodes::HAnimJoint>(human->getSkeleton().front());
+  REQUIRE(basis);
+  CHECK(std::abs(basis->getRotation().angle - 0.0001f) < 1e-8f);
   const x3d::nodes::PointSet *pointSet = nullptr;
   sdk::forEachNode(document.scene, [&](const auto *node) {
     if (const auto *ps = dynamic_cast<const x3d::nodes::PointSet *>(node)) pointSet = ps;

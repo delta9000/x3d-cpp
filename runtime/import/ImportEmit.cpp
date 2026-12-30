@@ -99,6 +99,11 @@ Mat4 fromRt(const RtMat4 &m) {
   return r;
 }
 
+Vec4 multiplyQuat(const Vec4 &a, const Vec4 &b) {
+  return {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+          a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
+}
+
 Vec4 normalizeQuat(Vec4 q) {
   const float l = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
   if (l < 1e-12f) return {0, 0, 0, 1};
@@ -420,9 +425,8 @@ struct SkinGroup {
   bool rootIsJoint = false;
   const HAnimIdentity *hanim = nullptr;
   std::map<int, std::string> jointNames;
-  bool bindInSkeleton = false; ///< keep helper animations independent of bind capture time
   std::map<int, RtMat4> inverseBind;
-  std::vector<int> jointNodes; ///< source indices in emitted joint-list order
+  std::vector<int> jointNodes; ///< source indices in emitted joint-list order; -1: no source joint
   MFVec3f bindT, bindS;
   MFRotation bindR;
   std::vector<SkinPart> parts;
@@ -430,6 +434,10 @@ struct SkinGroup {
   NodePtr skinCoord, skinNormal;
   RtMat4 basis = RtMat4::identity(), inverseBasis = RtMat4::identity();
   bool rebased = false, reflected = false;
+  /// `basis` without its reflection: `basis` * mirror(). A joint's scale is
+  /// positive, so a reflected skeleton is posed as its mirror image.
+  RtMat4 jointBasis = RtMat4::identity();
+  std::optional<Trs> similarity; ///< `jointBasis`, when it is a rotation and one scale
   bool emitted = false;
 };
 
@@ -534,6 +542,15 @@ private:
   std::map<int, std::vector<NodePtr>> lightNodes_, cameraNodes_;
   std::set<int> placedCameras_, placedLights_;
   std::set<int> animatedWeightNodes_, animatedVisibilityNodes_;
+  std::set<int> movedNodes_, turnedNodes_, scaledNodes_; ///< targets of translation, rotation, scale channels
+  /// How a channel on a source node becomes values of the joint it was folded
+  /// into: the mirror image, the humanoid's basis, then the joint's center.
+  struct PoseFrame {
+    bool mirrored = false;
+    std::optional<Trs> basis;
+    SFVec3f center{0, 0, 0};
+  };
+  std::map<int, PoseFrame> poseFrames_;
   /// Nodes X3D does not hide with the glTF node that holds them: lights, and
   /// skinned meshes, which move to HAnimHumanoid.skin.
   struct Gated {
@@ -1631,7 +1648,6 @@ private:
         for (int x = j; x >= 0 && x != root; x = parent_[static_cast<std::size_t>(x)])
           g.skeleton.insert(x);
       if (g.rootIsJoint) g.skeleton.insert(root);
-      g.bindInSkeleton = g.hanim && g.skeleton.size() > g.joints.size();
       if (root >= 0) groupAtNode_[static_cast<std::size_t>(root)] = static_cast<int>(gi);
     }
   }
@@ -1715,6 +1731,16 @@ private:
     g.inverseBasis = *inverse;
     g.rebased = true;
     g.reflected = reflected;
+    g.jointBasis = reflected ? basis * mirror() : basis;
+    const auto &m = g.jointBasis.m;
+    const auto dot = [&](int a, int b) {
+      return static_cast<double>(m[a]) * m[b] + static_cast<double>(m[a + 1]) * m[b + 1] +
+             static_cast<double>(m[a + 2]) * m[b + 2];
+    };
+    const double size = dot(0, 0), slack = 1e-5 * size;
+    if (std::abs(dot(4, 4) - size) <= slack && std::abs(dot(8, 8) - size) <= slack &&
+        std::abs(dot(0, 4)) <= slack && std::abs(dot(0, 8)) <= slack && std::abs(dot(4, 8)) <= slack)
+      g.similarity = decompose(fromRt(g.jointBasis));
     return factors;
   }
 
@@ -1731,96 +1757,210 @@ private:
                        m[8]*n.x + m[9]*n.y + m[10]*n.z});
   }
 
-  RtMat4 appendJointBind(SkinGroup &g, const RtMat4 *inverseBind,
-                         const RtMat4 &parentBind, RtMat4 worldBind) {
-    if (inverseBind) {
-      if (auto bind = inverseBind->tryInverse()) worldBind = *bind;
-      else approximated(Content::Skin, "singular inverse bind matrices replaced by the rest pose");
-    }
-    const auto parentInv = parentBind.tryInverse();
-    const RtMat4 local = parentInv ? *parentInv * worldBind : worldBind;
-    float shear = 0;
-    const Trs bind = decompose(fromRt(local), &shear);
-    if (shear > 1e-3f) approximated(Content::Skin, "joint binding matrices with shear approximated");
-    g.bindT.push_back(vec3(bind.translation));
-    g.bindR.push_back(rotationOf(bind.rotation));
-    g.bindS.push_back(vec3(bind.scale));
-    return worldBind;
+  static RtMat4 mirror() { return RtMat4::scale({-1, 1, 1}); }
+
+  /// mirror() * `t` * mirror()
+  static Trs mirrorImage(Trs t) {
+    t.translation.x = 0 - t.translation.x;
+    t.rotation = {t.rotation.x, 0 - t.rotation.y, 0 - t.rotation.z, t.rotation.w};
+    return t;
   }
 
+  /// `basis` * `t`, for a rotation and one scale.
+  static Trs rebase(const Trs &basis, const Trs &t) {
+    const auto p = matFromTrs(basis).transformDirection(vec3(t.translation));
+    const float k = basis.scale.x;
+    return {{p.x, p.y, p.z}, multiplyQuat(basis.rotation, t.rotation),
+            {k * t.scale.x, k * t.scale.y, k * t.scale.z}};
+  }
+
+  /// The frame's factors as rotations with positive scales, for joints that
+  /// multiply to SkinGroup::jointBasis.
+  static std::vector<Trs> positiveScales(std::vector<Trs> factors) {
+    // Signs commute with a scale. Move them past each factor, from the
+    // farthest to the nearest, turning its rotation into the signed image.
+    float x = 1, y = 1, z = 1;
+    for (auto it = factors.rbegin(); it != factors.rend(); ++it) {
+      const float det = x * y * z;
+      it->rotation = {det * x * it->rotation.x, det * y * it->rotation.y, det * z * it->rotation.z, it->rotation.w};
+      if (it->scale.x < 0) x = -x;
+      if (it->scale.y < 0) y = -y;
+      if (it->scale.z < 0) z = -z;
+      it->scale = {std::fabs(it->scale.x), std::fabs(it->scale.y), std::fabs(it->scale.z)};
+    }
+    // What is left is a mirror(), which jointBasis leaves out, and half turns.
+    if (x * y * z < 0) x = -x;
+    if (!factors.empty() && (x < 0 || y < 0))
+      factors.front().rotation = multiplyQuat(
+          factors.front().rotation, x > 0 ? Vec4{1, 0, 0, 0} : y > 0 ? Vec4{0, 1, 0, 0} : Vec4{0, 0, 1, 0});
+    return factors;
+  }
+
+  /// Rigid content below a joint of a mirrored skeleton, as it was.
+  MFNode unmirrored(const SkinGroup &g, MFNode content) {
+    if (!g.reflected || content.empty()) return content;
+    auto out = std::make_shared<Transform>();
+    out->setScale({-1, 1, 1});
+    out->setChildren(std::move(content));
+    ++rep_.transforms;
+    return {out};
+  }
+
+  /// Adds the joint's entries to the binding fields, so that its bind matrix
+  /// below `parentBind` is `worldBind`. The fields go through the joint's own
+  /// center and scaleOrientation.
+  void appendJointBind(SkinGroup &g, HAnimJoint &joint, bool scaleAnimated,
+                       const RtMat4 &parentBind, const RtMat4 &worldBind) {
+    const auto parentInv = parentBind.tryInverse();
+    const RtMat4 local = parentInv ? *parentInv * worldBind : worldBind;
+    const auto split = [&](const SFRotation &axes, float &shear) {
+      if (axes.angle == 0) {
+        const Trs t = decompose(fromRt(local), &shear);
+        return std::pair{rotationOf(t.rotation), vec3(t.scale)};
+      }
+      const Trs t = decompose(fromRt(local * RtMat4::rotation(axes)), &shear);
+      return std::pair{rotationFromMatrix(RtMat4::rotation(rotationOf(t.rotation)) *
+                                          RtMat4::rotation({axes.x, axes.y, axes.z, -axes.angle})),
+                       vec3(t.scale)};
+    };
+    float shear = 0;
+    auto [rotation, scale] = split(joint.getScaleOrientation(), shear);
+    const SFVec3f &live = joint.getScale();
+    if (shear > 1e-5f && !scaleAnimated && live.x == live.y && live.y == live.z) {
+      // One scale on every axis has no orientation, which leaves the field to
+      // the binding pose.
+      joint.setScaleOrientation(scaleAxes(local));
+      std::tie(rotation, scale) = split(joint.getScaleOrientation(), shear);
+    }
+    if (shear > 1e-3f) approximated(Content::Skin, "joint binding matrices with shear approximated");
+    const SFVec3f &c = joint.getCenter();
+    const SFVec3f turned = local.transformDirection(c);
+    g.bindT.push_back({local.m[12] - c.x + turned.x, local.m[13] - c.y + turned.y,
+                       local.m[14] - c.z + turned.z});
+    g.bindR.push_back(rotation);
+    g.bindS.push_back(scale);
+  }
+
+  /// One HAnimJoint's transform, spread over up to three glTF nodes.
+  struct JointParts {
+    int pivot = -1; ///< translation (plus center) and rotation
+    int size = -1;  ///< scale
+    int tail = -1;  ///< the skin's joint; its content and children hang here
+    SFVec3f center{0, 0, 0};
+    SFRotation scaleOrientation{0, 0, 1, 0};
+  };
+
+  /// The exporter writes a joint with a center or a scaleOrientation as a chain
+  /// of nodes (GltfWriterScene.cpp, contentParent). Finds the chain that starts
+  /// at `node`, or gives `node` alone.
+  JointParts jointParts(const SkinGroup &g, int node) {
+    JointParts parts{node, node, node, {0, 0, 0}, {0, 0, 1, 0}};
+    if (!g.hanim || g.joints.count(node)) return parts;
+    // The node below `n`, when nothing but the transform of `n` would be lost.
+    const auto only = [&](int n) {
+      const ImportNode &source = s_.nodes[static_cast<std::size_t>(n)];
+      if (!source.meshIndices.empty() || source.camera >= 0 || source.light >= 0 ||
+          !source.localFogs.empty() || !source.visible || animatedVisibilityNodes_.count(n))
+        return -1;
+      int child = -1;
+      for (int c : source.childIndices) {
+        if (!validNode(c) || parent_[static_cast<std::size_t>(c)] != n || c == child) continue;
+        if (child >= 0) return -1;
+        child = c;
+      }
+      return child;
+    };
+    const auto still = [&](int n) {
+      return !movedNodes_.count(n) && !turnedNodes_.count(n) && !scaledNodes_.count(n);
+    };
+    const auto isOne = [](const Vec3 &v) { return v.x == 1 && v.y == 1 && v.z == 1; };
+    const int second = only(node);
+    if (second < 0) return parts;
+    if (g.joints.count(second)) {
+      const Trs t = trsOf(second);
+      if (!still(second) || !isOne(t.scale) || rotationOf(t.rotation).angle != 0) return parts;
+      parts.tail = second;
+      parts.center = {0 - t.translation.x, 0 - t.translation.y, 0 - t.translation.z};
+      return parts;
+    }
+    const int third = only(second);
+    if (third < 0 || !g.joints.count(third) || !still(third) || movedNodes_.count(second) ||
+        turnedNodes_.count(second) || scaledNodes_.count(node))
+      return parts;
+    const Trs first = trsOf(node), size = trsOf(second), tail = trsOf(third);
+    const Vec4 rest = normalizeQuat(multiplyQuat(size.rotation, tail.rotation));
+    if (!isOne(first.scale) || !isOne(tail.scale) || size.translation.x != 0 ||
+        size.translation.y != 0 || size.translation.z != 0 ||
+        std::hypot(rest.x, rest.y, rest.z) > 1e-6f)
+      return parts;
+    parts.size = second;
+    parts.tail = third;
+    parts.scaleOrientation = rotationOf(size.rotation);
+    const SFVec3f back = RtMat4::rotation(parts.scaleOrientation).transformDirection(vec3(tail.translation));
+    parts.center = {0 - back.x, 0 - back.y, 0 - back.z};
+    return parts;
+  }
+
+  /// `basis`: the humanoid's basis, which a joint at the top of the skeleton
+  /// carries. X3D has no place for a node between joints that is not a joint.
   NodePtr emitSkeletonNode(SkinGroup &g, int node, MFNode &jointList, MFNode &segments,
-                           MFNode &sites, RtMat4 parentBind = RtMat4::identity()) {
+                           const std::optional<Trs> &basis, RtMat4 parentBind = RtMat4::identity()) {
     if (tooDeep()) return nullptr;
     const DepthScope scope(depth_);
-    const Trs t = trsOf(node);
-    const bool isJoint = !g.hanim || g.joints.count(node);
-    const std::string def = defFor(node, isJoint ? "Joint" : "Site");
-    auto setup = [&](const auto &out) {
-      out->setTranslation(vec3(t.translation));
-      out->setRotation(rotationOf(t.rotation));
-      out->setScale(vec3(t.scale));
-      define(out, def);
-      nodeOut_[static_cast<std::size_t>(node)] = out;
-    };
-    RtMat4 worldBind = parentBind * matFromTrs(t);
-    std::shared_ptr<HAnimSite> poseSite;
-    std::optional<RtMat4> restoreBind;
-    std::shared_ptr<X3DGroupingNode> out;
-    if (isJoint) {
-      auto joint = std::make_shared<HAnimJoint>();
-      auto name = g.jointNames.find(node);
-      joint->setName(name != g.jointNames.end() ? name->second : def);
-      if (o_.hanim) joint->setDescription(s_.nodes[static_cast<std::size_t>(node)].name);
-      const auto ibm = g.inverseBind.find(node);
-      if (g.bindInSkeleton) {
-        // A Site has one live transform and no independent binding-pose
-        // fields. Encode C_j * IBM_j in the pose with implicit identity binds.
-        // Children resume in C_j below the inverse of the correction.
-        if (ibm != g.inverseBind.end() && ibm->second.m != RtMat4::identity().m) {
-          restoreBind = ibm->second.tryInverse();
-          if (restoreBind) {
-            poseSite = std::make_shared<HAnimSite>();
-            poseSite->setName(def);
-            setup(poseSite);
-            sites.push_back(poseSite);
-            define(joint, names_.make(def + "_joint", "Joint"));
-            setAffineTransform(*joint, ibm->second);
-            // In skin coordinates the joint pivot is B_j * (0,0,0).
-            const auto pivot = restoreBind->transformPoint({});
-            joint->setCenter(pivot);
-            joint->setTranslation({-pivot.x, -pivot.y, -pivot.z});
-          } else {
-            approximated(Content::Skin, "singular inverse bind matrices replaced by identity");
-          }
-        }
-      } else {
-        const RtMat4 *inverse = ibm == g.inverseBind.end() ? nullptr : &ibm->second;
-        worldBind = appendJointBind(g, inverse, parentBind, worldBind);
-      }
-      if (!poseSite) setup(joint);
-      g.jointNodes.push_back(node);
-      jointList.push_back(joint);
-      out = joint;
-      ++rep_.joints;
-    } else {
-      // The exporter can use multiple glTF nodes to encode a joint pivot.
-      // Keep those frames and their animation targets in the skeleton.
-      auto site = std::make_shared<HAnimSite>();
-      site->setName(def);
-      setup(site);
-      sites.push_back(site);
-      out = site;
+    JointParts parts = jointParts(g, node);
+    Trs t = trsOf(parts.pivot);
+    if (parts.size != parts.pivot) t.scale = trsOf(parts.size).scale;
+    if (g.reflected) {
+      t = mirrorImage(t);
+      parts.center.x = 0 - parts.center.x;
+      auto &axes = parts.scaleOrientation;
+      axes = {axes.x, 0 - axes.y, 0 - axes.z, axes.angle};
     }
+    if (basis) t = rebase(*basis, t);
+    for (int part : {parts.pivot, parts.size}) poseFrames_[part] = {g.reflected, basis, parts.center};
+    node = parts.tail;
+    const bool isJoint = !g.hanim || g.joints.count(node);
+    const std::string def = defFor(node, "Joint");
+    auto joint = std::make_shared<HAnimJoint>();
+    const auto name = g.jointNames.find(node);
+    joint->setName(name != g.jointNames.end() ? name->second : def);
+    if (o_.hanim) joint->setDescription(s_.nodes[static_cast<std::size_t>(node)].name);
+    joint->setCenter(parts.center);
+    joint->setTranslation({t.translation.x - parts.center.x, t.translation.y - parts.center.y,
+                           t.translation.z - parts.center.z});
+    joint->setRotation(rotationOf(t.rotation));
+    joint->setScaleUnchecked(vec3(t.scale));
+    joint->setScaleOrientation(parts.scaleOrientation);
+    define(joint, def);
+    for (int part : {parts.pivot, parts.size, parts.tail}) nodeOut_[static_cast<std::size_t>(part)] = joint;
+
+    // A node that no skin names is bound with its parent.
+    RtMat4 worldBind = parentBind;
+    if (isJoint) {
+      worldBind = parentBind * matFromTrs(t);
+      if (const auto ibm = g.inverseBind.find(node); ibm != g.inverseBind.end()) {
+        if (const auto bind = ibm->second.tryInverse()) {
+          worldBind = g.reflected ? mirror() * *bind * mirror() : *bind;
+          if (g.similarity) worldBind = g.jointBasis * worldBind;
+        }
+        else approximated(Content::Skin, "singular inverse bind matrices replaced by the rest pose");
+      }
+    }
+    appendJointBind(g, *joint, scaledNodes_.count(parts.size) > 0, parentBind, worldBind);
+    g.jointNodes.push_back(isJoint ? node : -1);
+    jointList.push_back(joint);
+    ++rep_.joints;
+
     MFNode children, rigid;
     ownContent(node, rigid);
     for (int c : s_.nodes[static_cast<std::size_t>(node)].childIndices) {
       if (!validNode(c) || parent_[static_cast<std::size_t>(c)] != node) continue;
       if (g.skeleton.count(c)) {
-        if (NodePtr n = emitSkeletonNode(g, c, jointList, segments, sites, worldBind)) children.push_back(n);
+        if (NodePtr n = emitSkeletonNode(g, c, jointList, segments, std::nullopt, worldBind)) children.push_back(n);
       } else if (NodePtr n = emitNode(c))
         rigid.push_back(n);
     }
-    if (isJoint && !rigid.empty()) {
+    if (!rigid.empty()) {
       // A joint's rigid children move to a Segment. The parent joint's
       // Segment is its sibling, so fog inside that Segment is out of scope.
       const int scope = nearestFogScope(node);
@@ -1829,29 +1969,13 @@ private:
         appendScopedFogs(rigid, scope, node);
       auto seg = std::make_shared<HAnimSegment>();
       seg->setName(def + "_segment");
-      seg->setChildren(rigid);
+      seg->setChildren(unmirrored(g, std::move(rigid)));
       define(seg, names_.make(def + "_segment", def));
       children.push_back(seg);
       segments.push_back(seg);
-    } else {
-      children.insert(children.end(), rigid.begin(), rigid.end());
     }
-    if (restoreBind && !children.empty()) {
-      auto site = std::make_shared<HAnimSite>();
-      const std::string siteName = names_.make(def + "_bind", "BindSite");
-      site->setName(siteName);
-      define(site, siteName);
-      setAffineTransform(*site, *restoreBind);
-      site->setChildren(std::move(children));
-      sites.push_back(site);
-      children = {site};
-    }
-    out->setChildren(std::move(children));
-    if (poseSite) {
-      poseSite->setChildren({out});
-      return poseSite;
-    }
-    return out;
+    joint->setChildren(std::move(children));
+    return joint;
   }
 
   NodePtr emitHumanoid(int gi) {
@@ -1866,6 +1990,7 @@ private:
     MFNode skeleton, jointList, segments, sites;
     std::string hname;
     std::shared_ptr<Transform> sourcePlacement;
+    NodePtr rigidSite;
     if (g.rootIsJoint || g.root < 0) {
       std::string skinName;
       for (int s : g.skins)
@@ -1875,13 +2000,13 @@ private:
         }
       hname = names_.make(skinName, "Humanoid");
       if (g.rootIsJoint) {
-        if (NodePtr n = emitSkeletonNode(g, g.root, jointList, segments, sites)) skeleton.push_back(n);
+        if (NodePtr n = emitSkeletonNode(g, g.root, jointList, segments, g.similarity)) skeleton.push_back(n);
       } else {
         // Joints in several top-level trees: each tree holding joints joins
         // the skeleton.
         for (int r : roots_)
           if (validNode(r) && g.skeleton.count(r))
-            if (NodePtr n = emitSkeletonNode(g, r, jointList, segments, sites)) skeleton.push_back(n);
+            if (NodePtr n = emitSkeletonNode(g, r, jointList, segments, g.similarity)) skeleton.push_back(n);
       }
     } else {
       const Trs t = trsOf(g.root);
@@ -1906,41 +2031,55 @@ private:
       for (int c : s_.nodes[static_cast<std::size_t>(g.root)].childIndices) {
         if (!validNode(c) || parent_[static_cast<std::size_t>(c)] != g.root) continue;
         if (g.skeleton.count(c)) {
-          if (NodePtr n = emitSkeletonNode(g, c, jointList, segments, sites)) skeleton.push_back(n);
+          if (NodePtr n = emitSkeletonNode(g, c, jointList, segments, g.similarity)) skeleton.push_back(n);
         } else if (NodePtr n = emitNode(c))
           rigid.push_back(n);
       }
       if (!rigid.empty()) {
         auto site = std::make_shared<HAnimSite>();
         site->setName(hname + "_site");
-        site->setChildren(rigid);
+        site->setChildren(unmirrored(g, std::move(rigid)));
         define(site, names_.make(hname + "_site", hname));
-        skeleton.push_back(site);
+        if (g.rebased) setAffineTransform(*site, g.jointBasis);
+        rigidSite = site;
         sites.push_back(site);
       }
     }
-    // Move the source basis into the skeleton and skin data. The inverse
+    // The source basis moves into the skeleton and skin data. The inverse
     // factors outside the humanoid preserve placement and all source routes.
-    for (const auto &t : frame) {
-      auto site = std::make_shared<HAnimSite>();
-      site->setRotation(rotationOf(t.rotation));
-      site->setScaleUnchecked(vec3(t.scale));
-      site->setChildren(std::move(skeleton));
-      const auto name = names_.make(hname + "_Basis", "Basis");
-      site->setName(name + "_pt");
-      define(site, name);
-      skeleton = {site};
-      sites.push_back(site);
+    // The top joints carry a basis that is a rotation and one scale. No joint
+    // can carry another one while it turns, so that takes joints of its own.
+    if (!frame.empty() && !g.similarity && !skeleton.empty()) {
+      rep_.warnings.push_back({Content::Skin, Effect::Approximated,
+                               "HAnim: uneven rig scale held by an extra joint above the skeleton"});
+      for (const auto &t : positiveScales(frame)) {
+        auto joint = std::make_shared<HAnimJoint>();
+        joint->setRotation(rotationOf(t.rotation));
+        joint->setScaleUnchecked(vec3(t.scale));
+        joint->setChildren(std::move(skeleton));
+        const auto name = names_.make(hname + "_Basis", "Basis");
+        joint->setName(name);
+        define(joint, name);
+        skeleton = {joint};
+        jointList.push_back(joint);
+        g.jointNodes.push_back(-1);
+        g.bindT.push_back({0, 0, 0});
+        g.bindR.push_back(joint->getRotation());
+        g.bindS.push_back(joint->getScale());
+        ++rep_.joints;
+      }
     }
+    if (rigidSite) skeleton.push_back(rigidSite);
     if (g.hanim) {
       const HAnimIdentity &identity = *g.hanim;
       h->setName(identity.name);
       h->setLoa(identity.loa);
-      if (identity.loa == 5) doc_.version = "4.1";
       h->setInfo(identity.info);
       h->setSkeletalConfiguration(identity.skeletalConfiguration);
       HanimVersionChoices version;
       if (from_string(identity.version, version)) h->setVersion(version);
+      // X3D 4.0 ends at LOA 4 of HAnim 2.0.
+      if (identity.loa == 5 || h->getVersion() != HanimVersionChoices::_2_0) doc_.version = "4.1";
     } else {
       h->setName(hname);
     }
@@ -1949,13 +2088,31 @@ private:
     h->setJoints(jointList);
     h->setSegments(segments);
     h->setSites(sites);
+    // Joints that are all bound without a transform need no binding fields,
+    // unless the configuration has a name, which asks for one.
+    const auto identity = [](const auto &values, const auto &isIdentity) {
+      return std::ranges::all_of(values, isIdentity);
+    };
+    if (g.hanim && h->getSkeletalConfiguration() == "BASIC" &&
+        identity(g.bindT, [](const SFVec3f &v) { return v.x == 0 && v.y == 0 && v.z == 0; }) &&
+        identity(g.bindR, [](const SFRotation &r) { return r.angle == 0; }) &&
+        identity(g.bindS, [](const SFVec3f &v) { return v.x == 1 && v.y == 1 && v.z == 1; })) {
+      g.bindT.clear();
+      g.bindR.clear();
+      g.bindS.clear();
+    }
     // §26.3.2: BASIC, the default, means that there are no binding fields.
     if (!(g.bindT.empty() && g.bindR.empty() && g.bindS.empty()) && h->getSkeletalConfiguration() == "BASIC")
       h->setSkeletalConfiguration("CUSTOM");
     h->setJointBindingPositions(std::move(g.bindT));
     h->setJointBindingRotations(std::move(g.bindR));
     h->setJointBindingScales(std::move(g.bindS));
-    if (o_.hanim) mapJoints(*h, jointList);
+    if (o_.hanim) {
+      MFNode named;
+      for (std::size_t k = 0; k < jointList.size(); ++k)
+        if (g.jointNodes[k] >= 0) named.push_back(jointList[k]);
+      mapJoints(*h, named);
+    }
     bindHumanoid(g, jointList);
     ++rep_.humanoids;
     NodePtr placement = h;
@@ -2149,6 +2306,9 @@ private:
         if (validNode(c.target)) {
           if (c.path == AnimationChannel::Path::Weights) animatedWeightNodes_.insert(c.target);
           if (c.path == AnimationChannel::Path::Visibility) animatedVisibilityNodes_.insert(c.target);
+          if (c.path == AnimationChannel::Path::Translation) movedNodes_.insert(c.target);
+          if (c.path == AnimationChannel::Path::Rotation) turnedNodes_.insert(c.target);
+          if (c.path == AnimationChannel::Path::Scale) scaledNodes_.insert(c.target);
         }
   }
 
@@ -2369,6 +2529,27 @@ private:
     return out;
   }
 
+  /// Rewrites the values of a translation, rotation or scale channel for the
+  /// joint that its node was folded into.
+  void toJoint(const AnimationChannel &ch, Track &tr) const {
+    const auto found = poseFrames_.find(ch.target);
+    if (found == poseFrames_.end()) return;
+    const auto &[mirrored, basis, center] = found->second;
+    for (auto &v : tr.values) {
+      Trs t;
+      if (ch.path == AnimationChannel::Path::Translation) t.translation = {v[0], v[1], v[2]};
+      if (ch.path == AnimationChannel::Path::Rotation) t.rotation = {v[0], v[1], v[2], v[3]};
+      if (ch.path == AnimationChannel::Path::Scale) t.scale = {v[0], v[1], v[2]};
+      if (mirrored) t = mirrorImage(t);
+      if (basis) t = rebase(*basis, t);
+      if (ch.path == AnimationChannel::Path::Translation)
+        v = {t.translation.x - center.x, t.translation.y - center.y, t.translation.z - center.z};
+      if (ch.path == AnimationChannel::Path::Rotation)
+        v = {t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w};
+      if (ch.path == AnimationChannel::Path::Scale) v = {t.scale.x, t.scale.y, t.scale.z};
+    }
+  }
+
   void emitChannel(AnimCtx &ctx, const AnimationChannel &ch) {
     using P = AnimationChannel::Path;
     const int steps = o_.samplesPerInterval;
@@ -2380,7 +2561,8 @@ private:
       case P::Scale: {
         NodePtr t = nodeTarget();
         if (!t) break;
-        const Track tr = track(ch, 3, ctx.duration, false, false, steps);
+        Track tr = track(ch, 3, ctx.duration, false, false, steps);
+        toJoint(ch, tr);
         if (!tr.keys.empty())
           animateVec3(ctx, tr, t, ch.path == P::Translation ? "translation" : "scale",
                       ch.path == P::Translation ? "translation" : "scale");
@@ -2389,7 +2571,8 @@ private:
       case P::Rotation: {
         NodePtr t = nodeTarget();
         if (!t) break;
-        const Track tr = track(ch, 4, ctx.duration, true, false, steps);
+        Track tr = track(ch, 4, ctx.duration, true, false, steps);
+        toJoint(ch, tr);
         if (!tr.keys.empty()) animateRotation(ctx, tr, t);
         return;
       }

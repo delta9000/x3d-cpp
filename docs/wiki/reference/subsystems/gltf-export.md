@@ -2,7 +2,7 @@
 title: glTF export
 summary: "writeGlb: how extracted render items become a binary glTF 2.0 file and what is left out."
 tags: [subsystem, extract, gltf, export]
-updated: 2026-12-25
+updated: 2026-12-30
 related:
   - extract.md
   - cli-suite.md
@@ -162,12 +162,17 @@ that frame, and a vertex's weight on the frame becomes a `skinCoordWeight` sum
 below 1. A missing or malformed marker or a nonidentity frame bind uses ordinary
 glTF skin mapping.
 When the optional `info` and `skeletalConfiguration` properties are absent,
-their X3D defaults apply. LOA 5 requires an X3D 4.1 document.
+their X3D defaults apply. LOA 5 and a HAnim version other than 2.0 give an
+X3D 4.1 document.
 
-Intervening transforms become skeleton sites. In these chains, the weighted
-joint applies its inverse bind to skin coordinates, and its children resume in
-the joint's pose frame. This keeps animated sites from changing the bind pose.
-Oriented scale preserves a bind with shear. [Mesh import](asset-import.md)
+A joint with a `center` or `scaleOrientation` takes two or three glTF nodes.
+[Mesh import](asset-import.md) folds them back into one HAnimJoint with both
+fields, and moves their animation onto it. Where the `center` or
+`scaleOrientation` itself is animated, or the nodes hold other content, each
+node becomes a joint of its own: X3D allows only a joint between two joints.
+Those extra joints have no weights and are bound with their parent. A joint's
+binding goes to the `jointBinding` fields, which stay empty when every joint
+is bound without a transform.
 
 ## Animation
 
