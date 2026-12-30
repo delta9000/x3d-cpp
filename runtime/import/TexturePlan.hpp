@@ -67,8 +67,8 @@ struct TexturePlanReport {
   std::vector<std::string> unpacked;   ///< packed textures that use their fallback image
   std::vector<std::string> failed;     ///< decode or write failures
 
-  /// The four lists as messages for a person.
-  std::vector<std::string> warnings() const;
+  /// The four lists as warnings.
+  ImportWarnings warnings() const;
 };
 
 /// Writes images referenced by materials and background faces, one file per distinct

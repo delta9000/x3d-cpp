@@ -36,6 +36,7 @@ static const SubCmd kCmds[] = {
     // sim: headless behavior simulation / field-change trace
     {"sim",         "Headless behavior simulation + field-change trace", x3d::cli::cmdSim},
     {"run",         "Run a scene under a scripted input scenario (JSON)", x3d::cli::cmdRun},
+    {"render",      "Draw a picture of a scene as PNG",             x3d::cli::cmdRender},
     {"view",        "Serve a scene to the browser viewer and reload it on save", x3d::cli::cmdView},
 };
 
@@ -53,7 +54,8 @@ std::string topUsage() {
     return s +
            "\n"
            "Exit codes: 0 ok, 1 usage error, 2 parse, IO or run failure, 3 'validate' or\n"
-           "'import --verify' found issues.\n";
+           "'import --verify' found issues or 'render' drew an empty picture, 4 content\n"
+           "lost ('convert', or --fail-on-loss).\n";
 }
 
 #ifdef _WIN32

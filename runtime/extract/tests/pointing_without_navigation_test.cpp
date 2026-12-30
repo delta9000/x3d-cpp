@@ -4,6 +4,9 @@
 #include "doctest/doctest.h"
 
 #include <any>
+#include <limits>
+#include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -391,4 +394,100 @@ TEST_CASE("Interaction: incremental low-level installation retains arbitration o
   click(0, 0.3);
   CHECK(activations == 1);
   CHECK(ctx.cameraWorldPosition().z == eye.z); // The Anchor claims it ahead of LOOKAT.
+}
+
+TEST_CASE("Session: a window position points, clicks and drags with the scene's cameras") {
+  sdk::SessionOptions options;
+  options.interaction = {true, true, true};
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene>
+  <NavigationInfo type='"NONE"'/><Viewpoint position='0 0 10'/>
+  <Group><TouchSensor DEF='Touch'/>
+    <Transform translation='2 1 0'><Shape><Box size='1 1 1'/></Shape></Transform></Group>
+</Scene></X3D>)"), options);
+  auto &ctx = session->context();
+  int clicks = 0;
+  ctx.addFieldWriteListener([&](const auto &address) { clicks += address.field == "touchTime"; });
+  ctx.setSurface({400, 200});
+  session->tick(0);
+  session->fullSnapshot();
+  // fieldOfView spans the 200 pixels of the height: 10 units away, 8.284 units.
+  const float scale = 200.0f / 8.28427f;
+  const sdk::RuntimeSession::WindowPointer over{200 + 2 * scale, 100 - 1 * scale};
+  auto at = over;
+  session->setPointer(at);
+  session->tick(1);
+  CHECK(session->pointerTarget().hit);
+  CHECK(session->pointerTarget().sensor);
+  CHECK(ctx.pointerState().screenX == doctest::Approx(at.x / 400));
+  CHECK(ctx.pointerState().screenY == doctest::Approx(1 - at.y / 200));
+  // Mirrored about the middle row there is nothing.
+  at.y = 200 - at.y;
+  session->setPointer(at);
+  session->tick(2);
+  CHECK_FALSE(session->pointerTarget().hit);
+  // A press and a release before one tick stay two changes.
+  at = over;
+  at.button = true;
+  session->setPointer(at);
+  at.button = false;
+  session->setPointer(at);
+  session->tick(3);
+  CHECK(clicks == 0);
+  session->tick(4);
+  CHECK(clicks == 1);
+  at.x = std::numeric_limits<float>::quiet_NaN();
+  CHECK_THROWS_AS(session->setPointer(at), std::invalid_argument);
+}
+
+TEST_CASE("Session: a window position reaches the layer under it") {
+  sdk::SessionOptions options;
+  options.interaction.pointingSensors = true;
+  // The second layer covers the right half, over the first one, which is everywhere.
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene><LayerSet order='1 2' activeLayer='1'>
+  <Layer><Viewpoint position='0 0 10'/><Group><TouchSensor DEF='Back'/>
+    <Shape><Box size='100 100 1'/></Shape></Group></Layer>
+  <Layer><Viewport clipBoundary='0.5 1 0 1'/><Viewpoint position='0 0 10'/><Group><TouchSensor DEF='Front'/>
+    <Shape><Box size='1 1 1'/></Shape></Group></Layer>
+</LayerSet></Scene></X3D>)"), options);
+  auto &ctx = session->context();
+  ctx.setSurface({400, 200});
+  std::string over;
+  ctx.addFieldWriteListener([&](const auto &address) {
+    if (address.field == "isOver") over += address.node->getDEF() + " ";
+  });
+  double time = 0;
+  session->tick(time);
+  session->fullSnapshot();
+  const auto point = [&](float x, float y) {
+    over.clear();
+    session->setPointer({x, y});
+    session->tick(++time);
+    return over;
+  };
+  CHECK(point(100, 100) == "Back ");
+  CHECK(point(300, 100) == "Back Front "); // the middle of the right half
+  CHECK(point(300, 10) == "Front Back ");  // past the small box, into the layer behind
+}
+
+TEST_CASE("Session: a ray of the host's own takes over from a window position") {
+  sdk::SessionOptions options;
+  options.interaction.pointingSensors = true;
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Full' version='4.0'><Scene><Viewpoint position='0 0 10'/>
+  <Group><TouchSensor description='left'/><Transform translation='-3 0 0'><Shape><Box/></Shape></Transform></Group>
+  <Group><TouchSensor description='right'/><Transform translation='3 0 0'><Shape><Box/></Shape></Transform></Group>
+</Scene></X3D>)"), options);
+  auto &ctx = session->context();
+  ctx.setSurface({400, 200});
+  session->tick(0);
+  session->setPointer({128, 100});
+  CHECK(session->pointerTarget().description == "left");
+  ctx.setPointer({{3, 0, 10}, {0, 0, -1}});
+  CHECK(session->pointerTarget().description == "right");
+  // Layer rays that the host set itself stay for the pointer's rays after them.
+  ctx.setPointerLayerRays({{nullptr, {{-3, 0, 10}, {0, 0, -1}}}});
+  ctx.setPointer({{3, 0, 10}, {0, 0, -1}});
+  CHECK(session->pointerTarget().description == "left");
 }

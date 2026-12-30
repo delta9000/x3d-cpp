@@ -115,6 +115,16 @@ x3d_status x3d_session_set_pointer(x3d_session *pointer, const x3d_pointer *inpu
   });
 }
 
+x3d_status x3d_session_set_window_pointer(x3d_session *pointer, const x3d_window_pointer *input) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    const auto in = given(&required(input));
+    require(session.interaction != 0, X3D_ERR_UNSUPPORTED, "session was created without interaction");
+    require(std::isfinite(in.x) && std::isfinite(in.y), X3D_ERR_ARGUMENT, "pointer position must be finite");
+    session.runtime->setPointer({in.x, in.y, in.present != 0, in.button != 0, in.modifiers});
+  });
+}
+
 x3d_status x3d_session_set_nav_key(x3d_session *pointer, x3d_nav_key key, uint8_t down) {
   return boundary([&] {
     auto &session = checkedSession(pointer);

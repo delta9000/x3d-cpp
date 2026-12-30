@@ -225,9 +225,15 @@ using x3d::runtime::extract::TextureResolver;
 using x3d::runtime::extract::TextureResolverWithBase; ///< [EXPERIMENTAL] also gets the source base (ADR-0063)
 using x3d::runtime::extract::TexturePixelResult;
 using x3d::runtime::extract::TexturePixels;
+using x3d::runtime::extract::TexturePixelsRef; ///< shared, immutable TexturePixels
 using x3d::runtime::extract::TextureResolveStatus;
 using x3d::runtime::extract::TextureRef; ///< an entry of MaterialDesc::textures
 using x3d::runtime::extract::SamplerParams;
+using x3d::runtime::extract::ExtendedSamplerParams; ///< TextureRef::extSampler
+using x3d::runtime::extract::BoundaryMode;
+using x3d::runtime::extract::MagFilter;
+using x3d::runtime::extract::MinFilter;
+using x3d::runtime::extract::TextureCompression;
 // X3D 4.1 texture load outputs (width/height/colorDepth, depth, hasSound).
 // RuntimeSession reports these itself.
 using x3d::runtime::extract::TextureLoadInfo;

@@ -1,6 +1,6 @@
 use crate::{
-    document::{ptr_out, view_text},
-    error::{Error, Result, Status, check, out, sized},
+    document::view_text,
+    error::{Error, Result, Status, check, out, ptr_out, sized},
     resource::{self, Resolver, Shared},
     sys::*,
 };

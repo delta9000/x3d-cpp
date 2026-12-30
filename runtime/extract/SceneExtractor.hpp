@@ -460,6 +460,8 @@ public:
   // host can call it every frame; a LayerSet.order edit also replaces the
   // RenderItem baseline through delta(). Without a LayerSet: one entry, layer 0.
   std::vector<LayerDesc> layers() const;
+  // The part of the surface a layer's viewport takes: all of it for layer 0.
+  static ViewportFractions viewportOf(const X3DNode *layer);
 
   // The live item drawn for a placement path, such as a pick's.
   std::optional<RenderItemId> placement(const PathKey &path) const;

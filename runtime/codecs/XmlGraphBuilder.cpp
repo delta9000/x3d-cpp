@@ -266,6 +266,8 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
     }
     if (policy_.options.significantDigits && !f.isEnum())
       text = formatValue(f.type, value, policy_.options);
+    if (f.type == X3DFieldType::MFEnum) // an MFString on the wire
+      text = fmtMFString(tokenize(text));
     // An empty SF/MFString that is also the default-empty is already skipped;
     // emit non-default empties (rare) too.
     el->setAttr(f.x3dName, text);

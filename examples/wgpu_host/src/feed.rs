@@ -77,10 +77,11 @@ unsafe extern "C" fn glyph(
     m.advance_em = 0.6;
     m.has_atlas_uv = 1;
     m.atlas = 1;
-    m.u0 = (cp % 16) as f32 / 16.;
-    m.u1 = m.u0 + 1. / 16.;
-    m.v0 = (7 - cp / 16) as f32 / 8.;
-    m.v1 = m.v0 + 1. / 8.;
+    // Each 8-texel glyph is in the middle of a 16-texel cell.
+    m.u0 = (cp % 16) as f32 / 16. + 1. / 64.;
+    m.u1 = m.u0 + 1. / 32.;
+    m.v0 = (7 - cp / 16) as f32 / 8. + 1. / 32.;
+    m.v1 = m.v0 + 1. / 16.;
     X3D_GLYPH_READY
 }
 /// Draws Text with the renderer's built-in glyphs and checks author shader

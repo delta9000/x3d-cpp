@@ -2,7 +2,7 @@
 title: Documentation conventions
 summary: Choose a page's purpose, write for its reader, and follow the documentation build and review rules.
 tags: [reference, conventions, meta]
-updated: 2026-12-23
+updated: 2026-12-29
 related:
   - subsystems/_template.md
   - ../explanation/decisions/0000-template.md
@@ -159,6 +159,14 @@ wiki:
 | `<!-- decision-table -->` | Every decision record with its status |
 
 Groups nested below another landing page are listed on that page only.
+
+### Markdown and llms.txt
+
+The build publishes the Markdown of each page beside its web page, at
+`<path>.md`, and lists the pages by nav group in
+[llms.txt](https://delta9000.github.io/x3d-cpp/llms.txt), the index that
+[llmstxt.org](https://llmstxt.org/) describes. The page's `summary` is its line
+there. Node pages and decision records are reached from their index pages.
 
 ## Commands in pages
 

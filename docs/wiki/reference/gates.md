@@ -19,6 +19,27 @@ Local aggregates and GitHub jobs do not select every optional configuration.
 | `mise run ci` | Python tests and golden drift, the conformance view check, the doc CTest check, the dev and CI builds with their CTest labels, the ext build, corpus regressions and the authoring footprint |
 | `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `build-physics` (Jolt backend tests and the scene suite with physics), `build-install` (the `install` preset, installed and checked with [hosts in several languages](#installed-library-hosts), X3DRC clients and a Java Script), `validate-examples` and `build-java` (the Java Script host tests, example and Javadoc check; needs JDK 17+) |
 
+### Commands without mise
+
+Each part of `mise run ci`, to run by hand from the checkout. They need
+[uv](https://docs.astral.sh/uv/) and the
+[build prerequisites](build-and-tasks.md#prerequisites).
+
+| Task | Commands |
+|---|---|
+| `test` | `uv sync`<br>`CI=1 uv run pytest` |
+| `conformance-gate` | `uv run python scripts/conformance_view.py check` |
+| `doc-ctest-gate` | `uv run python scripts/doc_ctest_gate.py` |
+| `build` | `cmake --preset dev`<br>`cmake --build --preset dev`<br>`ctest --preset dev -j "$(getconf _NPROCESSORS_ONLN)"` |
+| `build-ci` | `cmake --preset ci`<br>`cmake --build --preset ci --target x3d_behavior_tests`<br>`ctest --preset ci -L behavior --output-on-failure -j "$(getconf _NPROCESSORS_ONLN)"`<br>`cmake --build --preset ci --target x3d_compile_contracts`<br>`ctest --preset ci -L compile-contract --output-on-failure -j "$(getconf _NPROCESSORS_ONLN)"` |
+| `build-ext` | `cmake --preset ext`<br>`cmake --build --preset ext --target x3d_ext_tests`<br>`ctest --preset ext -j "$(getconf _NPROCESSORS_ONLN)"` |
+| `cli-gate-regression` | `cmake --preset dev`<br>`cmake --build --preset dev --target x3d_cli x3d_cli_gate x3d_canon_gate`<br>`scripts/fetch_corpus.sh`<br>`./build/x3d_cli_gate ./build/x3d .x3d-corpus tools/x3d-cli/goldens --gate`<br>`./build/x3d_canon_gate ./build/x3d .x3d-corpus tools/x3d-cli/goldens --gate` |
+| `authoring-footprint` | `scripts/authoring-footprint.sh` |
+
+`docs-build`, which `ci` leaves out, is
+`uv run --group docs mkdocs build --strict`. Every other task's commands are in
+`mise.toml`.
+
 ## GitHub jobs
 
 `.github/workflows/ci.yml` runs on pull requests, on pushes to `main`, on four
@@ -250,9 +271,11 @@ fail. `scripts/check_golden.sh` runs that comparison for `mise run golden`.
 The Python suite shares one regenerated tree; `ci` does not run a second
 standalone golden comparison.
 
-The formatter must match the full version pinned in `mise.toml`. CI, `test`,
-and `golden` fail on a missing or mismatched formatter. Ordinary local pytest
-can skip the golden test in that case. See
+`uv sync` installs the formatter, clang-format, in the version that the dev
+group of `pyproject.toml` pins, and `uv run` puts it first on `PATH`. CI, `test`,
+and `golden` fail on another version, which only a set `CLANG_FORMAT` or a
+pytest outside `uv run` can bring in. Ordinary local pytest skips the golden
+test in that case. See
 [Golden regeneration](../how-to/regenerate-goldens.md) for intentional changes.
 
 ## Runtime layers
@@ -268,7 +291,8 @@ declarations or friends.
 
 ## Conformance records
 
-- `docs/conformance/findings.yaml` owns conformance judgments.
+- `docs/conformance/findings.yaml` and the files in `docs/conformance/findings/` own
+  conformance judgments.
 - `scripts/conformance_view.py check` validates records and renders every
   generated file in memory.
 - It rejects schema errors and unknown node/interface references.
@@ -283,13 +307,18 @@ declarations or friends.
 ## Corpus regressions
 
 - `mise run cli-gate-regression` builds the CLI and its two differential
-  harnesses.
+  harnesses and takes 10 seconds after that. The GitHub `cpp` job runs both
+  harnesses too, on a cached corpus.
 - It rejects failures of items recorded as passing in the committed CLI and
   canonical baselines.
-- Missing corpus directories fail; populate the corpus with `mise run
-  corpus-fetch` or pass its directory to the regression task.
-- The fetcher writes to `.x3d-corpus/`, including the selected scenes' Inline
-  and EXTERNPROTO dependencies; `X3D_CORPUS_DIR` selects another root.
+- The task first fetches the scenes that `.x3d-corpus/` lacks from web3d.org
+  (300 files, 9 MB), with their Inline and EXTERNPROTO dependencies. It
+  fails when a file of the subset is still missing, so offline it passes only
+  after a complete fetch. `mise run corpus-fetch` does the same alone.
+- An argument or `X3D_CORPUS_DIR` names another corpus, which the task does not
+  add to. An empty or missing corpus fails.
+- A round trip treats a Script or shader program in `sourceCode` as equal to the
+  same program in the first `url` entry, where ClassicVRML writes it.
 
 Canonical tier 1 checks idempotence on every input and needs no baseline rows.
 Tiers 2 and 3 compare with local X3DJSAIL canonical fixtures. Without those

@@ -43,6 +43,11 @@ runtime::X3DDocument parseFetchedDocument(
 /// HTML error page reads as such a document. Every Inline loader calls this, so
 /// that the next url is tried (ISO/IEC 19775-1 §9.3.2).
 void requireX3D(const runtime::X3DDocument &doc, const std::string &source);
+/// Moves the warnings of a document that an Inline loads from `path` to its scene's
+/// pendingInlineWarnings, for the document around it: authored errors, profile and
+/// interface mismatches, and urls that gave nothing. Every loader of local files
+/// calls this before it hands the scene on.
+void keepChildWarnings(runtime::X3DDocument &child, const std::string &path);
 } // namespace detail
 
 namespace detail {

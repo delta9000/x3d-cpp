@@ -21,6 +21,10 @@ See [Integrate a native host](../how-to/integrate-a-native-host.md) for the
 steps, or the [native host contract](native-host-contract.md) for mutation and
 render-feed rules.
 
+The programs on this page are parts of `include/x3d/tests/sdk_reference_examples_test.cpp`, a program that
+the tests run. In the Markdown source each is a line that names its part, such as `frame-loop`; the
+code stands there between `[start:frame-loop]` and `[end:frame-loop]`.
+
 The whole frame loop, with the `renderer` of
 [Reading a frame](subsystems/extract.md#reading-a-frame):
 
@@ -73,6 +77,23 @@ index into `Scene::routes`. Calling `context().tick()` directly bypasses both.
 Extraction is separate from ticking: the host requests it with `fullSnapshot`
 or `delta`. Delta and descriptor lifetimes follow
 [Extraction pipeline](subsystems/extract.md#one-delta-per-tick-contract).
+
+## Views and presses without a window
+
+`runtime/extract/SessionView.hpp`, in `x3d::sdk` through `x3d/session.hpp`, is what `x3d render`
+and `x3d run` look and click with. Call it between ticks. It reads the scene as of the last
+one and leaves the session's delta and camera flags alone.
+
+| Function | Contract |
+|---|---|
+| `sessionView(session, request)` | The navigation layer's camera: the bound Viewpoint's, that of `request.viewpoint` without binding it, one at `request.eye`, one that frames `request.frame`, or one that frames all the layer shows (`request.whole`). Throws `std::invalid_argument` for a request that has no answer |
+| `findViewpoint(session, name)` | A Viewpoint by DEF, description or number from 1. The exception lists the ones there are |
+| `aimAtPoint(session, view, x, y, width, height)` | What a press at that picture position meets: the pick, and the sensors or the Anchor that take the press. `x` and `y` run from 0 to 1 from the top left corner |
+| `aimAtNode(session, view, node, width, height)` | A position where a press reaches the node, or `problem` with the reason and `blocker` with the node in the way. It tries the middle of each visible shape first, then finer grids, up to 6,000 positions and fewer in a scene of more than 250 shapes |
+| `setPointer(context, aim.bearing)` | Puts the pointer there, for every layer. Follow with `setPointerButton(true)`, a tick, `setPointerButton(false)` and a tick |
+
+A press resolves levels of detail and Billboards for the viewer of the session, also when `view`
+is another one.
 
 ## SessionOptions
 
@@ -238,6 +259,10 @@ window targets and back history. See [Asset resolution](subsystems/system-asset-
 | `newInlineWarnings(std::size_t &cursor) const` | `std::span<const InlineWarning>` | Inline warnings appended since `cursor`; advances it. Valid until the next `tick` |
 | `idOf(node)`, `nodeById(id) const` | `NodeId`, `X3DNode *` | A node's generation-checked identity, and the live node or null once it left the scene. Keep a `NodeId` instead of a pointer between ticks. See [Node identity and paths](subsystems/execution-context.md#node-identity-and-paths) |
 | `pathOf(node) const`, `findByPath(path) const` | `std::optional<NodePath>`, `X3DNode *` | A node's DEF name or position, and the node a path names |
+| `inScene(node) const` | `bool` | Whether the running scene holds the node, as of the last tick or edit call |
+| `findDef(name) const` | `std::shared_ptr<X3DNode>` | The node with a DEF or `IMPORT AS` name, or null when none in the scene has it. `scene().resolve(name)` also finds a node that was removed |
+| `itemPath(id) const` | `std::vector<PickPathStep>` | The nodes a placement of the last extraction comes from, from a root node to its Shape. Empty when one has left the scene |
+| `setPointer(pointer)` | `void` | Points at a pixel of the `setSurface` size, a `WindowPointer`. The ray comes from the cameras of the session |
 | `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction and later runtime Inline loads, including `routesAdded` and `rejected`; not a live route inventory |
 | `revalidateShaders()` | `void` | Checks every §31 shader again on the next tick, after the callbacks of `SessionOptions::meshOptions.shaders` began to answer differently |
 | `baseUrl() const` | `const std::string &` | `SessionOptions::baseUrl` |
@@ -279,7 +304,14 @@ A viewpoint menu:
 | `sensor`, `anchor` | What a press would activate: a pointing sensor, an Anchor, or both when the sensor is directly in the Anchor. Neither while navigation holds the pointer |
 | `description` | The description of that sensor, or the Anchor's when the sensor has none |
 
-A pointer that comes from a window position, and a pick at the same place:
+`setPointer` takes a window position, from the top left corner. A click is a press, a tick, a release and a
+tick, because a tick takes one change of the button. A walk key is held until it is released:
+
+```cpp
+--8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:click-and-walk"
+```
+
+A host that draws with a projection of its own passes a ray instead, here with a pick at the same place:
 
 ```cpp
 --8<-- "include/x3d/tests/sdk_reference_examples_test.cpp:pointer"
@@ -309,6 +341,11 @@ it was.
 | `placements(node)` | Each place that holds a node: parent, field and index, with a null parent for the root nodes. A place in a PROTO body that an interface field stands for is that field of the instance. StaticGroup children are left out. |
 | `authored()` | An `AuthoredScene`, good until the next edit: `tree`, `placeOf` and `routes` read the scene as its author wrote it. A PROTO instance has its interface fields and no body, and an Inline the root nodes of its content. `changedSince(revision)` names the nodes whose children changed after a `sceneTopologyRevision()`, or nothing when they cannot be named. |
 | `writeScene([encoding, at, omitted, maxBytes])` | The scene as it is now, as XML, ClassicVRML or JSON text that loads back into the same scene, or into the node `at` with the PROTO declarations it needs. It has the edits, field writes and ROUTEs since the document loaded. Comments and layout are lost, an animated value is saved as it stands, and nodes that a Script built are saved like any others. Nodes and PROTOs that share a name get a number. `omitted` receives a sentence for each thing the text cannot say. `std::length_error` past `maxBytes`. |
+
+The edits take the parent as a plain pointer and the child as a `std::shared_ptr`, as `createNodes`, `findDef`
+and `childNodes` give it. `placements` takes a `std::shared_ptr` too, and `NodeSlot::parent` is one. A
+`PathKey` such as `item(id).path` is a vector of `const X3DNode *`: `itemPath(id)` gives the same nodes with
+their DEF names and places.
 
 ### Refused insertions
 

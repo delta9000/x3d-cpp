@@ -221,3 +221,55 @@ TEST_CASE("assimp: round trip of a skinned humanoid") {
   CHECK(rt.imported.report.emit.humanoids == 1);
   compareOver(rt, {0.0, 0.5, 1.3});
 }
+
+TEST_CASE("assimp: an FBX unit is UnitScaleFactor centimetres") {
+  const auto fbx = [](const std::string &unit) {
+    return "; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n\tFBXHeaderVersion: 1003\n\tFBXVersion: 7400\n}\n"
+           "GlobalSettings:  {\n\tVersion: 1000\n\tProperties70:  {\n"
+           "\t\tP: \"UpAxis\", \"int\", \"Integer\", \"\",1\n\t\tP: \"UpAxisSign\", \"int\", \"Integer\", \"\",1\n"
+           "\t\tP: \"FrontAxis\", \"int\", \"Integer\", \"\",2\n\t\tP: \"FrontAxisSign\", \"int\", \"Integer\", \"\",1\n"
+           "\t\tP: \"CoordAxis\", \"int\", \"Integer\", \"\",0\n\t\tP: \"CoordAxisSign\", \"int\", \"Integer\", \"\",1\n" +
+           unit +
+           "\t}\n}\nObjects:  {\n\tGeometry: 1, \"Geometry::G\", \"Mesh\" {\n\t\tVertices: *9 {\n\t\t\ta: 0,0,0,200,0,0,0,200,0\n\t\t}\n"
+           "\t\tPolygonVertexIndex: *3 {\n\t\t\ta: 0,1,-3\n\t\t}\n\t\tGeometryVersion: 124\n\t}\n"
+           "\tModel: 2, \"Model::M\", \"Mesh\" {\n\t\tVersion: 232\n\t}\n}\n"
+           "Connections:  {\n\tC: \"OO\",1,2\n\tC: \"OO\",2,0\n}\n";
+  };
+  const auto width = [&](const std::string &name, const std::string &unit) {
+    TempDir t;
+    const imp::ImportScene s = imp::AssimpSource{}.load(t.file(name, fbx(unit)));
+    REQUIRE(s.meshes.size() == 1);
+    REQUIRE(s.roots.size() == 1);
+    float scale = 1;
+    // Only uniform scales lie between the root and the mesh.
+    for (int n = s.roots[0]; n >= 0;) {
+      const imp::ImportNode &node = s.nodes[static_cast<std::size_t>(n)];
+      scale *= node.localTransform.m[0];
+      n = node.childIndices.empty() ? -1 : node.childIndices[0];
+    }
+    float x = 0;
+    for (const auto &p : s.meshes[0].positions) x = std::max(x, p.x);
+    return x * scale;
+  };
+  const auto unit = [](const std::string &cm) {
+    return "\t\tP: \"UnitScaleFactor\", \"double\", \"Number\", \"\"," + cm + "\n";
+  };
+  CHECK(width("cm.fbx", unit("1")) == doctest::Approx(2));
+  CHECK(width("m.fbx", unit("100")) == doctest::Approx(200));
+  CHECK(width("inch.fbx", unit("2.54")) == doctest::Approx(5.08));
+  CHECK(width("unstated.fbx", "") == doctest::Approx(2));
+}
+
+TEST_CASE("assimp: camera clipping distances follow the unit of the file") {
+  TempDir t;
+  const imp::ImportScene s = imp::AssimpSource{}.load(t.file("camera.dae",
+      "<?xml version=\"1.0\"?><COLLADA xmlns=\"http://www.collada.org/2005/11/COLLADASchema\" version=\"1.4.1\">"
+      "<asset><unit name=\"centimeter\" meter=\"0.01\"/><up_axis>Y_UP</up_axis></asset>"
+      "<library_cameras><camera id=\"cam\" name=\"cam\"><optics><technique_common><perspective><yfov>45</yfov>"
+      "<aspect_ratio>1</aspect_ratio><znear>10</znear><zfar>4000</zfar></perspective></technique_common></optics></camera></library_cameras>"
+      "<library_visual_scenes><visual_scene id=\"S\"><node id=\"C\" name=\"C\"><instance_camera url=\"#cam\"/></node></visual_scene>"
+      "</library_visual_scenes><scene><instance_visual_scene url=\"#S\"/></scene></COLLADA>"));
+  REQUIRE(s.cameras.size() == 1);
+  CHECK(s.cameras[0].znear == doctest::Approx(0.1f));
+  CHECK(s.cameras[0].zfar == doctest::Approx(40));
+}

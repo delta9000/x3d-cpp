@@ -37,6 +37,10 @@ stderr.
 Set `X3D_CPP_BUILD_CPURASTER=ON` (default OFF) to build the example; it also
 builds the stb backend (`X3D_CPP_BUILD_STB`).
 
+The renderer is also built into `x3d render`, which draws
+[a picture from any viewpoint and time](../subsystems/cli-suite.md#pictures):
+`cpuraster/Picture.hpp` and the CMake target `x3d_picture` hold it.
+
 ## Reference renderer
 
 `x3d_cpu_raster` is the reference renderer
@@ -176,7 +180,7 @@ optimizes both.
 | `--samples <1\|4>` | samples per pixel (default 1); 4 turns on 4x multisample antialiasing |
 | `--frag <file.glsl>` | override the fragment shader on the triangle material path |
 | `--gentex <dir>` | write the procedural test textures as PPM files to an existing directory and exit |
-| `--animate` | write one PPM per timestep, starting at time zero, for `round(duration × fps)` frames (at most 100000) |
+| `--animate` | write one PPM per timestep, starting at time zero, for `round(duration × fps)` frames (at most 100000). Scripts run, and what they print goes to stderr; a build without a Script engine says how many do nothing |
 | `--fps <n>` | frames per second in `--animate` (default 30) |
 | `--duration <s>` | seconds of animation to render in `--animate` (default 4.0) |
 | `--frames-dir <dir>` | existing output directory for `frame_%04d.ppm`, starting at `frame_0000.ppm` (required with `--animate`) |

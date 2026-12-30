@@ -185,6 +185,9 @@ TEST_CASE("glb: animation that cannot be exported is counted, not written") {
   CHECK(g.report.animations == 0);
   CHECK(g.report.skippedAnimationChannels == 1); // Hidden has no shape under it
   CHECK(g.report.skippedAnimationRoutes == 2);   // short keyValue; bboxCenter
+  // The report counts and names the same things.
+  CHECK(g.report.skippedChannelTargets.size() == 1);
+  CHECK(g.report.skippedRouteNodes.size() == 2);
   CHECK(!has(g.json, "\"animations\""));
   CHECK(!has(g.json, "\"children\""));
 }

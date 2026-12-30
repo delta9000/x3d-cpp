@@ -8,6 +8,7 @@
 //   4. A scene with an extra root node is not equivalent.
 //   5. A scene with an added ROUTE is not equivalent.
 //   6. Equal scenes with ROUTEs are equivalent (order-insensitive).
+//   7. Script and shader text is equal in sourceCode and first in url.
 #include "doctest/doctest.h"
 #include "scene_equiv.hpp"
 #include "x3d/document.hpp"
@@ -174,4 +175,57 @@ TEST_CASE("USE-heavy DAG scenes compare in linear time") {
     changed.replace(changed.find("<Box/>"), 6, "<Box size='3 3 3'/>");
     sdk::X3DDocument c = sdk::parseDocument(changed, x3d::codec::Encoding::XML);
     CHECK_FALSE(x3d_cli::sceneEquivalent(a.scene, c.scene, why));
+}
+
+// Script and shader text in the document: sourceCode in XML and JSON, a url
+// entry in ClassicVRML.
+TEST_CASE("program text is equivalent in sourceCode and in url") {
+    const auto scene = [](const std::string &script, const std::string &shader) {
+        return sdk::parseDocument(
+            "<X3D version='4.0' profile='Full'><Scene><Script DEF='S' url='\"a.js\"'><![CDATA[" + script +
+                "]]></Script><Shape><Appearance><ComposedShader language='GLSL'><ShaderPart><![CDATA[" +
+                shader + "]]></ShaderPart></ComposedShader></Appearance><Box/></Shape></Scene></X3D>",
+            x3d::codec::Encoding::XML);
+    };
+    const std::string shader = "// 100% #1\nvoid main() {}\n";
+    std::string why;
+    for (const std::string script : {"function initialize() { print('a'); }",
+                                     "\n  ecmascript:\nfunction initialize() {}\n"}) {
+        CAPTURE(script);
+        const auto a = scene(script, shader);
+        for (const auto encoding : {x3d::codec::Encoding::ClassicVRML, x3d::codec::Encoding::JSON}) {
+            const std::string text = encoding == x3d::codec::Encoding::JSON
+                                         ? sdk::JsonWriter().writeDocument(a)
+                                         : sdk::VrmlWriter().writeDocument(a);
+            const auto b = sdk::parseDocument(text, encoding);
+            CHECK_MESSAGE(x3d_cli::sceneEquivalent(a.scene, b.scene, why), why);
+            CHECK_MESSAGE(x3d_cli::sceneEquivalent(b.scene, a.scene, why), why);
+            CHECK_FALSE(x3d_cli::sceneEquivalent(scene(script + "x", shader).scene, b.scene, why));
+            CHECK_FALSE(x3d_cli::sceneEquivalent(scene(script, shader + "x").scene, b.scene, why));
+        }
+    }
+}
+
+TEST_CASE("a program in url is equivalent only in the place that sourceCode has") {
+    const auto script = [](const std::string &urls, const std::string &source) {
+        return sdk::parseDocument("<X3D version='4.0' profile='Full'><Scene><Script DEF='S' url='" + urls + "'>" +
+                                      (source.empty() ? "" : "<![CDATA[" + source + "]]>") +
+                                      "</Script></Scene></X3D>",
+                                  x3d::codec::Encoding::XML);
+    };
+    const auto equal = [](const sdk::X3DDocument &a, const sdk::X3DDocument &b) {
+        std::string why;
+        const bool result = x3d_cli::sceneEquivalent(a.scene, b.scene, why);
+        CHECK(x3d_cli::sceneEquivalent(b.scene, a.scene, why) == result);
+        return result;
+    };
+    const auto text = script("\"a.js\"", "f()");
+    CHECK(equal(text, script("\"ecmascript:f()\" \"a.js\"", "")));
+    CHECK_FALSE(equal(text, script("\"a.js\" \"ecmascript:f()\"", "")));
+    CHECK_FALSE(equal(text, script("\"ecmascript:f()\"", "")));
+    CHECK_FALSE(equal(text, script("\"a.js\"", "")));
+    // With the program on both sides in the same field, every entry counts.
+    CHECK_FALSE(equal(script("\"a.js\" \"ecmascript:f()\"", ""), script("\"ecmascript:f()\" \"a.js\"", "")));
+    CHECK_FALSE(equal(script("\"ecmascript:f()\"", ""), script("\"vrmlscript:f()\"", "")));
+    CHECK_FALSE(equal(text, script("", "f()")));
 }

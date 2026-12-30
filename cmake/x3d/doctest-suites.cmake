@@ -333,6 +333,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         validate_field_limits
         validate_geometry
         validate_hanim
+        validate_hints
         validate_motion
         validate_profiles
         validate_sound)
@@ -360,7 +361,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_extractor_shared_content_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/mesh_builder_degenerate_input_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/field_edit_feed_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_reading_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/scene_reading_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/session_view_test.cpp")
     find_package(Threads REQUIRED)
     target_link_libraries(x3d_extract_tests PRIVATE
         x3d_cpp::sdk x3d_doctest_main Threads::Threads)
@@ -475,6 +477,14 @@ if(X3D_CPP_BUILD_TESTS AND X3D_CPP_BUILD_CPURASTER)
     add_dependencies(x3d_cpuraster_tests x3d_cpuraster_layer_compositing_test)
     add_test(NAME x3d_cpuraster_layer_compositing_test
         COMMAND x3d_cpuraster_layer_compositing_test)
+endif()
+
+# The pictures behind `x3d render`.
+if(X3D_CPP_BUILD_TESTS)
+    add_executable(x3d_picture_test
+        "${CMAKE_CURRENT_SOURCE_DIR}/examples/cpu_raster/tests/picture_test.cpp")
+    target_link_libraries(x3d_picture_test PRIVATE x3d_picture x3d_doctest_main)
+    add_test(NAME x3d_picture_test COMMAND x3d_picture_test)
 endif()
 
 # doctest grouped binary: events tests

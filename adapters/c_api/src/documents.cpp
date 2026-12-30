@@ -385,6 +385,7 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
       case Category::IlsCoordIndex: category = X3D_DIAGNOSTIC_CATEGORY_COORD_INDEX; break;
       case Category::HAnim: category = X3D_DIAGNOSTIC_CATEGORY_HANIM; break;
       case Category::DefName: category = X3D_DIAGNOSTIC_CATEGORY_DEF_NAME; break;
+      case Category::Hint: break; // sceneHints only
       }
       diagnostics->entries.push_back(
           {category,

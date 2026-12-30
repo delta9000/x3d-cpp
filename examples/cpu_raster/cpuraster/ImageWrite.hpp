@@ -15,6 +15,9 @@ namespace x3d::cpuraster {
 bool writePngRGB(const std::string &path, int width, int height,
                  const std::uint8_t *rgbaBottomUp);
 
+// The same PNG as bytes; empty on failure.
+std::string encodePngRGB(int width, int height, const std::uint8_t *rgbaBottomUp);
+
 } // namespace x3d::cpuraster
 
 #endif // X3D_CPURASTER_IMAGE_WRITE_HPP

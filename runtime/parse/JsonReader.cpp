@@ -527,7 +527,8 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface, const std::st
       if (const json::Value *v = f.member("@value")) {
         if (pf.value = readNumericValue(*v, pf.type); !pf.value.has_value())
           pf.value = parseCheckedValue(owner, pf.name, pf.type,
-                                       v->isString() ? std::string(v->str()) : jsonToWire(*v, pf.type));
+                                       v->isString() ? std::string(v->str()) : jsonToWire(*v, pf.type),
+                                       kNoDeclaredValue);
       }
     }
     out.push_back(std::move(pf));
@@ -728,8 +729,8 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
           pv.value = readNumericValue(*v, decl->type);
           if (!pv.value.has_value()) {
             const std::string wire = v->isString() ? std::string(v->str()) : jsonToWire(*v, decl->type);
-            noteValueSyntax(inst.name, pv.name, decl->type, wire);
-            pv.value = parseValue(decl->type, wire);
+            pv.value = parseCheckedValue(inst.name, pv.name, decl->type, wire);
+            if (!pv.value.has_value()) return; // the interface default stands
           }
         } else
           pv.value = opaqueText(*v); // undeclared: kept as attribute text

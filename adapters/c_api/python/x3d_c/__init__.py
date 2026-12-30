@@ -35,7 +35,7 @@ __all__ = [
     "RenderChanges", "Mesh", "Material", "Texture", "ItemInfo", "Bounds", "Light", "Camera",
     "Layer", "Environment", "SceneEdit", "View", "ViewEye", "PickHit", "PickStep",
     "PointerTarget", "Navigation",
-    "Viewpoint", "Field", "FieldType", "Image", "Diagnostic", "Meta", "BuildInfo",
+    "Viewpoint", "Field", "FieldType", "Image", "Diagnostic", "ResourceDiagnostic", "Meta", "BuildInfo",
     "X3DError", "ValidationError", "Status", "ResourceKind", "ResourceStatus", "PENDING", "X3D_C_API_VERSION", "abi",
 ]
 
@@ -53,6 +53,8 @@ def _encoding(name):
     return ENCODINGS[name]
 
 
+_NAV_KEYS = {"forward": abi.X3D_NAV_KEY_FORWARD, "back": abi.X3D_NAV_KEY_BACK,
+             "left": abi.X3D_NAV_KEY_LEFT, "right": abi.X3D_NAV_KEY_RIGHT}
 _EDIT_KINDS = {"insert": abi.X3D_SCENE_EDIT_INSERT, "move": abi.X3D_SCENE_EDIT_MOVE,
                "remove": abi.X3D_SCENE_EDIT_REMOVE, "remove_all": abi.X3D_SCENE_EDIT_REMOVE_ALL,
                "add_route": abi.X3D_SCENE_EDIT_ADD_ROUTE,
@@ -113,8 +115,9 @@ class Mesh:
     """A copy of one placement's mesh, in its local coordinates.
 
     The streams are flat array('f') values: 3 floats per vertex in `positions` and `normals`,
-    2 in `texcoords` (set 0), 4 in `colors` (RGBA) and `tangents`, 1 in `fog_depths`. An absent
-    stream is None. `indices` is an array('I'). `topology` is
+    2 in `texcoords` (set 0, or glyph coordinates of a `glyph_mesh`), 4 in `colors` (RGBA) and
+    `tangents`, 1 in `fog_depths`. An absent stream is None. `texcoord_sets` has the
+    `texcoord_set_count` sets that Texture.texcoord_set numbers. `indices` is an array('I'). `topology` is
     X3D_TOPOLOGY_TRIANGLES, X3D_TOPOLOGY_LINES or X3D_TOPOLOGY_POINTS; `ccw` and `solid` give the
     winding and back-face culling."""
     positions: array
@@ -132,6 +135,7 @@ class Mesh:
     color_alpha: bool
     texcoord_set_count: int
     vertex_attribute_count: int
+    texcoord_sets: tuple[array, ...] = ()
 
 
 # Each has the members of the C struct of its name, documented in x3d_c.h: arrays as
@@ -169,6 +173,9 @@ PointerTarget = record("PointerTarget", abi.x3d_pointer_target, "What is under t
 Diagnostic = record("Diagnostic", abi.x3d_diagnostic,
                     "`category` is X3D_DIAGNOSTIC_CATEGORY_*, `severity` X3D_DIAGNOSTIC_SEVERITY_*. "
                     "`line` is in the document's own file, from 1, or 0 when unknown.")
+ResourceDiagnostic = record("ResourceDiagnostic", abi.x3d_resource_diagnostic,
+                            "A file that did not load. `reason` is X3D_RESOURCE_REASON_*, `url` the candidate, or "
+                            "empty for a list of several, and `detail` the text to show.")
 Meta = record("Meta", abi.x3d_meta_data, "One <meta> statement.")
 BuildInfo = record("BuildInfo", abi.x3d_build_info,
                    "The loaded library. `features` holds X3D_FEATURE_* bits.")
@@ -234,7 +241,7 @@ class SceneEdit:
 
 @dataclass(frozen=True)
 class PickStep:
-    """One node on the way from a scene root to a hit. `field` and `index` are its place in the
+    """One node on the way from a scene root to a hit or a placement. `field` and `index` are its place in the
     step before it; an empty `field` means the scene's root nodes. After a step that
     `enters_inline`, the next one is a root of the scene the Inline loaded. `node` is None
     inside a StaticGroup."""
@@ -798,6 +805,7 @@ class Session(_Handle):
         super().__init__(lib, lib.x3d_session_destroy, resolver)
         self._listeners = {}
         self._tokens = itertools.count(1)
+        self._inline_reports = C.c_size_t()
         # One callback for every listener: ctypes must not free one that is running.
         self._listener = self._guard.native(abi.x3d_field_listener, self._heard)
 
@@ -809,6 +817,13 @@ class Session(_Handle):
     def tick(self, now_seconds: float):
         """Advance to this absolute time and deliver the queued writes, events and input."""
         self._check(self._lib.x3d_session_tick(self._handle, now_seconds))
+
+    def set_surface(self, width: int, height: int, pixels_per_point: float = 0):
+        """The size in pixels of the surface the host draws on, 800 by 600 before the first call.
+        set_window_pointer(), Layout pixel units and screen-sized text measure against it. 0 keeps
+        the default density of 96/72 pixels to a point."""
+        self._check(self._lib.x3d_session_set_surface(
+            self._handle, _unsigned(width, C.c_uint32), _unsigned(height, C.c_uint32), pixels_per_point))
 
     def set_views(self, views: Sequence[View]):
         """Replace the registered views, at most 16, before ticking. An empty sequence clears them."""
@@ -858,6 +873,11 @@ class Session(_Handle):
             data = abi.x3d_mesh_data()
             self._check(self._lib.x3d_mesh_view(mesh, C.byref(data), C.sizeof(data)))
             n = data.vertex_count
+            sets = []
+            for i in range(data.texcoord_set_count):
+                stream = C.c_void_p()
+                self._check(self._lib.x3d_mesh_texcoord_set_at(mesh, i, C.byref(stream)))
+                sets.append(_floats(stream, n, 2) or array("f"))
 
             return Mesh(
                 positions=_floats(data.positions, n, 3) or array("f"),
@@ -870,7 +890,7 @@ class Session(_Handle):
                 solid=bool(data.solid), glyph_mesh=bool(data.glyph_mesh),
                 color_alpha=bool(data.color_alpha),
                 texcoord_set_count=data.texcoord_set_count,
-                vertex_attribute_count=data.vertex_attribute_count)
+                vertex_attribute_count=data.vertex_attribute_count, texcoord_sets=tuple(sets))
         finally:
             self._lib.x3d_mesh_free(mesh)
 
@@ -938,6 +958,15 @@ class Session(_Handle):
                             _unsigned(item, C.c_uint32))
         return ItemInfo._of(data, bounds=Bounds._of(data.bounds),
                             clip_planes=_tuples(data.clip_planes, data.clip_plane_count, 4))
+
+    def item_path(self, item: int) -> tuple[PickStep, ...]:
+        """The nodes the placement comes from, as in PickHit.path: from a root node to its Shape.
+        Raises X3DError with Status.DETACHED when one has left the scene or moved since the last
+        extraction."""
+        count, steps = C.c_size_t(), C.c_void_p()
+        self._check(self._lib.x3d_session_item_path(
+            self._handle, _unsigned(item, C.c_uint32), C.byref(steps), C.byref(count)))
+        return self._steps(C.cast(steps, C.POINTER(abi.x3d_pick_step)), count.value)
 
     def item_lights(self, item: int) -> tuple[int, ...]:
         """Indices into lights() of those that light the placement."""
@@ -1034,12 +1063,29 @@ class Session(_Handle):
         pointer.struct_size = C.sizeof(pointer)
         self._check(self._lib.x3d_session_set_pointer(self._handle, C.byref(pointer)))
 
+    def set_window_pointer(self, x: float, y: float, *, button: bool = False, present: bool = True,
+                           modifiers: int = 0):
+        """Point at a pixel of the set_surface() size, counted from the top left as windows do.
+        The library works out the ray with the session's own cameras. A click is a call with
+        `button`, a tick, a call without it and a tick."""
+        pointer = abi.x3d_window_pointer(x=x, y=y, present=bool(present), button=bool(button),
+                                         modifiers=_unsigned(modifiers, C.c_uint32))
+        pointer.struct_size = C.sizeof(pointer)
+        self._check(self._lib.x3d_session_set_window_pointer(self._handle, C.byref(pointer)))
+
     def pointer_target(self) -> PointerTarget:
         """What is under the pointer, for cursor feedback."""
         return PointerTarget._of(self._struct(abi.x3d_pointer_target, self._lib.x3d_session_pointer_target))
 
+    def nav_key(self, direction: str, down: bool):
+        """Press or release the key that walks "forward" or "back", or turns "left" or "right".
+        It is held until released, and moves the viewer at each tick."""
+        if direction not in _NAV_KEYS:
+            raise ValueError(f"unknown direction {direction!r}: expected one of {', '.join(map(repr, _NAV_KEYS))}")
+        self._check(self._lib.x3d_session_set_nav_key(self._handle, _NAV_KEYS[direction], bool(down)))
+
     def key(self, character: str, down: bool):
-        """Press or release a character key."""
+        """Press or release a character key for the scene's KeySensors. nav_key() walks."""
         self._check(self._lib.x3d_session_key_character(
             self._handle, _name(character), bool(down)))
 
@@ -1094,6 +1140,24 @@ class Session(_Handle):
         """Close the X3DRC listener and its clients, if any. close() does so too."""
         self._check(self._lib.x3d_session_x3drc_disconnect(self._handle))
 
+    def inline_diagnostics(self) -> tuple[ResourceDiagnostic, ...]:
+        """The Inline and Inline-loaded files that did not load, or loaded with warnings, since the
+        last call. The first call has those of the load."""
+        lib, found = self._lib, C.c_void_p()
+        try:
+            self._check(lib.x3d_session_inline_diagnostics(
+                self._handle, C.byref(self._inline_reports), C.byref(found)))
+            count = C.c_size_t()
+            self._check(lib.x3d_resource_diagnostics_count(found, C.byref(count)))
+            reports = []
+            for i in range(count.value):
+                data = abi.x3d_resource_diagnostic()
+                self._check(lib.x3d_resource_diagnostics_at(found, i, C.byref(data), C.sizeof(data)))
+                reports.append(ResourceDiagnostic._of(data))
+            return tuple(reports)
+        finally:
+            lib.x3d_resource_diagnostics_free(found)
+
     def rejected_routes(self) -> tuple[Diagnostic, ...]:
         """The authored ROUTEs the session could not bind."""
         found = C.c_void_p()
@@ -1122,11 +1186,14 @@ class Session(_Handle):
         if not count.value:
             return None
         item = None if hit.item_id == 0xffffffff else hit.item_id
-        path = tuple(PickStep(self._found(step.node), _text(getattr(step, "def")),
-                              _text(step.field), step.index, bool(step.enters_inline),
-                              _text(step.proto_name)) for step in hit.path[:hit.path_count])
         return PickHit(item, hit.distance, tuple(hit.point), tuple(hit.normal),
-                       self._found(hit.shape), self._found(hit.geometry), path)
+                       self._found(hit.shape), self._found(hit.geometry),
+                       self._steps(hit.path, hit.path_count))
+
+    def _steps(self, steps, count):
+        return tuple(PickStep(self._found(step.node), _text(getattr(step, "def")),
+                              _text(step.field), step.index, bool(step.enters_inline),
+                              _text(step.proto_name)) for step in steps[:count])
 
     def _found(self, node):
         return Node(self, C.c_void_p(node)) if node else None
@@ -1244,12 +1311,9 @@ class Session(_Handle):
         """The nodes in the `field` of a parent, or the scene's root nodes."""
         self._names_field(parent, field)
         slot = self._slot(parent, field)
-        found = []
-        for i in range(self._count(self._lib.x3d_session_child_count, *slot)):
-            node = C.c_void_p()
-            self._check(self._lib.x3d_session_child_at(self._handle, *slot, i, C.byref(node)))
-            found.append(Node(self, node))
-        return tuple(found)
+        nodes = (C.c_void_p * self._count(self._lib.x3d_session_child_count, *slot))()
+        self._count(self._lib.x3d_session_children, *slot, nodes, len(nodes))
+        return tuple(Node(self, C.c_void_p(node)) for node in nodes if node)
 
     def create_nodes(self, source: str, capacity: int = 256) -> tuple[Node, ...]:
         """Parse X3D text into at most `capacity` new root nodes outside the scene, to insert()."""
@@ -1262,6 +1326,15 @@ class Session(_Handle):
         """What the last create_nodes() text lost: dropped content and ROUTEs that do not bind."""
         found = C.c_void_p()
         self._check(self._lib.x3d_session_create_diagnostics(self._handle, C.byref(found)))
+        return self._diagnostics(found)
+
+    def hints(self) -> tuple[Diagnostic, ...]:
+        """Valid content that has no effect, such as an empty first view or an animation nothing starts.
+
+        Call after the first tick(). It walks the whole scene.
+        """
+        found = C.c_void_p()
+        self._check(self._lib.x3d_session_hints(self._handle, C.byref(found)))
         return self._diagnostics(found)
 
     def insert(self, child: str | Node, parent: str | Node | None = None, field: str | None = None,

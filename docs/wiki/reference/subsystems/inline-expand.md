@@ -65,7 +65,8 @@ to the InlineGeometry, so writers emit the InlineGeometry.
 
 Failures are `InlineWarning`s whose `resource.nodeType` is `InlineGeometry`:
 `LoadError` with reason `Malformed` for a candidate without the geometry, and
-`UnresolvedUrl` when no candidate loaded. The local-file loader reads X3D
+`UnresolvedUrl` or `LoadError` when no candidate loaded
+([reasons](#fetched-and-runtime-diagnostics)). The local-file loader reads X3D
 encodings only; `importer::meshInlineResolver()` ([Mesh
 import](asset-import.md#inline-and-inlinegeometry-urls)) also imports glTF and
 the other mesh formats.
@@ -83,7 +84,9 @@ own node fields.
 
 - The paired asset loaders forward selected child documents' reader, range,
   PROTO, and Inline warnings into the parent's `inlineWarnings` (or
-  `protoWarnings` for EXTERNPROTO), with source URLs in each detail.
+  `protoWarnings` for EXTERNPROTO), with source URLs in each detail. The local file
+  loader does so for authored errors, profile and interface mismatches, and
+  a url inside a loaded file that is missing, does not parse or is a cycle.
 - During a parse each Inline and InlineGeometry load attempt counts against
   `ParseLimits::maxInlineLoads`, and the default resolver reads each file
   once per top-level parse ([Parsing](parse-readers.md)).
@@ -110,12 +113,17 @@ own node fields.
 
     | Warning | `resource.reason` | `url` | Node fields |
     |---|---|---|---|
-    | `UnresolvedUrl` | `Unresolved` | empty (whole list failed) | `Inline`, its DEF, `url` |
+    | `UnresolvedUrl` | `Unresolved` | the url, or empty for a list of several | `Inline`, its DEF, `url` |
+    | `LoadError` of a file that arrived and does not parse | `Malformed` | the first such url | `Inline`, its DEF, `url` |
     | `Cycle` | `Cycle` | the rejected document | `Inline`, its DEF, `url` |
     | `CapabilityMismatch` | `CapabilityMismatch` | the rejected candidate | `Inline`, its DEF, `url` |
     | `SourceWarning` from a child document | `Source` | the fetched document | the fetching Inline |
     | `SourceWarning` wrapping a nested typed failure | the nested reason | the nested URL | the nested node |
-    | `UnresolvedExtern` (PROTO) | `Unresolved` | empty | `ExternProtoDeclare`, its name, `url` |
+    | `UnresolvedExtern` (PROTO) | `Unresolved` or `Malformed` | as for an Inline | `ExternProtoDeclare`, its name, `url` |
+
+    The detail of a `Malformed` report has the parser's message. A loader passes over a candidate
+    that does not parse and tells `LoadFailureScope::note` (`runtime/InlineResolver.hpp`), as a
+    loader of your own can; the expansion opens the scope around the call.
 
     `sourceUrl` is the base of the document that authored the node. See
     [ADR-0079](../../explanation/decisions/0079-resource-requests-and-typed-diagnostics.md).

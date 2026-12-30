@@ -5,7 +5,7 @@
 ## Conformance claim
 
 <!-- What does this make true that wasn't? If it changes spec-visible behavior,
-     link the docs/conformance/findings.yaml entry. If it makes no conformance
+     link its entry in the findings register (docs/conformance/findings/). If it makes no conformance
      claim, say so -- "none: packaging metadata only" is a complete answer. -->
 
 ## Checklist

@@ -27,6 +27,9 @@ x3d-cpp-gen = "x3d_cpp_gen.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8.0",
+    # Formats the committed bindings, which are compared byte for byte.
+    # Regenerate them when the version changes.
+    "clang-format==22.1.8",
 ]
 docs = [
     "mkdocs-material>=9.7.6",

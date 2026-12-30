@@ -161,7 +161,7 @@ struct x3d_session {
   // Handles for nodes without a DEF name (viewpoints), one per identity. They
   // stay allocated until destroy so a host's stale pointer is never dangling.
   mutable std::unordered_map<sdk::NodeId, std::unique_ptr<x3d_node>> anonymous;
-  mutable std::vector<x3d_pick_step> pickSteps;
+  mutable std::vector<x3d_pick_step> pickSteps, itemSteps;
   // The LOD hierarchy of each splat mesh a handle was given for, until the
   // session drops the mesh.
   mutable std::map<std::weak_ptr<const sdk::MeshData>, std::shared_ptr<x3d::c_api::SplatTree>,

@@ -131,25 +131,14 @@ inline void feedLayerPointer(runtime::X3DExecutionContext &ctx, std::span<const 
     const bool inside = x >= region.x && x < region.x + region.width &&
                         topY >= bottom - region.height && topY < bottom;
     present |= inside;
-    const auto &camera = pass.layer.camera;
-    float range = 0;
-    auto ray = ex::cameraRay(camera, region, x, y, &range);
-    if (range == 0) {
-      // Viewpoint bearings start at the eye. Host bearings already start
-      // on their near plane, which may be oblique to the Viewpoint.
-      const auto dir = ray.direction;
-      const float depth = -camera.viewMatrix.transformDirection(dir).z;
-      if (!(depth > 0)) continue;
-      ray.origin = ray.pointAt(camera.nearPlane / depth);
-      const float length = std::hypot(dir.x, dir.y, dir.z);
-      range = (camera.farPlane - camera.nearPlane) * (length / depth);
-    }
+    auto bearing = ex::pointerRay(pass.layer.camera, region, static_cast<float>(x), static_cast<float>(y));
+    if (!bearing) continue;
     if (pass.layer.active) {
       ctx.setPointerScreen((x - region.x) / region.width, (y - region.y) / region.height);
-      ctx.setPointer(ray);
+      ctx.setPointer(bearing->ray);
     }
-    if (!inside || !pass.layer.pickable) range = 0;
-    rays.push_back({pass.layer.node, ray, range});
+    if (!inside || !pass.layer.pickable) bearing->range = 0;
+    rays.push_back({pass.layer.node, bearing->ray, bearing->range});
   }
   ctx.setPointerPresent(present);
   ctx.setPointerLayerRays(std::move(rays));

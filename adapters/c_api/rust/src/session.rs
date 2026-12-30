@@ -1,6 +1,7 @@
 use crate::{
-    document::{Cancel, Document, c_string, ptr_out, take_buffer, text, view_text},
-    error::{Result, check, known, out, sized},
+    document::{Cancel, Document, c_string, take_buffer, text, view_text},
+    edits::Listeners,
+    error::{Result, check, known, out, ptr_out, sized},
     resource::{self, Shared},
     sys::*,
     tiles::TileSelection,
@@ -243,11 +244,14 @@ pub struct FontLibrary {
 /// A resource a world could not load.
 #[derive(Clone, Debug)]
 pub struct LoadProblem {
-    /// One of `sys::X3D_RESOURCE_REASON_*`.
+    /// One of `sys::X3D_RESOURCE_REASON_*`: `MALFORMED` for a file that does not
+    /// parse, `UNRESOLVED` for one that the resolver has not.
     pub reason: u32,
+    /// Empty when the node lists several and none was there.
     pub url: String,
     pub node_type: String,
     pub node_def: String,
+    /// The text to show, with the parser's message for a malformed file.
     pub detail: String,
     /// The Inline's line in the world's own file, from 1.
     pub line: Option<u32>,
@@ -377,6 +381,7 @@ pub struct Session {
     pub(crate) number: u64,
     pub(crate) size: [u32; 2],
     inline_cursor: usize,
+    pub(crate) listeners: Listeners,
 }
 // SAFETY: any thread may use a session, one at a time, and the resolver and
 // events are Send.
@@ -468,6 +473,7 @@ impl Session {
             number: SESSIONS.fetch_add(1, Ordering::Relaxed),
             size: options.size,
             inline_cursor: 0,
+            listeners: Listeners::default(),
         };
         session.set_surface(options.size, options.pixels_per_point)?;
         Ok(session)

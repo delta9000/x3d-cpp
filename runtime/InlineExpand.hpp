@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -34,6 +35,13 @@ std::vector<std::string> readUrl(const X3DNode &inl);
 
 // Why nothing was loaded from `urls`, for an unresolved-URL warning.
 std::string unresolvedDetail(const std::vector<std::string> &urls);
+
+// Give a warning about `urls`, none of which loaded, its detail and its typed
+// reason and url: Malformed for a document that was there and does not parse,
+// else Unresolved.
+void describeLoadFailure(const std::vector<std::string> &urls,
+                         const std::optional<UnreadableDocument> &unreadable, std::string &detail,
+                         extract::ResourceDiagnostic &resource);
 
 // Read an Inline's `load` (SFBool); default TRUE if absent.
 bool readLoad(const X3DNode &inl);

@@ -457,7 +457,9 @@ void audioClipFileLimits(const extract::ResourceResolver &resolver, Profile prof
                  d.resource->url == url && d.resource->reason == reason;
         }))
       return;
+    const auto first = out.size();
     add(out, Category::ProfileExceeded, severity, std::move(message), &resource);
+    locate(out, first, clip);
   };
 
   const std::string *firstUrl = nullptr;
@@ -488,7 +490,7 @@ void audioClipFileLimits(const extract::ResourceResolver &resolver, Profile prof
     report(Reason::Unsupported, Severity::Error, *firstNonPcm,
            label + " has no resolvable uncompressed PCM WAV candidate");
   else if (firstUrl)
-    report(Reason::Unresolved, Severity::Error, *firstUrl, label + " asset could not be resolved");
+    report(Reason::Unresolved, Severity::Error, *firstUrl, label + " could not be resolved: " + *firstUrl);
 }
 
 std::string assetBase(const Scene &scene, const core::SFNode &node, const std::string &fallback = {}) {

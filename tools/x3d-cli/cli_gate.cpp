@@ -598,12 +598,13 @@ int main(int argc, char **argv) {
     std::cout << "Roundtrip: " << rtOk << "/" << rtTotal
               << " (" << static_cast<int>(rtRate + 0.5) << "%) conversions pass\n\n";
 
-    // write report
-
-    std::cout << "Writing divergence report to " << reportMd << "...\n";
-    writeReport(reportMd, verdicts, divergences, convertResults,
-                totalValidate, agree, parseFail);
-    std::cout << "Done: " << reportMd << "\n\n";
+    // The report is committed with the baseline, so a gate run leaves it alone.
+    if (!gateMode) {
+        std::cout << "Writing divergence report to " << reportMd << "...\n";
+        writeReport(reportMd, verdicts, divergences, convertResults,
+                    totalValidate, agree, parseFail);
+        std::cout << "Done: " << reportMd << "\n\n";
+    }
 
     // Summary
     std::cout << "=== SUMMARY ===\n";
@@ -611,7 +612,8 @@ int main(int argc, char **argv) {
               << " (" << static_cast<int>(agreeRate + 0.5) << "%)\n";
     std::cout << "Convert roundtrip:  " << rtOk << "/" << rtTotal
               << " (" << static_cast<int>(rtRate + 0.5) << "%)\n";
-    std::cout << "Divergence report:  " << reportMd << "\n\n";
+    if (!gateMode) std::cout << "Divergence report:  " << reportMd << "\n";
+    std::cout << "\n";
 
     // Write baseline mode
     if (writeBaselineMode) {

@@ -685,8 +685,10 @@ localFileProtoResolver(const std::vector<std::string> &urls,
       throw;
     } catch (const std::bad_alloc &) {
       throw; // out of memory is fatal, not a lenient candidate failure
-    } catch (const std::exception &) {
-      // lenient: fall through to the next candidate url
+    } catch (const FileReadError &) {
+      // lenient: a file that cannot be read is as good as missing
+    } catch (const std::exception &error) {
+      runtime::LoadFailureScope::note(u, error.what()); // lenient: try the next candidate url
     }
     if (found)
       return found;
@@ -721,6 +723,63 @@ std::shared_ptr<runtime::Scene> reuseInlineParse(const runtime::InlineLoadBatch:
 }
 
 } // namespace
+
+// A url inside a loaded file that gave nothing: missing, unreadable or a cycle.
+static bool isLoadFailure(const runtime::extract::ResourceDiagnostic &resource) {
+  using Reason = runtime::extract::ResourceDiagnostic::Reason;
+  return resource.field == "url" &&
+         (resource.reason == Reason::Unresolved || resource.reason == Reason::Malformed ||
+          resource.reason == Reason::Unsupported || resource.reason == Reason::Cycle);
+}
+
+static std::string nestedDetail(const std::string &path, const std::string &name,
+                                const std::string &detail) {
+  return path + ": " + (name.empty() ? "" : name + ": ") + detail;
+}
+
+void detail::keepChildWarnings(runtime::X3DDocument &sub, const std::string &path) {
+  using Kind = runtime::InlineWarning::Kind;
+  using Reason = runtime::extract::ResourceDiagnostic::Reason;
+  auto &kept = sub.scene.pendingInlineWarnings;
+  // Every instance of an EXTERNPROTO that did not load says so: once is enough.
+  std::unordered_set<std::string> failures;
+  const auto keepFailure = [&](std::string detail, runtime::extract::ResourceDiagnostic &resource) {
+    if (failures.insert(detail).second)
+      kept.push_back({Kind::SourceWarning, {}, std::move(detail), std::move(resource)});
+  };
+  for (auto &warning : sub.readerWarnings)
+    if (warning.resource.isAuthoredDocumentError())
+      kept.push_back({Kind::SourceWarning, {}, path + ": " + warning.detail, std::move(warning.resource)});
+  for (auto &warning : sub.inlineWarnings)
+    if (warning.kind == Kind::CapabilityMismatch) {
+      kept.push_back({Kind::SourceWarning, {}, nestedDetail(path, warning.inlineDEF, warning.detail),
+                      std::move(warning.resource)});
+    } else if (warning.resource.reason == Reason::CapabilityMismatch ||
+               warning.resource.reason == Reason::InterfaceMismatch ||
+               warning.resource.isAuthoredDocumentError()) {
+      kept.push_back(std::move(warning));
+    } else if (isLoadFailure(warning.resource)) {
+      keepFailure(warning.kind == Kind::SourceWarning
+                      ? std::move(warning.detail)
+                      : nestedDetail(path, warning.inlineDEF, warning.detail),
+                  warning.resource);
+    }
+  for (auto &warning : sub.protoWarnings) {
+    const auto reason = warning.resource.reason;
+    if (isLoadFailure(warning.resource))
+      keepFailure(warning.kind == runtime::ProtoWarning::Kind::SourceWarning
+                      ? std::move(warning.detail)
+                      : nestedDetail(path, warning.instanceName, warning.detail),
+                  warning.resource);
+    else if (reason == Reason::CapabilityMismatch || reason == Reason::InterfaceMismatch ||
+             warning.resource.isAuthoredDocumentError())
+      kept.push_back({Kind::SourceWarning, {},
+                      warning.kind == runtime::ProtoWarning::Kind::CapabilityMismatch
+                          ? nestedDetail(path, warning.instanceName, warning.detail)
+                          : std::move(warning.detail),
+                      std::move(warning.resource)});
+  }
+}
 
 static std::shared_ptr<runtime::Scene>
 loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl,
@@ -764,25 +823,7 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
       runtime::X3DDocument sub =
           parseFile(path, confineRoot, LoadLimitsScope::current()); // recurses (expands sub-Inlines)
       detail::requireX3D(sub, path);
-      using Reason = runtime::extract::ResourceDiagnostic::Reason;
-      for (auto &warning : sub.readerWarnings)
-        if (warning.resource.isAuthoredDocumentError())
-          sub.scene.pendingInlineWarnings.push_back({runtime::InlineWarning::Kind::SourceWarning,
-              {}, path + ": " + warning.detail, std::move(warning.resource)});
-      for (auto &warning : sub.inlineWarnings)
-        if (warning.resource.reason == Reason::CapabilityMismatch ||
-            warning.resource.reason == Reason::InterfaceMismatch ||
-            warning.resource.isAuthoredDocumentError())
-          sub.scene.pendingInlineWarnings.push_back(std::move(warning));
-      for (auto &warning : sub.protoWarnings) {
-        const auto reason = warning.resource.reason;
-        if (reason != Reason::CapabilityMismatch && reason != Reason::InterfaceMismatch &&
-            !warning.resource.isAuthoredDocumentError()) continue;
-        const auto kind = reason == Reason::CapabilityMismatch
-            ? runtime::InlineWarning::Kind::CapabilityMismatch : runtime::InlineWarning::Kind::SourceWarning;
-        sub.scene.pendingInlineWarnings.push_back(
-            {kind, {}, std::move(warning.detail), std::move(warning.resource)});
-      }
+      detail::keepChildWarnings(sub, path);
       result = std::make_shared<runtime::Scene>(std::move(sub.scene));
       if (batch && !batch->entries.contains(key)) {
         runtime::InlineLoadBatch::Entry entry;
@@ -797,8 +838,10 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
       throw;
     } catch (const std::bad_alloc &) {
       throw; // out of memory is fatal, not a lenient candidate failure
-    } catch (const std::exception &) {
-      // lenient: try the next candidate url
+    } catch (const FileReadError &) {
+      // lenient: a file that cannot be read is as good as missing
+    } catch (const std::exception &error) {
+      runtime::LoadFailureScope::note(u, error.what()); // lenient: try the next candidate url
     }
     if (result)
       return result;

@@ -11,7 +11,10 @@
 //      use a relative+absolute tolerance (kFloatTol). MF fields compared in
 //      authored order. Enum fields compared by token string.
 //   3. DEF names: each node's getDEF() must match.
-//   4. ROUTE set: same set of (fromNode, fromField, toNode, toField) tuples
+//   4. A program in the document: a Script, ShaderPart or ShaderProgram that
+//      holds it in sourceCode (XML, JSON) equals one that holds it first in url
+//      (ClassicVRML).
+//   5. ROUTE set: same set of (fromNode, fromField, toNode, toField) tuples
 //      (order-independent).
 //
 // What is not compared (by design):
@@ -24,8 +27,11 @@
 #pragma once
 
 #include "x3d/document.hpp"
+#include "InlineSource.hpp"
+#include "NodeBuilder.hpp"
 #include "RecursionLimits.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cassert>
 #include <cmath>
@@ -432,6 +438,46 @@ bool anyEqual(X3DFieldType type, const std::any &a, const std::any &b,
     }
 }
 
+inline std::string decodePercent(std::string_view text) {
+    const auto digit = [](char c) {
+        return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+    };
+    std::string out;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '%' && i + 2 < text.size() && digit(text[i + 1]) >= 0 && digit(text[i + 2]) >= 0) {
+            out += static_cast<char>(digit(text[i + 1]) * 16 + digit(text[i + 2]));
+            i += 2;
+        } else {
+            out += text[i];
+        }
+    }
+    return out;
+}
+
+// Whether `urls` is `source` followed by the url entries `rest`, which is how
+// ClassicVRML writes source text: a Script's behind "ecmascript:", a shader's as
+// a data URL. It comes first because sourceCode wins over url and a browser
+// tries url in order. A url that already held the program is written as it was.
+inline bool holdsProgram(const X3DNode &node, const std::string &source, const MFString &rest,
+                         const MFString &urls) {
+    if (urls.empty()) return false;
+    const bool script = node.nodeTypeName() == "Script";
+    const auto body = [&](const std::string &entry) -> std::string {
+        if (script) return std::string(x3d::codec::build::inlineScriptBody({entry}));
+        constexpr std::string_view kData = "data:text/plain,";
+        return entry.starts_with(kData) ? decodePercent(std::string_view(entry).substr(kData.size())) : "";
+    };
+    std::string text = source;
+    if (script) {
+        // CDATA often names its scheme, after a line break.
+        const auto begin = source.find_first_not_of(" \t\r\n");
+        if (begin != std::string::npos)
+            if (auto named = body(source.substr(begin)); !named.empty()) text = std::move(named);
+    }
+    return body(urls.front()) == text &&
+           (urls == rest || std::equal(urls.begin() + 1, urls.end(), rest.begin(), rest.end()));
+}
+
 // node pair comparison
 
 // Traversal state: the 'a'-side nodes on the current path (cycle guard) and
@@ -516,11 +562,17 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
         return false;
     }
 
+    const std::string *sourceA = x3d::codec::inlineSource(*a);
+    const std::string *sourceB = x3d::codec::inlineSource(*b);
+    // One side holds a program as text and the other in url.
+    const bool moved = sourceA && sourceB && sourceA->empty() != sourceB->empty();
+
     for (size_t i = 0; i < fa.size(); ++i) {
         const FieldInfo &fia = fa[i];
         const FieldInfo &fib = fb[i];
 
         if (!fia.isReadable()) continue;
+        if (moved && fia.x3dName == "sourceCode") continue; // compared with url
         // Skip node-type fields here — we'll walk them separately below.
         if (fia.isNode()) continue;
         // Skip inputOnly (no readable value).
@@ -535,6 +587,18 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
             std::string sb = fib.getEnumString ? fib.getEnumString(*b) : "";
             if (sa != sb) {
                 why = ta + "." + fia.x3dName + ": enum mismatch: \"" + sa + "\" vs \"" + sb + "\"";
+                st.onPath.erase(a);
+                return false;
+            }
+            continue;
+        }
+
+        if (moved && fia.x3dName == "url") {
+            const auto &urlsA = std::any_cast<const MFString &>(va);
+            const auto &urlsB = std::any_cast<const MFString &>(vb);
+            if (sourceB->empty() ? !holdsProgram(*a, *sourceA, urlsA, urlsB)
+                                 : !holdsProgram(*b, *sourceB, urlsB, urlsA)) {
+                why = ta + ": the program in sourceCode is not the first entry of the other url";
                 st.onPath.erase(a);
                 return false;
             }
