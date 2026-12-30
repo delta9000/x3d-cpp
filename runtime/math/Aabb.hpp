@@ -24,6 +24,10 @@ struct Aabb {
     min.x = std::min(min.x, p.x); min.y = std::min(min.y, p.y); min.z = std::min(min.z, p.z);
     max.x = std::max(max.x, p.x); max.y = std::max(max.y, p.y); max.z = std::max(max.z, p.z);
   }
+  bool contains(const SFVec3f &p) const {
+    return !empty && p.x >= min.x && p.x <= max.x && p.y >= min.y && p.y <= max.y && p.z >= min.z &&
+           p.z <= max.z;
+  }
   void unionWith(const Aabb &o) {
     if (o.empty) return;
     expand(o.min); expand(o.max);

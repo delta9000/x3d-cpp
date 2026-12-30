@@ -59,6 +59,7 @@ class TransformSystem;
 class BoundsSystem;
 class PickSystem;
 struct AvatarSweep;
+struct DrawnRegion;
 struct PickLayer;
 struct PickResult;
 struct ExternProtoSplice;
@@ -551,10 +552,20 @@ public:
   void markBoundsChanged(X3DNode *n);
 
   PickResult pick(const Ray &worldRay) const;
-  PickResult pick(const Ray &worldRay, const X3DNode *layer) const;
+  /// `picture`: what the ray points into, if not the layer's camera and the surface.
+  PickResult pick(const Ray &worldRay, const X3DNode *layer,
+                  const extract::Picture *picture = nullptr) const;
   /// Pick the first hit in top-to-bottom layer order.
   PickResult pickPointer() const;
   PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const;
+  /// The pointer's ray in `layer`, for content drawn in `region`. Content of a
+  /// Viewport node has a projection of its own, and so another ray. Nothing when
+  /// the pointer has no position in the picture. `view`: the indexed view to
+  /// stay in when the pointer has gone on to another.
+  std::optional<Ray> pointerRay(const X3DNode *layer, const DrawnRegion &region,
+                                std::optional<std::size_t> view = {}) const;
+  /// Where the picture of the pointer draws the end of `path`.
+  DrawnRegion pointerRegion(const X3DNode *layer, const extract::PathKey &path) const;
   /// Return the closest collision in the active layer and its enclosing Collision nodes.
   PickResult collide(const Ray &worldRay, float maxDist,
                      std::vector<X3DNode *> *groups = nullptr) const;
@@ -652,6 +663,9 @@ public:
 
 private:
   using NodeSet = std::unordered_set<const X3DNode *>;
+  // What the host has on screen when it gives this ray. Its size is 0, for the
+  // surface, unless it is that of an indexed view.
+  std::shared_ptr<const extract::Picture> pictureNow(const X3DNode *layer, const Ray &ray) const;
   FieldWriteResult nodeWriteResult(const std::vector<FieldAddress> &targets, const std::any &value);
   FieldWriteResult nodeWriteResult(X3DNode *node, const std::string &field, const std::any &value);
   FieldAddress canonical(const FieldAddress &a) const;

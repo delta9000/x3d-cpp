@@ -70,7 +70,8 @@ layout::Surface X3DExecutionContext::viewSurface(std::optional<std::size_t> inde
 }
 
 layout::FrameSource X3DExecutionContext::frameSource(std::optional<std::size_t> index) const {
-  return {[this](const X3DNode *layer) { return cameraOf(layer); }, viewSurface(index)};
+  return {[this, view = index.value_or(0)](const X3DNode *layer) { return cameraOf(layer, view); },
+          viewSurface(index)};
 }
 
 Mat4 X3DExecutionContext::viewMatrix(const X3DNode *layer) const {

@@ -44,6 +44,7 @@ namespace inline_import_detail {
 struct MeshInlineLoader {
   std::shared_ptr<const BackendRegistry> registry;
   InlineObserver observer{};
+  x3d::codec::ProtoDeclarationResolver protos = x3d::codec::localFileProtoResolver;
 
   std::shared_ptr<Scene> operator()(const std::vector<std::string> &urls,
                                     const std::string &baseUrl) const {
@@ -76,7 +77,7 @@ struct MeshInlineLoader {
           return std::make_shared<Scene>(std::move(result.document.scene));
         }
         auto doc = x3d::codec::parseFile(*path, "", x3d::codec::LoadLimitsScope::current(),
-                                         x3d::codec::localFileProtoResolver, InlineResolver(*this));
+                                         protos, InlineResolver(*this));
         x3d::codec::detail::requireX3D(doc, *path);
         if (observer) observer(*path, doc, nullptr);
         x3d::codec::detail::keepChildWarnings(doc, *path);
@@ -215,11 +216,13 @@ struct AssetGltfLoader {
 /// imported (without textures) as a scene; any other url is parsed as an X3D
 /// document whose own Inline and InlineGeometry urls load the same way.
 /// Fragments are left to the caller (InlineGeometry selects its node by one).
-/// `observer`, when set, sees what each loaded file warned about.
-inline InlineResolver meshInlineResolver(BackendRegistry registry = builtinBackends(),
-                                         InlineObserver observer = {}) {
+/// `observer`, when set, sees what each loaded file warned about. `protos` loads
+/// the EXTERNPROTOs of those documents.
+inline InlineResolver meshInlineResolver(
+    BackendRegistry registry = builtinBackends(), InlineObserver observer = {},
+    x3d::codec::ProtoDeclarationResolver protos = x3d::codec::localFileProtoResolver) {
   return inline_import_detail::MeshInlineLoader{
-      std::make_shared<const BackendRegistry>(std::move(registry)), std::move(observer)};
+      std::make_shared<const BackendRegistry>(std::move(registry)), std::move(observer), std::move(protos)};
 }
 
 /// Document loaders over a host asset policy (x3d::codec::assetResolversFrom)

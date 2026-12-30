@@ -595,7 +595,7 @@ void NavigationSystem::setPointOfRotation(X3DExecutionContext &ctx, X3DNode *vp,
   const auto *layer = ctx.activeLayer();
   PickResult pick;
   if (ps.layerRays.empty()) {
-    pick = ctx.pick(ps.ray, layer);
+    pick = ctx.pick(ps.ray, layer, ps.pictureFor(layer));
   } else {
     for (const auto &bearing : ps.layerRays)
       if (bearing.layer == layer) { pick = ctx.pickPointerLayer(bearing); break; }
@@ -1050,7 +1050,7 @@ bool NavigationSystem::beginLookat(double now, X3DExecutionContext &ctx, X3DNode
   PickResult pick;
   if (!ps.present) return false;
   if (ps.layerRays.empty()) {
-    pick = ctx.pick(ps.ray, layer);
+    pick = ctx.pick(ps.ray, layer, ps.pictureFor(layer));
   } else {
     for (const auto &bearing : ps.layerRays)
       if (bearing.layer == layer) {

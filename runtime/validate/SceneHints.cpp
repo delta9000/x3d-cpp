@@ -5,8 +5,10 @@
 #include "ValidateInternal.hpp"
 
 #include "Interpolation.hpp"
+#include "LayoutFrames.hpp"
 #include "RuntimeSession.hpp"
 #include "ScriptEngine.hpp"
+#include "TransformSystem.hpp"
 #include "x3d/nodes/Anchor.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/Collision.hpp"
@@ -45,6 +47,7 @@
 #include <numbers>
 #include <optional>
 #include <set>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -564,20 +567,44 @@ private:
     return inputs_.contains(&node) || outside_.contains(&node) || carried_.contains(&node);
   }
 
-  // Whether something can bring a shape at the end of `path` from elsewhere:
-  // by moving or growing it, or by swinging it round a point off its centre.
+  // Whether something can bring a shape at the end of `path` from elsewhere
+  // by moving or growing it.
   bool arrives(std::span<const X3DNode *const> path) const {
-    bool turning = false;
-    for (const X3DNode *node : path) {
-      if (outside_.contains(node) || hasInput(*node, "translation") || hasInput(*node, "scale") ||
-          hasInput(*node, "center"))
-        return true;
+    return std::ranges::any_of(path, [&](const X3DNode *node) {
+      return outside_.contains(node) || hasInput(*node, "translation") || hasInput(*node, "scale") ||
+             hasInput(*node, "center");
+    });
+  }
+
+  // The world box of everywhere the Transforms above a shape can turn it to.
+  // Empty when that is unknown.
+  Aabb reach(const RenderItem &item) {
+    const auto turns = [&](const X3DNode *node) { return hasInput(*node, "rotation"); };
+    Aabb box = bounds(item);
+    if (box.empty || std::ranges::none_of(item.path, turns)) return box;
+    box = local(item);
+    for (const X3DNode *node : std::views::reverse(item.path)) {
+      if (dynamic_cast<const nodes::Billboard *>(node) || layout::isLayoutFrame(node)) return {};
+      if (!TransformSystem::isTransform(node)) continue;
       const auto *transform = dynamic_cast<const nodes::Transform *>(node);
-      if (turning && transform && transform->getTranslation() != SFVec3f{0, 0, 0}) return true;
-      turning |= hasInput(*node, "rotation");
-      if (turning && transform && transform->getCenter() != SFVec3f{0, 0, 0}) return true;
+      if (!turns(node)) {
+        box = box.transformed(TransformSystem::localMatrix(node, session_.context().geoProjection()));
+        continue;
+      }
+      if (!transform) return {};
+      // A ball round the centre of rotation, through the farthest corner.
+      const SFVec3f pivot = transform->getCenter(), scale = transform->getScale(), move = transform->getTranslation();
+      const SFVec3f far{std::max(std::abs(box.min.x - pivot.x), std::abs(box.max.x - pivot.x)),
+                        std::max(std::abs(box.min.y - pivot.y), std::abs(box.max.y - pivot.y)),
+                        std::max(std::abs(box.min.z - pivot.z), std::abs(box.max.z - pivot.z))};
+      const float radius = static_cast<float>(std::sqrt(dot(far, far))) *
+                           std::max({std::abs(scale.x), std::abs(scale.y), std::abs(scale.z)});
+      const SFVec3f middle{pivot.x + move.x, pivot.y + move.y, pivot.z + move.z};
+      box = {};
+      box.expand({middle.x - radius, middle.y - radius, middle.z - radius});
+      box.expand({middle.x + radius, middle.y + radius, middle.z + radius});
     }
-    return false;
+    return box;
   }
 
   void picture() {
@@ -668,11 +695,11 @@ private:
       if (layer == layers.end()) return;
       camera = &layer->camera;
       if (camera->ortho || camera->projection || arrives(item->path)) return;
-      const Aabb box = bounds(*item);
+      const Aabb box = reach(*item);
       if (box.empty) return;
-      all.unionWith(box);
+      all.unionWith(bounds(*item));
       // A generous view: twice as wide and as high as its narrow side.
-      const double reach = 2 * std::tan(std::min(double(camera->fieldOfView), 3.0) / 2);
+      const double wide = 2 * std::tan(std::min(double(camera->fieldOfView), 3.0) / 2);
       std::array<bool, 6> outside;
       outside.fill(true);
       for (int corner = 0; corner < 8; ++corner) {
@@ -681,10 +708,10 @@ private:
                                                              corner & 4 ? box.max.z : box.min.z});
         const double depth = -double(p.z);
         outside[0] &= depth <= 0;
-        outside[1] &= p.x > reach * depth;
-        outside[2] &= -p.x > reach * depth;
-        outside[3] &= p.y > reach * depth;
-        outside[4] &= -p.y > reach * depth;
+        outside[1] &= p.x > wide * depth;
+        outside[2] &= -p.x > wide * depth;
+        outside[3] &= p.y > wide * depth;
+        outside[4] &= -p.y > wide * depth;
         outside[5] &= camera->farLimited && depth > camera->farPlane;
       }
       if (std::ranges::none_of(outside, std::identity{})) {
@@ -693,7 +720,7 @@ private:
         const double distance = std::sqrt(dot(centre, centre)), extent = std::sqrt(dot(size, size));
         // Points and lines have a width in pixels at any distance.
         const bool surface = item->mesh->topology == extract::Topology::Triangles;
-        largest = std::max(largest, surface && distance > extent ? extent / (distance * reach) : 1.0);
+        largest = std::max(largest, surface && distance > extent ? extent / (distance * wide) : 1.0);
       }
       behind += outside[0];
     }

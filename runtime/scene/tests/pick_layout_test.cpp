@@ -2,6 +2,7 @@
 // what a new PickSystem, which has kept nothing, finds.
 #include "BoundsSystem.hpp"
 #include "DirtyTracker.hpp"
+#include "DrawnRegion.hpp"
 #include "GeometryFields.hpp"
 #include "PickSystem.hpp"
 #include "RuntimeSession.hpp"
@@ -15,6 +16,7 @@
 #include <any>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -62,10 +64,19 @@ Nearest nearestShape(const sdk::RuntimeSession &session, const Ray &ray, const X
       const layout::FrameSource frames{[&](const X3DNode *l) { return ctx.cameraOf(l); }, ctx.surface()};
       const X3DNode *eye = restrict ? only : ctx.activeLayer();
       const Mat4 world = none.liveWorld(path, ctx.cameraWorldPosition(eye), ctx.cameraWorldUp(eye), &frames);
-      if (const auto inverse = world.tryInverse()) {
-        const Ray local{inverse->transformPoint(ray.origin), inverse->transformDirection(ray.direction)};
+      // The ray in the region the Shape is drawn in; pick_cut_test.cpp covers those.
+      const auto drawn = DrawnRegion::of(path, ctx.surface().width, ctx.surface().height);
+      std::optional<Ray> own = ray;
+      float per = 1;
+      if (drawn.cut())
+        if (const auto sight = PointerSight::of({ctx.cameraOf(layer), ctx.surface().width, ctx.surface().height}, drawn.layer, ray)) {
+          own = sight->shows(drawn) ? sight->through(drawn) : std::nullopt;
+          if (own) per = sight->perDistance(*own);
+        }
+      if (const auto inverse = world.tryInverse(); inverse && own) {
+        const Ray local{inverse->transformPoint(own->origin), inverse->transformDirection(own->direction)};
         if (const auto hit = PickSystem::intersectGeometryHit(geombounds::sfGeometry(*n).get(), ctx.geoProjection(), local)) {
-          const float d = vec3::length(vec3::sub(world.transformPoint(local.pointAt(hit->t)), ray.origin));
+          const float d = vec3::length(vec3::sub(world.transformPoint(local.pointAt(hit->t)), own->origin)) * per;
           if (!best.node || d < best.distance) best = {n, d};
         }
       }
@@ -156,7 +167,7 @@ TEST_CASE("kept layout frames follow every write that can move them") {
       if (got.hit) CHECK(got.distance == doctest::Approx(want.distance).epsilon(1e-4));
     }
   }
-  CHECK(hits > 300);
+  CHECK(hits > 250);
   CHECK(misses > 400);
 }
 

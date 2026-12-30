@@ -63,7 +63,7 @@ nearest explicit unit on that field and axis, with FRACTION as the fallback.
 | `runtime/events/X3DExecutionContext.hpp` | `setSurface()`, `cameraOf(layer)`, the LayoutLayer default camera, `worldOf(node, path)` |
 | `runtime/extract/SceneExtractor.cpp` | `placementFrame()` and `worldAlongPath()` compute layout frames during traversal and delta updates |
 | `runtime/extract/RenderPlacement.hpp` | `RenderItem::viewport` and `RenderItem::clip` give the surface regions for each placement |
-| `runtime/scene/PickSystem.cpp` | Layout frames for view-dependent placements |
+| `runtime/scene/PickSystem.cpp` | Layout frames for view-dependent placements, and the cut at a LayoutLayer's rectangle |
 | `src/x3d_cpp_gen/model/enums.py` | Tuple vocabularies (`align`, units, `scaleMode`) generate token enums |
 
 ## Interfaces and seams

@@ -1,6 +1,8 @@
 // Host input, spatial queries and picking.
 
 #include "execution_context/X3DExecutionContextDetail.hpp"
+#include "DrawnRegion.hpp"
+#include "Layering.hpp"
 #include "NavigationMode.hpp"
 #include "NavigationSystem.hpp"
 #include "NodeKind.hpp"
@@ -12,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 
 namespace x3d::runtime {
@@ -22,10 +25,39 @@ std::uint64_t X3DExecutionContext::pickCallCount() {
   return pickCalls_.load(std::memory_order_relaxed);
 }
 
-void X3DExecutionContext::setPointer(const Ray &worldRay) { state_->pointer_.setRay(worldRay); }
+std::shared_ptr<const extract::Picture> X3DExecutionContext::pictureNow(const X3DNode *layer, const Ray &ray) const {
+  if (!scene_ || (layer && !layering::ordinalOf(layerIndex().layerSet(), layer))) return nullptr;
+  auto picture = std::make_shared<extract::Picture>(extract::Picture{cameraOf(layer)});
+  if (layer != activeLayer()) return picture;
+  // The host does not say which of its views the ray points into. Views from one
+  // eye share their lines of sight, so prefer one with the ray in its picture.
+  bool found = false;
+  for (std::size_t view = 0; view < viewCount(); ++view) {
+    const auto size = viewSurface(view);
+    const auto region = DrawnRegion::ofLayer(layer, size.width, size.height);
+    extract::Picture seen{cameraOf(layer, view), size.width, size.height, view};
+    const auto sight = PointerSight::of(seen, region.layer, ray);
+    if (!sight) continue;
+    const bool inside = sight->within(region.layer);
+    if (inside || !found) *picture = std::move(seen);
+    if (inside) break;
+    found = true;
+  }
+  return picture;
+}
+
+void X3DExecutionContext::setPointer(const Ray &worldRay) {
+  auto &pointer = state_->pointer_;
+  pointer.setRay(worldRay);
+  pointer.pictured = activeLayer();
+  pointer.picture = pictureNow(pointer.pictured, worldRay);
+}
 
 void X3DExecutionContext::setPointerLayerRays(std::vector<PointerState::LayerRay> rays,
                                               bool untilNextPointer) {
+  // The camera can move before the ray is used.
+  for (auto &ray : rays)
+    if (!ray.picture) ray.picture = pictureNow(ray.layer, ray.ray);
   state_->pointer_.setLayerRays(std::move(rays), untilNextPointer);
 }
 
@@ -246,12 +278,13 @@ PickResult X3DExecutionContext::pick(const Ray &worldRay) const {
                            std::array<const DirtyTracker *, 2>{&dirty_, &pendingDirty_});
 }
 
-PickResult X3DExecutionContext::pick(const Ray &worldRay, const X3DNode *layer) const {
+PickResult X3DExecutionContext::pick(const Ray &worldRay, const X3DNode *layer,
+                                     const extract::Picture *picture) const {
   pickCalls_.fetch_add(1, std::memory_order_relaxed);
   const layout::FrameSource frames = frameSource();
   return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(layer),
                            cameraWorldUp(layer), x3d::kMaxGraphWalkVisits, &transforms_,
-                           PickLayer{true, layer}, &frames,
+                           PickLayer{true, layer, nullptr, picture, layer}, &frames,
                            std::array<const DirtyTracker *, 2>{&dirty_, &pendingDirty_});
 }
 
@@ -273,6 +306,13 @@ bool X3DExecutionContext::visitPicks(
   if (view && !eye) throw std::out_of_range("view has no eye");
   const auto *scope = layer.restrict ? layer.layer : activeLayer();
   const auto frames = frameSource(view);
+  if (view && layer.picture && layer.picture->view != view) {
+    // The caller names the view: what else the ray could point into does not count.
+    const auto &size = frames.surface;
+    if (PointerSight::of({frames.camera(scope), size.width, size.height},
+                         DrawnRegion::ofLayer(scope, size.width, size.height).layer, worldRay))
+      layer.picture = nullptr;
+  }
   return pick_.visitHits(worldRay, bounds_, eye ? eye->position : cameraWorldPosition(scope),
                          eye ? eye->up : cameraWorldUp(scope), kMaxGraphWalkVisits, &transforms_,
                          layer, &frames, visit,
@@ -281,7 +321,16 @@ bool X3DExecutionContext::visitPicks(
 
 PickResult X3DExecutionContext::pickPointer() const {
   const PointerState &ps = pointerState();
-  if (ps.layerRays.empty()) return pick(ps.ray);
+  if (ps.layerRays.empty()) {
+    pickCalls_.fetch_add(1, std::memory_order_relaxed);
+    const layout::FrameSource frames = frameSource();
+    PickLayer all;
+    all.picture = ps.picture.get();
+    all.pictured = ps.pictured;
+    return pick_.pickClosest(ps.ray, bounds_, cameraWorldPosition(), cameraWorldUp(), x3d::kMaxGraphWalkVisits,
+                             &transforms_, all, &frames,
+                             std::array<const DirtyTracker *, 2>{&dirty_, &pendingDirty_});
+  }
   for (auto it = ps.layerRays.rbegin(); it != ps.layerRays.rend(); ++it) {
     PickResult hit = pickPointerLayer(*it);
     if (hit.hit) return hit;
@@ -291,8 +340,41 @@ PickResult X3DExecutionContext::pickPointer() const {
 
 PickResult X3DExecutionContext::pickPointerLayer(const PointerState::LayerRay &bearing) const {
   if (!(bearing.pickDistance > 0)) return {};
-  PickResult hit = pick(bearing.ray, bearing.layer);
+  PickResult hit = pick(bearing.ray, bearing.layer, bearing.picture.get());
   return hit.distance <= bearing.pickDistance ? hit : PickResult{};
+}
+
+DrawnRegion X3DExecutionContext::pointerRegion(const X3DNode *layer, const extract::PathKey &path) const {
+  const auto *picture = pointerState().pictureFor(layer);
+  const auto size = surface();
+  const bool sized = picture && picture->width > 0;
+  return DrawnRegion::of(path, sized ? picture->width : size.width, sized ? picture->height : size.height);
+}
+
+std::optional<Ray> X3DExecutionContext::pointerRay(const X3DNode *layer, const DrawnRegion &region,
+                                                   std::optional<std::size_t> view) const {
+  const PointerState &pointer = pointerState();
+  const Ray &ray = pointer.rayFor(layer);
+  if (region.viewport == region.layer) return ray;
+  extract::Picture picture;
+  const auto *given = pointer.pictureFor(layer);
+  if (view && given && given->view != view) {
+    if (*view >= viewCount()) return std::nullopt;
+    const auto size = viewSurface(view);
+    picture = {cameraOf(layer, *view), size.width, size.height, view};
+  } else if (given) {
+    picture = *given;
+  } else {
+    // The layer can have left the scene since the caller found it.
+    if (layer && !layering::ordinalOf(layerIndex().layerSet(), layer)) return std::nullopt;
+    picture.camera = cameraOf(layer);
+  }
+  if (picture.width <= 0) {
+    picture.width = surface().width;
+    picture.height = surface().height;
+  }
+  const auto sight = PointerSight::of(picture, region.layer, ray);
+  return sight ? sight->through(region) : std::nullopt;
 }
 
 PickResult X3DExecutionContext::collide(const Ray &worldRay, float maxDist,

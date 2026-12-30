@@ -220,7 +220,7 @@ unresolved EXTERNPROTO or an exported node.
 | With an Inline | The empty and black views, and surfaces that face away. The content of the Inline is not checked |
 | With a ROUTE into `children`, `addChildren` or a geometry | The same, and pointing sensors that never react |
 | With a Viewpoint that a ROUTE to it, or to a node above it, can move | The empty view and surfaces that face away |
-| With a shape that a ROUTE can move, resize or swing into view | The empty view |
+| With a shape that a ROUTE can move, resize or swing into view. Swinging counts from the centre of the Transform that turns, by the shape's farthest point | The empty view |
 | With PROTO instances | In the instances, all but rotation angles, interpolator turns and Script inputs |
 
 A kind of hint is listed five times and then counted. Hints about surfaces that face away stop

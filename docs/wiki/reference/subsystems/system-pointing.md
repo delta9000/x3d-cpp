@@ -43,6 +43,7 @@ The pure drag geometry lives in three header-only functions under `runtime/event
 | `runtime/events/drag/SphereDrag.hpp` | Pure SphereSensor drag math: virtual-sphere intersection + relative rotation composed with offset (§20.4.3) |
 | `runtime/events/drag/CylinderDrag.hpp` | Pure CylinderSensor drag math: disk/cylinder mode decision + Y-axis angle + clamp (§20.4.1) |
 | `runtime/scene/PickSystem.cpp` | Ray pick over cached geometry placements; checks live `Switch`/`LOD` selection and `Layer.pickable` on each path, then broad/narrow phase; produces hit point, normal, tex coord, and `PathKey` |
+| `runtime/scene/DrawnRegion.hpp`, `runtime/scene/DrawnRegion.cpp` | `DrawnRegion`: the part of the surface that shows the content of a path. `PointerSight`: the picture position a ray stands for, and the ray through it in another region |
 | `runtime/events/X3DExecutionContext.hpp` | Context that owns `PointerState` and exposes `setPointer` / `setPointerButton` / `setPointerPresent` / `setPointerLayerRays` + `pick()` / `pickPointer()` / `worldOf()` to the system |
 
 ## Interfaces and seams
@@ -91,6 +92,7 @@ ctx.setPointerLayerRays(std::vector<PointerState::LayerRay>{{layer, ray}, ...});
 | Drag | A grab tracks its layer's ray (`PointerState::rayFor(layer)`). A host can supply a bearing with `pickDistance = 0` outside the viewport to continue the drag. |
 | Occurrence frames | A sensor takes its frame from the pick path (`ctx.worldOf(sensor, pick.path)`): a DEF/USE'd sensor reports `hitPoint_changed`, `hitNormal_changed` and drag outputs in the coordinates of the occurrence that was picked (§20.2.1), and one under a LayoutGroup, LayoutLayer or ScreenGroup in its layout coordinates (see [Layout](layout.md)). |
 | Clip distance | A positive `LayerRay.pickDistance` limits hits to that world distance from the ray origin. The default is unlimited. |
+| The picture | Setting a ray also keeps the camera of that moment, so that a camera which moves in the next tick does not move the pointer in the picture. With views of `setViews`, it is the camera of the first view whose picture the ray falls in, so for an inset over a wider view from the same eye name the view in `pickAll`. `LayerRay.picture` names another camera and size; from C it is always what the library kept. |
 | No layer rays | `pickPointer()` is `pick(ray)` with the single `setPointer` ray. |
 
 `PickResult.layer` names the hit's layer (nullptr for layer 0).
@@ -227,7 +229,7 @@ struct PickResult {
     bool            hit      = false;
     X3DNode        *node     = nullptr;   // geometry-bearing node
     SFVec3f         point    {0,0,0};     // world-space hit point
-    float           distance = 0.0f;
+    float           distance = 0.0f;      // from the ray's origin
     extract::PathKey path;                // root through the geometry-bearing node
     SFVec3f         normal   {0,0,0};    // world-space surface normal
     SFVec2f         texCoord {0,0};      // surface tex coord (not spatially transformed)
@@ -255,6 +257,23 @@ texture coordinates. A miss returns an empty optional.
 | Volume data nodes | The box of `dimensions` |
 | Line and point geometry | The lines and points themselves, within a few pixels ([below](#lines-and-points)) |
 | Geometry with no mesh (an external type, a grid over `maxMeshVertices`) | The local bounding box, with a normal from the box face and texture coordinate (0, 0) |
+
+#### What a pick leaves out
+
+| Cut | What the ray does |
+|---|---|
+| ClipPlane (§11.4.1) | Goes through what the enabled planes in scope cut away, and meets the inside of a shape they open. The scopes and the limit of six are those of `RenderItem::clipPlanes`. The cut face of a volume is hit; surfaces have none |
+| LayoutLayer (§36.4.3) | Misses content outside the layer's layout rectangle |
+| Viewport node, `LayoutGroup.viewport` (§35.4.3) | Misses content drawn elsewhere on the surface. Content of the region is met along the region's own ray, since it is drawn with its own projection ([ADR-0035](../../explanation/decisions/0035-viewport-clipboundary-glviewport.md)) |
+
+The last two need the position in the picture, which `PointerSight` works out from the ray, the
+layer's camera and the surface size. A ray that is no line of sight of that camera has none, such as that of a tracked wand or of a
+camera the host keeps to itself: it meets the content where it stands in the world.
+
+For content met along a region's own ray, `distance` is where the given ray is as deep as the hit,
+so hits in different regions sort as they are drawn. A drag keeps the region and the view it began in, and stands still while the pointer has no
+position in the picture. Avatar
+collision and the pick sensors ignore all three cuts.
 
 #### Lines and points
 
@@ -300,6 +319,8 @@ OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked
 - A `PickMesh` holds a box for every 8 consecutive triangles and a hierarchy of boxes over those, 4 to 1. A ray, or the avatar sweep, tests the triangles whose boxes it reaches. The boxes take one pass to build, in index order, so they suit the output of a tessellator; triangles in random order are nearly all tested;
 - Splats, points and line segments come in any order. The first pick of a mesh tests each of them; the second sorts them along a Morton curve and builds `PrimitiveBoxes`, which later picks search nearest box first. Up to 64 are always tested one by one;
 - Lines and points have a `BoxTree` of their own, searched with each box grown by the largest pick radius at its distance;
+- Each layer, and each node that can give its content another region, has its own pair of trees, so that a pick searches only the regions under the pointer, each with one ray. Regions and ClipPlanes that nothing pickable is in are left out;
+- The ClipPlanes in scope are kept by path. A pick works out those of the placements it tests, so `enabled`, `plane` and the transforms above count at once;
 - A placement whose box changes leaves the tree and is tested on its own. The tree is built again, over every placement, once those tests have cost about as much as a build. A scene pays per pick for the objects that move, and what they do never slows the search through the ones at rest;
 - A Billboard only turns its content about its own origin, so what is under it has a box in the tree that holds a ball around that origin, for every viewer. When the ray meets that box, the pick resolves the world frame from the stored path and the current viewer and tests the exact box. A new camera pose changes the result and no box. That frame has every transform write at once, so `pick()` also refits these boxes for the writes not yet propagated;
 - A ParticleSystem has the box of its live particles (`BoundsSystem::particleBounds()`, which ignores `bboxSize`). `invalidateMeshes()`, which the simulation reaches through `markBoundsChanged()`, has the next pick read the boxes of all particle systems again;

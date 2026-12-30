@@ -238,6 +238,12 @@ public:
     }
   }
 
+  /// Continue in this viewport region of the surface.
+  void setRegion(const extract::ViewportFractions &region) {
+    viewport_ = region;
+    rects_.clear();
+  }
+
   // Meters per pixel at eye depth `depth` (positive in front of the camera), in
   // the current viewport region.
   float metersPerPixel(float depth, int axis = 1) const {
