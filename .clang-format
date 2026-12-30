@@ -7,7 +7,7 @@
 # reformats all of generated_cpp_bindings/ and requires a regenerate + commit.
 #
 # The formatter is pinned to an EXACT version (clang-format 22.1.8) in
-# mise.toml [tools] and asserted by scripts/check_golden.sh; see
+# pyproject.toml's dev group and asserted by scripts/check_golden.sh; see
 # tests/test_formatter_pin.py.
 #
 # NOTE: the emitter passes this file via --style=file:<abs path> rather than

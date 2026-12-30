@@ -20,10 +20,6 @@ x3d-code/www.web3d.org/x3d/content/examples/ConformanceNist/Sensors/VisibilitySe
 x3d-code/www.web3d.org/x3d/content/examples/ConformanceNist/STEP/CTC05/NistCtc05Asme1Ap203Occ.x3d
 x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/FacialAnimation/originals/FACS_AU1(Jin)_Inner_Brow_Raiser_Morpher.x3d
 x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Medical/originals/head.x3d
-x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Skeleton/l_caninec.x3d
-x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Skeleton/lprem2lc.x3d
-x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Skeleton/rfreecrt.x3d
-x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/Skeleton/r_tarsal_proximal_phalanx_4.x3d
 x3d-code/www.web3d.org/x3d/content/examples/HumanoidAnimation/WinterAndSpring/originals/FlowerGardens.x3d
 x3d-code/www.web3d.org/x3d/content/examples/Savage/AircraftFixedWing/F18BlueAngelUnitedStates/BlueAngelF18StandAlone.x3d
 x3d-code/www.web3d.org/x3d/content/examples/Savage/AircraftHelicopters/HelicopterUnitedStates/SightGauge.x3d
