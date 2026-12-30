@@ -24,8 +24,9 @@ std::uint64_t X3DExecutionContext::pickCallCount() {
 
 void X3DExecutionContext::setPointer(const Ray &worldRay) { state_->pointer_.setRay(worldRay); }
 
-void X3DExecutionContext::setPointerLayerRays(std::vector<PointerState::LayerRay> rays) {
-  state_->pointer_.setLayerRays(std::move(rays));
+void X3DExecutionContext::setPointerLayerRays(std::vector<PointerState::LayerRay> rays,
+                                              bool untilNextPointer) {
+  state_->pointer_.setLayerRays(std::move(rays), untilNextPointer);
 }
 
 void X3DExecutionContext::setPointerButton(bool down) { state_->pointer_.setButtonDown(down); }
@@ -37,6 +38,24 @@ void X3DExecutionContext::setPointerScreen(float x, float y) { state_->pointer_.
 void X3DExecutionContext::setPointerModifiers(unsigned modifiers) {
   state_->pointer_.setModifiers(modifiers);
 }
+
+void X3DExecutionContext::borrowPointer(std::optional<PointerState> state) {
+  if (!state && state_->pointerReturning_) return;
+  if (state) {
+    state_->pointerReturning_ = false;
+    state->edges.clear();
+    state_->pointerBorrowed_ = std::move(state);
+  } else if (state_->pointerBorrowed_ && state_->pointerBorrowed_->buttonDown) {
+    // What the press holds is let go where the press is, not at the host's pointer.
+    state_->pointerBorrowed_->setButtonDown(false);
+    state_->pointerBorrowed_->edges.clear();
+    state_->pointerReturning_ = true;
+  } else {
+    state_->returnPointer();
+  }
+}
+
+bool X3DExecutionContext::pointerReturning() const { return state_->pointerReturning_; }
 
 const PointerState &X3DExecutionContext::pointerState() const {
   return ticking_ ? state_->pointerTick_ : state_->pointer_;

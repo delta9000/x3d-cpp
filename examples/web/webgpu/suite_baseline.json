@@ -327,8 +327,8 @@
     "maxd": 1
    },
    "Layout/screen-font-style.x3d": {
-    "bad": 7,
-    "bad0": 7,
+    "bad": 8,
+    "bad0": 8,
     "maxd": 255
    },
    "Lighting/environment-light-reaches-the-host.x3d": {
@@ -434,8 +434,8 @@
     "maxd": 204
    },
    "Text/vertical-direction-anchors.x3d": {
-    "bad": 5,
-    "bad0": 5,
+    "bad": 3,
+    "bad0": 3,
     "maxd": 255
    },
    "Texturing3D/composed-texture-3d.x3d": {
@@ -897,18 +897,18 @@
     "maxd": 204
    },
    "Text/routed-string-cascade.x3d": {
-    "bad": 2,
-    "bad0": 2,
+    "bad": 1,
+    "bad0": 1,
     "maxd": 255
    },
    "Text/text.x3d": {
-    "bad": 4,
-    "bad0": 4,
+    "bad": 3,
+    "bad0": 3,
     "maxd": 179
    },
    "Text/vertical-direction-anchors.x3d": {
-    "bad": 5,
-    "bad0": 5,
+    "bad": 3,
+    "bad0": 3,
     "maxd": 255
    },
    "Texturing3D/composed-texture-3d.x3d": {

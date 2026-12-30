@@ -60,6 +60,11 @@ struct HostCamera {
 
 struct RenderOptions {
   std::optional<HostCamera> hostCamera{};
+  // The navigation layer's camera, in place of the bound Viewpoint's. Its far
+  // plane still moves out to the scene's content (fitDepthRange).
+  std::optional<rt::extract::CameraDesc> camera{};
+  // Draw the backgrounds alone.
+  bool backgroundOnly = false;
   int width = 800;
   int height = 600;
   glsl::vec3 clearColor{}; // without a bound Background: its default sky (7.2.2).
@@ -996,7 +1001,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   fb.fillColor(0, 0, fb.width(), fb.height(), opt.clearColor);
   // The CPU host refreshes the full snapshot before each frame.
   auto passes = examples::planLayers(extractor, fb.width(), fb.height(),
-                                     [](ex::RenderItemId) { return true; });
+                                     [&opt](ex::RenderItemId) { return !opt.backgroundOnly; });
   const bool layered = ctx.layerIndex().layerSet() != nullptr;
   culling::MeshBounds meshBounds;
   for (auto &pass : passes) {
@@ -1006,7 +1011,9 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
       camera.viewMatrix = opt.hostCamera->view;
       continue; // The host projection owns both depth planes.
     }
-    if (!layered && !ctx.boundViewpoint(layer.node)) {
+    if (opt.camera && layer.active) {
+      camera = *opt.camera;
+    } else if (!layered && !ctx.boundViewpoint(layer.node)) {
       // Frame the scene when it provides no Viewpoint. A bound NavigationInfo
       // still supplies the clipping distances for this camera (§23.4.4).
       if (const auto bounds = extractor.sceneWorldBounds(); !bounds.empty) {
@@ -1025,7 +1032,8 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   // transparent black.
   RenderedTextureCache frameImages;
   RenderedTextureCache &images = opt.renderedTextures ? *opt.renderedTextures : frameImages;
-  const auto textures = extractor.renderedTextures();
+  const auto textures = opt.backgroundOnly ? std::vector<ex::RenderedTextureDesc>{}
+                                           : extractor.renderedTextures();
   {
     GeneratedCubeCache noCubes;
     const GeneratedCubeCache &cubesSoFar = opt.generatedCubes ? *opt.generatedCubes : noCubes;
@@ -1072,7 +1080,9 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
     });
     return found;
   };
-  if (layered || !textures.empty() || passes.size() != 1 || passes.front().items.empty() ||
+  if (opt.backgroundOnly) {
+    // Nothing in the picture samples a cube.
+  } else if (layered || !textures.empty() || passes.size() != 1 || passes.front().items.empty() ||
       passes.front().items.size() != extractor.itemCount() || !passes.front().environmentLights.empty() ||
       std::ranges::any_of(passes.front().items, samplesCube)) {
     for (const ex::GeneratedCubeMapDesc &d : extractor.generatedCubeMaps()) {

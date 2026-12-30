@@ -545,7 +545,7 @@ private:
           else
             d.initialValue = SFNode(nodes.empty() ? nullptr : nodes.front());
         } else if (const std::string *v = c->attr("value")) {
-          d.initialValue = parseCheckedValue(el.name, d.x3dName, d.type, *v);
+          d.initialValue = parseCheckedValue(el.name, d.x3dName, d.type, *v, kNoDeclaredValue);
         }
       }
       decls.push_back(std::move(d));
@@ -646,7 +646,7 @@ private:
           if (auto n = readValueNode(*nc, scene, body))
             f.nodeDefault.push_back(std::move(n));
       } else if (const std::string *v = c->attr("value")) {
-        f.value = parseCheckedValue(prototype, f.name, f.type, *v);
+        f.value = parseCheckedValue(prototype, f.name, f.type, *v, kNoDeclaredValue);
       }
       out.push_back(std::move(f));
     }
@@ -788,8 +788,8 @@ private:
           // box the value with the interface field's type; otherwise store the
           // raw string (boxed as SFString) for round trips.
           if (decl) {
-            noteValueSyntax(inst.name, fv.name, decl->type, *v);
-            fv.value = parseValue(decl->type, *v);
+            fv.value = parseCheckedValue(inst.name, fv.name, decl->type, *v);
+            if (!fv.value.has_value()) continue; // the interface default stands
           }
           else
             fv.value = std::any(*v);

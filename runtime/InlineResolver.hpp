@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -46,6 +47,36 @@ public:
 
 private:
   std::string url_;
+};
+
+/// The first candidate a document loader fetched and could not read.
+struct UnreadableDocument {
+  std::string url;    ///< As authored.
+  std::string reason; ///< The parser's message.
+};
+
+/**
+ * @brief Tells why a loader that returned null failed.
+ * @details A loader skips a candidate that does not parse, as it skips a missing
+ *          one, and returns null when none is left. The caller opens a scope
+ *          around the load; the loader records the document in the innermost
+ *          scope of its thread, which keeps the first. note() without a scope
+ *          does nothing, and nothing is recorded for a loader that does not
+ *          call it.
+ */
+class LoadFailureScope {
+public:
+  LoadFailureScope();
+  ~LoadFailureScope();
+  LoadFailureScope(const LoadFailureScope &) = delete;
+  LoadFailureScope &operator=(const LoadFailureScope &) = delete;
+
+  static void note(const std::string &url, const std::string &reason);
+  const std::optional<UnreadableDocument> &first() const { return first_; }
+
+private:
+  LoadFailureScope *outer_;
+  std::optional<UnreadableDocument> first_;
 };
 
 } // namespace x3d::runtime

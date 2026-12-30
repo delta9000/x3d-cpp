@@ -1,9 +1,7 @@
 //! Looking into a running world: its nodes and their fields.
 use crate::{
-    document::{
-        Diagnostic, Document, Encoding, c_string, diagnostics, ptr_out, take_buffer, view_text,
-    },
-    error::{Error, Result, Status, check, out, sized},
+    document::{Diagnostic, Document, Encoding, c_string, diagnostics, take_buffer, view_text},
+    error::{Error, Result, Status, check, out, ptr_out, sized},
     session::Session,
     sys::*,
 };
@@ -20,6 +18,12 @@ pub struct Node {
 // what the pointer names.
 unsafe impl Send for Node {}
 unsafe impl Sync for Node {}
+impl Node {
+    /// The handle for a `sys` call on the node's own session.
+    pub fn as_ptr(self) -> *const x3d_node {
+        self.raw
+    }
+}
 
 /// One line of [`Session::outline`].
 #[derive(Clone, Debug)]
@@ -273,6 +277,42 @@ impl Session {
         }
         Ok(node.raw)
     }
+    pub(crate) fn raw_or_null(&self, node: Option<Node>) -> Result<*const x3d_node> {
+        node.map_or(Ok(ptr::null()), |node| self.raw(node))
+    }
+    /// The node of a handle that a `sys` call gave.
+    ///
+    /// # Safety
+    /// The handle is not NULL and comes from a call on this session.
+    pub unsafe fn node_from_ptr(&self, raw: *const x3d_node) -> Node {
+        self.node(raw)
+    }
+
+    /// The type of a node, such as `Transform`.
+    pub fn node_type(&self, node: Node) -> Result<String> {
+        let node = self.raw(node)?;
+        let name = out(|p| unsafe { x3d_session_node_type(self.as_ptr(), node, p) })?;
+        // SAFETY: the name lives as long as the session.
+        Ok(unsafe { view_text(name) })
+    }
+    // Also by the ROUTE name of an output. `None` for an unknown field.
+    pub(crate) fn field_type(&self, node: Node, field: &str) -> Result<Option<x3d_field_type>> {
+        let (node, field) = (self.raw(node)?, c_string(field)?);
+        let found = |name: &CStr| {
+            sized::<x3d_field_desc>(|p, n| unsafe {
+                x3d_session_find_field(self.as_ptr(), node, name.as_ptr(), p, n)
+            })
+        };
+        match found(&field) {
+            Ok(known) => Ok(Some(known.type_)),
+            Err(e) if e.status == Status::NotFound => {
+                let bytes = field.to_bytes().strip_suffix(b"_changed");
+                let name = bytes.and_then(|b| std::ffi::CString::new(b).ok());
+                Ok(name.and_then(|name| found(&name).ok()).map(|f| f.type_))
+            }
+            Err(e) => Err(e),
+        }
+    }
 
     /// The root nodes, and below each node of `open` its children, up to
     /// `most` rows. Nodes that have left the scene are ignored.
@@ -326,14 +366,10 @@ impl Session {
                 count,
             )
         })?;
-        if hit.path.is_null() {
-            return Ok(Vec::new());
-        }
         // SAFETY: the steps last until the next call that picks or changes the world.
-        let steps = unsafe { std::slice::from_raw_parts(hit.path, hit.path_count) };
+        let steps = unsafe { self.steps(hit.path, hit.path_count) };
         // The inside of a StaticGroup has no nodes.
-        let known = steps.iter().take_while(|step| !step.node.is_null());
-        Ok(known.map(|step| self.node(step.node)).collect())
+        Ok(steps.into_iter().map_while(|step| step.node).collect())
     }
 
     /// The fields a node has, with those a Script declares.
@@ -455,12 +491,18 @@ impl Session {
         node: Option<Node>,
         encoding: Encoding,
     ) -> Result<(Vec<u8>, Vec<Diagnostic>)> {
-        let node = node.map_or(Ok(ptr::null()), |node| self.raw(node))?;
+        let node = self.raw_or_null(node)?;
         let (session, mut omitted) = (self.as_ptr(), ptr::null_mut());
         let bytes = take_buffer(|p| unsafe {
             x3d_session_write(session, node, encoding.raw(), 0, p, &mut omitted)
         })?;
         Ok((bytes, diagnostics(omitted)?))
+    }
+
+    /// Valid content that has no effect, such as an empty first view or an
+    /// animation nothing starts. Call after the first tick. Walks the whole scene.
+    pub fn hints(&self) -> Result<Vec<Diagnostic>> {
+        diagnostics(ptr_out(|p| unsafe { x3d_session_hints(self.as_ptr(), p) })?)
     }
 
     pub fn find_path(&self, path: &str) -> Result<Node> {

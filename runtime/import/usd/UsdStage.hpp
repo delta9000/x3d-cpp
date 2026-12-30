@@ -44,7 +44,7 @@ struct UsdStage {
 
 /// Prims USD does not draw (`over` without a `def`, `class`, purpose `guide`
 /// and `proxy`) are left out.
-UsdStage buildUsdStage(tinyusdz::Layer layer, std::vector<std::string> &warnings);
+UsdStage buildUsdStage(tinyusdz::Layer layer, ImportWarnings &warnings);
 
 } // namespace x3d::runtime::importer
 

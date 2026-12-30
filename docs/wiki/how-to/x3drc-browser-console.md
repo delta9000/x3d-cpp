@@ -74,7 +74,7 @@ scene or add ROUTEs: use the [Python client](x3drc-edit-a-scene.md) for those.
 
 To host the page elsewhere, add that origin to the policy's `origins` and, if the server is
 reached by another name, that name to `hosts`
-([Write an X3DRC policy](x3drc-write-a-policy.md#5-allow-browsers-and-host-names)).
+([Write an X3DRC policy](x3drc-write-a-policy.md#6-allow-browsers-and-host-names)).
 
 ## Related
 

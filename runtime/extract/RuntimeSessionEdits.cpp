@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -57,12 +58,23 @@ std::string containerField(const X3DExecutionContext &ctx, const X3DNode &parent
   return field;
 }
 
+// The node that a node of a type without a place of its own belongs in.
+std::string usualParent(const std::string &field) {
+  static constexpr std::string_view kAppearance[] = {"material", "backMaterial", "texture", "textureTransform",
+                                                     "lineProperties", "pointProperties", "fillProperties", "shaders"};
+  if (std::ranges::find(kAppearance, field) != std::end(kAppearance)) return "; it belongs in an Appearance";
+  if (field == "appearance" || field == "geometry") return "; it belongs in a Shape";
+  if (field == "coord" || field == "color" || field == "normal" || field == "texCoord")
+    return "; it belongs in a geometry node";
+  return field == "fontStyle" ? "; it belongs in a Text" : "";
+}
+
 // The field of `parent` that a node of `child`'s type goes into when the edit names none.
 std::string usualField(const X3DExecutionContext &ctx, const X3DNode &parent, const X3DNode &child) {
   auto field = containerField(ctx, parent, child);
   if (!ctx.protoFieldInfo(parent, field) && !findEffectiveField(parent, ctx.authorFields(), field))
     refuse(Kind::UnknownField, "a node of type " + describe(child) + " goes into a field '" + field + "', and " +
-                                   describe(parent) + " has none");
+                                   describe(parent) + " has none" + usualParent(field));
   return field;
 }
 

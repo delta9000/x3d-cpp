@@ -98,8 +98,14 @@ bool visitVisiblePlacements(const X3DExecutionContext &ctx, const VisiblePlaceme
   return !budget.tripped;
 }
 
-Aabb visibleGeometryBounds(const X3DExecutionContext &ctx) {
-  Aabb result;
+namespace {
+
+void visitBounds(const X3DExecutionContext &ctx, const Scene *scene,
+                 const GeometryBoundsVisitor &visit) {
+  bool stopped = false;
+  const auto emit = [&](const extract::PathKey &path, const X3DNode *layer, const Aabb &bounds) {
+    if (!bounds.empty) stopped = !visit(path, layer, bounds);
+  };
   std::map<std::pair<const X3DNode *, const X3DNode *>, Aabb> boundsByGeometry;
   const auto boundsOf = [&](const X3DNode *geom, const extract::PathKey &path) -> const Aabb & {
     const auto *owner = displacingCoordOwner(geom, path);
@@ -119,10 +125,11 @@ Aabb visibleGeometryBounds(const X3DExecutionContext &ctx) {
     return bounds;
   };
 
-  visitVisiblePlacements(ctx, [&](const extract::PathKey &path, const Mat4 &here, const X3DNode *, bool inSkin) {
+  visitVisiblePlacements(ctx, [&](const extract::PathKey &path, const Mat4 &here, const X3DNode *layer, bool inSkin) {
+    if (stopped) return false;
     const auto *node = path.back();
     if (dynamic_cast<const x3d::nodes::ParticleSystem *>(node)) {
-      result.unionWith(ctx.localBounds(node).transformed(here));
+      emit(path, layer, ctx.localBounds(node).transformed(here));
       return false;
     }
     const auto geometry = geombounds::sfGeometry(*node);
@@ -130,10 +137,25 @@ Aabb visibleGeometryBounds(const X3DExecutionContext &ctx) {
         std::none_of(path.begin(), path.end() - 1, [](const X3DNode *ancestor) {
           return dynamic_cast<const x3d::nodes::Shape *>(ancestor) != nullptr;
         });
-    if (geometry) result.unionWith(boundsOf(geometry.get(), path).transformed(here));
+    if (geometry) emit(path, layer, boundsOf(geometry.get(), path).transformed(here));
     else if (dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(node) || dynamic_cast<const x3d::nodes::GaussianSplats *>(node) ||
              directSkinGeometry)
-      result.unionWith(boundsOf(node, path).transformed(here));
+      emit(path, layer, boundsOf(node, path).transformed(here));
+    return !stopped;
+  }, {.scene = scene});
+}
+
+} // namespace
+
+void visitGeometryBounds(const X3DExecutionContext &ctx, const Scene &scene,
+                         const GeometryBoundsVisitor &visit) {
+  visitBounds(ctx, &scene, visit);
+}
+
+Aabb visibleGeometryBounds(const X3DExecutionContext &ctx, const Scene *scene) {
+  Aabb result;
+  visitBounds(ctx, scene, [&](const extract::PathKey &, const X3DNode *, const Aabb &bounds) {
+    result.unionWith(bounds);
     return true;
   });
   return result;

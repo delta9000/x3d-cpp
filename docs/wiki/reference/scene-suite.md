@@ -160,7 +160,7 @@ and is not checked.
 ## Runner output
 
 `x3d_scene_run <scene> <scenario>`, the same command as `x3d run`, prints one
-JSON object. `x3d run --help` prints its scenario grammar. The session is a `RuntimeSession` with
+JSON object. `x3d run --help` prints its scenario grammar, and [Clicks](subsystems/cli-suite.md#clicks) describes `click`. The session is a `RuntimeSession` with
 the standard runtime, pointing sensors and Anchor activation, plus the
 ECMAScript and Jolt backends when built. Inline and LoadSensor read local files
 relative to the scene's directory. `X3D_SCENE_RUN_SCRIPT_HOST`, a command such as
@@ -226,7 +226,7 @@ current pose. An item a host draws from packed buffers has
 
 A failed assertion has two possible causes: the assertion misreads the
 specification, or the runtime does. Settle it against the clause text. Correct
-the assertion, or record a finding in `docs/conformance/findings.yaml` and mark
+the assertion, or [record a finding](../how-to/audit-a-requirement.md#record-a-finding) and mark
 the assertion with `finding: ID`.
 
 ## Relations

@@ -3,7 +3,8 @@
 `pinned_clang_format` resolves the formatter the golden tests must use. The
 golden tree is byte-exact, so only the pinned clang-format can reproduce it.
 Resolution matches the generator CLI and scripts/check_golden.sh: $CLANG_FORMAT
-if set, else `clang-format` on PATH.
+if set, else `clang-format` on PATH, where `uv run` puts the pinned one of the
+dev dependency group first.
 
 Outside CI, a missing or wrong-version formatter SKIPS the golden tests with
 install instructions, so a stock checkout isn't red for an environment reason.
@@ -20,15 +21,14 @@ from pathlib import Path
 
 import pytest
 
-PINNED_CLANG_FORMAT = tomllib.loads(
-    (Path(__file__).resolve().parent.parent / "mise.toml").read_text()
-)["tools"]["clang-format"]
-
-_INSTALL_HINT = (
-    f"install the pin with `mise install clang-format@{PINNED_CLANG_FORMAT}`, "
-    f"or `uvx --from clang-format=={PINNED_CLANG_FORMAT} clang-format` and "
-    f"point CLANG_FORMAT at it"
+_DEV_GROUP = tomllib.loads(
+    (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text()
+)["dependency-groups"]["dev"]
+PINNED_CLANG_FORMAT = next(
+    entry.removeprefix("clang-format==") for entry in _DEV_GROUP if entry.startswith("clang-format==")
 )
+
+_INSTALL_HINT = "run `uv sync`, unset CLANG_FORMAT and start the tests with `uv run pytest`"
 
 
 def clang_format_version(exe: str):

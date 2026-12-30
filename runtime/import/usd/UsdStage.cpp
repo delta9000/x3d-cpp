@@ -21,6 +21,8 @@
 namespace x3d::runtime::importer {
 
 namespace {
+using Content = ImportWarning::Content;
+using Effect = ImportWarning::Effect;
 
 namespace tu = tinyusdz;
 namespace value = tinyusdz::value;
@@ -236,6 +238,7 @@ void makeMesh(PrimSpec &ps, const Surface &s) {
   if (ps.typeName() == "Plane" && !attribute(ps, "doubleSided")) put(ps, "doubleSided", true, false);
   keepConstantPrimvars(ps);
   ps.typeName() = "Mesh";
+  ps.props().erase("orientation"); // USD tessellates its shapes right-handed
   put(ps, "points", s.points);
   put(ps, "normals", s.normals);
   ps.props()["normals"].attribute().metas().interpolation = tu::Interpolation::Vertex;
@@ -348,10 +351,10 @@ std::optional<UsdStrokes> strokes(PrimSpec &ps) {
 
 class Builder {
 public:
-  Builder(std::vector<std::string> &warnings) : warnings_(warnings) {}
+  Builder(ImportWarnings &warnings) : warnings_(warnings) {}
 
   UsdStage run(tu::Layer &layer) {
-    for (auto &[name, ps] : layer.primspecs()) findPrototypes(ps);
+    for (auto &[name, ps] : layer.primspecs()) index(ps, "/" + name);
     out_.stage.metas() = layer.metas();
     for (const auto &name : layer.metas().primChildren) {
       const auto it = layer.primspecs().find(name.str());
@@ -360,31 +363,87 @@ public:
         out_.stage.add_root_prim(std::move(*prim));
       it->second = PrimSpec(); // its data now lives in the stage
     }
-    if (hiddenPurposes_) warn(std::to_string(hiddenPurposes_) + " prims of purpose 'guide' or 'proxy' left out");
+    if (hiddenPurposes_) dropped(Content::Hierarchy, std::to_string(hiddenPurposes_) + " prims of purpose 'guide' or 'proxy' left out");
     for (const auto &[type, count] : unsupported_)
-      warn(std::to_string(count) + " " + type + " prims dropped: this geometry is not supported");
+      dropped(Content::Geometry, std::to_string(count) + " " + type + " prims dropped: this geometry is not supported");
     return std::move(out_);
   }
 
 private:
-  std::vector<std::string> &warnings_;
+  ImportWarnings &warnings_;
+  std::set<std::string> warned_;
   UsdStage out_;
   std::set<std::string> prototypes_;
+  std::map<std::string, std::string> shaders_; ///< Shader prim -> its info:id
   std::size_t hiddenPurposes_ = 0;
   std::map<std::string, std::size_t> unsupported_;
 
-  void warn(std::string w) {
-    if (std::find(warnings_.begin(), warnings_.end(), w) == warnings_.end()) warnings_.push_back(std::move(w));
+  void warn(Content content, Effect effect, std::string w) {
+    if (warned_.insert(w).second) warnings_.push_back({content, effect, std::move(w)});
   }
+  void dropped(Content content, std::string w) { warn(content, Effect::Dropped, std::move(w)); }
 
-  void findPrototypes(PrimSpec &ps) {
+  /// The prototypes and shaders under the prim at `path`.
+  void index(PrimSpec &ps, const std::string &path) {
+    if (ps.typeName() == "Shader") shaders_.emplace(path, token(ps, "info:id", ""));
     if (ps.typeName() == "PointInstancer")
       if (const auto it = ps.props().find("prototypes"); it != ps.props().end() && it->second.is_relationship()) {
         const tu::Relationship &rel = it->second.get_relationship();
         if (rel.is_path()) prototypes_.insert(rel.targetPath.prim_part());
         for (const auto &p : rel.targetPathVector) prototypes_.insert(p.prim_part());
       }
-    for (auto &child : ps.children()) findPrototypes(child);
+    for (auto &child : ps.children()) index(child, path + "/" + child.name());
+  }
+
+  /// In USD a connected input reads its source, whatever value is authored
+  /// beside the connection; tinyusdz reads the value. Drops the value when the
+  /// source is one that Tydra follows.
+  void preferConnections(PrimSpec &ps, const std::string &path) {
+    static const std::set<std::string> kTextured = {
+        "inputs:diffuseColor", "inputs:emissiveColor", "inputs:specularColor", "inputs:normal",
+        "inputs:occlusion",    "inputs:opacity",       "inputs:roughness",     "inputs:metallic",
+        "inputs:displacement"};
+    static const std::set<std::string> kConstant = {"inputs:ior", "inputs:clearcoat", "inputs:clearcoatRoughness",
+                                                    "inputs:opacityThreshold"};
+    const std::string own = token(ps, "info:id", "");
+    const bool surface = own == "UsdPreviewSurface";
+    if (!surface && own != "UsdUVTexture" && own != "UsdTransform2d" && own.compare(0, 16, "UsdPrimvarReader") != 0)
+      return; // no other shader is read
+    std::vector<std::string> unconnected;
+    for (auto &[name, property] : ps.props()) {
+      if (name.compare(0, 7, "inputs:") != 0 || !property.is_attribute()) continue;
+      tu::Attribute &a = property.attribute();
+      if (a.connections().empty()) continue;
+      const tu::Path &source = a.connections().front();
+      if (source.prop_part().empty()) continue; // `connect = None`
+      const bool valued = !a.is_connection();
+      if (surface && kConstant.count(name)) {
+        const auto from = shaders_.find(source.prim_part());
+        const bool texture = from != shaders_.end() && from->second == "UsdUVTexture";
+        dropped(Content::Material, "shader '" + path + "': " +
+             (texture ? "X3D has no texture for " + name : "the connection of " + name + " is not read") + "; " +
+             (valued ? "the input's own value is used" : "its default is used"));
+        if (!valued) unconnected.push_back(name);
+        continue;
+      }
+      if (!valued) continue;
+      const auto shader = shaders_.find(source.prim_part());
+      const std::string id = shader == shaders_.end() ? "" : shader->second;
+      const bool followed = (id == "UsdUVTexture" && (!surface || kTextured.count(name))) ||
+                            (!surface && (id == "UsdTransform2d" || id.compare(0, 16, "UsdPrimvarReader") == 0));
+      if (!followed || a.connections().size() != 1) {
+        dropped(Content::Material, "shader '" + path + "': the connection of " + name + " to '" + source.full_path_name() +
+             "' is not read; the input's own value is used");
+        continue;
+      }
+      tu::Attribute connected;
+      connected.set_type_name(a.type_name());
+      connected.set_connections(a.connections());
+      connected.metas() = a.metas();
+      connected.variability() = a.variability();
+      a = std::move(connected);
+    }
+    for (const auto &name : unconnected) ps.props().erase(name);
   }
 
   /// Whether a prototype is at, below or above `path`.
@@ -478,6 +537,7 @@ private:
       }
       if (ps.typeName() == "Mesh") normalize(ps, path);
     }
+    if (type == "Shader") preferConnections(ps, path);
     if (type == "Shader") // read as `uniform` constants
       for (const char *name : {"inputs:scale", "inputs:bias"}) {
         tu::Attribute *a = attribute(ps, name);
@@ -503,7 +563,7 @@ private:
     T out;
     std::string warning, err;
     if (!tu::prim::ReconstructPrim(ps.specifier(), ps.props(), {}, &out, &warning, &err)) {
-      warn("prim '" + path + "' could not be read: " + usdMessage(err));
+      dropped(Content::Hierarchy, "prim '" + path + "' could not be read: " + usdMessage(err));
       return std::nullopt;
     }
     name(out, ps);
@@ -538,7 +598,7 @@ private:
 
 } // namespace
 
-UsdStage buildUsdStage(tinyusdz::Layer layer, std::vector<std::string> &warnings) {
+UsdStage buildUsdStage(tinyusdz::Layer layer, ImportWarnings &warnings) {
   return Builder(warnings).run(layer);
 }
 

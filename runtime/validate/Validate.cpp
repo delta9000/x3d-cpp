@@ -39,12 +39,18 @@ std::string_view categoryName(DiagnosticCategory category) {
   case Category::UnknownField: return "field";
   case Category::Syntax: return "syntax";
   case Category::Asset: return "asset";
+  case Category::Hint: return "hint";
   }
   return "unknown";
 }
 
 std::string_view severityName(DiagnosticSeverity severity) {
-  return severity == Severity::Error ? "error" : "warning";
+  switch (severity) {
+  case Severity::Warning: return "warning";
+  case Severity::Error: return "error";
+  case Severity::Hint: return "hint";
+  }
+  return "unknown";
 }
 
 namespace {
@@ -226,7 +232,7 @@ bool isLocalFileUrl(const std::string &url) {
   return url.compare(0, colon, "file") == 0;
 }
 
-// ValidateOptions.assetFiles: texture, movie and Script url lists whose local
+// ValidateOptions.assetFiles: texture, movie, sound and Script url lists whose local
 // candidates all fail to resolve. Walks each loaded document once.
 void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resolver,
                        Diagnostics &out) {
@@ -235,6 +241,11 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
   std::vector<const Scene *> scopes{&root};
   std::unordered_set<const Scene *> checkedScopes;
   std::unordered_set<const X3DNode *> visited;
+  // The clips that the profile check has already reported: (base, first url).
+  std::set<std::pair<std::string, std::string>> reportedClips;
+  for (const Diagnostic &d : out)
+    if (d.resource && d.resource->reason == Reason::Unresolved && d.resource->nodeType == "AudioClip")
+      reportedClips.emplace(d.resource->sourceUrl, d.resource->url);
   for (std::size_t s = 0; s < scopes.size(); ++s) {
     const Scene &scene = *scopes[s];
     if (!checkedScopes.insert(&scene).second) continue;
@@ -254,7 +265,8 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
       const std::string type = node->nodeTypeName();
       const bool script = type == "Script";
       const bool movie = type == "MovieTexture";
-      if (!script && !movie && type != "ImageTexture" && type != "ImageTexture3D" &&
+      const bool audio = type == "AudioClip" || type == "BufferAudioSource";
+      if (!script && !movie && !audio && type != "ImageTexture" && type != "ImageTexture3D" &&
           type != "ImageCubeMapTexture" && type != "Background")
         continue;
       bool load = true, inlineSource = false;
@@ -287,6 +299,7 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
           if (fresh) {
             const auto kind = script  ? extract::AssetKind::Script
                               : movie ? extract::AssetKind::Movie
+                              : audio ? extract::AssetKind::Audio
                                       : extract::AssetKind::Texture;
             extract::ResourceRequest request{url, base, kind, node.get(), field.x3dName, i,
                                              urls.size()};
@@ -295,6 +308,7 @@ void missingAssetFiles(const Scene &root, const extract::ResourceResolver &resol
           satisfied = entry->second;
         }
         if (satisfied || candidates == 0) continue;
+        if (type == "AudioClip" && reportedClips.contains({base, first})) continue;
         std::string message = type + "." + field.x3dName + " could not be resolved: " + first;
         if (candidates > 1) message += " (or " + std::to_string(candidates - 1) + " more)";
         const extract::ResourceDiagnostic resource{Reason::Unresolved, base, first, type,

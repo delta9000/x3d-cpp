@@ -17,7 +17,7 @@ using VisiblePlacementVisitor =
 
 struct VisiblePlacementOptions {
   const Scene *scene = nullptr;     ///< Set: also visit PROTO peers.
-  std::optional<std::size_t> view;  ///< LOD levels of this indexed view.
+  std::optional<std::size_t> view{}; ///< LOD levels of this indexed view.
   const ViewEye *eye = nullptr;     ///< Eye for the active layer.
   WalkBudget budget = WalkBudget(kMaxGraphWalkVisits);
 };
@@ -27,8 +27,15 @@ struct VisiblePlacementOptions {
 /// budget ran out.
 bool visitVisiblePlacements(const X3DExecutionContext &ctx, const VisiblePlacementVisitor &visit,
                             VisiblePlacementOptions options = {});
+/// Calls `visit(path, layer, bounds)` with the world bounds of each visible
+/// placement that draws something; `visit` returns whether to go on.
+using GeometryBoundsVisitor =
+    std::function<bool(const extract::PathKey &, const X3DNode *, const Aabb &)>;
+void visitGeometryBounds(const X3DExecutionContext &ctx, const Scene &scene,
+                         const GeometryBoundsVisitor &visit);
 /// Bounds of visual placements for viewAll, before clipping to the camera.
-Aabb visibleGeometryBounds(const X3DExecutionContext &ctx);
+/// With `scene`, PROTO peers count too.
+Aabb visibleGeometryBounds(const X3DExecutionContext &ctx, const Scene *scene = nullptr);
 std::vector<X3DExecutionContext::SoundInstance> visibleSoundInstances(const X3DExecutionContext &ctx);
 
 } // namespace x3d::runtime

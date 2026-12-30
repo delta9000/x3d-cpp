@@ -396,6 +396,21 @@ Ray cameraRay(const CameraDesc &camera, const ViewportRegion &region, float px,
   return ray;
 }
 
+std::optional<PointerRay> pointerRay(const CameraDesc &camera, const ViewportRegion &region,
+                                     float px, float py) {
+  float range = 0;
+  Ray ray = cameraRay(camera, region, px, py, &range);
+  // Host bearings already start on their near plane, which may be oblique to
+  // the Viewpoint. Viewpoint bearings start at the eye.
+  if (range != 0) return PointerRay{ray, range};
+  const auto dir = ray.direction;
+  const float depth = -camera.viewMatrix.transformDirection(dir).z;
+  if (!(depth > 0)) return std::nullopt;
+  ray.origin = ray.pointAt(camera.nearPlane / depth);
+  range = (camera.farPlane - camera.nearPlane) * (std::hypot(dir.x, dir.y, dir.z) / depth);
+  return PointerRay{ray, range};
+}
+
 std::size_t texcoordSetCount(const MeshData &m) {
   const std::size_t n = m.positions.size();
   if (m.texcoordSets.empty())

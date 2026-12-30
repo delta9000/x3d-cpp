@@ -52,7 +52,7 @@ struct EmitReport {
   std::size_t interpolators = 0;
   std::size_t routes = 0;
   /// Values clamped or dropped, and channels that could not be mapped.
-  std::vector<std::string> warnings;
+  ImportWarnings warnings;
 };
 
 /// Builds a Full-profile document. The version is 4.0, or 4.1 when it holds

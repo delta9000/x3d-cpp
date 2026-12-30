@@ -101,7 +101,7 @@ const X3DNode *activeLayer() const;
 X3DNode *boundViewpoint(const X3DNode *layer) const;  // and NavigationInfo, Background, Fog
 Mat4 viewMatrix(const X3DNode *layer) const;
 PickResult pick(const Ray &, const X3DNode *layer) const;
-void setPointerLayerRays(std::vector<PointerState::LayerRay>);
+void setPointerLayerRays(std::vector<PointerState::LayerRay>, bool untilNextPointer = false);
 PickResult pickPointer() const;
 ```
 

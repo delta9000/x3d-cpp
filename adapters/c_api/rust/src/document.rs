@@ -1,5 +1,5 @@
 use crate::{
-    error::{Error, Result, Status, check, known, out, sized},
+    error::{Error, Result, Status, check, known, out, ptr_out, sized},
     resource::{self, Resolver, Shared},
     session::{Session, SessionOptions},
     sys::*,
@@ -40,12 +40,6 @@ impl Cancel {
     pub fn reset(&self) {
         unsafe { x3d_cancel_reset(self.0.0) }
     }
-}
-
-pub(crate) fn ptr_out<T>(call: impl FnOnce(*mut *mut T) -> x3d_status) -> Result<*mut T> {
-    let mut value = ptr::null_mut();
-    check(call(&mut value))?;
-    Ok(value)
 }
 
 pub(crate) fn c_string(text: &str) -> Result<CString> {
@@ -129,6 +123,8 @@ pub struct LoadOptions {
 pub enum Severity {
     Warning,
     Error,
+    /// Valid content without effect, from [`Session::hints`](crate::Session::hints).
+    Hint,
 }
 /// A problem in a document.
 #[derive(Clone, Debug)]
@@ -157,10 +153,10 @@ pub(crate) fn diagnostics(list: *mut x3d_diagnostics) -> Result<Vec<Diagnostic>>
         .map(|i| {
             let d = sized::<x3d_diagnostic>(|p, n| unsafe { x3d_diagnostics_at(list.0, i, p, n) })?;
             Ok(Diagnostic {
-                severity: if d.severity == X3D_DIAGNOSTIC_SEVERITY_ERROR {
-                    Severity::Error
-                } else {
-                    Severity::Warning
+                severity: match d.severity {
+                    X3D_DIAGNOSTIC_SEVERITY_ERROR => Severity::Error,
+                    X3D_DIAGNOSTIC_SEVERITY_HINT => Severity::Hint,
+                    _ => Severity::Warning,
                 },
                 category: d.category,
                 message: unsafe { text(d.message) },

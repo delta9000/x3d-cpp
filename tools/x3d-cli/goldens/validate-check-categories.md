@@ -5,43 +5,41 @@ Triage worklist for the `validate` differential against X3DJSAIL, organized by
 tracked per category rather than by the headline agreement percentage alone.
 
 - **Source of truth:** the live gate (`x3d_cli_gate`) run over the XML-only
-  (`*.x3d`) golden subset (200 files of the 204 in `subset.txt`, stride-80 sample).
+  (`*.x3d`) golden subset (the 200 files of `subset.txt`, stride-80 sample).
   Regenerate with `mise run cli-gate` (informative) or refresh the enforced floor
   with `mise run cli-gate-baseline`.
-- **Baseline floor:** `cli-gate-baseline.tsv` — currently **40/200 agree** (20%),
-  i.e. 160 disagreements. Every PASS row is locked by `mise run cli-gate-regression`.
+- **Baseline floor:** `cli-gate-baseline.tsv` — currently **41/200 agree** (20.5%),
+  i.e. 159 disagreements. Every PASS row is locked by `mise run cli-gate-regression`.
 - **Adjusted agreement:** `divergence-report.md` also reports agreement over the
   files where both validators rendered a comparable verdict, excluding the two
-  oracle-behavior categories (`jsail-error`, `jsail-crash`) — currently **40/48**
-  (83%). The floor and the regression gate still use the raw number.
+  oracle-behavior categories (`jsail-error`, `jsail-crash`) — currently **41/49**
+  (84%). The floor and the regression gate still use the raw number.
 - **Per-file findings:** `validate-verdicts.tsv` (X3DJSAIL's verdicts) and
   `divergence-report.md` (full per-file disagreement list).
 
 Category names below are the exact strings from `classifyDisagreement()` in
 `tools/x3d-cli/cli_gate.cpp`.
 
-## Disagreement Categories (live gate, 160 total)
+## Disagreement Categories (live gate, 159 total)
 
 | Count | Category | Direction | Dominant pattern | Disposition |
 |---|---|---|---|---|
-| 114 | `jsail-error` | JSAIL `INVALID` / us `VALID` | `ERROR_NODE_NOT_FOUND`: X3D has no `<head>`/`<meta>` | **SKIPPED** — JSAIL best-practice, not required by the X3D spec |
+| 113 | `jsail-error` | JSAIL `INVALID` / us `VALID` | `ERROR_NODE_NOT_FOUND`: X3D has no `<head>`/`<meta>` | **SKIPPED** — JSAIL best-practice, not required by the X3D spec |
 | 38 | `jsail-crash` | JSAIL `INVALID` / us `VALID` | `Exception in thread "main"`: `containerField='rootNode'` aborts the JSAIL CLI | **SKIPPED** — no verdict was produced; pre-4.0 pattern, valid in 3.x |
 | 5 | `invalid-only-jsail` | JSAIL `INVALID` / us `VALID` | `InvalidFieldException`: coord without `coordIndex` on pre-4.0 files | **SKIPPED** — our `coord-index` check is scoped to X3D 4.0+ |
 | 2 | `inline-warn-us` | us `INVALID` / JSAIL `VALID` | `inline:` unresolvable `Inline`/`ImageTexture` `url` | **KNOWN** — our stricter reference check; JSAIL does not chase inlines |
 | 1 | `proto-warn-us` | us `INVALID` / JSAIL `VALID` | `proto:` EXTERNPROTO shadows a built-in node type | **OPEN** — not yet triaged |
 
-These five sum to the 160 disagreements behind the `40/200` floor. Track progress by
+These five sum to the 159 disagreements behind the `41/200` floor. Track progress by
 moving a file **out** of a category (into agreement), and record the count change here.
 
-### `jsail-error` (114 files) — SKIPPED
+### `jsail-error` (113 files) — SKIPPED
 
 X3DJSAIL raises `ERROR_NODE_NOT_FOUND` when a scene has no `<head>` or no `<meta>`
 elements ("… is undescribed"). The X3D specification does not require `<head>` or
 `<meta>` — they are recommended best-practice metadata. Implementing this would flag
 a large number of conforming (but sparsely documented) scenes as invalid, producing
-unacceptable noise. Skipped. (This is the former `jsail-no-head-meta` bucket; the
-count moved from 118 to 114 because the live gate scores the 200-file subset, not all
-204 verdict rows.)
+unacceptable noise. Skipped.
 
 ### `jsail-crash` (38 files) — SKIPPED
 
@@ -135,6 +133,6 @@ work moved rows out of `invalid-only-jsail`, not the headline percentage.
 
 1. `mise run cli-gate <corpus>` — regenerates `divergence-report.md` and prints the
    `Disagreement categories:` breakdown to stdout.
-2. Copy those category counts into the table above; update the `40/200` floor if a
+2. Copy those category counts into the table above; update the `41/200` floor if a
    `mise run cli-gate-baseline` refresh changed it.
 3. Note any category that reached `0` under "Improvements Landed".

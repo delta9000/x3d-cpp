@@ -46,7 +46,7 @@
       </Transform>
     </Transform>
     <TimeSensor DEF="SpinClock" cycleInterval="6" loop="true" enabled="true"/>
-    <OrientationInterpolator DEF="SpinPath" key="0 0.5 1" keyValue="0 1 0 0 0 1 0 3.1416 0 1 0 6.2832"/>
+    <OrientationInterpolator DEF="SpinPath" key="0 0.25 0.5 0.75 1" keyValue="0 1 0 0 0 1 0 1.5708 0 1 0 3.1416 0 1 0 4.7124 0 1 0 6.2832"/>
     <BooleanToggle DEF="SpinToggle" toggle="true"/>
     <ROUTE fromNode="SpinClock" fromField="fraction_changed" toNode="SpinPath" toField="set_fraction"/>
     <ROUTE fromNode="SpinPath" fromField="value_changed" toNode="Spinner" toField="rotation"/>
@@ -82,7 +82,7 @@
       </Transform>
     </Transform>
     <TimeSensor DEF="OrbitClock" cycleInterval="10" loop="true"/>
-    <OrientationInterpolator DEF="OrbitPath" key="0 0.5 1" keyValue="0 1 0 0 0 1 0 3.1416 0 1 0 6.2832"/>
+    <OrientationInterpolator DEF="OrbitPath" key="0 0.25 0.5 0.75 1" keyValue="0 1 0 0 0 1 0 1.5708 0 1 0 3.1416 0 1 0 4.7124 0 1 0 6.2832"/>
     <ROUTE fromNode="OrbitClock" fromField="fraction_changed" toNode="OrbitPath" toField="set_fraction"/>
     <ROUTE fromNode="OrbitPath" fromField="value_changed" toNode="Orbit" toField="rotation"/>
 

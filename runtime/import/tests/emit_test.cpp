@@ -451,8 +451,8 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
   auto mapped = imp::importScene(s, ".", opts);
   const auto &warnings = mapped.report.emit.warnings;
   REQUIRE(warnings.size() == 2);
-  CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w, "unmapped joint 'rig:tail spring'"); }));
-  CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w, "duplicate joint name 'l_elbow'"); }));
+  CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w.message, "unmapped joint 'rig:tail spring'"); }));
+  CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w.message, "duplicate joint name 'l_elbow'"); }));
 
   // Check the persisted document, including descriptions, references and ROUTEs.
   const auto xml = sdk::XmlWriter{}.writeDocument(mapped.document);
@@ -713,7 +713,7 @@ TEST_CASE("HAnim import retains a singular frame and maps the joints") {
   REQUIRE(human->getJoints().size() == 2);
   CHECK(dynamic_cast<const x3d::nodes::HAnimJoint &>(*human->getJoints()[0]).getName() == "l_talocrural");
   REQUIRE(report.warnings.size() == 1);
-  CHECK(has(report.warnings[0], "singular rig frame"));
+  CHECK(has(report.warnings[0].message, "singular rig frame"));
 }
 
 TEST_CASE("HAnim import emits each tree of a multi-root skin once") {
@@ -756,7 +756,7 @@ TEST_CASE("HAnim import breaks a cycle in a programmatic joint hierarchy") {
   REQUIRE(human);
   CHECK(human->getJoints().size() == 2);
   REQUIRE(report.warnings.size() == 1);
-  CHECK(has(report.warnings[0], "cycle in import hierarchy"));
+  CHECK(has(report.warnings[0].message, "cycle in import hierarchy"));
 }
 
 TEST_CASE("emit: transmission becomes blended PhysicalMaterial transparency") {
@@ -783,7 +783,7 @@ TEST_CASE("emit: a hierarchy deeper than kMaxNestingDepth is cut and reported") 
   imp::EmitReport rep;
   const auto doc = imp::emitDocument(s, {}, &rep);
   CHECK(rep.transforms == x3d::kMaxNestingDepth);
-  CHECK(std::ranges::any_of(rep.warnings, [](const std::string &w) { return has(w, "dropped"); }));
+  CHECK(std::ranges::any_of(rep.warnings, [](const auto &w) { return has(w.message, "dropped"); }));
 }
 
 TEST_CASE("emit: two skins with disjoint joints under one ancestor share one humanoid") {
@@ -802,7 +802,7 @@ TEST_CASE("emit: two skins with disjoint joints under one ancestor share one hum
   CHECK(rep.humanoids == 1);
   CHECK(rep.joints == 4);
   CHECK(std::any_of(rep.warnings.begin(), rep.warnings.end(),
-                    [](const std::string &w) { return has(w, "emitted as one humanoid"); }));
+                    [](const auto &w) { return has(w.message, "emitted as one humanoid"); }));
   REQUIRE(document.scene.rootNodes.size() == 1);
   const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.rootNodes.front());
   REQUIRE(human);
@@ -927,4 +927,45 @@ TEST_CASE("emit: a sheared node matrix is kept exactly") {
   const auto &world = ex.item(snap.added[0]).worldTransform;
   for (std::size_t i = 0; i < 16; ++i)
     CHECK(world.m[i] == doctest::Approx(n.localTransform.m[i]).epsilon(1e-4));
+}
+
+TEST_CASE("emit: a coat layer and an index of refraction are reported as dropped") {
+  imp::ImportScene s;
+  imp::ImportMaterial m;
+  m.pbr = imp::PbrParams{};
+  m.clearcoat = 1;
+  m.ior = 1.33f;
+  s.materials.push_back(m);
+  imp::ImportMesh mesh;
+  mesh.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+  mesh.indices = {0, 1, 2};
+  mesh.materialIndex = 0;
+  s.meshes.push_back(mesh);
+  imp::ImportNode node;
+  node.meshIndices = {0};
+  s.nodes.push_back(node);
+  s.roots = {0};
+  imp::EmitReport report;
+  imp::emitDocument(s, {}, &report);
+  const auto warned = [&](const std::string &text) {
+    return std::ranges::any_of(report.warnings, [&](const auto &w) { return w.message.find(text) != std::string::npos; });
+  };
+  CHECK(warned("clearcoat"));
+  CHECK(warned("index of refraction"));
+}
+
+TEST_CASE("emit: a warning says what it concerns, whether it was dropped, and how often") {
+  imp::ImportMaterial coated;
+  coated.pbr = imp::PbrParams{};
+  coated.clearcoat = 1;
+  imp::ImportScene s = oneMesh(triangle(0), coated);
+  s.materials.push_back(coated);
+  s.meshes.push_back(triangle(1));
+  s.nodes[0].meshIndices = {0, 1};
+  imp::EmitReport rep;
+  imp::emitDocument(s, {}, &rep);
+  REQUIRE(rep.warnings.size() == 1);
+  CHECK(rep.warnings[0].content == imp::ImportWarning::Content::Material);
+  CHECK(rep.warnings[0].effect == imp::ImportWarning::Effect::Dropped);
+  CHECK(rep.warnings[0].count == 2);
 }

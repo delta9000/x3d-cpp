@@ -451,15 +451,15 @@ void attachFollowers(Scene &scene, X3DExecutionContext &ctx) {
 }
 
 void attachEventUtilities(Scene &scene, X3DExecutionContext &ctx) {
-  std::vector<std::shared_ptr<System>> systems = {
-      std::make_shared<BooleanTriggerSystem>(),
-      std::make_shared<IntegerTriggerSystem>(),
-      std::make_shared<TimeTriggerSystem>(),
-      std::make_shared<BooleanFilterSystem>(),
-      std::make_shared<BooleanToggleSystem>(),
-      std::make_shared<SequencerSystem<x3d::nodes::BooleanSequencer, SFBool>>(),
-      std::make_shared<SequencerSystem<x3d::nodes::IntegerSequencer, SFInt32>>(),
-  };
+  std::vector<std::shared_ptr<System>> systems;
+  systems.reserve(7);
+  systems.push_back(std::make_shared<BooleanTriggerSystem>());
+  systems.push_back(std::make_shared<IntegerTriggerSystem>());
+  systems.push_back(std::make_shared<TimeTriggerSystem>());
+  systems.push_back(std::make_shared<BooleanFilterSystem>());
+  systems.push_back(std::make_shared<BooleanToggleSystem>());
+  systems.push_back(std::make_shared<SequencerSystem<x3d::nodes::BooleanSequencer, SFBool>>());
+  systems.push_back(std::make_shared<SequencerSystem<x3d::nodes::IntegerSequencer, SFInt32>>());
   attachSystemGroup(scene, ctx, std::move(systems), kKindEventUtility);
 }
 

@@ -36,3 +36,13 @@
     signed quantization limits and the warnings for a missing NORMAL, an
     unusable TANGENT accessor or an invalid vector.
     The mapping covers base vectors. It excludes skinning and tangent morph deltas.
+
+- id: IMPORT-BIND-POSE-CONFIGURATION
+  component: HAnim
+  nodes: [HAnimHumanoid]
+  clause: "26.3.2"
+  severity: minor
+  status: fixed
+  fields: [HAnimHumanoid.skeletalConfiguration]
+  summary: "Imported skins wrote jointBinding fields beside skeletalConfiguration BASIC, which means that there are none, so the document failed x3d import --verify."
+  note: "Test: emit_test."

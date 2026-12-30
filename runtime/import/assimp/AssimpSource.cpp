@@ -14,6 +14,7 @@
 #include <assimp/DefaultIOSystem.h>
 #include <assimp/GltfMaterial.h>
 #include <assimp/Importer.hpp>
+#include <assimp/commonMetaData.h>
 #include <assimp/config.h>
 #include <assimp/material.h>
 #include <assimp/postprocess.h>
@@ -28,6 +29,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -39,6 +41,8 @@
 namespace x3d::runtime::importer {
 
 namespace {
+using Content = ImportWarning::Content;
+using Effect = ImportWarning::Effect;
 
 namespace fs = std::filesystem;
 
@@ -125,7 +129,13 @@ private:
 
 class Reader {
 public:
-  Reader(const aiScene &s, const std::string &path, ImportScene &out) : s_(s), out_(out), files_(path) {}
+  Reader(const aiScene &s, const std::string &path, ImportScene &out) : s_(s), out_(out), files_(path) {
+    // The root of an FBX or Collada file carries the file's unit.
+    if (s.mRootNode && hasExtension(path, {".fbx", ".dae"})) {
+      const float unit = std::cbrt(std::fabs(static_cast<float>(s.mRootNode->mTransformation.Determinant())));
+      if (std::isfinite(unit) && unit > 0) unit_ = unit;
+    }
+  }
 
   void run() {
     for (unsigned i = 0; i < s_.mNumMaterials; ++i) out_.materials.push_back(material(*s_.mMaterials[i]));
@@ -156,15 +166,18 @@ public:
 private:
   const aiScene &s_;
   ImportScene &out_;
+  std::set<std::string> warned_;
   TextureFiles files_;
+  float unit_ = 1; ///< metres per unit of the file
   std::unordered_map<std::string, int> nodeByName_;
   std::map<int, bool> animated_;
   std::vector<int> meshSkin_; ///< skin index each mesh's influences use
 
-  void warn(const std::string &w) {
-    if (std::find(out_.warnings.begin(), out_.warnings.end(), w) == out_.warnings.end())
-      out_.warnings.push_back(w);
+  void warn(Content content, Effect effect, const std::string &w) {
+    if (warned_.insert(w).second) out_.warnings.push_back({content, effect, w});
   }
+  void dropped(Content content, const std::string & w) { warn(content, Effect::Dropped, w); }
+  void approximated(Content content, const std::string & w) { warn(content, Effect::Approximated, w); }
 
   int nodeNamed(const std::string &n) const {
     auto it = nodeByName_.find(n);
@@ -184,7 +197,7 @@ private:
     const std::string p = path.C_Str();
     if (p.empty()) return std::nullopt;
     if (mapping != aiTextureMapping_UV)
-      warn("a texture uses a non-UV mapping Assimp could not convert; it reads uv set " +
+      approximated(Content::Texture, "a texture uses a non-UV mapping Assimp could not convert; it reads uv set " +
            std::to_string(uv));
     TextureRef ref;
     auto [tex, idx] = s_.GetEmbeddedTextureAndIndex(p.c_str());
@@ -198,7 +211,7 @@ private:
         case aiTextureMapMode_Clamp: return TextureWrap::ClampToEdge;
         case aiTextureMapMode_Mirror: return TextureWrap::MirroredRepeat;
         case aiTextureMapMode_Decal:
-          warn("decal texture wrap mapped to clamp-to-edge");
+          approximated(Content::Texture, "decal texture wrap mapped to clamp-to-edge");
           return TextureWrap::ClampToEdge;
         default: return TextureWrap::Repeat;
       }
@@ -279,7 +292,7 @@ private:
       ai_real gloss = 0;
       if (m.Get(AI_MATKEY_GLOSSINESS_FACTOR, gloss) == aiReturn_SUCCESS) {
         out.shininess = std::clamp(static_cast<float>(gloss), 0.0f, 1.0f);
-        warn("specular-glossiness material '" + out.name + "' approximated as Phong");
+        approximated(Content::Material, "specular-glossiness material '" + out.name + "' approximated as Phong");
       }
     }
     if (shading == aiShadingMode_Unlit) out.unlit = true;
@@ -318,15 +331,15 @@ private:
       t.metallicRoughness = roughnessMetallic(rough, metal);
     }
     if (m.GetTextureCount(aiTextureType_HEIGHT) > 0 && !t.normal)
-      warn("material '" + out.name + "' has a height (bump) map; X3D has no bump slot, it is dropped");
+      dropped(Content::Texture, "material '" + out.name + "' has a height (bump) map; X3D has no bump slot, it is dropped");
     if (const auto opacity = texture(m, aiTextureType_OPACITY)) {
       t.baseColor = withOpacity(t.baseColor, *opacity);
       if (out.alpha == AlphaMode::Opaque) out.alpha = AlphaMode::Blend;
     }
     if (m.GetTextureCount(aiTextureType_DISPLACEMENT) > 0)
-      warn("material '" + out.name + "' has a displacement map; dropped");
+      dropped(Content::Texture, "material '" + out.name + "' has a displacement map; dropped");
     if (m.GetTextureCount(aiTextureType_REFLECTION) > 0)
-      warn("material '" + out.name + "' has a reflection map; dropped");
+      dropped(Content::Texture, "material '" + out.name + "' has a reflection map; dropped");
     return out;
   }
 
@@ -359,7 +372,7 @@ private:
         out.colors.push_back({c.r, c.g, c.b, c.a});
         if (c.a < 1.0f) out.colorsHaveAlpha = true;
       }
-      if (am.mColors[1]) warn("mesh '" + out.name + "' has more than one colour set; only the first is kept");
+      if (am.mColors[1]) dropped(Content::Geometry, "mesh '" + out.name + "' has more than one colour set; only the first is kept");
     }
     if (out.topology != ImportMesh::Topology::Points) {
       const unsigned per = out.topology == ImportMesh::Topology::Triangles ? 3 : 2;
@@ -393,7 +406,7 @@ private:
       out.morphWeights.push_back(t.mWeight);
     }
     if (am.mNumAnimMeshes && am.mMethod == aiMorphingMethod_VERTEX_BLEND)
-      warn("mesh '" + out.name + "' uses vertex-blend morphing; imported as relative morph targets");
+      approximated(Content::Animation, "mesh '" + out.name + "' uses vertex-blend morphing; imported as relative morph targets");
     return out;
   }
 
@@ -474,15 +487,16 @@ private:
       if (c.mOrthographicWidth > 0) {
         // Assimp stores the half width.
         cam.kind = ImportCamera::Kind::Orthographic;
-        cam.xmag = c.mOrthographicWidth;
-        cam.ymag = c.mOrthographicWidth / aspect;
+        cam.xmag = c.mOrthographicWidth * unit_;
+        cam.ymag = c.mOrthographicWidth * unit_ / aspect;
       } else {
         // aiCamera documents mHorizontalFOV as the half angle, but the
         // glTF, FBX and Collada importers all store the full angle.
         cam.yfov = 2.0f * std::atan(std::tan(0.5f * c.mHorizontalFOV) / aspect);
       }
-      cam.znear = c.mClipPlaneNear;
-      cam.zfar = c.mClipPlaneFar;
+      // X3D measures these in world units, whatever the node's own scale.
+      cam.znear = c.mClipPlaneNear * unit_;
+      cam.zfar = c.mClipPlaneFar * unit_;
       cam.local = frame(toVec3(c.mPosition), toVec3(c.mLookAt), toVec3(c.mUp));
       out_.cameras.push_back(cam);
       const int idx = static_cast<int>(out_.cameras.size()) - 1;
@@ -502,12 +516,12 @@ private:
         case aiLightSource_SPOT: out.kind = ImportLight::Kind::Spot; break;
         case aiLightSource_AREA:
           out.kind = ImportLight::Kind::Point;
-          warn("area light '" + out.name + "' approximated as a point light");
+          approximated(Content::Light, "area light '" + out.name + "' approximated as a point light");
           break;
         case aiLightSource_AMBIENT:
-          warn("ambient light '" + out.name + "' dropped; X3D lights carry ambientIntensity per light");
+          dropped(Content::Light, "ambient light '" + out.name + "' dropped; X3D lights carry ambientIntensity per light");
           continue;
-        default: warn("light '" + out.name + "' of unknown type dropped"); continue;
+        default: dropped(Content::Light, "light '" + out.name + "' of unknown type dropped"); continue;
       }
       // Assimp folds intensity into the colour; split it back out.
       const aiColor3D &c = l.mColorDiffuse;
@@ -554,7 +568,7 @@ private:
           if (jointByName.count(bn)) continue;
           const int node = nodeNamed(bn);
           if (node < 0) {
-            warn("bone '" + bn + "' has no node; its weights are dropped");
+            dropped(Content::Skin, "bone '" + bn + "' has no node; its weights are dropped");
             continue;
           }
           jointByName.emplace(bn, static_cast<int>(skin.joints.size()));
@@ -627,7 +641,7 @@ private:
         const aiNodeAnim &na = *an.mChannels[c];
         const int node = nodeNamed(na.mNodeName.C_Str());
         if (node < 0) {
-          warn(std::string("animation channel for missing node '") + na.mNodeName.C_Str() + "' dropped");
+          dropped(Content::Animation, std::string("animation channel for missing node '") + na.mNodeName.C_Str() + "' dropped");
           continue;
         }
         animated_[node] = true;
@@ -659,13 +673,13 @@ private:
           out.channels.push_back(std::move(ch));
         }
         if (na.mPreState != aiAnimBehaviour_DEFAULT || na.mPostState != aiAnimBehaviour_DEFAULT)
-          warn("animation '" + out.name + "' pre/post behaviour ignored; it loops");
+          approximated(Content::Animation, "animation '" + out.name + "' pre/post behaviour ignored; it loops");
       }
       for (unsigned c = 0; c < an.mNumMorphMeshChannels; ++c) {
         const aiMeshMorphAnim &ma = *an.mMorphMeshChannels[c];
         const int node = morphNode(ma.mName.C_Str());
         if (node < 0) {
-          warn(std::string("morph channel '") + ma.mName.C_Str() + "' has no node; dropped");
+          dropped(Content::Animation, std::string("morph channel '") + ma.mName.C_Str() + "' has no node; dropped");
           continue;
         }
         std::size_t targets = 0;
@@ -684,7 +698,7 @@ private:
         out.channels.push_back(std::move(ch));
       }
       if (an.mNumMeshChannels)
-        warn("animation '" + out.name + "' swaps whole meshes; mesh channels dropped");
+        dropped(Content::Animation, "animation '" + out.name + "' swaps whole meshes; mesh channels dropped");
       if (!out.channels.empty()) out_.animations.push_back(std::move(out));
     }
   }
@@ -710,6 +724,26 @@ void applyFbxAxes(aiScene &s) {
   const aiMatrix4x4 m(r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, f.x, f.y, f.z, 0, 0, 0, 0, 1);
   if (m.IsIdentity()) return;
   s.mRootNode->mTransformation = m * s.mRootNode->mTransformation;
+}
+
+/// FBX files state how many centimetres one unit is, and X3D measures in
+/// metres. Assimp applies it only with aiProcess_GlobalScale, which rewrites
+/// every mesh; the root's transform does it here.
+void applyFbxUnits(aiScene &s, ImportWarnings &warnings) {
+  if (!s.mMetaData || !s.mRootNode) return;
+  double centimetres = 1; // what FBX assumes
+  float single = 0;
+  if (!s.mMetaData->Get("UnitScaleFactor", centimetres) && s.mMetaData->Get("UnitScaleFactor", single))
+    centimetres = static_cast<double>(single);
+  if (!(centimetres >= 1e-9 && centimetres <= 1e9)) {
+    warnings.push_back({Content::Hierarchy, Effect::Approximated,
+                        "the file's UnitScaleFactor is not usable; one unit is read as a centimetre"});
+    centimetres = 1;
+  }
+  const auto k = static_cast<ai_real>(centimetres * 0.01);
+  if (std::fabs(k - 1) < 1e-6f) return;
+  aiMatrix4x4 m;
+  s.mRootNode->mTransformation = aiMatrix4x4::Scaling(aiVector3D(k, k, k), m) * s.mRootNode->mTransformation;
 }
 
 /// Assimp's validation refuses a whole file for a mesh without vertices or
@@ -789,7 +823,6 @@ ImportScene AssimpSource::load(const std::string &path) {
   Assimp::Importer importer;
   importer.SetIOHandler(new ConfinedFiles(path)); // owned by the importer
   importer.SetPropertyBool(AI_CONFIG_IMPORT_FBX_PRESERVE_PIVOTS, false);
-  importer.SetPropertyBool(AI_CONFIG_FBX_CONVERT_TO_M, true);
   // Otherwise a file without meshes gets a made-up one along its joints.
   importer.SetPropertyBool(AI_CONFIG_IMPORT_NO_SKELETON_MESHES, true);
   const unsigned flags = aiProcess_Triangulate | aiProcess_JoinIdenticalVertices |
@@ -805,8 +838,13 @@ ImportScene AssimpSource::load(const std::string &path) {
   const bool useful = scene->mNumCameras || scene->mNumLights || scene->mNumAnimations;
   if ((scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) && (scene->mNumMeshes || !useful))
     throw std::runtime_error("assimp read '" + path + "' only partly (incomplete scene)");
-  if (hasExtension(path, {".fbx"})) applyFbxAxes(*const_cast<aiScene *>(scene));
   ImportScene out;
+  if (hasExtension(path, {".fbx"})) {
+    applyFbxAxes(*const_cast<aiScene *>(scene));
+    applyFbxUnits(*const_cast<aiScene *>(scene), out.warnings);
+  }
+  if (aiString notice; scene->mMetaData && scene->mMetaData->Get(AI_METADATA_SOURCE_COPYRIGHT, notice))
+    out.copyright = notice.C_Str();
   Reader(*scene, path, out).run();
   return out;
 }

@@ -380,7 +380,7 @@ impl Gpu {
             tex
         };
         let white = upload(1, 1, &[255; 4]);
-        let glyphs = upload(128, 64, include_bytes!("../generated/atlas.rgba"));
+        let glyphs = upload(256, 128, include_bytes!("../generated/atlas.rgba"));
         let empty_depth = texture(&device, [1; 3], DEPTH, 1, 1);
         let empty = device.create_buffer(&BufferDescriptor {
             label: None,

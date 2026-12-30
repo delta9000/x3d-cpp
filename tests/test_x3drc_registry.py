@@ -15,7 +15,7 @@ REPO = pathlib.Path(__file__).resolve().parents[1]
 REGISTRY = REPO / "docs" / "wiki" / "reference" / "x3drc-registry.yaml"
 PAGE = REPO / "docs" / "wiki" / "reference" / "x3drc.md"
 SERVER = REPO / "adapters" / "x3drc" / "src" / "server.cpp"
-NAME = r"(?:session|scene|update|events)\.[a-zA-Z]+"
+NAME = r"(?:session|scene|update|events|view|pointer)\.[a-zA-Z]+"
 
 
 def _registry():

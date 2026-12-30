@@ -1,8 +1,8 @@
 === value forms
 {"X3D": {"@version": "4.0", "@profile": "Immersive", "Scene": {"-children": [{"Shape": {"-geometry": [{"Box": {"@size": [1, 2, 3]}}], "-appearance": {"Appearance": {}}}}, {"WorldInfo": {"@title": "a", "@info": ["x", "y\"z"]}}, {"WorldInfo": {"@info": "\"p\" \"q\""}}, {"Group": {"@visible": false}}, {"Group": {"@visible": "false"}}, {"Transform": {"@translation": "1 2 3", "@scale": [1, 1]}}, {"Transform": {"@translation": [1e400, 2, 3]}}]}}}
 --- warnings
-Value: Transform.scale="1 1": expected 3 values, got 2 (line 1)
-Value: Transform.translation="1e400 2 3": '1e400' is not a number (line 1)
+Value: Transform.scale="1 1": expected 3 values, got 2; the default is kept (line 1)
+Value: Transform.translation="1e400 2 3": '1e400' is not a number; the default is kept (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>
@@ -14,8 +14,8 @@ Value: Transform.translation="1e400 2 3": '1e400' is not a number (line 1)
     <WorldInfo info="&quot;\&quot;p\&quot; \&quot;q\&quot;&quot;"/>
     <Group visible="false"/>
     <Group visible="false"/>
-    <Transform scale="1 1 0" translation="1 2 3"/>
-    <Transform translation="0 2 3"/>
+    <Transform translation="1 2 3"/>
+    <Transform/>
   </Scene>
 </X3D>
 === USE of an unknown name
@@ -239,7 +239,7 @@ Syntax: a value in "-children" is not a JSON object and was dropped
 Syntax: a value in "-children" is not a JSON object and was dropped
 Syntax: "Group" is not a JSON object and was dropped (line 1)
 Syntax: "Shape" is not a JSON object and was dropped (line 1)
-Value: Transform.translation="": expected 3 values, got 0 (line 1)
+Value: Transform.translation="": expected 3 values, got 0; the default is kept (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
   <Scene>

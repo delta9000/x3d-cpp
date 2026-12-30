@@ -41,6 +41,9 @@ x3d import model.glb -o out/model.x3d --verify --stats
 - The profile is the smallest that fits. Pass `--profile full` to keep Full.
 - `--verify` re-reads the output and checks the document and its ROUTEs.
   Exit code 3 means it found a diagnostic.
+- `--report loss.json` writes what the import dropped or approximated as JSON, and
+  `--fail-on-loss` makes exit code 4 mean that something was dropped. See
+  [Loss report](../reference/subsystems/cli-suite.md#loss-report).
 - A model with animations gets one looping TimeSensor per animation. Only the
   first starts enabled; pass `--autoplay all` or `--autoplay none` to change
   that.
@@ -104,7 +107,7 @@ sdk::ImportOptions opts;
 opts.outputPath = "out/model.x3d";   // texture urls are relative to this
 opts.hanim = true;                   // optional standard joint names and rest frame
 sdk::ImportResult r = sdk::importFile("model.glb", opts);
-for (const auto &w : r.report.allWarnings()) std::cerr << w << "\n";
+for (const auto &w : r.report.allWarnings()) std::cerr << w.message << "\n";
 std::ofstream("out/model.x3d") << sdk::XmlWriter{}.writeDocument(r.document);
 ```
 

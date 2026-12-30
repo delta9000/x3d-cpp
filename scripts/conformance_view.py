@@ -311,6 +311,13 @@ def unresolved_findings(findings: list[dict], nodes: dict[str, NodeFact],
 NON_FIELDS = {"DEF", "USE", "IS", "class", "id", "style"}
 
 
+def is_field(field) -> bool:
+    """Whether a UOM entry is an X3D field. `style` is one on the font style
+    nodes, which declare it with a vocabulary; elsewhere it is the CSS attribute."""
+    name = field.x3d_name or field.name
+    return name not in NON_FIELDS or (name == "style" and bool(field.simple_type))
+
+
 def scene_field_refs(doc: dict) -> set[str]:
     """`DEF.field` references a scene's expectations and inputs read or write."""
     refs: set[str] = set()
@@ -503,7 +510,7 @@ def build_model(repo: pathlib.Path) -> dict:
     findings = load_findings(conf_dir / "findings.yaml")
     finding_errors = findings_schema_errors(findings)
     uom_nodes, _, _ = load_uom_model(repo)
-    node_fields = {name: {f.x3d_name or f.name for f in n.fields} - NON_FIELDS
+    node_fields = {name: {f.x3d_name or f.name for f in n.fields if is_field(f)}
                    for name, n in uom_nodes.items() if not n.is_abstract}
     for fid, errs in field_reference_errors(findings, node_fields).items():
         finding_errors.setdefault(fid, []).extend(errs)
@@ -847,7 +854,7 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
           "|---|---|---|---|---|---|---|---|---|"]
     for fld in sorted(uom.fields, key=lambda f: (f.x3d_name or f.name).lower()):
         fname = fld.x3d_name or fld.name
-        if fname in NON_FIELDS:
+        if not is_field(fld):
             continue
         scenes = len(n["field_scenes"].get(fname, []))
         L.append(f"| `{fname}` | {fld.type} | {fld.accessType} | {_default(fld)} | {_md(_range(fld))} "

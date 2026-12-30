@@ -643,6 +643,8 @@ std::string collectFieldValue(VrmlTokenizer &tok, X3DFieldType type) {
   for (int i = 0; i < n && !tok.atEnd() && !tok.peek().isPunct('}') &&
                   !tok.peek().isPunct(']');
        ++i) {
+    // A word after a number is the next field's name: the value is short.
+    if (i > 0 && tok.peek().kind == VrmlToken::Kind::Identifier) break;
     if (!out.empty())
       out += ' ';
     out += tok.next().text;

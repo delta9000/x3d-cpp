@@ -580,7 +580,7 @@ TEST_CASE("cgltf: transmission is read, and other unread extensions are reported
   CHECK(s.materials[0].transmission == doctest::Approx(0.6f));
   auto warned = [&](const std::string &ext) {
     for (const auto &w : s.warnings)
-      if (w.find(ext) != std::string::npos) return true;
+      if (w.message.find(ext) != std::string::npos) return true;
     return false;
   };
   CHECK(warned("KHR_materials_sheen"));
@@ -594,7 +594,7 @@ TEST_CASE("cgltf: a required material extension imports with a warning") {
       b, "", ",\"extensionsUsed\":[\"KHR_materials_sheen\"],\"extensionsRequired\":[\"KHR_materials_sheen\"]")));
   CHECK(s.meshes.size() == 1);
   REQUIRE(s.warnings.size() == 1);
-  CHECK(s.warnings[0].find("KHR_materials_sheen") != std::string::npos);
+  CHECK(s.warnings[0].message.find("KHR_materials_sheen") != std::string::npos);
 }
 
 TEST_CASE("cgltf: a transmission texture leaves the material opaque, a volume is read in world metres") {
@@ -790,7 +790,7 @@ TEST_CASE("cgltf: only a complete HAnim marker folds palette entry zero") {
   CHECK(joint->getName() == (marked ? "knee/left" : "Joint"));
   CHECK(h->getName() == (marked ? "Actor" : "Humanoid"));
   CHECK(h->getInfo().empty());
-  CHECK(h->getSkeletalConfiguration() == "BASIC");
+  CHECK(h->getSkeletalConfiguration() == "CUSTOM"); // it holds the bind pose
   CHECK(result.document.version == (fields.find("\"loa\":5") == std::string::npos ? "4.0" : "4.1"));
 }
 
@@ -852,7 +852,7 @@ TEST_CASE("cgltf: unsupported TANGENT is reported without discarding geometry") 
   CHECK(out.report.emit.shapes == 1);
   CHECK(out.document.version == "4.0");
   CHECK(std::any_of(out.report.warnings.begin(), out.report.warnings.end(),
-                    [](const auto &w) { return w.find("TANGENT") != std::string::npos; }));
+                    [](const auto &w) { return w.message.find("TANGENT") != std::string::npos; }));
 }
 
 TEST_CASE("cgltf: one bad TANGENT drops the whole stream but preserves the triangle") {
@@ -868,7 +868,7 @@ TEST_CASE("cgltf: one bad TANGENT drops the whole stream but preserves the trian
   CHECK(out.document.version == "4.0");
   CHECK(sdk::XmlWriter{}.writeDocument(out.document).find("<Tangent") == std::string::npos);
   CHECK(std::any_of(out.report.emit.warnings.begin(), out.report.emit.warnings.end(),
-                    [](const auto &s) { return s.find("tangent") != std::string::npos; }));
+                    [](const auto &s) { return s.message.find("tangent") != std::string::npos; }));
 }
 
 TEST_CASE("cgltf: a TANGENT component just above 1 from float rounding is clamped") {
@@ -886,16 +886,20 @@ TEST_CASE("cgltf: a TANGENT component just above 1 from float rounding is clampe
 
 TEST_CASE("import: allWarnings holds the backend's, the emitter's and the textures' warnings") {
   imp::ImportReport report;
-  report.warnings = {"backend"};
-  report.emit.warnings = {"emitter"};
+  report.warnings = {{imp::ImportWarning::Content::File, imp::ImportWarning::Effect::Dropped, "backend"}};
+  report.emit.warnings = {{imp::ImportWarning::Content::Light, imp::ImportWarning::Effect::Approximated, "emitter", 3}};
   report.textures.missing = {"gone.png"};
   report.textures.unpacked = {"a", "b"};
   const auto all = report.allWarnings();
   REQUIRE(all.size() == 4);
-  CHECK(all[0] == "backend");
-  CHECK(all[1] == "emitter");
-  CHECK(all[2] == "texture not found: gone.png");
-  CHECK(all[3].starts_with("2 materials keep in separate images"));
+  CHECK(all[0].message == "backend");
+  CHECK(all[1].message == "emitter");
+  CHECK(all[2].message == "texture not found: gone.png");
+  CHECK(all[3].message.starts_with("2 materials keep in separate images"));
+  CHECK(std::string(imp::contentName(all[2].content)) == "texture");
+  CHECK(std::string(imp::effectName(all[2].effect)) == "dropped");
+  CHECK(all[3].effect == imp::ImportWarning::Effect::Approximated);
+  CHECK(all[3].count == 2);
 }
 
 TEST_CASE("cgltf: normalized signed TANGENT includes the most negative integer") {
@@ -989,7 +993,7 @@ TEST_CASE("cgltf: out-of-range TEXCOORD_n and texCoord indices are reported, not
   CHECK(s.materials[0].textures.baseColor->uvSet == 0);
   int reported = 0;
   for (const auto &w : s.warnings)
-    if (w.find("TEXCOORD_2000000000") != std::string::npos || w.find("texCoord 2000000000") != std::string::npos)
+    if (w.message.find("TEXCOORD_2000000000") != std::string::npos || w.message.find("texCoord 2000000000") != std::string::npos)
       ++reported;
   CHECK(reported == 2);
 }
@@ -1035,4 +1039,31 @@ TEST_CASE("cgltf: nesting, node depth and shared data are bounded") {
     R"(","extensions":{"EXT_mesh_gpu_instancing":{"attributes":{"TRANSLATION":0}}}}]})";
   CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("instances.gltf", instances)),
                        doctest::Contains("import budget"), std::runtime_error);
+}
+
+TEST_CASE("cgltf: the copyright notice becomes a rights meta") {
+  Buffer b;
+  std::string json = triangleGltf(b, "", "");
+  const std::string version = "\"version\":\"2.0\"";
+  REQUIRE(json.find(version) != std::string::npos);
+  json.replace(json.find(version), version.size(), version + ",\"copyright\":\"\\u00a9 \\\"A\\\" & Co\"");
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("copyright.gltf", json));
+  CHECK(s.copyright == "\xC2\xA9 \"A\" & Co");
+  const auto document = imp::emitDocument(s);
+  REQUIRE(document.head.meta.size() == 1);
+  CHECK(document.head.meta[0].name == "rights");
+  CHECK(document.head.meta[0].content == s.copyright);
+}
+
+TEST_CASE("cgltf: the variants and materials left out are named") {
+  Buffer b;
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("variants.gltf", triangleGltf(
+      b, ",\"material\":0,\"extensions\":{\"KHR_materials_variants\":{\"mappings\":["
+         "{\"material\":0,\"variants\":[0]},{\"material\":1,\"variants\":[1]}]}}",
+      ",\"extensionsUsed\":[\"KHR_materials_variants\"],"
+      "\"extensions\":{\"KHR_materials_variants\":{\"variants\":[{\"name\":\"beach\"},{\"name\":\"street\"}]}},"
+      "\"materials\":[{\"name\":\"sand\"},{\"name\":\"asphalt\"}]")));
+  REQUIRE(s.warnings.size() == 1);
+  CHECK(s.warnings[0].message.find("beach, street") != std::string::npos);
+  CHECK(s.warnings[0].message.find("materials left out: asphalt") != std::string::npos);
 }

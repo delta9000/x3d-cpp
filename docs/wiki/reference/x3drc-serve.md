@@ -68,7 +68,17 @@ milliseconds); a sign or a suffix is an error.
 | `maxClientBytes` | 67108864 | `maxClientBytes` |
 | `maxClientRoutes` | 4096 | `maxClientRoutes` |
 | `maxClientPlacements` | 100000 | `maxClientPlacements` |
+| `maxPictureSide` | 1024 | `maxPictureSide` |
 | `serviceBudgetMs` | 4 | how long to go on answering requests before returning to the clock |
+
+## Pictures and the pointer
+
+| Topic | Behaviour |
+|---|---|
+| Pictures | [`view.render`](x3drc.md#pictures-and-clicks) draws with the CPU renderer, on the thread that ticks: a large picture of a heavy scene delays the next tick |
+| Pointer | The pointing-device sensors and Anchors run, and only `pointer.click` moves the pointer |
+| An Anchor that is clicked | Binds a `#Viewpoint` of the scene. Any other url is written to stderr and not loaded |
+| Files | Textures and other assets are read from the scene's directory and below |
 
 ## Clock
 

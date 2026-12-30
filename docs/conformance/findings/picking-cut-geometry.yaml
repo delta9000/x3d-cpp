@@ -1,0 +1,18 @@
+- id: PICKING-VIEWPORT-NODE
+  nodes: [Viewport, TouchSensor, PlaneSensor, SphereSensor, CylinderSensor, Anchor]
+  component: Layering
+  clause: "35.4.3"
+  severity: minor
+  status: open
+  fields: [Viewport.clipBoundary]
+  summary: "A pointer meets the children of a Viewport node where they would stand without its clipBoundary, not where they are drawn."
+  note: "The viewport field of Layer and LayoutLayer is honoured. X3DExecutionContext::pickPointerLayer takes one ray for a layer; the content of a Viewport node needs a ray through its own region."
+
+- id: PICKING-CLIP-PLANE
+  nodes: [ClipPlane, TouchSensor, PlaneSensor, SphereSensor, CylinderSensor, Anchor]
+  component: Rendering
+  clause: "11.4.1"
+  severity: minor
+  status: open
+  summary: "Geometry that a ClipPlane cuts away still takes the pointer, and covers what is visible behind it."
+  note: "PickSystem intersects whole meshes and does not look at the enclosing ClipPlanes."

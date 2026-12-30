@@ -13,11 +13,15 @@ set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/cpuraster/ImageWrite.cp
 add_executable(x3d_cpu_raster
     "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/cpuraster/ImageWrite.cpp")
-target_link_libraries(x3d_cpu_raster PRIVATE x3d_cpp::x3d_cpp x3d_cpp::import x3d_stb)
+target_link_libraries(x3d_cpu_raster PRIVATE x3d_cpp::sdk x3d_cpp::import x3d_stb)
 x3d_utf8_executable(x3d_cpu_raster)
 if(TARGET x3d_curl)
     target_link_libraries(x3d_cpu_raster PRIVATE x3d_curl)
     target_compile_definitions(x3d_cpu_raster PRIVATE X3D_CPURASTER_CURL=1)
+endif()
+if(TARGET x3d_quickjs)
+    target_link_libraries(x3d_cpu_raster PRIVATE x3d_quickjs)
+    target_compile_definitions(x3d_cpu_raster PRIVATE X3D_CPURASTER_SCRIPT=1)
 endif()
 target_include_directories(x3d_cpu_raster PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party")
@@ -91,6 +95,15 @@ set_tests_properties(x3d_cpuraster_inline_glb PROPERTIES
 add_test(NAME x3d_cpuraster_inline_missing COMMAND x3d_cpu_raster --headless "${_x3d_inline_glb}")
 set_tests_properties(x3d_cpuraster_inline_missing PROPERTIES
     PASS_REGULAR_EXPRESSION "Inline 'Missing' not loaded: could not load 'missing.glb'")
+
+# --animate runs the scene's Scripts and prints what they print.
+if(TARGET x3d_quickjs)
+    add_test(NAME x3d_cpuraster_animate_script COMMAND x3d_cpu_raster --animate --fps 2 --duration 1
+        --frames-dir "${CMAKE_CURRENT_BINARY_DIR}" -w 32 -H 24
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/assets/animate_script.x3d")
+    set_tests_properties(x3d_cpuraster_animate_script PROPERTIES
+        PASS_REGULAR_EXPRESSION "script Mixer \\(frame 1\\): fraction 0.25")
+endif()
 
 # Bundled scenes whose images lie in subdirectories, some beside an Inline.
 foreach(scene IN ITEMS skybox_pbr lion_head_garden)

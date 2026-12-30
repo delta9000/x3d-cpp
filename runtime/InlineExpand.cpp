@@ -47,6 +47,18 @@ std::string unresolvedDetail(const std::vector<std::string> &urls) {
   return detail;
 }
 
+void describeLoadFailure(const std::vector<std::string> &urls,
+                         const std::optional<UnreadableDocument> &unreadable, std::string &detail,
+                         extract::ResourceDiagnostic &resource) {
+  using Reason = extract::ResourceDiagnostic::Reason;
+  detail = unresolvedDetail(urls);
+  resource.reason = unreadable ? Reason::Malformed : Reason::Unresolved;
+  resource.url = unreadable ? unreadable->url : urls.size() == 1 ? urls.front() : std::string();
+  if (!unreadable) return;
+  detail += (urls.size() > 1 ? "; '" + unreadable->url + "' is malformed (" : ", which is malformed (") +
+            unreadable->reason + ")";
+}
+
 // Write `value` into field `name` of `n` when the node has it.
 template <class T> void setIfPresent(X3DNode &n, const char *name, T value) {
   const FieldInfo *f = findField(n, name);
@@ -284,6 +296,7 @@ namespace x3d::runtime {
 namespace {
 
 thread_local InlineLoadBatch *activeBatch = nullptr;
+thread_local LoadFailureScope *activeFailures = nullptr;
 
 // Node types whose read result lives partly outside node fields, or whose
 // content depends on where the document is loaded.
@@ -327,6 +340,13 @@ bool checkCloneable(const Scene &scene, const SFNode &node,
 } // namespace
 
 InlineLoadBatch *InlineLoadBatch::active() { return activeBatch; }
+
+LoadFailureScope::LoadFailureScope() : outer_(std::exchange(activeFailures, this)) {}
+LoadFailureScope::~LoadFailureScope() { activeFailures = outer_; }
+
+void LoadFailureScope::note(const std::string &url, const std::string &reason) {
+  if (activeFailures && !activeFailures->first_) activeFailures->first_ = {url, reason};
+}
 
 InlineLoadBatchScope::InlineLoadBatchScope() {
   if (activeBatch) return;
@@ -481,11 +501,14 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     std::optional<InlineWarning> cycle;
     bool rejected = false;
     std::size_t candidate = 0;
+    std::optional<UnreadableDocument> unreadable; // met before a pending candidate
     if (auto saved = scene.pendingInlineFallbacks.extract(inl.get());
         !saved.empty() && saved.mapped().urls == urls) {
       candidate = saved.mapped().candidate;
       rejected = saved.mapped().rejectedCapabilities;
+      unreadable = std::move(saved.mapped().unreadable);
     }
+    LoadFailureScope failures;
     try {
       if (!checkCapabilities) {
         child = load(urls, sourceBase);
@@ -520,7 +543,8 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       if (cycle) report(std::move(*cycle));
       if (candidate > 0)
         scene.pendingInlineFallbacks.emplace(inl.get(),
-            Scene::InlineFallbackCursor{std::move(urls), candidate, rejected});
+            Scene::InlineFallbackCursor{std::move(urls), candidate, rejected,
+                unreadable ? std::move(unreadable) : failures.first()});
       scene.pendingInlines.insert(inl.get());
       return;
     } catch (const InlineCycleError &error) {
@@ -545,9 +569,13 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
         scene.refusedInlines.insert_or_assign(inl, urls);
       }
       if (cycle || rejected) return;
-      report({InlineWarning::Kind::UnresolvedUrl, inl->getDEF(),
-                          unresolvedDetail(urls),
-                          typed(extract::ResourceDiagnostic::Reason::Unresolved, "")});
+      if (!unreadable) unreadable = failures.first();
+      InlineWarning warning{unreadable ? InlineWarning::Kind::LoadError
+                                       : InlineWarning::Kind::UnresolvedUrl,
+                            inl->getDEF(), {},
+                            typed(extract::ResourceDiagnostic::Reason::Unresolved, "")};
+      describeLoadFailure(urls, unreadable, warning.detail, warning.resource);
+      report(std::move(warning));
       return; // node stays un-expanded; round-trips normally (no map entry)
     }
     // Child-document warnings arrive typed Source with the fetched URL; name
@@ -617,6 +645,7 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     std::shared_ptr<Scene> child;
     std::shared_ptr<X3DNode> geometry;
     bool cycle = false;
+    LoadFailureScope failures;
     for (const std::string &raw : urls) {
       const std::size_t hash = raw.find('#');
       const std::string candidate = raw.substr(0, hash);
@@ -655,8 +684,11 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
     }
     scene.pendingInlines.erase(ig.get());
     if (!child) {
-      warn(InlineWarning::Kind::UnresolvedUrl, extract::ResourceDiagnostic::Reason::Unresolved,
-           "", unresolvedDetail(urls));
+      extract::ResourceDiagnostic failed;
+      std::string detail;
+      describeLoadFailure(urls, failures.first(), detail, failed);
+      warn(failures.first() ? InlineWarning::Kind::LoadError : InlineWarning::Kind::UnresolvedUrl,
+           failed.reason, failed.url, std::move(detail));
       if (cycle) scene.refusedInlines.insert_or_assign(ig, urls);
       return;
     }

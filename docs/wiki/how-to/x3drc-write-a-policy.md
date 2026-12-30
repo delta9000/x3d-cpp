@@ -58,7 +58,7 @@ node of a `type`, and lists field names, or `"*"` for all of them.
 A rule with `at` stays with the node it named when the server started. A `type` rule matches that node type exactly, not types derived from it. Name fields by their
 canonical name (`translation`, not `set_translation`). A node that no
 rule names does not exist for an observer or operator: queries skip it and addresses to it
-get `denied`.
+get `not_found`, the same as a name that does not exist.
 
 Exposing a field also grants what the scene does with it. A write to an exposed field runs
 the ROUTEs, Scripts and Systems behind it, which may change fields you did not expose.
@@ -97,7 +97,20 @@ with one of the entries; leave it out when the scene needs none. Name a folder t
 an editor may show, since the host fetches with its own access. The exact rules are in
 [Roles and policy](../reference/x3drc.md#roles-and-policy).
 
-## 5. Allow browsers and host names
+## 5. Give pictures and clicks to other roles
+
+Only editors and admins may ask for a [picture or click in the scene](../reference/x3drc.md#pictures-and-clicks).
+`picture` and `pointer` name a lower role:
+
+```json
+{"picture": "observer", "pointer": "operator"}
+```
+
+A picture shows the whole scene, also nodes that no `expose` rule names. A click does whatever the
+author's sensors do, also to fields that the role may not write. Leave both out when the policy is
+there to hide or protect something in view.
+
+## 6. Allow browsers and host names
 
 A WebSocket upgrade with an `Origin` header is refused unless the origin is listed. The
 console page that `x3drc-serve --console` serves is always allowed for its own origin.
@@ -113,7 +126,7 @@ console page that `x3drc-serve --console` serves is always allowed for its own o
 `127.0.0.1`, `::1` and the bound address are accepted, which keeps DNS-rebinding pages out.
 Set it when a proxy or another name sits in front.
 
-## 6. Set the stdio role
+## 7. Set the stdio role
 
 A stdio session has no token. `"stdio": "observer"` sets its role; `--stdio-role` on the
 command line overrides it. The default is `operator`.

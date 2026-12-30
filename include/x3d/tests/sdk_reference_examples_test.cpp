@@ -198,6 +198,42 @@ void pointer() {
   check(session->pickAll(ray).hits.size() == 1, "one surface under the cursor");
 }
 
+void clickAndWalk() {
+  sdk::SessionOptions options;
+  options.interaction.pointingSensors = true;
+  options.interaction.navigation = true;
+  auto session = open(std::move(options));
+  double now = 0;
+  session->tick(now);
+  session->fullSnapshot();
+  const float mouseX = 400, mouseY = 300;
+  std::vector<double> clicks;
+  // --8<-- [start:click-and-walk]
+  sdk::X3DExecutionContext &world = session->context();
+  world.setSurface({800, 600}); // the window, again when its size changes
+  const auto button = session->findDef("Touch");
+  world.observe(button.get(), "touchTime", [&](const auto &) {
+    clicks.push_back(sdk::readField<x3d::core::SFTime>(*button, "touchTime").value_or(0));
+  });
+
+  for (const bool pressed : {true, false}) {
+    sdk::RuntimeSession::WindowPointer mouse;
+    mouse.x = mouseX; // from the window's top left corner
+    mouse.y = mouseY;
+    mouse.button = pressed;
+    session->setPointer(mouse);
+    session->tick(now += 1.0 / 60);
+  }
+
+  world.keys().setKey(sdk::NavigationSystem::kKeyForward, true); // W went down
+  session->tick(now += 1.0 / 60);
+  session->tick(now += 1.0 / 60);
+  world.keys().setKey(sdk::NavigationSystem::kKeyForward, false);
+  // --8<-- [end:click-and-walk]
+  check(clicks.size() == 1, "one click");
+  check(session->extractor().camera().viewMatrix.m[14] > -10, "the viewer came closer");
+}
+
 void fields() {
   auto session = open();
   std::vector<float> heights;
@@ -323,6 +359,7 @@ int main() {
   resources();
   sceneMenu();
   pointer();
+  clickAndWalk();
   fields();
   sceneEdits();
   batchEdit();

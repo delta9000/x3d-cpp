@@ -158,6 +158,12 @@ void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
       return std::any_of(doc_.inlineWarnings.begin(), doc_.inlineWarnings.end(), [&](const auto &w) {
         return w.kind == again.kind && w.line == again.line && w.inlineDEF == again.inlineDEF &&
                w.detail == again.detail && w.resource.sourceUrl == again.resource.sourceUrl;
+      }) || std::any_of(doc_.inlineWarnings.begin(), doc_.inlineWarnings.end(), [&](const auto &w) {
+        // A failure inside an Inlined file came with that file in front.
+        return w.kind == InlineWarning::Kind::SourceWarning &&
+               w.resource.reason == again.resource.reason && w.resource.nodeType == again.resource.nodeType &&
+               w.resource.nodeDEF == again.resource.nodeDEF && w.resource.url == again.resource.url &&
+               w.resource.sourceUrl == again.resource.sourceUrl && w.detail.ends_with(": " + again.detail);
       });
     });
   doc_.inlineWarnings.insert(doc_.inlineWarnings.end(), pending.begin(),
@@ -218,7 +224,85 @@ void indexPickSlots(ChildSlots &slots, const Scene &scene, const X3DNode *parent
   }
 }
 
+// The PROTO instance and the Inline scene that each step down a path enters.
+class PathScopes {
+public:
+  explicit PathScopes(const Scene &scene) : root_(scene), scope_(&scene) {}
+  void enter(PickPathStep &step) {
+    const auto proto = scope_->expandedSources.find(const_cast<X3DNode *>(step.node));
+    if (proto != scope_->expandedSources.end()) step.protoInstance = &proto->second;
+    const auto mount = root_.expandedInlineScenes.find(step.node);
+    if (mount == root_.expandedInlineScenes.end() || !mount->second) return;
+    step.inlineScene = scope_ = mount->second.get();
+  }
+
+private:
+  const Scene &root_;
+  const Scene *scope_;
+};
+
 } // namespace
+
+std::vector<PickPathStep> RuntimeSession::itemPath(extract::RenderItemId item) const {
+  std::vector<PickPathStep> steps;
+  const auto &placement = extractor_.item(item);
+  PathScopes scopes(scene());
+  const X3DNode *parent = nullptr;
+  for (const auto *node : placement.path) {
+    // The scene may have changed since the extraction: `node` is read only
+    // once it is found below its parent.
+    ChildSlots slot{{node, {}}};
+    indexPickSlots(slot, scene(), parent);
+    auto &step = slot.at(node);
+    if (!step.node && !parent && placement.renderedTexture == node && inScene(node)) step.node = node;
+    if (!step.node) return {};
+    scopes.enter(steps.emplace_back(step));
+    parent = node;
+  }
+  return steps;
+}
+
+void RuntimeSession::setPointer(const WindowPointer &pointer) {
+  if (!std::isfinite(pointer.x) || !std::isfinite(pointer.y))
+    throw std::invalid_argument("pointer position must be finite");
+  const auto surface = ctx_.surface();
+  const extract::ViewportRegion whole{0, 0, surface.width, surface.height};
+  const float x = pointer.x, y = static_cast<float>(surface.height) - pointer.y;
+  // Navigation and the pointer ray use the active layer's camera and region.
+  const auto steer = [&](const extract::ViewportRegion &region, const Ray &ray) {
+    ctx_.setPointerScreen((x - static_cast<float>(region.x)) / static_cast<float>(region.width),
+                          (y - static_cast<float>(region.y)) / static_cast<float>(region.height));
+    ctx_.setPointer(ray);
+  };
+  std::vector<PointerState::LayerRay> rays;
+  bool steered = false;
+  for (const auto &layer : extractor_.layers()) {
+    const auto region = extract::viewportRegion(layer.viewport, surface.width, surface.height);
+    if (region.empty()) continue;
+    float range = 0; // a host projection sets it
+    const auto ray = extract::cameraRay(layer.camera, region, x, y, &range);
+    if (range == 0) {
+      const float depth = -layer.camera.viewMatrix.transformDirection(ray.direction).z;
+      range = layer.camera.farLimited && depth > 0 ? layer.camera.farPlane / depth
+                                                   : std::numeric_limits<float>::infinity();
+    }
+    // Rows count down from the top, so the top edge is inside and the bottom one is not.
+    const bool inside = x >= static_cast<float>(region.x) && y > static_cast<float>(region.y) &&
+                        x < static_cast<float>(region.x + region.width) &&
+                        y <= static_cast<float>(region.y + region.height);
+    // Outside its viewport a layer keeps the ray for a drag in progress.
+    rays.push_back({layer.node, ray, inside && layer.pickable ? range : 0});
+    if (!layer.active) continue;
+    steer(region, ray);
+    steered = true;
+  }
+  if (!steered) steer(whole, extract::cameraRay(extractor_.camera(), whole, x, y));
+  ctx_.setPointerLayerRays(std::move(rays), true);
+  ctx_.setPointerModifiers(pointer.modifiers & (kModifierShift | kModifierCtrl | kModifierAlt));
+  // The button change is queued with the state so far, presence included.
+  ctx_.setPointerPresent(pointer.present);
+  ctx_.setPointerButton(pointer.button);
+}
 
 RuntimeSession::NavigationState RuntimeSession::navigationState() {
   NavigationState state;
@@ -343,18 +427,11 @@ PickHits RuntimeSession::collectPicks(std::optional<Ray> ray, std::size_t capaci
     hit.budgetExceeded = result.budgetExceeded;
     if (const auto item = extractor_.placement(hit.path)) hit.itemId = *item;
 
-    const Scene *scope = &scene();
+    PathScopes scopes(scene());
     const X3DNode *parent = nullptr;
     hit.steps.reserve(hit.path.size());
     for (const auto *node : hit.path) {
-      auto &step = hit.steps.emplace_back(slots.at(parent).at(node));
-      const auto proto = scope->expandedSources.find(const_cast<X3DNode *>(node));
-      if (proto != scope->expandedSources.end()) step.protoInstance = &proto->second;
-      if (const auto mount = scene().expandedInlineScenes.find(node);
-          mount != scene().expandedInlineScenes.end() && mount->second) {
-        step.inlineScene = mount->second.get();
-        scope = step.inlineScene;
-      }
+      scopes.enter(hit.steps.emplace_back(slots.at(parent).at(node)));
       parent = node;
     }
   }

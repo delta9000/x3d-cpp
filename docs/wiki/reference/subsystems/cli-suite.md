@@ -1,11 +1,12 @@
 ---
 title: CLI suite
-summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run and view commands; the first SDK consumer.
-tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, view]
+summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run, render and view commands; the first SDK consumer.
+tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, render, view]
 updated: 2026-12-29
 related:
   - ../../explanation/architecture.md
   - ../gates.md
+  - ../../how-to/draw-a-picture-of-a-scene.md
   - ../../explanation/decisions/0001-ext-firewall.md
 ---
 
@@ -31,6 +32,7 @@ its data files through `tools/install_layout.hpp`.
 | `x3d canonicalize input -o output.x3d` | Write canonical XML |
 | `x3d sim input --ticks 120` | Tick the behavior runtime and trace changed fields |
 | `x3d run input scenario` | Run the scene under timed pointer, key, viewer and event input and print the [scene-suite](../scene-suite.md) JSON trace |
+| `x3d render input -o output.png` | Draw a picture of the scene at a time and from a viewpoint, and say why an empty one is empty. See [Pictures](#pictures) |
 | `x3d view input` | Serve the scene to the [browser viewer](../examples/web.md) on 127.0.0.1 and reload it when a file under its folder changes; with `--edit`, edit it in the page and save it back |
 
 Rules shared by every command:
@@ -43,15 +45,16 @@ Rules shared by every command:
 | Numbers | The whole value must be a number in range: `--fps 30x` is a usage error |
 | Output path | `-o -` is stdout. A second output path is a usage error |
 | Usage error | `error: <what is wrong>` and `Run 'x3d <command> --help' for usage.` on stderr, before anything is written |
-| Scene warnings | Every command that reads a scene, except `validate`, prints `warning: <category>: <text>` on stderr for each reader, range, PROTO and Inline problem (`reader`, `range`, `proto`, `inline`). `extract`, `sim` and `run` add `route` for a ROUTE the runtime drops. They do not change the exit code |
+| Scene warnings | Every command that reads a scene, except `validate`, prints `warning: <category>: <text>` on stderr for each reader, range, PROTO and Inline problem (`reader`, `range`, `proto`, `inline`). `extract`, `sim`, `run` and `render` add `route` for a ROUTE the runtime drops. They do not change the exit code |
 | Terminal text | Warnings and human-readable reports print scene control bytes (C0, DEL) as `\xNN` |
 
 | Exit code | Meaning |
 |---|---|
 | 0 | Done, warnings included |
-| 1 | Usage error; also a scenario error in `run`, and no viewer site in `view` |
-| 2 | The input cannot be read or parsed, the run fails, the output (stdout too) cannot be written, `convert` would lose content, or `extract` hits a walk or vertex limit |
-| 3 | `validate` found something, or `import --verify` did |
+| 1 | Usage error; also a scenario error in `run` and `render`, an unknown viewpoint in `render`, and no viewer site in `view` |
+| 2 | The input cannot be read or parsed, the run fails, the output (stdout too) cannot be written, or `extract` hits a walk or vertex limit |
+| 3 | `validate` found something, or `import --verify` did, or `render` drew an empty picture |
+| 4 | Content was lost: `convert` stopped before writing, or `--fail-on-loss` was given and the output lacks something. See [Loss report](#loss-report) |
 
 ## Options
 
@@ -60,8 +63,10 @@ Rules shared by every command:
 | `convert` | `-o <output>` or a second path | Output file |
 | | `-f xml\|vrml\|vrml97\|json` | Output encoding; required for stdout |
 | | `--precision N`, `--allow-lossy` | See [Convert](#convert) |
+| | `--report <file>`, `--fail-on-loss` | See [Loss report](#loss-report); `extract` and `import` take them too |
 | `validate` | `--json` | Print the report as JSON |
 | | `--assets` | Also check local files. See [Validation](#validation) |
+| | `--no-hints` | Leave out the hints |
 | `extract` | `-o <output>` | Output file |
 | | `-f stl\|glb` | Output format |
 | | `--allow-partial` | Write a partial snapshot if extraction reaches a walk or vertex limit |
@@ -75,7 +80,51 @@ Rules shared by every command:
 | | `--json` | Print the trace as JSON |
 | | `--java`, `--java-classpath CP` | Run Java Scripts |
 | `run` | `--batch` | Read `scene scenario` pairs from stdin |
+| `render` | See [Pictures](#pictures) | |
 | `view` | `--edit`, `--port N`, `--site DIR`, `--open` | See [Live view](#live-view) |
+
+## Loss report
+
+`import`, `convert` and `extract` print what they drop or approximate on stderr.
+Two options make that usable from a program:
+
+| Option | Effect |
+|---|---|
+| `--report <file>` | Write the losses as JSON, also when the command fails or refuses. `-` is stdout, and a usage error when the output goes there too. A usage error writes no report. Missing directories are created |
+| `--fail-on-loss` | Exit 4 when something was dropped. The output is still written. An approximation does not count, and neither does `metadata` (`<meta>` statements, WorldInfo, Metadata nodes): the report lists it, but most scenes have some |
+
+```sh
+x3d extract scene.x3d -o scene.glb --report loss.json --fail-on-loss
+```
+
+| Key | Value |
+|---|---|
+| `command`, `input`, `output` | What ran; `output` is `-` for stdout |
+| `status` | `ok` (nothing dropped but `metadata`), `lossy` (something dropped, output written), `refused` (`convert` stopped before writing), `invalid` (`import --verify` found issues) or `failed` |
+| `exitCode` | The exit code of the command |
+| `error` | What went wrong, for `refused`, `invalid` and `failed` |
+| `losses` | One object per kind of loss |
+| `stats` | Counts of what was written, for `import` and `extract` |
+
+| Key of a loss | Value |
+|---|---|
+| `effect` | `dropped` or `approximated` |
+| `content` | What it concerns, from the table below |
+| `count` | How many times it happened |
+| `message` | The text printed on stderr |
+| `line` | Line of the input, when known |
+| `file` | The inlined file the loss is in; absent for the input itself. `line` is then a line of that file |
+| `nodes` | Up to 20 of the nodes: `type`, and `def` and `line` when known. A node of an Inline has the line of its own file |
+
+| Command | `content` |
+|---|---|
+| `import` | `file`, `extension`, `hierarchy`, `geometry`, `material`, `texture`, `light`, `camera`, `environment`, `animation`, `skin` |
+| `convert` | `node`, `field`, `value`, `syntax`, `header`; for VRML97 also `metadata`, `route`, `statement` |
+| `extract` | The reader's, as for `convert`, `file` (an Inline that did not load), and `import`'s for a model an Inline names. STL and GLB: `geometry`, `hierarchy` (shapes the scene does not show), `text`, `volume`, `particles`. GLB: `route`, `texture`, `material`, `light`, `environment`, `animation`, `skin`, `sound`, `script`, `interaction`, `physics`, `network`, `navigation`, `metadata` |
+
+STL holds triangles only, so for STL `extract` lists lost geometry and not the
+materials, lights and behaviour that no STL file has. What the reader discards in
+an EXTERNPROTO's file is not listed.
 
 ## Extract
 
@@ -100,6 +149,8 @@ resolved against its document, inside the input file's directory, and at most
 256 MiB. Any other texture stays an external url.
 Canonical output is described in [canonical XML](canonical-xml.md).
 
+Text is exported as blank rectangles: the command has no font to draw letters with.
+
 ## Convert
 
 Give the output path as the second argument or with `-o`. The extension picks
@@ -120,7 +171,7 @@ VRML97 down-conversion warnings go to stderr and permit output. The
 the mappings and omissions. See [Convert a scene](../../how-to/convert-a-scene.md)
 for examples.
 
-`convert` rejects data loss before opening its output file: an unknown node
+`convert` rejects data loss before opening its output file, with exit code 4: an unknown node
 the output cannot carry, an unknown field, or input a ClassicVRML/VRML97 reader
 skipped while recovering from bad syntax. XML, ClassicVRML and JSON output
 preserve opaque unknown nodes from any reader. For VRML97 output, or content a
@@ -136,13 +187,25 @@ remain visible.
 | Category | Severity | Source |
 |---|---|---|
 | `syntax` | error | A Script program (`sourceCode` or an inline `ecmascript:` url entry) that does not compile in the linked engine; fetched Script files are not checked |
-| `asset` | warning | With `--assets`: a texture (`ImageTexture`, `ImageTexture3D`, `ImageCubeMapTexture`, `Background`), `MovieTexture` or `Script` url list whose entries are all local (relative or `file:`) and none readable inside the input file's directory. A list with any other scheme, `load="FALSE"` and a Script with `sourceCode` are not checked |
+| `asset` | warning | With `--assets`: a texture (`ImageTexture`, `ImageTexture3D`, `ImageCubeMapTexture`, `Background`), `MovieTexture`, `AudioClip`, `BufferAudioSource` or `Script` url list whose entries are all local (relative or `file:`) and none readable inside the input file's directory. A list with any other scheme, `load="FALSE"` and a Script with `sourceCode` are not checked |
 
 The report also prints `profile fit` (JSON `profileFit`), the smallest profile
 that covers the scene, and `version fit` (JSON `versionFit`), the lowest X3D
 version whose nodes and fields cover it (`requiredVersion`). A `--json`
 diagnostic has `category`, `severity`, `message` and, when the line is known,
 `line`.
+
+After the diagnostics it lists [hints](validation.md#hints): valid content that has no effect in the
+scene as it starts, such as an empty first view or an animation nothing starts. For them the scene
+runs for one tick, without its Scripts. Hints change neither `valid` nor the exit code. In JSON they
+are in `hints`, with the same members as `diagnostics`, and `counts.hints`:
+
+```text
+No diagnostics found.
+
+Hints (valid, but probably not what you meant):
+  Transform.rotation has the angle 90, which is radians and more than a full turn; 90 degrees is 1.571 (DEF 'Lid', line 6)
+```
 
 Use `x3d validate --assets input.x3d` to report missing local files (the
 `asset` category above) and to check local AudioClip WAV format
@@ -206,6 +269,82 @@ line each: `{"result": ...}`, or `{"status": N, "error": "..."}` with the exit
 code a single run would have. It prints no warnings or logs, and exits 0
 whatever the scenes gave.
 
+### Clicks
+
+`at T click NODE` presses and releases where the current view shows the node, and `at T click X Y`
+at a picture position, `0 0` the top left corner and `1 1` the bottom right. The press comes with
+the tick of the action and the release, which sends `touchTime`, with the next. The view is the
+viewer's own: the bound Viewpoint's, or from 0 0 10 without one. Its picture is 4 wide to 3 high in
+`x3d run`, and has the `--size` of `x3d render`.
+
+| Node | Pressed at |
+|---|---|
+| A TouchSensor or drag sensor | Geometry it senses, where no lower sensor takes the press |
+| An Anchor | Its content, likewise |
+| Anything else | Geometry at or below the node |
+
+The place and the sensors met are printed on stderr: `click Button at 0.410 0.500: Button`. A node
+that cannot be pressed is a scenario error that gives the reason: disabled, without visible geometry,
+in a Layer that is not pickable, outside the view, covered by another node, not met by any position
+tried, or a sensor nearer the geometry takes the press. The rules are `aimAtNode` in `runtime/extract/SessionView.hpp`, which a C++
+host can call too.
+
+A press meets some things that a picture leaves out, as any pointer in the runtime does:
+
+| Case | The press |
+|---|---|
+| Back faces that `solid` hides | Meets them |
+| Geometry cut away by a ClipPlane | Meets it (`PICKING-CLIP-PLANE`) |
+| Content of a Viewport node | Meets it where it would stand without the Viewport's `clipBoundary` (`PICKING-VIEWPORT-NODE`) |
+
+## Pictures
+
+`x3d render scene -o picture.png` draws one PNG with the
+[CPU reference renderer](../examples/cpu-raster.md), built into the tool. It runs the scene as `x3d run`
+does, with Scripts, physics and local files, up to the time asked for.
+[Draw a picture of a scene](../../how-to/draw-a-picture-of-a-scene.md) shows it at work.
+
+| Option | Meaning |
+|---|---|
+| `-o`, `--output FILE` | Required. `-` writes the PNG to stdout and the report to stderr |
+| `--viewpoint NAME` | A Viewpoint by DEF, description or number, counted from 1 in document order. It is not bound, so the scene sees no event |
+| `--from "X Y Z"`, `--to "X Y Z"` | A point to look from and one to look at, in world coordinates (default target `0 0 0`) |
+| `--frame NODE` | Back away until the node with this DEF fills the view |
+| `--fit` | Back away until the whole scene fills the view, seen from the front, a little to the right and above |
+| `--time S` | Seconds from the first tick. Default 0, or the end of the scenario |
+| `--scenario FILE` | Input to play until then, with the grammar of `x3d run`. Actions after `--time` are left out; without `--time` one past the end of the scenario is an error |
+| `--fps N` | Ticks per second on the way: default 30, or the scenario's |
+| `--size WxH` | Pixels, default `640x480`, at most 8192 a side |
+| `--samples 1` or `4` | Samples per pixel, default 4 |
+
+Without a view option the picture shows the viewer's own view: the bound Viewpoint's, or from
+0 0 10 without one. Levels of detail and Billboards follow the camera of the picture.
+
+The report names the view, the shapes whose bounding box reaches into it, and the share of the pixels
+that differ from the background:
+
+```text
+picture.png: 640x480 at 2 s, from Viewpoint Front 'The front'; 5 of 6 shapes in view, covering 23.4% of the picture
+```
+
+A picture that shows only the background is still written, the exit code is 3, and stderr says why:
+
+| Reason | Meaning |
+|---|---|
+| the scene draws no shapes | No Shape with geometry is switched on, visible and scaled above zero, in a Layer that is visible and in `LayerSet.order` |
+| behind the camera, outside the view | The next line gives the camera and the box that holds the shapes |
+| farther away than the view reaches | Past `visibilityLimit` or `farDistance` |
+| the one shape has no size | A ParticleSystem without live particles, or geometry without points |
+| the viewport of the layer has no area | The `clipBoundary` of its Viewport is empty |
+| every shape in view has transparency 1 | |
+| the camera is inside a shape | Its back faces are not drawn while `solid` is TRUE |
+| the shapes in view draw no pixel | Their faces point away (`ccw`, `solid`), they are smaller than a pixel, or `alphaMode` MASK, a ClipPlane or a Viewport cuts them away |
+| no light reaches the shapes | The headlight is off and there is no light node |
+| the shapes in view have the colour of the background | |
+
+A texture that does not load is a warning on stderr, and its surface is drawn without it. So is a
+scene too large to extract whole.
+
 ## Live view
 
 The `x3d view scene` handler in `tools/x3d_cli/view.cpp` calls the single-threaded
@@ -227,7 +366,7 @@ walks through it.
 
 The page, `x3d-view.html` with `x3d-view.js`, loads the world with
 `browser.loadString`, runs Scripts in page Workers, draws with WebGPU (or shows
-why it cannot), and lists the report at the bottom: what validate found, files
+why it cannot), and lists the report at the bottom: what validate found, hints included, files
 the world asked for that did not load, and Script output. An Anchor or
 `Browser.loadURL` to another X3D world opens it in the page with a button back
 to the scene; other links open a new page. A save that does not parse leaves

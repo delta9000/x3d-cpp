@@ -65,6 +65,9 @@ struct PointerState {
         float pickDistance = std::numeric_limits<float>::infinity();
     };
     std::vector<LayerRay> layerRays;
+    /// The layer rays go with `ray`, so the next setRay drops them. Those a host
+    /// sets itself stay until it sets others.
+    bool layerRaysOfRay = false;
 
     /// The ray for `layer`: its entry in layerRays, else `ray`.
     const Ray &rayFor(const x3d::nodes::X3DNode *layer) const {
@@ -91,12 +94,14 @@ struct PointerState {
     // Setters — each bumps revision.
     void setRay(const Ray &r) {
         ray = r;
+        if (std::exchange(layerRaysOfRay, false)) layerRays.clear();
         ++revision;
         ++motion;
     }
 
-    void setLayerRays(std::vector<LayerRay> rays) {
+    void setLayerRays(std::vector<LayerRay> rays, bool ofRay = false) {
         layerRays = std::move(rays);
+        layerRaysOfRay = ofRay;
         ++revision;
         ++motion;
     }

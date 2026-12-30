@@ -99,7 +99,7 @@ TEST_CASE("message lines: tokens and defaults the readers replace are reported")
   const std::string messages = readerMessages(doc);
   CAPTURE(messages);
   CHECK(messages.find("not one of LINEAR, EXPONENTIAL; the default is kept (line 2)") != std::string::npos);
-  CHECK(messages.find("'x' is not a number (line 4)") != std::string::npos);
+  CHECK(messages.find("'x' is not a number; the declaration has no value (line 4)") != std::string::npos);
   CHECK(messages.find("unknown type 'SFFlot', read as SFString (line 5)") != std::string::npos);
   REQUIRE(doc.protoWarnings.size() == 1);
   CHECK(doc.protoWarnings[0].detail.find("no field 'zz'") != std::string::npos);

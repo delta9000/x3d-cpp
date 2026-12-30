@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 6"/>
+    <TimeSensor DEF="Clock" loop="true" cycleInterval="2"/>
+    <Shape>
+      <Appearance><Material DEF="Paint"/></Appearance>
+      <Box/>
+    </Shape>
+    <Script DEF="Mixer">
+      <field name="fraction" type="SFFloat" accessType="inputOnly"/>
+      <field name="color" type="SFColor" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+        function fraction(value) {
+          print('fraction ' + value);
+          color = new SFColor(value, 1 - value, 0);
+        }
+      ]]>
+    </Script>
+    <ROUTE fromNode="Clock" fromField="fraction_changed" toNode="Mixer" toField="fraction"/>
+    <ROUTE fromNode="Mixer" fromField="color" toNode="Paint" toField="diffuseColor"/>
+  </Scene>
+</X3D>

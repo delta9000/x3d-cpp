@@ -72,8 +72,8 @@ TEST_CASE("usd: stage frame, camera, lights, xform animation, subsets, displayCo
   REQUIRE(s.cameras.size() == 1);
   CHECK(s.cameras[0].yfov == doctest::Approx(2 * std::atan(12.0f / 50.0f)).epsilon(1e-4));
   CHECK(s.cameras[0].aspectRatio == doctest::Approx(1.5f));
-  CHECK(s.cameras[0].znear == doctest::Approx(0.5f));
-  CHECK(s.cameras[0].zfar == doctest::Approx(500.0f));
+  CHECK(s.cameras[0].znear == doctest::Approx(0.005f));
+  CHECK(s.cameras[0].zfar == doctest::Approx(5.0f));
   REQUIRE(named(s, "Cam"));
   CHECK(named(s, "Cam")->camera == 0);
 

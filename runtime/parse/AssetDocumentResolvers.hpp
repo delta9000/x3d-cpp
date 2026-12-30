@@ -261,6 +261,7 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       continue;
     }
     ActiveGuard guard(context.active, url);
+    bool fetched = false;
     try {
       // One top-level parse fetches each URL once (ADR-0099).
       auto *sources = detail::activeParseSources();
@@ -285,6 +286,7 @@ std::shared_ptr<Result> resolveDocument(Context &context,
           if (auto *meter = parse_meter::active()) ++meter->counts.fileReads;
         }
       }
+      fetched = true;
       // A redirected document is the one at its final url: that is the base of
       // its relative urls, and loading it again below itself is a cycle.
       const std::string source = finalUrl.empty() ? url : finalUrl;
@@ -301,7 +303,10 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       if (isGzip(body)) body = inflateGzip(body, kMaxDecompressedBytes);
       const Encoding enc = context.policy.hint == Encoding::Unknown
           ? sniff(source, body) : context.policy.hint;
-      if (enc == Encoding::Unknown) continue;
+      if (enc == Encoding::Unknown) {
+        runtime::LoadFailureScope::note(raw, "the content is not X3D in a known encoding");
+        continue;
+      }
       const bool defer = isInline && context.policy.inlineExternProtos == InlineExternProtos::Defer;
       auto nested = nestedResolvers(context, defer ? makeResolvers(context.policy, context.active).proto
                                                    : ProtoDeclarationResolver{});
@@ -350,9 +355,10 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       throw;
     } catch (const std::bad_alloc &) {
       throw; // out of memory is not a bad candidate
-    } catch (const std::exception &) {
+    } catch (const std::exception &error) {
       // Missing/unparseable candidates and backend failures remain lenient.
       if (context.pending) return pending(url);
+      if (fetched) runtime::LoadFailureScope::note(raw, error.what());
     }
   }
   if (!cycleUrl.empty() && kind == runtime::extract::AssetKind::Inline)

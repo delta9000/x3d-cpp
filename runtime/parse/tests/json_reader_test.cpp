@@ -386,7 +386,7 @@ TEST_CASE("an array of numbers reads into fields that are not numeric") {
   CHECK(clock->getLoop());
   CHECK(clock->getCycleInterval() == 4.0);
   const auto transform = as<Transform>(doc.scene.rootNodes[2]);
-  CHECK(transform->getTranslation() == SFVec3f{1, 2, 0}); // short tuple, padded
+  CHECK(transform->getTranslation() == SFVec3f{0, 0, 0}); // short, so the default
   CHECK(transform->getRotation() == SFRotation{0, 1, 0, 0.5f});
   CHECK(std::any_of(doc.readerWarnings.begin(), doc.readerWarnings.end(), [](const auto &warning) {
     return warning.kind == runtime::ReaderWarning::Kind::Value &&

@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace x3d::runtime::extract {
 
@@ -133,6 +134,65 @@ inline Mat4 lookAt(const SFVec3f &eye, const SFVec3f &center, const SFVec3f &up)
   m.m[1] = u.x; m.m[5] = u.y; m.m[9] = u.z;    m.m[13] = -vec3::dot(u, eye);
   m.m[2] = -f.x; m.m[6] = -f.y; m.m[10] = -f.z; m.m[14] = vec3::dot(f, eye);
   return m;
+}
+
+/// Pixels of a surface, lower-left origin.
+struct ScreenBox {
+  float left, right, bottom, top;
+};
+
+/// The part of `region` where `camera` may show something of `bounds` (world),
+/// or nothing when the box is behind the near plane or beside the view.
+inline std::optional<ScreenBox> screenBox(const Aabb &bounds, const CameraDesc &camera,
+                                          const ViewportRegion &region) {
+  if (bounds.empty || region.empty()) return std::nullopt;
+  const Mat4 toClip = projection(camera, region.aspect);
+  const auto &host = camera.projection;
+  const auto fromHost = host ? host->inverseClip.tryInverse() : std::nullopt;
+  if (host && !fromHost) return std::nullopt;
+  constexpr float kFar = std::numeric_limits<float>::infinity();
+  float left = kFar, right = -kFar, bottom = kFar, top = -kFar;
+  int behind = 0;
+  for (int i = 0; i < 8; ++i) {
+    const SFVec3f corner{(i & 1) ? bounds.max.x : bounds.min.x, (i & 2) ? bounds.max.y : bounds.min.y,
+                         (i & 4) ? bounds.max.z : bounds.min.z};
+    if (host) {
+      // The volume of a host starts at the region's corner and may have a size of its own (cameraRay).
+      const auto &m = fromHost->m;
+      const float w = m[3] * corner.x + m[7] * corner.y + m[11] * corner.z + m[15];
+      if (!(w > 1e-6f)) {
+        ++behind;
+        continue;
+      }
+      float x = (m[0] * corner.x + m[4] * corner.y + m[8] * corner.z + m[12]) / w;
+      float y = (m[1] * corner.x + m[5] * corner.y + m[9] * corner.z + m[13]) / w;
+      if (host->width) x = ((x + 1) * 0.5f * static_cast<float>(host->width)) / static_cast<float>(region.width) * 2 - 1;
+      if (host->height) y = ((y + 1) * 0.5f * static_cast<float>(host->height)) / static_cast<float>(region.height) * 2 - 1;
+      left = std::min(left, x), right = std::max(right, x);
+      bottom = std::min(bottom, y), top = std::max(top, y);
+      continue;
+    }
+    const auto p = camera.viewMatrix.transformPoint(corner);
+    if (-p.z < camera.nearPlane) {
+      ++behind;
+      continue;
+    }
+    const float w = camera.ortho ? 1.0f : -p.z;
+    const float x = (toClip.m[0] * p.x + toClip.m[8] * p.z + toClip.m[12]) / w;
+    const float y = (toClip.m[5] * p.y + toClip.m[9] * p.z + toClip.m[13]) / w;
+    left = std::min(left, x), right = std::max(right, x);
+    bottom = std::min(bottom, y), top = std::max(top, y);
+  }
+  if (behind == 8) return std::nullopt;
+  if (behind) left = bottom = -1, right = top = 1; // a box around the eye can reach every edge
+  left = std::max(left, -1.0f), right = std::min(right, 1.0f);
+  bottom = std::max(bottom, -1.0f), top = std::min(top, 1.0f);
+  if (!(left <= right && bottom <= top)) return std::nullopt;
+  const auto pixel = [](int origin, int size, float v) {
+    return static_cast<float>(origin) + (v + 1) * 0.5f * static_cast<float>(size);
+  };
+  return ScreenBox{pixel(region.x, region.width, left), pixel(region.x, region.width, right),
+                   pixel(region.y, region.height, bottom), pixel(region.y, region.height, top)};
 }
 
 /// Set near and far so `bounds` (world) fits between them for `camera`'s view:

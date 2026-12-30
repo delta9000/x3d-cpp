@@ -73,6 +73,8 @@
 
 namespace x3d::runtime::importer {
 namespace {
+using Content = ImportWarning::Content;
+using Effect = ImportWarning::Effect;
 
 std::string str(const char *s) { return s ? s : ""; }
 
@@ -194,7 +196,7 @@ using SpzMeshes = std::unordered_map<const cgltf_primitive *, ImportMesh>;
 /// axes shows in the POSITION bounds: when they are the payload's only with X
 /// and Z negated, it is turned. Cesium ion writes placeholder bounds of -1 to 1.
 SpzMeshes decodeSpzPrimitives(const cgltf_data &data, std::size_t budget,
-                              std::vector<std::string> &warnings, std::size_t &splats) {
+                              ImportWarnings &warnings, std::size_t &splats) {
   SpzMeshes out;
   for (cgltf_size m = 0; m < data.meshes_count; ++m)
     for (cgltf_size p = 0; p < data.meshes[m].primitives_count; ++p) {
@@ -809,12 +811,22 @@ public:
     }
     // Extensions used (not required) that this backend does not read: the
     // file still loads, without the data only they hold.
+    std::set<std::string> used;
     for (cgltf_size i = 0; i < d_->extensions_used_count; ++i) {
       const std::string ext = str(d_->extensions_used[i]);
+      if (!used.insert(ext).second) continue;
       if (ext == "KHR_materials_volume")
-        warn("glTF extension KHR_materials_volume is read as a tint of transmissive materials only");
+        approximated(Content::Material, "glTF extension KHR_materials_volume is read as a tint of transmissive materials only");
+      else if (ext == "KHR_materials_variants")
+        warnVariants();
       else if (!supportedRequired(ext))
-        warn("glTF extension " + ext + " is not read; data that only it holds is lost");
+        dropped(materialExtension(ext) ? Content::Material : Content::Extension, "glTF extension " + ext + " is not read; data that only it holds is lost");
+    }
+    if (d_->asset.copyright) {
+      std::string text = d_->asset.copyright;
+      text.resize(cgltf_decode_string(text.data()));
+      charge(1, text.size());
+      s_.copyright = std::move(text);
     }
     // An explicitly empty scene may consist solely of environment extras.
     // The emitter infers roots for backends that supply a node forest.
@@ -864,9 +876,40 @@ private:
       throw std::runtime_error("glTF: the decoded model exceeds the import budget");
     left_ -= n * bytes;
   }
-  void warn(std::string text) {
-    charge(1, sizeof(text) + text.size());
-    s_.warnings.push_back(std::move(text));
+  void warn(Content content, Effect effect, std::string text) {
+    charge(1, sizeof(ImportWarning) + text.size());
+    s_.warnings.push_back({content, effect, std::move(text)});
+  }
+  void dropped(Content content, std::string w) { warn(content, Effect::Dropped, std::move(w)); }
+  void approximated(Content content, std::string w) { warn(content, Effect::Approximated, std::move(w)); }
+
+  /// The model imports with each primitive's default material. Name the
+  /// variants and the materials that only they use.
+  void warnVariants() {
+    std::set<const cgltf_material *> used;
+    std::set<const cgltf_material *> mapped;
+    for (cgltf_size m = 0; m < d_->meshes_count; ++m)
+      for (cgltf_size p = 0; p < d_->meshes[m].primitives_count; ++p) {
+        const cgltf_primitive &prim = d_->meshes[m].primitives[p];
+        used.insert(prim.material);
+        for (cgltf_size k = 0; k < prim.mappings_count; ++k) mapped.insert(prim.mappings[k].material);
+      }
+    std::erase_if(mapped, [&](const cgltf_material *material) { return used.contains(material); });
+    std::string text = "glTF material variants are not read; the default materials are used";
+    const auto list = [&](const char *label, std::size_t total, auto &&name) {
+      constexpr std::size_t kNamed = 8;
+      if (!total) return;
+      text += std::string("; ") + label + ": ";
+      for (std::size_t i = 0; i < std::min(total, kNamed); ++i) text += (i ? ", " : "") + name(i);
+      if (total > kNamed) text += " and " + std::to_string(total - kNamed) + " more";
+    };
+    list("variants", d_->variants_count, [&](std::size_t i) { return str(d_->variants[i].name); });
+    std::vector<std::string> names;
+    for (cgltf_size i = 0; i < d_->materials_count; ++i)
+      if (mapped.contains(&d_->materials[i]))
+        names.push_back(d_->materials[i].name ? d_->materials[i].name : "material" + std::to_string(i));
+    list("materials left out", names.size(), [&](std::size_t i) { return names[i]; });
+    dropped(Content::Material, std::move(text));
   }
 
   std::vector<float> floats(const cgltf_accessor *a) {
@@ -894,7 +937,7 @@ private:
           charge(uri.size() - comma, 1);
           bytes = b64decode(uri.data() + comma + 1, limit);
           if (bytes.empty())
-            warn("glTF image " + std::to_string(indexOf(d_->images, img)) +
+            dropped(Content::Texture, "glTF image " + std::to_string(indexOf(d_->images, img)) +
                                   ": data URI is not valid base64; image dropped");
         }
         const auto head = uri.substr(5, comma - 5);
@@ -938,7 +981,7 @@ private:
     if (t->has_basisu) img = t->basisu_image;
 #endif
     if (!img) {
-      warn("glTF texture " + std::to_string(indexOf(d_->textures, t)) +
+      dropped(Content::Texture, "glTF texture " + std::to_string(indexOf(d_->textures, t)) +
                             " has no image this backend reads");
       return std::nullopt;
     }
@@ -964,7 +1007,7 @@ private:
       spec.scale[1] = tt.scale[1];
     }
     if (spec.texcoord < 0 || spec.texcoord >= kMaxTexcoordSets) {
-      warn("glTF material " + std::to_string(materialIndex) + ": texCoord " +
+      approximated(Content::Texture, "glTF material " + std::to_string(materialIndex) + ": texCoord " +
                             std::to_string(spec.texcoord) + " is out of range; TEXCOORD_0 is used");
       spec.texcoord = 0;
     }
@@ -990,6 +1033,10 @@ private:
 
   std::optional<TextureRef> imageRef(const cgltf_image &image) {
     TextureRef ref;
+    if (image.uri ? !*image.uri : !image.buffer_view) {
+      dropped(Content::Texture, "glTF image " + std::to_string(indexOf(d_->images, &image)) + " names no file");
+      return std::nullopt;
+    }
     if (image.uri && std::strncmp(image.uri, "data:", 5) != 0)
       ref.externalPath = image.uri;
     else if (auto index = embedImage(&image))
@@ -1021,7 +1068,7 @@ private:
         colors = std::move(stops);
         angles = std::move(radians);
       } else {
-        warn(std::string("invalid background gradient: ") + colorKey + "/" + angleKey);
+        approximated(Content::Environment, std::string("invalid background gradient: ") + colorKey + "/" + angleKey);
       }
     };
     gradient("skyColor", "skyAngle", bg.skyColor, bg.skyAngle);
@@ -1087,7 +1134,7 @@ private:
         p.metallic = 0;
         p.roughness = 1.0f - sg.glossiness_factor;
         m.textures.baseColor = textureRef(sg.diffuse_texture, i);
-        warn("material " + m.name +
+        approximated(Content::Material, "material " + m.name +
                               ": specular-glossiness approximated as metallic-roughness");
       }
       m.pbr = p;
@@ -1120,7 +1167,7 @@ private:
         // The texture says where the surface transmits. Without it the factor
         // would make all of it glass, so the material stays opaque instead.
         if (gm.transmission.transmission_texture.texture)
-          warn("glTF material " + std::to_string(i) +
+          dropped(Content::Material, "glTF material " + std::to_string(i) +
                ": transmission texture not read; the material is imported as opaque");
         else
           m.transmission = gm.transmission.transmission_factor;
@@ -1181,7 +1228,7 @@ private:
   // Attribute order is arbitrary. Check the topology and the NORMAL
   // stream before decoding TANGENT (glTF §3.7.2.1).
   void readTangents(const cgltf_accessor &a, ImportMesh &mesh) {
-    const auto skip = [&](const char *why) { warn("glTF mesh " + mesh.name + ": TANGENT " + why); };
+    const auto skip = [&](const char *why) { dropped(Content::Geometry, "glTF mesh " + mesh.name + ": TANGENT " + why); };
     if (mesh.topology != ImportMesh::Topology::Triangles) return skip("on lines or points is not read");
     if (a.type != cgltf_type_vec4 || a.count != mesh.positions.size()) return skip("requires one VEC4 per position");
     if (mesh.flatNormals) return skip("without NORMAL is not read");
@@ -1283,13 +1330,13 @@ private:
             case cgltf_attribute_type_tangent: tangent = at.data; break;
             case cgltf_attribute_type_texcoord: {
               if (at.index < 0 || at.index >= kMaxTexcoordSets) {
-                warn("glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
+                dropped(Content::Texture, "glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
                                       " is past TEXCOORD_" + std::to_string(kMaxTexcoordSets - 1) +
                                       " and is not read");
                 break;
               }
               if (comp != 2) {
-                warn("glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
+                dropped(Content::Texture, "glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
                                       " is not VEC2 and is not read");
                 break;
               }
@@ -1302,7 +1349,7 @@ private:
             case cgltf_attribute_type_color:
               if (at.index == 0 && comp != 3 && comp != 4) {
                 // §3.7.2.1: COLOR_0 is VEC3 or VEC4.
-                warn("glTF mesh " + meshName + ": COLOR_0 has " + std::to_string(comp) +
+                dropped(Content::Geometry, "glTF mesh " + meshName + ": COLOR_0 has " + std::to_string(comp) +
                                       " components (VEC3 or VEC4 expected) and is not read");
               } else if (at.index == 0) {
                 const auto f = floats(at.data);
@@ -1715,7 +1762,7 @@ private:
         } else {
           const std::string ptr = pointerOf(gc);
           if (ptr.empty() || !pointerTarget(ptr, ch)) {
-            warn("animation " + a.name + ": channel " + std::to_string(c) +
+            dropped(Content::Animation, "animation " + a.name + ": channel " + std::to_string(c) +
                                   (ptr.empty() ? " has no target" : " targets " + ptr + ", which has no X3D field"));
             continue;
           }
@@ -1734,7 +1781,7 @@ private:
         bool increasing = !ch.times.empty();
         for (std::size_t k = 1; k < ch.times.size(); ++k) increasing = increasing && ch.times[k] > ch.times[k - 1];
         if (!increasing) {
-          warn("animation " + a.name + ": channel " + std::to_string(c) +
+          dropped(Content::Animation, "animation " + a.name + ": channel " + std::to_string(c) +
                                 " has times that do not increase; dropped");
           continue;
         }
@@ -1750,7 +1797,7 @@ private:
       readEnvironment(*scene);
       for (cgltf_size i = 0; i < scene->nodes_count; ++i) s_.roots.push_back(indexOf(d_->nodes, scene->nodes[i]));
       if (d_->scenes_count > 1)
-        warn("glTF file has " + std::to_string(d_->scenes_count) +
+        dropped(Content::Hierarchy, "glTF file has " + std::to_string(d_->scenes_count) +
                               " scenes; only the default scene is imported");
     } else {
       for (cgltf_size i = 0; i < d_->nodes_count; ++i)
@@ -1985,7 +2032,7 @@ static ImportScene finish(cgltf_data *d, cgltf_options &opt, const std::string &
     }
   zeroCap = std::max(zeroCap, kMaxDecompressedBytes - remaining);
 #endif
-  std::vector<std::string> warnings;
+  ImportWarnings warnings;
   std::size_t splats = 0;
   SpzMeshes spz = decodeSpzPrimitives(*d, spzDecodeBudget(bufferBytes), warnings, splats);
   zeroCap = std::max<cgltf_size>(zeroCap, splats * 4); // their accessors hold no bytes

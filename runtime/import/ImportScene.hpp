@@ -384,6 +384,38 @@ struct ImportBvh {
   std::vector<float> values; ///< frame-major; metres for positions, degrees for rotations
 };
 
+/// Something an import did not carry over as the model has it.
+struct ImportWarning {
+  /// What it is about. contentName() gives the names used in loss reports.
+  enum class Content {
+    File,        ///< a file that the model refers to
+    Extension,   ///< a format extension with no more specific entry here
+    Hierarchy,   ///< nodes, transforms, variants, scenes
+    Geometry,
+    Material,
+    Texture,
+    Light,
+    Camera,
+    Environment, ///< background and fog
+    Animation,
+    Skin,        ///< joints, weights and humanoid names
+  };
+  enum class Effect {
+    Dropped,      ///< it is not in the document
+    Approximated, ///< the document has something close to it
+  };
+  Content content = Content::File;
+  Effect effect = Effect::Dropped;
+  std::string message;
+  std::size_t count = 1; ///< how many times it happened
+};
+using ImportWarnings = std::vector<ImportWarning>;
+
+/// "file", "extension", "hierarchy", ...
+const char *contentName(ImportWarning::Content content);
+/// "dropped" or "approximated".
+const char *effectName(ImportWarning::Effect effect);
+
 struct ImportScene {
   std::vector<ImportNode> nodes;
   std::vector<int> roots; ///< top-level nodes of the scene, in order
@@ -395,8 +427,9 @@ struct ImportScene {
   std::vector<PackedTexture> packed;
   std::vector<ImportSkin> skins;
   std::vector<ImportAnimation> animations;
-  /// Things the backend read but could not carry, as one line each.
-  std::vector<std::string> warnings;
+  std::string copyright; ///< the notice the file carries; the document's `rights` meta
+  /// Things the backend read but could not carry.
+  ImportWarnings warnings;
   std::optional<ImportBackground> background;
   std::optional<ImportFog> fog;
   std::vector<ImportFog> localFogs; ///< scene-wide LocalFog nodes

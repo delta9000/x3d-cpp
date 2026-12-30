@@ -83,9 +83,10 @@ struct Cloud {
     ++kept;
   }
 
-  ImportMesh finish(std::vector<std::string> &warnings) {
+  ImportMesh finish(ImportWarnings &warnings) {
     if (dropped) {
-      warnings.push_back(std::to_string(dropped) + " splats with values that are not finite are dropped");
+      warnings.push_back({ImportWarning::Content::Geometry, ImportWarning::Effect::Dropped,
+                          std::to_string(dropped) + " splats with values that are not finite are dropped", dropped});
       ImportSplats &s = *mesh.splats;
       mesh.positions.resize(kept);
       s.scales.resize(kept);
@@ -100,10 +101,11 @@ struct Cloud {
 
 /// Spherical-harmonic degree of `rest` coefficients past degree 0 (-1: none).
 /// Degree 4 is read as 3, the highest X3D has.
-int degreeOf(std::size_t rest, std::vector<std::string> &warnings) {
+int degreeOf(std::size_t rest, ImportWarnings &warnings) {
   for (int d = 0; d <= 4; ++d)
     if (rest == static_cast<std::size_t>(d * (d + 2))) {
-      if (d == 4) warnings.push_back("degree 4 spherical harmonics are not read; degrees 0 to 3 are");
+      if (d == 4) warnings.push_back({ImportWarning::Content::Material, ImportWarning::Effect::Dropped,
+                                       "degree 4 spherical harmonics are not read; degrees 0 to 3 are"});
       return std::min(d, 3);
     }
   return -1;
@@ -228,7 +230,7 @@ float unorm(std::uint32_t word, int shift, int bits) {
 }
 
 ImportMesh readCompressedPly(const PlyHeader &h, const std::uint8_t *chunks, const std::uint8_t *rows,
-                             const std::uint8_t *shRows, std::vector<std::string> &warnings) {
+                             const std::uint8_t *shRows, ImportWarnings &warnings) {
   const PlyElement &chunk = *h.find("chunk"), &vertex = *h.find("vertex"), *sh = h.find("sh");
   if (chunk.count < (vertex.count + 255) / 256) throw std::runtime_error("PLY: too few chunk rows");
   const auto bounds = [&](std::string axis) {
@@ -286,7 +288,7 @@ ImportMesh readCompressedPly(const PlyHeader &h, const std::uint8_t *chunks, con
   return cloud.finish(warnings);
 }
 
-ImportMesh readPly(Bytes bytes, std::vector<std::string> &warnings) {
+ImportMesh readPly(Bytes bytes, ImportWarnings &warnings) {
   const PlyHeader h = readPlyHeader(bytes);
   if (!h.size) throw std::runtime_error("PLY: header has no end_header");
   if (!isSplatHeader(h)) throw std::runtime_error("PLY: no Gaussian splat properties");
@@ -348,7 +350,7 @@ float halfFloat(const std::uint8_t *p) {
 
 } // namespace
 
-ImportMesh decodeSpz(Bytes bytes, std::size_t &budget, std::vector<std::string> &warnings,
+ImportMesh decodeSpz(Bytes bytes, std::size_t &budget, ImportWarnings &warnings,
                      unsigned &axes) {
   std::string inflated;
   Bytes data = bytes;

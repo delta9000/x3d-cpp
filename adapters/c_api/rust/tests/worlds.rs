@@ -780,6 +780,18 @@ fn child_counts_tell_where_a_scene_has_other_nodes() {
 }
 
 #[test]
+fn hints_name_valid_content_without_effect() {
+    let mut s = start(world("<TimeSensor DEF='Clock' loop='true'/>"));
+    s.tick(0.0).unwrap();
+    let hints = s.hints().unwrap();
+    assert!(hints.iter().all(|h| h.severity == Severity::Hint));
+    assert!(
+        hints.iter().any(|h| h.message.contains("Clock")),
+        "{hints:?}"
+    );
+}
+
+#[test]
 fn the_running_world_as_text() {
     let mut s = start(world("<Transform DEF='T'/><Group DEF='G'/>"));
     let node = s.find_path("T").unwrap();

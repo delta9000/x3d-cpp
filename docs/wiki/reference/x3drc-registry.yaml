@@ -45,6 +45,24 @@ definitions:
       into: {$ref: "#/definitions/handle"}
       field: {type: string}
       index: {type: integer, minimum: 0}
+  view:
+    type: object
+    additionalProperties: false
+    description: "one of viewpoint, frame, whole and from; see x3drc.md#pictures-and-clicks"
+    properties:
+      viewpoint: {type: string, description: "DEF name, description, number from 1 or $handle"}
+      frame: {$ref: "#/definitions/address"}
+      whole: {type: boolean}
+      from: {$ref: "#/definitions/point"}
+      to: {$ref: "#/definitions/point"}
+  share: {type: number, minimum: 0, maximum: 1}
+  metNode:
+    type: object
+    required: [h, type]
+    properties:
+      h: {$ref: "#/definitions/handle"}
+      type: {type: string}
+      def: {type: string}
   point: {type: array, items: {type: number}, minItems: 3, maxItems: 3}
   value: {description: "A field value in the X3D JSON encoding value form; see x3drc.md#values"}
   error:
@@ -59,7 +77,7 @@ definitions:
           kind: {enum: [not_initialized, auth_failed, version_mismatch, denied, not_found,
                         stale_handle, invalid_value, type_mismatch, access, index_out_of_range,
                         cancelled, resource_limit, faulted, containment_cycle, invalid_route,
-                        invalid_scene_text, placement_changed, occupied, refused]}
+                        invalid_scene_text, placement_changed, occupied, refused, not_clickable]}
           list: {enum: [edits, ops], description: "the list of update.structure that op counts in"}
           op: {type: integer, minimum: 0}
           field: {type: string, description: "the node field that a refused edit names"}
@@ -69,6 +87,7 @@ definitions:
           range: {type: array, items: {type: number}, minItems: 2, maxItems: 2}
           tokens: {type: array, items: {type: string}}
           supported: {type: array, items: {type: string}}
+          blocker: {$ref: "#/definitions/handle", description: "the node in the way of a click"}
           reason: {enum: [node_left, not_there, several_places]}
           problems:
             type: array
@@ -165,7 +184,8 @@ methods:
             max: {type: string, pattern: "^[0-9]+\\.[0-9]+$"}
         auth: {type: object, properties: {token: {type: string}}}
         client: {type: object, properties: {name: {type: string}, version: {type: string}}}
-        want: {type: array, items: {enum: [scene.read, events.subscribe, update.submit, update.structure]}}
+        want: {type: array, items: {enum: [scene.read, events.subscribe, update.submit, update.structure, view.render,
+                                         pointer.click]}}
     result:
       type: object
       required: [protocol, server, role, granted, x3d, clock, limits]
@@ -176,7 +196,8 @@ methods:
           required: [name]
           properties: {name: {type: string}, version: {type: string}}
         role: {enum: [observer, operator, editor, admin]}
-        granted: {type: array, items: {enum: [scene.read, events.subscribe, update.submit, update.structure]}}
+        granted: {type: array, items: {enum: [scene.read, events.subscribe, update.submit, update.structure, view.render,
+                                         pointer.click]}}
         x3d:
           type: object
           required: [version, profile, components]
@@ -188,7 +209,7 @@ methods:
         limits:
           type: object
           required: [maxMessageBytes, maxQueuedSubmits, maxQueuedSubmitBytes, maxSelectedFields,
-                     maxOps, queryPageMax, maxEdits, maxEditTextBytes, maxEditNodes]
+                     maxOps, queryPageMax, maxEdits, maxEditTextBytes, maxEditNodes, maxPictureSide]
           additionalProperties: {type: integer, minimum: 0}
     errors: [-32602, -32011, -32010]
 
@@ -341,6 +362,7 @@ methods:
       properties:
         at: {$ref: "#/definitions/address"}
         encoding: {enum: [XML, ClassicVRML, JSON], default: XML}
+        check: {type: boolean, description: "load the text again and tell whether that works"}
     result:
       type: object
       required: [world, tick, time, text]
@@ -349,6 +371,8 @@ methods:
         tick: {type: integer}
         time: {type: number}
         text: {type: string}
+        loads: {type: boolean, description: "with check"}
+        problem: {type: string, description: "why the text does not load"}
         omitted: {type: array, items: {type: string}}
     errors: [-32602, -32012, -32013, -32014, -32022]
 
@@ -428,6 +452,55 @@ methods:
     result: {type: object, maxProperties: 0}
     errors: [-32013]
 
+  view.render:
+    capability: view.render
+    params:
+      type: object
+      additionalProperties: false
+      properties:
+        view: {$ref: "#/definitions/view"}
+        width: {type: integer, minimum: 1, description: "at most limits.maxPictureSide"}
+        height: {type: integer, minimum: 1, description: "at most limits.maxPictureSide"}
+    result:
+      type: object
+      required: [world, tick, time, width, height, shapes, inView, coverage, png]
+      properties:
+        world: {type: string}
+        tick: {type: integer}
+        time: {type: number}
+        width: {type: integer}
+        height: {type: integer}
+        viewpoint: {$ref: "#/definitions/handle"}
+        shapes: {type: integer, minimum: 0}
+        inView: {type: integer, minimum: 0}
+        coverage: {$ref: "#/definitions/share"}
+        empty: {type: array, items: {type: string}, description: "why nothing shows"}
+        warnings: {type: array, items: {type: string}}
+        png: {type: string, contentEncoding: base64, contentMediaType: image/png}
+    errors: [-32602, -32603, -32012, -32013, -32014, -32015, -32022]
+
+  pointer.click:
+    capability: pointer.click
+    params:
+      type: object
+      additionalProperties: false
+      description: "at, or x and y"
+      properties:
+        at: {$ref: "#/definitions/address"}
+        x: {$ref: "#/definitions/share"}
+        y: {$ref: "#/definitions/share"}
+        to: {type: array, items: {$ref: "#/definitions/share"}, minItems: 2, maxItems: 2}
+        view: {$ref: "#/definitions/view"}
+        width: {type: integer, minimum: 1, description: "at most limits.maxPictureSide"}
+        height: {type: integer, minimum: 1, description: "at most limits.maxPictureSide"}
+    result:
+      type: object
+      required: [submission, state]
+      properties:
+        submission: {type: string}
+        state: {const: accepted}
+    errors: [-32602, -32012, -32013, -32014, -32022, -32024]
+
 notifications:
   update.status:
     params:
@@ -441,6 +514,18 @@ notifications:
         time: {type: number}
         ops: {type: array, items: {enum: [applied, superseded, filtered]}}
         edits: {type: array, items: {$ref: "#/definitions/editResult"}, description: "update.structure only, one per edit"}
+        pressTick: {type: integer, description: "pointer.click only"}
+        click:
+          type: object
+          description: "pointer.click only"
+          required: [at, hit]
+          properties:
+            at: {type: array, items: {$ref: "#/definitions/share"}, minItems: 2, maxItems: 2}
+            hit: {type: boolean}
+            point: {$ref: "#/definitions/point"}
+            node: {$ref: "#/definitions/metNode"}
+            sensors: {type: array, items: {$ref: "#/definitions/metNode"}}
+            anchor: {$ref: "#/definitions/metNode"}
         effects: {enum: [none, partialOrUnknown]}
         error: {$ref: "#/definitions/error"}
 

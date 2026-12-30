@@ -222,8 +222,8 @@ Read each line of `ticks` from left to right:
 
 At tick 2 the clock turns off, and at tick 3 nothing happens: the box has
 stopped at a quarter turn. `feeds` stays empty because the scenario has no
-`feed` line. `x3d run --help` lists every scenario line, including `pointer`
-and `button` for clicking a TouchSensor.
+`feed` line. `x3d run --help` lists every scenario line, including `click` for
+pressing a TouchSensor by name.
 
 ## 6. Export the geometry
 
@@ -296,7 +296,8 @@ TimeSensor, the interpolator and the two ROUTEs are back.
 ## What you did
 
 You converted, validated, simulated, drove, exported, canonicalized and
-imported a scene with seven subcommands. The eighth, `x3d view`, shows a scene
+imported a scene with seven subcommands. `x3d render` draws
+[a picture of it](../how-to/draw-a-picture-of-a-scene.md). `x3d view` shows it
 in the browser and needs the browser viewer, which is a separate build.
 
 ## Next steps
