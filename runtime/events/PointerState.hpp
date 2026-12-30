@@ -11,10 +11,12 @@
 
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <vector>
 
 namespace x3d::nodes { class X3DNode; }
+namespace x3d::runtime::extract { struct Picture; }
 
 namespace x3d::runtime {
 
@@ -63,6 +65,10 @@ struct PointerState {
         // World distance from the ray origin to the far plane. Zero keeps the
         // bearing for an ongoing drag outside the viewport, without a hit.
         float pickDistance = std::numeric_limits<float>::infinity();
+        // The picture the ray points into. Null: the layer's camera and the
+        // context's surface. A Viewport node in the layer needs it to find the
+        // ray in its own part of the picture.
+        std::shared_ptr<const extract::Picture> picture{};
     };
     std::vector<LayerRay> layerRays;
     /// The layer rays go with `ray`, so the next setRay drops them. Those a host
@@ -71,9 +77,15 @@ struct PointerState {
 
     /// The ray for `layer`: its entry in layerRays, else `ray`.
     const Ray &rayFor(const x3d::nodes::X3DNode *layer) const {
+        const LayerRay *entry = entryFor(layer);
+        return entry ? entry->ray : ray;
+    }
+
+    /// That entry, or null.
+    const LayerRay *entryFor(const x3d::nodes::X3DNode *layer) const {
         for (const auto &lr : layerRays)
-            if (lr.layer == layer) return lr.ray;
-        return ray;
+            if (lr.layer == layer) return &lr;
+        return nullptr;
     }
 
     /// Monotonic counter; bumped by every setter call.

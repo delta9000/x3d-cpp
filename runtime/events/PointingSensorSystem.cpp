@@ -1,6 +1,7 @@
 #include "PointingSensorSystem.hpp"
 
 #include "CoreTypes.hpp"
+#include "DrawnRegion.hpp"
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
 #include "Layering.hpp"
@@ -135,6 +136,7 @@ struct PointingSensorSystem::ActiveSensor {
   SFRotation lastRotation{0, 1, 0, 0};
   float lastAngle = 0.0f;
   const X3DNode *layer = nullptr; // §35: the layer the grab started in
+  DrawnRegion region{};           // where what was grabbed is drawn in it
 };
 
 PointingSensorSystem::PointingSensorSystem() = default;
@@ -293,7 +295,7 @@ void PointingSensorSystem::update(double now, X3DExecutionContext &ctx) {
         if (stillOver && (moved || !wasOver)) emitHit(ctx, a.node, pick);
       } else if (moved) {
         // §35: a drag follows the pointer in the grabbed sensor's layer.
-        emitDragMotion(ctx, a, ps.rayFor(a.layer));
+        emitDragMotion(ctx, a, ctx.pointerRay(a.layer, a.region));
       }
       if (stillOver != wasOver) {
         setOver(ctx, a.node, stillOver);
@@ -355,7 +357,9 @@ void PointingSensorSystem::update(double now, X3DExecutionContext &ctx) {
       emitActive(ctx, s, true);
       active_.push_back(ActiveSensor{s});
       active_.back().layer = pick.layer;
-      if (!isTouchSensor(s)) beginDrag(ctx, active_.back(), pick, ps.rayFor(pick.layer));
+      if (isTouchSensor(s)) continue;
+      active_.back().region = ctx.pointerRegion(pick.layer, pick.path);
+      beginDrag(ctx, active_.back(), pick, ctx.pointerRay(pick.layer, active_.back().region));
     }
   }
   buttonWasDown_ = ps.buttonDown;

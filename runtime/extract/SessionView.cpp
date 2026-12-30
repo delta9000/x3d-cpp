@@ -1,6 +1,7 @@
 #include "SessionView.hpp"
 
 #include "CameraFit.hpp"
+#include "DrawnRegion.hpp"
 #include "GeometryFields.hpp"
 #include "Layering.hpp"
 #include "NodeKind.hpp"
@@ -17,6 +18,7 @@
 #include <charconv>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
@@ -40,6 +42,7 @@ struct LayerView {
   bool active = false, pickable = true;
   extract::ViewportRegion region;
   extract::CameraDesc camera;
+  std::shared_ptr<const extract::Picture> picture;
 };
 
 // The rendered layers, bottom first, as SceneExtractor::layers() lists them.
@@ -56,7 +59,9 @@ std::vector<LayerView> layerViews(RuntimeSession &session, const SessionView &vi
     v.pickable = layering::pickable(layer);
     v.region = extract::viewportRegion(extract::SceneExtractor::viewportOf(layer), width, height);
     v.camera = v.active ? view.camera : ctx.cameraOf(layer);
-    if (!v.region.empty()) out.push_back(std::move(v));
+    if (v.region.empty()) return;
+    v.picture = std::make_shared<extract::Picture>(extract::Picture{v.camera, width, height});
+    out.push_back(std::move(v));
   };
   if (!set) {
     add(nullptr);
@@ -92,9 +97,19 @@ PointerBearing bearingAt(const std::vector<LayerView> &layers, float x, float y,
       out.screenX = (px - static_cast<float>(r.x)) / static_cast<float>(r.width);
       out.screenY = (py - static_cast<float>(r.y)) / static_cast<float>(r.height);
     }
-    out.rays.push_back({layer.node, bearing->ray, inside && layer.pickable ? bearing->range : 0});
+    out.rays.push_back({layer.node, bearing->ray, inside && layer.pickable ? bearing->range : 0, layer.picture});
   }
   return out;
+}
+
+// The part of `box` in `region`, if any.
+std::optional<extract::ScreenBox> cutTo(extract::ScreenBox box, const extract::ViewportRegion &region) {
+  box.left = std::max(box.left, static_cast<float>(region.x));
+  box.right = std::min(box.right, static_cast<float>(region.x + region.width));
+  box.bottom = std::max(box.bottom, static_cast<float>(region.y));
+  box.top = std::min(box.top, static_cast<float>(region.y + region.height));
+  if (!(box.left < box.right) || !(box.bottom < box.top)) return std::nullopt;
+  return box;
 }
 
 void meet(const RuntimeSession &session, PointerAim &aim) {
@@ -320,7 +335,11 @@ PointerAim aimAtNode(RuntimeSession &session, const SessionView &view, const X3D
                         around.insert(path.begin(), path.end());
                         for (const auto &v : layers) {
                           if (v.node != layer) continue;
-                          const auto at = extract::screenBox(box, v.camera, v.region);
+                          const auto drawn = DrawnRegion::of(path, width, height);
+                          auto part = extract::viewportRegion(drawn.viewport, width, height);
+                          if (part.empty()) continue;
+                          auto at = extract::screenBox(box, v.camera, part);
+                          if (at && !drawn.clip.full()) at = cutTo(*at, extract::clipRegion(drawn.clip, width, height));
                           if (at && !v.pickable) unpickable = true;
                           if (!at || !v.pickable || inView++ % stride) continue;
                           if (boxes.size() == kMaxAimPlacements) {

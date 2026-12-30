@@ -1,9 +1,8 @@
 // SessionView.hpp — see and press a scene without a window: the camera for a
 // named Viewpoint, a given eye or a framed node, and the pointer bearing that
 // presses a picture position or a node. A picture and a press of the same view and
-// size share their cameras and viewports. The press follows the runtime's picking,
-// which takes back faces, clipped geometry and the content of a Viewport node as if
-// nothing were cut away.
+// size share their cameras and viewports. A press meets what is drawn there, and the
+// back faces of a `solid` surface as well.
 #ifndef X3D_RUNTIME_EXTRACT_SESSION_VIEW_HPP
 #define X3D_RUNTIME_EXTRACT_SESSION_VIEW_HPP
 

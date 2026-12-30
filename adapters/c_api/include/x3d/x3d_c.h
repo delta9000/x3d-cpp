@@ -3304,7 +3304,8 @@ typedef struct x3d_pick_hit {
   uint32_t item_id;            /* UINT32_MAX if absent from the last extracted feed. */
   uint32_t triangle_index;     /* Zero-based pick triangle, UINT32_MAX for non-triangle hits. */
   float barycentric[3];        /* Weights in triangle vertex order, otherwise all zero. */
-  float distance;              /* World distance from the ray origin. */
+  float distance;              /* World distance from the ray origin. For content of a
+                                * Viewport node, where the ray is as deep as the hit. */
   float point[3], normal[3];   /* World space. */
   const x3d_node *shape;       /* Last path node, including self-placed surfaces. */
   const x3d_node *geometry;    /* Shape.geometry, self for splats/volumes, NULL for particles. */

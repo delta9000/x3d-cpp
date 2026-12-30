@@ -59,6 +59,7 @@ class TransformSystem;
 class BoundsSystem;
 class PickSystem;
 struct AvatarSweep;
+struct DrawnRegion;
 struct PickLayer;
 struct PickResult;
 struct ExternProtoSplice;
@@ -551,10 +552,17 @@ public:
   void markBoundsChanged(X3DNode *n);
 
   PickResult pick(const Ray &worldRay) const;
-  PickResult pick(const Ray &worldRay, const X3DNode *layer) const;
+  /// `picture`: what the ray points into, if not the layer's camera and the surface.
+  PickResult pick(const Ray &worldRay, const X3DNode *layer,
+                  const extract::Picture *picture = nullptr) const;
   /// Pick the first hit in top-to-bottom layer order.
   PickResult pickPointer() const;
   PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const;
+  /// The pointer's ray in `layer`, for content drawn in `region`. Content of a
+  /// Viewport node has a projection of its own, and so another ray.
+  Ray pointerRay(const X3DNode *layer, const DrawnRegion &region) const;
+  /// Where the picture of the pointer draws the end of `path`.
+  DrawnRegion pointerRegion(const X3DNode *layer, const extract::PathKey &path) const;
   /// Return the closest collision in the active layer and its enclosing Collision nodes.
   PickResult collide(const Ray &worldRay, float maxDist,
                      std::vector<X3DNode *> *groups = nullptr) const;

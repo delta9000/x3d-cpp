@@ -57,7 +57,7 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 | `LayerDesc.camera` | Perspective uses the shorter viewport dimension for the authored field of view. Orthographic projection centers the authored rectangle and widens it to fit the viewport aspect. |
 | Clip planes with a `LayerSet` | Positive `nearDistance` and `farDistance` take precedence. A bound NavigationInfo supplies half the avatar radius and a positive `visibilityLimit` as fallbacks. An unspecified far limit accommodates the layer geometry. |
 | Lighting | The examples use the layer's lights, headlight, and fog. Authored lights illuminate the whole layer in these examples. |
-| Pointer | The PoC uses one ray per layer viewport, including for items with nested drawing regions. The topmost pickable layer with a hit between its clip planes wins. A grabbed drag retains its layer's bearing when the pointer leaves that viewport. |
+| Pointer | The PoC passes one ray per layer viewport. The pick finds the ray of a nested drawing region from it ([Pointing](system-pointing.md#what-a-pick-leaves-out)). The topmost pickable layer with a hit between its clip planes wins. A grabbed drag retains its layer's bearing when the pointer leaves that viewport. |
 
 ## Key files
 

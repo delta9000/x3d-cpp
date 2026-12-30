@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -47,6 +48,9 @@ struct PickLayer {
   bool restrict = false;
   const X3DNode *layer = nullptr;
   const ForcedLodLevels *levels = nullptr; // indexed view, otherwise the canonical table
+  // The picture the ray points into, if it is not that of the frames' camera
+  // and surface. Only with `restrict`.
+  const extract::Picture *picture = nullptr;
 };
 
 // Where the avatar looks from: an LOD collides with the level shown there.
@@ -56,12 +60,20 @@ struct CollisionViewer {
   const layout::FrameSource *frames = nullptr;
 };
 
+// The part of a ray that the ClipPlanes above a placement leave visible, as
+// distances in units of its direction.
+struct VisibleSpan {
+  float from = 0, to = std::numeric_limits<float>::infinity();
+};
+
 struct PickResult {
   bool hit = false;
   // The layer the hit belongs to (null = layer 0).
   const X3DNode *layer = nullptr;
   X3DNode *node = nullptr;
   SFVec3f point{0,0,0};
+  // From the ray's origin. Content with a projection of its own (DrawnRegion.hpp)
+  // is hit along another ray: this is then where the given ray is as deep.
   float distance = 0.0f;
   // Root-to-hit path, world-space normal and texture coordinate at the hit.
   // Analytic primitives use §13 parameterization; meshes use barycentric interpolation.
@@ -120,7 +132,9 @@ public:
   // kept with the camera and surface they were worked out for. Lines and points
   // have a tree of their own, searched for what comes within a few pixels of
   // the ray (PickWidth); a pixel is measured with the camera and surface of
-  // `frames`, at the distance from the ray's origin. Pass `ts` to enable the cache;
+  // `frames`, at the distance from the ray's origin. Content that a ClipPlane cuts
+  // away or that is drawn outside its region of the surface is not hit, and the
+  // content of a Viewport node is met where it is drawn (DrawnRegion.hpp). Pass `ts` to enable the cache;
   // with `ts == nullptr` the index is rebuilt every call, with no lifetime coupling.
   // `unsettled` lists the transform writes `ts` has not propagated: they already
   // move what a Billboard turns and particles, and nothing else.
@@ -242,6 +256,7 @@ private:
 
   static bool isSplats(const X3DNode *n);
   static bool isParticles(const X3DNode *n);
+  static bool isVolume(const X3DNode *n);
   static bool isSelfPlaced(const X3DNode *n);
 
   // ISO/IEC 19775-1 §13 texture coordinates at the analytic primitive's local hit point.
@@ -286,8 +301,19 @@ private:
     Mat4 worldM;           // cached, except for Turning
     Frame frame = Frame::Still;
     std::uint32_t surface = kNone; // Frame::Surface: in surfaces_
-    std::uint32_t thin = kNone;    // lines and points: in thin_
+    std::uint32_t clip = kNone;    // the innermost ClipPlane in scope: in clips_
+    std::uint32_t region = 0;      // in regions_, and its number in one of the trees there
+    std::uint32_t slot = 0;
+    bool thin = false;             // lines or points
   };
+
+  // A ClipPlane in scope (§11.4.1): it cuts the siblings after it.
+  struct ClipScope {
+    extract::PathKey path; // root→ClipPlane
+    std::uint32_t outer = kNone;
+    Frame frame = Frame::Still;
+  };
+  struct ClipCuts;
 
   // The placements of one layer in §36 layout frames, and what the frames were
   // worked out for.
@@ -301,25 +327,37 @@ private:
     SFVec3f viewer, up;
   };
 
-  // A placement of lines or points. Its box is in thinTree_ and not in tree_.
-  struct ThinPlacement {
-    std::size_t placement;
-    std::uint32_t region;
-    PickWidth width;
+  // The boxes of some placements, numbered in DFS order.
+  struct BoxSet {
+    BoxTree tree;
+    std::vector<Aabb> boxes; // until the walk is done
+    std::vector<std::uint32_t> placements;
   };
-  // Where they are drawn, which sets the size of a pixel.
-  struct ThinRegion {
+  // The placements that share a part of the surface: those of a layer, or below
+  // a node that can give its content another part. The pointer has one ray there.
+  struct Region {
+    std::uint32_t outer = kNone;
     const X3DNode *layer = nullptr;
-    std::vector<const X3DNode *> viewports; // nodes on the path with a viewport
-    bool operator==(const ThinRegion &) const = default;
+    const X3DNode *node = nullptr; // it begins below this one
+    bool isLayer = false;          // which is an entry of LayerSet.layers
+    BoxSet solid, thin;            // thin: lines and points
+    std::vector<PickWidth> widths; // of `thin`
+    float pixels = 0;              // the widest of them
   };
 
+  // Where the walk that builds the index is.
+  struct IndexWalk {
+    WalkBudget budget;
+    extract::PathKey path;
+    struct Scope {
+      std::uint32_t region = 0, clip = kNone;
+    } scope;
+  };
   void enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
-                 const BoundsSystem &bounds, extract::PathKey &path,
-                 WalkBudget &budget, std::vector<Aabb> &boxes,
-                 std::vector<Aabb> &thinBoxes) const;
+                 const BoundsSystem &bounds, IndexWalk &walk) const;
+  // Put a ClipPlane that the walk has come to in scope.
+  void enterClip(const X3DNode *n, Frame frame, IndexWalk &walk) const;
   std::uint32_t surfaceOf(const extract::PathKey &path) const;
-  std::uint32_t thinRegionOf(const extract::PathKey &path) const;
   void setBox(std::size_t i, const Aabb &box) const;
   // The box of a placement that is no ParticleSystem, in its own frame.
   Aabb localBox(const Placement &p, const BoundsSystem &bounds) const;
@@ -333,6 +371,7 @@ private:
   PickWidth widthOf(const X3DNode &shape) const;
   Mat4 liveWorldM(const extract::PathKey &path, const SFVec3f &cameraPos,
                   const SFVec3f &cameraUp, const layout::FrameSource *frames = nullptr) const;
+  Mat4 settledWorld(const extract::PathKey &path, const TransformSystem *ts) const;
   bool pathActive(const extract::PathKey &path, const SFVec3f &cameraPos,
                   const SFVec3f &cameraUp, const ForcedLodLevels *levels,
                   const layout::FrameSource *frames) const;
@@ -340,7 +379,7 @@ private:
                 const SFVec3f &cameraPos, const SFVec3f &cameraUp,
                 PickResult &hit, const ForcedLodLevels *levels,
                 const layout::FrameSource *frames, const PickWidth *width,
-                const RayReach &pixel) const;
+                const RayReach &pixel, const VisibleSpan &visible) const;
   void rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits) const;
   // Refit placements_[first, last): all of them, or what the change logs name.
   void refitWorld(const BoundsSystem &bounds, bool boundsChanged,
@@ -398,14 +437,10 @@ private:
 
   // Lazily-maintained pick index (see pickClosest). Mutable so the const pick can
   // refresh it on demand. placements_ is in DFS order, which breaks distance
-  // ties, and box i of tree_ is placement i's (empty for a thin one). Keyed on the TransformSystem +
-  // BoundsSystem revisions.
+  // ties. Keyed on the TransformSystem + BoundsSystem revisions.
   mutable std::vector<Placement> placements_;
-  mutable BoxTree tree_;
-  mutable BoxTree thinTree_; // box i is thin_[i]'s
-  mutable std::vector<ThinPlacement> thin_;
-  mutable std::vector<ThinRegion> thinRegions_;
-  mutable float thinPixels_ = 0; // the widest of thin_
+  mutable std::vector<Region> regions_; // an outer one comes first
+  mutable std::vector<ClipScope> clips_;
   mutable bool widthsValid_ = false;
   mutable std::vector<SurfacePlacements> surfaces_;
   mutable std::vector<std::size_t> surfaceMoved_; // to work out again

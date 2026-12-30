@@ -380,7 +380,7 @@ PickHits RuntimeSession::collectPicks(std::optional<Ray> ray, std::size_t capaci
     if (!(limit > 0)) return;
     if (selected) {
       if (layer.restrict && layer.layer != ctx_.activeLayer()) return;
-      layer = {true, ctx_.activeLayer(), &ctx_.forcedLodLevels(view)};
+      layer = {true, ctx_.activeLayer(), &ctx_.forcedLodLevels(view), layer.picture};
     }
     result.budgetExceeded |= ctx_.visitPicks(bearing, layer, view,
         [&](PickResult hit, const extract::PathKey &path, std::size_t order) {
@@ -402,7 +402,7 @@ PickHits RuntimeSession::collectPicks(std::optional<Ray> ray, std::size_t capaci
     collect(ray ? *ray : pointer.ray, {}, range);
   } else {
     for (auto it = pointer.layerRays.rbegin(); it != pointer.layerRays.rend(); ++it) {
-      collect(it->ray, {true, it->layer}, it->pickDistance);
+      collect(it->ray, {true, it->layer, nullptr, it->picture.get()}, it->pickDistance);
       if (result.total) break;
     }
   }
