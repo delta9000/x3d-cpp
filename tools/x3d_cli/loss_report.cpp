@@ -48,7 +48,10 @@ void LossReport::addReaderLosses(const sdk::X3DDocument &doc, bool keepsUnknownN
                 break;
             case Kind::UnknownField:
             case Kind::Syntax:
-                if (w.preserved) continue;
+                // A kept node is one that moved to the field that takes it; a kept
+                // Syntax note discarded nothing.
+                if (w.preserved && w.kind == Kind::Syntax) continue;
+                loss.dropped = !w.preserved;
                 loss.content = w.kind == Kind::Syntax ? "syntax" : "field";
                 break;
             case Kind::CyclicUse: break;

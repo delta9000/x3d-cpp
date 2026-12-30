@@ -1959,6 +1959,14 @@ ec=$("$CLI" extract "$TD/whole.x3d" -o "$TD/whole.glb" --report "$TD/loss.json" 
 check "a complete export passes --fail-on-loss" "$ec" "0"
 check "a complete export reports ok" "$(loss "$TD/loss.json" 'r["status"], r["losses"], r["stats"]["triangles"]')" "('ok', [], 12)"
 
+# A node that the reader moves to another field is kept, and the report says so.
+printf '%s' '<X3D version="4.0" profile="Full"><Scene><VolumeData><PixelTexture3D/></VolumeData></Scene></X3D>' > "$TD/moved.x3d"
+ec=$("$CLI" convert "$TD/moved.x3d" -o "$TD/moved.x3dv" --report "$TD/loss.json" --fail-on-loss >/dev/null 2>&1; echo $?)
+check "a moved node does not fail a conversion" "$ec" "0"
+check "the report has the moved node" \
+    "$(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print([(l["effect"], "PixelTexture3D" in l["message"], l["line"]) for l in r["losses"]])' "$TD/loss.json")" \
+    "[('approximated', True, 1)]"
+
 ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/refused.wrl" --report "$TD/loss.json" >/dev/null 2>&1; echo $?)
 check "a refused conversion reports why" "$(loss "$TD/loss.json" 'r["status"], r["exitCode"], len(by("node")) > 0, "unknown-node" in r["error"]') $ec" "('refused', 4, True, True) 4"
 check "a refused conversion writes nothing" "$([[ -e "$TD/refused.wrl" ]] && echo made || echo absent)" "absent"

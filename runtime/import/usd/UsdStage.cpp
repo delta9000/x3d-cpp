@@ -587,6 +587,9 @@ private:
                           tu::DiskLight, tu::RectLight, tu::DistantLight, tu::SkelRoot, tu::Skeleton,
                           tu::SkelAnimation, tu::BlendShape, tu::Shader, tu::Material>(ps, path))
       return std::move(*prim);
+    const std::string &type = ps.typeName();
+    if (type.ends_with("Light") || type.find("Light_") != std::string::npos)
+      dropped(Content::Light, "light '" + path + "' dropped; the type " + type + " is not read");
     tu::Model group;
     std::string warning, err;
     // Fails only on a broken xformOpOrder; the group then stays in place.

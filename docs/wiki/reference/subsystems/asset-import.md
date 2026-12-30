@@ -107,7 +107,7 @@ the scene content listed below.
 | Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, volume of a transmissive material, pbrSpecularGlossiness); white, fully metallic and rough when a primitive names none | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
 | Textures | external, GLB buffer view, base64 data URI (standard or URL-safe alphabet; malformed data is reported and the image dropped); samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA); separate roughness, metallic and opacity images [packed](#textures). A path is found by its longest suffix that exists below the model's directory, letter case aside, so `C:\work\Tex\Wood.png` finds `tex/wood.png` | external and USDZ-packed; wrap modes; any output channel, scale and bias of roughness, metallic, occlusion and opacity [packed](#textures); scale of colour textures as the material's colour; a texture without coordinates colours the surface with its texel at (0, 0); UsdTransform2d baked into UVs |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
-| Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point |
+| Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point; Dome without an image as a uniform environment |
 | Environment | [X3D environment extras](gltf-export.md#environment-extras) for Background, TextureBackground and Fog, including LocalFog scope | — | — |
 | Skins | skins with inverse bind matrices and [HAnim identity extras](gltf-export.md#hanim-identity) | bones (one skin per node over its bones) | UsdSkel skeletons, joint influences, `geomBindTransform` |
 | Morph targets | position and normal targets, default weights | anim meshes (stored as deltas) | BlendShapes |
@@ -168,7 +168,10 @@ glTF refuses these files. All but the first check run before cgltf validates the
 | USD | A variant set with more than one variant, naming those left out | The selected variant |
 | USD | A UsdPreviewSurface network input connected to a node it cannot follow, or an `ior`, clearcoat or `opacityThreshold` connected to a texture | The value written beside the connection, else the default |
 | USD | MaterialX node graphs | As far as tinyusdz reads MaterialX |
-| USD | DomeLight, NURBS, tetrahedral meshes and volumes | Dropped |
+| USD | A DomeLight with an image, naming the image; `DomeLight_1` and `PortalLight`; NURBS, tetrahedral meshes and volumes | Dropped |
+| USD | The colour, distance and falloff of `ShadowAPI` | Ignored |
+| FBX | Whether a light casts shadows, which Assimp does not say | No light casts shadows |
+| glTF | The images of a clearcoat, by name | Dropped with the coat |
 
 Other rules:
 
@@ -204,7 +207,9 @@ warning in the report.
 | Double-sided | `solid FALSE` |
 | Texture | `ImageTexture` with `TextureProperties` for filters and wrap modes; DEF/USE shared |
 | Camera | `Viewpoint` or `OrthoViewpoint` at its node |
-| Light | `DirectionalLight`, `PointLight` or `SpotLight` at its node, `global TRUE` |
+| Light | `DirectionalLight`, `PointLight` or `SpotLight` at its node, `global TRUE`; `shadows TRUE` for a USD light with `ShadowAPI`, unless `inputs:shadow:enable` is false |
+| USD DomeLight without an image | X3D 4.1 `EnvironmentLight` with constant `diffuseCoefficients` and a white cube for reflections (the document version becomes 4.1) |
+| USD normal map with a scale and bias other than 2 and −1 | A new image with the scale and bias applied. Normals beyond [−1, 1] are clipped, with a warning. It needs an image decoder; without one the image is used as it is and reported |
 | Skin | `HAnimHumanoid` (version 2.0 by default): `HAnimJoint` tree, `HAnimSegment`, skin `Coordinate` and `Normal`, per-joint `skinCoordIndex`/`skinCoordWeight`, scaled to add to 1 for each vertex; `skeletalConfiguration` `CUSTOM` with the bind pose in the `jointBinding*` fields |
 | Copyright notice (glTF `asset.copyright`; Collada through Assimp) | `<meta name="rights">` |
 | Animation | one `TimeSensor` per animation (loops); `PositionInterpolator`, `OrientationInterpolator`, `ScalarInterpolator`, `ColorInterpolator` and `ROUTE`s to the target fields |

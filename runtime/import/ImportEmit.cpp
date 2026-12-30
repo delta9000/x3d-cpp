@@ -17,6 +17,8 @@
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/CoordinateInterpolator.hpp"
 #include "x3d/nodes/DirectionalLight.hpp"
+#include "x3d/nodes/ComposedCubeMapTexture.hpp"
+#include "x3d/nodes/EnvironmentLight.hpp"
 #include "x3d/nodes/Fog.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
@@ -38,6 +40,7 @@
 #include "x3d/nodes/OrientationInterpolator.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/PhysicalMaterial.hpp"
+#include "x3d/nodes/PixelTexture.hpp"
 #include "x3d/nodes/PointLight.hpp"
 #include "x3d/nodes/PointSet.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
@@ -541,6 +544,7 @@ private:
   std::map<int, std::vector<std::tuple<int, NodePtr, NodePtr>>> morphShapes_;
   std::map<int, std::vector<NodePtr>> lightNodes_, cameraNodes_;
   std::set<int> placedCameras_, placedLights_;
+  NodePtr whiteCube_;
   std::set<int> animatedWeightNodes_, animatedVisibilityNodes_;
   std::set<int> movedNodes_, turnedNodes_, scaledNodes_; ///< targets of translation, rotation, scale channels
   /// How a channel on a source node becomes values of the joint it was folded
@@ -734,6 +738,14 @@ private:
     return B::REPEAT;
   }
 
+  void dropCoat(const ImportMaterial &m) {
+    dropped(Content::Material, "clearcoat dropped; X3D materials have no coat layer");
+    if (m.clearcoatImages.empty()) return;
+    std::string what = "material " + m.name + ": clearcoat image" + (m.clearcoatImages.size() > 1 ? "s " : " ");
+    for (std::size_t i = 0; i < m.clearcoatImages.size(); ++i) what += (i ? ", " : "") + m.clearcoatImages[i];
+    dropped(Content::Texture, what + " dropped");
+  }
+
   NodePtr texture(const TextureRef &ref) {
     if (!o_.textures) return nullptr;
     const std::string url = urlForRef(*o_.textures, ref);
@@ -798,7 +810,7 @@ private:
     }
     const float transparency = 1.0f - clamp01(base.w);
     if (m.pbr && !m.unlit && !linesOrPoints) {
-      if (m.clearcoat > 0) dropped(Content::Material, "clearcoat dropped; X3D materials have no coat layer");
+      if (m.clearcoat > 0) dropCoat(m);
       if (m.ior != 1.5f) dropped(Content::Material, "index of refraction dropped; X3D materials reflect as 1.5");
     }
 
@@ -1410,7 +1422,25 @@ private:
   // value is out of range.
   float lightIntensity(float v) {
     if (v < 0) approximated(Content::Light, "negative light intensities clamped to 0");
-    return std::max(0.0f, v);
+    if (!std::isfinite(v)) approximated(Content::Light, "light intensities beyond the range of a float clamped to it");
+    return v > 0 ? std::min(v, std::numeric_limits<float>::max()) : 0.0f;
+  }
+
+  /// A cube of one white pixel per face, which every uniform environment reflects.
+  const NodePtr &whiteCube() {
+    if (whiteCube_) return whiteCube_;
+    auto pixel = std::make_shared<PixelTexture>();
+    pixel->setImage(SFImage{1, 1, 1, {255}});
+    define(pixel, names_.make("WhitePixel", ""));
+    auto cube = std::make_shared<ComposedCubeMapTexture>();
+    cube->setFrontTexture(pixel);
+    cube->setBackTexture(pixel);
+    cube->setLeftTexture(pixel);
+    cube->setRightTexture(pixel);
+    cube->setTopTexture(pixel);
+    cube->setBottomTexture(pixel);
+    define(cube, names_.make("WhiteCube", ""));
+    return whiteCube_ = cube;
   }
 
   NodePtr buildLight(int index) {
@@ -1455,7 +1485,24 @@ private:
         out = n;
         break;
       }
+      case ImportLight::Kind::Environment: {
+        auto n = std::make_shared<EnvironmentLight>();
+        n->setColor(color3(l.color));
+        n->setIntensity(lightIntensity(l.intensity));
+        // Irradiance pi, that of a radiance of 1 all round, over the constant
+        // basis function; every other term is 0.
+        MFFloat uniform(27, 0.0f);
+        std::fill_n(uniform.begin(), 3, kPi / 0.282095f);
+        n->setDiffuseCoefficients(std::move(uniform));
+        n->setSpecularTexture(whiteCube());
+        n->setGlobal(true);
+        doc_.version = "4.1"; // EnvironmentLight is new in X3D 4.1
+        out = n;
+        break;
+      }
     }
+    if (l.shadows)
+      if (auto *light = dynamic_cast<X3DLightNode *>(out.get())) light->setShadows(true);
     define(out, names_.make(l.name.empty() ? "" : l.name + "_light", "Light" + std::to_string(index)));
     lightNodes_[index].push_back(out);
     ++rep_.lights;
@@ -2679,7 +2726,7 @@ private:
         bool any = false;
         for (const NodePtr &l : it->second) {
           const bool spot = dynamic_cast<SpotLight *>(l.get()) != nullptr;
-          const bool directional = dynamic_cast<DirectionalLight *>(l.get()) != nullptr;
+          const bool directional = dynamic_cast<DirectionalLight *>(l.get()) || dynamic_cast<EnvironmentLight *>(l.get());
           switch (ch.path) {
             case P::LightColor: animateColor(ctx, tr, l, "color"); any = true; break;
             case P::LightIntensity: animateScalar(ctx, tr, l, "intensity", 0, std::numeric_limits<float>::max()); any = true; break;

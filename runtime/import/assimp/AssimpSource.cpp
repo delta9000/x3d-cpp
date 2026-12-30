@@ -130,7 +130,7 @@ private:
 
 class Reader {
 public:
-  Reader(const aiScene &s, const std::string &path, ImportScene &out) : s_(s), out_(out), files_(path) {
+  Reader(const aiScene &s, const std::string &path, ImportScene &out) : s_(s), out_(out), files_(path), fbx_(hasExtension(path, {".fbx"})) {
     // The root of an FBX or Collada file carries the file's unit.
     if (s.mRootNode && hasExtension(path, {".fbx", ".dae"})) {
       const float unit = std::cbrt(std::fabs(static_cast<float>(s.mRootNode->mTransformation.Determinant())));
@@ -171,6 +171,7 @@ private:
   ImportScene &out_;
   std::set<std::string> warned_;
   TextureFiles files_;
+  bool fbx_;
   float unit_ = 1; ///< metres per unit of the file
   bool fbxHalfAngle_ = false; ///< mHorizontalFOV is the half angle
   std::unordered_map<std::string, int> nodeByName_;
@@ -547,6 +548,8 @@ private:
       if (const int node = nodeNamed(out.name); node >= 0 && out_.nodes[static_cast<std::size_t>(node)].light < 0)
         out_.nodes[static_cast<std::size_t>(node)].light = idx;
     }
+    if (fbx_ && !out_.lights.empty())
+      approximated(Content::Light, "whether FBX lights cast shadows is not read; they are imported without shadows");
   }
 
   // ---- skins -------------------------------------------------------------

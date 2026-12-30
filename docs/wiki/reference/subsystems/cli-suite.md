@@ -112,7 +112,7 @@ x3d extract scene.x3d -o scene.glb --report loss.json --fail-on-loss
 
 | Key of a loss | Value |
 |---|---|
-| `effect` | `dropped` or `approximated` |
+| `effect` | `dropped` or `approximated`. A node that the reader moved to the field that takes it is `approximated` |
 | `content` | What it concerns, from the table below |
 | `count` | How many times it happened |
 | `message` | The text printed on stderr |

@@ -287,3 +287,18 @@ TEST_CASE("assimp: camera clipping distances follow the unit of the file") {
   CHECK(s.cameras[0].znear == doctest::Approx(0.1f));
   CHECK(s.cameras[0].zfar == doctest::Approx(40));
 }
+
+TEST_CASE("assimp: the shadows of FBX lights are reported as not read") {
+  TempDir t;
+  const imp::ImportScene s = imp::AssimpSource{}.load(t.file("lamp.fbx",
+      "; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n\tFBXHeaderVersion: 1003\n\tFBXVersion: 7400\n}\n"
+      "Objects:  {\n\tNodeAttribute: 1, \"NodeAttribute::Lamp\", \"Light\" {\n\t\tProperties70:  {\n"
+      "\t\t\tP: \"LightType\", \"enum\", \"\", \"\",0\n\t\t\tP: \"CastShadows\", \"bool\", \"\", \"\",1\n\t\t}\n"
+      "\t\tTypeFlags: \"Light\"\n\t\tGeometryVersion: 124\n\t}\n"
+      "\tModel: 2, \"Model::Lamp\", \"Light\" {\n\t\tVersion: 232\n\t}\n}\n"
+      "Connections:  {\n\tC: \"OO\",1,2\n\tC: \"OO\",2,0\n}\n"));
+  REQUIRE(s.lights.size() == 1);
+  REQUIRE(s.warnings.size() == 1);
+  CHECK(s.warnings[0].effect == imp::ImportWarning::Effect::Approximated);
+  CHECK(s.warnings[0].message.find("shadows") != std::string::npos);
+}

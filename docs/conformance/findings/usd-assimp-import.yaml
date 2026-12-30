@@ -8,7 +8,7 @@
   summary: "USD import refused or misplaced most layered files: composition order, instances, implicit shapes, points, curves, visibility, polygons past four corners, doubles of binary files and transforms with both a default and time samples were wrong or missing."
   note: >-
     Not imported: animated mesh points (the first shape is kept), NURBS, tetrahedral meshes,
-    volumes, DomeLight, MaterialX node graphs, and files outside the model's directory. Tests:
+    volumes, the image of a DomeLight, MaterialX node graphs, and files outside the model's directory. Tests:
     usd_stage_test, usd_source_test.
 
 - id: IMPORT-SEPARATE-MATERIAL-IMAGES
@@ -43,3 +43,15 @@
   fields: [PhysicalMaterial.baseTexture, IndexedTriangleSet.index, OrientationInterpolator.keyValue, Transform.scale]
   summary: "Without a warning, USD import dropped a texture connected beside a fallback value, gave meshes of about a millimetre one normal for every vertex, ignored leftHanded and collapsed rotations of more than 180 degrees between keys, and FBX import ignored the file's unit."
   note: "Tests: usd_stage_test, assimp_source_test."
+
+- id: IMPORT-LIGHTS-AND-IMAGES
+  component: Lighting
+  nodes: [EnvironmentLight, DirectionalLight, PointLight, SpotLight, PhysicalMaterial]
+  clause: "UsdLux DomeLight and ShadowAPI, UsdUVTexture scale and bias, KHR_materials_clearcoat"
+  severity: minor
+  status: fixed
+  fields: [EnvironmentLight.diffuseCoefficients, EnvironmentLight.specularTexture, DirectionalLight.shadows, PhysicalMaterial.normalTexture]
+  summary: "USD import dropped dome lights without an image, ignored normal maps that turn green over and enabled shadows, and neither FBX shadows nor the images of a glTF clearcoat were reported."
+  note: >-
+    Not imported: the image of a DomeLight, FBX CastShadows and clearcoat, each with a warning.
+    Tests: usd_source_test, cgltf_source_test, assimp_source_test.

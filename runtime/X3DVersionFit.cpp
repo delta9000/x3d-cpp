@@ -99,9 +99,16 @@ void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
                      const AuthoredScalarFields &authored) {
   // Only a node with a second owner can be reached twice.
   if (!n || (n.use_count() > 1 && !seen.insert(n.get()).second)) return;
+  if (const auto *instance = dynamic_cast<const ProtoInstanceTemplate *>(n.get()))
+    return passed(instance->instance, authored);
   own(*n, [&](const core::FieldInfo &f) { return authored.contains(n, f.x3dName); });
   forEachChildNode(*n, [&](const core::FieldInfo &,
                            const std::shared_ptr<nodes::X3DNode> &child) { node(child, authored); });
+}
+
+void Collector::passed(const ProtoInstance &instance, const AuthoredScalarFields &authored) {
+  for (const auto &value : instance.fieldValues)
+    for (const auto &n : value.nodeValue) node(n, authored);
 }
 
 void Collector::statements(const Scene &scene) {
@@ -131,6 +138,7 @@ void Collector::statements(const Scene &scene) {
     described("IMPORT", decl->body.imports);
     for (const auto &f : decl->interface)
       for (const auto &n : f.nodeDefault) node(n, decl->authoredScalarFields);
+    for (const auto &instance : decl->body.nestedInstances) passed(instance, decl->authoredScalarFields);
     for (const auto &n : decl->body.nodes) node(n, decl->authoredScalarFields);
     for (const auto &r : decl->body.routes) {
       endpoint(findDef(decl->body.nodes, r.fromNode), r.fromField, *decl->authorFields);
@@ -154,6 +162,8 @@ std::vector<VersionUse> versionUsesAbove(const Scene &scene,
     c.endpoint(from, r.fromField, *scene.authorFields);
     c.endpoint(to, r.toField, *scene.authorFields);
   }
+  // A value that the PROTO makes no use of is not among the nodes above.
+  for (const auto &instance : scene.protoInstances) c.passed(instance, scene.authoredScalarFields);
   c.statements(scene);
   return {c.uses.begin(), c.uses.end()};
 }

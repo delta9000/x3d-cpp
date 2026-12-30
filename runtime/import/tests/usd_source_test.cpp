@@ -3,14 +3,19 @@
 #include "UsdSource.hpp"
 
 #include "AssetImport.hpp"
+#include "EnvironmentLight.hpp"
+#include "ImportEmit.hpp"
 #include "UsdTestScene.hpp"
+#include "x3d/nodes/EnvironmentLight.hpp"
 #include "x3d/sdk.hpp"
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 namespace imp = x3d::runtime::importer;
@@ -307,4 +312,86 @@ TEST_CASE("usd: joint weights without a skeleton load as a rigid mesh") {
                                  "float[] primvars:skel:jointWeights=[1,1,1] (elementSize=1 interpolation=\"vertex\")\n}"));
   REQUIRE(s.meshes.size() == 1);
   CHECK(s.skins.empty());
+}
+
+TEST_CASE("usd: a plain dome light becomes a uniform EnvironmentLight, one with an image is reported") {
+  TempScene t;
+  const std::string path = t.file("dome.usda",
+      "def Xform \"R\" {\n"
+      "def DomeLight \"Sky\" { color3f inputs:color=(0.5,0.75,1)\nfloat inputs:intensity=2 }\n"
+      "def DomeLight \"Studio\" { asset inputs:texture:file=@./studio.hdr@ }\n"
+      "def DistantLight \"Sun\" (prepend apiSchemas=[\"ShadowAPI\"]) { bool inputs:shadow:enable=true }\n"
+      "def DistantLight \"Lit\" (prepend apiSchemas=[\"ShadowAPI\"]) { }\n"
+      "def DomeLight \"Moving\" { asset inputs:texture:file.timeSamples={0: @./sky0.hdr@} }\n"
+      "def DomeLight_1 \"Newer\" { }\n"
+      "def DistantLight \"Fill\" { }\n}");
+  const imp::ImportScene s = imp::UsdSource{}.load(path);
+  REQUIRE(s.lights.size() == 4);
+  CHECK(s.lights[0].kind == imp::ImportLight::Kind::Environment);
+  CHECK_FALSE(s.lights[0].shadows);
+  CHECK(s.lights[1].shadows);
+  CHECK(s.lights[2].shadows);
+  CHECK_FALSE(s.lights[3].shadows);
+  for (const char *text : {"studio.hdr", "'Moving'", "DomeLight_1"}) {
+    CAPTURE(text);
+    CHECK(std::count_if(s.warnings.begin(), s.warnings.end(), [&](const auto &w) {
+            return w.effect == imp::ImportWarning::Effect::Dropped && w.message.find(text) != std::string::npos;
+          }) == 1);
+  }
+
+  const x3d::runtime::X3DDocument out = imp::emitDocument(s, {});
+  CHECK(out.version == "4.1");
+  const auto sky = std::dynamic_pointer_cast<x3d::nodes::EnvironmentLight>(out.scene.resolve("Sky_light"));
+  REQUIRE(sky);
+  CHECK(sky->getIntensity() == doctest::Approx(2.0f));
+  CHECK(sky->getColor().g == doctest::Approx(0.75f));
+  CHECK(sky->getSpecularTexture());
+  // The runtime reads it as the radiance 1 that color and intensity multiply.
+  x3d::runtime::extract::EnvironmentLightDesc desc;
+  desc.diffuseCoefficients = sky->getDiffuseCoefficients();
+  const auto coefficients = x3d::runtime::extract::irradianceCoefficients(desc);
+  REQUIRE(coefficients);
+  for (const x3d::core::SFVec3f &d : {x3d::core::SFVec3f{0, 1, 0}, x3d::core::SFVec3f{0.6f, 0, -0.8f}})
+    CHECK(x3d::runtime::extract::evalIrradiance(*coefficients, d).x == doctest::Approx(1.0f).epsilon(1e-4));
+  const auto report = sdk::validate(out);
+  for (const auto &d : report.diagnostics) INFO(d.message);
+  CHECK(report.valid());
+}
+
+TEST_CASE("usd: a normal map that turns green over keeps its scale and bias") {
+  TempScene t;
+  const auto load = [&](const std::string &name, const std::string &scaleAndBias) {
+    return imp::UsdSource{}.load(t.file(name,
+        "def Xform \"R\" {\ndef Material \"M\" {\ntoken outputs:surface.connect=</R/M/S.outputs:surface>\n"
+        "def Shader \"S\" { uniform token info:id=\"UsdPreviewSurface\"\n"
+        "normal3f inputs:normal.connect=</R/M/T.outputs:rgb>\ntoken outputs:surface }\n"
+        "def Shader \"T\" { uniform token info:id=\"UsdUVTexture\"\nasset inputs:file=@./n.png@\n" +
+            scaleAndBias +
+            "float3 outputs:rgb }\n}\n"
+            "def Mesh \"Tri\" (prepend apiSchemas=[\"MaterialBindingAPI\"]) {\n" + kTriangle +
+            "rel material:binding=</R/M>\n}\n}"));
+  };
+  std::ofstream(t.dir / "model" / "n.png", std::ios::binary) << "png";
+  const imp::ImportScene usual = load("usual.usda", "float4 inputs:scale=(2,2,2,1)\nfloat4 inputs:bias=(-1,-1,-1,0)\n");
+  REQUIRE(usual.materials.size() == 1);
+  REQUIRE(usual.materials[0].textures.normal);
+  CHECK_FALSE(usual.materials[0].textures.normal->packedIndex);
+
+  const imp::ImportScene turned = load("turned.usda", "float4 inputs:scale=(2,-2,2,1)\nfloat4 inputs:bias=(-1,1,-1,0)\n");
+  REQUIRE(turned.materials.size() == 1);
+  REQUIRE(turned.materials[0].textures.normal);
+  REQUIRE(turned.materials[0].textures.normal->packedIndex);
+  REQUIRE(turned.packed.size() == 1);
+  const auto &c = turned.packed[0].channels;
+  CHECK(c[0].scale == 1.0f);
+  CHECK(c[0].bias == 0.0f);
+  CHECK(c[1].channel == 1);
+  CHECK(c[1].scale == -1.0f);
+  CHECK(c[1].bias == 1.0f);
+  CHECK(turned.packed[0].fallback);
+  for (const auto &w : turned.warnings) CHECK(w.message.find("normal") == std::string::npos);
+  const imp::ImportScene strong = load("strong.usda", "float4 inputs:scale=(6,6,2,1)\nfloat4 inputs:bias=(-3,-3,-1,0)\n");
+  CHECK(std::count_if(strong.warnings.begin(), strong.warnings.end(), [](const auto &w) {
+          return w.message.find("normals are clipped") != std::string::npos;
+        }) == 1);
 }

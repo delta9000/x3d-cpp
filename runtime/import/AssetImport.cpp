@@ -80,8 +80,8 @@ ImportWarnings TexturePlanReport::warnings() const {
   for (const auto &k : failed) add(Dropped, "texture not written: " + k);
   if (!unpacked.empty())
     add(Approximated,
-        std::to_string(unpacked.size()) + " materials keep in separate images what X3D "
-        "reads from one, and an image is missing or cannot be decoded to pack them",
+        std::to_string(unpacked.size()) + " textures are used as they are: they have to be packed from separate "
+        "images, or changed by the scale and bias of a normal map, and an image is missing or cannot be decoded",
         unpacked.size());
   for (const auto &k : notWebSafe) add(Approximated, "texture copied without conversion (no decoder): " + k);
   return out;
