@@ -178,7 +178,7 @@ except RpcError as e: print(e)
 
 ```text
 -32015 invalid_value: intensity is outside [0,1]
--32012 denied: the node is not exposed to the operator role
+-32013 not_found: no node at Clock; scene.query lists the nodes
 ```
 
 Neither reached the scene: a submission is checked whole before anything is queued.

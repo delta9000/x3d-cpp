@@ -5,9 +5,11 @@
 #include "../../../tools/cli_args.hpp"
 #include "../../../tools/cli_report.hpp"
 #include "FromChars.hpp"
+#include "Picture.hpp"
 #include "x3drc/server.hpp"
 #include "x3drc/transport.hpp"
 #include <AssetProtoResolver.hpp>
+#include <io/file/FileResolver.hpp>
 
 #include <x3d/sdk.hpp>
 
@@ -20,7 +22,6 @@
 #ifdef X3DRC_HAVE_JAVA
 #include "../../../tools/install_layout.hpp"
 #include "x3drc/script_host.hpp"
-#include <io/file/FileResolver.hpp>
 #endif
 
 #ifdef _WIN32
@@ -106,6 +107,7 @@ void usage(std::ostream &out) {
          "                       maxQueuedSubmitBytes, maxOps, maxSelectedFields, maxSessions,\n"
          "                       softOutgoingBytes, hardOutgoingBytes, preHelloBytes,\n"
          "                       maxInboundBytes, helloTimeoutMs, queryPageMax,\n"
+         "                       maxPictureSide,\n"
          "                       maxEdits, maxEditTextBytes, maxEditNodes,\n"
          "                       maxEditPlacements, maxClientNodes, maxClientBytes,\n"
          "                       maxClientRoutes, maxClientPlacements,\n"
@@ -214,6 +216,7 @@ int main(int argc, char **argv) {
     else if (name == "maxInboundBytes") l.maxInboundBytes = value;
     else if (name == "helloTimeoutMs") l.helloTimeout = std::chrono::milliseconds(value);
     else if (name == "queryPageMax") l.queryPageMax = value;
+    else if (name == "maxPictureSide") l.maxPictureSide = std::min<std::size_t>(value, 8192);
     else if (name == "maxEdits") l.maxEdits = value;
     else if (name == "maxEditTextBytes") l.maxEditTextBytes = value;
     else if (name == "maxEditNodes") l.maxEditNodes = value;
@@ -259,6 +262,27 @@ int main(int argc, char **argv) {
   }
   x3d::sdk::SessionOptions sessionOptions;
   sessionOptions.baseUrl = std::filesystem::absolute(scenePath).parent_path().string() + "/";
+  // What a picture shows can be pressed, and both read the files beside the scene.
+  x3d::cpuraster::PictureMaker pictures;
+  sessionOptions.interaction.pointingSensors = true;
+  sessionOptions.interaction.anchors = true;
+  sessionOptions.anchorActivationHandler = [](const x3d::runtime::AnchorActivation &link) {
+    std::cerr << "x3drc-serve: an Anchor was pressed; its link is not followed: "
+              << x3d::cli::printable(link.url.empty() ? std::string() : link.url.front()) << std::endl;
+  };
+  sessionOptions.assetResolver = x3d::runtime::io::file::makeFileResolver(sessionOptions.baseUrl);
+  pictures.configure(sessionOptions, sessionOptions.baseUrl);
+  options.picture = [&pictures](x3d::runtime::RuntimeSession &world, const x3d::runtime::SessionView &view,
+                                int width, int height) {
+    x3d::cpuraster::PictureOptions size;
+    size.width = width;
+    size.height = height;
+    const auto picture = pictures.draw(world, view, size);
+    rc::PictureReply reply{picture.png(), picture.shapes, picture.inView, picture.coverage, picture.reasons, {}};
+    for (const auto &url : pictures.takeMissingTextures()) reply.warnings.push_back("texture not loaded: " + url);
+    if (picture.truncated) reply.warnings.push_back("the scene is too large to draw whole; the picture lacks a part");
+    return reply;
+  };
   auto session = x3d::sdk::RuntimeSession::create(std::move(loaded.document), sessionOptions);
 #if defined(X3DRC_HAVE_SCRIPT) || defined(X3DRC_HAVE_JAVA)
   {

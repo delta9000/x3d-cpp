@@ -359,10 +359,11 @@ TEST_CASE("x3drc addressing: handles per session, guesses, hostile names, aliase
 
   auto read = a.call("scene.read", R"({"fields":["$)" + handle + R"(#intensity"]})");
   CHECK(num(&result(read)->member("fields")->array()[0], "value") == doctest::Approx(0.5));
-  // b never received that handle; a guess gets not_found, never another node.
+  // b never received that handle, and nobody the other: neither names a node.
   auto guessed = b.call("scene.read", R"({"fields":["$)" + handle + R"(#intensity","$n-999#on"]})");
-  for (const auto &f : result(guessed)->member("fields")->array())
-    CHECK(str(f.member("error")->member("data"), "kind") == "not_found");
+  const auto &kinds = result(guessed)->member("fields")->array();
+  CHECK(str(kinds[0].member("error")->member("data"), "kind") == "stale_handle");
+  CHECK(str(kinds[1].member("error")->member("data"), "kind") == "not_found");
 
   for (const char *name : {"A%3A%3AB", "%24x", "a%2541"}) {
     auto r = a.call("scene.query", std::string(R"({"name":")") + name + "\"}");
@@ -420,7 +421,7 @@ TEST_CASE("x3drc admission: one bad op rejects the whole submission") {
   CHECK(errorKind(c.call("update.submit", submitOne("Lamp#intensity", "\"x\""))) == "invalid_value");
   CHECK(errorKind(c.call("update.submit", submitOne("F#fogType", "\"FOGGY\""))) == "invalid_value");
   CHECK(errorKind(c.call("update.submit", submitOne("Lamp#location", "[0,0,0]"))) == "denied");
-  CHECK(errorKind(c.call("update.submit", submitOne("Secret#diffuseColor", "[1,0,0]"))) == "denied");
+  CHECK(errorKind(c.call("update.submit", submitOne("Secret#diffuseColor", "[1,0,0]"))) == "not_found");
   CHECK(errorKind(c.call("update.submit", submitOne("Nope#on", "true"))) == "not_found");
   CHECK(errorKind(c.call("update.submit", submitOne("Sh#appearance", "null"))) == "access");
   CHECK(errorKind(c.call("update.submit", submitOne("Lamp#intensity", "1", "append"))) == "type_mismatch");
@@ -554,13 +555,13 @@ TEST_CASE("x3drc policy: a root path rule stays with its node") {
   h.rt->insertNode(nullptr, "", 0, h.rt->createNodes("<Group/>").front());
   h.tick();
   CHECK(result(write("B#translation")));
-  CHECK(errorKind(write("A#translation")) == "denied");
+  CHECK(errorKind(write("A#translation")) == "not_found");
   // Whatever stands at the position once the node is gone is not exposed.
   h.rt->removeNode(nullptr, "", 2);
   h.rt->removeNode(nullptr, "", 0);
   h.rt->insertNode(nullptr, "", 1, h.rt->createNodes("<Transform/>").front());
   h.tick();
-  CHECK(errorKind(write("/roots/1#translation")) == "denied");
+  CHECK(errorKind(write("/roots/1#translation")) == "not_found");
 }
 
 TEST_CASE("x3drc: an Inline handle read from children survives loading and URL replacement") {
@@ -862,7 +863,7 @@ TEST_CASE("x3drc reads: one stamped boundary, per-field errors, hidden nodes, si
   CHECK(num(res, "tick") == 1);
   const auto &f = res->member("fields")->array();
   CHECK(f[0].member("value"));
-  CHECK(str(f[1].member("error")->member("data"), "kind") == "denied");
+  CHECK(str(f[1].member("error")->member("data"), "kind") == "not_found");
   CHECK(str(f[2].member("error")->member("data"), "kind") == "not_found");
   // Sh is exposed, but its appearance is a node the operator cannot see.
   CHECK(str(f[3].member("error")->member("data"), "kind") == "denied");

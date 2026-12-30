@@ -42,7 +42,9 @@ on exit.
 | `describe(at)` | `scene.describe` | `{h, path, type, fields}`, and for editors where the node stands and its box |
 | `tree(at=None, depth=2)` | `scene.tree`, every page | The rows below `at` or below the root nodes, as a list |
 | `routes(at=None)` | `scene.routes`, every page | The ROUTEs of the scene or at one node, as a list |
-| `export(at=None, encoding="XML")` | `scene.export` | `{world, tick, time, text, omitted?}` |
+| `export(at=None, encoding="XML", *, check=False)` | `scene.export` | `{world, tick, time, text, omitted?}`; with `check`, also `loads` and `problem?` |
+| `render(view=None, *, width=None, height=None)` | `view.render` | The [result](x3drc.md#pictures-and-clicks) with `png` as `bytes` |
+| `click(at=None, *, x=None, y=None, to=None, view=None, width=None, height=None)` | `pointer.click` | A `Submission`, whose final status has `click` |
 | `read(fields)` | `scene.read` | `{world, tick, time, fields}` |
 | `submit(ops)` | `update.submit` | A `Submission` |
 | `edit(edits, ops=())` | `update.structure` | A `Submission`, whose final status has [`edits`](x3drc.md#editing-the-structure) |
@@ -123,7 +125,7 @@ The client never retries a request or a submission; only `Writer` re-sends a bat
 
 ```text
 x3drc-mcp (--connect URL [--token TOKEN] | --serve SCENE [--policy FILE] [--role ROLE])
-          [--server-binary PATH]
+          [--server-binary PATH] [--write-dir DIR]
 ```
 
 An MCP server on stdin and stdout, one message per line.
@@ -136,8 +138,9 @@ An MCP server on stdin and stdout, one message per line.
 A handshake that asks for another version is answered with `2025-11-25`; a request whose
 `_meta` names another version gets error `-32022` with the supported ones. The `instructions`
 of `initialize` and `server/discover` tell the agent its role, how to find and address fields,
-whether the policy exposes nothing to it, and whether an editor may use `x3d_edit`. Every tool but `x3d_write` and `x3d_edit` is
-annotated `readOnlyHint`, and `x3d_edit` is annotated `destructiveHint`.
+whether the policy exposes nothing to it, and whether it may edit, look and click. The tools that
+change something, `x3d_write`, `x3d_edit`, `x3d_click` and `x3d_save`, are not annotated
+`readOnlyHint`; `x3d_edit` and `x3d_save` are annotated `destructiveHint`.
 
 | Option | Default | Effect |
 |---|---|---|
@@ -147,6 +150,7 @@ annotated `readOnlyHint`, and `x3d_edit` is annotated `destructiveHint`.
 | `--policy FILE` | | Passed to the child under `--serve` |
 | `--role ROLE` | The policy's `stdio` role, else `operator` | Stdio role under `--serve` |
 | `--server-binary PATH` | `$X3DRC_SERVE`, else `x3drc-serve` on `PATH` | The server binary for `--serve` |
+| `--write-dir DIR` | None: `x3d_save` is refused | The folder below which `x3d_save` may write |
 
 | Tool | Arguments | Wire calls | Result |
 |---|---|---|---|
@@ -155,22 +159,37 @@ annotated `readOnlyHint`, and `x3d_edit` is annotated `destructiveHint`.
 | `x3d_tree` | `at`, `depth`, `cursor`, `limit` | `scene.tree` | One page |
 | `x3d_routes` | `at`, `cursor`, `limit` | `scene.routes` | One page |
 | `x3d_export` | `at`, `encoding` | `scene.export` | `{world, tick, time, text, omitted?}` |
+| `x3d_save` | `file` (`.x3d`, `.x3dv`, `.x3dj` or `.json`), `at`, `overwrite` | `scene.export` with `check` | `{file, bytes, loads, problem?, omitted?, …}` |
 | `x3d_read` | `fields` | `scene.read` | The read result |
-| `x3d_write` | `ops` | `update.submit`, then waits up to 30 s | The terminal status |
-| `x3d_edit` | `edits`, `ops` | `update.structure`, then waits up to 30 s | The terminal status |
-| `x3d_watch` | `fields`, `seconds` (0 to 30, default 1), `policy` | `events.subscribe` with `initial`, then `events.unsubscribe` | `{initial, changes, lost, overflow}` |
+| `x3d_render` | `view`, `width`, `height` | `view.render` | An image, and the rest of the result as text |
+| `x3d_click` | `at`, or `x` and `y`; `to`, `view`, `width`, `height`, `watch`, `seconds` | `pointer.click`, then waits up to 30 s | The terminal status, with `effects` and `watched` |
+| `x3d_write` | `ops`, `watch`, `seconds` | `update.submit`, then waits up to 30 s | The terminal status, with `watched` |
+| `x3d_edit` | `edits`, `ops`, `watch`, `seconds` | `update.structure`, then waits up to 30 s | The terminal status, with `watched` |
+| `x3d_watch` | `fields`, `seconds`, `policy`, `detail` | `events.subscribe` with `initial`, then `events.unsubscribe` | `{seconds, fields}`; with `detail: "changes"`, `{initial, changes, lost, overflow}` |
 | `x3d_status` | | `session.ping` | The clock |
 
-A tool result is JSON text. An error result has `isError: true` with
+`seconds` is 0 to 30, default 1. In `x3d_write`, `x3d_edit` and `x3d_click`, `watch` names fields to
+watch from before the change until `seconds` after it. In `x3d_edit` that may be a new node, such as
+`$box#translation`.
+
+| Member | Content |
+|---|---|
+| `watched[i]`, `fields[i]`, `effects[i]` | `at`, `changes` (how many), and `values` when they are at most 8, else `first`, `last`, `min`, `max` and `perSecond`. `watched` and `fields` also have `before`. A long list or text is cut to `{length, start}` |
+| `effects` | What the click set off: changes of fields that ROUTEs start from, at the sensors that took the press and the nodes their ROUTEs lead on to. For editors and admins. At most 24 fields; `note` says when there are more |
+
+A tool result is JSON text, after the image in `x3d_render`. An error result has `isError: true` with
 `{"error": {code, kind, message, data}}`. No request ends the adapter.
 
 | Failure | Answer |
 |---|---|
-| An X3DRC error | Its own `code` and `kind` |
-| A dropped connection or timeout | Kind `unavailable` |
-| A write or edit without an outcome in 30 s | Kind `unavailable`. It stays queued |
+| An X3DRC error | Its own `code` and `kind`; the message names the tools, not the wire methods |
+| No world: a wrong option, a scene or policy that does not load, a server that does not answer | The adapter starts all the same. `instructions` and each tool give the reason, kind `unavailable`, and each call tries again |
+| A dropped connection | The next call opens it again, or starts the served scene anew, and a second text in the result says so. A call that names a handle is not run then: kind `reconnected` |
+| A timeout, or a write or edit without an outcome in 30 s | Kind `unavailable`. The change stays queued |
 | Arguments that do not match the tool's `inputSchema`: a wrong type, a missing or unknown member, `seconds` outside 0 to 30, an `op` outside the enum | Kind `invalid_arguments` before any X3DRC request, so the agent can read the message and correct the call |
 | Arguments that only the server can check, such as a member that an edit does not take | Kind `invalid_arguments` with `code` -32602 |
+| A file outside `--write-dir`, one that is there without `overwrite`, one that cannot be written, or a text that would not load in place of a file that is there | Kind `invalid_arguments` |
+| `watch` names a field that a new node does not have, or the connection drops while watching | No error: the change is made, and its status tells the problem in `watched` or `note` |
 | Any other failure inside a tool | Kind `internal` |
 | An unknown tool | JSON-RPC error `-32602` |
 | A line that is not UTF-8 or not JSON | JSON-RPC error `-32700` |

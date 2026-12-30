@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile='Immersive' version='4.0'>
+<Scene>
+  <Viewpoint DEF='Front' position='0 0 10'/>
+  <Viewpoint DEF='Away' position='0 0 10' orientation='0 1 0 3.14159'/>
+  <Transform DEF='Door' translation='-2 0 0'>
+    <TouchSensor DEF='Handle' description='Open'/>
+    <Shape DEF='Panel'><Appearance><Material DEF='Paint' diffuseColor='1 0 0'/></Appearance><Box size='1 2 .1'/></Shape>
+  </Transform>
+  <TimeSensor DEF='Swing' startTime='-10' cycleInterval='.4'/>
+  <PositionInterpolator DEF='Open' key='0 1' keyValue='-2 0 0 -2 3 0'/>
+  <TimeSensor DEF='Clock' loop='true'/>
+  <Transform DEF='Curtain' translation='2 0 1'><Shape><Box size='1 2 .1'/></Shape></Transform>
+  <Transform translation='2 0 0'><TouchSensor DEF='Lost'/><Shape><Box size='.5 .5 .1'/></Shape></Transform>
+  <ROUTE fromNode='Handle' fromField='touchTime' toNode='Swing' toField='startTime'/>
+  <ROUTE fromNode='Swing' fromField='fraction_changed' toNode='Open' toField='set_fraction'/>
+  <ROUTE fromNode='Open' fromField='value_changed' toNode='Door' toField='translation'/>
+</Scene>
+</X3D>

@@ -154,7 +154,19 @@ print(saved.get("omitted", []))                          # [] or a sentence for 
 | Relative urls | Stay as they were written, so save next to the original scene |
 | Animated values | Are saved as they stood |
 
-Check the file by loading it: `x3drc-serve room-edited.x3d --stdio --stdio-role editor < /dev/null` exits with 0.
+`c.export(check=True)` has the server load the text again: `saved["loads"]` tells whether that works, and
+`saved["problem"]` why not.
+
+## 8. Look and click
+
+```python
+with open("room.png", "wb") as f:
+    f.write(c.render(view={"frame": "RedBox"})["png"])
+print(c.click("Switch").wait()["click"]["sensors"])      # the sensors that took the press
+```
+
+The server has to allow this to your role: an editor may, unless the [policy](x3drc-write-a-policy.md#5-give-pictures-and-clicks-to-other-roles)
+says otherwise. [Pictures and clicks](../reference/x3drc.md#pictures-and-clicks) lists the views and what comes back.
 
 ## Send edits without Python
 
@@ -169,7 +181,7 @@ The change in step 4 is one [`update.structure`](../reference/x3drc.md#editing-t
 ```
 
 The answer says `accepted`, and a later `update.status` has the outcome. Saving is `scene.export`. An
-AI agent does the same with the [MCP tools](x3drc-mcp-agent.md) `x3d_edit` and `x3d_export`, and the
+AI agent does the same with the [MCP tools](x3drc-mcp-agent.md) `x3d_edit` and `x3d_save`, and the
 [browser console](x3drc-browser-console.md) has buttons to insert, remove and put back.
 
 ## If an edit is refused

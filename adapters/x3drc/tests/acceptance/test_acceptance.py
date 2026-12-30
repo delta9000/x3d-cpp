@@ -333,9 +333,9 @@ class Addressing(AcceptanceBase):
             h = a.query(name="Lamp")["nodes"][0]["h"]
             self.assertIn("value", a.read([f"${h}#intensity"])["fields"][0])
             other = b.read([f"${h}#intensity", "$n-424242#on"])["fields"]
-            # b was never issued a's handle: a guess is not_found, never another node.
-            if b.query(name="Lamp")["nodes"][0]["h"] != h:
-                self.assertEqual(other[0]["error"]["data"]["kind"], "not_found")
+            # A handle is issued once in a world, so a's names nothing for b.
+            self.assertNotEqual(b.query(name="Lamp")["nodes"][0]["h"], h)
+            self.assertEqual(other[0]["error"]["data"]["kind"], "stale_handle")
             self.assertEqual(other[1]["error"]["data"]["kind"], "not_found")
 
     def test_hostile_names_round_trip(self):
@@ -550,7 +550,7 @@ class Reads(AcceptanceBase):
             self.assertRegex(r["world"], "^w-[0-9a-f]{16}$")
             self.assertIsInstance(r["tick"], int)
             kinds = [f.get("error", {}).get("data", {}).get("kind") for f in r["fields"]]
-            self.assertEqual(kinds, [None, "denied", "not_found", "denied", None])
+            self.assertEqual(kinds, [None, "not_found", "not_found", "denied", None])
         with self.server.connect("ed-token") as c:
             ref = c.read(["Sh#appearance"])["fields"][0]["value"]
             self.assertRegex(ref["$ref"], r"^n-\d+$")
@@ -744,7 +744,7 @@ class Security(AcceptanceBase):
             self.assertEqual(e.exception.kind, "denied")
             with self.assertRaises(RpcError) as e:
                 c.describe("Root")
-            self.assertEqual(e.exception.kind, "denied")
+            self.assertEqual(e.exception.kind, "not_found")
 
     def test_denylist_below_admin(self):
         writes = [("Link#url", ["evil.x3d"]), ("Shader#language", "HLSL"), ("Dis#address", "10.0.0.1"),
@@ -1032,7 +1032,8 @@ class Mcp(unittest.TestCase):
             proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
             tools = {t["name"] for t in rpc(2, "tools/list")["result"]["tools"]}
             self.assertEqual(tools, {"x3d_query", "x3d_describe", "x3d_read", "x3d_write", "x3d_watch", "x3d_status",
-                                     "x3d_tree", "x3d_routes", "x3d_export", "x3d_edit"})
+                                     "x3d_tree", "x3d_routes", "x3d_export", "x3d_edit", "x3d_save", "x3d_render",
+                                     "x3d_click"})
             w = rpc(3, "tools/call", {"name": "x3d_write", "arguments": {
                 "ops": [{"op": "set", "at": "Lamp#intensity", "value": 0.75}]}})
             self.assertFalse(w["result"]["isError"])
