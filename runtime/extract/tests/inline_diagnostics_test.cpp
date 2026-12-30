@@ -423,15 +423,42 @@ TEST_CASE("Resource diagnostics: files on disk and Inlines loaded late say what 
   write("world.x3d", document("<Inline DEF='Bad' url='&quot;bad.x3d&quot;'/>"
                               "<Inline DEF='Gone' url='&quot;gone.x3d&quot;'/>"
                               "<ExternProtoDeclare name='P' url='&quot;bad.x3d#P&quot;'/>"
-                              "<ProtoInstance name='P'/>"));
+                              "<ProtoInstance name='P'/><ProtoInstance name='P'/>"));
   const auto onDisk = codec::parseFile((folder / "world.x3d").string());
+  write("top.x3d", document("<Inline url='&quot;middle.x3d&quot;'/>"));
+  write("middle.x3d", document("<Inline url='&quot;world.x3d&quot;'/>"));
+  const auto nested = codec::parseFile((folder / "top.x3d").string());
+  // The first tick asks again and gets the same answers.
+  const auto afterTicks = [&] {
+    SessionOptions options;
+    options.baseUrl = folder.string();
+    options.inlineResolver = codec::localFileInlineResolver;
+    const auto session = RuntimeSession::create(codec::parseFile((folder / "top.x3d").string()), options);
+    session->tick(0);
+    session->tick(1);
+    return session->document().inlineWarnings.size();
+  }();
   std::filesystem::remove_all(folder);
   REQUIRE(onDisk.inlineWarnings.size() == 2);
   CHECK(onDisk.inlineWarnings[0].resource.reason == Reason::Malformed);
   CHECK(onDisk.inlineWarnings[0].detail.find(kTag) != std::string::npos);
   CHECK(onDisk.inlineWarnings[1].resource.reason == Reason::Unresolved);
-  REQUIRE(onDisk.protoWarnings.size() == 1);
+  REQUIRE(onDisk.protoWarnings.size() == 2);
   CHECK(onDisk.protoWarnings[0].resource.reason == Reason::Malformed);
+
+  // The same from two Inlines down, once each, with the file that names each url.
+  CHECK(afterTicks == 3);
+  REQUIRE(nested.inlineWarnings.size() == 3);
+  for (const auto &[name, reason] : {std::pair{"Bad", Reason::Malformed}, {"Gone", Reason::Unresolved},
+                                     {"P", Reason::Malformed}}) {
+    const auto at = std::ranges::find(nested.inlineWarnings, name,
+                                      [](const auto &w) { return w.resource.nodeDEF; });
+    REQUIRE(at != nested.inlineWarnings.end());
+    CHECK(at->kind == InlineWarning::Kind::SourceWarning);
+    CHECK(at->resource.reason == reason);
+    CHECK(at->detail.find("world.x3d: " + std::string(name) + ": ") != std::string::npos);
+    CHECK((reason != Reason::Malformed || at->detail.find(kTag) != std::string::npos));
+  }
 
   // A candidate that is still on its way keeps what an earlier one said.
   bool arrived = false;

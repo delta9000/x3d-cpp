@@ -258,6 +258,37 @@ TEST_CASE("Inline loaders for models say why a file they got could not be used")
   fs::remove_all(dir);
 }
 
+TEST_CASE("meshInlineResolver: what fails inside an Inlined file reaches the opened one") {
+  const fs::path dir = fs::temp_directory_path() / "x3d_mesh_inline_nested";
+  fs::create_directories(dir);
+  write(dir / "bad.x3d", "<X3D><Scene><Group></Scene></X3D>");
+  write(dir / "inner.x3d", document("<Inline DEF='Bad' url='\"bad.x3d\"'/><Inline DEF='Gone' url='\"gone.x3d\"'/>"));
+  write(dir / "outer.x3d", document("<Inline url='\"inner.x3d\"'/>"));
+  write(dir / "top.x3d", document("<Inline url='\"outer.x3d\"'/>"));
+  const auto doc = x3d::codec::parseFile((dir / "top.x3d").string(), "", {},
+                                         x3d::codec::localFileProtoResolver, importer::meshInlineResolver());
+  write(dir / "full.x3d", "<X3D version='4.0' profile='Full'><Scene/></X3D>");
+  write(dir / "inner.x3d", "<X3D version='4.0' profile='Interchange'><Scene><Group DEF='A'/>\n"
+                           "<Inline url='\"full.x3d\"'/></Scene></X3D>");
+  const auto beyond = x3d::codec::parseFile((dir / "top.x3d").string(), "", {},
+                                            x3d::codec::localFileProtoResolver, importer::meshInlineResolver());
+  fs::remove_all(dir);
+  bool named = false;
+  for (const auto &w : beyond.inlineWarnings)
+    if (w.resource.reason == extract::ResourceDiagnostic::Reason::CapabilityMismatch) {
+      named = true;
+      const auto file = (dir / "inner.x3d").filename().string() + ": ";
+      CHECK(w.detail.find(file) != std::string::npos);
+      CHECK(w.detail.find(file) == w.detail.rfind(file));
+      CHECK(w.detail.find("outer.x3d") == std::string::npos);
+    }
+  CHECK(named);
+  REQUIRE(doc.inlineWarnings.size() == 2);
+  CHECK(doc.inlineWarnings[0].detail.find("inner.x3d: Bad: ") != std::string::npos);
+  CHECK(doc.inlineWarnings[0].detail.find("</Scene>") != std::string::npos);
+  CHECK(doc.inlineWarnings[1].detail.find("inner.x3d: Gone: ") != std::string::npos);
+}
+
 TEST_CASE("meshInlineResolver: a document loaded after the parse keeps the limits in force") {
   const fs::path dir = fs::temp_directory_path() / "x3d_mesh_inline_limits";
   fs::create_directories(dir);

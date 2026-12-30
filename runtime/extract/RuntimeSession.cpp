@@ -158,6 +158,12 @@ void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
       return std::any_of(doc_.inlineWarnings.begin(), doc_.inlineWarnings.end(), [&](const auto &w) {
         return w.kind == again.kind && w.line == again.line && w.inlineDEF == again.inlineDEF &&
                w.detail == again.detail && w.resource.sourceUrl == again.resource.sourceUrl;
+      }) || std::any_of(doc_.inlineWarnings.begin(), doc_.inlineWarnings.end(), [&](const auto &w) {
+        // A failure inside an Inlined file came with that file in front.
+        return w.kind == InlineWarning::Kind::SourceWarning &&
+               w.resource.reason == again.resource.reason && w.resource.nodeType == again.resource.nodeType &&
+               w.resource.nodeDEF == again.resource.nodeDEF && w.resource.url == again.resource.url &&
+               w.resource.sourceUrl == again.resource.sourceUrl && w.detail.ends_with(": " + again.detail);
       });
     });
   doc_.inlineWarnings.insert(doc_.inlineWarnings.end(), pending.begin(),
