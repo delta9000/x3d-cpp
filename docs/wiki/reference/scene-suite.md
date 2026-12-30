@@ -189,9 +189,13 @@ of PROTO instances and Inlines have a name that leads to them:
 
 | Node | Name | Example |
 |---|---|---|
-| In the body of a PROTO instance | `<instance>/<name>`. The name is the DEF in the body, else `<Type>#<index>` counted in that body | `Left/Glow`, `Left/Material#0` |
+| In the body of a PROTO instance, or given to one of its node fields | `<instance>/<name>`. The name is the DEF in the body, else `<Type>#<index>` counted in that body | `Left/Glow`, `Left/Material#0` |
 | A PROTO instance without a DEF | `<PROTO name>#<index>` | `Lamp#1`, and `Lamp#1/Glow` for a part |
 | In the content of an Inline | `<Inline>::<name>` | `Room::Door` |
+
+An instance that is the first node of another PROTO's body has no name of its own:
+its parts are named as parts of the outer instance. A name longer than 256 bytes
+is not repeated in the names below it.
 
 A feed
 item is named by the DEF nearest the leaf of its path. An unnamed Shape takes

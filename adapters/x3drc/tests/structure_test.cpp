@@ -277,6 +277,28 @@ TEST_CASE("x3drc structure: bounds of a reused node") {
   const auto many = c.call("scene.describe", R"({"at":"Peg"})");
   CHECK(result(many)->member("boundsEach")->array().size() == 64);
   CHECK(result(many)->member("moreBounds"));
+
+  // Ways up that end at no root node use up the search, and the reply says so.
+  std::string ladder = "<X3D profile='Full' version='4.1'><Scene><Transform translation='7 0 0'><Group DEF='X0'><Shape><Box/></Shape></Group></Transform>"
+                       "<TransformSensor><Group DEF='X4' containerField='targetObject'>";
+  std::string below = "<Group USE='X0'/>";
+  for (int level = 1; level < 5; ++level) {
+    std::string uses;
+    for (int i = 0; i < 20; ++i) {
+      const auto name = "R" + std::to_string(level) + "_" + std::to_string(i);
+      ladder += "<Group DEF='" + name + "'>" + below + "</Group>";
+      uses += "<Group USE='" + name + "'/>";
+    }
+    below = uses;
+  }
+  ladder += "</Group></TransformSensor><Transform translation='9 0 0'><Group USE='X0'/></Transform></Scene></X3D>";
+  Harness deep({}, ladder.c_str(), kTokens);
+  deep.tick();
+  Client d(deep);
+  REQUIRE(result(d.hello("ed")));
+  const auto cut = d.call("scene.describe", R"({"at":"X0"})");
+  REQUIRE(result(cut)->member("bounds"));
+  CHECK(result(cut)->member("moreBounds"));
 }
 
 TEST_CASE("x3drc structure: only editors see it") {

@@ -71,6 +71,9 @@ private:
   const ProtoDeclaration *declaration_ = nullptr;
   bool read_ = false;
   std::unordered_map<const X3DNode *, const X3DNode *> above_;
+  /// Nodes given to a node field of an instance -> its first node. They stand
+  /// in the graph below the body and are not part of it.
+  std::unordered_multimap<const X3DNode *, const X3DNode *> given_;
 };
 
 /// End the diagnostics added since index `first` with the DEF and line of the

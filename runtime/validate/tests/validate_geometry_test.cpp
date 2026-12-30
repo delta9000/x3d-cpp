@@ -1016,6 +1016,15 @@ TEST_CASE("validate names what a faulty geometry without a DEF is in") {
        " (in PROTO 'Lamp', line 2)");
   ends("<ProtoDeclare name='Lamp'><ProtoBody><Group><Transform DEF='Shade'>" + bad + "</Transform></Group></ProtoBody></ProtoDeclare><ProtoInstance name='Lamp'/>",
        " (in DEF 'Shade', line 2)");
+  // Nodes the author gives to an instance are not in its PROTO.
+  const std::string holder = "<ProtoDeclare name='Holder'><ProtoInterface><field name='kids' type='MFNode' accessType='inputOutput'/></ProtoInterface>"
+      "<ProtoBody><Group><IS><connect nodeField='children' protoField='kids'/></IS></Group></ProtoBody></ProtoDeclare>";
+  const auto held = [&](const std::string &def) {
+    return holder + "<Transform DEF='Outer'><ProtoInstance name='Holder'" + def + "><fieldValue name='kids'>" + bad +
+        "</fieldValue></ProtoInstance></Transform>";
+  };
+  ends(held(" DEF='H'"), " (in DEF 'H', line 2)");
+  ends(held(""), " (in DEF 'Outer', line 2)");
 }
 
 TEST_SUITE_END();

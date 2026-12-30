@@ -305,10 +305,11 @@ NodePlace AuthoredScene::placeOf(const std::shared_ptr<X3DNode> &node) {
   return place;
 }
 
-std::vector<Aabb> AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
-  std::vector<Aabb> boxes;
+WorldBoxes AuthoredScene::worldBoxes(const X3DNode &node, std::size_t most) {
+  WorldBoxes found;
+  auto &boxes = found.boxes;
   const Aabb local = ctx_.localBounds(&node);
-  if (local.empty || most == 0) return boxes;
+  if (local.empty) return found;
   // Follow each way up to a root node. Parents that only name the node, or that
   // draw it in a picture of their own, do not place it.
   const auto places = [&](const X3DNode &parent, const X3DNode *child) {
@@ -334,20 +335,32 @@ std::vector<Aabb> AuthoredScene::worldBoxes(const X3DNode &node, std::size_t mos
     std::size_t depth;
   };
   std::vector<Way> ways{{&node, Mat4::identity(), 0}};
-  for (std::size_t step = 0; !ways.empty() && boxes.size() < most && step < kSteps; ++step) {
+  for (std::size_t step = 0; !ways.empty(); ++step) {
+    if (step == kSteps) {
+      found.more = true;
+      break;
+    }
     const Way way = ways.back();
     ways.pop_back();
     const Mat4 to = TransformSystem::isTransform(way.node)
         ? TransformSystem::localMatrix(way.node, ctx_.geoProjection()) * way.below : way.below;
-    if (std::ranges::any_of(scene_.rootNodes, [&](const auto &root) { return root.get() == way.node; }))
+    if (std::ranges::any_of(scene_.rootNodes, [&](const auto &root) { return root.get() == way.node; })) {
+      if (boxes.size() == most) {
+        found.more = true;
+        break;
+      }
       boxes.push_back(local.transformed(to));
-    if (way.depth >= kMaxNestingDepth) continue;
+    }
+    if (way.depth >= kMaxNestingDepth) {
+      found.more = true;
+      continue;
+    }
     const auto parents = ctx_.parentsOf(way.node);
     for (auto parent = parents.rbegin(); parent != parents.rend(); ++parent)
       if (places(**parent, way.node)) ways.push_back({*parent, to, way.depth + 1});
   }
-  if (boxes.empty()) boxes.push_back(ctx_.worldBounds(&node)); // named only, by a sensor for one
-  return boxes;
+  if (boxes.empty() && most > 0) boxes.push_back(ctx_.worldBounds(&node)); // named only, by a sensor for one
+  return found;
 }
 
 std::optional<std::vector<const X3DNode *>> AuthoredScene::changedSince(std::uint64_t revision) const {

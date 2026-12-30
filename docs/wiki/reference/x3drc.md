@@ -185,7 +185,8 @@ For editors `scene.describe` of a node adds:
 | `proto` | The declaration of a PROTO instance |
 | `body` | For a node inside a PROTO body, the handle of the instance, instead of `placements` |
 | `bounds` | `{min, max}`, the box in world coordinates around the node and what is below it, in every place where the world has it. Absent when nothing there has a size |
-| `boundsEach` | For a node that the world has in several places, because it or a node above it is reused, `[{min, max}]` with the box of each. At most 64, then `moreBounds: true` and `bounds` can be too small |
+| `boundsEach` | For a node that the world has in several places, because it or a node above it is reused, `[{min, max}]` with the box of each, at most 64 |
+| `moreBounds` | `true` when the node can stand in places that have no box here, because there are more than 64 or too many ways lead up from it. `bounds` can then be too small |
 
 `events.structure` arrives at most once per tick for a structure subscription, whoever made the
 change: a client, the host, a Script or an Inline that loaded.

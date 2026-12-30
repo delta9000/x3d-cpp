@@ -2264,8 +2264,9 @@ TEST_CASE("browser services: an output that is not sent is named in the log") {
         "<field name='kept' type='SFInt32' accessType='inputOutput' value='0'/>"
         "<field name='alone' type='SFInt32' accessType='inputOutput' value='0'/>"
         "<field name='text' type='SFString' accessType='outputOnly'/>"
+        "<field name='list' type='MFFloat' accessType='outputOnly'/>"
         "<![CDATA[ecmascript: var n = 0;"
-        " function add() { n++; count = n; on = true; kept = n; alone = n; text = n + '\\n' + Array(100).join('x'); }"
+        " function add() { n++; count = n; on = true; kept = n; alone = n; list = new MFFloat(n, 7.5); text = n + '\\n' + Array(100).join('x'); }"
         " function a() { add(); } function b() { add(); }]]></Script>"
         "<ROUTE fromNode='S' fromField='kept' toNode='K' toField='integerKey'/>");
     auto *script = dynamic_cast<nodes::Script *>(session->scene().resolve("S").get());
@@ -2283,10 +2284,13 @@ TEST_CASE("browser services: an output that is not sent is named in the log") {
           std::string::npos);
     CHECK(log.find("kept: the later value 3 is stored but goes to no ROUTE") != std::string::npos);
     CHECK(log.find("text: the later value 3 xx") != std::string::npos);
+    CHECK(log.find("list: a later value is dropped, because a field sends one event per timestamp and this one had its event") !=
+          std::string::npos);
+    CHECK(log.find("7.5") == std::string::npos); // a list can be long
     CHECK(log.find("on:") == std::string::npos);    // sent with the same value
     CHECK(log.find("alone:") == std::string::npos); // no ROUTE misses it
-    CHECK(std::ranges::count(log, '\n') == 3);
-    CHECK(log.size() < 1000);
+    CHECK(std::ranges::count(log, '\n') == 4);
+    CHECK(log.size() < 1200);
     auto key = std::dynamic_pointer_cast<nodes::IntegerTrigger>(session->scene().resolve("K"));
     CHECK(key->getIntegerKey() == 2);
     const auto size = log.size();

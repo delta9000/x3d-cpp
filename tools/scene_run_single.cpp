@@ -389,7 +389,7 @@ int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *
   x3d::sim::FieldTracer tracer(scene, sc.watch, &ctx.authorFields());
   tracer.traceNodeFields(true);
   for (const auto &spec : sc.watch) {
-    const std::string node = spec.substr(0, spec.find('.'));
+    const std::string node = spec.substr(0, spec.rfind('.'));
     if (!tracer.nodeNamed(node)) {
       errors << "error: scenario: watch names no node: " << spec << "\n";
       return 1;
@@ -525,7 +525,7 @@ int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *
       }
     } else if (verb == "send") {
       const std::string &spec = a.words.size() > 1 ? a.words[1] : std::string();
-      const auto dot = spec.find('.');
+      const auto dot = spec.rfind('.'); // a node name can hold one
       if (dot == std::string::npos) scenarioError(a.line, "send needs Node.field VALUE");
       auto *node = const_cast<X3DNode *>(tracer.nodeNamed(spec.substr(0, dot)));
       if (!node) scenarioError(a.line, "send names no node: " + spec);

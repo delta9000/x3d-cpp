@@ -2,7 +2,8 @@
 // Names: the DEF, else "<Type>#<index>", counted in document order. A node in the
 // body of a PROTO instance is "<instance>/<name>", its name being the body's DEF or
 // "<Type>#<index>" counted in that body; an instance without a DEF is
-// "<PROTO name>#<index>". Content of an Inline is "<Inline>::<name>".
+// "<PROTO name>#<index>". Content of an Inline is "<Inline>::<name>". Names that
+// would repeat more than kLongestPrefix bytes are left out of the names below them.
 #ifndef X3D_SIM_TRACER_HPP
 #define X3D_SIM_TRACER_HPP
 
@@ -200,6 +201,9 @@ private:
     }
   }
 
+  // Every node below an instance or Inline repeats its name.
+  static constexpr std::size_t kLongestPrefix = 256;
+
   static const std::string &noName() {
     static const std::string none;
     return none;
@@ -298,15 +302,16 @@ private:
           r.name = dIt->second;
         } else {
           const std::string &def = in->scene && !scopes.names(*in->scene, n) ? noName() : n->getDEF();
-          if (!def.empty() && in != top) r.name = in->prefix + def;
+          if (!def.empty() && def.size() <= kLongestPrefix && in != top) r.name = in->prefix + def;
           if (r.name.empty() || used.contains(r.name)) {
-            const std::string kind = instance ? instance->name : n->nodeTypeName();
+            const std::string kind = instance && instance->name.size() <= kLongestPrefix ? instance->name : n->nodeTypeName();
             do r.name = in->prefix + kind + "#" + std::to_string(counters[{in->prefix, kind}]++);
             while (used.contains(r.name));
           }
           used.insert(r.name);
         }
-        const auto below = instance ? std::make_shared<const Below>(Below{r.name + "/", nullptr}) : in;
+        const std::string way = r.name.size() <= kLongestPrefix ? r.name : std::string();
+        const auto below = instance ? std::make_shared<const Below>(Below{way.empty() ? way : way + "/", nullptr}) : in;
         kids.clear();
         const auto fields = authorFields_
                                 ? x3d::runtime::effectiveFields(*n, *authorFields_)
@@ -327,7 +332,7 @@ private:
           }
         }
         if (const auto *content = scopes.contentOf(n)) {
-          const auto inside = std::make_shared<const Below>(Below{r.name + "::", content});
+          const auto inside = std::make_shared<const Below>(Below{way.empty() ? way : way + "::", content});
           x3d::runtime::forEachInlineChild(scene.expandedInlineScenes, *n,
               [&](const FieldInfo &, const auto &child) { kids.push_back({child, inside}); });
         }

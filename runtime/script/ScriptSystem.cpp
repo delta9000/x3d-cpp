@@ -7,9 +7,11 @@
 namespace x3d::runtime {
 namespace {
 
-// A field value for a one-line message.
+// A field value for a one-line message, or nothing for a type whose values can
+// be long to write out.
 std::string shortText(X3DFieldType type, const std::any &value) {
   constexpr std::size_t kMost = 60;
+  if (!value.has_value() || type == X3DFieldType::SFNode || type == X3DFieldType::SFImage || codec::isMF(type)) return {};
   std::string text;
   try {
     text = codec::formatValue(type, value);
@@ -167,8 +169,7 @@ void ScriptSystem::onUnsent(X3DNode *node, const FieldInfo &info, const std::any
   const std::any current = !kept && info.get ? info.get(*node) : std::any{};
   if (current.has_value() && SaiContext::sameValue(info.type, current, value)) return;
   e->unsentLogged.insert(info.x3dName);
-  const auto text = [&](const std::any &v) { return info.isNode() || !v.has_value() ? std::string() : shortText(info.type, v); };
-  const auto lost = text(value), sent = text(current);
+  const auto lost = shortText(info.type, value), sent = shortText(info.type, current);
   e->sai.printError(info.x3dName + (lost.empty() ? ": a later value" : ": the later value " + lost) +
                     (kept ? " is stored but goes to no ROUTE" : " is dropped") +
                     ", because a field sends one event per timestamp and this one" +

@@ -1675,7 +1675,7 @@ struct Server::Impl {
       o.raw("placements", placements.done());
       if (place.slots.size() > kPlacements) o.flag("morePlacements", true);
     }
-    const auto boxes = authored.worldBoxes(*node, kPlacements + 1);
+    const auto [boxes, more] = authored.worldBoxes(*node, kPlacements);
     if (boxes.empty()) return;
     const auto corners = [](const runtime::Aabb &box) {
       const auto point = [](const x3d::core::SFVec3f &v) {
@@ -1685,14 +1685,14 @@ struct Server::Impl {
     };
     runtime::Aabb around;
     Arr each;
-    for (std::size_t i = 0; i < boxes.size(); ++i) {
-      around.unionWith(boxes[i]);
-      if (i < kPlacements) each.raw(corners(boxes[i]));
+    for (const auto &box : boxes) {
+      around.unionWith(box);
+      each.raw(corners(box));
     }
     if (around.empty) return;
     o.raw("bounds", corners(around));
     if (boxes.size() > 1) o.raw("boundsEach", each.done());
-    if (boxes.size() > kPlacements) o.flag("moreBounds", true);
+    if (more) o.flag("moreBounds", true);
   }
 
   std::string read(Session &s, const JsonValue &p) {

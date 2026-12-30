@@ -43,18 +43,24 @@ std::string Surroundings::of(const X3DNode &node) {
     if (scene_) {
       for (const auto &root : scene_->rootNodes) read(root, nullptr);
       for (const auto &placement : scene_->protoPeerPlacements) read(placement.peer.lock(), placement.primary.lock().get());
+      for (const auto &[primary, instance] : scene_->expandedSources)
+        for (const auto &field : instance.fieldValues)
+          for (const auto &value : field.nodeValue)
+            if (value) given_.emplace(value.get(), primary);
     } else {
       for (const auto &root : declaration_->body.nodes) read(root, nullptr);
     }
   }
+  std::unordered_set<const X3DNode *> givenTo; // instances whose body the way up does not start in
   const auto *at = &node;
   for (auto step = above_.find(at); step != above_.end(); step = above_.find(at)) {
     // The first node of a PROTO body has the DEF of its instance.
     if (scene_)
       if (const auto instance = scene_->expandedSources.find(const_cast<X3DNode *>(at));
-          instance != scene_->expandedSources.end())
+          instance != scene_->expandedSources.end() && !givenTo.contains(at))
         return "in PROTO '" + instance->second.name + "'";
     if (!at->getDEF().empty()) return "in DEF '" + at->getDEF() + "'";
+    for (auto [given, end] = given_.equal_range(at); given != end; ++given) givenTo.insert(given->second);
     if (!(at = step->second)) break;
   }
   return declaration_ ? "in PROTO '" + declaration_->name + "'" : std::string();

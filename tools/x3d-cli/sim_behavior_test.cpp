@@ -180,3 +180,19 @@ TEST_CASE("trace names lead to the parts of PROTO instances and Inlines") {
   CHECK(inside.nodeNamed("Room::Lid") != inside.nodeNamed("Lid"));
   CHECK(inside.nodeNamed("Room::Group#0"));
 }
+
+TEST_CASE("a long PROTO name or DEF is not repeated in every trace name") {
+  const std::string text(5000, 'n');
+  std::string body;
+  for (int i = 0; i < 100; ++i) body += "<Group/>";
+  for (const bool def : {false, true}) {
+    const std::string proto = def ? "P" : text;
+    const auto doc = x3d::sdk::parseDocument("<X3D profile='Full' version='4.0'><Scene><ProtoDeclare name='" + proto +
+        "'><ProtoBody><Transform>" + body + "</Transform></ProtoBody></ProtoDeclare><ProtoInstance name='" + proto + "'" +
+        (def ? " DEF='" + text + "'" : "") + "/></Scene></X3D>", x3d::sdk::Encoding::XML);
+    const x3d::sim::FieldTracer tracer(doc.scene, {});
+    const auto *instance = doc.scene.rootNodes.front().get();
+    CHECK(tracer.nameOf(instance) == (def ? text : "Transform#0"));
+    CHECK(tracer.nodeNamed(def ? "Group#99" : "Transform#0/Group#99"));
+  }
+}
