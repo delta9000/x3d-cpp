@@ -32,9 +32,9 @@ x3d::sdk::SessionOptions pointing() {
 }
 
 /// A harness whose server draws: it answers with a "file" that names the size.
-struct World : Harness {
+struct ViewWorld : Harness {
   int drawn = 0;
-  explicit World(const char *policy = kRoles, x3d::x3drc::Limits limits = {}, std::size_t bytes = 5)
+  explicit ViewWorld(const char *policy = kRoles, x3d::x3drc::Limits limits = {}, std::size_t bytes = 5)
       : Harness(limits, kWorld, policy, {}, pointing()) {
     x3d::x3drc::ServerOptions o;
     o.policy = x3d::x3drc::Policy::parse(policy);
@@ -62,7 +62,7 @@ bool held(Client &c, const std::string &sensor) {
   return result(read)->member("fields")->array()[0].member("value")->boolean;
 }
 
-Msg finalStatus(World &h, Client &c, const std::string &params) {
+Msg finalStatus(ViewWorld &h, Client &c, const std::string &params) {
   const Msg accepted = c.call("pointer.click", params);
   REQUIRE_MESSAGE(result(accepted), errorMessage(accepted));
   for (int i = 0; i < 40; ++i) {
@@ -82,7 +82,7 @@ Msg finalStatus(World &h, Client &c, const std::string &params) {
 } // namespace
 
 TEST_CASE("view.render answers with a picture of the view asked for") {
-  World h;
+  ViewWorld h;
   Client ed(h);
   ed.hello("ed");
   const auto plain = ed.call("view.render");
@@ -109,7 +109,7 @@ TEST_CASE("view.render answers with a picture of the view asked for") {
 }
 
 TEST_CASE("Who gets pictures and who may click is up to the policy") {
-  World h;
+  ViewWorld h;
   Client op(h), obs(h);
   op.hello("op");
   obs.hello("obs");
@@ -120,7 +120,7 @@ TEST_CASE("Who gets pictures and who may click is up to the policy") {
   CHECK(errorKind(op.call("pointer.click", R"({"at":"Slider"})")) == "not_found");
   CHECK(errorMessage(op.call("pointer.click", R"({"at":"Button","view":{"viewpoint":"Side"}})")).find("Front") == std::string::npos);
 
-  World open(R"({"tokens": {"obs": "observer"}, "picture": "observer"})");
+  ViewWorld open(R"({"tokens": {"obs": "observer"}, "picture": "observer"})");
   Client viewer(open);
   viewer.hello("obs");
   CHECK(result(viewer.call("view.render")));
@@ -136,14 +136,14 @@ TEST_CASE("Who gets pictures and who may click is up to the policy") {
 TEST_CASE("A picture that does not fit in a message is refused") {
   x3d::x3drc::Limits limits;
   limits.maxMessageBytes = 4096;
-  World h(kRoles, limits, 4000);
+  ViewWorld h(kRoles, limits, 4000);
   Client ed(h);
   ed.hello("ed");
   CHECK(errorKind(ed.call("view.render")) == "resource_limit");
 }
 
 TEST_CASE("pointer.click presses in one tick and releases in the next") {
-  World h;
+  ViewWorld h;
   Client ed(h);
   ed.hello("ed");
   REQUIRE(result(ed.call("events.subscribe", R"({"select":[{"at":"Button#isActive"},{"at":"Button#touchTime"}],"policy":"every"})")));
@@ -165,7 +165,7 @@ TEST_CASE("pointer.click presses in one tick and releases in the next") {
 }
 
 TEST_CASE("A drag moves a slider before the release") {
-  World h;
+  ViewWorld h;
   Client ed(h);
   ed.hello("ed");
   const auto status = finalStatus(h, ed, R"({"at":"Slider","to":[0.9,0.5]})");
@@ -176,7 +176,7 @@ TEST_CASE("A drag moves a slider before the release") {
 }
 
 TEST_CASE("A click that cannot reach its node says why, and changes nothing") {
-  World h;
+  ViewWorld h;
   Client ed(h);
   ed.hello("ed");
   const auto covered = finalStatus(h, ed, R"({"at":"Hidden"})");
@@ -194,7 +194,7 @@ TEST_CASE("A click that cannot reach its node says why, and changes nothing") {
 }
 
 TEST_CASE("Writes wait for a click to end, and a client that leaves does not hold the button") {
-  World h;
+  ViewWorld h;
   Client ed(h), other(h);
   ed.hello("ed");
   other.hello("ed");
@@ -217,7 +217,7 @@ TEST_CASE("The user's pointer and a click do not get into each other's way") {
   using namespace x3d::runtime;
   for (const bool perLayer : {false, true}) {
     CAPTURE(perLayer);
-    World h;
+    ViewWorld h;
     Client ed(h);
     ed.hello("ed");
     auto &ctx = h.rt->context();
@@ -287,7 +287,7 @@ TEST_CASE("The user's pointer and a click do not get into each other's way") {
 }
 
 TEST_CASE("A click lets go when the server ends") {
-  World h;
+  ViewWorld h;
   Client ed(h);
   ed.hello("ed");
   REQUIRE(result(ed.call("pointer.click", R"({"at":"Slider","to":[0.8,0.5]})")));
@@ -313,7 +313,7 @@ TEST_CASE("A click lets go when the server ends") {
 }
 
 TEST_CASE("A click after a cancelled drag waits until the drag has let go") {
-  World h;
+  ViewWorld h;
   std::atomic<bool> stop{false};
   auto options = pointing();
   options.budget.cancel = &stop;
@@ -344,7 +344,7 @@ TEST_CASE("A click after a cancelled drag waits until the drag has let go") {
 }
 
 TEST_CASE("A fault that a click causes belongs to the click") {
-  World h;
+  ViewWorld h;
   x3d::sdk::SessionOptions options = pointing();
   options.anchorActivationHandler = [](const auto &) { throw std::runtime_error("the handler failed"); };
   h.server.reset();
@@ -366,7 +366,7 @@ TEST_CASE("A fault that a click causes belongs to the click") {
 }
 
 TEST_CASE("A role gets no names that it cannot see from views and warnings") {
-  World h;
+  ViewWorld h;
   Client op(h);
   op.hello("op");
   std::string first;
@@ -407,7 +407,7 @@ TEST_CASE("Many wrong addresses in one message share one search for names") {
 }
 
 TEST_CASE("Handles are never given twice while the world runs") {
-  World h;
+  ViewWorld h;
   std::string first;
   {
     Client a(h);
@@ -423,7 +423,7 @@ TEST_CASE("Handles are never given twice while the world runs") {
 }
 
 TEST_CASE("Addresses that find nothing suggest what was meant") {
-  World h;
+  ViewWorld h;
   Client ed(h);
   ed.hello("ed");
   const auto text = [&](const char *at) { return errorMessage(ed.call("scene.describe", std::string("{\"at\":\"") + at + "\"}")); };
@@ -441,7 +441,7 @@ TEST_CASE("Addresses that find nothing suggest what was meant") {
 }
 
 TEST_CASE("Problems of an edit say what to do instead") {
-  World h(R"({"tokens": {"ed": "editor"}, "structure": "editor"})");
+  ViewWorld h(R"({"tokens": {"ed": "editor"}, "structure": "editor"})");
   Client ed(h);
   ed.hello("ed");
   const auto insert = [&](const std::string &rest) {
@@ -465,7 +465,7 @@ TEST_CASE("Problems of an edit say what to do instead") {
 }
 
 TEST_CASE("scene.export can check that its text loads") {
-  World h;
+  ViewWorld h;
   Client ed(h);
   ed.hello("ed");
   for (const char *encoding : {"XML", "ClassicVRML", "JSON"}) {
