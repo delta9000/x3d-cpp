@@ -152,8 +152,8 @@ a blue box.
 - The first picture takes about 10 seconds, and a world with many materials a minute, because the
   CPU compiles each shader. Later ones take seconds, and on a busy machine as long as the first. Use a
   small window and one browser at a time.
-- Set `viewer.drawing = false` in `page.js`, or as soon as `ready` resolves. The world runs on and takes clicks at full
-  speed, and `capture()` still draws the pictures you ask for.
+- Set `viewer.drawing = false` in `page.js`, or as soon as `ready` resolves. The world runs on and
+  takes clicks at full speed, and `capture()` still draws the pictures you ask for.
 - `viewer.screenPoint([x, y, z])` gives the place to click for a point of the world.
 - Wait for what a click should change, with `waitForFunction`, not for a fixed time. Check behaviour
   through `browser.node(...).get(...)` and the page's own text.

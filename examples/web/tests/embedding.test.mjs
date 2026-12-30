@@ -101,7 +101,7 @@ test('with drawing off, clicks and screenPoint follow layers, a new size and a s
     click();
     assert.equal(touches, 4);
     browser.unload();
-    assert.equal(view.view, null, 'an unloaded world is dropped');
+    assert.ok(view.view === null, 'an unloaded world is dropped');
     assert.equal(view.screenPoint([0, 0, 0]), null);
   } finally { done(); }
 });
@@ -287,4 +287,17 @@ test('<x3d-viewer> passes drawing and screenPoint on to its canvas', async () =>
   element.drawing = true;
   assert.equal(element.view.drawing, true);
   assert.deepEqual(element.screenPoint([1, 2, 3]), [1, 2]);
+});
+
+test('each world is told the size of the canvas, and skipped frames are reported', async () => {
+  let skipped = 0;
+  const { browser, view, done } = await running(BUTTON, { onSkip: () => skipped++ });
+  try {
+    const sizes = [], { setSurface } = browser;
+    browser.setSurface = function (...a) { sizes.push(a); return setSurface.apply(this, a); };
+    await browser.loadString(world(BUTTON), 'http://localhost/', 'http://localhost/next.x3d');
+    await view.ready;
+    view.drawing = false; pumpFrame(); pumpFrame();
+    assert.deepEqual([sizes, skipped], [[[64, 64]], 2]);
+  } finally { done(); }
 });
