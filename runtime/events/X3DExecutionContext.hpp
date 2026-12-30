@@ -560,8 +560,10 @@ public:
   PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const;
   /// The pointer's ray in `layer`, for content drawn in `region`. Content of a
   /// Viewport node has a projection of its own, and so another ray. Nothing when
-  /// the pointer has no position in the picture.
-  std::optional<Ray> pointerRay(const X3DNode *layer, const DrawnRegion &region) const;
+  /// the pointer has no position in the picture. `view`: the indexed view to
+  /// stay in when the pointer has gone on to another.
+  std::optional<Ray> pointerRay(const X3DNode *layer, const DrawnRegion &region,
+                                std::optional<std::size_t> view = {}) const;
   /// Where the picture of the pointer draws the end of `path`.
   DrawnRegion pointerRegion(const X3DNode *layer, const extract::PathKey &path) const;
   /// Return the closest collision in the active layer and its enclosing Collision nodes.

@@ -271,7 +271,7 @@ layer's camera and the surface size. A ray that is no line of sight of that came
 camera the host keeps to itself: it meets the content where it stands in the world.
 
 For content met along a region's own ray, `distance` is where the given ray is as deep as the hit,
-so hits in different regions sort as they are drawn. A drag keeps the region it began in, and stands still while the pointer has no
+so hits in different regions sort as they are drawn. A drag keeps the region and the view it began in, and stands still while the pointer has no
 position in the picture. Avatar
 collision and the pick sensors ignore all three cuts.
 

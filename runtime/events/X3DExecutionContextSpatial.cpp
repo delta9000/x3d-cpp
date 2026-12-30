@@ -28,14 +28,14 @@ std::uint64_t X3DExecutionContext::pickCallCount() {
 std::shared_ptr<const extract::Picture> X3DExecutionContext::pictureNow(const X3DNode *layer, const Ray &ray) const {
   if (!scene_ || (layer && !layering::ordinalOf(layerIndex().layerSet(), layer))) return nullptr;
   auto picture = std::make_shared<extract::Picture>(extract::Picture{cameraOf(layer)});
-  if (viewCount() < 2 || layer != activeLayer()) return picture;
+  if (layer != activeLayer()) return picture;
   // The host does not say which of its views the ray points into. Views from one
   // eye share their lines of sight, so prefer one with the ray in its picture.
   bool found = false;
   for (std::size_t view = 0; view < viewCount(); ++view) {
     const auto size = viewSurface(view);
     const auto region = DrawnRegion::ofLayer(layer, size.width, size.height);
-    extract::Picture seen{cameraOf(layer, view), size.width, size.height};
+    extract::Picture seen{cameraOf(layer, view), size.width, size.height, view};
     const auto sight = PointerSight::of(seen, region.layer, ray);
     if (!sight) continue;
     const bool inside = sight->within(region.layer);
@@ -306,7 +306,7 @@ bool X3DExecutionContext::visitPicks(
   if (view && !eye) throw std::out_of_range("view has no eye");
   const auto *scope = layer.restrict ? layer.layer : activeLayer();
   const auto frames = frameSource(view);
-  if (view && layer.picture) {
+  if (view && layer.picture && layer.picture->view != view) {
     // The caller names the view: what else the ray could point into does not count.
     const auto &size = frames.surface;
     if (PointerSight::of({frames.camera(scope), size.width, size.height},
@@ -351,12 +351,18 @@ DrawnRegion X3DExecutionContext::pointerRegion(const X3DNode *layer, const extra
   return DrawnRegion::of(path, sized ? picture->width : size.width, sized ? picture->height : size.height);
 }
 
-std::optional<Ray> X3DExecutionContext::pointerRay(const X3DNode *layer, const DrawnRegion &region) const {
+std::optional<Ray> X3DExecutionContext::pointerRay(const X3DNode *layer, const DrawnRegion &region,
+                                                   std::optional<std::size_t> view) const {
   const PointerState &pointer = pointerState();
   const Ray &ray = pointer.rayFor(layer);
   if (region.viewport == region.layer) return ray;
   extract::Picture picture;
-  if (const auto *given = pointer.pictureFor(layer)) {
+  const auto *given = pointer.pictureFor(layer);
+  if (view && given && given->view != view) {
+    if (*view >= viewCount()) return std::nullopt;
+    const auto size = viewSurface(view);
+    picture = {cameraOf(layer, *view), size.width, size.height, view};
+  } else if (given) {
     picture = *given;
   } else {
     // The layer can have left the scene since the caller found it.

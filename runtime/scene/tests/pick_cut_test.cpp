@@ -227,7 +227,9 @@ TEST_CASE("a camera that moves in the tick leaves the pointer where it was in th
 }
 
 TEST_CASE("a pointer in the second of two views from one eye") {
-  auto session = loadCut(kEye + "<Viewport clipBoundary='0 0.5 0 1'>" + boxAt("Ahead", "0 0 0") + boxAt("Side", "10 0 1.6") + "</Viewport>");
+  auto session = loadCut(kEye + "<Viewport clipBoundary='0 0.5 0 1'><Group><PlaneSensor DEF='Drag'/>" + boxAt("Ahead", "0 0 0") +
+                         "</Group>" + boxAt("Side", "10 0 1.6") + "</Viewport><Transform DEF='Moved'/>"
+                         "<ROUTE fromNode='Drag' fromField='translation_changed' toNode='Moved' toField='set_translation'/>");
   auto &ctx = session->context();
   // Two walls of a room, and a zoomed view of the first.
   const Mat4 ahead = Mat4::translation({0, 0, -10}), side = Mat4::rotation(SFRotation{0, 1, 0, 0.87f}) * ahead;
@@ -259,6 +261,32 @@ TEST_CASE("a pointer in the second of two views from one eye") {
   CHECK(point(1, 300) == Names{"nothing", "nothing"});
   CHECK(point(2, 100).second == "Ahead");
   CHECK(point(2, 300).second == "nothing");
+
+  // A drag from the first wall onto the second goes on as on the first.
+  double now = 2;
+  const auto drag = [&](float px, bool down) { // in pixels of the first wall
+    const auto camera = ctx.cameraOf(nullptr, 0);
+    const auto ray = extract::cameraRay(camera, {0, 0, 400, 400}, px, 200);
+    ctx.setPointer(ray);
+    ctx.setPointerPresent(true);
+    ctx.setPointerButton(down);
+    session->tick(now += 0.016);
+    return dynamic_cast<nodes::Transform &>(*session->scene().resolve("Moved")).getTranslation().x;
+  };
+  drag(100, false);
+  drag(100, true);
+  const float step = drag(200, true);
+  CHECK(step > 1);
+  CHECK(drag(400, true) == doctest::Approx(3 * step).epsilon(0.001));
+  CHECK(drag(600, true) == doctest::Approx(5 * step).epsilon(0.001));
+  drag(600, false);
+
+  // A view that turns before the pick leaves the pointer where it was in the picture.
+  CHECK(point(0, 100) == Names{"Ahead", "Ahead"});
+  for (auto &view : views) view = view * Mat4::translation({0, 0, 10}) * Mat4::rotation(SFRotation{0, 1, 0, 0.3f}) * ahead;
+  REQUIRE(session->setViewVolumes(views, {}, ClipDepth::ZeroToOne, sizes));
+  CHECK(ctx.pickPointer().hit);
+  CHECK(session->pickAll(std::nullopt, 1, 0).total == 1);
 }
 
 TEST_CASE("cuts that come, go and move with the scene") {

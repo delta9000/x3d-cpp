@@ -137,6 +137,7 @@ struct PointingSensorSystem::ActiveSensor {
   float lastAngle = 0.0f;
   const X3DNode *layer = nullptr; // §35: the layer the grab started in
   DrawnRegion region{};           // where what was grabbed is drawn in it
+  std::optional<std::size_t> view{}; // the indexed view the grab started in
 };
 
 PointingSensorSystem::PointingSensorSystem() = default;
@@ -296,7 +297,7 @@ void PointingSensorSystem::update(double now, X3DExecutionContext &ctx) {
       } else if (moved) {
         // §35: a drag follows the pointer in the grabbed sensor's layer.
         // Without a ray there the drag stays where it is.
-        if (const auto ray = ctx.pointerRay(a.layer, a.region)) emitDragMotion(ctx, a, *ray);
+        if (const auto ray = ctx.pointerRay(a.layer, a.region, a.view)) emitDragMotion(ctx, a, *ray);
       }
       if (stillOver != wasOver) {
         setOver(ctx, a.node, stillOver);
@@ -360,6 +361,7 @@ void PointingSensorSystem::update(double now, X3DExecutionContext &ctx) {
       active_.back().layer = pick.layer;
       if (isTouchSensor(s)) continue;
       active_.back().region = ctx.pointerRegion(pick.layer, pick.path);
+      if (const auto *picture = ps.pictureFor(pick.layer)) active_.back().view = picture->view;
       auto ray = ctx.pointerRay(pick.layer, active_.back().region);
       if (!ray) { // a tracked wand meets the content where it stands in the world
         active_.back().region = {};
