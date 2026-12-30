@@ -8,6 +8,7 @@
 #include "BoxTree.hpp"
 #include "CollisionIndex.hpp"
 #include "CoreTypes.hpp"
+#include "DrawnRegion.hpp"
 #include "LODSelection.hpp"
 #include "FontMetrics.hpp"
 #include "LayoutFrames.hpp"
@@ -49,8 +50,9 @@ struct PickLayer {
   const X3DNode *layer = nullptr;
   const ForcedLodLevels *levels = nullptr; // indexed view, otherwise the canonical table
   // The picture the ray points into, if it is not that of the frames' camera
-  // and surface. Only with `restrict`.
+  // and surface, and the layer whose camera that is.
   const extract::Picture *picture = nullptr;
+  const X3DNode *pictured = nullptr;
 };
 
 // Where the avatar looks from: an LOD collides with the level shown there.
@@ -112,6 +114,9 @@ public:
   // Placements whose frame the last pick worked out: under a Billboard or a §36
   // layout, and particle systems.
   std::uint64_t lastLiveFrames() const;
+  // Parts of the surface that something pickable is drawn in, and ClipPlanes in scope of it.
+  std::size_t indexedRegions() const { return regions_.size(); }
+  std::size_t indexedClipPlanes() const { return clips_.size(); }
 
   // The bound viewer pose threaded in by the caller (X3DExecutionContext::
   // pick) so Billboard nodes orient view-facing during the pick-path world
@@ -309,8 +314,10 @@ private:
 
   // A ClipPlane in scope (§11.4.1): it cuts the siblings after it.
   struct ClipScope {
-    extract::PathKey path; // root→ClipPlane
+    std::shared_ptr<const extract::PathKey> parents; // root→the node it is a child of
+    const X3DNode *plane = nullptr;
     std::uint32_t outer = kNone;
+    std::size_t before = 0; // placements the walk found first
     Frame frame = Frame::Still;
   };
   struct ClipCuts;
@@ -340,9 +347,12 @@ private:
     const X3DNode *layer = nullptr;
     const X3DNode *node = nullptr; // it begins below this one
     bool isLayer = false;          // which is an entry of LayerSet.layers
+    std::uint32_t end = 0;         // past the regions inside it, which follow it
+    DrawnRegion drawn;             // while regionsValid_
     BoxSet solid, thin;            // thin: lines and points
     std::vector<PickWidth> widths; // of `thin`
     float pixels = 0;              // the widest of them
+    bool empty() const { return solid.placements.empty() && thin.placements.empty(); }
   };
 
   // Where the walk that builds the index is.
@@ -368,6 +378,7 @@ private:
   void refitSurface(SurfacePlacements &of, const BoundsSystem &bounds, const extract::CameraDesc &camera,
                     const layout::Surface &surface, const SFVec3f &cameraPos, const SFVec3f &cameraUp) const;
   void refitWidths() const;
+  void refitRegions(int surfaceWidth, int surfaceHeight) const;
   PickWidth widthOf(const X3DNode &shape) const;
   Mat4 liveWorldM(const extract::PathKey &path, const SFVec3f &cameraPos,
                   const SFVec3f &cameraUp, const layout::FrameSource *frames = nullptr) const;
@@ -441,6 +452,8 @@ private:
   mutable std::vector<Placement> placements_;
   mutable std::vector<Region> regions_; // an outer one comes first
   mutable std::vector<ClipScope> clips_;
+  mutable bool regionsValid_ = false; // for this surface
+  mutable int regionsWidth_ = 0, regionsHeight_ = 0;
   mutable bool widthsValid_ = false;
   mutable std::vector<SurfacePlacements> surfaces_;
   mutable std::vector<std::size_t> surfaceMoved_; // to work out again

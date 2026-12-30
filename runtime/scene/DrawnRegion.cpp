@@ -149,12 +149,17 @@ std::optional<PointerSight> PointerSight::of(const extract::Picture &picture, co
   return sight;
 }
 
+// The top row of pixels is inside and the one below the bottom is not, as for a layer.
+bool PointerSight::inside(const extract::ViewportRegion &r) const {
+  return !r.empty() && x_ >= r.x && x_ < r.x + r.width && y_ > r.y && y_ <= r.y + r.height;
+}
+
+bool PointerSight::within(const extract::ViewportFractions &viewport) const {
+  return inside(extract::viewportRegion(viewport, picture_.width, picture_.height));
+}
+
 bool PointerSight::shows(const DrawnRegion &region) const {
-  // The top row of pixels is inside and the one below the bottom is not, as for a layer.
-  const auto inside = [&](const extract::ViewportRegion &r) {
-    return !r.empty() && x_ >= r.x && x_ < r.x + r.width && y_ > r.y && y_ <= r.y + r.height;
-  };
-  return inside(extract::viewportRegion(region.viewport, picture_.width, picture_.height)) &&
+  return within(region.viewport) &&
          (region.clip.full() || inside(extract::clipRegion(region.clip, picture_.width, picture_.height)));
 }
 

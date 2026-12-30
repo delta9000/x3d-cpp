@@ -184,6 +184,48 @@ TEST_CASE("a drag follows the pointer in the Viewport node it began in") {
   CHECK(value().x == doctest::Approx(2 * 10 * std::tan(0.7854 / 2) * 20 / 200).epsilon(0.01));
 }
 
+TEST_CASE("a camera that moves in the tick leaves the pointer where it was in the picture") {
+  const std::string content = "<Viewport containerField='children' clipBoundary='0.5 1 0 1'><Group><PlaneSensor DEF='Drag'/>" +
+                              boxAt("Box", "0 0 0", "3 3 0.001") + "</Group></Viewport>";
+  const std::string rest = "<TimeSensor DEF='Clock' cycleInterval='10' enabled='false' loop='true'/>"
+                           "<PositionInterpolator DEF='Path' key='0 1' keyValue='0 0 10 1 0 10'/><Transform DEF='Moved'/>"
+                           "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Path' toField='set_fraction'/>"
+                           "<ROUTE fromNode='Path' fromField='value_changed' toNode='Eye' toField='position'/>"
+                           "<ROUTE fromNode='Drag' fromField='translation_changed' toNode='Moved' toField='set_translation'/>";
+  const std::string eye = "<Viewpoint DEF='Eye' position='0 0 10'/>";
+  for (const bool layered : {false, true}) {
+    CAPTURE(layered);
+    auto session = loadCut(layered ? "<LayerSet activeLayer='1' order='1'><Layer DEF='L'>" + eye + content + "</Layer></LayerSet>" + rest
+                                   : eye + content + rest);
+    auto &ctx = session->context();
+    const X3DNode *layer = layered ? session->scene().resolve("L").get() : nullptr;
+    double now = 1;
+    // As a host does it that knows only rays.
+    const auto put = [&](float px, bool down) {
+      const auto ray = extract::pointerRay(ctx.cameraOf(layer), {0, 0, kWide, kHigh}, px, 150);
+      REQUIRE(ray);
+      if (layered) ctx.setPointerLayerRays({{layer, ray->ray}});
+      ctx.setPointer(ray->ray);
+      ctx.setPointerPresent(true);
+      ctx.setPointerButton(down);
+      session->tick(now += 0.016);
+      CHECK(ctx.pickPointer().hit);
+      CHECK(session->pickAll().total == 1);
+      return dynamic_cast<nodes::Transform &>(*session->scene().resolve("Moved")).getTranslation().x;
+    };
+    put(300, false);
+    put(300, true);
+    put(301, true);
+    ctx.postEvent(session->scene().resolve("Clock").get(), "enabled", std::any(true));
+    float last = put(302, true);
+    for (int i = 3; i < 8; ++i) {
+      const float at = put(300.0f + static_cast<float>(i), true);
+      CHECK(at - last == doctest::Approx(0.0414 + 0.0016).epsilon(0.1)); // a pixel, and the camera's way
+      last = at;
+    }
+  }
+}
+
 TEST_CASE("cuts that come, go and move with the scene") {
   auto session = loadCut(kEye + "<LayerSet activeLayer='1' order='1'><Layer DEF='L'>" + kEye +
                          "<Transform DEF='Moved'><Group DEF='G'>" + boxAt("Box", "0 0 0") + "</Group></Transform></Layer></LayerSet>");
@@ -243,6 +285,26 @@ TEST_CASE("a scene with many ClipPlanes and regions is still searched by its box
   REQUIRE(hit.hit);
   CHECK(hit.node->getDEF() == "B1525"); // its plane leaves y >= -1525
   CHECK(picks.lastCandidateTests() == 1);
+}
+
+TEST_CASE("regions and planes without content cost a pick nothing") {
+  // 2^14 places of each, and one box.
+  std::string nested = "<Group DEF='N0'/>";
+  for (int i = 1; i <= 14; ++i) {
+    const std::string below = "N" + std::to_string(i - 1);
+    nested = "<Viewport DEF='N" + std::to_string(i) + "'><Group>" + nested + "<ClipPlane/></Group><Group><Viewport USE='" + below + "'/></Group></Viewport>";
+  }
+  auto session = loadCut(kEye + nested + "<Viewport clipBoundary='0.5 1 0 1'>" + boxAt("Box", "0 0 0") + "</Viewport>");
+  TransformSystem transforms;
+  transforms.buildIndex(session->scene());
+  BoundsSystem bounds;
+  bounds.buildBounds(session->scene(), transforms);
+  PickSystem picks;
+  picks.build(session->scene());
+  CHECK(picks.pickClosest(Ray{{0, 0, 10}, {0, 0, -1}}, bounds).hit);
+  CHECK(picks.lastIndexVisits() > 10000);
+  CHECK(picks.indexedRegions() == 2);
+  CHECK(picks.indexedClipPlanes() == 0);
 }
 
 TEST_CASE("a pointer meets what is drawn under it, in random cut scenes") {

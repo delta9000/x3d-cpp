@@ -161,10 +161,12 @@ private:
   }
 
   std::optional<SFVec4f> planeOf(const ClipScope &scope) const {
-    const auto &node = dynamic_cast<const x3d::nodes::ClipPlane &>(*scope.path.back());
+    const auto &node = dynamic_cast<const x3d::nodes::ClipPlane &>(*scope.plane);
     if (!node.getEnabled()) return std::nullopt;
-    const Mat4 world = scope.frame == Frame::Still ? picks_.settledWorld(scope.path, ts_)
-                                                   : picks_.liveWorldM(scope.path, cameraPos_, cameraUp_, frames_);
+    extract::PathKey path = *scope.parents;
+    path.push_back(scope.plane);
+    const Mat4 world = scope.frame == Frame::Still ? picks_.settledWorld(path, ts_)
+                                                   : picks_.liveWorldM(path, cameraPos_, cameraUp_, frames_);
     return tryTransformPlane(world, node.getPlane()); // a zero scale clips nothing
   }
 
@@ -243,6 +245,13 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
     return it->second;
   };
   const layout::Surface surface = frames ? frames->surface : layout::Surface{};
+  std::optional<extract::Picture> given;
+  if (layerSelect.picture) {
+    given = *layerSelect.picture;
+    if (given->width <= 0) given->width = surface.width, given->height = surface.height;
+  }
+  const int pictureWidth = given ? given->width : surface.width;
+  const int pictureHeight = given ? given->height : surface.height;
   for (SurfacePlacements &of : surfaces_)
     if (allowed(of.layer)) refitSurface(of, bounds, cameraOf(of.layer), surface, cameraPos, cameraUp);
   for (const std::size_t i : surfaceMoved_) // in a layer that sits this pick out
@@ -253,9 +262,9 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
   // The picture of each layer that draws some of its content in a part of its own.
   std::unordered_map<const X3DNode *, std::optional<PointerSight>> sights;
   const auto pictureOf = [&](const X3DNode *layer) {
-    return layerSelect.restrict && layerSelect.picture
-               ? *layerSelect.picture
-               : extract::Picture{cameraOf(layer), surface.width, surface.height};
+    return given && layer == layerSelect.pictured
+               ? *given
+               : extract::Picture{cameraOf(layer), pictureWidth, pictureHeight};
   };
   const auto sightOf = [&](const DrawnRegion &drawn, const X3DNode *layer) -> const std::optional<PointerSight> & {
     auto it = sights.find(layer);
@@ -266,27 +275,25 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
   float limit = std::numeric_limits<float>::infinity();
   meshDropped_ = false;
   ClipCuts cuts(*this, ts, cameraPos, cameraUp, frames);
-  std::vector<DrawnRegion> drawn(regions_.size());
-  for (std::size_t r = 0; r < regions_.size(); ++r) {
+  refitRegions(pictureWidth, pictureHeight);
+  for (std::size_t r = 0, next = 0; r < regions_.size(); r = next) {
+    next = r + 1;
     Region &region = regions_[r];
     if (!allowed(region.layer)) continue;
-    if (region.outer != kNone) drawn[r] = drawn[region.outer];
-    if (region.node) {
-      const auto *picture = layerSelect.restrict ? layerSelect.picture : nullptr;
-      drawn[r].enter(*region.node, region.isLayer, picture ? picture->width : surface.width,
-                     picture ? picture->height : surface.height);
-    }
-    if (region.solid.placements.empty() && region.thin.placements.empty()) continue;
+    const DrawnRegion &drawn = region.drawn;
     Ray ray = worldRay;
     float perDistance = 1; // of a distance on `ray`, on `worldRay`
-    if (drawn[r].cut())
-      if (const auto &sight = sightOf(drawn[r], region.layer)) {
-        if (!sight->shows(drawn[r])) continue;
-        const auto through = sight->through(drawn[r]);
+    if (drawn.cut())
+      if (const auto &sight = sightOf(drawn, region.layer)) {
+        if (!sight->within(drawn.viewport)) next = region.end; // what is inside it is not there either
+        if (!sight->shows(drawn)) continue;
+        if (region.empty()) continue;
+        const auto through = sight->through(drawn);
         if (!through) continue;
         ray = *through;
-        if (drawn[r].viewport != drawn[r].layer) perDistance = sight->perDistance(ray);
+        if (drawn.viewport != drawn.layer) perDistance = sight->perDistance(ray);
       }
+    if (region.empty()) continue;
 
     RayReach pixel; // the size of one
     if (!region.thin.placements.empty()) {
@@ -295,7 +302,7 @@ bool PickSystem::visitHitsImpl(const Ray &worldRay, const BoundsSystem &bounds,
       size.width = picture.width;
       size.height = picture.height;
       layout::FrameWalker walker(picture.camera, size);
-      walker.setRegion(drawn[r].viewport);
+      walker.setRegion(drawn.viewport);
       const double at0 = walker.metersPerPixel(0), at1 = walker.metersPerPixel(1);
       if (std::isfinite(at0) && std::isfinite(at1)) pixel = {std::max(at0, 0.0), std::max(at1 - at0, 0.0)};
     }
@@ -363,14 +370,17 @@ Mat4 PickSystem::liveWorld(const extract::PathKey &path, const SFVec3f &cameraPo
 void PickSystem::fieldWritten(const X3DNode *written) const {
   const auto kind = nodeKind(written);
   if (kind & kKindDrawnWidth) widthsValid_ = false;
-  if (kind & kKindLayoutFrameSource)
+  if (kind & kKindLayoutFrameSource) {
+    regionsValid_ = false;
     for (SurfacePlacements &of : surfaces_) of.valid = false;
+  }
   if (kind & kKindPickMeshSource) invalidateMeshes(written);
 }
 
 void PickSystem::invalidateMeshes(const X3DNode *written) const {
   if (!written || !CollisionIndex::changesOnlyReaders(written)) { // it can be anything
     widthsValid_ = false;
+    regionsValid_ = false;
     for (SurfacePlacements &of : surfaces_) of.valid = false;
   }
   displacedMoved_ = true;
@@ -989,6 +999,7 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
   const Mat4 childM =
       TransformSystem::isTransform(n) ? worldM * TransformSystem::localMatrix(n, geoProjection()) : worldM;
   const IndexWalk::Scope above = walk.scope;
+  const std::size_t before = placements_.size(), regionsBefore = regions_.size(), clipsBefore = clips_.size();
   const bool isLayer = path.size() == 2 && layering::layerOfPath(path) == n;
   if (isLayer || DrawnRegion::changedBy(*n)) {
     Region region;
@@ -1049,14 +1060,27 @@ void PickSystem::enumerate(const X3DNode *n, const Mat4 &worldM, Frame frame,
   });
   if (placements_.size() > under && TransformSystem::isTransform(n))
     movedBy_[n].emplace_back(under, placements_.size());
+  // Keep only the regions and planes that something pickable is in.
+  if (placements_.size() == before) regions_.resize(regionsBefore);
+  if (regions_.size() > regionsBefore && walk.scope.region != above.region)
+    regions_[regionsBefore].end = static_cast<std::uint32_t>(regions_.size());
+  while (clips_.size() > clipsBefore && clips_.back().before == placements_.size()) clips_.pop_back();
   walk.scope = above;
   path.pop_back();
 }
 
 void PickSystem::enterClip(const X3DNode *n, Frame frame, IndexWalk &walk) const {
   if (walk.budget.tripped || !isClipPlane(*n)) return;
-  ClipScope scope{walk.path, walk.scope.clip, frame};
-  scope.path.push_back(n);
+  ClipScope scope;
+  scope.plane = n;
+  scope.outer = walk.scope.clip;
+  scope.before = placements_.size();
+  scope.frame = frame;
+  // One in scope that is as deep is a sibling.
+  if (scope.outer != kNone && clips_[scope.outer].parents->size() == walk.path.size())
+    scope.parents = clips_[scope.outer].parents;
+  else
+    scope.parents = std::make_shared<const extract::PathKey>(walk.path);
   walk.scope.clip = static_cast<std::uint32_t>(clips_.size());
   clips_.push_back(std::move(scope));
 }
@@ -1217,6 +1241,17 @@ void PickSystem::refitWidths() const {
   widthsValid_ = true;
 }
 
+void PickSystem::refitRegions(int surfaceWidth, int surfaceHeight) const {
+  if (regionsValid_ && regionsWidth_ == surfaceWidth && regionsHeight_ == surfaceHeight) return;
+  for (Region &region : regions_) {
+    region.drawn = region.outer == kNone ? DrawnRegion{} : regions_[region.outer].drawn;
+    if (region.node) region.drawn.enter(*region.node, region.isLayer, surfaceWidth, surfaceHeight);
+  }
+  regionsWidth_ = surfaceWidth;
+  regionsHeight_ = surfaceHeight;
+  regionsValid_ = true;
+}
+
 void PickSystem::setBox(std::size_t i, const Aabb &box) const {
   const Placement &p = placements_[i];
   Region &region = regions_[p.region];
@@ -1369,6 +1404,7 @@ void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits)
   regions_.emplace_back(); // the content of layer 0
   clips_.clear();
   widthsValid_ = false;
+  regionsValid_ = false;
   particles_.clear();
   displaced_.clear();
   unsettledBoxes_.clear();
@@ -1381,6 +1417,7 @@ void PickSystem::rebuildIndex(const BoundsSystem &bounds, std::size_t maxVisits)
     enumerate(r, Mat4::identity(), Frame::Still, bounds, walk);
     enterClip(r, Frame::Still, walk);
   }
+  regions_.front().end = static_cast<std::uint32_t>(regions_.size());
   for (Region &region : regions_)
     for (BoxSet *set : {&region.solid, &region.thin}) set->tree.reset(std::exchange(set->boxes, {}));
   budgetTripped_ = walk.budget.tripped;

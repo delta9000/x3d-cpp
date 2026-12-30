@@ -559,8 +559,9 @@ public:
   PickResult pickPointer() const;
   PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const;
   /// The pointer's ray in `layer`, for content drawn in `region`. Content of a
-  /// Viewport node has a projection of its own, and so another ray.
-  Ray pointerRay(const X3DNode *layer, const DrawnRegion &region) const;
+  /// Viewport node has a projection of its own, and so another ray. Nothing when
+  /// the pointer has no position in the picture.
+  std::optional<Ray> pointerRay(const X3DNode *layer, const DrawnRegion &region) const;
   /// Where the picture of the pointer draws the end of `path`.
   DrawnRegion pointerRegion(const X3DNode *layer, const extract::PathKey &path) const;
   /// Return the closest collision in the active layer and its enclosing Collision nodes.
@@ -660,6 +661,9 @@ public:
 
 private:
   using NodeSet = std::unordered_set<const X3DNode *>;
+  // What the host has on screen when it gives this ray. Its size is 0, for the
+  // surface, unless it is that of an indexed view.
+  std::shared_ptr<const extract::Picture> pictureNow(const X3DNode *layer, const Ray &ray) const;
   FieldWriteResult nodeWriteResult(const std::vector<FieldAddress> &targets, const std::any &value);
   FieldWriteResult nodeWriteResult(X3DNode *node, const std::string &field, const std::any &value);
   FieldAddress canonical(const FieldAddress &a) const;

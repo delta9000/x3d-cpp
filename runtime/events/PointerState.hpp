@@ -65,12 +65,19 @@ struct PointerState {
         // World distance from the ray origin to the far plane. Zero keeps the
         // bearing for an ongoing drag outside the viewport, without a hit.
         float pickDistance = std::numeric_limits<float>::infinity();
-        // The picture the ray points into. Null: the layer's camera and the
-        // context's surface. A Viewport node in the layer needs it to find the
-        // ray in its own part of the picture.
+        // The picture the ray points into: a Viewport node in the layer needs
+        // it to find the ray in its own part of the picture. A size of 0 is the
+        // context's surface. The context fills in what its own camera shows
+        // when the ray is set.
         std::shared_ptr<const extract::Picture> picture{};
     };
     std::vector<LayerRay> layerRays;
+
+    /// The picture that `ray` points into, by the camera of `pictured`. Set with
+    /// the ray, as LayerRay::picture.
+    std::shared_ptr<const extract::Picture> picture{};
+    const x3d::nodes::X3DNode *pictured = nullptr;
+
     /// The layer rays go with `ray`, so the next setRay drops them. Those a host
     /// sets itself stay until it sets others.
     bool layerRaysOfRay = false;
@@ -81,7 +88,13 @@ struct PointerState {
         return entry ? entry->ray : ray;
     }
 
-    /// That entry, or null.
+    /// The picture that ray points into, if known.
+    const extract::Picture *pictureFor(const x3d::nodes::X3DNode *layer) const {
+        if (const LayerRay *entry = entryFor(layer)) return entry->picture.get();
+        return layer == pictured ? picture.get() : nullptr;
+    }
+
+    /// Its entry, or null.
     const LayerRay *entryFor(const x3d::nodes::X3DNode *layer) const {
         for (const auto &lr : layerRays)
             if (lr.layer == layer) return &lr;
@@ -106,6 +119,8 @@ struct PointerState {
     // Setters — each bumps revision.
     void setRay(const Ray &r) {
         ray = r;
+        picture.reset();
+        pictured = nullptr;
         if (std::exchange(layerRaysOfRay, false)) layerRays.clear();
         ++revision;
         ++motion;

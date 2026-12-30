@@ -37,6 +37,7 @@ public:
   static std::optional<PointerSight> of(const extract::Picture &picture,
                                         const extract::ViewportFractions &layer, const Ray &ray);
 
+  bool within(const extract::ViewportFractions &viewport) const;
   /// Whether content of `region` can show at the position.
   bool shows(const DrawnRegion &region) const;
   /// The ray through the position in the projection of `region`, from the
@@ -49,6 +50,7 @@ public:
 private:
   extract::Picture picture_;
   Ray ray_;
+  bool inside(const extract::ViewportRegion &pixels) const;
   double x_ = 0, y_ = 0; // pixels from the lower left
   SFVec3f depth_;        // the direction of growing depth
 };

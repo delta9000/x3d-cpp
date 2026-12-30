@@ -177,6 +177,7 @@ int cmdExtract(const std::vector<std::string> &args) {
     // A file counts once, however often it is named; what the reader dropped
     // in it also counts once when an Inline and an EXTERNPROTO both load it.
     std::set<std::string> inlined;
+    std::set<std::string> libraries;
     std::set<std::string> read;
     std::error_code ec;
     if (const auto self = std::filesystem::canonical(inPath, ec); !ec) read.insert(self.string());
@@ -185,10 +186,11 @@ int cmdExtract(const std::vector<std::string> &args) {
                                                  const x3d::runtime::importer::ImportReport *import) {
         if (!inlined.insert(path).second) return;
         if (read.insert(path).second) nested.addReaderLosses(child, false, path);
-        nested.addSceneLosses(child, path);
+        if (!libraries.contains(path)) nested.addSceneLosses(child, path);
         if (import) nested.addImportLosses(*import, path);
     }, [&](const std::string &path, const sdk::X3DDocument &library) {
         if (read.insert(path).second) nested.addReaderLosses(library, false, path);
+        if (libraries.insert(path).second && !inlined.contains(path)) nested.addSceneLosses(library, path);
     });
     printWarnings(doc, std::cerr);
     losses.addReaderLosses(doc, false);
@@ -201,9 +203,8 @@ int cmdExtract(const std::vector<std::string> &args) {
     for (const Loss &loss : nested.losses()) {
         if (!glb && notInStl.contains(loss.content)) continue;
         const std::string where = loss.file + ": ";
-        const std::string text = where + loss.message;
-        if (!said.contains(text) &&
-            (loss.subject.empty() || !said.contains(where + loss.subject + ": " + loss.message)))
+        const std::string text = where + (loss.subject.empty() ? "" : loss.subject + ": ") + loss.message;
+        if (!said.contains(text) && !said.contains(where + loss.message))
             std::cerr << "warning: " << (inlined.contains(loss.file) ? "inline: " : "proto: ") << printable(text)
                       << "\n";
         losses.add(loss);

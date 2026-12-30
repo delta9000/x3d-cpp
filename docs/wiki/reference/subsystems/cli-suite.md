@@ -127,7 +127,7 @@ materials, lights and behaviour that no STL file has.
 
 `extract` also lists what the reader discards in each file that an Inline or an EXTERNPROTO
 loads, once per file. For an EXTERNPROTO that is anything in its file, also in a prototype that the scene does
-not use. `convert` writes both as references and does not look into them.
+not use; what that file's own scene loads in turn, outside its prototypes, is not looked into. `convert` writes both as references and does not look into them.
 
 ## Extract
 

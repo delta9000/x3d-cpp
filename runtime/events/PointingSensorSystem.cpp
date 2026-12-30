@@ -295,7 +295,8 @@ void PointingSensorSystem::update(double now, X3DExecutionContext &ctx) {
         if (stillOver && (moved || !wasOver)) emitHit(ctx, a.node, pick);
       } else if (moved) {
         // §35: a drag follows the pointer in the grabbed sensor's layer.
-        emitDragMotion(ctx, a, ctx.pointerRay(a.layer, a.region));
+        // Without a ray there the drag stays where it is.
+        if (const auto ray = ctx.pointerRay(a.layer, a.region)) emitDragMotion(ctx, a, *ray);
       }
       if (stillOver != wasOver) {
         setOver(ctx, a.node, stillOver);
@@ -359,7 +360,12 @@ void PointingSensorSystem::update(double now, X3DExecutionContext &ctx) {
       active_.back().layer = pick.layer;
       if (isTouchSensor(s)) continue;
       active_.back().region = ctx.pointerRegion(pick.layer, pick.path);
-      beginDrag(ctx, active_.back(), pick, ctx.pointerRay(pick.layer, active_.back().region));
+      auto ray = ctx.pointerRay(pick.layer, active_.back().region);
+      if (!ray) { // a tracked wand meets the content where it stands in the world
+        active_.back().region = {};
+        ray = ps.rayFor(pick.layer);
+      }
+      beginDrag(ctx, active_.back(), pick, *ray);
     }
   }
   buttonWasDown_ = ps.buttonDown;

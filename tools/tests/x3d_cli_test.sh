@@ -1999,6 +1999,20 @@ for scene in child parent; do
 done
 check "extract prints each EXTERNPROTO problem of an Inlined file once" \
     "$(grep -c "child.x3d: P: EXTERNPROTO field 's' has type" "$TD/loss.err"),$(grep -c "field 's' has type" "$TD/loss.err"),$(grep -c "gone.x3d" "$TD/loss.err")" "1,1,1"
+# What an EXTERNPROTO's file asks for and does not get is lost too.
+cat > "$TD/protos/nested.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><Scene>
+<ProtoDeclare name='In'><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+<ProtoDeclare name='Out'><ProtoBody><Group><Shape><Box/></Shape><ProtoInstance name='Undeclared'/>
+<ProtoInstance name='In'><fieldValue name='nofield' value='1'/></ProtoInstance></Group></ProtoBody></ProtoDeclare></Scene></X3D>
+X3D
+echo "<X3D profile='Full' version='4.0'><Scene><ExternProtoDeclare name='Out' url='\"nested.x3d#Out\"'/><ProtoInstance name='Out'/></Scene></X3D>" > "$TD/protos/user.x3d"
+ec=$("$CLI" extract "$TD/protos/user.x3d" -o "$TD/protos/out.stl" --report "$TD/loss.json" --fail-on-loss 2>"$TD/loss.err"; echo $?)
+check "a missing prototype in an EXTERNPROTO's file exits 4" "$ec" "4"
+check "each loss there is listed once" \
+    "$(loss "$TD/loss.json" 'sorted((l["content"], l["file"].split("/")[-1]) for l in r["losses"])')" \
+    "[('field', 'nested.x3d'), ('node', 'nested.x3d')]"
+check "each loss there is printed once" "$(grep -c Undeclared "$TD/loss.err"),$(grep -c nofield "$TD/loss.err")" "1,1"
 
 # What a GLB cannot hold although a RenderItem or extras exist for its kind.
 cat > "$TD/kinds.x3d" <<'X3D'

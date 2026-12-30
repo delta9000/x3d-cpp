@@ -5,6 +5,7 @@
 #include "ValidateInternal.hpp"
 
 #include "Interpolation.hpp"
+#include "LayoutFrames.hpp"
 #include "RuntimeSession.hpp"
 #include "ScriptEngine.hpp"
 #include "TransformSystem.hpp"
@@ -572,7 +573,7 @@ private:
     if (box.empty || std::ranges::none_of(item.path, turns)) return box;
     box = local(item);
     for (const X3DNode *node : std::views::reverse(item.path)) {
-      if (dynamic_cast<const nodes::Billboard *>(node)) return {};
+      if (dynamic_cast<const nodes::Billboard *>(node) || layout::isLayoutFrame(node)) return {};
       if (!TransformSystem::isTransform(node)) continue;
       const auto *transform = dynamic_cast<const nodes::Transform *>(node);
       if (!turns(node)) {
