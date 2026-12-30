@@ -86,10 +86,10 @@ the oldest one that has not logged in. A second `session.hello` gets `-32600`. A
 | `protocol` | The newest version both sides speak, such as `"0.2"`. Every method answers whatever the version |
 | `server` | `{name, version}` |
 | `role` | From the token, never from the client |
-| `granted` | Capabilities: `scene.read`, `events.subscribe`, `update.submit` from operator up, and `update.structure` where the policy allows it |
+| `granted` | Capabilities: `scene.read`, `events.subscribe`, `update.submit` from operator up, `update.structure` where the policy allows it, `view.render` where the server draws pictures and `pointer.click` where the world takes a pointer, both from the [policy's](#roles-and-policy) role up |
 | `x3d` | `{version, profile, components}` of the loaded document |
-| `clock` | `{world, tick, time, ticking}`. `world` is new for each server, so a client that reconnects can tell whether its handles still hold |
-| `limits` | `maxMessageBytes`, `maxQueuedSubmits`, `maxQueuedSubmitBytes`, `maxSelectedFields`, `maxOps`, `queryPageMax`, `maxEdits`, `maxEditTextBytes`, `maxEditNodes` |
+| `clock` | `{world, tick, time, ticking}`. `world` is new for each server. The same `world` after a reconnect means the same nodes; [handles](#addresses) end with their connection all the same |
+| `limits` | `maxMessageBytes`, `maxQueuedSubmits`, `maxQueuedSubmitBytes`, `maxSelectedFields`, `maxOps`, `queryPageMax`, `maxEdits`, `maxEditTextBytes`, `maxEditNodes`, `maxPictureSide` |
 
 `session.ping` returns `{world, tick, time, ticking, lastTickAgeMs}`. `ticking` is false when
 the host has not ticked for a second; `lastTickAgeMs` is `null` before the first tick.
@@ -107,9 +107,9 @@ name     := a DEF or IMPORT AS name; ':' '$' '/' '%' '#' '[' ']' are written %XX
 
 | Rule | Detail |
 |---|---|
-| Handles | Issued per session (`n-1`, `n-2`, …) by the `scene` methods, reads and subscriptions. A handle another session holds, or a guessed one, gives `not_found`. A handle to a deleted node gives `stale_handle`. |
+| Handles | Issued per session (`n-1`, `n-2`, …) by the `scene` methods, reads and subscriptions. The server never issues one twice, so an old handle cannot name another node: a handle to a deleted node, or one that another connection got, gives `stale_handle`. One that was never issued gives `not_found`. |
 | Aliases | `set_x` and `x_changed` name field `x`. All spellings of one field are one target. |
-| Visibility | Every use re-checks the role's view of the node: a hidden node gives `denied`. |
+| Visibility | Every use re-checks the role's view of the node: a hidden node gives `not_found`, as a name that does not exist does, so the answer does not give it away. A hidden field of a node that is seen gives `denied`. |
 | Examples | `Lamp#intensity`, `Rig::Head#translation`, `$n-30#translation`, `/roots/3#translation`, `A%3A%3AB#on` (DEF name `A::B`) |
 
 ## Values
@@ -145,13 +145,15 @@ gives each field's type, so values carry no type tag.
 | `scene.describe` | — | `at` (a node, or a node and field) | `{h, path, type, fields: [{name, type, access, readable, writable, tokens?, range?, label?}]}`; the XML encoding attributes `DEF`, `USE`, `class`, `id`, `style` and `IS` are not fields. `writable` says whether this session may `set` the field, or `send` to it when it is inputOnly |
 | `scene.tree` | —, editor role | `at`, `depth` (default 2), `cursor`, `limit` | `{rows, next}`, see [Structure](#structure) |
 | `scene.routes` | —, editor role | `at`, `cursor`, `limit` | `{routes: [{from: {h, field}, to: {h, field}, inline?}], next}` |
-| `scene.export` | `scene.read`, editor role | `at`, `encoding` (`XML`, `ClassicVRML` or `JSON`; default `XML`) | `{world, tick, time, text, omitted?}` |
+| `scene.export` | `scene.read`, editor role | `at`, `encoding` (`XML`, `ClassicVRML` or `JSON`; default `XML`), `check` | `{world, tick, time, text, omitted?}`; with `check: true` also `loads`, whether the text loads again, and `problem` when it does not |
 | `scene.read` | `scene.read` | `fields`: addresses with fields | `{world, tick, time, fields: [{value} or {error}]}` |
 | `update.submit` | `update.submit` | `ops` | `{submission, state: "accepted"}` |
 | `update.structure` | `update.structure` | `edits`, `ops`, see [Editing the structure](#editing-the-structure) | `{submission, state: "accepted"}` |
 | `events.subscribe` | `events.subscribe` | `select: [{at}]`, `policy` (`latest` or `every`), `initial` | `{subscription, world, tick, initial?: [{at, h, value or error}]}` |
 | `events.subscribe` | `events.subscribe`, editor role | `structure: true` alone | `{subscription, world, tick}` |
 | `events.unsubscribe` | — | `subscription` | `{}` |
+| `view.render` | `view.render` | `view`, `width`, `height` | A PNG and what is in it, see [Pictures and clicks](#pictures-and-clicks) |
+| `pointer.click` | `pointer.click` | `at`, or `x` and `y`; `to`, `view`, `width`, `height` | `{submission, state: "accepted"}` |
 
 `scene.read` takes every value at one boundary between ticks. Each field has its own value or
 error. An outputOnly field that was never sent reads as `null`. A value larger than
@@ -294,6 +296,48 @@ The final `update.status` holds one object per edit in `edits`, and `ops` as for
 In the tick the edits come first, then stored values, then `send` events. The error's `list` says
 whether `op` counts in `edits` or in `ops`.
 
+## Pictures and clicks
+
+`view.render` draws the scene as it stands between two ticks, and `pointer.click` presses and releases
+the pointer in it. Looking changes nothing. A press that no sensor takes reaches the host's navigation,
+when it has any, as the user's would. Both take the same view and size, so
+a position read off a picture is the position to click.
+
+| Param | Rule |
+|---|---|
+| `view` | Where to look from, as one of: `viewpoint`, a DEF name, description, number from 1 or handle; `frame`, a node to back away from until it fills the view; `whole: true`, the same for the whole scene; `from` and `to`, two points in world coordinates (`to` is `[0, 0, 0]` when absent). Without `view`, the viewer's own view |
+| `width`, `height` | Pixels, 1 to `maxPictureSide`; 640 by 480 when absent |
+
+| Member of the `view.render` result | Content |
+|---|---|
+| `world`, `tick`, `time` | When it was drawn |
+| `width`, `height`, `png` | The picture, a PNG in base64. One that does not fit in a message gives `resource_limit` |
+| `viewpoint` | The handle of the Viewpoint whose view it is |
+| `shapes`, `inView`, `coverage` | Shapes the scene draws, those in view, and the share of pixels that show one, 0 to 1 |
+| `empty` | Only when nothing shows: sentences that say why, those of [`x3d render`](subsystems/cli-suite.md#pictures) |
+| `warnings` | Such as a texture that did not load. Below the editor role only how many there are |
+
+| Param of `pointer.click` | Rule |
+|---|---|
+| `at` | A node to press where it shows, by the rules of [`click`](subsystems/cli-suite.md#clicks) in a scenario |
+| `x`, `y` | Instead of `at`, a position in the picture: `0, 0` is its top left corner and `1, 1` the bottom right |
+| `to` | `[x, y]`: drags to this position over ten ticks before the release |
+
+A click waits in the queue of `update.submit` and answers like it. The tick after the wait presses, the
+next one releases (after the drag, with `to`), and no other request runs in between. Until the release the
+scene sees the click's pointer and not the host's, and then the host's again. The `processed` status has `pressTick`, the tick of the press, `tick`, that of the release, and `click`:
+
+| Member of `click` | Content |
+|---|---|
+| `at` | The position `[x, y]` that was pressed |
+| `hit`, `point`, `node` | Whether the press met a shape, where in world coordinates, and the Shape |
+| `sensors` | `[{h, type, def?}]`, the sensors that took the press, those that the role sees. Empty when there are none |
+| `anchor` | The Anchor that took it |
+
+A click by name that cannot reach its node gives `failed` with `not_clickable`, and nothing is pressed.
+The message says why, and `data.blocker` is the handle of the node in the way. Any click gives it while the
+host's own pointer is pressed.
+
 ## Notifications
 
 | Notification | Params | Sent |
@@ -312,7 +356,7 @@ whether `op` counts in `edits` or in `ops`.
 | Ordering | The subscribe response precedes the first frame with the subscription; the `accepted` response precedes every status; no frame after the unsubscribe response carries the subscription; in one tick `events.structure` comes first, then the frame, then the `processed` status |
 | Frame size | A frame never exceeds the soft cap by itself. Past it, `every` changes drop with `events.overflow` and a `latest` change carries `error` `resource_limit` (`data.limit` `softOutgoingBytes`) in place of its value; read the field instead. |
 | Back-pressure | Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`. Responses and other notifications are never dropped: one that cannot be queued under the hard cap closes the connection with code 4008. A peer whose unserviced messages exceed `maxInboundBytes` is also closed with 4008. |
-| Faults | A faulted tick sends no frame; every selection ends with `events.lost {reason: "faulted"}`, queued submissions are cancelled, and later `update.submit` and `events.subscribe` get `faulted`. |
+| Faults | A faulted tick sends no frame; every selection ends with `events.lost {reason: "faulted"}`, queued submissions are cancelled, and later `update.submit`, `pointer.click` and `events.subscribe` get `faulted`. |
 
 ## Roles and policy
 
@@ -322,6 +366,11 @@ whether `op` counts in `edits` or in `ops`.
 | `operator` | The exposed surface | Exposed inputOutput and inputOnly fields |
 | `editor` | The whole graph | Any such field but the denylist and what leads to it. The structure, with `structure: "editor"` in the policy |
 | `admin` | The whole graph | Also the denylist. The structure, with any `structure` in the policy |
+
+`view.render` needs the role that the policy's `picture` names, and `pointer.click` the one that
+`pointer` names; both are `editor` when absent. A picture shows the whole scene, also what the policy
+does not expose. A click does what the author made a visitor's press do, which may change fields that
+the role cannot write. In both, a node that the role does not see is left out of the answer.
 
 The **denylist** keeps these below `admin`: every `url` field and every field whose name ends
 in `Url` (the Background `frontUrl` … `bottomUrl`); `load` on a node that has such a field
@@ -365,6 +414,8 @@ The policy file is JSON; unknown members are errors.
   "origins": ["https://console.example"],
   "hosts": ["localhost", "127.0.0.1"],
   "structure": "editor",
+  "picture": "observer",
+  "pointer": "operator",
   "urls": ["data:", "https://assets.example/scene/"],
   "expose": [
     {"at": "Lamp", "fields": ["intensity", "on"], "ranges": {"intensity": [0, 1]},
@@ -375,7 +426,7 @@ The policy file is JSON; unknown members are errors.
 ```
 
 `structure` is `"editor"` or `"admin"`, the lowest role that may use `update.structure`. Without it
-nobody may.
+nobody may. `picture` is any role, and `pointer` any role from `operator` up.
 
 An `expose` rule selects nodes and lists their fields.
 
@@ -402,9 +453,9 @@ exposes nothing, and a DEF name exposes the next node to have it.
 | -32002 | `not_initialized` | A request before `session.hello` |
 | -32010 | `auth_failed` | Missing or unknown token |
 | -32011 | `version_mismatch` | No common protocol version |
-| -32012 | `denied` | Role, exposure, capability or denylist; a hidden node in a value |
-| -32013 | `not_found` | No such node, field, handle or subscription |
-| -32014 | `stale_handle` | The node was deleted |
+| -32012 | `denied` | Role, exposure, capability or denylist; a hidden field, or a hidden node in a value |
+| -32013 | `not_found` | No such node, field, handle or subscription, or a node that this role does not see. When a name is close to one that is there, the message gives that one |
+| -32014 | `stale_handle` | The node was deleted, or the handle came from another connection |
 | -32015 | `invalid_value` | Type, shape, integer, float range, enum token or range violation (`pointer`, `range`, `tokens`) |
 | -32016 | `type_mismatch` | An MF op on an SF field |
 | -32017 | `access` | A write to anything but a non-node inputOutput field, a `send` to anything but a non-node inputOnly field, or either to a field a Script declares; a read or subscription of an inputOnly field |
@@ -418,6 +469,7 @@ exposes nothing, and a DEF name exposes the next node to have it.
 | -32025 | `placement_changed` | The node does not stand where the edit says; `data.reason` is `node_left`, `not_there` or `several_places` |
 | -32026 | `occupied` | A field for one node that holds one: remove that first |
 | -32027 | `refused` | The scene's rules do not allow the edit, such as a node type that the field does not take, a PROTO body or the content of an Inline |
+| -32028 | `not_clickable` | A click by name that cannot reach its node (`data.blocker`), or a click while the user holds the button |
 
 The `kind` is stable; the `message` is for people and may change. Submission errors carry `data.op`,
 the index of the failing op or edit, and for `update.structure`
@@ -444,6 +496,7 @@ also `data.list` and, when an edit named the field of a place that refused it, `
 | `maxEditPlacements` | per `update.structure`: a node counts once for each way down to it | 20,000 |
 | `nesting` | nodes inside nodes | 1,000 |
 | `maxClientNodes`, `maxClientBytes`, `maxClientRoutes`, `maxClientPlacements` | per server: what all clients have added and is still there | 50,000; 64 MiB of field data; 4,096; 100,000 |
+| `maxPictureSide` | width and height of a picture | 1024 |
 | `queryPageMax` | per page of `scene.query`, `scene.tree` and `scene.routes` | 500 |
 
 ## Not in 0.2

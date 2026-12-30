@@ -63,6 +63,7 @@ PointerBearing pointerAt(RuntimeSession &session, const SessionView &view, float
                          int width, int height);
 /// Puts the pointer there. A press follows with setPointerButton.
 void setPointer(X3DExecutionContext &ctx, const PointerBearing &bearing);
+void setPointer(PointerState &state, const PointerBearing &bearing);
 
 /// What a press would meet, and why one cannot reach the node asked for.
 struct PointerAim {
@@ -74,7 +75,7 @@ struct PointerAim {
     OutOfView,   ///< its geometry is behind the camera or beyond the edges
     Covered,     ///< `blocker` is in front of it wherever it was tried
     OtherSensor, ///< `blocker`, a sensor or Anchor nearer the geometry, takes the press
-    Missed,      ///< it is in view, and no position that was tried hits it
+    Missed,      ///< in view, and no position tried presses it; `blocker`, if set, was in the way of some
   };
   Problem problem = Problem::None;
   PointerBearing bearing;

@@ -109,7 +109,7 @@ closed 1000 session.close
 ```
 
 In a web page the same code works once the policy lists the page's origin
-([Allow browsers and host names](x3drc-write-a-policy.md#5-allow-browsers-and-host-names)).
+([Allow browsers and host names](x3drc-write-a-policy.md#6-allow-browsers-and-host-names)).
 
 ## 3. Get these right
 

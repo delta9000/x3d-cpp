@@ -285,8 +285,8 @@ viewer's own: the bound Viewpoint's, or from 0 0 10 without one. Its picture is 
 
 The place and the sensors met are printed on stderr: `click Button at 0.410 0.500: Button`. A node
 that cannot be pressed is a scenario error that gives the reason: disabled, without visible geometry,
-in a Layer that is not pickable, outside the view, covered by another node, or a sensor nearer the
-geometry takes the press. The rules are `aimAtNode` in `runtime/extract/SessionView.hpp`, which a C++
+in a Layer that is not pickable, outside the view, covered by another node, not met by any position
+tried, or a sensor nearer the geometry takes the press. The rules are `aimAtNode` in `runtime/extract/SessionView.hpp`, which a C++
 host can call too.
 
 A press meets some things that a picture leaves out, as any pointer in the runtime does:

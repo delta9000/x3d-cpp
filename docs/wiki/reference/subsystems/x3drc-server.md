@@ -48,7 +48,7 @@ running session. Both C tick calls then go through this server.
 | `adapters/x3drc/ecmascript/` | `ecmascript_host.js`, the ECMAScript binding on the script-host wire, and `node_host.js`, a Node shell for parity tests |
 | `adapters/x3drc/java/` | Java Script host, built into `x3drc-script-host.jar` ([Run Java Scripts](../../how-to/run-java-scripts.md)) |
 | `adapters/x3drc/tools/x3drc_serve.cpp` | `x3drc-serve`: load, tick at a fixed rate, serve |
-| `adapters/x3drc/python/x3drc/` | Python client (`client.py`) and MCP adapter (`mcp.py`), stdlib only |
+| `adapters/x3drc/python/x3drc/` | Python client (`client.py`) and MCP adapter (`mcp.py`, with `_watch.py` for what it tells of changes), stdlib only |
 | `adapters/x3drc/console/index.html` | Browser console that `x3drc-serve --console` serves |
 | `docs/wiki/reference/x3drc-registry.yaml` | Methods and notifications with JSON Schema |
 | `cmake/x3d/x3drc.cmake` | Targets `x3drc`, `x3drc_serve`, `x3drc_java_host` (the jar, with a JDK 17+), tests |
@@ -90,6 +90,7 @@ A host exception in a tick with no submission is rethrown to the host.
 | `Channel` | A transport calls `receive`, `closedByPeer`, `popOutgoing`, `closeRequested` and `setWake`. Tests use a loopback channel (`adapters/x3drc/tests/harness.hpp`). |
 | `ChannelInfo::preauthorized` | A transport that authenticated the peer (stdio's launch role, a WebSocket bearer token) skips the hello token. |
 | `ServerOptions::audit` | One line per hello, refused login (including a refused bearer token, which the listener reports through `refusedLogin`), admitted submission and outcome. Client names are cut to 128 bytes. |
+| `ServerOptions::picture` | Draws one picture of the session for `view.render`; without it the server refuses the method. `x3drc-serve` gives one that uses `x3d_picture` (`examples/cpu_raster/cpuraster/Picture.hpp`), so the server itself has no renderer. |
 | Runtime primitives | `X3DExecutionContext::observe` (field events, including Script outputOnly fields), `addNodeDetachListener`, `nodeById`/`idOf`, retained ingress with `RetainedOutcome`, `findByPath`/`pathOf`, `effectiveFields`, `FieldInfo::enumTokens`. |
 
 ### Behaviour notes
@@ -105,7 +106,8 @@ A host exception in a tick with no submission is rethrown to the host.
 | Session slots | A connection that has not said hello, and brought no bearer token, gives its slot to a newer one when `maxSessions` are open (oldest first, close code 4001). |
 | Structure | `scene.tree`, `scene.routes` and `scene.describe` read `RuntimeSession::authored()`, and `scene.export` writes with `writeScene`. The ROUTE list is kept until the scene's topology revision or the ROUTE table changes. A structure subscription holds the two revisions it last announced and nothing per change, so a slow peer costs no memory and loses nothing. |
 | Edits | An `update.structure` is a submission with an `EditPlan`. Its text is parsed, checked and made part of the session on receipt, outside the scene. The tick runs `RuntimeSession::editScene` as the first thing before `tick`, then the ops as retained ingress and `send` as posted events, so the new nodes take part in that tick. A session keeps the last 32 nodes it removed. |
-| Handles | A session's handle table drops the handles of deleted nodes each time it doubles past 1,024. A dropped handle still answers `stale_handle`. |
+| Clicks | A `pointer.click` is a submission with a `ClickPlan`. The tick it reaches aims with `aimAtNode` or `aimAtPoint` ([Views and presses](../runtime-session.md)) and presses, with a pointer of its own through `X3DExecutionContext::borrowPointer`, so the host can go on setting its pointer; each later tick moves on along the drag or releases. The queue waits meanwhile. The host has its pointer back after the release, and also when the client leaves, the host cancels the tick, the world faults or the server is destroyed. After a click that was cut short, the next one waits until a tick has let the button go. It needs `InteractionOptions::pointingSensors` in the session. |
+| Handles | One counter numbers the handles of all sessions, so none is issued twice. A session's handle table drops the handles of deleted nodes each time it doubles past 1,024. A dropped handle still answers `stale_handle`. |
 | Admission | Runs on receipt in `service()`: composes ops per field into candidates and checks everything a whole write decides. |
 | Preflight | Runs at the submission's tick before any write: node identity, the editor's rights, live index bounds, specification ranges (`validateRanges`) of the final candidate. |
 | Faults | A failure after writes started marks the world faulted: queued submissions are cancelled, selections end with `events.lost {reason: "faulted"}`, and later writes and subscriptions get `faulted`. |
@@ -146,7 +148,7 @@ notice, before closing it with code 4010.
 | Test | Covers |
 |---|---|
 | `ctest --preset ci -R x3drc_server_test` | The codec and the server, over loopback channels and real sockets. The areas are listed below |
-| `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket (including hostile frame lengths, fragment floods, and idle connections past the upgrade and session caps) and stdio, the Python client (handshake checks, timeouts, disconnects), the MCP adapter (malformed arguments, both protocol generations) and the console page |
+| `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket (including hostile frame lengths, fragment floods, and idle connections past the upgrade and session caps) and stdio, the Python client (handshake checks, timeouts, disconnects), the MCP adapter (malformed arguments, both protocol generations, pictures, clicks, watching a change, saving, a wrong setup and a dropped connection) and the console page |
 | `uv run pytest tests/test_x3drc_registry.py` | The registry, the wire reference and the server dispatch name the same methods and notifications |
 | `x3d_extract_tests` (`control_primitives_test.cpp`) | The runtime primitives the server uses |
 
@@ -160,6 +162,8 @@ notice, before closing it with code 4010.
   inbound) and turn-taking under a flood;
 - structure: a client's tree that follows `events.structure` against the whole tree after random edits,
   a slow client included, and edits with their refusals, rights, limits and undo;
+- pictures and clicks (`view_test.cpp`): who may, views, what covers a node, drags, a client that leaves
+  with the button down;
 - stdio shutdown against a stalled reader, a server that outlives its WebSocket listener, and a
   non-reading peer dropped after `closeTimeout`.
 

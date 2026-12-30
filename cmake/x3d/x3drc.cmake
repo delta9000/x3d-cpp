@@ -53,7 +53,7 @@ if(X3D_CPP_BUILD_X3DRC)
     add_executable(x3drc_serve "${_x3drc}/tools/x3drc_serve.cpp")
     set_target_properties(x3drc_serve PROPERTIES OUTPUT_NAME "x3drc-serve")
     x3d_utf8_executable(x3drc_serve)
-    target_link_libraries(x3drc_serve PRIVATE x3drc x3d_cpp::sdk)
+    target_link_libraries(x3drc_serve PRIVATE x3drc x3d_picture x3d_cpp::sdk)
     target_compile_definitions(x3drc_serve PRIVATE X3DRC_SERVER_VERSION="${PROJECT_VERSION}")
     if(TARGET x3d_quickjs)
         target_link_libraries(x3drc_serve PRIVATE x3d_quickjs)
@@ -103,7 +103,8 @@ if(X3D_CPP_BUILD_X3DRC)
             "${_x3drc}/tests/codec_test.cpp"
             "${_x3drc}/tests/edit_test.cpp"
             "${_x3drc}/tests/server_test.cpp"
-            "${_x3drc}/tests/structure_test.cpp")
+            "${_x3drc}/tests/structure_test.cpp"
+            "${_x3drc}/tests/view_test.cpp")
         target_include_directories(x3drc_server_test PRIVATE "${_x3drc}/src")
         target_link_libraries(x3drc_server_test PRIVATE x3drc x3d_cpp::sdk x3d_doctest_main)
         add_test(NAME x3drc_server_test COMMAND x3drc_server_test)

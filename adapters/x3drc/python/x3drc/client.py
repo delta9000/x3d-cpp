@@ -685,10 +685,32 @@ class Client:
         """The scene's ROUTEs, or those that start or end at the node `at`."""
         return self._pages("scene.routes", "routes", {"at": at} if at else {})
 
-    def export(self, at: str | None = None, encoding: str = "XML") -> dict:
+    def export(self, at: str | None = None, encoding: str = "XML", *, check: bool = False) -> dict:
         """The scene as it is now, or the node `at`, as an X3D document in `text`.
-        `omitted` lists what the text could not hold."""
-        return self.call("scene.export", {"encoding": encoding, **({"at": at} if at else {})}, timeout=30.0)
+        `omitted` lists what the text could not hold. With `check` the server also reads the
+        text back: `loads` says whether that went well, and `problem` why not."""
+        return self.call("scene.export", {"encoding": encoding, **({"at": at} if at else {}),
+                                          **({"check": True} if check else {})}, timeout=30.0)
+
+    def render(self, view: dict | None = None, *, width: int | None = None,
+               height: int | None = None) -> dict:
+        """A picture of the scene as of the last tick: `png` holds the file's bytes, `coverage` the
+        share of the pixels that differ from the background, and `empty` says why there are none.
+        `view` has one of `viewpoint` (DEF, description, number or $handle), `frame` (a node
+        address) and `from` with `to` (points); without it the picture shows the current view."""
+        given = {"view": view, "width": width, "height": height}
+        out = self.call("view.render", {k: v for k, v in given.items() if v is not None}, timeout=60.0)
+        return {**out, "png": base64.b64decode(out["png"])}
+
+    def click(self, at: str | None = None, *, x: float | None = None, y: float | None = None,
+              to: list[float] | None = None, view: dict | None = None, width: int | None = None,
+              height: int | None = None) -> Submission:
+        """Press and release the node `at` where the view shows it, or the position `x`, `y` of the
+        picture that render() makes of the same view and size: 0, 0 is its top left corner and 1, 1
+        its bottom right. `to`, a position [x, y], drags before the release. The final status has
+        `click`: what the press met."""
+        given = {"at": at, "x": x, "y": y, "to": to, "view": view, "width": width, "height": height}
+        return self._submit("pointer.click", {k: v for k, v in given.items() if v is not None})
 
     def submit(self, ops: list[dict]) -> Submission:
         """Send writes that enter one tick together, such as

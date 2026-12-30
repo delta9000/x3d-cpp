@@ -12,12 +12,14 @@ related:
 
 # Serve a scene over X3DRC
 
-`x3drc-serve` loads a scene file, ticks it at a fixed rate and serves X3DRC. Use it when the
-scene has no host of its own; to serve a scene your program already runs, see
+`x3drc-serve` loads a scene file, ticks it at a fixed rate and serves X3DRC. It has no window: a client
+sees the scene through [pictures](../reference/x3drc.md#pictures-and-clicks). Use it when the scene has no host of its own; to serve a scene your program already runs, see
 [Embed the X3DRC server](x3drc-embed-the-server.md). Every option is in the
 [x3drc-serve reference](../reference/x3drc-serve.md).
 
-## Build it
+## Get it
+
+The [downloaded tools](get-the-tools.md) have it as `bin/x3drc-serve`. To build it instead:
 
 The `dev`, `ci`, `san` and `install` presets build it, and an
 [install](build-and-install.md#install-the-c-library-and-the-tools) holds it as `bin/x3drc-serve`. With another configuration, turn it on:
@@ -27,8 +29,8 @@ cmake -B build -DX3D_CPP_BUILD_X3DRC=ON
 cmake --build build --target x3drc_serve     # writes build/x3drc-serve
 ```
 
-The commands below use `build/x3drc-serve`; from an install, use
-`bin/x3drc-serve` under the prefix.
+The commands below use `build/x3drc-serve`; from a download or an
+install, use its `bin/x3drc-serve`.
 
 ## Serve over WebSocket
 

@@ -4,7 +4,7 @@
     test_tool_packages.py PACKAGES
 
 Unpacks the tools into a new folder and runs them: a world is checked, simulated
-with physics and shown by `x3d view` (not on Windows, which that command does not
+with physics, drawn by `x3d render` and shown by `x3d view` (not on Windows, which that command does not
 support). Where javac is found, a Java Script runs too. Then it installs the wheels into a new
 virtual environment without the network, runs the Python host of
 tests/install_hosts and has the MCP adapter serve a world through x3drc-serve.
@@ -74,6 +74,9 @@ def try_tools(tools, env):
     # Without a physics engine nothing moves the body.
     trace = run(x3d, "sim", PHYSICS, "--ticks", "10", env=env)
     assert "Faller" in trace, trace
+    picture = tools.parent / "picture.png"
+    run(x3d, "render", PHYSICS, "-o", picture, env=env)
+    assert picture.read_bytes().startswith(b"\x89PNG"), "x3d render wrote no PNG"
     try_java(x3d, tools.parent / "java", env)
     if os.name == "nt":
         return

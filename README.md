@@ -130,7 +130,7 @@ WebGPU in a web page, a native wgpu host, OpenGL and SVG.
 | **Feeds a renderer** | Meshes, materials, textures, movies, lights, cameras, volumes and splats: one full snapshot, then only the changes each frame |
 | **Treats files as untrusted** | Size, depth, time and file paths are limited while a scene loads and runs, and a scene's Scripts run under time and memory limits |
 | **Embeds** | C++ from source, or an installed C library with Python and Rust bindings |
-| **Can be controlled** | Another process can read, watch and change a running scene over [X3DRC](https://delta9000.github.io/x3d-cpp/explanation/x3drc/), a JSON-RPC protocol with an MCP adapter for agents |
+| **Can be controlled** | Another process can read, watch and change a running scene over [X3DRC](https://delta9000.github.io/x3d-cpp/explanation/x3drc/), a JSON-RPC protocol. [An MCP adapter](https://delta9000.github.io/x3d-cpp/how-to/x3drc-mcp-agent/) lets an AI agent look at a scene, click in it and edit it |
 
 [SDK capabilities](https://delta9000.github.io/x3d-cpp/reference/capabilities/)
 has the full list. The

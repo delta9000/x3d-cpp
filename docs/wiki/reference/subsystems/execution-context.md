@@ -284,6 +284,8 @@ Set these between ticks. Systems read them during the next one.
 | `setPointerButton(down)` | Primary button. Each change is queued with the pointer of that moment |
 | `setPointerPresent(present)` | Whether the cursor is inside the view. FALSE until the host says otherwise |
 | `setPointerScreen(x, y)` | Cursor position from 0 to 1, rightward and upward. Navigation drags read it |
+| `borrowPointer(state)` | Puts another pointer in place of the host's in every tick, for a press that does not come from the user. `borrowPointer({})` gives it back |
+| `pointerReturning()` | Whether the last tick of a borrowed pointer, in which its button goes up, is still to come. Another press waits for it |
 | `setPointerModifiers(bits)` | `sdk::kModifierShift`, `kModifierCtrl` and `kModifierAlt`, for EXPLORE navigation |
 | `keys()` | A `KeyState`. `setKey` holds a key down for navigation. `pushCharacter`, `pushActionKey`, `pushModifierKey`, `pushTerminator` and `pushDeletion` send the keystrokes that KeySensor and StringSensor read |
 | `setSurface(surface)` | Drawing surface in pixels, and pixels per point; 800 x 600 until set |

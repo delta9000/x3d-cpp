@@ -61,9 +61,17 @@ std::size_t outsideNodes(x3d::sdk::RuntimeSession &session) {
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data, std::size_t size) {
-  auto session = x3d::sdk::RuntimeSession::create(x3d::sdk::parseDocument(kScene, x3d::sdk::Encoding::XML));
+  x3d::sdk::SessionOptions pointing;
+  pointing.interaction.pointingSensors = pointing.interaction.anchors = true;
+  auto session = x3d::sdk::RuntimeSession::create(x3d::sdk::parseDocument(kScene, x3d::sdk::Encoding::XML), std::move(pointing));
   x3d::x3drc::ServerOptions options;
   options.policy = x3d::x3drc::Policy::parse(kPolicy);
+  options.picture = [](x3d::runtime::RuntimeSession &, const x3d::runtime::SessionView &, int width, int height) {
+    x3d::x3drc::PictureReply reply;
+    reply.png.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 'x');
+    reply.empty = {"nothing"};
+    return reply;
+  };
   auto server = std::make_unique<x3d::x3drc::Server>(*session, options);
   const auto join = [&](const std::string &token) {
     auto ch = server->open({});

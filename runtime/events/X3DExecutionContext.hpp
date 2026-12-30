@@ -448,6 +448,15 @@ public:
   /// Normalized coordinates, rightward and upward.
   void setPointerScreen(float x, float y);
   void setPointerModifiers(unsigned modifiers);
+  /// Puts `state` in place of the host's pointer in every tick, for a press that
+  /// does not come from the host's own input, until nothing is given. The host may
+  /// go on setting its pointer: ticks see it again afterwards, but not the button
+  /// changes that it made and took back meanwhile. A button that is still down when
+  /// the pointer is given back goes up in one last tick at the borrowed place.
+  void borrowPointer(std::optional<PointerState> state);
+  /// Whether that last tick is still to come. Another press waits for it, or the
+  /// sensors never see the button go up.
+  bool pointerReturning() const;
   bool pointerReservedForNavigation() const;
   /// During a tick, report the oldest pending button edge, otherwise the latest state.
   const PointerState &pointerState() const;

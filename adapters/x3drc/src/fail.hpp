@@ -19,7 +19,7 @@ constexpr int ParseError = -32700, InvalidRequest = -32600, MethodNotFound = -32
               StaleHandle = -32014, InvalidValue = -32015, TypeMismatch = -32016, Access = -32017,
               IndexOutOfRange = -32018, ContainmentCycle = -32019, InvalidRoute = -32020, Cancelled = -32021,
               ResourceLimit = -32022, InvalidSceneText = -32023, Faulted = -32024,
-              PlacementChanged = -32025, Occupied = -32026, Refused = -32027;
+              PlacementChanged = -32025, Occupied = -32026, Refused = -32027, NotClickable = -32028;
 }
 
 /// A request failure: a JSON-RPC error object. `kind` is empty for the

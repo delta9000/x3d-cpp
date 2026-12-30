@@ -52,7 +52,7 @@ and put them on a wire:
 | Consistency | Reads come from one moment between ticks; frames arrive after a tick settles |
 | Writes | Composed per submission, checked whole before queueing, applied in one tick, with an outcome per op |
 | Change notification | Subscriptions with `latest` or `every` delivery and explicit overflow and loss notices |
-| Agents | An MCP adapter maps agent tools onto the same calls and the same policy |
+| Agents | An MCP adapter maps agent tools onto the same calls and the same policy, with pictures and clicks so that an agent can check what it made |
 
 ## The tick model
 

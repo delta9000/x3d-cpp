@@ -137,6 +137,11 @@ Policy Policy::parse(const std::string &text) {
     } else if (key == "structure") {
       p.structure = role(value, "structure");
       if (*p.structure < Role::Editor) bad("structure must be \"editor\" or \"admin\"");
+    } else if (key == "picture") {
+      p.picture = role(value, "picture");
+    } else if (key == "pointer") {
+      p.pointer = role(value, "pointer");
+      if (p.pointer < Role::Operator) bad("pointer must be \"operator\", \"editor\" or \"admin\"");
     } else if (key == "urls") {
       p.urls = strings(value, "urls");
       for (std::size_t i = 0; i < p.urls.size(); ++i) {
