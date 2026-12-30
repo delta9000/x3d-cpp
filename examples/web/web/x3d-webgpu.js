@@ -50,9 +50,11 @@ export async function renderToPixels(view, w, h) {
   if (byteResolve) resolveBytes(view, enc, drawTarget, target);
   enc.copyTextureToBuffer({ texture: color }, { buffer: out, bytesPerRow: row }, [w, h]);
   d.queue.submit([enc.finish()]);
-  await out.mapAsync(GPUMapMode.READ);
-  const src = new Uint8Array(out.getMappedRange()), px = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) px.set(src.subarray(y * row, y * row + w * 4), y * w * 4);
-  out.unmap(); out.destroy(); color.destroy(); depth.destroy(); msaa?.destroy();
-  return px;
+  try {
+    await out.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(out.getMappedRange()), px = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) px.set(src.subarray(y * row, y * row + w * 4), y * w * 4);
+    out.unmap();
+    return px;
+  } finally { for (const made of [out, color, depth, msaa]) made?.destroy(); }
 }

@@ -68,7 +68,7 @@ export class X3DViewerElement extends HTMLElement {
     $('.all').onclick = () => this.browser?.session && this.browser.viewAll();
     $('.reset').onclick = () => this.browser?.session && this.browser.resetView();
     const help = $('.help'), helpButton = $('.helpButton');
-    help.append(controlsList());
+    help.append(controlsList(this.getAttribute('scroll') === 'page'));
     const showHelp = on => {
       help.style.bottom = `${this.bar.offsetHeight + 16}px`;   // above the toolbar, however many rows it wraps to
       help.hidden = !on; helpButton.setAttribute('aria-expanded', String(on));
@@ -117,9 +117,10 @@ export class X3DViewerElement extends HTMLElement {
   loadString(text, baseURL) { return this._load('', () => this.browser.loadString(text, baseURL)); }
   /** A PNG Blob of the world as it is now, at the element's size. Rejects when WebGPU is missing or no world is loaded. */
   async capture() {
-    await this.ready;
+    await this.ready.catch(() => {});   // a first world that failed does not stop pictures of the next
+    if (!this.gpuProblem && !this.view) await this.ready;   // the viewer itself did not start: say why
     if (this.gpuProblem) throw new Error(this.gpuProblem);
-    return this.view.capture();
+    try { return await this.view.capture(); } catch (e) { throw this.gpuProblem ? new Error(this.gpuProblem) : e; }
   }
   async _load(name, start) {
     this._say(name ? `Loading ${name}…` : 'Loading…', 'busy');

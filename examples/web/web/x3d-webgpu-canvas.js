@@ -80,9 +80,12 @@ export class WebGPUCanvas {
     this.samples = samples; this._sized = false;
     if (this.view) this.view.samples = samples;
   }
+  _pixels() {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    return [this.canvas.clientWidth, this.canvas.clientHeight].map(n => Math.round(Math.max(1, n) * dpr));
+  }
   _resize() {
-    const dpr = Math.min(2, devicePixelRatio || 1), cw = Math.max(1, this.canvas.clientWidth), ch = Math.max(1, this.canvas.clientHeight);
-    const w = Math.round(cw * dpr), h = Math.round(ch * dpr);
+    const [w, h] = this._pixels();
     if (w === this.size[0] && h === this.size[1] && this._sized) return;
     this.size = [w, h]; this._sized = true;
     this.canvas.width = w; this.canvas.height = h;
@@ -92,7 +95,7 @@ export class WebGPUCanvas {
     const { samples } = this;
     this.depth = this.device.createTexture({ size: [w, h], format: 'depth32float', sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     this.msaa = samples === 1 ? null : this.device.createTexture({ size: [w, h], format: this.format, sampleCount: samples, usage: GPUTextureUsage.RENDER_ATTACHMENT });
-    if (this.browser.session) this.browser.setSurface(cw, ch);   // Layout PIXEL units are CSS pixels
+    if (this.browser.session) this.browser.setSurface(Math.max(1, this.canvas.clientWidth), Math.max(1, this.canvas.clientHeight));   // Layout PIXEL units are CSS pixels
   }
   _tick() {
     const br = this.browser;
@@ -103,14 +106,16 @@ export class WebGPUCanvas {
     this._raf = requestAnimationFrame(() => this._frame());
     const br = this.browser;
     if (!br.session || !this.view || this.paused || this.waiting) return;
-    this._resize();
-    if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
-    this._tick();
     // At most two frames queued on the GPU: a browser whose GPU falls behind the
     // animation frames would otherwise pile up staged uploads (skinned meshes
     // write their vertices every frame) until the device runs out of memory.
     // The world runs on meanwhile, so a slow GPU delays pictures but not clicks.
-    if (this._inFlight >= 2 || this._capturing) return;
+    const behind = this._inFlight >= 2 || this._capturing > 0;
+    if (behind && this.view.cubes.length) return;   // a cube map's request to be drawn is only found by the sync of its tick
+    if (!behind) this._resize();   // a new size clears the canvas, so only a frame that draws may set it
+    if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
+    this._tick();
+    if (behind) { this.view.noteCaptures(); return; }
     this._readOptions(); this._resize();
     this.view.sync(false);
     const enc = this.device.createCommandEncoder();
@@ -130,8 +135,9 @@ export class WebGPUCanvas {
   async capture() {
     let view;
     do { ({ view } = this); if (!view) throw new Error('no world is loaded'); await this.ready; } while (view !== this.view);
-    this._resize(); this._readOptions(); view.sync(false);
-    const [w, h] = this.size;
+    this._readOptions(); view.sync(false);
+    const [w, h] = this._pixels(), most = this.device.limits.maxTextureDimension2D;
+    if (w > most || h > most) throw new Error(`the picture would be ${w} x ${h} pixels, and this GPU draws at most ${most} x ${most}`);
     this._capturing = (this._capturing || 0) + 1;   // a slow GPU draws the picture before more frames
     const px = await renderToPixels(view, w, h).finally(() => { this._capturing--; });
     if (this.format === 'bgra8unorm') for (let i = 0; i < px.length; i += 4) [px[i], px[i + 2]] = [px[i + 2], px[i]];

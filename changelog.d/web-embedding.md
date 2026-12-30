@@ -6,6 +6,7 @@
   and test it.
 - `<x3d-viewer>`: `capture()` returns a PNG of the world, and `scroll="page"` leaves the wheel and vertical swipes to
   the page.
+- Page scripts can `set()` enumerated fields, such as `alphaMode`, in the browser viewer.
 
 ### Fixed
 

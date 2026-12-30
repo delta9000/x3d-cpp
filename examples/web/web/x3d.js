@@ -143,7 +143,7 @@ export class X3DNode {
   post(name, value) { this._input(name, value, true); return this; }
   _input(name, value, event) {
     const br = this.browser, b = br.b, f = this.field(name), t = FIELD_TYPES[f.typeTag];
-    if (!t || t.kind === 'node' || t.name.endsWith('ENUM'))
+    if (!t || t.kind === 'node')
       throw new X3DError(C.X3D_ERR_UNSUPPORTED, `${this.typeName}.${name} (${f.type}) cannot be written from script`);
     b.scoped(a => {
       const v = encodeValue(b, a, t, value);

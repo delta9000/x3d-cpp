@@ -24,6 +24,21 @@ export const captureMethods = {
     });
   },
 
+  /** Remembers the RenderedTextures this tick asks to draw, for a host that ticks without a sync.
+   *  A sync is what finds a cube map's request, so a world with `cubes` cannot skip one. */
+  noteCaptures() {
+    const br = this.browser, b = br.b;
+    if (br.session !== this.captureSession) return;
+    b.scoped(a => {
+      const count = a.out();
+      br._check(b.fn.x3d_session_rendered_texture_count(br.session, count));
+      for (let i = 0; i < b.u32(count); i++) {
+        const t = br._read('x3d_rendered_texture_data', b.fn.x3d_session_rendered_texture_at, br.session, i);
+        if (t.render) this.pendingCaptures.add(t.target);
+      }
+    });
+  },
+
   _readCaptures() {
     const br = this.browser, b = br.b;
     for (const L of this.rendered) {

@@ -38,8 +38,8 @@ Save this as `index.html`:
 <title>Crate</title>
 <x3d-viewer src="crate.x3d" style="height: 300px"></x3d-viewer>
 <button id="paint">Paint it blue</button> <span id="count">0 clicks</span>
-<script type="module" src="x3d-viewer/x3d-element.js"></script>
 <script type="module" src="page.js"></script>
+<script type="module" src="x3d-viewer/x3d-element.js"></script>
 ```
 
 and this as `crate.x3d`:
@@ -56,7 +56,8 @@ and this as `crate.x3d`:
 
 ## 3. Connect the page and the world
 
-Give each node the page uses a `DEF` name. In `page.js`:
+Give each node the page uses a `DEF` name. The page loads `page.js` before the viewer, so that it is
+listening when the world arrives:
 
 ```js
 const viewer = document.querySelector('x3d-viewer');
@@ -100,6 +101,13 @@ Playwright's Chromium draws WebGPU on the CPU with these arguments. All four are
 `--use-angle=vulkan` the GPU process fails with "A valid external Instance reference no longer
 exists".
 
+Install Playwright, unless you have it:
+
+```sh
+npm install playwright
+npx playwright install chromium
+```
+
 Save this as `check.mjs`:
 
 ```js
@@ -133,8 +141,9 @@ a blue box.
   white here.
 - The first picture takes about 10 seconds, and a world with many materials a minute, because the
   CPU compiles each shader. Use a small window and one browser at a time.
-- Clicks, fields and Scripts do not wait for the pictures, so check behaviour through
-  `browser.node(...).get(...)` and the page's own text.
+- Clicks, fields and Scripts do not wait for the pictures, unless the world has a
+  GeneratedCubeMapTexture, so check behaviour through `browser.node(...).get(...)` and the page's own
+  text.
 
 ## Related
 
