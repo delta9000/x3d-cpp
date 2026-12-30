@@ -16,6 +16,9 @@ what `x3d validate` reports, including Scripts that do not compile.
 
 ## 1. Build the viewer and the tool
 
+Skip this step if you [downloaded the tools](get-the-tools.md) for Linux or macOS: they have the
+viewer. In step 2, run `x3d` instead of `build/x3d`. Windows does not support `x3d view`.
+
 The viewer is the C ABI compiled to WebAssembly. `mise run web` builds it with
 [emsdk](https://emscripten.org/docs/getting_started/downloads.html) and
 [Rust](https://rustup.rs) and stages

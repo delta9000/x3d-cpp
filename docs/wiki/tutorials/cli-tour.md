@@ -201,7 +201,7 @@ x3d run spin.x3d stop.txt
 
 ```text
 {
-  "scriptEngine": true, "scripts": 0, "physics": false,
+  "scriptEngine": true, "scripts": 0, "physics": true,
   "routes": {"bound": 2, "rejected": 0},
   "initial": {"Spin.rotation": "0 0 1 0"},
   "ticks": [
@@ -215,7 +215,8 @@ x3d run spin.x3d stop.txt
 }
 ```
 
-Read each line of `ticks` from left to right:
+`physics` is `false` if you built the tool yourself with the `dev` preset. Read each line of `ticks`
+from left to right:
 
 - `events` lists every value delivered in that tick, in order: here the clock's
   outputs, then the interpolator's, then the box's rotation.
@@ -302,7 +303,8 @@ TimeSensor, the interpolator and the two ROUTEs are back.
 You converted, validated, simulated, drove, exported, canonicalized and
 imported a scene with seven subcommands. `x3d render` draws
 [a picture of it](../how-to/draw-a-picture-of-a-scene.md). `x3d view` shows it
-in the browser and needs the browser viewer, which is a separate build.
+in the browser on Linux and macOS. The downloaded tools have the page it needs; from a checkout,
+you build that page first.
 
 ## Next steps
 

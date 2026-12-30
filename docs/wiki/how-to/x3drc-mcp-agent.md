@@ -63,7 +63,7 @@ client does not run in your virtual environment. For example:
 }
 ```
 
-`/path/to/prefix` is the [install](build-and-install.md#install-the-c-library-and-the-tools); in a build tree the
+`/path/to/prefix` is the folder of the [downloaded tools](get-the-tools.md) or the [install](build-and-install.md#install-the-c-library-and-the-tools); in a build tree the
 binary is `build/x3drc-serve`.
 
 ## 4. Let the agent change the structure

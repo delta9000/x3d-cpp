@@ -16,7 +16,10 @@ A Script whose url names a Java class runs in a separate JVM. `x3d sim` and `x3d
 one when given `--java`; without it, and wherever no JVM starts, the Script runs the next entry
 of its url. How the host works is in [External Script hosts](../explanation/external-script-hosts.md).
 
-## Build with the Java host
+## Get the Java host
+
+The [downloaded tools](get-the-tools.md) have the host; running it needs Java 17 or newer. To build
+it instead:
 
 The host is built when X3DRC is on and CMake finds a JDK 17 or newer (`JAVA_HOME` or `PATH`).
 The `dev`, `ci` and `install` presets turn X3DRC on.

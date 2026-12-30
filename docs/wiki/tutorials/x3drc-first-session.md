@@ -16,12 +16,13 @@ In this tutorial you run a scene in one process and drive it from another. You s
 spinning box and a lamp with `x3drc-serve`, connect from Python, and read, watch and change
 the scene while it runs. It takes about ten minutes, plus about five to build the server.
 
-You need a checkout of x3d-cpp, CMake, a C++20 compiler and Python 3.10 or newer.
+You need a checkout of x3d-cpp and Python 3.10 or newer, and to build the server also CMake and a
+C++20 compiler.
 
 ## 1. Build the server
 
-If you ran the [install](../how-to/build-and-install.md#install-the-c-library-and-the-tools), you
-already have the server as `bin/x3drc-serve` under the prefix: skip this step and use that path in
+If you [downloaded the tools](../how-to/get-the-tools.md) or ran the [install](../how-to/build-and-install.md#install-the-c-library-and-the-tools), you
+already have the server as `bin/x3drc-serve` in that folder: skip this step and use that path in
 step 3. Otherwise, from the repository root:
 
 ```sh
