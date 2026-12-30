@@ -55,7 +55,7 @@ double area(const imp::ImportMesh &m) {
 
 bool warned(const imp::ImportScene &s, const std::string &text) {
   return std::any_of(s.warnings.begin(), s.warnings.end(),
-                     [&](const std::string &w) { return w.find(text) != std::string::npos; });
+                     [&](const imp::ImportWarning &w) { return w.message.find(text) != std::string::npos; });
 }
 
 float x(const imp::ImportScene &s, const std::string &name) {

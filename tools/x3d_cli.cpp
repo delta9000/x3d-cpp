@@ -53,7 +53,7 @@ std::string topUsage() {
     return s +
            "\n"
            "Exit codes: 0 ok, 1 usage error, 2 parse, IO or run failure, 3 'validate' or\n"
-           "'import --verify' found issues.\n";
+           "'import --verify' found issues, 4 content lost ('convert', or --fail-on-loss).\n";
 }
 
 #ifdef _WIN32

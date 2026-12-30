@@ -1,8 +1,11 @@
 #include "../cli_args.hpp"
 #include "../cli_report.hpp"
 #include "detail.hpp"
+#include "loss_report.hpp"
+#include "unexported.hpp"
 
 #include "PathConfine.hpp"
+#include "RouteDiagnostics.hpp"
 #include "stl_write.hpp"
 #include "x3d/extract.hpp"
 
@@ -11,9 +14,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <map>
+#include <set>
+#include <stdexcept>
+#include <string>
 #include <system_error>
 #include <utility>
+#include <vector>
 
 namespace x3d::cli {
 
@@ -71,6 +77,7 @@ int cmdExtract(const std::vector<std::string> &args) {
     // x3d extract <in> [-o out.stl|out.glb] [-f stl|glb] [--allow-partial]
     static const char *kUsage =
         "usage: x3d extract <input> [-o <output.stl|output.glb>] [-f stl|glb] [--allow-partial]\n"
+        "                   [--report <file>] [--fail-on-loss]\n"
         "\n"
         "  Export the geometry of an X3D scene as it stands before the first tick.\n"
         "\n"
@@ -80,6 +87,10 @@ int cmdExtract(const std::vector<std::string> &args) {
         "                     STL for stdout\n"
         "    --allow-partial  write an incomplete scene if extraction hits a walk or\n"
         "                     vertex limit. By default no output is written.\n"
+        "    --report <file>  write what was lost as JSON ('-' is stdout), also when the\n"
+        "                     export fails\n"
+        "    --fail-on-loss   exit 4 when more than metadata was dropped; the output\n"
+        "                     is still written\n"
         "\n"
         "  glb: binary glTF 2.0.\n"
         "    Shapes      world-space placements, shared meshes for DEF/USE; normals,\n"
@@ -99,10 +110,12 @@ int cmdExtract(const std::vector<std::string> &args) {
         "  stl: one binary STL of every triangle in world space. STL has no lines or\n"
         "  points, so those shapes are left out.\n"
         "\n"
-        "  Anything left out is listed on stderr.\n"
+        "  Anything left out is listed on stderr. For STL that is geometry only: the format\n"
+        "  holds no materials, lights, viewpoints or behaviour.\n"
         "\n"
         "  Exit codes: 0 ok (also for a scene without geometry), 1 usage error, 2 parse\n"
-        "  or IO failure, or incomplete extraction without --allow-partial.\n";
+        "  or IO failure, or incomplete extraction without --allow-partial, 4 content was\n"
+        "  dropped (with --fail-on-loss).\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
@@ -118,9 +131,11 @@ int cmdExtract(const std::vector<std::string> &args) {
     std::string outPath;
     std::string format;
     bool allowPartial = false;
+    LossReport losses("extract");
     while (a.next()) {
         if (a.flag("--allow-partial")) allowPartial = true;
-        else if (!a.output("-o", outPath) && !a.value("-f", format)) a.input(inPath);
+        else if (!a.output("-o", outPath) && !a.value("-f", format) && !losses.option(a))
+            a.input(inPath);
     }
     if (inPath.empty()) throw UsageError("missing input file");
     if (!format.empty()) {
@@ -141,17 +156,51 @@ int cmdExtract(const std::vector<std::string> &args) {
                          " to a terminal; pass -o <output> or redirect stdout");
     const bool glb = format == "glb";
 
+    return losses.run(inPath, outPath, [&]() -> int {
+    // Each loss goes to stderr and to the report.
+    const auto lose = [&](Loss loss) {
+        std::cerr << "note: " << printable(loss.message);
+        if (!loss.nodes.empty()) {
+            std::cerr << ": ";
+            for (std::size_t i = 0; i < loss.nodes.size() && i < 3; ++i)
+                std::cerr << (i ? ", " : "") << loss.nodes[i].type
+                          << (loss.nodes[i].def.empty() ? "" : " '" + printable(loss.nodes[i].def) + "'");
+            if (loss.nodes.size() > 3) std::cerr << ", ...";
+        }
+        std::cerr << "\n";
+        losses.add(std::move(loss));
+    };
+
     // Parse.
-    sdk::X3DDocument doc = loadInput(inPath);
+    std::set<std::string> inlined; // a file that several Inlines name counts once
+    LossReport inlineLosses("extract");
+    sdk::X3DDocument doc = loadInput(inPath, [&](const std::string &path, const sdk::X3DDocument &child,
+                                                 const x3d::runtime::importer::ImportReport *import) {
+        if (!inlined.insert(path).second) return;
+        inlineLosses.addReaderLosses(child, false, path);
+        inlineLosses.addSceneLosses(child, path);
+        if (import) inlineLosses.addImportLosses(*import, path);
+    });
     printWarnings(doc, std::cerr);
-    printRouteWarnings(doc.scene, std::cerr);
+    losses.addReaderLosses(doc, false);
+    losses.addSceneLosses(doc);
+    // What an STL lacks by design is not a loss (see unexportedContent()).
+    const std::set<std::string> notInStl{"material", "texture", "light", "camera", "environment", "animation"};
+    for (const Loss &loss : inlineLosses.losses()) {
+        if (!glb && notInStl.contains(loss.content)) continue;
+        std::cerr << "warning: inline: " << printable(loss.file) << ": " << printable(loss.message) << "\n";
+        losses.add(loss);
+    }
+    for (const auto &problem : x3d::runtime::routeDiagnostics(doc.scene)) {
+        std::cerr << "warning: route: " << printable(problem.message) << "\n";
+        if (glb) losses.add({.content = "route", .message = problem.message, .line = problem.line});
+    }
 
     // Build scene graph + extract.
     std::string glbBytes;
     sdk::GltfWriteReport glbReport;
     std::vector<SFVec3f> positions; // world-space, 3 per tri.
-    std::map<std::string, int> skipped;
-    std::map<std::string, int> notInStl; // meshed, but STL has no line or point facets
+    std::vector<Loss> unexported;
 
     try {
         sdk::X3DExecutionContext ctx;
@@ -163,37 +212,48 @@ int cmdExtract(const std::vector<std::string> &args) {
         sdk::RenderDelta frame0 = ex.fullSnapshot();
 
         if (frame0.truncated) {
-            std::cerr << (allowPartial ? "warning: " : "error: ") << "scene extraction truncated";
+            std::string what = "scene extraction truncated";
             if (ex.budgetExceeded())
-                std::cerr << ": scene walk reached the limit of " << opts.maxWalkVisits << " visits";
+                what += ": scene walk reached the limit of " + std::to_string(opts.maxWalkVisits) + " visits";
             if (const auto dropped = ex.droppedForSize())
-                std::cerr << ": " << dropped << " geometry node(s) exceeded the vertex limits ("
-                          << opts.maxMeshVertices << " per mesh, " << opts.maxSceneVertices << " per scene)";
+                what += ": " + std::to_string(dropped) + " geometry node(s) exceeded the vertex limits (" +
+                        std::to_string(opts.maxMeshVertices) + " per mesh, " +
+                        std::to_string(opts.maxSceneVertices) + " per scene)";
             if (!allowPartial) {
-                std::cerr << ". Use --allow-partial to export the incomplete scene.\n";
+                std::cerr << "error: " << what << ". Use --allow-partial to export the incomplete scene.\n";
+                losses.setError(what);
                 return 2;
             }
-            std::cerr << ". Writing a partial scene.\n";
+            std::cerr << "warning: " << what << ". Writing a partial scene.\n";
+            losses.add({.content = "geometry", .message = what});
         }
 
-        // Gather skipped geometry types.
-        skipped = ex.skippedGeometryCounts();
+        std::vector<const sdk::RenderItem *> items;
+        for (const sdk::RenderItemId id : frame0.added) items.push_back(&ex.item(id));
+        sdk::GltfSceneExtras extras;
 
         if (glb) {
             // Embed local PNG/JPEG texture files so the .glb does not depend on
             // where it is written. A url is resolved against the document its
             // texture node came from, else against the input file.
             sdk::GltfWriteOptions glbOptions;
-            glbOptions.readImage = [&inPath](const std::string &url,
-                                             const std::string &baseUrl) {
+            glbOptions.readImage = [&inPath](const std::string &url, const std::string &baseUrl) {
                 return readConfinedImage(inPath, url, baseUrl);
             };
-            glbBytes = sdk::writeGlb(ex, frame0.added, glbOptions, &glbReport);
+            extras = sdk::gltfExtrasFrom(ex, &glbReport);
+            std::vector<const sdk::RenderItem *> shown;
+            for (const sdk::RenderItem *item : items)
+                if (!item->renderedTexture) shown.push_back(item);
+            glbBytes = sdk::writeGlb(shown, extras, glbOptions, &glbReport);
+            for (const sdk::RenderItem &item : extras.zeroScaleItems) items.push_back(&item);
         }
 
+        unexported = unexportedContent(doc, ctx, items, ex.skippedGeometryCounts(), glb ? &extras : nullptr, glbReport);
+
         // For each RenderItem, transform its local-frame triangles to world space.
-        for (sdk::RenderItemId id : glb ? std::vector<sdk::RenderItemId>{} : frame0.added) {
-            const sdk::RenderItem &item = ex.item(id);
+        for (const sdk::RenderItem *drawn : glb ? std::vector<const sdk::RenderItem *>{} : items) {
+            const sdk::RenderItem &item = *drawn;
+            if (item.renderedTexture || item.volume || item.particles) continue;
             const sdk::MeshData &mesh = *item.mesh;
             const sdk::Mat4 &W = item.worldTransform;
 
@@ -201,10 +261,7 @@ int cmdExtract(const std::vector<std::string> &args) {
             // explicitly listed); positions[indices[i]] is the i-th vertex.
             // Walk triangles via the index buffer (3 indices per triangle).
             // STL holds triangles only; line and point meshes have no facets.
-            if (mesh.topology != sdk::Topology::Triangles) {
-                ++notInStl[mesh.topology == sdk::Topology::Lines ? "line set" : "point set"];
-                continue;
-            }
+            if (mesh.topology != sdk::Topology::Triangles) continue;
             // STL uses counterclockwise faces. A reflection flips the authored winding.
             const bool reverse = mesh.ccw == reflects(W);
             const std::size_t triCount = mesh.indices.size() / 3;
@@ -221,39 +278,14 @@ int cmdExtract(const std::vector<std::string> &args) {
             }
         }
     } catch (const std::exception &e) {
-        std::cerr << "error: scene extraction failed: " << e.what() << "\n";
-        return 2;
+        throw std::runtime_error(std::string("scene extraction failed: ") + e.what());
     }
 
-    // Report skipped geometry types to stderr.
-    for (const auto &kv : skipped) {
-        std::cerr << "note: skipped geometry type '" << kv.first
-                  << "' (" << kv.second << " instance(s)) — not supported by MeshBuilder\n";
-    }
-    for (const auto &kv : notInStl) {
-        std::cerr << "note: skipped geometry type '" << kv.first << "' (" << kv.second
-                  << " instance(s)) — STL holds triangles only; use -f glb to keep it\n";
-    }
+    for (Loss &loss : unexported) lose(std::move(loss));
 
     const std::size_t triCount = glb ? glbReport.triangles : positions.size() / 3;
     if (glb ? glbReport.nodes == 0 : triCount == 0)
         std::cerr << "note: no geometry found in '" << inPath << "'\n";
-    if (glb) {
-        auto note = [](std::size_t n, const char *what) {
-            if (n) std::cerr << "note: " << n << " " << what << "\n";
-        };
-        note(glbReport.externalImages, "texture(s) left as url references (file not found, or not local)");
-        note(glbReport.droppedTextures, "texture(s) not exported (movie, multi, cube, 3D, generated-coordinate, or undecoded non-PNG/JPEG image)");
-        note(glbReport.unmappedTextureSlots, "texture(s) in a slot glTF has no property for (specular, shininess, ambient, or lighting maps of an unlit surface)");
-        note(glbReport.skippedAnimationRoutes, "interpolator route(s) not exported (no glTF equivalent, a second TimeSensor on one geometry, or a vertex count that changes between keys)");
-        note(glbReport.skippedAnimationChannels, "animation channel(s) not exported (target not exported, key/keyValue counts differ, or a colour replaced by vertex colours)");
-        note(glbReport.skippedPacked, "packed-geometry item(s) not exported");
-        note(glbReport.staticSkins, "skinned item(s) exported as static meshes");
-        note(glbReport.skippedMotions, "HAnimMotion(s) not exported (disabled or no frames)");
-        note(glbReport.droppedBackMaterials, "back material(s) not exported");
-        note(glbReport.droppedShaders, "author shader(s) not exported");
-    }
-
     const std::string bytes =
         glb ? std::move(glbBytes) : x3d::cli::writeStlBinary(positions);
     detail::writeOutput(outPath, bytes);
@@ -267,7 +299,18 @@ int cmdExtract(const std::vector<std::string> &args) {
                   << glbReport.animations << " animation(s), ";
     std::cerr << triCount << " triangle(s) written"
               << (outPath.empty() ? " (stdout)" : " to '" + outPath + "'") << "\n";
+    losses.stat("triangles", triCount);
+    if (glb) {
+        losses.stat("nodes", glbReport.nodes);
+        losses.stat("meshes", glbReport.meshes);
+        losses.stat("materials", glbReport.materials);
+        losses.stat("textures", glbReport.textures);
+        losses.stat("lights", glbReport.lights);
+        losses.stat("cameras", glbReport.cameras);
+        losses.stat("animations", glbReport.animations);
+    }
     return 0;
+    });
 }
 
 } // namespace x3d::cli

@@ -54,7 +54,7 @@ void finishImport(runtime::importer::ImportResult &&imported, std::string base, 
   if (warnings) {
     report = std::make_unique<x3d_diagnostics>();
     for (auto &w : imported.report.allWarnings())
-      report->entries.push_back({X3D_DIAGNOSTIC_CATEGORY_IMPORT, X3D_DIAGNOSTIC_SEVERITY_WARNING, std::move(w)});
+      report->entries.push_back({X3D_DIAGNOSTIC_CATEGORY_IMPORT, X3D_DIAGNOSTIC_SEVERITY_WARNING, std::move(w.message)});
   }
   *out = new x3d_doc{std::move(imported.document), std::move(base)};
   if (warnings) *warnings = report.release();

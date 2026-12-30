@@ -169,7 +169,7 @@ TEST_CASE("splats: every .spz version") {
   const auto four = load("v4_degree4.spz");
   compare(four, 3, kSpz);
   REQUIRE(four.warnings.size() == 1);
-  CHECK(four.warnings[0].find("degree 4") != std::string::npos);
+  CHECK(four.warnings[0].message.find("degree 4") != std::string::npos);
 }
 
 TEST_CASE("splats: the .spz axis extension") {
@@ -239,7 +239,7 @@ TEST_CASE("splats: flat splats, values that are not finite and damaged .ply file
   CHECK(m.splats->scales[0].z == 0);
   CHECK(m.splats->rotations[0].w == 1); // normalised, and turned with the axes
   REQUIRE(scene.warnings.size() == 1);
-  CHECK(scene.warnings[0].find("1 splats") == 0);
+  CHECK(scene.warnings[0].message.find("1 splats") == 0);
 
   const std::string row = plyRow(1);
   const auto fails = [&](const std::string &file, const char *why) {

@@ -12,6 +12,7 @@
 #include <iterator>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -47,9 +48,16 @@ TEST_CASE("meshInlineResolver: InlineGeometry reads a glTF file") {
 <Shape DEF='Direct'><InlineGeometry DEF='IG' solid='true' url='"sub/twobox.glb"'/></Shape>
 <Inline url='"sub/part.x3d"'/>)"));
 
+  std::vector<std::pair<std::string, bool>> loaded; // file, whether it is a model
   auto doc = x3d::codec::parseFile((dir / "scene.x3d").string(), "", {},
                                    x3d::codec::localFileProtoResolver,
-                                   importer::meshInlineResolver());
+                                   importer::meshInlineResolver(importer::builtinBackends(), [&](const std::string &path, const X3DDocument &, const importer::ImportReport *import) {
+                                     loaded.emplace_back(fs::path(path).filename().string(), import != nullptr);
+                                   }));
+  // The observer sees every file once loaded, nested ones first, and which
+  // are models.
+  CHECK(std::ranges::count(loaded, std::pair<std::string, bool>{"twobox.glb", true}) == 2);
+  CHECK(std::ranges::count(loaded, std::pair<std::string, bool>{"part.x3d", false}) == 1);
   for (const auto &w : doc.inlineWarnings) MESSAGE(w.detail);
   CHECK(doc.inlineWarnings.empty());
   auto direct = geometryOf(doc.scene, "Direct");

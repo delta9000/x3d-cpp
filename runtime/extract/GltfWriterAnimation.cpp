@@ -471,6 +471,10 @@ bool Writer::writePointerChannels(const X3DNode &target, const FieldChannels &f,
 
 void Writer::writeAnimations() {
   if (!animations_) return;
+  const auto skipChannels = [&](const X3DNode *target, std::size_t count = 1) {
+    report_.skippedAnimationChannels += count;
+    if (target) report_.skippedChannelTargets.insert(report_.skippedChannelTargets.end(), count, target);
+  };
   for (const GltfAnimation &animation : *animations_) {
     // Group the channels by target; within a target the last channel for
     // a field wins, like the last ROUTE event.
@@ -495,7 +499,7 @@ void Writer::writeAnimations() {
       if (!ch.target || ch.times.empty() || width == 0 ||
           ch.values.size() != ch.times.size() * width ||
           !std::is_sorted(ch.times.begin(), ch.times.end())) {
-        ++report_.skippedAnimationChannels;
+        skipChannels(ch.target);
         continue;
       }
       auto [it, fresh] = byTarget.try_emplace(ch.target);
@@ -513,7 +517,7 @@ void Writer::writeAnimations() {
       if (const auto d = skinDisplacers_.find(target); d != skinDisplacers_.end()) {
         for (const auto &[name, ch] : f) {
           if (name == "weight") displacerWeights[d->second.first].emplace_back(d->second.second, ch);
-          else ++report_.skippedAnimationChannels;
+          else skipChannels(target);
         }
         continue;
       }
@@ -527,7 +531,7 @@ void Writer::writeAnimations() {
         // Morph weights: every exported shape using the geometry.
         const auto nodes = morphNodes_.find(target);
         if (nodes == morphNodes_.end()) {
-          ++report_.skippedAnimationChannels;
+          skipChannels(target);
         } else {
           Keys keys;
           keys.times = w->second->times;
@@ -542,10 +546,10 @@ void Writer::writeAnimations() {
       if (!nodeFields.empty())
         writeNodeChannels(*target, nodeFields, samplers, channels);
       if (channels.size() == before && !nodeFields.empty())
-        report_.skippedAnimationChannels += nodeFields.size();
+        skipChannels(target, nodeFields.size());
       if (!pointerFields.empty() &&
           !writePointerChannels(*target, pointerFields, samplers, channels))
-        report_.skippedAnimationChannels += pointerFields.size();
+        skipChannels(target, pointerFields.size());
     }
     for (const auto &bound_ : displacerWeights) { const auto &binding = std::get<0>(bound_); const auto &list = std::get<1>(bound_); // named, not bound: clang 14 cannot capture structured bindings
       const std::size_t n = binding->displacers.size();

@@ -49,18 +49,45 @@ BackendRegistry builtinBackends() {
   return r;
 }
 
-std::vector<std::string> TexturePlanReport::warnings() const {
-  std::vector<std::string> out;
-  for (const auto &k : missing) out.push_back("texture not found: " + k);
-  for (const auto &k : failed) out.push_back("texture not written: " + k);
+const char *contentName(ImportWarning::Content content) {
+  switch (content) {
+    case ImportWarning::Content::File: return "file";
+    case ImportWarning::Content::Extension: return "extension";
+    case ImportWarning::Content::Hierarchy: return "hierarchy";
+    case ImportWarning::Content::Geometry: return "geometry";
+    case ImportWarning::Content::Material: return "material";
+    case ImportWarning::Content::Texture: return "texture";
+    case ImportWarning::Content::Light: return "light";
+    case ImportWarning::Content::Camera: return "camera";
+    case ImportWarning::Content::Environment: return "environment";
+    case ImportWarning::Content::Animation: return "animation";
+    case ImportWarning::Content::Skin: return "skin";
+  }
+  return "";
+}
+
+const char *effectName(ImportWarning::Effect effect) {
+  return effect == ImportWarning::Effect::Dropped ? "dropped" : "approximated";
+}
+
+ImportWarnings TexturePlanReport::warnings() const {
+  using enum ImportWarning::Effect;
+  ImportWarnings out;
+  const auto add = [&](ImportWarning::Effect effect, std::string message, std::size_t count = 1) {
+    out.push_back({ImportWarning::Content::Texture, effect, std::move(message), count});
+  };
+  for (const auto &k : missing) add(Dropped, "texture not found: " + k);
+  for (const auto &k : failed) add(Dropped, "texture not written: " + k);
   if (!unpacked.empty())
-    out.push_back(std::to_string(unpacked.size()) + " materials keep in separate images what X3D "
-                  "reads from one, and an image is missing or cannot be decoded to pack them");
-  for (const auto &k : notWebSafe) out.push_back("texture copied without conversion (no decoder): " + k);
+    add(Approximated,
+        std::to_string(unpacked.size()) + " materials keep in separate images what X3D "
+        "reads from one, and an image is missing or cannot be decoded to pack them",
+        unpacked.size());
+  for (const auto &k : notWebSafe) add(Approximated, "texture copied without conversion (no decoder): " + k);
   return out;
 }
 
-std::vector<std::string> ImportReport::allWarnings() const {
+ImportWarnings ImportReport::allWarnings() const {
   auto out = warnings;
   out.insert(out.end(), emit.warnings.begin(), emit.warnings.end());
   const auto images = textures.warnings();

@@ -75,6 +75,8 @@
 namespace x3d::runtime::importer {
 
 namespace {
+using Content = ImportWarning::Content;
+using Effect = ImportWarning::Effect;
 
 using namespace x3d::core;
 using namespace x3d::nodes;
@@ -458,7 +460,7 @@ public:
         const int parent = parent_[n];
         if (parent >= 0 && state[parent] == 1) {
           parent_[n] = -1;
-          rep_.warnings.push_back("cycle in import hierarchy; removed parent of node " + std::to_string(n));
+          rep_.warnings.push_back({Content::Hierarchy, Effect::Dropped, "cycle in import hierarchy; removed parent of node " + std::to_string(n)});
           break;
         }
         n = parent;
@@ -543,10 +545,16 @@ private:
   std::vector<SkinGroup> groups_;
   std::vector<int> skinGroupOf_;   ///< skin -> group
   std::vector<int> groupAtNode_;   ///< node -> group whose humanoid sits there
-  std::map<std::string, std::size_t> clampCounts_;
+  std::map<std::string, ImportWarning> counts_;
 
   bool validNode(int i) const { return i >= 0 && static_cast<std::size_t>(i) < s_.nodes.size(); }
-  void clamped(const std::string &what) { ++clampCounts_[what]; }
+  // Reported once with a count, however many nodes it happens to.
+  void counted(Content content, Effect effect, const std::string &what) {
+    const auto it = counts_.try_emplace(what, ImportWarning{content, effect, what, 0}).first;
+    ++it->second.count;
+  }
+  void dropped(Content content, const std::string &what) { counted(content, Effect::Dropped, what); }
+  void approximated(Content content, const std::string &what) { counted(content, Effect::Approximated, what); }
 
   // ImportScene is public input: a hierarchy deeper than kMaxNestingDepth is
   // cut there (reported) instead of recursing until the stack runs out.
@@ -560,13 +568,15 @@ private:
   };
   bool tooDeep() {
     if (depth_ < x3d::kMaxNestingDepth) return false;
-    clamped("hierarchy levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
+    dropped(Content::Hierarchy, "hierarchy levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
     return true;
   }
 
   void flushWarnings() {
-    for (const auto &[what, n] : clampCounts_)
-      rep_.warnings.push_back(what + " (" + std::to_string(n) + ")");
+    for (auto &[what, warning] : counts_) {
+      warning.message += " (" + std::to_string(warning.count) + ")";
+      rep_.warnings.push_back(warning);
+    }
   }
 
   std::string defFor(int node, const std::string &fallbackPrefix) {
@@ -767,12 +777,12 @@ private:
     if (transmission > 0) {
       if (m.alpha == AlphaMode::Opaque) base.w = 1; // glTF ignores an opaque material's alpha
       base = transmissive(m, base, transmission);
-      clamped("transmission approximated as PhysicalMaterial transparency");
+      approximated(Content::Material, "transmission approximated as PhysicalMaterial transparency");
     }
     const float transparency = 1.0f - clamp01(base.w);
     if (m.pbr && !m.unlit && !linesOrPoints) {
-      if (m.clearcoat > 0) clamped("clearcoat dropped; X3D materials have no coat layer");
-      if (m.ior != 1.5f) clamped("index of refraction dropped; X3D materials reflect as 1.5");
+      if (m.clearcoat > 0) dropped(Content::Material, "clearcoat dropped; X3D materials have no coat layer");
+      if (m.ior != 1.5f) dropped(Content::Material, "index of refraction dropped; X3D materials reflect as 1.5");
     }
 
     if (m.unlit || linesOrPoints) {
@@ -792,7 +802,7 @@ private:
       mat->setRoughness(clamp01(m.pbr->roughness));
       mat->setEmissiveColor(color3(m.emissive));
       if (m.emissive.x > 1 || m.emissive.y > 1 || m.emissive.z > 1)
-        clamped("emissive colours clamped to [0,1]");
+        approximated(Content::Material, "emissive colours clamped to [0,1]");
       mat->setTransparency(transparency);
       mat->setNormalScaleUnchecked(std::max(0.0f, m.normalScale));
       mat->setOcclusionStrength(clamp01(m.occlusionStrength));
@@ -823,7 +833,7 @@ private:
           mat->setMetallicRoughnessTextureMapping(mapping(t.metallicRoughness));
         }
       if (t.specular || t.shininess || t.ambient)
-        clamped("Phong-only texture slots on a metallic-roughness material dropped");
+        dropped(Content::Texture, "Phong-only texture slots on a metallic-roughness material dropped");
       out.material = mat;
     } else {
       auto mat = std::make_shared<Material>();
@@ -872,7 +882,7 @@ private:
           mat->setAmbientTextureMapping(mapping(t.ambient));
         }
       if (t.metallicRoughness)
-        clamped("metallic-roughness textures on a Phong material dropped");
+        dropped(Content::Texture, "metallic-roughness textures on a Phong material dropped");
       out.material = mat;
     }
     switch (transmission > 0 && m.alpha == AlphaMode::Opaque ? AlphaMode::Blend : m.alpha) {
@@ -1016,7 +1026,7 @@ private:
     if (sets.size() == 1) {
       auto tc = one(sets[0]);
       if (!tc && !(sets[0] == 0 && mesh.uvSets.empty()))
-        clamped("textures on a missing texture coordinate set dropped");
+        dropped(Content::Texture, "textures on a missing texture coordinate set dropped");
       return tc;
     }
     auto multi = std::make_shared<MultiTextureCoordinate>();
@@ -1026,7 +1036,7 @@ private:
         tc->setMapping(mappingName(set));
         list.push_back(tc);
       } else {
-        clamped("textures on a missing texture coordinate set dropped");
+        dropped(Content::Texture, "textures on a missing texture coordinate set dropped");
       }
     }
     if (list.empty()) return nullptr;
@@ -1037,7 +1047,7 @@ private:
   NodePtr tangentNode(const ImportMesh &mesh) {
     if (mesh.tangents.empty()) return nullptr;
     if (mesh.tangents.size() != mesh.positions.size()) {
-      clamped("incomplete tangent vectors dropped");
+      dropped(Content::Geometry, "incomplete tangent vectors dropped");
       return nullptr;
     }
     // The glTF validator allows this much error in a unit vector's length.
@@ -1054,7 +1064,7 @@ private:
       // wrong vertices. Check before calling the range-checked X3D setter.
       if (!(std::abs(t.x) <= 1 && std::abs(t.y) <= 1 && std::abs(t.z) <= 1 && std::abs(t.w) == 1) ||
           (t.x == 0 && t.y == 0 && t.z == 0)) {
-        clamped("invalid tangent vectors dropped");
+        dropped(Content::Geometry, "invalid tangent vectors dropped");
         return nullptr;
       }
       vectors.push_back({t.x, t.y, t.z, t.w});
@@ -1119,7 +1129,7 @@ private:
         idx.reserve(mesh.indices.size());
         for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
           if (mesh.indices[i] >= nv || mesh.indices[i + 1] >= nv || mesh.indices[i + 2] >= nv) {
-            clamped("triangles with out-of-range indices dropped");
+            dropped(Content::Geometry, "triangles with out-of-range indices dropped");
             continue;
           }
           for (int k = 0; k < 3; ++k) idx.push_back(static_cast<int>(mesh.indices[i + k]));
@@ -1227,7 +1237,7 @@ private:
           !std::is_sorted(angles.begin(), angles.end()) ||
           !std::all_of(angles.begin(), angles.end(),
                        [maxAngle](float v) { return v >= 0 && v <= maxAngle; })) {
-        clamped("invalid background gradients replaced by their X3D defaults");
+        approximated(Content::Environment, "invalid background gradients replaced by their X3D defaults");
         return std::nullopt;
       }
       MFColor stops;
@@ -1260,7 +1270,7 @@ private:
     const double range = scale > 0 ? double(fog.visibilityRange) / scale : 0;
     const double bounded = std::clamp(range, 0.0, double(std::numeric_limits<float>::max()));
     if (range != bounded || (scale == 0 && fog.visibilityRange > 0))
-      clamped("fog ranges outside the local coordinate range clamped");
+      approximated(Content::Environment, "fog ranges outside the local coordinate range clamped");
     node->setVisibilityRange(std::isfinite(bounded) ? static_cast<float>(bounded) : 0.0f);
     return node;
   }
@@ -1363,7 +1373,7 @@ private:
       vp->setOrientation(rotationOf(t.rotation));
       float fov = smallerSideFov(c, c.yfov);
       if (!(fov > 0) || fov >= kPi) {
-        clamped("camera fields of view outside (0, pi) replaced by pi/4");
+        approximated(Content::Camera, "camera fields of view outside (0, pi) replaced by pi/4");
         fov = kPi / 4;
       }
       vp->setFieldOfView(fov);
@@ -1382,7 +1392,7 @@ private:
   // written through unchanged, as the exporter writes it. Only a negative
   // value is out of range.
   float lightIntensity(float v) {
-    if (v < 0) clamped("negative light intensities clamped to 0");
+    if (v < 0) approximated(Content::Light, "negative light intensities clamped to 0");
     return std::max(0.0f, v);
   }
 
@@ -1390,7 +1400,7 @@ private:
     const ImportLight &l = s_.lights[static_cast<std::size_t>(index)];
     const float radius = l.range > 0 ? l.range : std::numeric_limits<float>::max();
     NodePtr out;
-    if (l.color.x > 1 || l.color.y > 1 || l.color.z > 1) clamped("light colours clamped to [0,1]");
+    if (l.color.x > 1 || l.color.y > 1 || l.color.z > 1) approximated(Content::Light, "light colours clamped to [0,1]");
     switch (l.kind) {
       case ImportLight::Kind::Directional: {
         auto n = std::make_shared<DirectionalLight>();
@@ -1469,7 +1479,7 @@ private:
     if (n.trs) return *n.trs;
     float shear = 0;
     Trs t = decompose(n.localTransform, &shear);
-    if (shear > 1e-4f) clamped("node matrices with shear approximated by translation/rotation/scale");
+    if (shear > 1e-4f) approximated(Content::Hierarchy, "node matrices with shear approximated by translation/rotation/scale");
     return t;
   }
 
@@ -1536,8 +1546,9 @@ private:
       bool ok = !joints.empty();
       for (int j : joints) ok = ok && validNode(j);
       if (!ok) {
-        rep_.warnings.push_back("skin " + std::to_string(i) +
-                                " has no valid joints; its meshes are emitted unskinned");
+        rep_.warnings.push_back({Content::Skin, Effect::Dropped,
+                                 "skin " + std::to_string(i) +
+                                     " has no valid joints; its meshes are emitted unskinned"});
         uf[i] = -1;
         continue;
       }
@@ -1564,8 +1575,9 @@ private:
         auto [it, fresh] = setAt.emplace(node, r);
         if (!fresh) {
           uf[static_cast<std::size_t>(find(r))] = find(it->second);
-          rep_.warnings.push_back("skins with no shared joint have the same common ancestor (node " +
-                                  std::to_string(node) + "); they are emitted as one humanoid");
+          rep_.warnings.push_back({Content::Skin, Effect::Approximated,
+                                   "skins with no shared joint have the same common ancestor (node " +
+                                       std::to_string(node) + "); they are emitted as one humanoid"});
         }
       }
     }
@@ -1635,7 +1647,7 @@ private:
         if (!fresh) {
           float d = 0;
           for (int i = 0; i < 16; ++i) d = std::max(d, std::fabs(it->second.m[i] - ibm.m[i]));
-          if (d > 1e-4f) clamped("joints bound differently by two skins use the first binding");
+          if (d > 1e-4f) approximated(Content::Skin, "joints bound differently by two skins use the first binding");
         }
       }
     }
@@ -1651,13 +1663,13 @@ private:
       const auto &source = joint.getDescription();
       auto standard = hanimJointName(boneKey(source), sourceKeys);
       if (standard.empty()) {
-        rep_.warnings.push_back("HAnim: unmapped joint '" + source + "' (DEF " + joint.getDEF() + ")");
+        rep_.warnings.push_back({Content::Skin, Effect::Approximated, "HAnim: unmapped joint '" + source + "' (DEF " + joint.getDEF() + ")"});
         joint.setName(source);
       } else {
         joint.setName(std::move(standard));
       }
       if (!names.insert(joint.getName()).second)
-        rep_.warnings.push_back("HAnim: duplicate joint name '" + joint.getName() + "'");
+        rep_.warnings.push_back({Content::Skin, Effect::Approximated, "HAnim: duplicate joint name '" + joint.getName() + "'"});
     }
     int loa = 4;
     for (const auto &entry : hanim::standardJointNames())
@@ -1696,7 +1708,7 @@ private:
     if (basis.m == identity.m) return {};
     const auto inverse = basis.tryInverse();
     if (!inverse || !std::ranges::all_of(inverse->m, [](float v) { return std::isfinite(v); })) {
-      rep_.warnings.push_back("HAnim: singular rig frame; retained source basis");
+      rep_.warnings.push_back({Content::Skin, Effect::Approximated, "HAnim: singular rig frame; retained source basis"});
       return {};
     }
     g.basis = basis;
@@ -1723,13 +1735,13 @@ private:
                          const RtMat4 &parentBind, RtMat4 worldBind) {
     if (inverseBind) {
       if (auto bind = inverseBind->tryInverse()) worldBind = *bind;
-      else clamped("singular inverse bind matrices replaced by the rest pose");
+      else approximated(Content::Skin, "singular inverse bind matrices replaced by the rest pose");
     }
     const auto parentInv = parentBind.tryInverse();
     const RtMat4 local = parentInv ? *parentInv * worldBind : worldBind;
     float shear = 0;
     const Trs bind = decompose(fromRt(local), &shear);
-    if (shear > 1e-3f) clamped("joint binding matrices with shear approximated");
+    if (shear > 1e-3f) approximated(Content::Skin, "joint binding matrices with shear approximated");
     g.bindT.push_back(vec3(bind.translation));
     g.bindR.push_back(rotationOf(bind.rotation));
     g.bindS.push_back(vec3(bind.scale));
@@ -1778,7 +1790,7 @@ private:
             joint->setCenter(pivot);
             joint->setTranslation({-pivot.x, -pivot.y, -pivot.z});
           } else {
-            clamped("singular inverse bind matrices replaced by identity");
+            approximated(Content::Skin, "singular inverse bind matrices replaced by identity");
           }
         }
       } else {
@@ -2007,7 +2019,7 @@ private:
       const ImportSkin &skin =
           s_.skins[static_cast<std::size_t>(s_.nodes[static_cast<std::size_t>(part.node)].skin)];
       if (m.influences.size() != m.positions.size())
-        clamped("skinned meshes without per-vertex weights left in the bind pose");
+        dropped(Content::Skin, "skinned meshes without per-vertex weights left in the bind pose");
       for (std::size_t v = 0; v < m.influences.size() && v < m.positions.size(); ++v) {
         const auto valid = [&](int ji, float wt) {
           return ji >= 0 && static_cast<std::size_t>(ji) < skin.joints.size() && wt > 0;
@@ -2090,7 +2102,7 @@ private:
         ifs->setNormal(normal);
         ifs->setNormalIndexUnchecked(ci);
       }
-      if (!m.tangents.empty()) clamped("tangents on skinned meshes dropped");
+      if (!m.tangents.empty()) dropped(Content::Geometry, "tangents on skinned meshes dropped");
       if (auto tc = texCoordFor(m, m.materialIndex)) {
         ifs->setTexCoord(tc);
         ifs->setTexCoordIndexUnchecked(li);
@@ -2116,7 +2128,7 @@ private:
       ils->setCoord(coord);
       shape->setGeometry(ils);
     } else {
-      clamped("skinned point meshes emitted in the bind pose only");
+      dropped(Content::Skin, "skinned point meshes emitted in the bind pose only");
       auto ps = std::make_shared<PointSet>();
       auto own = std::make_shared<Coordinate>();
       const auto first = coord->getPoint().begin() + static_cast<std::ptrdiff_t>(part.offset);
@@ -2172,7 +2184,7 @@ private:
         b.route(r.from, r.fromField, r.to, r.toField);
         ++rep_.routes;
       } catch (const std::exception &e) {
-        rep_.warnings.push_back(std::string("route dropped: ") + e.what());
+        rep_.warnings.push_back({Content::Animation, Effect::Dropped, std::string("route dropped: ") + e.what()});
       }
     }
     doc_ = b.take();
@@ -2233,7 +2245,7 @@ private:
       if (x < lo || x > hi) clampedAny = true;
       kv.push_back(std::clamp(x, lo, hi));
     }
-    if (clampedAny) clamped("animated values outside their X3D range clamped");
+    if (clampedAny) approximated(Content::Animation, "animated values outside their X3D range clamped");
     in->setKeyValue(kv);
     route(in, "value_changed", target, field);
   }
@@ -2258,7 +2270,7 @@ private:
       if (m >= 0 && static_cast<std::size_t>(m) < s_.meshes.size())
         targets = std::max(targets, s_.meshes[static_cast<std::size_t>(m)].morphTargets.size());
     if (targets == 0) {
-      clamped("weight channels on nodes without morph targets dropped");
+      dropped(Content::Animation, "weight channels on nodes without morph targets dropped");
       return;
     }
     const Track tr = track(ch, targets, ctx.duration, false, false, o_.samplesPerInterval);
@@ -2346,7 +2358,7 @@ private:
       }
       if (!below) continue;
       if (alone) route(in, "value_changed", g.target, g.field);
-      else clamped("animated visibility of lights and skinned meshes under several switched nodes dropped");
+      else dropped(Content::Animation, "animated visibility of lights and skinned meshes under several switched nodes dropped");
     }
   }
 
@@ -2491,7 +2503,7 @@ private:
         break;
       }
     }
-    clamped("animation channels with no X3D target dropped");
+    dropped(Content::Animation, "animation channels with no X3D target dropped");
   }
 
   void emitAnimations() {

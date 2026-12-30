@@ -172,6 +172,13 @@ struct GltfWriteReport {
   /// HAnimMotions not exported: disabled (enabled FALSE or off in the
   /// humanoid's motionsEnabled), no complete frame, or no joint channel.
   std::size_t skippedMotions = 0;
+  /// The image urls written as references, once each.
+  std::vector<std::string> externalImageUrls;
+  /// The nodes behind skippedAnimationChannels (the channel's target) and
+  /// skippedAnimationRoutes (the interpolator, or the HAnimDisplacer it
+  /// weights). Borrowed from the scene; a node appears once per count.
+  std::vector<const X3DNode *> skippedChannelTargets;
+  std::vector<const X3DNode *> skippedRouteNodes;
 };
 
 /// One camera to export. `cameraToWorld` places it; like an X3D viewpoint a

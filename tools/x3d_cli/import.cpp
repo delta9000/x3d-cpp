@@ -1,6 +1,7 @@
 #include "../cli_args.hpp"
 #include "../cli_report.hpp"
 #include "detail.hpp"
+#include "loss_report.hpp"
 
 #include "AssetImport.hpp"
 #include "x3d/document.hpp"
@@ -13,12 +14,30 @@
 #include <cctype>
 #include <exception>
 #include <filesystem>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <optional>
 #include <set>
+#include <stdexcept>
+#include <utility>
 
 namespace x3d::cli {
+
+namespace {
+
+void addImportStats(LossReport &losses, const x3d::runtime::importer::ImportReport &report) {
+    const auto &e = report.emit;
+    const auto &t = report.textures;
+    for (const auto &[name, value] : std::initializer_list<std::pair<const char *, std::size_t>>{
+             {"transforms", e.transforms}, {"shapes", e.shapes}, {"materials", e.materials},
+             {"textures", e.textures}, {"textureFiles", t.written}, {"viewpoints", e.viewpoints},
+             {"lights", e.lights}, {"humanoids", e.humanoids}, {"joints", e.joints},
+             {"animations", e.timeSensors}, {"interpolators", e.interpolators}, {"routes", e.routes}})
+        losses.stat(name, value);
+}
+
+} // namespace
 
 namespace fs = std::filesystem;
 
@@ -68,11 +87,15 @@ int cmdImport(const std::vector<std::string> &args) {
         "                          material to <dir>\n"
         "    --verify              re-read the written document and check it\n"
         "    --stats               print what was imported to stderr\n"
+        "    --report <file>       write what was lost and what was imported as JSON ('-' is\n"
+        "                          stdout), also when the import fails\n"
+        "    --fail-on-loss        exit 4 when more than metadata was dropped; the\n"
+        "                          output is still written\n"
         "    --list-backends       list the backends of this build and the extensions\n"
         "                          they read\n"
         "\n"
         "  Exit codes: 0 ok, 1 usage error, 2 import or IO failure, 3 --verify found\n"
-        "  issues.\n";
+        "  issues, 4 content was dropped (with --fail-on-loss).\n";
 
     if (args.empty()) {
         std::cerr << kUsage;
@@ -86,12 +109,14 @@ int cmdImport(const std::vector<std::string> &args) {
 
     std::string inPath, outPath, fmtFlag, profileFlag = "auto", glslDir, v;
     imp::ImportOptions opts;
+    LossReport losses("import");
     bool listBackends = false, verify = false, stats = false;
     while (a.next()) {
         if (a.output("-o", outPath) || a.value("-f", fmtFlag) ||
             a.value("--assets-dir", opts.assetsRoot) ||
             a.value("--texture-root", opts.textureRoot) || a.value("--profile", profileFlag) ||
-            a.value("--backend", opts.backend) || a.value("--emit-glsl", glslDir)) {
+            a.value("--backend", opts.backend) || a.value("--emit-glsl", glslDir) ||
+            losses.option(a)) {
             continue;
         } else if (a.flag("--list-backends")) {
             listBackends = true;
@@ -184,17 +209,20 @@ int cmdImport(const std::vector<std::string> &args) {
     opts.decoder = x3d::runtime::io::ktx2::makeKtx2TextureResolver();
 #endif
 
+    return losses.run(inPath, outPath, [&]() -> int {
     requireFile(inPath);
     imp::ImportResult r;
     try {
         r = imp::importFile(inPath, opts, registry);
     } catch (const std::exception &e) {
-        std::cerr << "error: import of '" << inPath << "' failed: " << printable(e.what()) << "\n";
-        return 2;
+        throw std::runtime_error("import of '" + inPath + "' failed: " + printable(e.what()));
     }
-    for (const auto &w : r.report.warnings) std::cerr << "warning: " << r.report.backend << ": " << printable(w) << "\n";
-    for (const auto &w : r.report.emit.warnings) std::cerr << "warning: emit: " << printable(w) << "\n";
-    for (const auto &w : r.report.textures.warnings()) std::cerr << "warning: " << printable(w) << "\n";
+    for (const auto &w : r.report.warnings) std::cerr << "warning: " << r.report.backend << ": " << printable(w.message) << "\n";
+    for (const auto &w : r.report.emit.warnings) std::cerr << "warning: emit: " << printable(w.message) << "\n";
+    for (const auto &w : r.report.textures.warnings()) std::cerr << "warning: " << printable(w.message) << "\n";
+
+    losses.addImportLosses(r.report);
+    addImportStats(losses, r.report);
 
     r.document.profileRaw.clear();
     // What only the profile rejects, such as array sizes. Missing components
@@ -251,23 +279,18 @@ int cmdImport(const std::vector<std::string> &args) {
                   << " does not include " << s.component << " level " << s.level << "\n";
 
     std::string output;
-    try {
-        switch (fmt) {
-            case OutFmt::XML: output = sdk::XmlWriter{}.writeDocument(r.document); break;
-            case OutFmt::ClassicVRML: output = sdk::VrmlWriter{}.writeDocument(r.document); break;
-            case OutFmt::JSON: output = sdk::JsonWriter{}.writeDocument(r.document); break;
-            default: return 2;
-        }
-        // The output directory is created only once the import succeeded.
-        if (!outPath.empty()) {
-            const fs::path parent = fs::path(outPath).parent_path();
-            if (!parent.empty()) fs::create_directories(parent);
-        }
-        writeOutput(outPath, output);
-    } catch (const std::exception &e) {
-        std::cerr << "error: " << e.what() << "\n";
-        return 2;
+    switch (fmt) {
+        case OutFmt::XML: output = sdk::XmlWriter{}.writeDocument(r.document); break;
+        case OutFmt::ClassicVRML: output = sdk::VrmlWriter{}.writeDocument(r.document); break;
+        case OutFmt::JSON: output = sdk::JsonWriter{}.writeDocument(r.document); break;
+        default: throw std::logic_error("no output format"); // resolved above
     }
+    // The output directory is created only once the import succeeded.
+    if (!outPath.empty()) {
+        const fs::path parent = fs::path(outPath).parent_path();
+        if (!parent.empty()) fs::create_directories(parent);
+    }
+    writeOutput(outPath, output);
 
     if (!glslDir.empty()) {
         try {
@@ -285,8 +308,7 @@ int cmdImport(const std::vector<std::string> &args) {
                             imp::materialGlsl(r.scene.materials[i]));
             }
         } catch (const std::exception &e) {
-            std::cerr << "error: --emit-glsl: " << e.what() << "\n";
-            return 2;
+            throw std::runtime_error(std::string("--emit-glsl: ") + e.what());
         }
     }
 
@@ -318,15 +340,22 @@ int cmdImport(const std::vector<std::string> &args) {
                                          .defNames = false})
                         .diagnostics;
         } catch (const std::exception &e) {
-            std::cerr << "verify: the written document does not parse: " << printable(e.what()) << "\n";
+            const std::string error = "the written document does not parse: " + printable(e.what());
+            std::cerr << "verify: " << error << "\n";
+            losses.setError(error);
             return 3;
         }
         for (const auto &d : diags)
             std::cerr << "verify: " << sdk::severityName(d.severity) << ": "
                       << sdk::categoryName(d.category) << ": " << printable(d.message) << "\n";
-        if (!diags.empty()) return 3;
+        if (!diags.empty()) {
+            losses.setError("--verify found " + std::to_string(diags.size()) + " issue(s), first: " +
+                            diags.front().message);
+            return 3;
+        }
     }
     return 0;
+    });
 }
 
 } // namespace x3d::cli
