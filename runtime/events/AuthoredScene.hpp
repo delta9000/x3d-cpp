@@ -94,7 +94,8 @@ public:
   /// each place where the world has it: a node below a reused one has as many as
   /// that. Empty when nothing there has a size.
   WorldBoxes worldBoxes(const X3DNode &node, std::size_t most);
-  /// The instance whose PROTO body holds the node, or null.
+  /// The instance whose PROTO body holds the node, or null. An edit can put a
+  /// body node in several; it is then one of them.
   const X3DNode *bodyOf(const X3DNode *node);
   /// The Inline whose content holds the node, the innermost of several, or null.
   const X3DNode *mountOf(const X3DNode *node);
@@ -116,7 +117,8 @@ private:
     const X3DNode *parent; // null: a root node
     std::string field;
     std::size_t index = 0;
-    bool peer = false; // a body node beside `parent`, which is the primary
+    bool peer = false;  // a body node beside `parent`, which is the primary
+    bool fixed = false; // a child of a StaticGroup, which has no place for an author
   };
   /// The children of one parent; `edges` is filled at the second question.
   struct Held {

@@ -7,3 +7,4 @@
 
 - X3DRC edits refuse a node in a PROTO body that a Script of the same body also names. It passed for a
   node of the scene.
+- `scene.describe` names the instance (`body`) for a node of a StaticGroup in a PROTO body.

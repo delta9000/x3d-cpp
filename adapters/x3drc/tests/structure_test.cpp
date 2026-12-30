@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include "x3d/nodes/StaticGroup.hpp"
 #include "x3d/nodes/X3DGroupingNode.hpp"
 
 #include <algorithm>
@@ -380,6 +381,33 @@ TEST_CASE("x3drc structure: a body node that its own Script names is still in th
     ++found;
   }
   CHECK(found == 2);
+}
+
+TEST_CASE("x3drc structure: a node of a StaticGroup in a PROTO body is in the body") {
+  Harness h({}, "<X3D profile='Full' version='4.0'><Scene>"
+                "<ProtoDeclare name='P'><ProtoBody><Group><StaticGroup><Group/></StaticGroup></Group></ProtoBody></ProtoDeclare>"
+                "<ProtoInstance name='P' DEF='Out'/><StaticGroup><Group DEF='Still'/></StaticGroup></Scene></X3D>", kTokens);
+  h.tick();
+  const auto out = h.rt->scene().resolve("Out");
+  const auto &still = dynamic_cast<const x3d::nodes::X3DGroupingNode &>(*out).getChildren().front();
+  const auto child = dynamic_cast<const x3d::nodes::StaticGroup &>(*still).getChildren().front();
+  auto authored = h.rt->authored();
+  CHECK(authored.placeOf(child).instance == out);
+  const auto place = authored.placeOf(h.rt->scene().resolve("Still"));
+  CHECK_FALSE(place.instance);
+  CHECK(place.slots.empty());
+}
+
+TEST_CASE("x3drc structure: the boxes of a node behind thousands of others") {
+  std::string rows;
+  for (int i = 0; i < 40'000; ++i) rows += "<Group/>";
+  for (int i = 0; i < 60; ++i) rows += "<Transform>" + std::string(i ? "<Shape USE='Pin'/>" : "<Shape DEF='Pin'><Box/></Shape>") + "</Transform>";
+  const auto world = "<X3D profile='Full' version='4.0'><Scene><Group>" + rows + "</Group></Scene></X3D>";
+  Harness h({}, world.c_str(), kTokens);
+  h.tick();
+  const auto found = h.rt->authored().worldBoxes(*h.rt->scene().resolve("Pin"), 64);
+  CHECK(found.boxes.size() == 60);
+  CHECK_FALSE(found.more);
 }
 
 TEST_CASE("x3drc structure: only editors see it") {
