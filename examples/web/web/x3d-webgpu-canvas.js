@@ -111,11 +111,10 @@ export class WebGPUCanvas {
     // write their vertices every frame) until the device runs out of memory.
     // The world runs on meanwhile, so a slow GPU delays pictures but not clicks.
     const behind = this._inFlight >= 2 || this._capturing > 0;
-    if (behind && this.view.cubes.length) return;   // a cube map's request to be drawn is only found by the sync of its tick
     if (!behind) this._resize();   // a new size clears the canvas, so only a frame that draws may set it
     if (this._wheel) { br.zoom(this._wheel); this._wheel = 0; }
     this._tick();
-    if (behind) { this.view.noteCaptures(); return; }
+    if (behind) { this.view.skip(); return; }
     this._readOptions(); this._resize();
     this.view.sync(false);
     const enc = this.device.createCommandEncoder();

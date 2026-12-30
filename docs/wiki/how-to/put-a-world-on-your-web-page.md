@@ -46,7 +46,7 @@ and this as `crate.x3d`:
 
 ```xml
 <X3D version="4.0" profile="Immersive"><Scene>
-  <Viewpoint position="0 1 6"/>
+  <Viewpoint position="0 0 6"/>
   <Group>
     <TouchSensor DEF="Touch" description="The crate"/>
     <Shape><Appearance><Material DEF="Paint" diffuseColor="0.8 0.4 0.1"/></Appearance><Box/></Shape>
@@ -90,7 +90,13 @@ Open <http://localhost:8000/>. Pages opened from disk (`file://`) do not work. O
 serve the page over **https**: browsers offer WebGPU only to secure pages and to `localhost`.
 
 A visitor whose browser has no WebGPU sees the reason in place of the world. To show something of your
-own, check `viewer.gpuProblem` after `await viewer.ready`: it holds the reason, or is undefined.
+own, add this to `page.js`:
+
+```js
+await customElements.whenDefined('x3d-viewer');
+await viewer.ready.catch(() => {});   // it rejects when the first world does not load
+if (viewer.gpuProblem) document.querySelector('#count').textContent = 'This page needs WebGPU.';
+```
 
 On a page that scrolls, add `scroll="page"` to the element: the wheel and vertical swipes then scroll
 the page, and Ctrl with the wheel or a pinch zooms.
@@ -141,9 +147,8 @@ a blue box.
   white here.
 - The first picture takes about 10 seconds, and a world with many materials a minute, because the
   CPU compiles each shader. Use a small window and one browser at a time.
-- Clicks, fields and Scripts do not wait for the pictures, unless the world has a
-  GeneratedCubeMapTexture, so check behaviour through `browser.node(...).get(...)` and the page's own
-  text.
+- Clicks, fields and Scripts do not wait for the pictures, so check behaviour through
+  `browser.node(...).get(...)` and the page's own text.
 
 ## Related
 

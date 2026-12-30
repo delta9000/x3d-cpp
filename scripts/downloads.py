@@ -4,10 +4,11 @@
     downloads.py _site/download
 
 Takes each system's packages from the newest scheduled or manual CI run of `main`
-that kept them, lists the browser viewer's archive if the folder has it, and writes a page with their dates, sizes and checksums, and the
-checksums again as SHA256SUMS. pip reads the page too (`--find-links`). A system
-without a package is named as such. Needs `gh` with GH_TOKEN and
-GITHUB_REPOSITORY. The Pages workflow runs it.
+that kept them, lists the browser viewer's archive if the folder has it, and
+writes a page with their dates, sizes and checksums, and the checksums again as
+SHA256SUMS. pip reads the page too (`--find-links`). A system without a package
+is named as such. Needs `gh` with GH_TOKEN and GITHUB_REPOSITORY. The Pages
+workflow runs it.
 """
 
 import hashlib

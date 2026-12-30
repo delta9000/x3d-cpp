@@ -41,29 +41,80 @@ test('the world runs and takes clicks while the GPU has not finished its frames'
   } finally { done(); }
 });
 
+// A canvas whose GPU finishes frames only when told to.
+async function behind(body) {
+  let waiting = [];
+  const queue = new Proxy({}, { get: (_, key) => key === 'onSubmittedWorkDone' ? () => new Promise(r => waiting.push(r)) : standIn() });
+  const made = await running(body, { device: fakeDevice({ queue }) });
+  const catchUp = async () => { waiting.splice(0).forEach(r => r()); await new Promise(r => setTimeout(r)); pumpFrame(); };
+  for (let i = 0; i < 3; i++) pumpFrame();
+  return { ...made, catchUp };
+}
+
 test('while the GPU is behind, a one-shot capture is remembered and the canvas keeps its picture', async () => {
-  for (const [node, attributes] of [['RenderedTexture', "singleFrame='true'"], ['GeneratedCubeMapTexture', "size='16'"]]) {
-    let waiting = [];
-    const queue = new Proxy({}, { get: (_, key) => key === 'onSubmittedWorkDone' ? () => new Promise(r => waiting.push(r)) : standIn() });
-    const finish = async () => { waiting.splice(0).forEach(r => r()); await new Promise(r => setTimeout(r)); };
-    const { browser, canvas, view, done } = await running(`<Shape><Appearance><${node} DEF='R' update='NONE' ${attributes}/></Appearance><Box/></Shape>`,
-      { device: fakeDevice({ queue }) });
-    try {
-      let stored = 0;
-      const store = view.view._storeCapture;
-      view.view._storeCapture = function (...a) { stored++; return store.apply(this, a); };
-      for (let i = 0; i < 3; i++) pumpFrame();
-      stored = 0;
-      canvas.clientWidth = 80;
-      browser.node('R').set('update', 'NEXT_FRAME_ONLY');
-      pumpFrame(); pumpFrame();
-      assert.equal(stored, 0);
-      assert.equal(canvas.width, 64, 'the size waits for a frame that draws');
-      for (let i = 0; i < 3; i++) { await finish(); pumpFrame(); }
-      assert.equal(stored, node === 'RenderedTexture' ? 1 : 6, node);
-      assert.equal(canvas.width, 80);
-    } finally { done(); }
-  }
+  for (const [node, faces] of [["RenderedTexture singleFrame='true'", 1], ["GeneratedCubeMapTexture size='16'", 6]])
+    for (const hidden of [false, true]) {
+      const { browser, canvas, view, catchUp, done } = await behind(`<Switch DEF='S' whichChoice='${hidden ? -1 : 0}'>
+        <Shape><Appearance><${node} DEF='R' update='NONE'/></Appearance><Box/></Shape></Switch><Shape><Box/></Shape>`);
+      try {
+        let stored = 0;
+        const store = view.view._storeCapture;
+        view.view._storeCapture = function (...a) { stored++; return store.apply(this, a); };
+        canvas.clientWidth = 80;
+        browser.node('S').set('whichChoice', 0);
+        browser.node('R').set('update', 'NEXT_FRAME_ONLY');
+        pumpFrame(); pumpFrame(); pumpFrame();
+        assert.equal(browser.node('R').get('update'), 'NONE');
+        assert.equal(stored, 0);
+        assert.equal(canvas.width, 64, 'the size waits for a frame that draws');
+        await catchUp(); await catchUp();
+        assert.equal(stored, faces, `${node}, ${hidden ? 'hidden' : 'shown'} before`);
+        assert.equal(canvas.width, 80);
+      } finally { done(); }
+    }
+});
+
+test('ticks that were not drawn reach the view as changes, and the view ends as if each had been drawn', async () => {
+  const shape = i => `<Transform DEF='T${i}'><Switch DEF='S${i}' whichChoice='0'><Shape><Appearance><Material DEF='M${i}'/></Appearance>
+    <IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate DEF='C${i}' point='0 0 0 1 0 0 0 1 0'/></IndexedFaceSet></Shape></Switch></Transform>`;
+  const body = Array.from({ length: 6 }, (_, i) => shape(i)).join('') + "<Shape><Sphere/></Shape>";
+  const views = [0, 1].map(() => runtime.createBrowser());
+  const { X3DWebGPUView } = await page('x3d-webgpu.js');
+  for (const b of views) await b.loadString(world(body), 'http://localhost/');
+  const [each, some] = views.map(b => { b.tick(1); const v = new X3DWebGPUView(fakeDevice(), b, 'rgba8unorm', {});
+    const upload = v._uploadMesh;
+    v._uploadMesh = function (m, ...rest) { const mesh = upload.call(this, m, ...rest); mesh.uploaded = [...m.vertices]; return mesh; };
+    v.sync(true); return v;
+  });
+  const state = v => [...v.items.values()].map(it => [it.id, [...it.model], Array.from(it.material.diffuse), it.mesh.uploaded]);
+  let seed = 7, time = 1, added = 0;
+  const random = n => (seed = (seed * 1103515245 + 12345) & 0x7fffffff, (seed >> 8) % n);
+  try {
+    for (let round = 0; round < 120; round++) {
+      const ticks = 1 + random(4);
+      for (let t = 0; t < ticks; t++) {
+        time++;
+        const edits = Array.from({ length: 1 + random(3) }, () => [random(4), random(6), random(9)]);
+        for (const b of views) {
+          for (const [kind, i, v] of edits) {
+            if (kind === 0) b.node(`T${i}`).set('translation', [v, 0, 0]);
+            if (kind === 1) b.node(`S${i}`).set('whichChoice', v < 4 ? -1 : 0);
+            if (kind === 2) b.node(`M${i}`).set('diffuseColor', [v / 9, 0, 0]);
+            if (kind === 3) b.node(`C${i}`).set('point', [[0, 0, 0], [1 + v, 0, 0], [0, 1, 0]]);
+          }
+          b.tick(time);
+        }
+        each.sync(false);
+        if (t < ticks - 1) some.skip(); else some.sync(false);
+      }
+      assert.deepEqual(state(some), state(each), `round ${round}`);
+    }
+    // One moving shape re-reads nothing else.
+    const readMesh = some._mesh;
+    some._mesh = function (...a) { added++; return readMesh.apply(this, a); };
+    for (let i = 0; i < 6; i++) { views[1].node('T0').set('translation', [i, 1, 0]); views[1].tick(++time); if (i % 3 === 2) some.sync(false); else some.skip(); }
+    assert.equal(added, 0);
+  } finally { each.destroy(); some.destroy(); views.forEach(b => b.dispose()); }
 });
 
 test('a press and release between two frames is still a click', async () => {
