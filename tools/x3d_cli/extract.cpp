@@ -9,6 +9,7 @@
 #include "stl_write.hpp"
 #include "x3d/extract.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -188,7 +189,12 @@ int cmdExtract(const std::vector<std::string> &args) {
     const std::set<std::string> notInStl{"material", "texture", "light", "camera", "environment", "animation"};
     for (const Loss &loss : inlineLosses.losses()) {
         if (!glb && notInStl.contains(loss.content)) continue;
-        std::cerr << "warning: inline: " << printable(loss.file) << ": " << printable(loss.message) << "\n";
+        // printWarnings() has named the urls in an Inlined file that gave nothing.
+        const bool said = std::any_of(doc.inlineWarnings.begin(), doc.inlineWarnings.end(), [&](const auto &w) {
+            return w.detail.starts_with(loss.file + ": ") && w.detail.ends_with(": " + loss.message);
+        });
+        if (!said)
+            std::cerr << "warning: inline: " << printable(loss.file) << ": " << printable(loss.message) << "\n";
         losses.add(loss);
     }
     for (const auto &problem : x3d::runtime::routeDiagnostics(doc.scene)) {

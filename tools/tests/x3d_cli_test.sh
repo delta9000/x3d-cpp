@@ -249,6 +249,8 @@ else
     echo "FAIL: validate says nothing of a malformed file inside an Inline (got: $out)"
     failures=$(( failures + 1 ))
 fi
+check "extract names a malformed file inside an Inline once" \
+    "$("$CLI" extract "$TD/nested/top.x3d" -o "$TD/nested/top.stl" 2>&1 >/dev/null | grep -c "could not load .bad.x3d")" "1"
 
 out=$("$CLI" validate "$FIXTURE_PROFILE" 2>&1)
 check "validate profile-exceed exits 3" "$?" "3"
