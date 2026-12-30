@@ -2,7 +2,7 @@
 title: Import a model
 summary: Convert a glTF, BVH, OBJ, FBX, USD or Gaussian splat file to X3D with `x3d import` or importFile().
 tags: [how-to, import, gltf, bvh, usd, assimp, cli]
-updated: 2026-12-26
+updated: 2026-12-30
 related:
   - ../reference/subsystems/asset-import.md
   - ../reference/subsystems/gltf-export.md
@@ -40,13 +40,17 @@ x3d import model.glb -o out/model.x3d --verify --stats
 - The encoding follows the output extension: `.x3d`, `.x3dv`, `.x3dj` or `.json`.
 - The profile is the smallest that fits. Pass `--profile full` to keep Full.
 - `--verify` re-reads the output and checks the document and its ROUTEs.
-  Exit code 3 means it found a diagnostic.
+  Exit code 3 means it found a diagnostic, and comes before the 4 of `--fail-on-loss`.
 - `--report loss.json` writes what the import dropped or approximated as JSON, and
   `--fail-on-loss` makes exit code 4 mean that something was dropped. See
   [Loss report](../reference/subsystems/cli-suite.md#loss-report).
 - A model with animations gets one looping TimeSensor per animation. Only the
   first starts enabled; pass `--autoplay all` or `--autoplay none` to change
   that.
+
+An FBX model comes out in metres by the unit its file states, a centimetre when it states
+none. If the model is 100 times too small, the file was made in metres without saying so: put
+its content in a Transform with `scale="100 100 100"`, or export it again with the unit set.
 
 For a USD material whose `ior`, clearcoat or specular workflow matters, add
 `--emit-glsl out/shaders` to write one fragment shader per material.

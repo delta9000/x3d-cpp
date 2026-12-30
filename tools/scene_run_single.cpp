@@ -309,6 +309,7 @@ int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *
   std::unique_ptr<sdk::RuntimeSession> session;
   std::size_t scripts = 0;
   bool scriptEngine = false, physics = false;
+  const char *step = "failed to parse";
   try {
     sdk::SessionOptions options;
     options.interaction.pointingSensors = true;
@@ -357,6 +358,7 @@ int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *
     }
     auto document = x3d::codec::parseFile(scenePath, "", {}, x3d::codec::localFileProtoResolver,
                                           options.inlineResolver);
+    step = "cannot run";
     if (notes) {
       cli::printWarnings(document, *notes);
       cli::printRouteWarnings(document.scene, *notes);
@@ -373,7 +375,7 @@ int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *
     physics = true;
 #endif
   } catch (const std::exception &e) {
-    errors << "error: cannot load '" << scenePath << "': " << e.what() << "\n";
+    errors << "error: " << step << " '" << scenePath << "': " << cli::printable(e.what()) << "\n";
     return 2;
   }
 
@@ -774,7 +776,7 @@ int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *
   } catch (const ScenarioError &) {
     throw;
   } catch (const std::exception &e) {
-    errors << "error: run failed: " << e.what() << "\n";
+    errors << "error: run failed: " << cli::printable(e.what()) << "\n";
     return 2;
   }
   out += "  ],\n  \"feeds\": [\n" + feeds + (feeds.empty() ? "" : "\n") + "  ]";

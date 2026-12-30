@@ -2,7 +2,7 @@
 title: Mesh import
 summary: How glTF, BVH, Gaussian splats and, with optional backends, OBJ, FBX, Collada and USD become X3D documents, from code or with `x3d import`.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -101,7 +101,7 @@ the scene content listed below.
 
 | Content | glTF | Assimp | USD |
 |---|---|---|---|
-| Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing`; `KHR_node_visibility` | node tree; FBX pivots collapsed, FBX axes and unit (`UnitScaleFactor` centimetres) applied to the root | every root prim; visibility, static and animated; `instanceable` prims and PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
+| Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing`; `KHR_node_visibility` | node tree; FBX pivots collapsed, FBX axes and unit applied to the root (one unit is `UnitScaleFactor` centimetres, 1 when the file has none or an unusable one) | every root prim; visibility, static and animated; `instanceable` prims and PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
 | Geometry | triangles, strips, fans, lines, points; positions, normals (flat facets when missing), `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points, [SPZ-compressed](extract-splats.md#capture-files) ones included | triangulated faces, lines, points (vertices without faces are a point cloud); all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes, flat facets when a polygonal mesh (`subdivisionScheme` `none`) has no normals; the control cage of a subdivision surface; Cube, Sphere, Cylinder, Cone, Capsule and Plane; Points and BasisCurves; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material; `orientation = "leftHanded"` rewound |
 | Feature metadata | `EXT_mesh_features` attribute, implicit and texture IDs, `EXT_structural_metadata` property tables, per-vertex property attributes, property texture descriptors and legacy `_BATCHID` on X3D Shapes. See [3D Tiles](3d-tiles.md#metadata-and-feature-picking). | — | — |
 | Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, volume of a transmissive material, pbrSpecularGlossiness); white, fully metallic and rough when a primitive names none | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
@@ -353,7 +353,7 @@ The rules every command shares are on [CLI suite](cli-suite.md#commands).
 | `--list-backends` | List this build's backends and their extensions |
 
 Exit codes: 0 ok, 1 usage error, 2 import or I/O failure, 3 `--verify` found
-issues, 4 something was dropped and `--fail-on-loss` was given. The CLI links the Assimp and USD backends when they are built. For
+issues, whatever was dropped, 4 something was dropped and `--fail-on-loss` was given. The CLI links the Assimp and USD backends when they are built. For
 texture decoding it uses stb when available, or the standalone KTX2 resolver
 in a KTX2-only build. Steps are in
 [Import a model](../../how-to/import-a-model.md).

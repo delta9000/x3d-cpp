@@ -203,6 +203,13 @@ class Setup(unittest.TestCase):
         first, second = [json.loads(line) for line in out.splitlines()]
         return first["result"]["instructions"], second["result"]
 
+    def test_a_usage_error_exits_1(self):
+        for flags in ((), ("--bogus",), ("--serve",)):
+            out = subprocess.run([sys.executable, "-m", "x3drc.mcp", *flags], stdin=subprocess.DEVNULL,
+                                 capture_output=True, text=True, timeout=30)
+            self.assertEqual((out.returncode, out.stdout), (1, ""), out.stderr)
+            self.assertIn("x3drc-mcp: error: ", out.stderr)
+
     def test_the_reason_reaches_the_agent(self):
         with tempfile.TemporaryDirectory() as folder:
             broken = Path(folder) / "broken.x3d"

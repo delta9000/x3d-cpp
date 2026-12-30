@@ -133,7 +133,7 @@ or return C++ types and stay in the C++ SDK
 | [`NativePhysics`](../subsystems/physics-jolt.md#native-world-queries): segment casts, linear closing speeds and joint reactions of a world the host steps itself | None: a C host has no physics world of its own. A session reports [contacts](services.md#contacts) and body states |
 | Host-registered `System` objects and extension nodes (`x3d/ext.hpp`) | No native class registration. For foreign geometry, see [host document adaptation](render-feed.md#host-document-adaptation). |
 | `loadFile` with a `confineRoot` above the file's directory | `x3d_doc_load_file` reads includes only under the file's own directory. To read `../` urls, load from memory with a `resource_handler` |
-| `CanonicalXmlWriter` | The installed `x3d convert` writes canonical XML |
+| `CanonicalXmlWriter` | The installed `x3d canonicalize` writes canonical XML |
 | `ValidateOptions` (`fileHeader`, `resourceResolver`, `assetFiles`) | `x3d_doc_validate` checks the document alone. The installed `x3d validate --assets` checks its files |
 | `ImportWarning::content`, `effect` and `count` | The text of each warning in `x3d_diagnostics`. The installed `x3d import --report` writes all of it as JSON |
 | `ImportOptions::recompress` and `decoder` | `x3d_doc_import_file` keeps the model's own images. The installed `x3d import --recompress` rewrites them |
