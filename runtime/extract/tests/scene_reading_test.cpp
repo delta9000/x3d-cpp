@@ -1,6 +1,7 @@
 // The running scene read back: its tree, places and ROUTEs in the author's
 // terms, and the whole of it as text (RuntimeSession::authored, writeScene).
 #include "RuntimeSession.hpp"
+#include "Validate.hpp"
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
 #include "x3d/nodes/Transform.hpp"
@@ -353,6 +354,10 @@ TEST_CASE("the text declares the version that its content needs") {
   SUBCASE("a PROTO body") {
     insert(*session, "<ProtoDeclare name='Sky'><ProtoBody><EnvironmentLight/></ProtoBody></ProtoDeclare><ProtoInstance name='Sky'/>");
   }
+  SUBCASE("a PROTO inside a PROTO body") {
+    insert(*session, "<ProtoDeclare name='Out'><ProtoBody><Group><ProtoDeclare name='Sky'><ProtoBody><EnvironmentLight/>"
+                     "</ProtoBody></ProtoDeclare></Group></ProtoBody></ProtoDeclare><ProtoInstance name='Out'/>");
+  }
   session->tick(1);
   CHECK(declared(*session) == "4.1");
   CHECK(session->document().version == "4.0");
@@ -364,4 +369,27 @@ TEST_CASE("the text declares the version that its content needs") {
   auto old = world("3.3");
   insert(*old, "<Shape><Appearance><PhysicalMaterial/></Appearance><Box/></Shape>");
   CHECK(declared(*old) == "3.3");
+  // A later 3.x does not.
+  auto older = world("3.0");
+  insert(*older, "<ColorDamper/>");
+  CHECK(declared(*older) == "3.2");
+}
+
+TEST_CASE("the text has an IMPORT before a ROUTE from what it imports") {
+  const auto document = x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+      <Inline DEF='Room' url='"room.x3d"'/><IMPORT inlineDEF='Room' importedDEF='T' AS='Clock'/>
+      <TimeSensor DEF='Own'/><ROUTE fromNode='Clock' fromField='isActive' toNode='Own' toField='enabled'/>
+      </Scene></X3D>)");
+  const auto errors = [](const x3d::runtime::X3DDocument &doc) {
+    std::string all;
+    for (const auto &d : x3d::runtime::validate(doc).diagnostics)
+      if (d.severity == x3d::runtime::DiagnosticSeverity::Error) all += d.message + "\n";
+    return all;
+  };
+  CHECK(errors(document) == "");
+  auto session = RuntimeSession::create(document);
+  for (const auto encoding : {Encoding::XML, Encoding::ClassicVRML, Encoding::JSON}) {
+    CAPTURE(int(encoding));
+    CHECK(errors(x3d::codec::parseDocument(session->writeScene(encoding), encoding)) == "");
+  }
 }

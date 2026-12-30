@@ -169,9 +169,11 @@ are not.
 
 ### Size limits
 
-The profile annexes of X3D 4.0 have a column of file limits. Annex F says a file above one
-may not load in every browser that supports the profile. Being within them is
-not among the conditions for a valid file (§6.2.1), so a value above one is a `limit` warning.
+The profile annexes of X3D 4.0 have a column of file limits, which they call the requirements
+for a file conforming to the profile. A browser of the profile may not be able to parse a file
+above one (§F.4). The conditions for a syntactically correct file (§6.2.1) do not name them, and a
+generator may write nodes of any complexity (§6.3.1). So a value above one is a `limit`
+warning: the file is valid X3D, but outside the size requirements of its profile.
 The runtime of this SDK has its own [budgets](parse-readers.md), which are larger.
 The checks apply to documents that declare version 4.0.
 

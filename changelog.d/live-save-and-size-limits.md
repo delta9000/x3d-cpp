@@ -15,3 +15,7 @@
 
 - Saving a running 4.0 scene that was given 4.1 nodes or fields declares version 4.1. The file was
   declared 4.0, which `x3d validate` rejects.
+- The XML and ClassicVRML writers put IMPORT before ROUTE. A ROUTE from an imported node was written
+  before the IMPORT, which `x3d validate` rejects.
+- The version check finds newer content in a PROTO declared inside another and in the default nodes of
+  PROTO fields.

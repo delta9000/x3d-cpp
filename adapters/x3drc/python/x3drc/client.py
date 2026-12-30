@@ -689,7 +689,7 @@ class Client:
         """The scene as it is now, or the node `at`, as an X3D document in `text`.
         `omitted` lists what the text could not hold. With `check` the server also reads the
         text back: `loads` says whether that went well, and `problem` why not; `valid` says whether
-        `x3d validate` accepts it, and `findings` why not."""
+        `x3d validate` accepts it, and `findings` what it reports."""
         return self.call("scene.export", {"encoding": encoding, **({"at": at} if at else {}),
                                           **({"check": True} if check else {})}, timeout=30.0)
 

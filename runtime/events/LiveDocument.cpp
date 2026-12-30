@@ -160,8 +160,8 @@ LiveDocument::~LiveDocument() {
 }
 
 // Edits and Scripts can bring content newer than the version that the file
-// declares. A later 4.x takes everything that an earlier one does; 4.0 changes
-// what 3.x content means, so a 3.x document keeps its version.
+// declares. A later minor version takes everything that an earlier one does;
+// 4.0 changes what 3.x content means, so a 3.x document stays 3.x.
 void LiveDocument::raiseVersion() {
   const auto declared = parseX3DVersion(out_.version);
   if (!declared) return;

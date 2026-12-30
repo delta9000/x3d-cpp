@@ -5,9 +5,12 @@
   status: fixed
   summary: "A running 4.0 scene that was given 4.1 content was saved as a 4.0 file, which does not permit that content."
   note: >-
-    RuntimeSession::writeScene declares 4.1 when the content needs it. A 3.x document keeps its
-    version, because 4.0 changes the meaning of some 3.x content; scene.export with check then lists
-    the findings. Tests in scene_reading_test.cpp and view_test.cpp.
+    RuntimeSession::writeScene declares 4.1 when the content needs it, and a later 3.x in a 3.x
+    document. A 3.x document never becomes 4.x, because 4.0 changes the meaning of some 3.x content;
+    scene.export with check then lists the findings. The text writers put IMPORT before ROUTE, so a
+    ROUTE from an imported node validates too, and the version check looks into nested PROTO
+    declarations and the default nodes of PROTO fields. Tests in scene_reading_test.cpp,
+    version_fit_test.cpp and view_test.cpp.
 
 - id: PROFILE-SIZE-LIMITS-SEVERITY
   nodes: [IndexedFaceSet, IndexedTriangleSet, Coordinate, PositionInterpolator, AudioClip]
@@ -17,7 +20,9 @@
   kind: interpretation
   summary: "Validation called a file invalid when it was larger than the file limits of its profile."
   note: >-
-    6.2.1 does not list the limits among the conditions for a conforming file, 6.3.1 lets a generator
-    write nodes of any complexity, and Annex F says that a file above them may not be possible to
-    parse in every conforming browser. The report has them as warnings of the category limit, and
-    the file is valid.
+    The sources differ. F.4 (and the same clause of the other annexes) says that the second column
+    "defines the requirements for a X3D file conforming to the Full profile", and that a file above
+    it may not be possible to parse in every conforming browser. 6.2.1 does not name the limits among
+    the conditions for a syntactically correct file, and 6.3.1 lets a generator write nodes of any
+    complexity. The checks follow the latter two for the verdict: such a file is valid X3D outside
+    the size requirements of its profile. The report has a warning of the category limit for it.

@@ -63,6 +63,9 @@ void XmlGraphBuilder::writeSceneInto(xml::Element *scene,
   for (const auto &inst : s.protoInstances)
     if (!inst.expanded && !inst.hasPlacementTemplate() && inst.parent.expired())
       scene->children.push_back(writeProtoInstanceElement(inst, ""));
+  // A ROUTE may name an imported node, so it comes after the IMPORT.
+  for (const auto &imp : s.imports)
+    appendImport(*scene, imp);
   for (const auto &r : s.routes) {
     xml::Element *e = scene->addChild("ROUTE");
     e->setAttr("fromNode", r.fromNode);
@@ -70,8 +73,6 @@ void XmlGraphBuilder::writeSceneInto(xml::Element *scene,
     e->setAttr("toNode", r.toNode);
     e->setAttr("toField", r.toField);
   }
-  for (const auto &imp : s.imports)
-    appendImport(*scene, imp);
   for (const auto &exp : s.exports) {
     xml::Element *e = scene->addChild("EXPORT");
     e->setAttr("localDEF", exp.localDEF);

@@ -216,10 +216,10 @@ static void authoredPixelTextureCapacity() {
   const std::string smallerImage = pixels(256);
   const auto checkRender = [](rt::X3DDocument doc) {
     const auto report = rt::validate(doc);
-    if (!report.valid())
+    if (!report.diagnostics.empty())
       for (const auto &issue : report.diagnostics)
         std::fprintf(stderr, "%s texture fixture: %s\n", doc.profileName().c_str(), issue.message.c_str());
-    CHECK(report.valid());
+    CHECK(report.diagnostics.empty());
     auto session = rt::RuntimeSession::create(std::move(doc));
     session->fullSnapshot();
     RenderOptions options;

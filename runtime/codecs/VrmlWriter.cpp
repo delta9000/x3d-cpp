@@ -216,8 +216,7 @@ std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
   for (const auto &inst : doc.scene.protoInstances)
     if (!inst.expanded && !inst.hasPlacementTemplate() && inst.parent.expired())
       writeVrmlProtoInstance(os, inst, 0);
-  for (const auto &r : doc.scene.routes)
-    writeRoute(os, r, "");
+  // A ROUTE may name an imported node, so it comes after the IMPORT.
   for (const auto &i : doc.scene.imports) {
     if (vrml97_)
       vrml97_->diagnostics.statement("IMPORT " + i.inlineDEF + "." + i.importedDEF);
@@ -225,6 +224,8 @@ std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
       os << "IMPORT " << id(i.inlineDEF) << "." << id(i.importedDEF) << " AS "
          << id(i.as.empty() ? i.importedDEF : i.as) << descriptionClause(i.description) << "\n";
   }
+  for (const auto &r : doc.scene.routes)
+    writeRoute(os, r, "");
   for (const auto &e : doc.scene.exports) {
     if (vrml97_)
       vrml97_->diagnostics.statement("EXPORT " + e.localDEF);

@@ -274,7 +274,7 @@ int cmdImport(const std::vector<std::string> &args) {
                   << (overLimits.size() > 1
                           ? " (and " + std::to_string(overLimits.size() - 1) + " more; run x3d validate)"
                           : "")
-                  << "; the file is valid, but another browser may not load it\n";
+                  << "; another browser may not load the file\n";
     for (const auto &s : sdk::profileShortfalls(r.document.scene, r.document.profile))
         std::cerr << "warning: profile " << x3d::runtime::toString(r.document.profile)
                   << " does not include " << s.component << " level " << s.level << "\n";

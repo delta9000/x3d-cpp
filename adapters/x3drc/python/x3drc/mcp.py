@@ -146,7 +146,7 @@ TOOLS: list[dict] = [
         "title": "Save as a file",
         "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
         "description": "Write what x3d_export gives to a file and check it: loads tells whether it "
-                       "loads again, valid whether x3d validate accepts it, findings why not. The file "
+                       "loads again, valid whether x3d validate accepts it, findings what it reports. The file "
                        "has the values of this moment, such as a door that a click opened. It "
                        "goes below the folder that the user named with --write-dir. Relative urls in it "
                        "stay as written, so they work from the scene's own folder.",

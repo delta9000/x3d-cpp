@@ -133,10 +133,10 @@ function f() { return "]"; }]]>
     </Transform>
     <Inline DEF="IL" load="false" url="&quot;q.x3d&quot;"/>
     <TimeSensor DEF="Z" loop="true"/>
-    <ROUTE fromNode="Z" fromField="isActive" toNode="X" toField="visible"/>
-    <ROUTE fromNode="Z" fromField="time" toNode="S" toField="i"/>
     <IMPORT inlineDEF="IL" importedDEF="A" AS="B"/>
     <IMPORT inlineDEF="IL" importedDEF="C"/>
+    <ROUTE fromNode="Z" fromField="isActive" toNode="X" toField="visible"/>
+    <ROUTE fromNode="Z" fromField="time" toNode="S" toField="i"/>
     <EXPORT localDEF="X" AS="Y"/>
     <EXPORT localDEF="G3"/>
   </Scene>

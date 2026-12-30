@@ -82,8 +82,8 @@ l2]]>
   <Scene>
     <Inline DEF="I"/>
     <Group DEF="G"/>
-    <ROUTE fromNode="Y" fromField="b" toNode="G" toField="d"/>
     <IMPORT inlineDEF="I" importedDEF="X" AS="Y"/>
+    <ROUTE fromNode="Y" fromField="b" toNode="G" toField="d"/>
     <EXPORT localDEF="G"/>
   </Scene>
 </X3D>

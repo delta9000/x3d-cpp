@@ -115,9 +115,22 @@ void Collector::statements(const Scene &scene) {
   };
   described("IMPORT", scene.imports);
   described("EXPORT", scene.exports);
-  for (const auto &decl : scene.protoDeclarations) {
-    if (!decl) continue;
+  // Declarations nest in the bodies of others.
+  std::vector<const ProtoDeclaration *> open;
+  std::unordered_set<const ProtoDeclaration *> met;
+  const auto declared = [&](const std::shared_ptr<ProtoDeclaration> &decl) {
+    if (decl && met.insert(decl.get()).second) open.push_back(decl.get());
+  };
+  for (const auto &decl : scene.protoDeclarations) declared(decl);
+  while (!open.empty()) {
+    const ProtoDeclaration *decl = open.back();
+    open.pop_back();
+    for (const auto &statement : decl->body.statements) declared(statement.proto);
+    for (const auto &[_, statements] : decl->body.nodeStatements)
+      for (const auto &statement : statements) declared(statement.proto);
     described("IMPORT", decl->body.imports);
+    for (const auto &f : decl->interface)
+      for (const auto &n : f.nodeDefault) node(n, decl->authoredScalarFields);
     for (const auto &n : decl->body.nodes) node(n, decl->authoredScalarFields);
     for (const auto &r : decl->body.routes) {
       endpoint(findDef(decl->body.nodes, r.fromNode), r.fromField, *decl->authorFields);

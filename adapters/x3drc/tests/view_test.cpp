@@ -478,6 +478,23 @@ TEST_CASE("scene.export can check that its text loads") {
   CHECK_FALSE(result(ed.call("scene.export"))->member("valid"));
 }
 
+TEST_CASE("scene.export lists a size limit without calling the text invalid") {
+  ViewWorld h(R"({"tokens": {"ed": "editor"}, "structure": "editor"})");
+  Client ed(h);
+  ed.hello("ed");
+  std::string keys, values;
+  for (int i = 0; i <= 1000; ++i) {
+    keys += std::to_string(i) + " ";
+    values += "0 ";
+  }
+  ed.call("update.structure", R"({"edits":[{"edit":"insert","text":"<ScalarInterpolator key=')" + keys + "' keyValue='" + values + R"('/>"}]})");
+  h.tick();
+  const auto out = *result(ed.call("scene.export", R"({"check":true})"));
+  CHECK(out.member("valid")->boolean);
+  REQUIRE(out.member("findings"));
+  CHECK(out.member("findings")->array().at(0).str().find("1,000") != std::string::npos);
+}
+
 TEST_CASE("scene.export tells whether its text is valid, not only whether it loads") {
   ViewWorld h(R"({"tokens": {"ed": "editor"}, "structure": "editor"})");
   Client ed(h);

@@ -1497,14 +1497,15 @@ struct Server::Impl {
       });
       auto report = runtime::validate(document, {.routes = !unread, .fits = false, .fileHeader = true});
       std::erase_if(report.diagnostics, [](const auto &d) {
-        return d.category == Category::Inline ||
+        return (d.category == Category::Inline && d.message.find("it has no url") == std::string::npos) ||
                (d.category == Category::Proto && d.severity == runtime::DiagnosticSeverity::Warning && d.resource &&
                 d.resource->reason == runtime::extract::ResourceDiagnostic::Reason::Unresolved);
       });
       out.valid = !out.problem && report.valid();
+      std::ranges::stable_partition(report.diagnostics,
+                                    [](const auto &d) { return d.category != Category::ProfileLimit; });
       for (const auto &d : report.diagnostics)
-        if (d.category != Category::ProfileLimit)
-          out.findings.push_back(std::string(runtime::severityName(d.severity)) + ": " + d.message);
+        out.findings.push_back(std::string(runtime::severityName(d.severity)) + ": " + d.message);
     } catch (const std::bad_alloc &) {
       throw;
     } catch (const std::exception &e) {
