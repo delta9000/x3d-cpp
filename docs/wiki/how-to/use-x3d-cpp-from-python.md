@@ -2,7 +2,7 @@
 title: Use x3d-cpp from Python
 summary: Install the x3d_c package, run a scene in a Python process, read what to draw, change fields, react to events, supply resources and save.
 tags: [how-to, python, c-api, sdk]
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - ../reference/python-api.md
   - ../reference/subsystems/python-c-api.md
@@ -153,8 +153,10 @@ with library.read_string(WORLD) as document:
 ```
 
 To reject an invalid export before its first tick, use `validate=True`.
-A Full 4.0 `PositionInterpolator` with 1,001 keys can run even though the
-profile permits at most 1,000. The validation pass catches this.
+A ROUTE that names a node the scene does not have can still run, without that ROUTE.
+The validation pass catches it. Warnings do not stop the scene, among them a
+[size limit](../reference/subsystems/validation.md#size-limits) of the profile,
+such as more than 1,000 keys in a Full 4.0 interpolator.
 
 ```python
 from x3d_c import ValidationError

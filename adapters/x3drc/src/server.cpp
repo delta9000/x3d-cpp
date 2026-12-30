@@ -16,6 +16,7 @@
 #include "PointingSensorSystem.hpp"
 #include "RuntimeSession.hpp"
 #include "SceneNames.hpp"
+#include "Validate.hpp"
 #include "X3DParse.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DSceneBridge.hpp"
@@ -29,6 +30,7 @@
 #include <optional>
 #include <random>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string_view>
 #include <tuple>
@@ -1473,21 +1475,42 @@ struct Server::Impl {
         .done();
   }
 
-  /// What a loader finds wrong in an exported text, or nothing. Fetches no file
-  /// that the text names.
-  static std::optional<std::string> loadProblem(const std::string &text, codec::Encoding encoding) {
+  struct TextCheck {
+    std::optional<std::string> problem; ///< what a loader finds wrong
+    bool valid = false;
+    std::vector<std::string> findings; ///< what `x3d validate` would say
+  };
+
+  /// Load and validate an exported text. Fetches no file that the text names,
+  /// so it says nothing about what those hold or whether they are there.
+  static TextCheck checkText(const std::string &text, codec::Encoding encoding) {
+    TextCheck out;
     try {
       const auto document = codec::parseDocument(
           text, encoding, "", [](const auto &...) { return std::shared_ptr<runtime::ProtoDeclaration>(); },
           [](const auto &...) { return std::shared_ptr<runtime::Scene>(); });
       if (const auto problems = codec::sceneTextProblems(document); !problems.empty())
-        return (problems[0].line > 0 ? "line " + std::to_string(problems[0].line) + ": " : "") + problems[0].message;
-      return std::nullopt;
+        out.problem = (problems[0].line > 0 ? "line " + std::to_string(problems[0].line) + ": " : "") + problems[0].message;
+      using Category = runtime::DiagnosticCategory;
+      const bool unread = std::ranges::any_of(document.protoWarnings, [](const auto &warning) {
+        return warning.kind == runtime::ProtoWarning::Kind::UnresolvedExtern;
+      });
+      auto report = runtime::validate(document, {.routes = !unread, .fits = false, .fileHeader = true});
+      std::erase_if(report.diagnostics, [](const auto &d) {
+        return d.category == Category::Inline ||
+               (d.category == Category::Proto && d.severity == runtime::DiagnosticSeverity::Warning && d.resource &&
+                d.resource->reason == runtime::extract::ResourceDiagnostic::Reason::Unresolved);
+      });
+      out.valid = !out.problem && report.valid();
+      for (const auto &d : report.diagnostics)
+        if (d.category != Category::ProfileLimit)
+          out.findings.push_back(std::string(runtime::severityName(d.severity)) + ": " + d.message);
     } catch (const std::bad_alloc &) {
       throw;
     } catch (const std::exception &e) {
-      return std::string(e.what());
+      out.problem = e.what();
     }
+    return out;
   }
 
   std::string exportText(Session &s, const JsonValue &p) {
@@ -1503,10 +1526,11 @@ struct Server::Impl {
       throw invalidParams("the node is in the body of the PROTO instance $" + handleOf(s, instance) + "; export the instance");
     const bool check = boolMember(p, "check").value_or(false);
     std::vector<std::string> omitted;
-    std::optional<std::string> text, problem;
+    std::optional<std::string> text;
+    TextCheck checked;
     try {
       const std::string plain = rt.writeScene(encoding, at ? ctx().sceneNodeRef(at) : nullptr, &omitted, readBudget());
-      if (check) problem = loadProblem(plain, encoding);
+      if (check) checked = checkText(plain, encoding);
       text = quote(plain);
     } catch (const std::length_error &) {
     }
@@ -1515,8 +1539,17 @@ struct Server::Impl {
       Obj o;
       o.str("world", world).num("tick", ctx().tickGeneration()).num("time", ctx().now());
       o.raw("text", *text);
-      if (check) o.flag("loads", !problem);
-      if (problem) o.str("problem", cut(*problem, 400));
+      if (check) o.flag("loads", !checked.problem).flag("valid", checked.valid);
+      if (checked.problem) o.str("problem", cut(*checked.problem, 400));
+      if (!checked.findings.empty()) {
+        constexpr std::size_t kMost = 10;
+        Arr findings;
+        for (const auto &finding : std::span(checked.findings).first(std::min(kMost, checked.findings.size())))
+          findings.str(cut(finding, 400));
+        if (checked.findings.size() > kMost)
+          findings.str("and " + std::to_string(checked.findings.size() - kMost) + " more");
+        o.raw("findings", findings.done());
+      }
       Arr left;
       for (const auto &sentence : omitted) left.str(sentence);
       if (!left.empty()) o.raw("omitted", left.done());

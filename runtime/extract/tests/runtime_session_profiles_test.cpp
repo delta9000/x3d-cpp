@@ -52,7 +52,7 @@ TEST_CASE("RuntimeSession: X3D 4.0 profiles resolve 50-byte authored identifiers
         "<ProtoInstance name='" + name + "' DEF='" + name +
         "'/><ROUTE fromNode='Source' fromField='value_changed' toNode='" + name +
         "' toField='set_" + name + "'/></Scene></X3D>");
-    REQUIRE(validate(doc).valid());
+    REQUIRE(validate(doc).diagnostics.empty());
     auto session = RuntimeSession::create(std::move(doc));
     REQUIRE(session->routes().routesAdded == 1);
     const auto instance = session->scene().resolve(name);
@@ -170,7 +170,7 @@ TEST_CASE("RuntimeSession hands off eight simultaneous authored lights for each 
     const auto validation = validate(doc);
     for (const auto &diagnostic : validation.diagnostics)
       CHECK_MESSAGE(false, diagnostic.message);
-    REQUIRE(validation.valid());
+    REQUIRE(validation.diagnostics.empty());
     auto session = RuntimeSession::create(std::move(doc));
     auto &extractor = session->extractor();
     const auto checkLights = [&](const auto &snapshot, std::string_view absent) {
@@ -242,10 +242,10 @@ TEST_CASE("active lighting validation observes routed changes and viewer-depende
   session->tick(2);
   const auto increased = validateActiveLighting(*session);
   REQUIRE(increased.size() == 1);
-  CHECK(increased.front().severity == DiagnosticSeverity::Error);
+  CHECK(increased.front().severity == DiagnosticSeverity::Warning);
   CHECK(increased.front().message == "Full allows eight simultaneous lights per presentation layer, found 9");
   // The static validator still observes the provable lower bound across LOD choices.
-  CHECK(validate(session->document()).valid());
+  CHECK(validate(session->document()).diagnostics.empty());
 
   context.postEvent(control.get(), "set_boolean", false);
   session->tick(3);

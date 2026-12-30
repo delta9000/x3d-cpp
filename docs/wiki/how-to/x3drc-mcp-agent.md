@@ -2,7 +2,7 @@
 title: Connect an MCP agent
 summary: Give an AI agent tools to read, change, watch, look at and click in a live scene through the x3drc MCP adapter.
 tags: [how-to, x3drc, mcp, agent, troubleshooting]
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - ../reference/x3drc-python.md
   - x3drc-write-a-policy.md
@@ -81,7 +81,8 @@ policy exposes, and may delete any of it. It cannot bring in Scripts, shaders, I
 ([Write an X3DRC policy](x3drc-write-a-policy.md#4-let-editors-change-the-structure)).
 
 Changes stay in the running scene. To keep them, start the adapter with `--write-dir` and a folder, and ask
-the agent to save: `x3d_save` writes a file below that folder, nowhere else, and checks that it loads. Name the
+the agent to save: `x3d_save` writes a file below that folder, nowhere else, and checks that it loads and is valid
+(`findings` says what `x3d validate` would report). It saves the values of that moment. Name the
 scene's own folder, so that relative urls in the file still work. Without `--write-dir`, `x3d_export` returns the text.
 
 ## 5. Check the tools respond

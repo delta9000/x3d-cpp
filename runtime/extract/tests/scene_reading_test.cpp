@@ -320,3 +320,48 @@ TEST_CASE("Every scene of the suite is written as text that loads as the same sc
 }
 
 TEST_SUITE_END();
+
+TEST_CASE("the text declares the version that its content needs") {
+  const auto world = [](const std::string &version) {
+    return RuntimeSession::create(x3d::codec::parseDocument("<X3D profile='Full' version='" + version + R"('><Scene>
+        <Group DEF="Root"/><Shape><IndexedFaceSet DEF="Mesh" coordIndex="0 1 2 -1"><Coordinate point="0 0 0 1 0 0 0 1 0"/></IndexedFaceSet></Shape>
+        <ProximitySensor DEF="Near" size="1 1 1"/></Scene></X3D>)"));
+  };
+  const auto insert = [](RuntimeSession &session, const std::string &text) {
+    for (const auto &node : session.createNodes(text)) session.insertNode(nullptr, "", 1000, node);
+  };
+  const auto problems = [](const std::string &text, Encoding encoding) {
+    std::string all;
+    for (const auto &w : x3d::codec::parseDocument(text, encoding).readerWarnings) all += w.detail + "\n";
+    return all;
+  };
+  const auto declared = [](RuntimeSession &session) {
+    return x3d::codec::parseDocument(session.writeScene()).version;
+  };
+  CHECK(declared(*world("4.0")) == "4.0");
+  auto session = world("4.0");
+  SUBCASE("a node") { insert(*session, "<EnvironmentLight intensity='0.5'/>"); }
+  SUBCASE("a field") { insert(*session, "<TimeSensor reverse='true'/>"); }
+  SUBCASE("a node-valued field") {
+    const auto tangents = session->createNodes("<Tangent vector='1 0 0 1 1 0 0 1 1 0 0 1'/>");
+    session->insertNode(named(*session, "Mesh").get(), "tangent", 0, tangents.at(0));
+  }
+  SUBCASE("a value") {
+    REQUIRE(session->context().writeField(named(*session, "Near").get(), "size", std::any(SFVec3f{-1, -1, -1})) ==
+            FieldWriteResult::Ok);
+  }
+  SUBCASE("a PROTO body") {
+    insert(*session, "<ProtoDeclare name='Sky'><ProtoBody><EnvironmentLight/></ProtoBody></ProtoDeclare><ProtoInstance name='Sky'/>");
+  }
+  session->tick(1);
+  CHECK(declared(*session) == "4.1");
+  CHECK(session->document().version == "4.0");
+  for (const auto encoding : {Encoding::XML, Encoding::ClassicVRML, Encoding::JSON}) {
+    CAPTURE(int(encoding));
+    CHECK(problems(session->writeScene(encoding), encoding) == "");
+  }
+  // A 4.x header would change what 3.x content means.
+  auto old = world("3.3");
+  insert(*old, "<Shape><Appearance><PhysicalMaterial/></Appearance><Box/></Shape>");
+  CHECK(declared(*old) == "3.3");
+}

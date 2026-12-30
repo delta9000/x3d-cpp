@@ -1,0 +1,23 @@
+- id: LIVE-SAVE-VERSION
+  nodes: [X3DNode]
+  clause: "ISO/IEC 19775-1:2023, 6.2.1, and the 4.1 draft"
+  severity: major
+  status: fixed
+  summary: "A running 4.0 scene that was given 4.1 content was saved as a 4.0 file, which does not permit that content."
+  note: >-
+    RuntimeSession::writeScene declares 4.1 when the content needs it. A 3.x document keeps its
+    version, because 4.0 changes the meaning of some 3.x content; scene.export with check then lists
+    the findings. Tests in scene_reading_test.cpp and view_test.cpp.
+
+- id: PROFILE-SIZE-LIMITS-SEVERITY
+  nodes: [IndexedFaceSet, IndexedTriangleSet, Coordinate, PositionInterpolator, AudioClip]
+  clause: "ISO/IEC 19775-1:2023, 6.2.1, 6.3.1 and the size tables of the profile annexes"
+  severity: minor
+  status: fixed
+  kind: interpretation
+  summary: "Validation called a file invalid when it was larger than the file limits of its profile."
+  note: >-
+    6.2.1 does not list the limits among the conditions for a conforming file, 6.3.1 lets a generator
+    write nodes of any complexity, and Annex F says that a file above them may not be possible to
+    parse in every conforming browser. The report has them as warnings of the category limit, and
+    the file is valid.

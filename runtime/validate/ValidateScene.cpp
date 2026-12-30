@@ -1272,8 +1272,7 @@ void sceneStructure(const Scene &rootScene, const ValidateOptions &options,
       scanChildren();
     }
     if (hasEnabledLights && exceedsAuthoredLightCapacity(scene, *profile, protoPeersInSceneOrder(scene)))
-      add(out, Category::Range, Severity::Error,
-          toString(*profile) + " allows at most eight simultaneous authored lights per presentation layer");
+      addLimit(out, toString(*profile) + " allows at most eight simultaneous authored lights per presentation layer");
   }
 }
 
@@ -1341,7 +1340,7 @@ std::vector<Diagnostic> validateActiveLighting(const RuntimeSession &session) {
   std::vector<Diagnostic> issues;
   for (const auto &count : counts)
     if (count.enabled > 8)
-      add(issues, Category::Range, Severity::Error, toString(count.profile) +
+      addLimit(issues, toString(count.profile) +
           " allows eight simultaneous lights per presentation layer, found " + std::to_string(count.enabled));
   if (!complete)
     add(issues, Category::Range, Severity::Warning,

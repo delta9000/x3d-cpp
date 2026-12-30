@@ -61,6 +61,7 @@ private:
   void addDeclarations();
   std::string declare(const std::shared_ptr<ProtoDeclaration> &local,
                       const std::shared_ptr<ExternProtoDeclaration> &external);
+  void raiseVersion();
   void retitle(std::string &text, const std::string &now);
 
   X3DExecutionContext &ctx_;

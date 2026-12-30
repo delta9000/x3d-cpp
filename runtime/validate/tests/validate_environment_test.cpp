@@ -368,21 +368,21 @@ TEST_CASE("validate reports a ninth simultaneous authored light in X3D 4.0 annex
   for (const auto profile : {"Interchange", "Interactive", "MPEG4Interactive", "Immersive",
                              "Full", "CADInterchange", "MedicalInterchange"}) {
     CAPTURE(profile);
-    CHECK(sdk::validate(document(profile, eight + "<DirectionalLight on='false'/>")).valid());
-    const auto over = only(document(profile, "<Group>" + nine + "</Group>"), Category::Range);
+    CHECK(sdk::validate(document(profile, eight + "<DirectionalLight on='false'/>")).diagnostics.empty());
+    const auto over = only(document(profile, "<Group>" + nine + "</Group>"), Category::ProfileLimit);
     REQUIRE(over.size() == 1);
-    CHECK(over.front().severity == Severity::Error);
+    CHECK(over.front().severity == Severity::Warning);
     CHECK(bare(over.front().message) == std::string(profile) +
           " allows at most eight simultaneous authored lights per presentation layer");
   }
-  CHECK(only(document("Interchange", nine, "4.1"), Category::Range).empty());
-  CHECK(only(document("Core", nine), Category::Range).empty());
+  CHECK(only(document("Interchange", nine, "4.1"), Category::ProfileLimit).empty());
+  CHECK(only(document("Core", nine), Category::ProfileLimit).empty());
   sdk::ValidateOptions options;
   options.profile = false;
-  CHECK(sdk::validate(document("Interchange", nine), options).valid());
+  CHECK(sdk::validate(document("Interchange", nine), options).diagnostics.empty());
 
   const auto checkFull = [&](std::string_view nodes, bool tooMany) {
-    const auto issues = only(document("Full", nodes), Category::Range);
+    const auto issues = only(document("Full", nodes), Category::ProfileLimit);
     REQUIRE(issues.size() == (tooMany ? 1 : 0));
     if (tooMany) CHECK(issues.front().message.find("simultaneous authored lights") != std::string::npos);
   };
@@ -406,8 +406,8 @@ TEST_CASE("validate reports a ninth simultaneous authored light in X3D 4.0 annex
 
   std::string mixed = "<PointLight/><SpotLight/>";
   for (unsigned i = 0; i < 6; ++i) mixed += "<DirectionalLight/>";
-  CHECK(sdk::validate(document("Interactive", mixed)).valid());
-  CHECK(only(document("Interactive", mixed + "<SpotLight/>"), Category::Range).size() == 1);
+  CHECK(sdk::validate(document("Interactive", mixed)).diagnostics.empty());
+  CHECK(only(document("Interactive", mixed + "<SpotLight/>"), Category::ProfileLimit).size() == 1);
 
   const x3d::runtime::InlineResolver resolver = [&](const auto &urls, const auto &) {
     auto child = document("Interchange", urls.front() == "eight.x3d" ? eight : nine);
@@ -419,8 +419,8 @@ TEST_CASE("validate reports a ninth simultaneous authored light in X3D 4.0 annex
   };
   const auto valid = withInline("eight.x3d");
   REQUIRE(valid.scene.expandedInlineScenes.size() == 1);
-  CHECK(only(valid, Category::Range).empty());
-  const auto over = only(withInline("nine.x3d"), Category::Range);
+  CHECK(only(valid, Category::ProfileLimit).empty());
+  const auto over = only(withInline("nine.x3d"), Category::ProfileLimit);
   REQUIRE(over.size() == 1);
   CHECK(over.front().message.starts_with("Interchange allows"));
 }

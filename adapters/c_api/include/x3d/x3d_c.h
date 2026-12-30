@@ -365,7 +365,7 @@ typedef enum x3d_diagnostic_category X3D_ENUM_BASE(uint32_t) {
   X3D_DIAGNOSTIC_CATEGORY_READER = 4,
   X3D_DIAGNOSTIC_CATEGORY_VERSION = 5,
   X3D_DIAGNOSTIC_CATEGORY_ROUTE = 6,
-  X3D_DIAGNOSTIC_CATEGORY_PROFILE = 7,       /* a component above the declared profile */
+  X3D_DIAGNOSTIC_CATEGORY_PROFILE = 7,       /* a component above the declared profile; as a warning, a size above its limits */
   X3D_DIAGNOSTIC_CATEGORY_DUPLICATE_META = 8,
   X3D_DIAGNOSTIC_CATEGORY_UNUSED_PROTO = 9,
   X3D_DIAGNOSTIC_CATEGORY_COORD_INDEX = 10,  /* indexed geometry with points but no coordIndex */
@@ -2111,6 +2111,7 @@ X3D_C_API x3d_status x3d_session_edit(x3d_session *session, const x3d_scene_edit
  * so what changed inside either is not in the text. Comments and layout are
  * lost, an animated value is written as it stands, and Scripts start again when
  * the text loads. A DEF name that two nodes share gets a number (Lamp_2).
+ * A 4.0 document whose content now needs 4.1 is written as 4.1.
  * XML, CLASSIC or JSON; any other encoding is ERR_ARGUMENT, as is a node of a PROTO
  * instance's body. ERR_LIMIT when the text is longer than max_bytes; 0: no limit.
  * `omitted`, unless NULL, receives an X3D_DIAGNOSTIC_CATEGORY_OMITTED warning for each

@@ -53,7 +53,7 @@ Rules shared by every command:
 | 0 | Done, warnings included |
 | 1 | Usage error; also a scenario that has an error or cannot be read in `run` and `render`, a `--viewpoint` or `--frame` that the scene does not have in `render`, `--java` in a build without it in `sim`, and no viewer site, or Windows, in `view` |
 | 2 | The input cannot be read or parsed, the run fails, the output (stdout too) cannot be written, or `extract` hits a walk or vertex limit |
-| 3 | `validate` found something, or `import --verify` did, or `render` drew an empty picture |
+| 3 | `validate` found something other than a [size limit](validation.md#size-limits), or `import --verify` did, or `render` drew an empty picture |
 | 4 | Content was lost: `convert` stopped before writing, or `--fail-on-loss` was given and the output lacks something. See [Loss report](#loss-report) |
 
 `import` with both `--verify` and `--fail-on-loss` exits 3 when both have something to say.
@@ -185,7 +185,7 @@ remain visible.
 ## Validation
 
 `x3d validate` prints the report of [`sdk::validate`](validation.md) and exits
-0 when it finds nothing and 3 otherwise. The categories and severities are on
+0 when the file is valid and 3 otherwise. `limit` warnings alone leave it valid. The categories and severities are on
 [Validation](validation.md#diagnostics). The command adds these:
 
 | Category | Severity | Source |
@@ -200,7 +200,7 @@ version whose nodes and fields cover it (`requiredVersion`).
 | Key of `--json` | Value |
 |---|---|
 | `file` | The input path |
-| `valid` | Whether `diagnostics` is empty |
+| `valid` | Whether `diagnostics` is empty or has only `limit` warnings |
 | `profileFit`, `versionFit` | As above |
 | `diagnostics` | Objects with `category`, `severity`, `message` and, when the line is known, `line` |
 | `hints` | The same, for [hints](validation.md#hints) |

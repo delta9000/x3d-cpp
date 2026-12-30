@@ -378,6 +378,7 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
       case Category::ProfileToken: category = X3D_DIAGNOSTIC_CATEGORY_READER; break;
       case Category::Version: category = X3D_DIAGNOSTIC_CATEGORY_VERSION; break;
       case Category::Route: category = X3D_DIAGNOSTIC_CATEGORY_ROUTE; break;
+      case Category::ProfileLimit: // the one warning of this category without assets
       case Category::ProfileExceeded: category = X3D_DIAGNOSTIC_CATEGORY_PROFILE; break;
       case Category::DuplicateMeta: category = X3D_DIAGNOSTIC_CATEGORY_DUPLICATE_META; break;
       case Category::UnusedProto: category = X3D_DIAGNOSTIC_CATEGORY_UNUSED_PROTO; break;

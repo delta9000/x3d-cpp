@@ -2,7 +2,7 @@
 title: Validation
 summary: Look up sdk::validate, its diagnostic categories, the profile and version fit, and non-throwing document loads.
 tags: [subsystem, validate, diagnostics, profile, version, load]
-updated: 2026-12-26
+updated: 2026-12-30
 related:
   - cli-suite.md
   - parse-readers.md
@@ -103,7 +103,7 @@ the same number.
 
 | Category (token) | Severity | Option | Source |
 |---|---|---|---|
-| `Range` (`range`) | warning or error | always | A warning for an out-of-range value (`collectRangeWarnings`); an error for a value a node's rules or a profile's file limits exclude |
+| `Range` (`range`) | warning or error | always | A warning for an out-of-range value (`collectRangeWarnings`); an error for a value a node's rules exclude |
 | `Proto` (`proto`) | warning or error | always | A warning for an unresolved EXTERNPROTO or a reused built-in name; an error for an interface mismatch (a field the interface does not declare, a type or access type that differs, an IS or ROUTE in a PROTO body that names something missing), a cyclic or malformed declaration, a repeated field name and, from X3D 4.0 on, an instance without a declaration |
 | `Inline` (`inline`) | warning | always | An Inline that did not load, in the file itself or inside one it loads |
 | `UnknownNode` (`node`), `UnknownField` (`field`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)). Every reader keeps an unknown node as opaque content; a USE inside the node it names is dropped |
@@ -118,9 +118,17 @@ the same number.
 | `Route` (`route`) | error | `routes` | A ROUTE to a missing DEF (IMPORTed names exempt) or one the bridge rejects |
 | `HAnim` (`hanim`) | warning or error | `hanim` | [H-Anim](hanim.md#standard-names-and-levels-of-articulation) checks |
 | `ProfileExceeded` (`profile`) | error | `profile` | A component above the declared profile and its `<component>` statements |
+| `ProfileLimit` (`limit`) | warning | `profile` | More than every browser of the declared profile must support, such as 15,000 indices. The file [stays valid](#size-limits) |
 | `DefName` (`def`) | warning | `defNames` | A DEF or IMPORT AS name that is not an XML Name |
 | `DefName` (`def`) | error | always | A DEF, IMPORT AS or EXPORT AS name used twice |
 | `Asset` (`asset`) | warning | `assetFiles` | A texture, movie, sound or Script url list naming only local files that cannot be read |
+
+The C API has no category of its own for `ProfileLimit`: it is
+`X3D_DIAGNOSTIC_CATEGORY_PROFILE` with the severity `WARNING`.
+
+`ValidationReport::valid()` is true when the report has nothing but `ProfileLimit`
+diagnostics. The `x3d validate` exit code, its `valid` key and the `valid` member of X3DRC
+`scene.export` use it.
 
 `ValidateOptions` enables the routes, HAnim, profile-level and DEF-name
 checks by default. The cli-gate verdict omits them, and the import verifier
@@ -132,7 +140,9 @@ fragments recovered by the parser.
 
 For X3D 4.0 Immersive and Full, supplying
 `ValidateOptions.resourceResolver` checks the resolved `AudioClip.url`
-against the profile's 30-second uncompressed PCM WAV limit. The check uses
+against the profile's 30-second uncompressed PCM WAV limit. A longer clip or
+another format is a `limit` warning, and a clip that does not resolve is a
+`profile` error. The check uses
 the stored frame count and sample rate before playback speed is applied.
 It follows URL order, falls back past unavailable or unsupported formats,
 and reports a pending result for an earlier unresolved request. Inline
@@ -157,7 +167,15 @@ A DEF name is an XML Name: a letter, `_`, `:` or a non-ASCII byte, followed by
 those, digits, `.` or `-`. `Cube.001` is valid; `my cube`, `1abc`, `a#b` and `a,b`
 are not.
 
-Strict X3D 4.0 validation applies the string and grouping file limits to
+### Size limits
+
+The profile annexes of X3D 4.0 have a column of file limits. Annex F says a file above one
+may not load in every browser that supports the profile. Being within them is
+not among the conditions for a valid file (§6.2.1), so a value above one is a `limit` warning.
+The runtime of this SDK has its own [budgets](parse-readers.md), which are larger.
+The checks apply to documents that declare version 4.0.
+
+The string and grouping file limits apply to
 nodes listed in Annexes B–F, H and M. General string limits count UTF-8
 octets and MFString entries. The `Text` limits count characters. Listed
 grouping nodes use a 500-child ceiling except in CADInterchange, which

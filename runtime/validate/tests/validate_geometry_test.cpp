@@ -25,8 +25,8 @@ TEST_CASE("validate checks the profile limit on authored Normal arrays") {
           "'/></TriangleSet></Shape></Scene></X3D>";
       return parse(xml.c_str());
     };
-    CHECK(only(scene(normals), Category::Range).empty());
-    const auto over = only(scene(normals + "0 0 1"), Category::Range);
+    CHECK(only(scene(normals), Category::ProfileLimit).empty());
+    const auto over = only(scene(normals + "0 0 1"), Category::ProfileLimit);
     if (profile == "MPEG4Interactive" || profile == "CADInterchange") {
       CHECK(over.empty());
     } else {
@@ -83,10 +83,10 @@ TEST_CASE("validate checks profile-specific geometric property array limits") {
     for (std::size_t i = coordinate ? 3 : 0; i < c.count; ++i) values += c.tuple;
     const auto atLimit = doc();
     REQUIRE(atLimit.scene.resolve("Data"));
-    CHECK(only(atLimit, Category::Range).empty());
+    CHECK(only(atLimit, Category::ProfileLimit).empty());
     values += c.tuple;
     const auto over = doc();
-    const auto issues = only(over, Category::Range);
+    const auto issues = only(over, Category::ProfileLimit);
     if (c.item.empty()) {
       CHECK(issues.empty());
     } else {
@@ -96,7 +96,7 @@ TEST_CASE("validate checks profile-specific geometric property array limits") {
           " in " + std::string(c.profile));
       sdk::ValidateOptions options;
       options.profile = false;
-      CHECK(sdk::validate(over, options).valid());
+      CHECK(sdk::validate(over, options).diagnostics.empty());
     }
   }
 }
@@ -116,9 +116,9 @@ TEST_CASE("validate checks both Color field limits by tuple count") {
         return parse(xml.c_str());
       };
       for (int i = 0; i < 15000; ++i) values += tuple;
-      CHECK(sdk::validate(doc()).valid());
+      CHECK(sdk::validate(doc()).diagnostics.empty());
       values += tuple;
-      const auto issues = only(doc(), Category::Range);
+      const auto issues = only(doc(), Category::ProfileLimit);
       REQUIRE(issues.size() == 1);
       CHECK(bare(issues.front().message) == std::string(type) +
           ".color allows at most 15,000 colors in " + std::string(profile));
@@ -138,8 +138,8 @@ TEST_CASE("validate applies PointSet capacity independently of the Coordinate ar
           "'/></PointSet></Shape></Scene></X3D>";
       return parse(xml.c_str());
     };
-    CHECK(sdk::validate(doc(points)).valid());
-    const auto issues = only(doc(points + "0 0 0"), Category::Range);
+    CHECK(sdk::validate(doc(points)).diagnostics.empty());
+    const auto issues = only(doc(points + "0 0 0"), Category::ProfileLimit);
     if (profile == "CADInterchange") {
       CHECK(issues.empty());
     } else {
@@ -158,7 +158,7 @@ TEST_CASE("Full profile validates background colors and node-specific NURBS capa
   for (int i = 0; i < 15001; ++i) colors += "1 0 0 ";
   for (const std::string type : {"Background", "TextureBackground"}) {
     CAPTURE(type);
-    const auto colorIssues = only(document("<" + type + " skyColor='" + colors + "'/>"), Category::Range);
+    const auto colorIssues = only(document("<" + type + " skyColor='" + colors + "'/>"), Category::ProfileLimit);
     REQUIRE(colorIssues.size() == 1);
     CHECK(bare(colorIssues.front().message) == type + ".skyColor allows at most 15,000 values in Full");
   }
@@ -168,8 +168,8 @@ TEST_CASE("Full profile validates background colors and node-specific NURBS capa
   const auto curve = [&](const std::string &payload) {
     return document("<NurbsCurve2D controlPoint='" + payload + "'/>");
   };
-  CHECK(only(curve(points), Category::Range).empty());
-  const auto issues = only(curve(points + "1 1"), Category::Range);
+  CHECK(only(curve(points), Category::ProfileLimit).empty());
+  const auto issues = only(curve(points + "1 1"), Category::ProfileLimit);
   REQUIRE(issues.size() == 1);
   CHECK(bare(issues.front().message) == "NurbsCurve2D.controlPoint allows at most 1,500 points in Full");
 }
@@ -186,8 +186,8 @@ TEST_CASE("Full profile validates NURBS control nets and their dependent arrays"
   };
   const auto check = [&](const auto &build, const std::string &accepted, const std::string &extra,
                          std::string_view message) {
-    CHECK(only(world(build(accepted)), Category::Range).empty());
-    const auto issues = only(world(build(accepted + extra)), Category::Range);
+    CHECK(only(world(build(accepted)), Category::ProfileLimit).empty());
+    const auto issues = only(world(build(accepted + extra)), Category::ProfileLimit);
     REQUIRE(issues.size() == 1);
     CHECK(bare(issues.front().message) == message);
   };
@@ -230,7 +230,7 @@ TEST_CASE("Full profile validates NURBS control nets and their dependent arrays"
       "</ProtoBody></ProtoDeclare><ProtoInstance name='Curve'><fieldValue name='points'>"
       "<CoordinateDouble point='" + points + "0 0 0'/>"
       "</fieldValue></ProtoInstance></Scene></X3D>").c_str());
-  const auto issues = only(viaIs, Category::Range);
+  const auto issues = only(viaIs, Category::ProfileLimit);
   REQUIRE(issues.size() == 1);
   CHECK(bare(issues.front().message) == "NurbsCurve.controlPoint allows at most 1,500 points in Full");
 }
@@ -353,7 +353,7 @@ TEST_CASE("Full profile validates vertex matrix arrays supplied directly and thr
     };
     for (int i = 0; i < 257; ++i) values += value;
     CHECK(only(document(authored(std::string_view(values).substr(0, 256 * value.size()))),
-               Category::Range).empty());
+               Category::ProfileLimit).empty());
     const auto direct = authored(values);
     const auto viaIs = "<ProtoDeclare name='Mesh'><ProtoInterface>"
         "<field name='basis' accessType='initializeOnly' type='" + type + "'/>"
@@ -364,11 +364,11 @@ TEST_CASE("Full profile validates vertex matrix arrays supplied directly and thr
         "<fieldValue name='basis' value='" + values + "'/></ProtoInstance>";
     const auto message = node + ".value allows at most 256 values in Full";
     for (const auto &content : {direct, viaIs}) {
-      const auto issues = only(document(content), Category::Range);
+      const auto issues = only(document(content), Category::ProfileLimit);
       REQUIRE(issues.size() == 1);
       CHECK(bare(issues.front().message) == message);
     }
-    CHECK(only(document(direct, "3.3"), Category::Range).empty());
+    CHECK(only(document(direct, "3.3"), Category::ProfileLimit).empty());
 
     const auto inlineDoc = sdk::parseDocument(
         R"(<X3D version='4.0' profile='Full'><Scene><Inline url='"matrices.x3d"'/></Scene></X3D>)",
@@ -377,7 +377,7 @@ TEST_CASE("Full profile validates vertex matrix arrays supplied directly and thr
           return std::make_shared<sdk::Scene>(std::move(child.scene));
         });
     REQUIRE(inlineDoc.scene.expandedInlineScenes.size() == 1);
-    const auto issues = only(inlineDoc, Category::Range);
+    const auto issues = only(inlineDoc, Category::ProfileLimit);
     REQUIRE(issues.size() == 1);
     CHECK(bare(issues.front().message) == message);
   }
@@ -520,7 +520,7 @@ TEST_CASE("validate enforces geometry index and primitive limits by profile") {
   const auto issues = [](std::string_view profile, std::string_view node, const std::string &attributes) {
     const auto xml = "<X3D version='4.0' profile='" + std::string(profile) + "'><Scene><Shape><" +
         std::string(node) + " " + attributes + "/></Shape></Scene></X3D>";
-    return only(parse(xml.c_str()), Category::Range);
+    return only(parse(xml.c_str()), Category::ProfileLimit);
   };
   const auto has = [](const auto &diagnostics, std::string_view text) {
     return std::ranges::any_of(diagnostics, [&](const auto &d) {
@@ -573,7 +573,7 @@ TEST_CASE("validate counts authored triangles across complete groups and their r
   const auto issues = [](std::string_view profile, const std::string &mesh) {
     const auto xml = "<X3D version='4.0' profile='" + std::string(profile) +
         "'><Scene><Shape>" + mesh + "</Shape></Scene></X3D>";
-    return only(parse(xml.c_str()), Category::Range);
+    return only(parse(xml.c_str()), Category::ProfileLimit);
   };
   const auto coords = [](int count, std::string_view tuple) {
     std::string values;
@@ -640,20 +640,20 @@ TEST_CASE("profile index limits apply to every IndexedFaceSet array and each sou
     return parse(("<X3D version='4.0' profile='" + std::string(profile) + "'><Scene>" + body +
         "</Scene></X3D>").c_str());
   };
-  CHECK(only(scene("Interchange", face(65534)), Category::Range).empty());
-  CHECK(only(scene("Interchange", face(65535)), Category::Range).size() == 3);
+  CHECK(only(scene("Interchange", face(65534)), Category::ProfileLimit).empty());
+  CHECK(only(scene("Interchange", face(65535)), Category::ProfileLimit).size() == 3);
   for (const std::string_view profile : {"Immersive", "Full", "MedicalInterchange"}) {
     CAPTURE(profile);
     const auto proto = [](const std::string &body) {
       return "<ProtoDeclare name='Example'><ProtoBody>" + body +
           "</ProtoBody></ProtoDeclare>";
     };
-    CHECK(only(scene(profile, proto(face(14999))), Category::Range).empty());
-    CHECK(only(scene(profile, proto(face(15000))), Category::Range).size() == 3);
+    CHECK(only(scene(profile, proto(face(14999))), Category::ProfileLimit).empty());
+    CHECK(only(scene(profile, proto(face(15000))), Category::ProfileLimit).size() == 3);
     std::string indices;
     for (int i = 0; i < 3750; ++i) indices += "0 1 2 -1 ";
     const auto oversized = only(scene(profile, proto(
-        "<Shape><IndexedFaceSet coordIndex='" + indices + "'/></Shape>")), Category::Range);
+        "<Shape><IndexedFaceSet coordIndex='" + indices + "'/></Shape>")), Category::ProfileLimit);
     REQUIRE(oversized.size() == 1);
     CHECK(bare(oversized.front().message).ends_with("fewer than 15,000 coordIndex entries"));
   }
@@ -664,7 +664,7 @@ TEST_CASE("profile index limits apply to every IndexedFaceSet array and each sou
         return std::make_shared<sdk::Scene>(std::move(child.scene));
       });
   REQUIRE(inlined.scene.expandedInlineScenes.size() == 1);
-  CHECK(only(inlined, Category::Range).size() == 3);
+  CHECK(only(inlined, Category::ProfileLimit).size() == 3);
 }
 
 TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
@@ -682,10 +682,10 @@ TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
   };
   for (const std::string profile : {"Interchange", "Interactive", "MPEG4Interactive"}) {
     CAPTURE(profile);
-    CHECK(only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 -1"), Category::Range).empty());
+    CHECK(only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 -1"), Category::ProfileLimit).empty());
     CHECK(profileValues(mesh(profile, "0 1 2 3 4 5 6 7 8 9 -1")).empty());
 
-    const auto oversized = only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 10 -1"), Category::Range);
+    const auto oversized = only(mesh(profile, "0 1 2 3 4 5 6 7 8 9 10 -1"), Category::ProfileLimit);
     REQUIRE(oversized.size() == 1);
     CHECK(bare(oversized.front().message).ends_with("at most 10 vertices per face"));
 
@@ -698,16 +698,16 @@ TEST_CASE("Interchange-family profiles validate IndexedFaceSet file limits") {
 
   std::string faces;
   for (int i = 0; i < 5000; ++i) faces += "0 1 2 -1 ";
-  CHECK(only(mesh("Interchange", faces), Category::Range).empty());
+  CHECK(only(mesh("Interchange", faces), Category::ProfileLimit).empty());
   faces += "0 1 2 -1 ";
-  const auto tooManyFaces = only(mesh("Interchange", faces), Category::Range);
+  const auto tooManyFaces = only(mesh("Interchange", faces), Category::ProfileLimit);
   REQUIRE(tooManyFaces.size() == 1);
   CHECK(bare(tooManyFaces.front().message).ends_with("at most 5,000 faces"));
 
   faces.clear();
   for (int i = 0; i < 16383; ++i) faces += "0 1 2 -1 ";
   faces += "0 1 2";
-  const auto tooManyIndices = only(mesh("Interchange", faces), Category::Range);
+  const auto tooManyIndices = only(mesh("Interchange", faces), Category::ProfileLimit);
   REQUIRE(tooManyIndices.size() == 2);
   CHECK(bare(tooManyIndices.front().message).ends_with("fewer than 65,535 coordIndex entries"));
 }
@@ -887,7 +887,7 @@ TEST_CASE("Immersive and Full limit Extrusion crossSection points times spine po
     for (int i = 0; i < spinePoints; ++i) spine += "0 " + std::to_string(i) + " 0 ";
     const std::string xml = "<X3D version='4.0' profile='" + profile + "'><Scene><Shape><Extrusion crossSection='" +
         crossSection + "' spine='" + spine + "'/></Shape></Scene></X3D>";
-    return only(parse(xml.c_str()), Category::Range);
+    return only(parse(xml.c_str()), Category::ProfileLimit);
   };
   for (const std::string profile : {"Immersive", "Full"}) {
     CAPTURE(profile);
@@ -914,12 +914,12 @@ TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fie
     CAPTURE(profile);
     for (const std::string field : {"coordIndex", "colorIndex", "normalIndex", "texCoordIndex"}) {
       CAPTURE(field);
-      CHECK(only(mesh(profile, field + "='" + belowLimit + "'"), Category::Range).empty());
-      const auto oversized = only(mesh(profile, field + "='" + atLimit + "'"), Category::Range);
+      CHECK(only(mesh(profile, field + "='" + belowLimit + "'"), Category::ProfileLimit).empty());
+      const auto oversized = only(mesh(profile, field + "='" + atLimit + "'"), Category::ProfileLimit);
       REQUIRE(oversized.size() == 1);
       CHECK(bare(oversized.front().message).ends_with("fewer than 15,000 " + field + " entries"));
     }
-    const auto longFace = only(mesh(profile, "coordIndex='0 1 2 3 4 5 6 7 8 9 10 -1'"), Category::Range);
+    const auto longFace = only(mesh(profile, "coordIndex='0 1 2 3 4 5 6 7 8 9 10 -1'"), Category::ProfileLimit);
     REQUIRE(longFace.size() == 1);
     CHECK(bare(longFace.front().message).ends_with("at most 10 vertices per face"));
 
@@ -927,12 +927,12 @@ TEST_CASE("Immersive, Full and MedicalInterchange limit IndexedFaceSet index fie
     // 15,000-entry index cap only short faces can reach that boundary.
     std::string shortFaces;
     for (int i = 0; i < 5000; ++i) shortFaces += "0 -1 ";
-    CHECK(only(mesh(profile, "coordIndex='" + shortFaces + "'"), Category::Range).empty());
-    const auto tooManyFaces = only(mesh(profile, "coordIndex='" + shortFaces + "0 -1'"), Category::Range);
+    CHECK(only(mesh(profile, "coordIndex='" + shortFaces + "'"), Category::ProfileLimit).empty());
+    const auto tooManyFaces = only(mesh(profile, "coordIndex='" + shortFaces + "0 -1'"), Category::ProfileLimit);
     REQUIRE(tooManyFaces.size() == 1);
     CHECK(bare(tooManyFaces.front().message).ends_with("at most 5,000 faces"));
   }
-  CHECK(only(mesh("Interchange", "coordIndex='" + atLimit + "'"), Category::Range).empty());
+  CHECK(only(mesh("Interchange", "coordIndex='" + atLimit + "'"), Category::ProfileLimit).empty());
 }
 
 TEST_CASE("Contour2D segments join and close (27.4.1)") {

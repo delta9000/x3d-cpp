@@ -10,6 +10,7 @@
 #include "ProfileFit.hpp"
 #include "X3DDocument.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -41,6 +42,7 @@ enum class DiagnosticCategory : std::uint8_t {
   DefName,        ///< "def": invalid DEF name or an authored name collision
   UnknownField,   ///< "field": a field name the node type does not have
   Syntax,         ///< "syntax": malformed syntax or invalid scene structure
+  ProfileLimit,   ///< "limit": more than a browser of the declared profile must support
   Asset,          ///< "asset": a local file a url list names does not resolve
   Hint,           ///< "hint": valid content without effect (sceneHints only)
 };
@@ -87,7 +89,13 @@ struct ValidationReport {
   /// The lowest X3D version whose node and field set covers the scene; 3.0
   /// without ValidateOptions::fits.
   core::X3DVersion versionFit{3, 0};
-  bool valid() const { return diagnostics.empty(); }
+  /// No diagnostic but ProfileLimit warnings: a file above what every browser of
+  /// its profile must support is still valid (ISO/IEC 19775-1, 6.2.1 and 6.3.1).
+  bool valid() const {
+    return std::ranges::all_of(diagnostics, [](const Diagnostic &d) {
+      return d.category == DiagnosticCategory::ProfileLimit;
+    });
+  }
 };
 
 /// Every diagnostic for `doc`, in a stable order: reader diagnostics, document

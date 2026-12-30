@@ -252,6 +252,14 @@ fi
 check "extract names a malformed file inside an Inline once" \
     "$("$CLI" extract "$TD/nested/top.x3d" -o "$TD/nested/top.stl" 2>&1 >/dev/null | grep -c "could not load .bad.x3d")" "1"
 
+# A size above the profile's file limits is a warning, and the file stays valid.
+python3 -c 'print("<X3D version=\"4.0\" profile=\"Full\"><Scene><PositionInterpolator DEF=\"P\" key=\"" + " ".join(str(i / 1000) for i in range(1001)) + "\" keyValue=\"" + "0 0 0 " * 1001 + "\"/></Scene></X3D>")' > "$TD/long.x3d"
+out=$("$CLI" validate "$TD/long.x3d" 2>&1)
+check "validate accepts a file above a size limit" "$?" "0"
+check "validate names the size limit" "$(grep -c '1,000' <<< "$out")" "1"
+check "validate --json calls that file valid" \
+    "$("$CLI" validate --json "$TD/long.x3d" 2>/dev/null | python3 -c 'import json, sys; r = json.load(sys.stdin); print(r["valid"], r["diagnostics"][0]["category"])')" "True limit"
+
 out=$("$CLI" validate "$FIXTURE_PROFILE" 2>&1)
 check "validate profile-exceed exits 3" "$?" "3"
 if [[ "$out" == *"TouchSensor"* || "$out" == *"PointingDeviceSensor"* ]]; then

@@ -475,4 +475,26 @@ TEST_CASE("scene.export can check that its text loads") {
     CHECK_FALSE(result(out)->member("problem"));
   }
   CHECK_FALSE(result(ed.call("scene.export"))->member("loads"));
+  CHECK_FALSE(result(ed.call("scene.export"))->member("valid"));
+}
+
+TEST_CASE("scene.export tells whether its text is valid, not only whether it loads") {
+  ViewWorld h(R"({"tokens": {"ed": "editor"}, "structure": "editor"})");
+  Client ed(h);
+  ed.hello("ed");
+  const auto checked = [&] { return *result(ed.call("scene.export", R"({"check":true})")); };
+  CHECK(checked().member("valid")->boolean);
+  CHECK_FALSE(checked().member("findings"));
+  // An Inline or EXTERNPROTO that is not read here is no finding.
+  ed.call("update.structure", R"({"edits":[{"edit":"insert","text":"<Inline url='\"room.x3d\"'/>"}]})");
+  h.tick();
+  CHECK(checked().member("valid")->boolean);
+  ed.call("update.structure",
+          R"({"edits":[{"edit":"insert","text":"<Shape><IndexedFaceSet coordIndex='0 1 9 -1'><Coordinate point='0 0 0 1 0 0 0 1 0'/></IndexedFaceSet></Shape>"}]})");
+  h.tick();
+  const auto out = checked();
+  CHECK(out.member("loads")->boolean);
+  CHECK_FALSE(out.member("valid")->boolean);
+  REQUIRE(out.member("findings"));
+  CHECK(out.member("findings")->array().at(0).str().find("error: IndexedFaceSet coordIndex refers to a missing coordinate") == 0);
 }

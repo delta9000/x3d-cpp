@@ -604,16 +604,16 @@ class FeatureTests(unittest.TestCase):
             self.assertEqual({w.category for w in doc.warnings}, {abi.X3D_DIAGNOSTIC_CATEGORY_IMPORT})
 
     def test_validate_before_starting_a_session(self):
-        keys = " ".join(str(i / 1000) for i in range(1001))
-        xml = f"""<X3D version="4.0" profile="Full"><Scene>
-          <PositionInterpolator DEF="P" key="{keys}" keyValue="{'0 0 0 ' * 1001}"/>
+        xml = """<X3D version="4.0" profile="Full"><Scene>
+          <TimeSensor DEF="Clock"/>
+          <ROUTE fromNode="Clock" fromField="time" toNode="Absent" toField="set_fraction"/>
           </Scene></X3D>"""
         with LIB.read_string(xml) as doc:
-            with self.assertRaisesRegex(ValidationError, "1,000") as rejected:
+            with self.assertRaisesRegex(ValidationError, "Absent") as rejected:
                 doc.open(validate=True)
             self.assertEqual(rejected.exception.diagnostics, doc.validate())
             with doc.open() as scene:
-                self.assertEqual(scene.rejected_routes(), ())
+                self.assertEqual(scene.node("Clock").type, "TimeSensor")
         with self.assertRaises(ValidationError):
             LIB.load_string(xml, validate=True)
         with tempfile.TemporaryDirectory() as folder:
@@ -632,6 +632,19 @@ class FeatureTests(unittest.TestCase):
             self.assertTrue(any(d.severity == abi.X3D_DIAGNOSTIC_SEVERITY_WARNING for d in doc.validate()))
             with doc.open(validate=True) as scene:
                 self.assertEqual(scene.node("A").type, "Transform")
+
+    def test_a_profile_size_limit_is_a_warning(self):
+        keys = " ".join(str(i / 1000) for i in range(1001))
+        xml = f"""<X3D version="4.0" profile="Full"><Scene>
+          <PositionInterpolator DEF="P" key="{keys}" keyValue="{'0 0 0 ' * 1001}"/>
+          </Scene></X3D>"""
+        with LIB.read_string(xml) as doc:
+            found = doc.validate()
+            self.assertTrue(any("1,000" in d.message for d in found), found)
+            self.assertEqual({(d.category, d.severity) for d in found},
+                             {(abi.X3D_DIAGNOSTIC_CATEGORY_PROFILE, abi.X3D_DIAGNOSTIC_SEVERITY_WARNING)})
+            with doc.open(validate=True) as scene:
+                self.assertEqual(scene.node("P").type, "PositionInterpolator")
 
     def test_hints_name_valid_content_without_effect(self):
         xml = """<X3D version="4.0" profile="Full"><Scene>

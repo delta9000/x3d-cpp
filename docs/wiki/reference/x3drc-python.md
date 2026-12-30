@@ -42,7 +42,7 @@ on exit.
 | `describe(at)` | `scene.describe` | `{h, path, type, fields}`, and for editors where the node stands and its box |
 | `tree(at=None, depth=2)` | `scene.tree`, every page | The rows below `at` or below the root nodes, as a list |
 | `routes(at=None)` | `scene.routes`, every page | The ROUTEs of the scene or at one node, as a list |
-| `export(at=None, encoding="XML", *, check=False)` | `scene.export` | `{world, tick, time, text, omitted?}`; with `check`, also `loads` and `problem?` |
+| `export(at=None, encoding="XML", *, check=False)` | `scene.export` | `{world, tick, time, text, omitted?}`; with `check`, also `loads`, `valid`, `problem?` and `findings?` |
 | `render(view=None, *, width=None, height=None)` | `view.render` | The [result](x3drc.md#pictures-and-clicks) with `png` as `bytes` |
 | `click(at=None, *, x=None, y=None, to=None, view=None, width=None, height=None)` | `pointer.click` | A `Submission`, whose final status has `click` |
 | `read(fields)` | `scene.read` | `{world, tick, time, fields}` |
@@ -163,7 +163,7 @@ others, or a role that does not exist, is a [failure](#failures) that the agent 
 | `x3d_tree` | `at`, `depth`, `cursor`, `limit` | `scene.tree` | One page |
 | `x3d_routes` | `at`, `cursor`, `limit` | `scene.routes` | One page |
 | `x3d_export` | `at`, `encoding` | `scene.export` | `{world, tick, time, text, omitted?}` |
-| `x3d_save` | `file` (`.x3d`, `.x3dv`, `.x3dj` or `.json`), `at`, `overwrite` | `scene.export` with `check` | `{file, bytes, loads, problem?, omitted?, …}` |
+| `x3d_save` | `file` (`.x3d`, `.x3dv`, `.x3dj` or `.json`), `at`, `overwrite` | `scene.export` with `check` | `{file, bytes, loads, valid, problem?, findings?, omitted?, …}` |
 | `x3d_read` | `fields` | `scene.read` | The read result |
 | `x3d_render` | `view`, `width`, `height` | `view.render` | An image, and the rest of the result as text |
 | `x3d_click` | `at`, or `x` and `y`; `to`, `view`, `width`, `height`, `watch`, `seconds` | `pointer.click`, then waits up to 30 s | The terminal status, with `effects` and `watched` |

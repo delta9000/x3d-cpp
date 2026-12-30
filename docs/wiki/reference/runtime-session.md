@@ -2,7 +2,7 @@
 title: RuntimeSession and SessionOptions
 summary: Session construction, configuration defaults, tick overloads, accessors, diagnostics and ownership.
 tags: [reference, sdk, session, embedding]
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - native-host-contract.md
   - subsystems/sdk-facade.md
@@ -340,7 +340,7 @@ it was.
 | `checkEdits(edits[, check])` | Throws what `editScene` would throw now, and changes nothing. |
 | `placements(node)` | Each place that holds a node: parent, field and index, with a null parent for the root nodes. A place in a PROTO body that an interface field stands for is that field of the instance. StaticGroup children are left out. |
 | `authored()` | An `AuthoredScene`, good until the next edit: `tree`, `placeOf` and `routes` read the scene as its author wrote it. A PROTO instance has its interface fields and no body, and an Inline the root nodes of its content. `changedSince(revision)` names the nodes whose children changed after a `sceneTopologyRevision()`, or nothing when they cannot be named. |
-| `writeScene([encoding, at, omitted, maxBytes])` | The scene as it is now, as XML, ClassicVRML or JSON text that loads back into the same scene, or into the node `at` with the PROTO declarations it needs. It has the edits, field writes and ROUTEs since the document loaded. Comments and layout are lost, an animated value is saved as it stands, and nodes that a Script built are saved like any others. Nodes and PROTOs that share a name get a number. `omitted` receives a sentence for each thing the text cannot say. `std::length_error` past `maxBytes`. |
+| `writeScene([encoding, at, omitted, maxBytes])` | The scene as it is now, as XML, ClassicVRML or JSON text that loads back into the same scene, or into the node `at` with the PROTO declarations it needs. It has the edits, field writes and ROUTEs since the document loaded. Comments and layout are lost, an animated value is saved as it stands, and nodes that a Script built are saved like any others. Nodes and PROTOs that share a name get a number. A 4.0 document whose content now needs X3D 4.1 is written as 4.1; a 3.x document keeps its version, because 4.0 reads some of its content differently. `omitted` receives a sentence for each thing the text cannot say. `std::length_error` past `maxBytes`. |
 
 The edits take the parent as a plain pointer and the child as a `std::shared_ptr`, as `createNodes`, `findDef`
 and `childNodes` give it. `placements` takes a `std::shared_ptr` too, and `NodeSlot::parent` is one. A

@@ -136,18 +136,18 @@ TEST_CASE("Full validates the authored 1000-pair interpolation limit and node ov
       "OrientationInterpolator", "PositionInterpolator", "PositionInterpolator2D",
       "ScalarInterpolator"}) {
     CAPTURE(type);
-    CHECK(only(doc(node(type, keys)), Category::Range).empty());
+    CHECK(only(doc(node(type, keys)), Category::ProfileLimit).empty());
     const auto overflow = doc(node(type, keys + "1000"));
-    const auto issues = only(overflow, Category::Range);
+    const auto issues = only(overflow, Category::ProfileLimit);
     REQUIRE(issues.size() == 1);
     CHECK(bare(issues.front().message) == std::string(type) + ".key allows at most 1,000 key-value pairs in Full");
     sdk::ValidateOptions options;
     options.profile = false;
-    CHECK(sdk::validate(overflow, options).valid());
+    CHECK(sdk::validate(overflow, options).diagnostics.empty());
   }
   for (const std::string_view type : {"SplinePositionInterpolator", "SplinePositionInterpolator2D",
       "SplineScalarInterpolator", "SquadOrientationInterpolator", "EaseInEaseOut"})
-    CHECK(only(doc(node(type, keys + "1000")), Category::Range).empty());
+    CHECK(only(doc(node(type, keys + "1000")), Category::ProfileLimit).empty());
   std::string splineValues;
   std::string squadValues;
   for (int i = 0; i <= 1000; ++i) {
@@ -155,9 +155,9 @@ TEST_CASE("Full validates the authored 1000-pair interpolation limit and node ov
     squadValues += "0 1 0 0 ";
   }
   CHECK(only(doc("<SplineScalarInterpolator key='" + keys + "1000' keyValue='" +
-      splineValues + "'/>"), Category::Range).empty());
+      splineValues + "'/>"), Category::ProfileLimit).empty());
   CHECK(only(doc("<SquadOrientationInterpolator key='" + keys + "1000' keyValue='" +
-      squadValues + "'/>"), Category::Range).empty());
+      squadValues + "'/>"), Category::ProfileLimit).empty());
 
   for (const std::string_view type : {"NurbsOrientationInterpolator", "NurbsPositionInterpolator",
                                      "NurbsSurfaceInterpolator"}) {
@@ -171,7 +171,7 @@ TEST_CASE("Full validates the authored 1000-pair interpolation limit and node ov
 
   const auto declaration = "<ProtoDeclare name='Motion'><ProtoBody>" +
       node("ScalarInterpolator", keys + "1000") + "</ProtoBody></ProtoDeclare>";
-  REQUIRE(only(doc(declaration), Category::Range).size() == 1);
+  REQUIRE(only(doc(declaration), Category::ProfileLimit).size() == 1);
   const auto inlineDoc = sdk::parseDocument(
       R"(<X3D version='4.0' profile='Full'><Scene><Inline url='"cap.x3d"'/></Scene></X3D>)",
       sdk::Encoding::XML, "", {}, [&](const auto &, const auto &) {
@@ -179,7 +179,7 @@ TEST_CASE("Full validates the authored 1000-pair interpolation limit and node ov
         return std::make_shared<sdk::Scene>(std::move(child.scene));
       });
   REQUIRE(inlineDoc.scene.expandedInlineScenes.size() == 1);
-  CHECK(only(inlineDoc, Category::Range).size() == 1);
+  CHECK(only(inlineDoc, Category::ProfileLimit).size() == 1);
 }
 
 TEST_CASE("validate enforces Annex B through E key counts for the profile node sets") {
@@ -196,8 +196,8 @@ TEST_CASE("validate enforces Annex B through E key counts for the profile node s
         return parse(("<X3D version='4.0' profile='" + std::string(profile) +
             "'><Scene><" + std::string(type) + " key='" + list + "'/></Scene></X3D>").c_str());
       };
-      CHECK(only(scene(keys), Category::Range).empty());
-      const auto over = only(scene(keys + "1000"), Category::Range);
+      CHECK(only(scene(keys), Category::ProfileLimit).empty());
+      const auto over = only(scene(keys + "1000"), Category::ProfileLimit);
       if (type == "CoordinateInterpolator2D") {
         CHECK(over.empty());
       } else {
@@ -236,11 +236,11 @@ TEST_CASE("validate checks interpolator row widths and profile-specific normal t
     std::string values;
     for (std::size_t i = 0; i < c.width * 2; ++i) values += c.tuple;
     const auto scene = [&] { return parse((opening + values + "'/></Scene></X3D>").c_str()); };
-    CHECK(sdk::validate(scene()).valid());
+    CHECK(sdk::validate(scene()).diagnostics.empty());
     values += c.tuple;
     values += c.tuple;
     const auto overflow = scene();
-    const auto issues = only(overflow, Category::Range);
+    const auto issues = only(overflow, Category::ProfileLimit);
     if (c.units.empty()) {
       CHECK(issues.empty());
     } else {
@@ -249,7 +249,7 @@ TEST_CASE("validate checks interpolator row widths and profile-specific normal t
           std::string(c.units) + " in " + std::string(c.profile));
       sdk::ValidateOptions options;
       options.profile = false;
-      CHECK(sdk::validate(overflow, options).valid());
+      CHECK(sdk::validate(overflow, options).diagnostics.empty());
     }
   }
 }

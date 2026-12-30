@@ -62,41 +62,70 @@ void Collector::field(const nodes::X3DNode &node, const core::FieldInfo &f) {
     uses.insert({node.nodeTypeName(), f.x3dName, f.since, node.sourceLine()});
 }
 
-void Collector::endpoint(const std::shared_ptr<nodes::X3DNode> &node,
-                         const std::string &name, const DynamicFieldStore &store) {
-  if (!node) return;
-  if (const auto f = endpointField(*node, store, name)) field(*node, *f);
+void Collector::endpoint(const nodes::X3DNode &node, const std::string &name,
+                         const DynamicFieldStore &store) {
+  if (const auto f = endpointField(node, store, name)) field(node, *f);
+}
+
+void Collector::type(const nodes::X3DNode &n) {
+  if (floor < n.introducedIn())
+    uses.insert({n.nodeTypeName(), {}, n.introducedIn(), n.sourceLine()});
+  // Values whose allowed range grew in a later version.
+  if (!(floor < X3DVersion{4, 1})) return;
+  int loa = -1;
+  const auto type = checks(n);
+  if (const auto *h = type.as<nodes::HAnimHumanoid>())
+    loa = h->getLoa();
+  else if (const auto *m = type.as<nodes::HAnimMotion>())
+    loa = m->getLoa();
+  if (loa > 4) uses.insert({n.nodeTypeName(), "loa " + std::to_string(loa),
+                            X3DVersion{4, 1}, n.sourceLine()});
+  if (const auto *sensor = type.as<nodes::X3DEnvironmentalSensorNode>()) {
+    const auto size = sensor->getSize();
+    if (size.x == -1 && size.y == -1 && size.z == -1)
+      uses.insert({n.nodeTypeName(), "size -1 -1 -1", X3DVersion{4, 1}, n.sourceLine()});
+  }
+}
+
+bool Collector::holdsNode(const nodes::X3DNode &n, const core::FieldInfo &f) {
+  if (!f.isReadable() || !f.get) return false;
+  const std::any value = f.get(n);
+  if (const auto *one = std::any_cast<core::SFNode>(&value)) return bool(*one);
+  const auto *many = std::any_cast<core::MFNode>(&value);
+  return many && std::ranges::any_of(*many, [](const auto &child) { return bool(child); });
 }
 
 void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
                      const AuthoredScalarFields &authored) {
   // Only a node with a second owner can be reached twice.
   if (!n || (n.use_count() > 1 && !seen.insert(n.get()).second)) return;
-  if (floor < n->introducedIn())
-    uses.insert({n->nodeTypeName(), {}, n->introducedIn(), n->sourceLine()});
-  for (const auto &f : n->fields())
-    if (floor < f.since && !f.isNode() && authored.contains(n, f.x3dName)) field(*n, f);
-  // Values whose allowed range grew in a later version.
-  if (floor < X3DVersion{4, 1}) {
-    int loa = -1;
-    const auto type = checks(*n);
-    if (const auto *h = type.as<nodes::HAnimHumanoid>())
-      loa = h->getLoa();
-    else if (const auto *m = type.as<nodes::HAnimMotion>())
-      loa = m->getLoa();
-    if (loa > 4) uses.insert({n->nodeTypeName(), "loa " + std::to_string(loa),
-                              X3DVersion{4, 1}, n->sourceLine()});
-    if (const auto *sensor = type.as<nodes::X3DEnvironmentalSensorNode>()) {
-      const auto size = sensor->getSize();
-      if (size.x == -1 && size.y == -1 && size.z == -1)
-        uses.insert({n->nodeTypeName(), "size -1 -1 -1", X3DVersion{4, 1}, n->sourceLine()});
+  own(*n, [&](const core::FieldInfo &f) { return authored.contains(n, f.x3dName); });
+  forEachChildNode(*n, [&](const core::FieldInfo &,
+                           const std::shared_ptr<nodes::X3DNode> &child) { node(child, authored); });
+}
+
+void Collector::statements(const Scene &scene) {
+  const auto described = [&](const char *statement, const auto &entries) {
+    constexpr X3DVersion since{4, 1};
+    if (!(floor < since)) return;
+    const auto first = std::find_if(entries.begin(), entries.end(),
+                                    [](const auto &e) { return !e.description.empty(); });
+    if (first != entries.end())
+      uses.insert({statement, "description", since, first->sourceLine});
+  };
+  described("IMPORT", scene.imports);
+  described("EXPORT", scene.exports);
+  for (const auto &decl : scene.protoDeclarations) {
+    if (!decl) continue;
+    described("IMPORT", decl->body.imports);
+    for (const auto &n : decl->body.nodes) node(n, decl->authoredScalarFields);
+    for (const auto &r : decl->body.routes) {
+      endpoint(findDef(decl->body.nodes, r.fromNode), r.fromField, *decl->authorFields);
+      endpoint(findDef(decl->body.nodes, r.toNode), r.toField, *decl->authorFields);
     }
+    for (const auto &is : decl->body.isConnections)
+      endpoint(is.node, is.nodeField, *decl->authorFields);
   }
-  forEachChildNode(*n, [&](const core::FieldInfo &f,
-                           const std::shared_ptr<nodes::X3DNode> &child) {
-    if (child) field(*n, f); // a node-valued field counts once it holds a node
-    node(child, authored);
-  });
 }
 
 } // namespace version_fit_detail
@@ -104,16 +133,6 @@ void Collector::node(const std::shared_ptr<nodes::X3DNode> &n,
 std::vector<VersionUse> versionUsesAbove(const Scene &scene,
                                          X3DVersion floor) {
   version_fit_detail::Collector c{floor, {}, {}, {}};
-  const auto described = [&](const char *statement, const auto &entries) {
-    constexpr X3DVersion since{4, 1};
-    if (!(floor < since)) return;
-    const auto first = std::find_if(entries.begin(), entries.end(),
-                                    [](const auto &e) { return !e.description.empty(); });
-    if (first != entries.end())
-      c.uses.insert({statement, "description", since, first->sourceLine});
-  };
-  described("IMPORT", scene.imports);
-  described("EXPORT", scene.exports);
   for (const auto &root : scene.rootNodes) c.node(root, scene.authoredScalarFields);
   for (const auto &r : scene.routes) {
     auto from = r.from.lock(), to = r.to.lock();
@@ -122,19 +141,7 @@ std::vector<VersionUse> versionUsesAbove(const Scene &scene,
     c.endpoint(from, r.fromField, *scene.authorFields);
     c.endpoint(to, r.toField, *scene.authorFields);
   }
-  for (const auto &decl : scene.protoDeclarations) {
-    if (!decl) continue;
-    described("IMPORT", decl->body.imports);
-    for (const auto &n : decl->body.nodes) c.node(n, decl->authoredScalarFields);
-    for (const auto &r : decl->body.routes) {
-      c.endpoint(version_fit_detail::findDef(decl->body.nodes, r.fromNode), r.fromField,
-                 *decl->authorFields);
-      c.endpoint(version_fit_detail::findDef(decl->body.nodes, r.toNode), r.toField,
-                 *decl->authorFields);
-    }
-    for (const auto &is : decl->body.isConnections)
-      c.endpoint(is.node, is.nodeField, *decl->authorFields);
-  }
+  c.statements(scene);
   return {c.uses.begin(), c.uses.end()};
 }
 

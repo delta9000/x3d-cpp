@@ -38,6 +38,7 @@ std::string_view categoryName(DiagnosticCategory category) {
   case Category::DefName: return "def";
   case Category::UnknownField: return "field";
   case Category::Syntax: return "syntax";
+  case Category::ProfileLimit: return "limit";
   case Category::Asset: return "asset";
   case Category::Hint: return "hint";
   }

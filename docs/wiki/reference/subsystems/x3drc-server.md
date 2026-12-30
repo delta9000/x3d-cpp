@@ -2,7 +2,7 @@
 title: X3DRC server
 summary: "The X3DRC server adapter: the component a host ticks, its WebSocket and stdio transports, and the tools built on it."
 tags: [subsystem, x3drc, protocol, control, websocket, mcp]
-updated: 2026-12-29
+updated: 2026-12-30
 related:
   - ../x3drc.md
   - ../../how-to/x3drc-embed-the-server.md
@@ -104,7 +104,7 @@ A host exception in a tick with no submission is rethrown to the host.
 | Service | Each `service()` handles one message per session, then goes round again until `Limits::serviceBudget` (4 ms) has passed. The rest stays queued and `waitForWork` returns at once, so neither the tick nor another session waits for a flood. A WebSocket peer that left loses its unhandled messages; piped input is answered to its end. |
 | Large values | `encodeValueWithin` stops at the room left in the reply or frame. One read, and one tick's frames for all sessions, encode a field once. After values that did not fit have cost four times the reply or frame, only values up to 4 KiB are tried. |
 | Session slots | A connection that has not said hello, and brought no bearer token, gives its slot to a newer one when `maxSessions` are open (oldest first, close code 4001). |
-| Structure | `scene.tree`, `scene.routes` and `scene.describe` read `RuntimeSession::authored()`, and `scene.export` writes with `writeScene`. The ROUTE list is kept until the scene's topology revision or the ROUTE table changes. A structure subscription holds the two revisions it last announced and nothing per change, so a slow peer costs no memory and loses nothing. |
+| Structure | `scene.tree`, `scene.routes` and `scene.describe` read `RuntimeSession::authored()`, and `scene.export` writes with `writeScene`, then loads and validates the text when asked to `check`. The ROUTE list is kept until the scene's topology revision or the ROUTE table changes. A structure subscription holds the two revisions it last announced and nothing per change, so a slow peer costs no memory and loses nothing. |
 | Edits | An `update.structure` is a submission with an `EditPlan`. Its text is parsed, checked and made part of the session on receipt, outside the scene. The tick runs `RuntimeSession::editScene` as the first thing before `tick`, then the ops as retained ingress and `send` as posted events, so the new nodes take part in that tick. A session keeps the last 32 nodes it removed. |
 | Clicks | A `pointer.click` is a submission with a `ClickPlan`. The tick it reaches aims with `aimAtNode` or `aimAtPoint` ([Views and presses](../runtime-session.md)) and presses, with a pointer of its own through `X3DExecutionContext::borrowPointer`, so the host can go on setting its pointer; each later tick moves on along the drag or releases. The queue waits meanwhile. The host has its pointer back after the release, and also when the client leaves, the host cancels the tick, the world faults or the server is destroyed. After a click that was cut short, the next one waits until a tick has let the button go. It needs `InteractionOptions::pointingSensors` in the session. |
 | Handles | One counter numbers the handles of all sessions, so none is issued twice. A session's handle table drops the handles of deleted nodes each time it doubles past 1,024. A dropped handle still answers `stale_handle`. |
