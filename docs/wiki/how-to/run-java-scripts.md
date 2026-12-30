@@ -37,7 +37,8 @@ from `$JAVA_HOME/bin`, else from `PATH`.
 
 ## Write the Script
 
-With an installed x3d-cpp, compile against `share/x3d_cpp/x3drc-script-host.jar` under the prefix.
+With the downloaded tools or an install, run `x3d` in place of `build/x3d` and compile against
+`share/x3d_cpp/x3drc-script-host.jar` in that folder.
 
 Implement `org.web3d.x3d.sai.X3DScriptImplementation` in a public class with a public
 no-argument constructor, and compile it against the host jar. Save this as `Bump.java`:

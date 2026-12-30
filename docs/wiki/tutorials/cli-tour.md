@@ -215,8 +215,8 @@ x3d run spin.x3d stop.txt
 }
 ```
 
-`physics` is `false` if you built the tool yourself with the `dev` preset. Read each line of `ticks`
-from left to right:
+`physics` is `false` if you built the tool yourself without `-DX3D_CPP_BUILD_PHYSICS=ON`. Read each
+line of `ticks` from left to right:
 
 - `events` lists every value delivered in that tick, in order: here the clock's
   outputs, then the interpolator's, then the box's rotation.
