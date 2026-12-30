@@ -19,6 +19,7 @@
 #include <assimp/material.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
+#include <assimp/version.h>
 
 #include <algorithm>
 #include <cctype>
@@ -135,6 +136,8 @@ public:
       const float unit = std::cbrt(std::fabs(static_cast<float>(s.mRootNode->mTransformation.Determinant())));
       if (std::isfinite(unit) && unit > 0) unit_ = unit;
     }
+    const unsigned major = aiGetVersionMajor();
+    fbxHalfAngle_ = hasExtension(path, {".fbx"}) && (major > 5 || (major == 5 && aiGetVersionMinor() >= 3));
   }
 
   void run() {
@@ -169,6 +172,7 @@ private:
   std::set<std::string> warned_;
   TextureFiles files_;
   float unit_ = 1; ///< metres per unit of the file
+  bool fbxHalfAngle_ = false; ///< mHorizontalFOV is the half angle
   std::unordered_map<std::string, int> nodeByName_;
   std::map<int, bool> animated_;
   std::vector<int> meshSkin_; ///< skin index each mesh's influences use
@@ -490,9 +494,10 @@ private:
         cam.xmag = c.mOrthographicWidth * unit_;
         cam.ymag = c.mOrthographicWidth * unit_ / aspect;
       } else {
-        // aiCamera documents mHorizontalFOV as the half angle, but the
-        // glTF, FBX and Collada importers all store the full angle.
-        cam.yfov = 2.0f * std::atan(std::tan(0.5f * c.mHorizontalFOV) / aspect);
+        // aiCamera documents mHorizontalFOV as the half angle. The glTF and
+        // Collada importers store the full angle, and the FBX one did before 5.3.
+        const float half = fbxHalfAngle_ ? c.mHorizontalFOV : 0.5f * c.mHorizontalFOV;
+        cam.yfov = 2.0f * std::atan(std::tan(half) / aspect);
       }
       // X3D measures these in world units, whatever the node's own scale.
       cam.znear = c.mClipPlaneNear * unit_;
