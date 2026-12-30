@@ -389,8 +389,7 @@ int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *
   x3d::sim::FieldTracer tracer(scene, sc.watch, &ctx.authorFields());
   tracer.traceNodeFields(true);
   for (const auto &spec : sc.watch) {
-    const std::string node = spec.substr(0, spec.rfind('.'));
-    if (!tracer.nodeNamed(node)) {
+    if (!tracer.splitSpec(spec).first) {
       errors << "error: scenario: watch names no node: " << spec << "\n";
       return 1;
     }
@@ -525,11 +524,10 @@ int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *
       }
     } else if (verb == "send") {
       const std::string &spec = a.words.size() > 1 ? a.words[1] : std::string();
-      const auto dot = spec.rfind('.'); // a node name can hold one
-      if (dot == std::string::npos) scenarioError(a.line, "send needs Node.field VALUE");
-      auto *node = const_cast<X3DNode *>(tracer.nodeNamed(spec.substr(0, dot)));
+      if (spec.find('.') == std::string::npos) scenarioError(a.line, "send needs Node.field VALUE");
+      auto [named, field] = tracer.splitSpec(spec);
+      auto *node = const_cast<X3DNode *>(named);
       if (!node) scenarioError(a.line, "send names no node: " + spec);
-      std::string field = spec.substr(dot + 1);
       const X3DFieldType *type = nullptr;
       const auto fields = x3d::runtime::effectiveFields(*node, ctx.authorFields());
       // The declared name, or an inputOutput field's set_ / _changed alias

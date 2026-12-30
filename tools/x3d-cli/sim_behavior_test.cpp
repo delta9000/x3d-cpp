@@ -196,3 +196,16 @@ TEST_CASE("a long PROTO name or DEF is not repeated in every trace name") {
     CHECK(tracer.nodeNamed(def ? "Group#99" : "Transform#0/Group#99"));
   }
 }
+
+TEST_CASE("a watched name can hold dots before and after the node") {
+  const auto doc = x3d::sdk::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene><Group DEF='A'/><Group DEF='A.b'/></Scene></X3D>", x3d::sdk::Encoding::XML);
+  const x3d::sim::FieldTracer tracer(doc.scene, {});
+  using Split = std::pair<const x3d::nodes::X3DNode *, std::string>;
+  const auto *a = tracer.nodeNamed("A"), *ab = tracer.nodeNamed("A.b");
+  CHECK(tracer.splitSpec("A.visible") == Split{a, "visible"});
+  CHECK(tracer.splitSpec("A.b.visible") == Split{ab, "visible"});
+  CHECK(tracer.splitSpec("A.loadURL.parameter") == Split{a, "loadURL.parameter"});
+  CHECK_FALSE(tracer.splitSpec("B.visible").first);
+  CHECK_FALSE(tracer.splitSpec("visible").first);
+}

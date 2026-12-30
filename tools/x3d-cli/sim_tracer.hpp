@@ -19,6 +19,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d::sim {
@@ -101,6 +102,14 @@ public:
     for (const NodeRec &rec : nodes_)
       if (rec.name == name) return rec.node;
     return nullptr;
+  }
+
+  /// The node that "Node.rest" starts with, and the rest. A node name can hold
+  /// dots, and so can the rest ("Script.loadURL.parameter"): the longest name wins.
+  std::pair<const X3DNode *, std::string> splitSpec(const std::string &spec) const {
+    for (auto dot = spec.rfind('.'); dot != std::string::npos && dot > 0; dot = spec.rfind('.', dot - 1))
+      if (const auto *node = nodeNamed(spec.substr(0, dot))) return {node, spec.substr(dot + 1)};
+    return {nullptr, {}};
   }
 
   /// Diff the current field values against the previous snapshot; returns the
