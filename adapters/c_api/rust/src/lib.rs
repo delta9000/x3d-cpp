@@ -8,9 +8,14 @@
 //! [`Session::find_def`] and then writes with [`Session::set_field`] and reads with
 //! [`Session::field`] and [`Session::body_state`].
 //!
-//! Calls without a method here, such as the render feed, are in [`sys`]: pass
-//! [`Session::as_ptr`] and turn the status into a [`Result`] with [`check`],
-//! [`out`] or [`sized`].
+//! A renderer starts with [`Session::snapshot`], calls [`Session::delta`] after
+//! each tick and reads each item that these name: [`Session::item_mesh`]
+//! or [`Session::item_deformed_mesh`], [`Session::item_material`] and
+//! [`Session::item_transform`].
+//!
+//! Calls without a method here are in [`sys`]: pass [`Session::as_ptr`] and
+//! [`Node::as_ptr`], and turn the status into a [`Result`] with [`check`],
+//! [`out`], [`sized`] or [`ptr_out`].
 
 /// The C ABI as bindgen reads it. `x3d_c.h` documents every call.
 #[allow(
@@ -28,7 +33,9 @@ pub mod sys {
 
 mod audio;
 mod document;
+mod edits;
 mod error;
+mod feed;
 mod fields;
 mod input;
 mod movie;
@@ -40,7 +47,11 @@ mod tiles;
 
 pub use audio::{AudioFeed, AudioPump, audio_queue};
 pub use document::{Cancel, Diagnostic, Document, Encoding, LoadOptions, Severity};
-pub use error::{Error, Result, Status, check, out, sized};
+pub use edits::{Edit, Listener, Place};
+pub use error::{Error, Result, Status, check, out, ptr_out, sized};
+pub use feed::{
+    BackMaterial, Changes, Environment, Layer, Material, Mesh, Step, Texture, projection,
+};
 pub use fields::{BodyState, Element, FieldInput, FieldOutput, Image, Item};
 pub use input::{Key, Modifiers, NavKey, Pointer, StringKey, Target};
 pub use movie::{Movie, MovieFrame, MovieInfo, MovieSource, MovieTexture};

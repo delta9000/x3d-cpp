@@ -36,7 +36,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 33u
+#define X3D_C_API_MINOR 34u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -815,8 +815,8 @@ X3D_C_API x3d_status x3d_session_item_order(const x3d_session *session, uint32_t
 X3D_C_API x3d_status x3d_session_item_transform(const x3d_session *session, uint32_t id,
                                                float world[16]); /* Column-major. */
 /* The placement's mesh in its local frame, to read with x3d_mesh_view and release
- * with x3d_mesh_free. ERR_NOT_FOUND for a placement without a mesh, such as
- * particles. */
+ * with x3d_mesh_free. It has no vertices for particles, and is the box of a
+ * volume: see x3d_item_info.kind. */
 X3D_C_API x3d_status x3d_session_item_mesh(const x3d_session *session, uint32_t id, x3d_mesh **out);
 
 /* Experimental. Borrows (a,b,orientation,0) per triangle until the next session
@@ -1966,6 +1966,12 @@ X3D_C_API x3d_status x3d_session_child_count(const x3d_session *session, const x
                                             const char *field, size_t *out);
 X3D_C_API x3d_status x3d_session_child_at(const x3d_session *session, const x3d_node *parent,
                                           const char *field, size_t index, const x3d_node **out);
+/* All of them at once, for a list that may be long: x3d_session_child_at reads
+ * the whole list on each call. Sized as x3d_session_item_lights. An empty place
+ * in the list is NULL. Added in minor 34. */
+X3D_C_API x3d_status x3d_session_children(const x3d_session *session, const x3d_node *parent,
+                                          const char *field, const x3d_node **out, size_t capacity,
+                                          size_t *count);
 /* One line of the running scene as an indented list, for a scene tree. The
  * strings are valid until the outline is freed. The outline calls were added in
  * minor 15. */

@@ -67,7 +67,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | Tick phase timings | `RuntimeSession::tick` with `TickTimings` | `x3d_session_tick_timed` | [Sessions](sessions.md) |
 | Node names and paths | `RuntimeSession::findDef`, `pathOf`, `findByPath`, `formatNodePath`, `parseNodePath` | `x3d_session_find_def`, `x3d_session_node_path`, `x3d_session_find_path` | [Sessions](sessions.md) |
 | Scene outline | `RuntimeSession::outline` | `x3d_session_outline`, `x3d_outline_count`, `x3d_outline_at` | [Sessions](sessions.md#outline) |
-| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `editScene`, `addRoute`, `removeRoute` | `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_create_diagnostics`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_edit`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
+| Live scene edits | `RuntimeSession::childNodes`, `createNodes`, `insertNode`, `removeNode`, `editScene`, `addRoute`, `removeRoute` | `x3d_session_children`, `x3d_session_child_at`, `x3d_session_create_nodes`, `x3d_session_create_diagnostics`, `x3d_session_insert`, `x3d_session_remove`, `x3d_session_edit`, `x3d_session_add_route`, `x3d_session_remove_route` | [Sessions](sessions.md#editing-a-running-scene) |
 | Movies | `SceneExtractor::movies`, `MovieDecoder`, `SoundSystem::setMovieTrack` | `x3d_session_movie_at`, `x3d_movie_open`, `x3d_movie_frame_at`, `x3d_session_set_movie` | [Render feed](render-feed.md#movies) |
 | Microphones and streams | `SoundSystem::setAudioInputOpener` | `x3d_session_options.audio_input_handler` | [Services](services.md#audio) |
 | The running scene as text | `RuntimeSession::writeScene` | `x3d_session_write` | [Sessions](sessions.md#editing-a-running-scene) |
@@ -297,6 +297,7 @@ What each minor added. A struct that came with a call is not listed.
 | 31 | `x3d_session_contact_count`, `x3d_session_contact_at`; `x3d_session_options.report_contacts` | [Services](services.md#contacts) |
 | 32 | `x3d_session_item_normal_frames`, `x3d_session_item_normal_frame_key`, `x3d_session_item_normal_frame_range` | [Render feed](render-feed.md#normal-map-frames) |
 | 33 | `x3d_session_set_window_pointer`, `x3d_session_item_path` | [Sessions](sessions.md#interaction) |
+| 34 | `x3d_session_children` | [Sessions](sessions.md#editing-a-running-scene) |
 
 ## Related
 

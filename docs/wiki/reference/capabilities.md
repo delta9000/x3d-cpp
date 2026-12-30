@@ -38,7 +38,7 @@ The interfaces can change until the first release ([API stability](api-stability
 | C++ SDK | `RuntimeSession` holds a document, its running context and its extractor. Full access to typed nodes; source only | [Runtime session](runtime-session.md), [SDK facade](subsystems/sdk-facade.md) |
 | C API | A C99 ABI for loading, validating, editing, importing and saving documents, running sessions, input, resources and the whole render feed. What only C++ reaches is listed there | [C API](c-api/index.md) |
 | Python | A package over the C API: load, edit, tick, listen, send input, read the render feed and write files. Every C struct and function also has a ctypes declaration | [Python API](python-api.md) |
-| Rust | The `x3d` crate over the C API: worlds, resources, input, typed fields, body states, contacts and a sound queue. The render feed goes through its raw bindings | [Rust crate](subsystems/rust-crate.md) |
+| Rust | The `x3d` crate over the C API: worlds, resources, input, typed fields, body states, contacts, a sound queue, the render feed, live edits and field listeners. Particles, volumes, splats and author shaders go through its raw bindings | [Rust crate](subsystems/rust-crate.md) |
 | Another process | X3DRC 0.2, JSON-RPC over WebSocket or stdio: query, read, watch and write under access rules, and insert, move and remove nodes where the policy allows it. With a server tool, a Python client, an MCP adapter and a browser console | [X3DRC](x3drc.md), [x3drc-serve](x3drc-serve.md), [Python client](x3drc-python.md) |
 | Command line | `x3d` validates, converts, simulates, imports, exports and serves scenes | [The x3d command line](subsystems/cli-suite.md) |
 

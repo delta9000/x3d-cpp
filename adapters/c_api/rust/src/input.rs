@@ -1,6 +1,6 @@
 use crate::{
     document::{c_string, text},
-    error::{Result, check, out, sized},
+    error::{Result, check, sized},
     session::Session,
     sys::*,
 };
@@ -73,124 +73,23 @@ pub enum StringKey {
     Delete,
 }
 
-type Vec3 = [f32; 3];
-struct Ray {
-    origin: Vec3,
-    direction: Vec3,
-    /// Distance to the far plane.
-    far: f32,
-}
-
-// The ray through (x, y) in [0, 1] from the lower left of a viewport.
-fn ray(c: &x3d_camera_data, x: f32, y: f32, aspect: f32) -> Ray {
-    let v = &c.view;
-    // The view is rigid, so its rotation's transpose turns eye to world.
-    let world = |d: Vec3| -> Vec3 {
-        std::array::from_fn(|i| v[i * 4] * d[0] + v[i * 4 + 1] * d[1] + v[i * 4 + 2] * d[2])
-    };
-    let eye = world([-v[12], -v[13], -v[14]]);
-    let far = if c.far_limited != 0 {
-        c.far_plane
-    } else {
-        f32::INFINITY
-    };
-    let (nx, ny) = (x * 2. - 1., y * 2. - 1.);
-    if c.ortho != 0 {
-        let [left, bottom, right, top] = c.ortho_extent;
-        let (mut w, mut h) = ((right - left) / 2., (top - bottom) / 2.);
-        if aspect > w / h {
-            w = h * aspect;
-        } else {
-            h = w / aspect;
-        }
-        let o = world([
-            (left + right) / 2. + nx * w,
-            (bottom + top) / 2. + ny * h,
-            0.,
-        ]);
-        return Ray {
-            origin: std::array::from_fn(|i| eye[i] + o[i]),
-            direction: world([0., 0., -1.]),
-            far,
-        };
-    }
-    let fov = if c.field_of_view > 0. {
-        c.field_of_view
-    } else {
-        std::f32::consts::FRAC_PI_4
-    };
-    // fieldOfView spans the smaller side.
-    let tan = (fov / 2.).tan();
-    let (tx, ty) = (tan * aspect.max(1.), tan * (1. / aspect).max(1.));
-    let d = world([nx * tx, ny * ty, -1.]);
-    let length = d.iter().map(|x| x * x).sum::<f32>().sqrt();
-    Ray {
-        origin: eye,
-        direction: d.map(|x| x / length),
-        far: far * length,
-    }
-}
-
 impl Session {
     /// Moves the pointer for the next tick. Call it for every press and release
-    /// as they happen: ticks take them one at a time, so none is lost.
+    /// as they happen: ticks take them one at a time, so none is lost, and a
+    /// click takes two ticks.
     pub fn set_pointer(&mut self, pointer: Pointer) -> Result<()> {
-        let [w, h] = self.size.map(|n| n as f32);
-        let aspect = w / h;
-        let (x, y) = (pointer.position[0] / w, 1. - pointer.position[1] / h);
-        // Each layer has its own camera and viewport, so one position is a
-        // different ray in each. Navigation uses the active layer's.
-        let mut own = None;
-        let mut rays = Vec::new();
-        for i in 0..out(|p| unsafe { x3d_session_layer_count(self.as_ptr(), p) })? {
-            let layer = sized::<x3d_layer_data>(|p, n| unsafe {
-                x3d_session_layer_at(self.as_ptr(), i, p, n)
-            })?;
-            let [left, right, bottom, top] = layer.viewport;
-            let (lw, lh) = (right - left, top - bottom);
-            if !(lw > 0. && lh > 0.) {
-                continue;
-            }
-            let camera = sized::<x3d_camera_data>(|p, n| unsafe {
-                x3d_session_layer_camera(self.as_ptr(), i, p, n)
-            })?;
-            let (u, v) = ((x - left) / lw, (y - bottom) / lh);
-            let r = ray(&camera, u, v, aspect * lw / lh);
-            let inside = (0. ..1.).contains(&u) && (0. ..1.).contains(&v);
-            rays.push(x3d_layer_ray {
-                struct_size: size_of::<x3d_layer_ray>() as _,
-                layer: layer.ordinal,
-                ray_origin: r.origin,
-                ray_direction: r.direction,
-                pick_distance: if inside && layer.pickable != 0 {
-                    r.far
-                } else {
-                    0.
-                },
-            });
-            if layer.active != 0 {
-                own = Some((u, v, r));
-            }
-        }
-        check(unsafe { x3d_session_set_layer_rays(self.as_ptr(), rays.as_ptr(), rays.len()) })?;
-        let (u, v, r) = match own {
-            Some(own) => own,
-            None => (x, y, ray(&self.camera()?, x, y, aspect)),
-        };
         let bit = |held, bit| if held { bit } else { 0 };
-        let raw = x3d_pointer {
-            struct_size: size_of::<x3d_pointer>() as _,
-            screen_x: u,
-            screen_y: v,
-            ray_origin: r.origin,
-            ray_direction: r.direction,
+        let raw = x3d_window_pointer {
+            struct_size: size_of::<x3d_window_pointer>() as _,
+            x: pointer.position[0],
+            y: pointer.position[1],
             present: pointer.present.into(),
             button: pointer.button.into(),
             modifiers: bit(pointer.modifiers.shift, X3D_MODIFIER_SHIFT)
                 | bit(pointer.modifiers.ctrl, X3D_MODIFIER_CTRL)
                 | bit(pointer.modifiers.alt, X3D_MODIFIER_ALT),
         };
-        check(unsafe { x3d_session_set_pointer(self.as_ptr(), &raw) })
+        check(unsafe { x3d_session_set_window_pointer(self.as_ptr(), &raw) })
     }
     /// What is under the pointer as of the last tick.
     pub fn target(&self) -> Result<Target> {

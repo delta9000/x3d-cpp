@@ -1,7 +1,7 @@
 //! Reading and writing fields as Rust values, for programs that do so every frame.
 use crate::{
-    document::{c_string, ptr_out, view_text},
-    error::{Error, Result, Status, check, out, sized},
+    document::{c_string, view_text},
+    error::{Error, Result, Status, check, out, ptr_out, sized},
     nodes::{Node, Value, single},
     session::Session,
     sys::*,
@@ -94,6 +94,9 @@ pub trait FieldOutput: Sealed + Sized {
     /// SAFETY: the value is live and laid out as its type says.
     #[doc(hidden)]
     unsafe fn read(value: &x3d_value) -> Option<Self>;
+    /// Whether a field of this type has such values.
+    #[doc(hidden)]
+    fn fits(field_type: x3d_field_type) -> bool;
 }
 
 impl<T: Sealed> Sealed for Vec<T> {}
@@ -141,6 +144,9 @@ impl<T: Element> FieldOutput for T {
         }
         unsafe { Some(T::read(elements::<T>(value)?.first()?)) }
     }
+    fn fits(field_type: x3d_field_type) -> bool {
+        T::TYPES.contains(&field_type)
+    }
 }
 impl<T: Element> FieldOutput for Vec<T> {
     unsafe fn read(value: &x3d_value) -> Option<Self> {
@@ -149,6 +155,9 @@ impl<T: Element> FieldOutput for Vec<T> {
         }
         let all = unsafe { elements::<T>(value)? };
         Some(all.iter().map(|raw| unsafe { T::read(raw) }).collect())
+    }
+    fn fits(field_type: x3d_field_type) -> bool {
+        field_type != single(field_type) && T::TYPES.contains(&single(field_type))
     }
 }
 

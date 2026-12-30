@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 33,
+ "minor": 34,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -121,6 +121,7 @@
   "x3d_session_check_anchor_world",
   "x3d_session_child_at",
   "x3d_session_child_count",
+  "x3d_session_children",
   "x3d_session_contact_at",
   "x3d_session_contact_count",
   "x3d_session_create",

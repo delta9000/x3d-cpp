@@ -44,6 +44,19 @@ TEST_CASE("C API walks a running scene and places, moves and removes created nod
   const x3d_node *first = nullptr;
   REQUIRE(x3d_session_child_at(session, nullptr, nullptr, 0, &first) == X3D_OK);
   CHECK(first == root);
+  const x3d_node *roots[3] = {};
+  REQUIRE(x3d_session_children(session, nullptr, nullptr, roots, 1, &count) == X3D_OK);
+  CHECK(count == 3);
+  CHECK((roots[0] == root && !roots[1]));
+  REQUIRE(x3d_session_children(session, nullptr, nullptr, roots, 3, &count) == X3D_OK);
+  for (size_t i = 0; i < 3; ++i) {
+    const x3d_node *at = nullptr;
+    CHECK(x3d_session_child_at(session, nullptr, nullptr, i, &at) == X3D_OK);
+    CHECK(roots[i] == at);
+  }
+  CHECK(x3d_session_children(session, root, "nope", roots, 3, &count) == X3D_ERR_NOT_FOUND);
+  CHECK(count == 0);
+  CHECK(x3d_session_children(session, nullptr, nullptr, nullptr, 1, &count) == X3D_ERR_ARGUMENT);
   REQUIRE(x3d_session_child_count(session, root, "children", &count) == X3D_OK);
   CHECK(count == 1);
   const x3d_node *shape = nullptr;

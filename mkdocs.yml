@@ -243,6 +243,7 @@ nav:
               - Room and device input: reference/subsystems/room-and-device-input.md
           - Extraction:
               - Extraction pipeline: reference/subsystems/extract.md
+              - Members of the drawing data: reference/subsystems/extract-members.md
               - Extraction delta contracts: reference/subsystems/extract-deltas.md
               - Layering: reference/subsystems/layering.md
               - Layout: reference/subsystems/layout.md
