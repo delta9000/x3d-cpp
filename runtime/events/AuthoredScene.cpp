@@ -267,40 +267,58 @@ const X3DNode *AuthoredScene::bodyOf(const X3DNode *node) {
 // The outermost instance that has the node in its body on every way up from it.
 // `within` holds the instances being climbed from: their own body may name them.
 const X3DNode *AuthoredScene::climb(const X3DNode *node, std::unordered_set<const X3DNode *> &within) {
-  std::unordered_map<const X3DNode *, const X3DNode *> from{{node, nullptr}}; // the node each was entered from
-  std::vector<const X3DNode *> pending{node};
+  // One way up is followed to its end before the next. Where it ends outside, the
+  // nodes on it are known to be outside, and a later climb stops there.
+  struct Step {
+    const X3DNode *node;
+    std::vector<const X3DNode *> up; // parents not followed yet
+  };
+  std::vector<Step> way;
+  std::unordered_set<const X3DNode *> seen;
   std::vector<const X3DNode *> instances;
   std::unordered_multimap<const X3DNode *, const X3DNode *> below; // parent -> the nodes that lead to it
   std::vector<const X3DNode *> inBody;                             // nodes that an instance has itself
-  while (!pending.empty()) {
-    const auto *at = pending.back();
-    pending.pop_back();
-    const auto enter = [&](const X3DNode *parent) {
-      below.emplace(parent, at);
-      if (from.emplace(parent, at).second) pending.push_back(parent);
-    };
-    const auto leavesBody = [&] { // so do the nodes on the way here
-      for (const auto *step = at; step; step = from.at(step)) outside_.insert(step);
-      return nullptr;
-    };
-    if (outside_.contains(at)) return leavesBody();
+  // Puts a node on the way. False when it is outside of PROTO bodies.
+  const auto follow = [&](const X3DNode *at) {
+    auto &up = way.emplace_back(Step{at, {}}).up;
+    if (outside_.contains(at)) return false;
     if (const auto known = above_.find(at); known != above_.end()) {
       if (known->second) {
         instances.push_back(known->second);
         inBody.push_back(at);
       }
-      continue;
+      return true;
     }
     for (const auto &edge : edgesOf(at)) {
-      if (!edge.parent) return leavesBody();
+      if (!edge.parent) return false;
       if (const auto shown = exposing(edge); !shown.empty()) {
-        for (const auto &field : shown) enter(field.node);
+        for (const auto &field : shown) up.push_back(field.node);
       } else if (edge.peer || (!edge.field.empty() && instanceOf(*edge.parent))) {
         instances.push_back(edge.parent);
         inBody.push_back(at);
       } else {
-        enter(edge.parent);
+        up.push_back(edge.parent);
       }
+    }
+    if (std::ranges::any_of(up, [&](const auto *parent) { return outside_.contains(parent); })) return false;
+    for (const auto *parent : up) below.emplace(parent, at);
+    return true;
+  };
+  seen.insert(node);
+  for (const auto *at = node; at;) {
+    if (!follow(at)) {
+      for (const auto &step : way) outside_.insert(step.node);
+      return nullptr;
+    }
+    at = nullptr;
+    while (!at && !way.empty()) {
+      auto &up = way.back().up;
+      if (up.empty()) {
+        way.pop_back();
+        continue;
+      }
+      if (seen.insert(up.back()).second) at = up.back();
+      up.pop_back();
     }
   }
   // Every way up was followed. Where they lead to one instance or to none, that
@@ -309,11 +327,11 @@ const X3DNode *AuthoredScene::climb(const X3DNode *node, std::unordered_set<cons
     while (!inBody.empty()) {
       const auto *at = inBody.back();
       inBody.pop_back();
-      if (from.erase(at) == 0) continue;
+      if (seen.erase(at) == 0) continue;
       above_.emplace(at, instances.front());
       for (auto [step, end] = below.equal_range(at); step != end; ++step) inBody.push_back(step->second);
     }
-    for (const auto &[at, _] : from) above_.emplace(at, nullptr);
+    for (const auto *at : seen) above_.emplace(at, nullptr);
   }
   within.insert(node);
   const X3DNode *found = nullptr;

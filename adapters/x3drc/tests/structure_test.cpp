@@ -335,6 +335,7 @@ TEST_CASE("x3drc structure: describing a node with thousands of parents") {
       "<ProtoDeclare name='Given'><ProtoBody><Group>" + given + "</Group></ProtoBody></ProtoDeclare>"
       "<Group DEF='Row'>" + rows + "</Group><ProtoInstance name='Net' DEF='Home'/><ProtoInstance name='Given' DEF='Away'/>"
       "<StaticGroup>" + pinned + "</StaticGroup></Scene></X3D>";
+  const auto load = std::chrono::steady_clock::now();
   Harness h({}, world.c_str(), kTokens);
   h.tick();
   const auto child = [](const X3DNode &node) {
@@ -344,6 +345,7 @@ TEST_CASE("x3drc structure: describing a node with thousands of parents") {
   };
   const auto &scene = h.rt->scene();
   const auto start = std::chrono::steady_clock::now();
+  const auto loaded = start - load;
   const auto pegs = h.rt->authored().placeOf(scene.resolve("Peg"));
   const auto boxes = h.rt->authored().worldBoxes(*scene.resolve("Peg"), 64);
   const auto inNet = h.rt->authored().placeOf(child(*child(*scene.resolve("Home"))));
@@ -358,8 +360,10 @@ TEST_CASE("x3drc structure: describing a node with thousands of parents") {
   CHECK(inGiven.slots.empty());
   CHECK(inGiven.instance == scene.resolve("Away"));
   CHECK_FALSE(still.instance);
-  MESSAGE("described in " << std::chrono::duration<double>(took).count() << " s");
-  CHECK(took < std::chrono::seconds(8)); // over 30 s where the time grows with the square, unoptimized
+  MESSAGE("described in " << std::chrono::duration<double>(took).count() << " s, loaded in "
+                          << std::chrono::duration<double>(loaded).count() << " s");
+  // Both grow with the size of the scene, and a slow machine slows both.
+  CHECK(took < 2 * loaded);
 }
 
 TEST_CASE("x3drc structure: a body node that its own Script names is still in the body") {
