@@ -138,6 +138,11 @@ the option off, an optional extension uses the core PNG or JPEG source when
 present. A required `KHR_texture_basisu` makes the import fail in that build.
 See [KTX2 decoding](system-texture-decode.md#ktx2-images).
 
+A texture with `EXT_texture_webp` keeps its PNG or JPEG source when it has one, since those are the
+formats every X3D browser reads, and else takes the WebP image. The image is written as it
+is: the C++ decoders here do not read WebP, while web browsers and the [native
+host](../examples/wgpu-host.md) do. The report lists it as approximated.
+
 ### What is refused or left out
 
 Each backend reports what it does not read in `ImportReport::warnings`. An
@@ -158,7 +163,7 @@ glTF refuses these files. All but the first check run before cgltf validates the
 
 | Backend | Warns about | Reads as |
 |---|---|---|
-| glTF | Every used extension it leaves unread, such as WebP, `KHR_materials_specular`, `sheen`, `iridescence` and `anisotropy` | The rest of the file |
+| glTF | Every used extension it leaves unread, such as `KHR_materials_specular`, `sheen`, `iridescence` and `anisotropy` | The rest of the file |
 | glTF | `KHR_materials_variants`, naming the variants and the materials that only they use | The default materials |
 | glTF | A transmission texture | Opaque, since X3D has no per-texel transmission |
 | glTF | A file with several scenes | |
@@ -315,8 +320,8 @@ by content hash, to `<assetsRoot>/assets/`, and gives `emitDocument()` a url
 relative to the output document. PNG and JPEG bytes are copied unchanged
 unless `recompress` is set. Raw embedded pixels (Assimp) are written as PNG.
 Other images are decoded with `ImportOptions::decoder` (for example the stb
-`TextureResolver`) and written as PNG; with no decoder they are copied as they
-are and listed in `TexturePlanReport::notWebSafe`.
+`TextureResolver`) and written as PNG; WebP, and every other image when there is no decoder, is copied as it
+is and listed in `TexturePlanReport::notWebSafe`.
 
 PhysicalMaterial reads roughness from green and metallic from blue of one
 image, and every material reads opacity from the alpha of its base texture. A

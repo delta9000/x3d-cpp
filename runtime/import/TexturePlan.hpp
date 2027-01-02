@@ -63,7 +63,7 @@ struct TexturePlanReport {
   std::size_t reencoded = 0;    ///< images written as PNG after decoding
   std::size_t packed = 0;       ///< images assembled from channels of others
   std::vector<std::string> missing;    ///< keys whose bytes could not be read
-  std::vector<std::string> notWebSafe; ///< copied without conversion (no decoder)
+  std::vector<std::string> notWebSafe; ///< copied without conversion (WebP, or no decoder)
   std::vector<std::string> unpacked;   ///< packed textures that use their fallback image
   std::vector<std::string> failed;     ///< decode or write failures
 

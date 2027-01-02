@@ -147,6 +147,7 @@ bool supportedRequired(const std::string &ext) {
 #endif
       "KHR_lights_punctual",       "KHR_materials_unlit",
       "KHR_texture_transform",     "KHR_materials_emissive_strength",
+      "EXT_texture_webp",
       "KHR_mesh_quantization",     "KHR_animation_pointer",
       "KHR_materials_ior",         "KHR_materials_clearcoat",
       "KHR_materials_pbrSpecularGlossiness",
@@ -985,13 +986,33 @@ private:
     return idx;
   }
 
+  /// The image of EXT_texture_webp, which cgltf leaves as JSON.
+  const cgltf_image *webpImage(const cgltf_texture &texture) const {
+    for (cgltf_size e = 0; e < texture.extensions_count; ++e) {
+      if (str(texture.extensions[e].name) != "EXT_texture_webp") continue;
+      cgltf_extras json{};
+      json.data = texture.extensions[e].data;
+      const auto source = parseExtras(json);
+      const auto index = source ? numberOf((*source)->member("source")) : std::nullopt;
+      if (index && *index >= 0 && *index < static_cast<double>(d_->images_count))
+        return &d_->images[static_cast<std::size_t>(*index)];
+    }
+    return nullptr;
+  }
+
+  /// The image to read: KTX2 where this build decodes it, then the PNG or JPEG
+  /// that every X3D browser reads (§18.4.2), then WebP.
+  const cgltf_image *imageOf(const cgltf_texture &texture) const {
+#ifdef X3D_CPP_BUILD_KTX2
+    if (texture.has_basisu) return texture.basisu_image;
+#endif
+    return texture.image ? texture.image : webpImage(texture);
+  }
+
   std::optional<TextureRef> textureRef(const cgltf_texture_view &view, std::size_t materialIndex) {
     const cgltf_texture *t = view.texture;
     if (!t) return std::nullopt;
-    const cgltf_image *img = t->image;
-#ifdef X3D_CPP_BUILD_KTX2
-    if (t->has_basisu) img = t->basisu_image;
-#endif
+    const cgltf_image *img = imageOf(*t);
     if (!img) {
       dropped(Content::Texture, "glTF texture " + std::to_string(indexOf(d_->textures, t)) +
                             " has no image this backend reads");
@@ -1049,7 +1070,8 @@ private:
     for (const auto *view : {&coat.clearcoat_texture, &coat.clearcoat_roughness_texture, &coat.clearcoat_normal_texture}) {
       const cgltf_texture *t = view->texture;
       if (!t) continue;
-      const cgltf_image *image = t->image ? t->image : t->basisu_image;
+      const cgltf_image *image = imageOf(*t);
+      if (!image) image = t->basisu_image;
       std::string name = "of texture " + std::to_string(indexOf(d_->textures, t));
       if (image && image->uri && *image->uri && std::strncmp(image->uri, "data:", 5) != 0)
         name = "'" + std::string(image->uri) + "'";
