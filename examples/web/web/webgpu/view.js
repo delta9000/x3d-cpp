@@ -39,6 +39,8 @@ export class X3DWebGPUView {
     // options.samples 4: 4x MSAA at the standard sample positions, as cpu_raster --samples 4.
     // `samples` may change between frames, with the targets given to render().
     this.samples = this.options.samples === 4 ? 4 : 1;
+    // Target pixels to one pixel of a line width or point size. May change between frames.
+    this.pixelRatio = 1;
     const shared = sharedPipelines(device);
     this.shared = shared;
     this.rendered = []; this.cubes = []; this.images = new Map(); this.captureTargets = new Map();
