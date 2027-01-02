@@ -30,6 +30,7 @@ runtime::importer::ImportOptions importOptions(const x3d_import_options *in) {
   options.textureRoot = text(opts.texture_root);
   options.textures = opts.no_textures == 0;
   options.hanim = opts.hanim != 0;
+  options.liveMorphs = opts.live_morphs != 0;
   switch (opts.autoplay) {
   case X3D_AUTOPLAY_FIRST: options.autoplay = runtime::importer::Autoplay::First; break;
   case X3D_AUTOPLAY_ALL: options.autoplay = runtime::importer::Autoplay::All; break;

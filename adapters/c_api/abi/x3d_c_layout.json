@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 36,
+ "minor": 37,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -538,7 +538,7 @@
   },
   "x3d_import_options": {
    "growth": "struct_size",
-   "size": 64,
+   "size": 72,
    "align": 8,
    "members": [
     [
@@ -580,6 +580,10 @@
     [
      "bvh_metres_per_unit",
      56
+    ],
+    [
+     "live_morphs",
+     64
     ]
    ]
   },

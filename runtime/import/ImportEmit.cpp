@@ -22,6 +22,7 @@
 #include "x3d/nodes/EnvironmentLight.hpp"
 #include "x3d/nodes/Fog.hpp"
 #include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimMotion.hpp"
@@ -543,6 +544,8 @@ private:
   std::map<int, NodePtr> splats_;                  ///< mesh -> GaussianSplats
   /// node -> (mesh, Coordinate, Normal) of shapes whose weights it animates
   std::map<int, std::vector<std::tuple<int, NodePtr, NodePtr>>> morphShapes_;
+  /// EmitOptions::liveMorphs: the displacers of each node, by morph target.
+  std::map<int, std::vector<MFNode>> displacers_;
   std::map<int, std::vector<NodePtr>> lightNodes_, cameraNodes_;
   std::set<int> placedCameras_, placedLights_;
   NodePtr whiteCube_;
@@ -1028,10 +1031,17 @@ private:
   }
 
   // X3D shapes have no morph weights: the weights and their animation are baked
-  // into points and normals.
+  // into points and normals, unless the targets stay as displacers.
   void reportMorphs(int meshIndex) {
     const auto &targets = s_.meshes[static_cast<std::size_t>(meshIndex)].morphTargets;
     if (targets.empty() || !morphReported_.insert(meshIndex).second) return;
+    if (o_.liveMorphs) {
+      const auto n = std::ranges::count_if(targets, [](const MorphTarget &t) { return !t.normals.empty(); });
+      if (n) counted(Content::Geometry, Effect::Approximated,
+                     "morph target normals dropped; HAnimDisplacer moves points and the normals stay those of the base mesh",
+                     static_cast<std::size_t>(n));
+      return;
+    }
     counted(Content::Geometry, Effect::Approximated,
             "morph targets baked into the points with their weights and animation; the weights cannot be changed afterwards",
             targets.size());
@@ -1061,6 +1071,49 @@ private:
     if (validNode(node) && !s_.nodes[static_cast<std::size_t>(node)].morphWeights.empty())
       return s_.nodes[static_cast<std::size_t>(node)].morphWeights;
     return mesh.morphWeights;
+  }
+
+  /// The weights to bake into the points: none when they stay live.
+  std::vector<float> bakedWeights(int node, const ImportMesh &mesh) const {
+    return o_.liveMorphs ? std::vector<float>{} : weightsFor(node, mesh);
+  }
+
+  /// One HAnimDisplacer for each morph target of `mesh` as `node` places it, with
+  /// the live weight. `owner` starts their names, `offset` is the mesh's first
+  /// point in the coord they move and `move` takes a displacement to its frame.
+  template <class Move>
+  MFNode displacersOf(const ImportMesh &mesh, int node, const std::string &owner, std::size_t offset,
+                      Move move) {
+    MFNode out;
+    const auto &weights = weightsFor(node, mesh);
+    auto &byTarget = displacers_[node];
+    byTarget.resize(std::max(byTarget.size(), mesh.morphTargets.size()));
+    for (std::size_t t = 0; t < mesh.morphTargets.size(); ++t) {
+      const MorphTarget &target = mesh.morphTargets[t];
+      MFInt32 index;
+      MFVec3f moves;
+      if (target.positions.size() == mesh.positions.size()) {
+        charge(1, target.positions.size() * (sizeof(int) + sizeof(SFVec3f)));
+        for (std::size_t i = 0; i < target.positions.size(); ++i) {
+          const Vec3 &d = target.positions[i];
+          if (d.x == 0 && d.y == 0 && d.z == 0) continue;
+          index.push_back(static_cast<int>(offset + i));
+          moves.push_back(move(d));
+        }
+      }
+      constexpr std::size_t kMaxNameBytes = 80;
+      std::string name = x3d::codec::utf8::sanitize(std::string_view(target.name).substr(0, kMaxNameBytes));
+      if (name.empty()) name = "Target" + std::to_string(t);
+      auto displacer = std::make_shared<HAnimDisplacer>();
+      define(displacer, names_.make(owner + "_" + name, "Displacer"));
+      displacer->setName(std::move(name));
+      displacer->setCoordIndex(std::move(index));
+      displacer->setDisplacements(std::move(moves));
+      displacer->setWeight(t < weights.size() ? weights[t] : 0.0f);
+      byTarget[t].push_back(displacer);
+      out.push_back(displacer);
+    }
+    return out;
   }
 
   static MFVec3f toMF(const std::vector<Vec3> &v) {
@@ -1179,7 +1232,7 @@ private:
     const ImportMesh &mesh = s_.meshes[static_cast<std::size_t>(meshIndex)];
     charge(1, sizeOf(mesh));
     reportMorphs(meshIndex);
-    const auto &w = weightsFor(node, mesh);
+    const auto w = bakedWeights(node, mesh);
     auto coord = std::make_shared<Coordinate>();
     coord->setPoint(toMF(morphed(mesh.positions, mesh.morphTargets, w, false)));
     std::shared_ptr<Normal> normal;
@@ -1260,6 +1313,17 @@ private:
     auto shape = buildShape(meshIndex, node, &coord, &normal);
     const std::string base = names_.make(mesh.name, "Mesh" + std::to_string(meshIndex));
     define(shape, base);
+    if (o_.liveMorphs && !mesh.morphTargets.empty()) {
+      auto segment = std::make_shared<HAnimSegment>();
+      define(segment, names_.make(base + "_segment", base));
+      segment->setName(segment->getDEF());
+      define(coord, names_.make(base + "_coord", base)); // the Shape's too, by USE
+      segment->setCoord(coord);
+      segment->setDisplacers(displacersOf(mesh, node, base, 0, [](const Vec3 &d) { return vec3(d); }));
+      segment->setChildren({shape});
+      shapes_.emplace(key, segment);
+      return segment;
+    }
     if (own && animatedWeightNodes_.count(node)) {
       define(coord, names_.make(base + "_coord", base));
       if (normal) define(normal, names_.make(base + "_normal", base));
@@ -2263,7 +2327,7 @@ private:
       charge(1, sizeOf(m));
       reportMorphs(part.mesh);
       part.offset = points.size();
-      const auto &w = weightsFor(part.node, m);
+      const auto w = bakedWeights(part.node, m);
       const auto p = morphed(m.positions, m.morphTargets, w, false);
       for (const auto &v : p) points.push_back(skinPoint(g, v));
       if (m.normals.size() == m.positions.size() && !m.normals.empty()) {
@@ -2279,6 +2343,18 @@ private:
     define(coord, names_.make(g.humanoid->getDEF() + "_skinCoord", "SkinCoord"));
     g.humanoid->setSkinCoord(coord);
     g.skinCoord = coord;
+    if (o_.liveMorphs) {
+      // X3D 4.1 moves skin points before the joints do, as glTF applies morph targets.
+      MFNode displacers;
+      for (const auto &part : g.parts)
+        for (auto &d : displacersOf(s_.meshes[static_cast<std::size_t>(part.mesh)], part.node,
+                                    g.humanoid->getDEF(), part.offset, [&](const Vec3 &move) {
+                                      return g.rebased ? g.basis.transformDirection(vec3(move)) : vec3(move);
+                                    }))
+          displacers.push_back(std::move(d));
+      if (!displacers.empty()) doc_.version = "4.1";
+      g.humanoid->setDisplacers(std::move(displacers));
+    }
     std::shared_ptr<Normal> normal;
     if (anyNormals) {
       normal = std::make_shared<Normal>();
@@ -2544,7 +2620,8 @@ private:
   }
 
   /// Morph weights -> CoordinateInterpolator (and NormalInterpolator) on each
-  /// shape the node places, or on its humanoid's skinCoord.
+  /// shape the node places, or on its humanoid's skinCoord. With liveMorphs,
+  /// one ScalarInterpolator for each target's displacer weights.
   void animateWeights(AnimCtx &ctx, const AnimationChannel &ch) {
     const int node = ch.target;
     const ImportNode &n = s_.nodes[static_cast<std::size_t>(node)];
@@ -2559,6 +2636,19 @@ private:
     const Track tr = track(ch, targets, ctx.duration, false, false, o_.samplesPerInterval);
     if (tr.keys.empty()) return;
     auto keyWeights = [&](std::size_t k) { return tr.values[k]; };
+    if (o_.liveMorphs) {
+      const auto &byTarget = displacers_[node];
+      for (std::size_t t = 0; t < byTarget.size() && t < targets; ++t) {
+        if (byTarget[t].empty()) continue;
+        auto in = addInterpolator<ScalarInterpolator>(ctx, tr.keys, channelName(byTarget[t].front(), "weight"));
+        MFFloat values;
+        values.reserve(tr.keys.size());
+        for (const auto &v : tr.values) values.push_back(v[t]);
+        in->setKeyValue(std::move(values));
+        for (const auto &displacer : byTarget[t]) route(in, "value_changed", displacer, "weight");
+      }
+      return;
+    }
 
     if (skinnedHere(node)) {
       SkinGroup &g = groups_[static_cast<std::size_t>(

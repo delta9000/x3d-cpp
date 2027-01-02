@@ -80,6 +80,8 @@ int cmdImport(const std::vector<std::string> &args) {
         "    --backend <name>      force a backend (see --list-backends)\n"
         "    --bvh-unit <unit>     BVH length unit: m, cm (default), mm, in or ft\n"
         "    --hanim               map skeleton joint names and normalize humanoid frames\n"
+        "    --live-morphs         keep morph targets as HAnimDisplacer nodes with weights\n"
+        "                          that events can set (default: baked into the points)\n"
         "    --autoplay <which>    first (default), all or none: which animations start\n"
         "                          enabled\n"
         "    --samples <n>         samples per key interval for CUBICSPLINE curves\n"
@@ -135,6 +137,8 @@ int cmdImport(const std::vector<std::string> &args) {
             else throw UsageError("unknown --bvh-unit '" + v + "'; use m, cm, mm, in or ft");
         } else if (a.flag("--hanim")) {
             opts.hanim = true;
+        } else if (a.flag("--live-morphs")) {
+            opts.liveMorphs = true;
         } else if (a.value("--autoplay", v)) {
             v = toLower(v);
             if (v == "first") opts.autoplay = imp::Autoplay::First;

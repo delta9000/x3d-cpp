@@ -798,6 +798,23 @@ TEST_CASE("C API creates EXTERNPROTO instances and places a PROTO by its contain
   std::filesystem::remove(file);
 }
 
+TEST_CASE("C API import options: live morph targets") {
+  const char gltf[] = R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+    "accessors":[{"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[0,0,0]}],
+    "meshes":[{"extras":{"targetNames":["smile"]},"weights":[0.5],
+      "primitives":[{"attributes":{"POSITION":0},"targets":[{"POSITION":0}]}]}]})";
+  x3d_import_options options{};
+  options.struct_size = sizeof options;
+  for (const bool live : {false, true}) {
+    options.live_morphs = live;
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_doc_import_gltf(reinterpret_cast<const uint8_t *>(gltf), sizeof gltf - 1, nullptr, "",
+                                nullptr, nullptr, &options, &doc, nullptr) == X3D_OK);
+    CHECK((writeXml(doc).find("<HAnimDisplacer") != std::string::npos) == live);
+    x3d_doc_free(doc);
+  }
+}
+
 TEST_CASE("C API import options: autoplay, sampling, BVH units and pending buffers") {
   x3d_import_options options{};
   options.struct_size = sizeof options;

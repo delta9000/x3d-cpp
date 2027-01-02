@@ -218,7 +218,7 @@ warning in the report.
 | Skin | `HAnimHumanoid` (version 2.0 by default): `HAnimJoint` tree, `HAnimSegment`, skin `Coordinate` and `Normal`, per-joint `skinCoordIndex`/`skinCoordWeight`, scaled to add to 1 for each vertex; `skeletalConfiguration` `CUSTOM` with the bind pose in the `jointBinding*` fields |
 | Copyright notice (glTF `asset.copyright`; Collada through Assimp) | `<meta name="rights">` |
 | Animation | one `TimeSensor` per animation (loops); `PositionInterpolator`, `OrientationInterpolator`, `ScalarInterpolator`, `ColorInterpolator` and `ROUTE`s to the target fields |
-| Morph weights | `CoordinateInterpolator` and `NormalInterpolator` over the morphed points, keyed at the weight keys |
+| Morph weights | `CoordinateInterpolator` and `NormalInterpolator` over the morphed points, keyed at the weight keys; with `liveMorphs`, [HAnimDisplacer nodes](#live-morph-targets) |
 
 The glTF reader warns about tangents on points or lines, a missing normal
 stream or an unsupported tangent accessor. If a direction is zero, a component
@@ -273,7 +273,7 @@ frame counts or row widths. Each nonblank motion row contains one complete frame
 | Skins with no shared joint whose joints have the same common ancestor | emitted as one humanoid |
 | Clearcoat; an index of refraction other than 1.5; the strength and colour of `KHR_materials_specular` on a material that is not all metal | dropped (see `materialGlsl` below), and their images named |
 | Skinned mesh without weights; skinned points | left in the bind pose |
-| Morph targets | approximated: the points and normals hold the file's weights and their animation, and no field holds a weight. Target names are dropped and listed |
+| Morph targets | approximated: the points and normals hold the file's weights and their animation, and no field holds a weight. Target names are dropped and listed. With `liveMorphs` only the normals of targets are dropped |
 | glTF spot light with an inner cone smaller than the outer | approximated: X3D fades linearly with the angle between the two, glTF by the square of (cos θ − cos outer)/(cos inner − cos outer). The angles are kept |
 | Weight channel on a node without morph targets; channel with no X3D target | dropped |
 
@@ -284,6 +284,21 @@ material's values baked in as constants (`--emit-glsl`). GLSL has no NaN or
 infinity literal, so a NaN parameter bakes as `0.0` and an infinite one as
 ±`FLT_MAX`. See
 [ADR-0043](../../explanation/decisions/0043-usd-material-portable-glsl-seam.md).
+
+## Live morph targets
+
+`ImportOptions::liveMorphs` (`--live-morphs`, `x3d_import_options.live_morphs`) keeps
+morph targets as `HAnimDisplacer` nodes, so that a Script, a ROUTE or a host can set their
+weights after the import. It is off by default.
+
+| Source | X3D |
+|---|---|
+| Mesh with morph targets | An `HAnimSegment` around the Shape, which shares its `coord` and holds the displacers |
+| Skin with morph targets | Displacers on the `HAnimHumanoid`, which move the skin before its joints do. The document version becomes 4.1 |
+| Target | One displacer for each primitive: `name` is the target's name, or `Target` and its number; `coordIndex` lists the points it moves |
+| Weight | `weight`, starting at the node's or mesh's weight |
+| Weight animation | One `ScalarInterpolator` for each target, routed to the `weight` of each of its displacers |
+| Normals of a target | Dropped, with a warning: a displacer moves points only, so the lighting keeps the normals of the base mesh. A mesh without normals is shaded from its moved points |
 
 ## HAnim import
 
@@ -359,6 +374,7 @@ The rules every command shares are on [CLI suite](cli-suite.md#commands).
 | `--backend <name>` | Force a backend |
 | `--bvh-unit m\|cm\|mm\|in\|ft` | Source length unit for BVH offsets and position channels (default `cm`) |
 | `--hanim` | Apply standard joint names and a Y-up, metre-scale humanoid rest frame |
+| `--live-morphs` | Keep morph targets as [HAnimDisplacer nodes](#live-morph-targets) instead of baking their weights |
 | `--autoplay first\|all\|none` | Which animations start enabled |
 | `--samples <n>` | Samples per key interval for sampled curves (default 8) |
 | `--emit-glsl <dir>` | Write `<material>.frag` per material |

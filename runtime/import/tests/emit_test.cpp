@@ -5,6 +5,7 @@
 #include "x3d/sdk.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/Normal.hpp"
@@ -879,6 +880,87 @@ TEST_CASE("emit: baked morph targets and their names are reported once per mesh"
     CHECK(w.count == (names ? 2 : 3));
     CHECK(has(w.message, names ? "morph target names dropped: blink\xEF\xBF\xBD, smile" : "baked into the points"));
   }
+}
+
+TEST_CASE("emit: live morphs move the points as the baked ones do, and take a weight from an event") {
+  using x3d::nodes::HAnimDisplacer;
+  imp::ImportScene s;
+  auto mesh = triangle(-1);
+  mesh.normals = {{0, 0, 1}, {0, 0, 1}, {0, 0, 1}};
+  mesh.morphTargets = {{{{0, 0, 2}, {0, 0, 0}, {0, 0, 0}}, {{0, 1, 0}, {0, 0, 0}, {0, 0, 0}}, "smile"},
+                       {{{0, 0, 0}, {0, 3, 0}, {1, 0, 0}}, {}}};
+  mesh.morphWeights = {0.5f, 0};
+  bool skinned = false;
+  SUBCASE("a placed mesh") {}
+  SUBCASE("a skin") { skinned = true; }
+  CAPTURE(skinned);
+  s.nodes.resize(2);
+  s.nodes[1].name = "Hips";
+  s.nodes[1].trs = imp::Trs{{0, 1, 0}, {0, 0, 0.6f, 0.8f}};
+  s.nodes[0].meshIndices = {0, 1};
+  s.roots = {0, 1};
+  if (skinned) {
+    mesh.influences = {{{0, 1.f}}, {{0, 1.f}}, {{0, 1.f}}};
+    s.nodes[0].skin = 0;
+    s.skins.push_back({"Rig", {1}, {}, -1, std::nullopt});
+  }
+  s.meshes = {mesh, mesh}; // two primitives of one glTF mesh
+  using Path = imp::AnimationChannel::Path;
+  using Interpolation = imp::AnimationChannel::Interpolation;
+  s.animations.push_back({"Talk", {{Path::Weights, Interpolation::Linear, 0, {0, 1}, {0.5f, 0, 1, 1}}}});
+
+  imp::ImportOptions opts;
+  opts.textures = false;
+  auto baked = imp::importScene(s, ".", opts);
+  opts.liveMorphs = true;
+  auto live = imp::importScene(s, ".", opts);
+  CHECK(live.document.version == (skinned ? "4.1" : "4.0"));
+  REQUIRE(live.report.emit.warnings.size() == 1);
+  CHECK(has(live.report.emit.warnings[0].message, "morph target normals dropped"));
+
+  auto reread = sdk::parseDocument(sdk::XmlWriter{}.writeDocument(live.document), sdk::Encoding::XML);
+  for (const auto &d : sdk::validate(reread, {.hanim = false, .profile = false}).diagnostics)
+    if (std::string_view(sdk::severityName(d.severity)) == "error") FAIL_CHECK(d.message);
+  auto a = sdk::RuntimeSession::create(std::move(reread));
+  auto b = sdk::RuntimeSession::create(std::move(baked.document));
+  std::vector<std::shared_ptr<HAnimDisplacer>> smiles, others;
+  sdk::forEachNode(a->scene(), [&](auto *node) {
+    if (auto *d = dynamic_cast<const HAnimDisplacer *>(node))
+      (d->getName() == "smile" ? smiles : others)
+          .push_back(std::dynamic_pointer_cast<HAnimDisplacer>(a->scene().resolve(d->getDEF())));
+  });
+  REQUIRE(smiles.size() == 2);
+  REQUIRE(others.size() == 2);
+  CHECK(smiles[0]->getWeight() == 0.5f);
+  CHECK(smiles[0]->getCoordIndex().size() == 1); // only the points a target moves
+  CHECK(others[0]->getName() == "Target1");
+
+  const auto points = [](auto &session) {
+    std::vector<x3d::core::SFVec3f> out;
+    for (const auto id : session.fullSnapshot().added) {
+      const auto &item = session.extractor().item(id);
+      for (const auto &p : session.extractor().deformedMesh(id).positions)
+        out.push_back(item.worldTransform.transformPoint(p));
+    }
+    return out;
+  };
+  a->tick(0);
+  b->tick(0);
+  for (const double now : {0.0, 0.25, 0.75}) {
+    a->tick(now);
+    b->tick(now);
+    const auto p = points(*a), q = points(*b);
+    REQUIRE(p.size() == 6);
+    REQUIRE(q.size() == p.size());
+    for (std::size_t i = 0; i < p.size(); ++i) {
+      CAPTURE(i);
+      CHECK(std::abs(p[i].x - q[i].x) < 1e-5f);
+      CHECK(std::abs(p[i].y - q[i].y) < 1e-5f);
+      CHECK(std::abs(p[i].z - q[i].z) < 1e-5f);
+    }
+  }
+  CHECK(smiles[1]->getWeight() == doctest::Approx(0.875));
+  CHECK(others[1]->getWeight() == doctest::Approx(0.75));
 }
 
 TEST_CASE("emit: baking a morph animation is bounded") {
