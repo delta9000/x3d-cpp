@@ -24,9 +24,9 @@ class X3DNode;
 namespace x3d::runtime {
 class ProtoInstanceTemplate;
 class Scene;
-struct ProtoInstance;
+class ProtoInstance;
 struct ReaderWarning;
-struct X3DDocument;
+class X3DDocument;
 } // namespace x3d::runtime
 
 namespace x3d::codec::build {
