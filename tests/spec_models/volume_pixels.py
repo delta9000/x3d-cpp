@@ -410,6 +410,9 @@ class BlendedVolumes(PixelModel):
                                 "less that opacity."),
         "blend-opacity": Rule("41.4.1", "The opacity is blended like the colour: a volume whose "
                               "weights are both 0 is not seen."),
+        "blend-first-opacity": Rule("41.4.1", "With no style before it, the volume's own voxels "
+                                    "take the default OpacityMapVolumeStyle: their opacity is "
+                                    "their first component, not their alpha."),
     }
     covers = {"BlendedVolumeStyle": ("voxels", "weightConstant1", "weightConstant2",
                                      "weightFunction1", "weightFunction2")}
@@ -418,7 +421,7 @@ class BlendedVolumes(PixelModel):
         while True:
             # The second volume's red equals its alpha: without a style the
             # opacity is the voxel's by either name.
-            self.first = (255, rng.randrange(256), rng.randrange(256), 255)
+            self.first = (rng.choice((0, 255, 255)), rng.randrange(256), rng.randrange(256), 255)
             alpha = rng.choice((0, 64, 128, 200, 255))
             self.second = (alpha, rng.randrange(256), rng.randrange(256), alpha)
             self.functions = (rng.choice(FUNCTIONS), rng.choice(FUNCTIONS))
@@ -434,16 +437,21 @@ class BlendedVolumes(PixelModel):
         if name == "CONSTANT":
             return self.constants[1 - i if broken == "blend-constant" else i]
         first = name.endswith("1") != (broken == "blend-alpha")
-        alpha = (self.first if first else self.second)[3] / 255
+        alpha = self.opacity(broken) if first else self.second[3] / 255
         if name.startswith("ONE_MINUS") and broken != "blend-one-minus":
             return 1 - alpha
         return alpha
+
+    def opacity(self, broken=None):
+        """Ov: the default transfer function at the voxel's first component."""
+        return self.first[3 if broken == "blend-first-opacity" else 0] / 255
 
     def mix(self, broken=None):
         a, b = self.weight(0, broken), self.weight(1, broken)
         if broken == "blend-sum":
             a, b = b, a
-        return tuple(min(1.0, p / 255 * a + q / 255 * b) for p, q in zip(self.first, self.second))
+        first = (*(p / 255 for p in self.first[:3]), self.opacity(broken))
+        return tuple(min(1.0, p * a + q / 255 * b) for p, q in zip(first, self.second))
 
     def pixels(self):
         return [(24, 24), (39, 41)]

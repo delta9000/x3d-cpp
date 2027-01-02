@@ -389,14 +389,18 @@ float Tracer::shadowTransmittance(const LightDesc &L, const SFVec3f &p) const {
 }
 
 // §41.4.4–§41.4.13: apply style `s` to (C, O) at `pt`.
-void Tracer::apply(const VolumeStyle &s, const Point &pt, Rgba &c) const {
+void Tracer::apply(const VolumeStyle &s, const Point &pt, Rgba &c, bool &own) const {
   if (!s.enabled) return;
   using K = VolumeStyle::Kind;
+  if (s.kind == K::Composed) {
+    for (const VolumeStyle &child : s.styles) apply(child, pt, c, own);
+    return;
+  }
+  if (s.kind == K::Projection) return; // whole-ray style, handled by project()
+  if (s.kind == K::Blended && !p_.texture(s.voxels)) return;
+  const bool first = std::exchange(own, false);
   switch (s.kind) {
   case K::OpacityMap: opacityMap(s, pt.voxel, c); return;
-  case K::Composed:
-    for (const VolumeStyle &child : s.styles) apply(child, pt, c);
-    return;
   case K::BoundaryEnhancement: {
     // |∇f| from forward differences to the next voxel on each axis.
     const SFVec3f stp = pt.stp;
@@ -407,18 +411,18 @@ void Tracer::apply(const VolumeStyle &s, const Point &pt, Rgba &c) const {
     c.a = c.a * (s.retainedOpacity + s.boundaryOpacity * std::pow(length(g), s.opacityFactor));
     return;
   }
-  case K::Projection: return; // whole-ray style, handled by project()
   case K::Blended: {
-    const Volume3D *v2 = p_.texture(s.voxels);
-    if (!v2) return;
-    const Rgba voxel2 = sample(*v2, pt.stp);
+    // §41.4.1: the volume's own voxels take the default OpacityMap first.
+    if (first) defaultOpacityMap(pt.voxel, c);
+    const Rgba voxel2 = sample(*p_.texture(s.voxels), pt.stp);
     Rgba b = voxel2;
     if (s.styles.empty()) {
       defaultOpacityMap(voxel2, b);
     } else if (s.styles.front().enabled) {
       Point pt2 = pt;
       pt2.voxel = voxel2;
-      apply(s.styles.front(), pt2, b);
+      bool own2 = true;
+      apply(s.styles.front(), pt2, b, own2);
     } else {
       b = {}; // §41.3.3: as though the second data set were not provided
     }
@@ -626,7 +630,8 @@ SFColorRGBA Tracer::composite(float t0, float t1) {
     }
     density_ = densityStyle(style);
     Rgba c = pt.voxel;
-    apply(*style, pt, c);
+    bool own = true;
+    apply(*style, pt, c, own);
     over(acc, c, 1.0f - std::pow(1.0f - clamp01(c.a), m.step / refStep_));
   }
   for (const auto &[id, pr] : projected) {
@@ -666,7 +671,8 @@ SFColorRGBA Tracer::isoSurfaces(float t0, float t1) {
       Rgba c = pt.voxel;
       if (s) {
         density_ = densityStyle(s);
-        apply(*s, pt, c);
+        bool own = false; // §41.4.6 gives the surface its opacity
+        apply(*s, pt, c, own);
       }
       over(acc, c, c.a);
     }

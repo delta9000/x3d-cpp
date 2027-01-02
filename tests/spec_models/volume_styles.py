@@ -59,7 +59,9 @@ class WeightTables(SingleSample):
                                      "weightTransferFunction1", "weightTransferFunction2")}
 
     def configure(self, rng):
-        self.first = random_texel(rng)
+        # Ov is the first component: no style comes before, so the default
+        # OpacityMapVolumeStyle applies to the volume's own voxels.
+        self.first = (255, *random_texel(rng)[1:])
         self.second = random_texel(rng)
         self.styled = bright(rng)
         self.enabled = rng.random() < 0.85      # the second volume's style

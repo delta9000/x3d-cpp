@@ -3,7 +3,8 @@
 // range of entries per VolumeData / iso-surface style / segment), iso values
 // and segment enables. A ComposedVolumeStyle's children are flattened in place;
 // a BlendedVolumeStyle's second-data style is its own range, named by the
-// Blended entry.
+// Blended entry. A Blended that is the first style of a VolumeData or a segment
+// follows a default OpacityMap (§41.4.1).
 #ifndef X3D_POC_VOLUME_GL_HPP
 #define X3D_POC_VOLUME_GL_HPP
 
@@ -117,7 +118,8 @@ inline void flatten(const VolumeStyle &s, std::vector<const VolumeStyle *> &list
   list.push_back(&s);
 }
 
-inline bool pushChain(const VolumeStyle *root, VolumeGl &out) {
+// `own`: the chain starts from the volume's own voxels, not an iso-surface.
+inline bool pushChain(const VolumeStyle *root, bool own, VolumeGl &out) {
   if (static_cast<int>(out.chains.size()) >= VolumeGl::kMaxChains) {
     out.truncated = true;
     return false;
@@ -131,10 +133,16 @@ inline bool pushChain(const VolumeStyle *root, VolumeGl &out) {
   const int start = static_cast<int>(out.entries.size());
   std::vector<std::pair<std::size_t, const VolumeStyle *>> blends;
   for (const VolumeStyle *s : list) {
-    if (static_cast<int>(out.entries.size()) >= VolumeGl::kMaxStyles) {
+    const bool blended = s->kind == VolumeStyle::Kind::Blended;
+    const bool applies = s->enabled && s->kind != VolumeStyle::Kind::Projection &&
+                         !(blended && s->voxels < 0);
+    const int needed = own && applies && blended ? 2 : 1;
+    if (static_cast<int>(out.entries.size()) + needed > VolumeGl::kMaxStyles) {
       out.truncated = true;
       break;
     }
+    if (needed == 2) out.entries.emplace_back(); // the default OpacityMap
+    if (applies) own = false;
     out.entries.push_back(entryOf(*s, out));
     if (s->kind == VolumeStyle::Kind::Blended && !s->styles.empty())
       blends.emplace_back(out.entries.size() - 1, &s->styles.front());
@@ -174,11 +182,11 @@ inline VolumeGl flattenVolume(const runtime::extract::VolumeDesc &d) {
   switch (d.kind) {
   case VolumeDesc::Kind::Volume: {
     const auto &s = d.styles.front();
-    volume_gl_detail::pushChain(s.enabled && s.node ? &s : nullptr, out);
+    volume_gl_detail::pushChain(s.enabled && s.node ? &s : nullptr, true, out);
     break;
   }
   case VolumeDesc::Kind::IsoSurface:
-    for (const auto &s : d.styles) volume_gl_detail::pushChain(&s, out);
+    for (const auto &s : d.styles) volume_gl_detail::pushChain(&s, false, out);
     for (float v : d.isoValues()) {
       if (static_cast<int>(out.iso.size()) >= VolumeGl::kMaxChains) {
         out.truncated = true;
@@ -192,7 +200,7 @@ inline VolumeGl flattenVolume(const runtime::extract::VolumeDesc &d) {
     break;
   case VolumeDesc::Kind::Segmented:
     for (const auto &s : d.styles)
-      volume_gl_detail::pushChain(s.node ? &s : nullptr, out);
+      volume_gl_detail::pushChain(s.node ? &s : nullptr, true, out);
     for (int i = 0; i < VolumeGl::kMaxChains; ++i) out.segmentEnabled[i] = d.segmentOn(i) ? 1 : 0;
     break;
   }

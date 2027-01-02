@@ -2,7 +2,7 @@
 title: Volume rendering
 summary: How X3D §41 volume data and render styles reach the render feed, the reference evaluator and the example renderers.
 tags: [subsystem, extract, volume-rendering]
-updated: 2026-12-23
+updated: 2027-01-01
 related:
   - extract.md
   - extract-textures.md
@@ -103,7 +103,7 @@ fit, and the opacity correction uses the widened step.
 | SilhouetteEnhancement | `Og = Ov (silhouetteRetainedOpacity + silhouetteBoundaryOpacity (1 − |n·V|)^silhouetteSharpness)` |
 | Shaded | lighting TRUE: `Cg = CE + Σ falloff (ambient + diffuse + specular)` with ambient `Iia CD Ca`, diffuse `Ii CD (N·L)`, specular `Ii CS (N·H)^(shininess·128)`, falloff the light's attenuation, radius and spot factor (`lightFalloff`); `Og = Ov (1 − transparency)`. The result is mixed with the fog by the sample's distance from the viewer (Table 17.5). No material: CD is the voxel colour, CS = CE = 0, Ca = 0. lighting FALSE: `Cg = CD`, without fog. `shadows` attenuates each light by the opacity between the sample and the light |
 | ToneMapped | `Cg = Σ (cc warmColor + (1 − cc) coolColor)`, `cc = (1 + L·n) / 2`; opacity kept |
-| Blended | `Cg = clamp(Cv w1 + Cb w2)`, `Og = clamp(Ov w1 + Ob w2)` with (Cb, Ob) the second `voxels` through `renderStyle` (the default OpacityMap when NULL). Weights: CONSTANT, ALPHA1 (Ov), ALPHA2 (Ob), ONE_MINUS_ALPHA1, ONE_MINUS_ALPHA2, TABLE (the transfer function's first component at (Ov, Ob); Ov when NULL) |
+| Blended | `Cg = clamp(Cv w1 + Cb w2)`, `Og = clamp(Ov w1 + Ob w2)` with (Cb, Ob) the second `voxels` through `renderStyle` (the default OpacityMap when NULL). With no style before it, the volume's own voxels go through the default OpacityMap first, so Ov is their first component and not their alpha (§41.4.1). Weights: CONSTANT, ALPHA1 (Ov), ALPHA2 (Ob), ONE_MINUS_ALPHA1, ONE_MINUS_ALPHA2, TABLE (the transfer function's first component at (Ov, Ob); Ov when NULL) |
 
 A part whose style is disabled is not drawn (§41.3.3): the whole VolumeData, the
 voxels of a segment or the surface of an iso value. A disabled style on a
@@ -127,7 +127,7 @@ textures with fewer than three components use the implicit voxel gradient.
 |---|---|
 | [CPU reference](../examples/cpu-raster.md) | `Tracer::trace` starts at reverse depth 1 and ends at the stored depth. A homogeneous endpoint with zero W supplies a direction for an unbounded ray. |
 | [Browser WebGPU](../examples/webgpu.md) and [native wgpu](../examples/wgpu-host.md) | A shared shader ray marches the volume using the scene depth. |
-| OpenGL PoC (`volume.frag`) | The same ray march per pixel over a full-viewport triangle, with the scene depth copied to a texture. Every volume texture is uploaded as a 3D texture (2D transfer and weight functions as one slice). Limits: 12 textures, 24 flattened style entries, 8 style chains (VolumeData style, iso styles or segments), 8 iso values, 8 lights, and no BlendedVolumeStyle inside a Blended style's `renderStyle`; beyond them the extra styles are dropped and a warning is printed |
+| OpenGL PoC (`volume.frag`) | The same ray march per pixel over a full-viewport triangle, with the scene depth copied to a texture. Every volume texture is uploaded as a 3D texture (2D transfer and weight functions as one slice). Limits: 12 textures, 24 flattened style entries (a Blended that comes first takes two), 8 style chains (VolumeData style, iso styles or segments), 8 iso values, 8 lights, and no BlendedVolumeStyle inside a Blended style's `renderStyle`; beyond them the extra styles are dropped and a warning is printed |
 
 ## Bounds, picking and export
 
