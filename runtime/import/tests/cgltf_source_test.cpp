@@ -495,6 +495,34 @@ TEST_CASE("cgltf: KHR_texture_basisu source selection and required extension") {
 #endif
 }
 
+TEST_CASE("cgltf: EXT_texture_webp gives the image where there is no PNG or JPEG") {
+  const auto load = [](const std::string &texture, const std::string &declared = "extensionsUsed") {
+    Buffer b;
+    return imp::CgltfSource{}.load(write("texture-webp.gltf", triangleGltf(b, R"(,"material":0)",
+        ",\"" + declared + R"(":["EXT_texture_webp"],"images":[{"uri":"a.png"},{"uri":"data:image/webp;base64,UklGRg=="},)"
+        R"({"uri":"a.webp"}],"textures":[{)" + texture + R"(}],)"
+        R"("materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}])")));
+  };
+  const std::string webp = R"("extensions":{"EXT_texture_webp":{"source":)";
+  const auto base = [](const imp::ImportScene &s) { return s.materials.at(0).textures.baseColor; };
+
+  const auto embedded = load(webp + "1}}", "extensionsRequired");
+  CHECK(embedded.warnings.empty());
+  REQUIRE(base(embedded));
+  CHECK(base(embedded)->embeddedIndex == 0);
+  CHECK(embedded.embedded.at(0).hintExt == "webp");
+
+  CHECK(base(load(webp + "2}}"))->externalPath == "a.webp");
+  const auto both = load(R"("source":0,)" + webp + "2}}");
+  CHECK(base(both)->externalPath == "a.png");
+  CHECK(both.warnings.empty());
+  for (const char *bad : {"3}}", "-1}}", "\"1\"}}", "1e99}}"}) {
+    const auto s = load(webp + bad);
+    CHECK_FALSE(base(s));
+    CHECK(s.warnings.size() == 1);
+  }
+}
+
 TEST_CASE("cgltf: KHR_texture_transform is baked into a texture coordinate set") {
   Buffer b;
   const std::string json = triangleGltf(

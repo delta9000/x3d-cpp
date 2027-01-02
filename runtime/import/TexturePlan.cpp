@@ -78,11 +78,12 @@ bool isWebSafe(const std::string &ext) {
   return ext == "png" || ext == "jpg" || ext == "jpeg";
 }
 
-/// Sniffs PNG/JPEG magic so a mislabelled embedded image still passes through.
+/// Sniffs PNG, JPEG and WebP magic so a mislabelled embedded image still passes through.
 std::string sniffExtension(const std::vector<std::uint8_t> &b) {
   if (b.size() >= 8 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G')
     return "png";
   if (b.size() >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return "jpg";
+  if (b.size() >= 12 && std::memcmp(b.data(), "RIFF", 4) == 0 && std::memcmp(b.data() + 8, "WEBP", 4) == 0) return "webp";
   return "";
 }
 
@@ -342,7 +343,7 @@ private:
       store(key, hash, "png", encodePng(image->rawWidth, image->rawHeight, image->bytes.data(), false));
     } else if (isWebSafe(image->ext) && !opts_.recompress) {
       store(key, hash, image->ext, image->bytes);
-    } else if (opts_.decoder) {
+    } else if (opts_.decoder && image->ext != "webp") { // the C++ decoders do not read WebP, and hosts do
       const auto pixels = decode(*image, key);
       if (!pixels) return;
       ++rep_.reencoded;

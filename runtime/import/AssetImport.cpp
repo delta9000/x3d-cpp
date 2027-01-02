@@ -83,7 +83,7 @@ ImportWarnings TexturePlanReport::warnings() const {
         std::to_string(unpacked.size()) + " textures are used as they are: they have to be packed from separate "
         "images, or changed by the scale and bias of a normal map, and an image is missing or cannot be decoded",
         unpacked.size());
-  for (const auto &k : notWebSafe) add(Approximated, "texture copied without conversion (no decoder): " + k);
+  for (const auto &k : notWebSafe) add(Approximated, "texture copied as it is, in a format that X3D browsers need not read: " + k);
   return out;
 }
 

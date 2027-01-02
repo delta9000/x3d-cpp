@@ -162,6 +162,30 @@ TEST_CASE("texture plan: a format browsers cannot show is reported without a dec
   CHECK(imp::urlForRef(plan, *m.textures.baseColor).find(".tga") != std::string::npos);
 }
 
+TEST_CASE("texture plan: WebP is kept, also beside a decoder that cannot read it") {
+  imp::ImportScene s;
+  imp::EmbeddedTexture t;
+  t.key = "mislabelled";
+  t.hintExt = "png";
+  t.bytes = {'R', 'I', 'F', 'F', 4, 0, 0, 0, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' '};
+  s.embedded = {t};
+  imp::ImportMaterial m;
+  m.textures.baseColor = embedded(0);
+  s.materials.push_back(m);
+  const fs::path out = freshDir("webp");
+  imp::TexturePlanOptions o;
+  o.assetsRoot = out.string();
+  o.documentDir = out.string();
+  o.decoder = [](const std::string &) { return x3d::runtime::extract::TexturePixelResult::makeFailed(); };
+  imp::TexturePlanReport rep;
+  const imp::TexturePlan plan = imp::planTextures(s, o, &rep);
+  CHECK(rep.failed.empty());
+  CHECK(rep.notWebSafe.size() == 1);
+  const auto url = imp::urlForRef(plan, *m.textures.baseColor);
+  CHECK(url.ends_with(".webp"));
+  CHECK(readAll(out / url) == t.bytes);
+}
+
 TEST_CASE("texture plan: external paths outside the texture root are not read") {
   const fs::path out = freshDir("confine");
   const fs::path model = out / "model";
