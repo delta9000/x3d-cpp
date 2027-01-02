@@ -176,13 +176,14 @@ export const pipelineMethods = {
       { shaderLocation: 10, offset: wideVertex ? 4 * TC_WEIGHTS : 0, format: 'float32x4' }] };
     const slots = { arrayStride: 4, stepMode: 'instance', attributes: [{ shaderLocation: 11, offset: 0, format: 'uint32' }] };
     p = this.device.createRenderPipeline({
-      layout: instanced ? (mapped ? this.shared.mappedLayout : this.shared.instancedLayout) : captureCoordinates || mapped ? this.shared.primPipelineLayout : this.layout, multisample: { count: samples },
-      vertex: captureCoordinates ? { module: this.module, entryPoint: 'vsCapture', constants: { environmentLighting, wideVertex } } :
+      layout: instanced ? (mapped || captureCoordinates ? this.shared.mappedLayout : this.shared.instancedLayout) : captureCoordinates || mapped ? this.shared.primPipelineLayout : this.layout, multisample: { count: samples },
+      vertex: captureCoordinates ? { module, entryPoint: 'vsCapture', buffers: instanced ? [null, slots] : [],
+          constants: { environmentLighting, wideVertex, msaa: samples === 4 } } :
         mapped ? { module, entryPoint: 'vsMapped', constants: { environmentLighting, wideVertex, shadowPass }, buffers: instanced ? [null, slots] : [] } :
         instanced ? { module, entryPoint: 'vsInstanced', buffers: [vertices, slots] } :
         { module, entryPoint: 'vs', constants: { environmentLighting, shadowPass }, buffers: [vertices] },
       fragment: { module, entryPoint: shadowPass ? 'fsShadow' : captureCoordinates ? 'fsCapture' : 'fs',
-        constants: instanced ? { byteTarget } : { environmentLighting, shadowPass, msaa: samples === 4, byteTarget, wideVertex },
+        constants: instanced && !captureCoordinates ? { byteTarget } : { environmentLighting, shadowPass, msaa: samples === 4, byteTarget, wideVertex },
         targets: shadowPass ? [] : [{ format, blend: blendState }] },
       primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_TOPOLOGY_LINES ? 'line-list' : 'point-list',
         cullMode: tris && solid ? 'back' : 'none', frontFace: ccw ? 'ccw' : 'cw' },

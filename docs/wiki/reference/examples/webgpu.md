@@ -2,7 +2,7 @@
 title: WebGPU renderer
 summary: "The browser renderer of the render feed: its view options, what it draws, and the gates that compare it with the CPU rasterizer."
 tags: [reference, examples, rendering, webgpu, wasm]
-updated: 2026-12-29
+updated: 2027-01-02
 related:
   - web.md
   - cpu-raster.md
@@ -59,6 +59,7 @@ modules of a host. A new host adds an entry under `hosts` and picks from these.
 | Option | Effect | Set by |
 |---|---|---|
 | `INSTANCED` | `surface` reads items from a storage array, and a flat varying carries the placement | `surface-instanced`, `instances` |
+| `BROWSER_INSTANCES` | A vertex attribute selects the placement for depth and capture draws | `surface-instanced` |
 | `INSTANCE_SLOTS` | A storage array maps each instance to its placement, for `vsLive` and `vsCapture` | `instances` |
 | `TRANSFORM_TABLE` | Items hold a slot of a transform table instead of matrices | `retained`, `instances` |
 | `MULTISAMPLED` | `volume` and `splats/composite` read multisampled attachments | `*-msaa` |
@@ -139,9 +140,30 @@ holds each instance's slot.
 | Blended items | Drawn back to front |
 | Lines, points, dashed lines | The instance index selects the segment or point |
 | Particle systems | Each has its own mesh every frame |
-| Items on the capture path | The instance index selects the sample at 4×, and the vertex and index arrays leave no room for the item array within 8 storage buffers. The path serves every triangle in RenderedTexture and generated cube passes, in a layer with Gaussian splats and in a layer with a shadow map; items in scope of a shadowed projector or an EnvironmentLight; items with an image cube or captured texture; and items with a back material or hatching that are physical or in fog |
-| Shadow map casters | One call per caster and face |
+| Clipped, masked, unfilled and glyph shadow casters | Their fragment shader can discard samples |
+| Capture and mapped triangles below 7 fragment or 4 vertex storage buffers | Their primitive buffers and the item array must fit together |
 | Every item, on a device with fewer than 6 storage buffers per fragment stage, none in the vertex stage, or a `maxStorageBufferBindingSize` below the item buffer | No room for the item array. The buffer holds 512 bytes per item and grows by doubling |
+
+Capture draws use the original triangle to evaluate attributes at the sample
+position. This includes layers with shadow maps, RenderedTexture and cube
+captures, and items lit by an EnvironmentLight. At 4×, the view repeats each
+placement slot four times, starting at a multiple of four. The low two bits
+of the instance index select the sample. At 1× each slot occurs once.
+The batch key separates ordinary, capture and environment-lit pipelines.
+Sharing a draw saves commands but keeps the same sample work.
+
+Each shadow face groups fully opaque depth-only triangles by mesh after
+light-space culling. A light with no visible caster on any face skips its
+depth passes. It still counts towards the 48-face budget and keeps the
+layer on the same sample evaluation path. A partly populated point light
+keeps all six faces, including the clears of empty faces.
+
+After `render()`, `view.drawStats` reports counts summed over the main and
+offscreen views. `shadowFaces` counts depth passes, `emptyFacesSkipped`
+counts omitted layers, and `shadowDraws` counts caster calls.
+`surfaceDraws` counts built-in triangle surface calls, including the
+`captureDraws` subset. These counters exclude author programs, lines,
+points, backgrounds, clears, volumes, splats and resolves.
 
 An equal depth keeps the first writer, so drawing order decides coplanar faces.
 The view keeps its items in `x3d_session_item_order`, so an edited scene draws

@@ -41,7 +41,13 @@ float3 eyeNormal(float3 n) {
 }
 // Fully covered opaque casters need only position and fixed-function depth.
 [shader("vertex")]
-float4 vsDepth([[vk::location(0)]] float3 p, uint instance : SV_InstanceID) : SV_Position {
+float4 vsDepth([[vk::location(0)]] float3 p,
+#ifdef BROWSER_INSTANCES
+               [[vk::location(11)]] uint instance
+#else
+               uint instance : SV_InstanceID
+#endif
+               ) : SV_Position {
 #ifdef INSTANCED
   placement = instance;
 #endif

@@ -7,7 +7,7 @@ struct Triangle {
   [[vk::location(8)]] nointerpolation float4 frame;
   [[vk::location(0)]] nointerpolation uint3 ids;
   [[vk::location(1)]] nointerpolation uint sampleIndex;
-#ifdef INSTANCE_SLOTS
+#ifdef INSTANCED
   [[vk::location(7)]] nointerpolation uint slot;
 #endif
 #ifdef SNAPPED_COVERAGE
@@ -66,12 +66,20 @@ VOut vsMapped(uint i : SV_VertexID
 }
 
 [shader("vertex")]
-Triangle vsCapture(uint i : SV_VertexID, uint instance : SV_InstanceID) {
+Triangle vsCapture(uint i : SV_VertexID, uint instance : SV_InstanceID
+#ifdef BROWSER_INSTANCES
+                   , [[vk::location(11)]] uint slot
+#endif
+                   ) {
   Triangle t = {};
 #ifdef INSTANCE_SLOTS
   // One draw covers many placements, in a single-sampled target.
   placement = slots[instance];
   t.slot = placement;
+#elif defined(BROWSER_INSTANCES)
+  placement = slot;
+  t.slot = slot;
+  t.sampleIndex = select(msaa, instance & 3u, 0u);
 #else
   t.sampleIndex = instance;
 #endif
@@ -177,7 +185,7 @@ Fragment fsCapture(Triangle t, bool front : SV_IsFrontFace) {
 }
 #endif
 Fragment capture(Triangle t, bool front) {
-#ifdef INSTANCE_SLOTS
+#ifdef INSTANCED
   placement = t.slot;
 #endif
 #ifdef SNAPPED_COVERAGE

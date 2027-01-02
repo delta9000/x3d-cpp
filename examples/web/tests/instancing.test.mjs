@@ -243,3 +243,91 @@ test('equal meshes of different nodes share an upload until the last item goes',
     assert.equal(s.view.sharedMeshes.size, 0);
     assert.equal(s.view.sharedMeshBytes, 0);
   }));
+
+const spot = (x = 0) => `<SpotLight DEF="Lamp" global="true" shadows="true" location="${x} 0 30" direction="0 0 -1"
+  radius="80" beamWidth="0.7" cutOffAngle="1"/>`;
+const storage = { maxStorageBuffersInVertexStage: 8 };
+
+for (const samples of [1, 4]) {
+  test(`shadowed rows retain placements and sample order at ${samples}x`, () => using(scene(spot() +
+    row(4) + shape(16, { geometry: '<Sphere/>' }) + shape(20, { geometry: '<Sphere/>' })), s => {
+    s.view.samples = samples;
+    const draws = s.render();
+    const positions = [[-8, -4, 0, 4], [16, 20]];
+    assert.deepEqual(draws.map(d => d.x), [...positions, ...positions.map(xs => xs.flatMap(x => Array(samples).fill(x)))]);
+    assert.deepEqual(s.view.drawStats, { shadowFaces: 1, emptyFacesSkipped: 0, shadowDraws: 2, surfaceDraws: 2, captureDraws: 2 });
+    s.browser.node('T0').set('translation', [2, 0, 0]);
+    s.tick(1);
+    const moved = s.render();
+    assert.deepEqual(moved[0].x, [-8, -4, 2, 4]);
+    assert.deepEqual(moved[2].x, moved[0].x.flatMap(x => Array(samples).fill(x)));
+  }, storage));
+}
+
+test('a spotlight leaves the scene and returns without stale faces or a change in sample evaluation', () =>
+  using(scene(spot() + row(6)), s => {
+    for (const [t, x] of [0, 200, 0].entries()) {
+      s.browser.node('Lamp').set('location', [x, 0, 30]);
+      s.tick(t);
+      s.render();
+      const faces = x ? 0 : 1;
+      assert.deepEqual(s.view.drawStats, { shadowFaces: faces, emptyFacesSkipped: 1 - faces, shadowDraws: faces, surfaceDraws: 1, captureDraws: 1 });
+    }
+  }, storage));
+
+test('a point light keeps all six faces and batches only the visible casters of each', () =>
+  using(scene('<PointLight global="true" shadows="true" location="0 0 30" radius="80"/>' + row(4)), s => {
+    const draws = s.render();
+    assert.equal(s.view.drawStats.shadowFaces, 6);
+    assert.equal(s.view.drawStats.shadowDraws, 1);
+    assert.deepEqual(draws[0].x, [-8, -4, 0, 4]);
+  }, storage));
+
+test('masked casters stay separate and mirrored placements split only the colour batch', () => using(scene(spot() +
+  row(3) + shape(8, { scale: '-1 1 1' }) + row(2).replaceAll('<Appearance>', '<Appearance alphaMode="MASK">').replaceAll("DEF='T", "DEF='M")), s => {
+  s.render();
+  assert.equal(s.view.drawStats.shadowDraws, 3);
+  assert.equal(s.view.drawStats.surfaceDraws, 2);
+}, storage));
+
+test('low storage limits retain individual shadow and capture bindings', () => using(scene(spot() + row(4)), s => {
+  assert.ok(s.render().every(d => !d.instanced));
+  assert.equal(s.view.drawStats.shadowDraws, 4);
+  assert.equal(s.view.drawStats.captureDraws, 4);
+}, { maxStorageBuffersPerShaderStage: 5 }));
+
+test('1,024 repeated boxes cost one surface call and one call for a populated spotlight', () => {
+  const boxes = Array.from({ length: 1024 }, (_, i) =>
+    shape((i % 32 - 15.5) * 2.2, { def: 'Box' + i, y: ((i >> 5) - 15.5) * 2.2 })).join('');
+  return using(scene(spot() + boxes), s => {
+    s.view.samples = 4;
+    const draws = s.render();
+    assert.equal(draws.length, 2);
+    assert.equal(draws[1].slots.length, 4096);
+    assert.equal(new Set(draws[0].slots).size, 1024);
+    assert.equal(s.view.drawStats.shadowDraws, 1);
+    s.browser.node('Lamp').set('location', [200, 0, 30]);
+    s.tick(1);
+    assert.equal(s.render().length, 1);
+    assert.equal(s.view.drawStats.emptyFacesSkipped, 1);
+  }, storage);
+});
+
+test('the capture path can fall back independently of the depth pass', () => using(scene(spot() + row(4)), s => {
+  const draws = s.render();
+  assert.deepEqual(instances(draws), [4, 1, 1, 1, 1]);
+  assert.equal(s.view.drawStats.captureDraws, 4);
+}, { maxStorageBuffersInVertexStage: 3 }));
+
+test('a second light and animated placements get distinct shadow slot ranges', () =>
+  using(scene(spot() + spot(4).replace('Lamp', 'Lamp2') + row(4)), s => {
+    const draws = s.render();
+    assert.equal(s.view.drawStats.shadowFaces, 2);
+    assert.deepEqual(draws.map(d => d.x), Array(3).fill([-8, -4, 0, 4]));
+    s.browser.node('Lamp').set('location', [200, 0, 30]);
+    s.browser.node('T0').set('translation', [1, 0, 0]);
+    s.tick(1);
+    assert.deepEqual(s.render().map(d => d.x), Array(2).fill([-8, -4, 1, 4]));
+    assert.equal(s.view.drawStats.shadowFaces, 1);
+    assert.equal(s.view.drawStats.emptyFacesSkipped, 1);
+  }, storage));

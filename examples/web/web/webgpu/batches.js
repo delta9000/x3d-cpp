@@ -28,7 +28,7 @@ const boundsOf = mesh => mesh.topology !== C.X3D_TOPOLOGY_TRIANGLES ? null : mes
 export const sameRect = (a, b) => a === b || (a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
 
 /** The batches of one layer, kept across frames. A draw is { it, slot, texGroup,
- *  region, scissor, ccw, instanced }; `instanced` lets it join a batch. */
+ *  region, scissor, ccw, instanced }; `instanced` identifies a compatible pipeline, or is false for a single draw. */
 export class BatchPlan {
   constructor() {
     this.valid = false; this.age = MAX_WAIT; this.wait = 0; this.pause = 0;
@@ -82,7 +82,7 @@ export class BatchPlan {
     for (let i = 0; i < n; i++) {
       const draw = draws[i], last = call?.draw;
       out[i] = draw.slot;
-      if (draw.instanced && last?.instanced && last.it.mesh === draw.it.mesh && last.texGroup === draw.texGroup && last.ccw === draw.ccw &&
+      if (draw.instanced && last?.instanced === draw.instanced && last.it.mesh === draw.it.mesh && last.texGroup === draw.texGroup && last.ccw === draw.ccw &&
           sameRect(last.region, draw.region) && sameRect(last.scissor, draw.scissor)) call.count++;
       else calls.push(call = { draw, first: i, count: draw.instanced ? 1 : 0 });
     }
@@ -104,13 +104,13 @@ export class BatchPlan {
     for (let i = 0; i < n; i++) {
       const { it: { mesh, model }, slot, texGroup, ccw, scissor, region, instanced } = draws[i];
       if (!instanced) keyCount++;
-      else if (key?.mesh !== mesh || key.texGroup !== texGroup || key.ccw !== ccw || !sameRect(key.scissor, scissor)) {
+      else if (key?.mesh !== mesh || key.instanced !== instanced || key.texGroup !== texGroup || key.ccw !== ccw || !sameRect(key.scissor, scissor)) {
         let groups = keys.get(mesh);
         if (!groups) keys.set(mesh, groups = new Map());
         let list = groups.get(texGroup);
         if (!list) groups.set(texGroup, list = []);
-        key = list.find(k => k.ccw === ccw && sameRect(k.scissor, scissor));
-        if (!key) { list.push(key = { mesh, texGroup, ccw, scissor, batches: [] }); keyCount++; }
+        key = list.find(k => k.instanced === instanced && k.ccw === ccw && sameRect(k.scissor, scissor));
+        if (!key) { list.push(key = { instanced, mesh, texGroup, ccw, scissor, batches: [] }); keyCount++; }
       }
       this.bySlot[slot] = this.members[i] = { index: i, key: instanced ? key : null, instanced, mesh, model, bounds: mesh.poseBounds,
         texGroup, ccw, scissor, region, bounded: !!boundsOf(mesh), large: false };

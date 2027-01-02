@@ -218,6 +218,9 @@ export const lightingMethods = {
 
   _lighting(draws, layer, view, cameraToWorld, used) {
     const lights = this.lights, faces = [];
+    // Preserve which lights fit the reference face budget and which layers
+    // interpolate at sample positions even if a whole map turns out empty.
+    let reserved = 0;
     const size = (lights.length + 1) * LIGHT_BYTES;
     const buffer = this._pooled(this.lightPool, used.lights++, size, GPUBufferUsage.STORAGE);
     const { f, u } = this._stage(buffer, size);
@@ -236,20 +239,27 @@ export const lightingMethods = {
         const falloff = mul32(l.world_to_falloff, cameraToWorld);
         for (let c = 0; c < 3; c++) f.set(falloff.subarray(4 * c, 4 * c + 3), o + 20 + 4 * c);
       }
-      if (!shadowEnabled(l) || faces.length === MAX_SHADOW_FACES) return;
+      if (!shadowEnabled(l) || reserved === MAX_SHADOW_FACES) return;
       const scoped = draws.filter(d => d.it.mesh.ib && d.it.mesh.count && d.it.lights.includes(i));
       const casters = scoped.filter(d => !d.blend && d.it.castShadow && d.it.mesh.topology === C.X3D_TOPOLOGY_TRIANGLES);
       if (!casters.length) return;
       const p = layer.camera.hostProjection;
       const views = shadowFrusta(l, scoped, p && mul32(p, view));
-      if (!views.length || faces.length + views.length > MAX_SHADOW_FACES) return;
-      f[o + 19] = Math.min(1, l.shadow_intensity);
-      u[o + 32] = faces.length; u[o + 33] = views.length;
+      if (!views.length || reserved + views.length > MAX_SHADOW_FACES) return;
+      reserved += views.length;
+      const first = faces.length;
       const masks = this._visibility(views.map(v => mul32(v.proj, v.view)), SHADOW_SIDE, SHADOW_SIDE);
       views.forEach(({ view, proj }, face) => {
         const visible = casters.filter(d => d.it.sourceBrowser || (masks[d.it.id] & (1 << face)));
         faces.push({ view, proj, casters: visible, eyeToClip: mul32(proj, mul32(view, cameraToWorld)) });
       });
+      // Keep all six cube layers when even one face has casters.
+      if (!faces.slice(first).some(face => face.casters.length)) {
+        faces.length = first;
+        return;
+      }
+      f[o + 19] = Math.min(1, l.shadow_intensity);
+      u[o + 32] = first; u[o + 33] = views.length;
     });
     put(lights.length, 0, [0, 0, -1], [0, 0, 0], [1, 1, 1], [0, 0, 0], 0, 0, 0, [1, 0, 0]);   // §23.4.4 headlight
     this._uploadChanged(buffer);
@@ -258,16 +268,19 @@ export const lightingMethods = {
       this.shadowDepth = this.device.createTexture({ size: [SHADOW_SIDE, SHADOW_SIDE, faces.length],
         format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     }
-    return { faces, buffer, depth: this.shadowDepth, occluders: this._projectorCasters(layer, view, used) };
+    return { faces, reserved, buffer, depth: this.shadowDepth, occluders: this._projectorCasters(layer, view, used) };
   },
 
   _drawShadowMaps(encoder, lighting, used) {
+    this.drawStats.emptyFacesSkipped += lighting.reserved - lighting.faces.length;
+    this.drawStats.shadowFaces += lighting.faces.length;
     if (!lighting.faces.length) return;
     const depthOnly = (this.shared.depthOnly ??= {});
-    const depthPipeline = stride => depthOnly[stride] ??= this.device.createRenderPipeline({
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.itemLayout] }),
-      vertex: { module: this.module, entryPoint: 'vsDepth', buffers: [{ arrayStride: stride * 4,
-        attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }] },
+    const depthPipeline = (stride, batch = false) => depthOnly[batch ? -stride : stride] ??= this.device.createRenderPipeline({
+      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, batch ? this.shared.itemArrayLayout : this.itemLayout] }),
+      vertex: { module: batch ? this.shared.instancedModule : this.module, entryPoint: 'vsDepth', buffers: [{ arrayStride: stride * 4,
+        attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] },
+        ...(batch ? [{ arrayStride: 4, stepMode: 'instance', attributes: [{ shaderLocation: 11, offset: 0, format: 'uint32' }] }] : [])] },
       depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBiasSlopeScale: 1 },
     });
     for (const [layer, face] of lighting.faces.entries()) {
@@ -281,9 +294,19 @@ export const lightingMethods = {
         view: lighting.depth.createView({ dimension: '2d', baseArrayLayer: layer, arrayLayerCount: 1 }),
         depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' } });
       pass.setBindGroup(0, this._frameGroup(target)); // never sample the active depth attachment
+      // Only depth survives this pass. Equal-depth ties have the same stored
+      // value, so plain casters may regroup across material and winding changes.
+      const batches = new Map();
       for (const { it, slot, texGroup, ccw } of face.casters) {
         const g = it.mesh;
         const discard = it.clipCount || g.glyph || !it.material.filled || it.material.alpha_mode === C.X3D_ALPHA_MASK;
+        if (!discard && this.itemArrayGroup) {
+          let slots = batches.get(g);
+          if (!slots) batches.set(g, slots = []);
+          slots.push(slot);
+          continue;
+        }
+        this.drawStats.shadowDraws++;
         if (discard) {
           pass.setPipeline(this._pipeline(g.topology, false, ccw, false, false, 'depth32float', 1, false, false, false, g.stride === WIDE_STRIDE));
           pass.setBindGroup(2, texGroup);
@@ -291,6 +314,27 @@ export const lightingMethods = {
         pass.setBindGroup(1, this.itemGroup, this.itemOffsets, slot, 1);
         pass.setVertexBuffer(0, g.vb);
         pass.setIndexBuffer(g.ib, 'uint32'); pass.drawIndexed(g.count);
+      }
+      this.drawStats.shadowDraws += batches.size;
+      if (batches.size) {
+        const buffer = this._pooled(this.slotPool, used.slots++, 4 * 2 ** Math.ceil(Math.log2(face.casters.length)), GPUBufferUsage.VERTEX);
+        const slots = this._stage(buffer).u;
+        let first = 0;
+        for (const group of batches.values()) {
+          slots.set(group, first);
+          first += group.length;
+        }
+        this._uploadChanged(buffer);
+        first = 0;
+        pass.setVertexBuffer(1, buffer);
+        pass.setBindGroup(1, this.itemArrayGroup);
+        for (const [g, group] of batches) {
+          pass.setPipeline(depthPipeline(g.stride, true));
+          pass.setVertexBuffer(0, g.vb);
+          pass.setIndexBuffer(g.ib, 'uint32');
+          pass.drawIndexed(g.count, group.length, 0, 0, first);
+          first += group.length;
+        }
       }
       pass.end();
     }

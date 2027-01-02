@@ -252,6 +252,8 @@ export const frameMethods = {
     this.retiredCaptures.length = 0;
     for (const r of this.frameResources) r.destroy();
     this.frameResources.length = 0;
+    // Counts cover built-in triangle draws across the main and offscreen views.
+    this.drawStats = { shadowFaces: 0, emptyFacesSkipped: 0, shadowDraws: 0, surfaceDraws: 0, captureDraws: 0 };
     const used = { lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, slots: 0, textures: 0, params: 0, programs: 0 };
     this._sweepCubes();
     const items = [...this.items.values(), ...this.boxes, ...this._attachedItems()], main = items.filter(it => !it.target);
@@ -335,7 +337,7 @@ export const frameMethods = {
   // Turn a step's draws into calls: batches of the first `n`, which are opaque and in
   // scene order, then each blended draw alone. `culled(i)` describes opaque item i for
   // the plan, so an item entering the view already has its place.
-  _batch(step, key, n, regions, opaque, culled, eye, used) {
+  _batch(step, key, n, regions, opaque, culled, eye, used, samples) {
     const { draws } = step;
     step.calls = [];
     let single = 0;
@@ -355,8 +357,23 @@ export const frameMethods = {
         }
         return list;
       };
-      const buffer = step.slots = this._pooled(this.slotPool, used.slots++, 4 * 2 ** Math.ceil(Math.log2(n)), GPUBufferUsage.VERTEX);
-      step.calls = plan.calls(draws, n, all, eye, margin, this._stage(buffer).u);
+      const expand = samples === 4 && draws.some(d => d.instanced && d.captureCoordinates);
+      const capacity = (expand ? 16 : 4) * 2 ** Math.ceil(Math.log2(n));
+      const buffer = step.slots = this._pooled(this.slotPool, used.slots++, capacity, GPUBufferUsage.VERTEX);
+      const slots = this._stage(buffer).u;
+      step.calls = plan.calls(draws, n, all, eye, margin, slots);
+      // Expand backwards in place. Align each capture run to sample zero, even
+      // when it follows a single draw or a run of ordinary vertex-buffer draws.
+      if (expand) for (let j = step.calls.length - 1; j >= 0; --j) {
+        const call = step.calls[j], { first, count } = call;
+        if (!count) continue;
+        call.first = first * 4;
+        if (!call.draw.captureCoordinates) slots.copyWithin(call.first, first, first + count);
+        else {
+          for (let k = first + count - 1; k >= first; --k) slots.fill(slots[k], k * 4, k * 4 + 4);
+          call.count *= 4;
+        }
+      }
       this._uploadChanged(buffer);
       single = n;
     }
@@ -477,11 +494,14 @@ export const frameMethods = {
         scissorRegion = r; scissorClip = c;
         return lastScissor = width > 0 && height > 0 ? { x, y, width, height } : null;
       };
-      const captures = it => preciseCoordinates(it) || it.envCount > 0 || step.lighting.faces.length > 0 ||
+      const captures = it => preciseCoordinates(it) || it.envCount > 0 || step.lighting.reserved > 0 ||
         !!(step.lighting.occluders?.mask & it.projectorMask);
-      // Only the vertex-buffer pipeline draws instances: capture draws use the instance index for the sample.
-      const instanced = (it, captureCoordinates) => it.mesh.topology === C.X3D_TOPOLOGY_TRIANGLES && !captureCoordinates && !!this.itemArrayGroup &&
-        (!it.mesh.frameBuffer || this.shared.mappedInstances);
+      // Environment lighting is a pipeline constant. Keep its batches separate.
+      const instanced = (it, coordinates) => {
+        if (it.mesh.topology !== C.X3D_TOPOLOGY_TRIANGLES || !this.itemArrayGroup) return false;
+        if ((coordinates || it.mesh.frameBuffer) && !this.shared.mappedInstances) return false;
+        return coordinates ? (it.envCount ? 'environment' : 'capture') : 'vertex';
+      };
       const groups = new Map();
       let lastGroup = null, opaqueCount = 0;
       for (const draw of draws) {
@@ -512,9 +532,9 @@ export const frameMethods = {
       const culled = i => {
         const it = opaque[i], r = itemRegion(it.viewport, w, h), scissor = !it.particles && r.width && r.height && scissorOf(it, r);
         return scissor && { it, slot: this._itemSlot(L.slotPass ?? 0, it), texGroup: it.tex.texGroup, ccw: frontCCW(it), region: r, scissor,
-          instanced: it.program?.program.state !== 'valid' && instanced(it, captures(it)) };
+          instanced: it.program?.program.state !== 'valid' && instanced(it, !!step.splats || capture || captures(it)) };
       };
-      this._batch(step, L.ordinal, opaqueCount, groups.values(), opaque, culled, cameraToWorld.subarray(12, 15), used);
+      this._batch(step, L.ordinal, opaqueCount, groups.values(), opaque, culled, cameraToWorld.subarray(12, 15), used, n);
       plan.push(step);
     }
     // A splat pass reads the preceding colour samples. Alternate scratch
@@ -581,10 +601,13 @@ export const frameMethods = {
           else pass.draw(4, g.count);
           continue;
         }
+        const calls = g.frameParts ? g.frameParts.parts.length : 1;
+        this.drawStats.surfaceDraws += calls;
+        if (captureCoordinates) this.drawStats.captureDraws += calls;
         if (g.frameParts) {
           for (const part of g.frameParts.parts) {
             pass.setBindGroup(3, part.group);
-            pass.draw(part.count, captureCoordinates ? n : count || 1, 0, captureCoordinates ? 0 : first);
+            pass.draw(part.count, count || (captureCoordinates ? n : 1), 0, count ? first : 0);
           }
           continue;
         }
@@ -593,7 +616,7 @@ export const frameMethods = {
           // makes SwiftShader unroll the full material shader four times.
           g.primGroup ??= this._primGroup(g.vb, g.ib);
           pass.setBindGroup(3, g.primGroup);
-          pass.draw(g.count, n);
+          pass.draw(g.count, count || n, 0, count ? first : 0);
           continue;
         }
         if (g.frameBuffer) {
