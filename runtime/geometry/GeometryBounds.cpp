@@ -163,7 +163,7 @@ Aabb coordBounds(const X3DNode &geom, const geo::GeoProjection &projection) {
     for (std::size_t i = 0, count = drawnPoints(geom, points.size()); i < count; ++i) box.expand(points[i]);
     return box;
   }
-  const auto expand = [&](std::size_t first, std::size_t last) {
+  const auto expand = [&, &indices = indices](std::size_t first, std::size_t last) {
     for (; first < last; ++first)
       if (const int i = (*indices)[first]; i >= 0 && static_cast<std::size_t>(i) < points.size())
         box.expand(points[static_cast<std::size_t>(i)]);
