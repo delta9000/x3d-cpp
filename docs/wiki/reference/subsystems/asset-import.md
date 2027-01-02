@@ -2,7 +2,7 @@
 title: Mesh import
 summary: How glTF, BVH, Gaussian splats and, with optional backends, OBJ, FBX, Collada and USD become X3D documents, from code or with `x3d import`.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-30
+updated: 2027-01-01
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -108,7 +108,7 @@ the scene content listed below.
 | Textures | external, GLB buffer view, base64 data URI (standard or URL-safe alphabet; malformed data is reported and the image dropped); samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA); separate roughness, metallic and opacity images [packed](#textures). A path is found by its longest suffix that exists below the model's directory, letter case aside, so `C:\work\Tex\Wood.png` finds `tex/wood.png` | external and USDZ-packed; wrap modes; any output channel, scale and bias of roughness, metallic, occlusion and opacity [packed](#textures); scale of colour textures as the material's colour; a texture without coordinates colours the surface with its texel at (0, 0); UsdTransform2d baked into UVs |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
 | Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point; Dome without an image as a uniform environment |
-| Environment | [X3D environment extras](gltf-export.md#environment-extras) for Background, TextureBackground and Fog, including LocalFog scope | — | — |
+| Environment | [X3D environment extras](gltf-export.md#environment-extras), in a [format](gltf-export.md#extras-format) the importer knows, for Background, TextureBackground and Fog, including LocalFog scope | — | — |
 | Skins | skins with inverse bind matrices and [HAnim identity extras](gltf-export.md#hanim-identity) | bones (one skin per node over its bones) | UsdSkel skeletons, joint influences, `geomBindTransform` |
 | Morph targets | position and normal targets, default weights | anim meshes (stored as deltas) | BlendShapes |
 | Animation | TRS, weights, `KHR_animation_pointer` (material, light, camera and visibility fields); STEP, LINEAR, CUBICSPLINE | TRS keys (Assimp gives no per-key interpolation), morph channels | Xform time samples, with keys added every 15° where a rotation op turns further than that between two samples (at most 65,536 added keys a model); SkelAnimation joints and blend-shape weights |

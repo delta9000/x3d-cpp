@@ -75,6 +75,8 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   REQUIRE(extras);
   const auto *x3d = extras->member("x3d");
   REQUIRE(x3d);
+  REQUIRE(x3d->member("format"));
+  CHECK(x3d->member("format")->number == 1);
   const auto *identity = x3d->member("hanim");
   REQUIRE(identity);
   REQUIRE(identity->member("name"));

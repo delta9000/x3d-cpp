@@ -1,4 +1,5 @@
 #include "gltf/GltfWriterDetail.hpp"
+#include "GltfExtras.hpp"
 #include "Utf8.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 
@@ -54,6 +55,14 @@ std::string join(const std::vector<std::string> &parts) {
   return out;
 }
 
+const std::string &x3dExtrasHead() {
+  static const std::string head =
+      "\"extras\":{\"x3d\":{\"format\":" + std::to_string(kGltfExtrasFormat) + ",";
+  return head;
+}
+
+std::string x3dExtras(const std::string &members) { return x3dExtrasHead() + members + "}}"; }
+
 std::string array(std::initializer_list<double> values) {
   std::vector<std::string> parts;
   for (double v : values) parts.push_back(num(v));
@@ -91,11 +100,10 @@ std::string Writer::finish() {
         quote(humanoid.getSkeletalConfiguration()) + ",\"jointNames\":{" + join(names) + "}}";
     // A LocalFog scope node already holds extras.x3d; share that object.
     std::string &body = nodes_[static_cast<std::size_t>(anchor)].body;
-    static constexpr std::string_view kX3dExtras = "\"extras\":{\"x3d\":{";
-    if (const auto at = body.find(kX3dExtras); at != std::string::npos)
-      body.insert(at + kX3dExtras.size(), hanim + ",");
+    if (const auto at = body.find(x3dExtrasHead()); at != std::string::npos)
+      body.insert(at + x3dExtrasHead().size(), hanim + ",");
     else
-      body += ",\"extras\":{\"x3d\":{" + hanim + "}}";
+      body += "," + x3dExtras(hanim);
   }
   std::vector<std::string> nodes;
   for (const Node &n : nodes_) {
@@ -132,7 +140,7 @@ std::string Writer::finish() {
   std::vector<std::string> scene;
   if (!roots.empty()) scene.push_back("\"nodes\":[" + join(roots) + "]");
   if (!sceneExtras_.empty())
-    scene.push_back("\"extras\":{\"x3d\":{" + join(sceneExtras_) + "}}");
+    scene.push_back(x3dExtras(join(sceneExtras_)));
   top.push_back("\"scenes\":[{" + join(scene) + "}]");
   auto section = [&](const char *name, const std::vector<std::string> &v) {
     if (!v.empty())

@@ -47,4 +47,9 @@ function newRealm() {
 }
 
 const host = createHost({ send, receive, newRealm });
-if (host.hello({ name: 'x3d-cpp node ecmascript host' })) host.serve();
+if (host.hello({ name: 'x3d-cpp node ecmascript host' })) {
+  host.serve();
+} else {
+  process.stderr.write('node_host: the runtime does not speak this version of the Script host wire\n');
+  process.exitCode = 1;
+}

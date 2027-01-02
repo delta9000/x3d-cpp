@@ -2,7 +2,7 @@
 title: glTF export
 summary: "writeGlb: how extracted render items become a binary glTF 2.0 file and what is left out."
 tags: [subsystem, extract, gltf, export]
-updated: 2026-12-30
+updated: 2027-01-01
 related:
   - extract.md
   - cli-suite.md
@@ -85,6 +85,29 @@ out-of-range authored value still gives a valid file.
 - Sound, Scripts, sensors, Anchor links, physics, DIS, followers, NavigationInfo,
   ClipPlanes and metadata nodes have no glTF form. `writeGlb` does not count them;
   `x3d extract` names them in its [loss report](cli-suite.md#loss-report).
+
+## Extras format
+
+What glTF has no form for goes into `extras.x3d` objects: one on the scene for
+the [environment](#environment-extras), and one on each node that holds
+[LocalFog](#fog) or an [HAnim identity](#hanim-identity). Every such object has
+the key `format`, the version of its keys and values, now 1. The `version` of an
+HAnim identity is the humanoid's own and has nothing to do with it.
+
+| `format` in an object | The importer |
+|---|---|
+| 1 | Reads it |
+| Absent | Reads it as format 1. Files exported before the number have none |
+| Anything else | Leaves the object out. One warning for the file, in `content` `extension`, says so. Meshes, materials, lights, cameras, animations and skins import as in any glTF |
+
+[API stability](../api-stability.md#formats-and-protocols) says which changes
+raise the number, which stands in `runtime/extract/GltfExtras.hpp`. Exported
+files outlast the program that wrote them, so the importer goes on reading every
+earlier format. A change that raises the number adds a row here:
+
+| Format | Changed |
+|---|---|
+| 1 | The first numbered format |
 
 ## Environment extras
 

@@ -4,6 +4,7 @@
 #include "doctest/doctest.h"
 
 #include "harness.hpp"
+#include "version_link.hpp"
 #include "x3drc/script_host.hpp"
 
 #include <x3d/sdk.hpp>
@@ -665,6 +666,17 @@ TEST_CASE("each Script runs on the engine that loads the first usable url entry"
     CHECK(near(w.translation("Sink2"), 11, 2, 3));
     CHECK(near(w.translation("Sink3"), 0, 0, 0));
   }
+}
+
+TEST_CASE("the Java host ends when the runtime answers with a version it did not offer") {
+  World w(script("A", "java:Adder", kVecIO), [](ScriptHostOptions &o) {
+    o.link = [command = o.command] {
+      return std::make_unique<x3d::x3drc::test::AnswersVersion>(x3d::x3drc::makeProcessLink(command), "0.2");
+    };
+  });
+  CHECK(w.engineOf("A") == "none");
+  CHECK_FALSE(w.engine->hostAlive());
+  CHECK(w.logged("exited with status 1"));
 }
 
 TEST_CASE("a slow handler costs one budget and the host comes back") {

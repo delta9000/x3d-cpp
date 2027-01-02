@@ -43,6 +43,7 @@
 #endif
 #include "FilePath.hpp"
 #include "FromChars.hpp"
+#include "GltfExtras.hpp"
 #include "JsonLite.hpp"
 #include "RecursionLimits.hpp"
 #include "vendor/meshoptimizer/meshoptimizer.h"
@@ -866,6 +867,7 @@ private:
   const cgltf_data *d_;
   ImportScene &s_;
   FeatureMetadata features_;
+  bool otherExtrasFormat_ = false; ///< x3dExtras() has warned
   int texcoordSets_ = 1;
   std::size_t left_; ///< bytes the scene may still grow by; see finish()
   std::unordered_map<const cgltf_image *, int> images_;
@@ -1097,9 +1099,24 @@ private:
     return ref;
   }
 
+  /// The extras.x3d object of a scene or node. One in a format that this reader
+  /// does not know counts as absent; the first is named in a warning. An object
+  /// without `format` is from a writer older than the number: format 1.
+  const json::Value *x3dExtras(const json::Value &extras) {
+    const auto *x3d = extras.member("x3d");
+    if (!x3d || !x3d->isObject()) return nullptr;
+    const auto *format = x3d->member("format");
+    if (!format || (format->isNumber() && format->number == extract::kGltfExtrasFormat)) return x3d;
+    if (!std::exchange(otherExtrasFormat_, true))
+      dropped(Content::Extension,
+              "glTF extras.x3d declare a format other than " + std::to_string(extract::kGltfExtrasFormat) +
+                  ", which this importer reads; the background, fog and humanoid names in them are dropped");
+    return nullptr;
+  }
+
   void readEnvironment(const cgltf_scene &scene) {
     const auto extras = parseExtras(scene.extras);
-    const auto *x3d = extras ? (*extras)->member("x3d") : nullptr;
+    const auto *x3d = extras ? x3dExtras(**extras) : nullptr;
     if (!x3d) return;
     if (const auto *fog = x3d->member("fog"); fog && fog->isObject())
       s_.fog = readFog(*fog);
@@ -1603,7 +1620,7 @@ private:
       n.visible = nodeVisible(gn);
       n.camera = indexOf(d_->cameras, gn.camera);
       if (const auto extras = parseExtras(gn.extras))
-        if (const auto *x3d = (*extras)->member("x3d"))
+        if (const auto *x3d = x3dExtras(**extras))
           readLocalFogs(*x3d, n.localFogs);
       n.light = indexOf(d_->lights, gn.light);
       n.skin = indexOf(d_->skins, gn.skin);
@@ -1663,8 +1680,8 @@ private:
     } catch (const std::runtime_error &) {
       return; // Optional extras do not affect ordinary glTF skins.
     }
-    const auto *x3d = extras->member("x3d");
-    const auto *hanim = x3d && x3d->isObject() ? x3d->member("hanim") : nullptr;
+    const auto *x3d = x3dExtras(*extras);
+    const auto *hanim = x3d ? x3d->member("hanim") : nullptr;
     if (!hanim || !hanim->isObject()) return;
     const auto *name = hanim->member("name");
     const auto *version = hanim->member("version");

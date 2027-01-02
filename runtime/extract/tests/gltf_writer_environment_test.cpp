@@ -111,6 +111,7 @@ TEST_CASE("glb: bound Background writes gradients, the clear colour and six imag
   const auto json = x3d::json::parseComplete(g.json);
   const auto &scene = member(*json, "scenes").at(0);
   const auto &x3d = member(member(scene, "extras"), "x3d");
+  CHECK(member(x3d, "format").number == 1);
   const auto &bg = member(x3d, "background");
   CHECK(member(bg, "type").str() == "Background");
   CHECK(member(bg, "transparency").number == 0.25);
@@ -276,6 +277,7 @@ TEST_CASE("glb: LocalFog extras follow enclosing placements and leave siblings o
   const auto &nodes = member(*json, "nodes").array();
   const auto &scene = member(*json, "scenes").at(0);
   auto fogsOf = [](const x3d::json::Value &owner) {
+    CHECK(member(member(member(owner, "extras"), "x3d"), "format").number == 1);
     return member(member(member(owner, "extras"), "x3d"), "localFogs").array();
   };
   REQUIRE(fogsOf(scene).size() == 1);

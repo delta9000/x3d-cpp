@@ -1,4 +1,4 @@
-[
+{"format": 1, "ticks": [
   {"tick": 0, "t": 0.000000, "changes": []},
   {"tick": 1, "t": 0.016667, "changes": [{"node": "Mover", "field": "translation", "value": "0.00033984988 0 0"}]},
   {"tick": 2, "t": 0.033333, "changes": [{"node": "Mover", "field": "translation", "value": "0.0013177912 0 0"}]},
@@ -119,4 +119,4 @@
   {"tick": 117, "t": 1.950000, "changes": [{"node": "Mover", "field": "translation", "value": "4.3406415 0 0"}]},
   {"tick": 118, "t": 1.966667, "changes": [{"node": "Mover", "field": "translation", "value": "4.3588595 0 0"}]},
   {"tick": 119, "t": 1.983333, "changes": [{"node": "Mover", "field": "translation", "value": "4.3766303 0 0"}]}
-]
+]}

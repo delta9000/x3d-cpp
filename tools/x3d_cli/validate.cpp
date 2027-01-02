@@ -31,6 +31,11 @@ namespace json_out {
 
 using detail::escapeString;
 
+// The `format` of the report. What raises it:
+// docs/wiki/reference/subsystems/cli-suite.md, section JSON formats.
+constexpr int kFormat = 1;
+const std::string kFormatMember = "\"format\": " + std::to_string(kFormat);
+
 std::string listOf(const std::vector<sdk::Diagnostic> &diags) {
     std::string s;
     for (size_t i = 0; i < diags.size(); ++i) {
@@ -54,6 +59,7 @@ std::string buildReport(const std::string &file, bool valid,
                         const std::vector<sdk::Diagnostic> &hints) {
     std::string s;
     s += "{\n";
+    s += "  " + kFormatMember + ",\n";
     s += "  \"file\": "       + escapeString(file) + ",\n";
     s += std::string("  \"valid\": ") + (valid ? "true" : "false") + ",\n";
     s += "  \"profileFit\": " + escapeString(profileFit) + ",\n";
@@ -105,17 +111,17 @@ std::vector<sdk::Diagnostic> hintsFor(const sdk::X3DDocument &doc, const std::st
 } // namespace
 
 // The `x3d validate --json` report of one file, for `x3d view`; a file that
-// does not parse gives {"file": ..., "error": ...}, with the "line" where the
+// does not parse gives {"format": ..., "file": ..., "error": ...}, with the "line" where the
 // reader stopped when it is known.
 std::string detail::validateJson(const std::string &path) {
     sdk::X3DDocument doc;
     try {
         doc = parseInput(path);
     } catch (const ParseError &e) {
-        return "{\"file\": " + json_out::escapeString(path) + ", \"error\": " +
+        return "{" + json_out::kFormatMember + ", \"file\": " + json_out::escapeString(path) + ", \"error\": " +
                json_out::escapeString(e.what()) + ", \"line\": " + std::to_string(e.line()) + "}\n";
     } catch (const std::exception &e) {
-        return "{\"file\": " + json_out::escapeString(path) + ", \"error\": " +
+        return "{" + json_out::kFormatMember + ", \"file\": " + json_out::escapeString(path) + ", \"error\": " +
                json_out::escapeString(e.what()) + "}\n";
     }
     sdk::ValidateOptions options;

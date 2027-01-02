@@ -102,6 +102,7 @@ if(X3D_CPP_BUILD_X3DRC)
         add_executable(x3drc_server_test
             "${_x3drc}/tests/codec_test.cpp"
             "${_x3drc}/tests/edit_test.cpp"
+            "${_x3drc}/tests/script_host_version_test.cpp"
             "${_x3drc}/tests/server_test.cpp"
             "${_x3drc}/tests/structure_test.cpp"
             "${_x3drc}/tests/view_test.cpp")

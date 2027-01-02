@@ -16,6 +16,12 @@ namespace x3d::cli {
 
 using detail::escapeString;
 
+namespace {
+// The `format` of the report. What raises it:
+// docs/wiki/reference/subsystems/cli-suite.md, section JSON formats.
+constexpr int kFormat = 1;
+} // namespace
+
 void Loss::name(const sdk::X3DNode &node) {
     if (nodes.size() >= kMaxNodes) return;
     for (const Node &named : nodes)
@@ -147,7 +153,8 @@ std::string LossReport::json(const std::string &input, const std::string &output
                          : exitCode == kExitLoss && !error_.empty() ? "refused"
                          : lossy()                           ? "lossy"
                                                              : "ok";
-    std::string out = "{\n  \"command\": " + escapeString(command_) + ",\n  \"input\": " + escapeString(input) +
+    std::string out = "{\n  \"format\": " + std::to_string(kFormat) + ",\n  \"command\": " +
+                      escapeString(command_) + ",\n  \"input\": " + escapeString(input) +
                       ",\n  \"output\": " + escapeString(output.empty() ? "-" : output) +
                       ",\n  \"status\": \"" + status + "\",\n  \"exitCode\": " + std::to_string(exitCode);
     if (!error_.empty()) out += ",\n  \"error\": " + escapeString(error_);

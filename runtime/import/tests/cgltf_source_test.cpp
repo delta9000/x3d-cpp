@@ -17,6 +17,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -70,7 +71,7 @@ std::string write(const std::string &name, const std::string &json) {
   const fs::path dir = fs::temp_directory_path() / "x3d_import_cgltf";
   fs::create_directories(dir);
   const fs::path p = dir / name;
-  std::ofstream(p) << json;
+  std::ofstream(p, std::ios::binary) << json;
   return p.string();
 }
 
@@ -828,6 +829,70 @@ TEST_CASE("cgltf: the largest float fog range survives JSON rounding and local s
   CHECK(ex.fog().visibilityRange == maxRange);
   REQUIRE(ex.snapshotLocalFogs().size() == 1);
   CHECK(ex.snapshotLocalFogs()[0].visibilityRange == maxRange * 0.5f);
+}
+
+namespace {
+/// What an import took from the extras.x3d of extras_unversioned.glb or a copy of it.
+struct ExtrasRead {
+  bool background, fog, localFog, humanoid;
+  std::size_t warnings;
+  friend bool operator==(const ExtrasRead &, const ExtrasRead &) = default;
+};
+
+ExtrasRead extrasRead(const std::string &path) {
+  const auto result = sdk::importFile(path);
+  const auto &s = result.scene;
+  CHECK(s.meshes.size() == 2); // the meshes do not depend on the extras
+  REQUIRE(s.skins.size() == 1);
+  CHECK((s.fog && s.fog->visibilityRange == 40) == s.fog.has_value());
+  return {s.background.has_value(), s.fog.has_value(),
+          std::any_of(s.nodes.begin(), s.nodes.end(), [](const auto &n) { return !n.localFogs.empty(); }),
+          s.skins[0].hanim && s.skins[0].hanim->name == "Actor",
+          static_cast<std::size_t>(std::count_if(s.warnings.begin(), s.warnings.end(), [](const auto &w) {
+            return w.message.find("extras.x3d declare a format other than 1") != std::string::npos;
+          }))};
+}
+} // namespace
+
+// The fixture is a GLB that `x3d extract` wrote before extras.x3d had a format.
+TEST_CASE("cgltf: a GLB from before the extras format imports whole, and a format it does not know is left out") {
+  const std::string old = std::string(X3D_IMPORT_FIXTURES) + "/extras_unversioned.glb";
+  const ExtrasRead whole{true, true, true, true, 0};
+  CHECK(extrasRead(old) == whole);
+
+  std::ifstream in(old, std::ios::binary);
+  const std::string bytes((std::istreambuf_iterator<char>(in)), {});
+  CHECK(bytes.find("\"format\"") == std::string::npos);
+
+  // Today's export of the same scene, with the format it declares replaced. The
+  // lengths in the GLB stay right because every replacement is as long as the 1.
+  auto session = sdk::RuntimeSession::create(sdk::importFile(old).document);
+  auto &ex = session->extractor();
+  const std::string glb = sdk::writeGlb(ex, ex.fullSnapshot().added);
+  const std::string key = "\"extras\":{\"x3d\":{\"format\":";
+  auto declaring = [&](char format) {
+    std::string copy = glb;
+    std::size_t objects = 0;
+    for (auto at = copy.find(key); at != std::string::npos; at = copy.find(key, at + 1), ++objects)
+      copy[at + key.size()] = format;
+    CHECK(objects == 3); // the scene, the LocalFog's group and the humanoid's frame
+    return write(std::string("format_") + format + ".glb", copy);
+  };
+  CHECK(extrasRead(declaring('1')) == whole);
+  for (const char format : {'0', '2'}) {
+    CAPTURE(format);
+    CHECK(extrasRead(declaring(format)) == ExtrasRead{false, false, false, false, 1});
+  }
+}
+
+TEST_CASE("cgltf: a format that is no number is not format 1") {
+  for (const char *format : {"\"1\"", "true", "null", "1.5", "[1]", "{}"}) {
+    CAPTURE(format);
+    const auto result = sdk::importFile(write("format.gltf", std::string(R"({"asset":{"version":"2.0"},
+      "scenes":[{"extras":{"x3d":{"format":)") + format + R"(,"fog":{"visibilityRange":10}}}}]})"));
+    CHECK_FALSE(result.scene.fog);
+    CHECK(result.scene.warnings.size() == 1);
+  }
 }
 
 TEST_CASE("cgltf: only a complete HAnim marker folds palette entry zero") {

@@ -3,7 +3,9 @@
 
 #include "address.hpp"
 #include "codec.hpp"
+#include "fail.hpp"
 #include "json.hpp"
+#include "version.hpp"
 
 #include "FieldValue.hpp"
 #include "NodePath.hpp"
@@ -175,6 +177,24 @@ std::string response(const JsonValue &id, const std::string &result) {
 
 std::string errorResponse(const std::string &idText, const RpcError &e) {
   return Obj().str("jsonrpc", "2.0").raw("id", idText).raw("error", errorJson(e)).done();
+}
+
+/// The versions of the Script host wire spoken, oldest first. What raises the
+/// number: docs/wiki/reference/script-host-wire.md, section Version.
+constexpr Version kWireVersions[] = {{0, 1}};
+
+/// The oldest and newest version that a hello offers: `protocol` is {min, max},
+/// or the one version the host speaks.
+std::optional<std::pair<Version, Version>> offeredVersions(const JsonValue *params) {
+  const JsonValue *protocol = params ? params->member("protocol") : nullptr;
+  if (!protocol) return std::nullopt;
+  const auto version = [](const JsonValue *v) {
+    return v && v->isString() ? parseVersion(v->str()) : std::nullopt;
+  };
+  const auto lo = version(protocol->isString() ? protocol : protocol->member("min"));
+  const auto hi = version(protocol->isString() ? protocol : protocol->member("max"));
+  if (!lo || !hi) return std::nullopt;
+  return std::pair{*lo, *hi};
 }
 
 } // namespace
@@ -362,11 +382,25 @@ struct ProxyScriptEngine::Impl {
                deadline);
       return fail(host, "script host: hello did not ask for script.host");
     }
+    const auto offered = offeredVersions(params);
+    if (!offered) {
+      sendLine(host, errorResponse(jsonText(*id), {code::InvalidParams, "", "protocol {min, max} is required"}), deadline);
+      return fail(host, "script host: hello names no version of the Script host wire");
+    }
+    const auto version = newestCommon(kWireVersions, offered->first, offered->second);
+    if (!version) {
+      const std::string ours = versionRange(std::begin(kWireVersions)[0], std::end(kWireVersions)[-1]);
+      const Fail mismatch = err(code::VersionMismatch, "version_mismatch", "this runtime speaks Script host wire " + ours)
+                                .with("supported", versionList(kWireVersions));
+      sendLine(host, Obj().str("jsonrpc", "2.0").raw("id", jsonText(*id)).raw("error", mismatch.json()).done(), deadline);
+      return fail(host, "script host: the host speaks Script host wire " + versionRange(offered->first, offered->second) +
+                            " and this runtime speaks " + ours);
+    }
     Arr granted;
     granted.str("script.host");
     if (!sendLine(host,
                   response(*id, Obj()
-                                    .str("protocol", "0.1")
+                                    .str("protocol", versionText(*version))
                                     .raw("server", Obj().str("name", "x3d-cpp").done())
                                     .str("role", "scriptHost")
                                     .raw("granted", granted.done())

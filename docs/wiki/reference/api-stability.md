@@ -1,8 +1,8 @@
 ---
 title: API stability
-summary: What x3d-cpp promises about API, ABI, interface status and CMake target names before 1.0.
-tags: [reference, stability, packaging]
-updated: 2026-12-23
+summary: What x3d-cpp promises before 1.0 about its APIs, its ABI, the formats and protocols other programs read, and CMake target names.
+tags: [reference, stability, packaging, formats, protocols]
+updated: 2027-01-01
 related:
   - seam-matrix.md
   - c-api/index.md
@@ -20,6 +20,47 @@ hosts outside the source tree ([ADR-0122](../explanation/decisions/0122-api-role
 |---|---|---|
 | The installed C library and `x3d/x3d_c.h` | The [C API](c-api/index.md) ABI major and minor: a minor only adds, a major may break | `X3D_C_API_VERSION` and `X3D_C_API_MINOR`, the shared library's `SOVERSION`, the exported-symbol and layout gates |
 | The C++ SDK | None between commits; pin a commit | Built from source only; nothing C++ is installed ([ADR-0127](../explanation/decisions/0127-install-ships-the-c-abi.md)) |
+
+## Formats and protocols
+
+Programs outside the source tree read, write or speak these. Each one with a
+version has a page that says what the number covers.
+
+| Format or protocol | Version | Declared in | A version the other side does not know |
+|---|---|---|---|
+| [X3DRC](x3drc.md#sessionhello) | 0.1 and 0.2; 0.2 only adds | `protocol` of `session.hello`, both ways | `version_mismatch`, with the versions the server speaks |
+| [Script host wire](script-host-wire.md#version) | 0.1 | `protocol` of `session.hello`, both ways | The host does not start; the Script's log names both versions |
+| [Runner format](scene-suite.md#runner-format-version) of `x3d run` and `x3d_scene_run` | 1 | `format` of every result and `--batch` error | The scripts stop with one error |
+| [`extras.x3d`](subsystems/gltf-export.md#extras-format) in exported glTF | 1 | `format` of every `extras.x3d` object | The importer leaves these extras out, with a warning, and reads the rest of the file |
+| [`x3d validate --json`](subsystems/cli-suite.md#json-formats) | 1 | `format` of the report | The reader checks it |
+| [`--report`](subsystems/cli-suite.md#json-formats) of `x3d import`, `convert` and `extract` | 1 | `format` of the report | The reader checks it |
+| [`x3d sim --json`](subsystems/cli-suite.md#json-formats) | 1 | `format` of the trace | The reader checks it |
+
+One rule holds for every version above except X3DRC's, which also rises when
+something is added:
+
+| Change | Version |
+|---|---|
+| An addition that existing readers ignore, or that the other side refuses by name | Stays |
+| A name or key removed, renamed or given another type | Goes up |
+| Another meaning, unit, default or spelling for what exists | Goes up |
+| Something new that every reader or writer now needs | Goes up |
+
+So a reader ignores what it does not know and checks the version. A `format` is
+a whole number. The runner format, the two reports and `extras.x3d` had none at
+first: without the key they are in format 1. `x3d sim --json` printed a bare array then.
+
+These have no version. They can change in any commit, and the
+[changelog](https://github.com/delta9000/x3d-cpp/blob/main/CHANGELOG.md) names what a reader must change:
+
+| Surface | What to go by |
+|---|---|
+| The browser viewer's [page-script API](examples/web.md#files) and [`<x3d-viewer>`](examples/web.md#embed-a-world): modules, methods, properties and event names | Serve the page modules and the wasm from one build |
+| The [Python package](python-api.md) and the [Rust crate](subsystems/rust-crate.md) | Each refuses a C library of another ABI major |
+| The [Java classes of a Script](script-host-wire.md#java-api), `org.web3d.x3d.sai` | The names and signatures of Xj3D's package |
+| Commands, options and exit codes of [`x3d`](subsystems/cli-suite.md) and [`x3drc-serve`](x3drc-serve.md), and the text they print | `x3d --version` names the release |
+| The X3DRC [policy file](x3drc.md#roles-and-policy) | A member the server does not know is an error |
+| [Lesson files](examples/web.md#playground-and-lessons) of the playground | |
 
 ## Interface status
 

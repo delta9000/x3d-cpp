@@ -102,6 +102,10 @@ bool parseMove(const std::string &spec, MovePath &out, std::string &err) {
 
 std::string jstr(const std::string &s) { return detail::escapeString(s); }
 
+// The `format` of the JSON trace. What raises it:
+// docs/wiki/reference/subsystems/cli-suite.md, section JSON formats.
+constexpr int kTraceFormat = 1;
+
 }  // namespace sim_cmd
 
 // Upper bound on simulated ticks (a day at the default 30 fps would be 2.6M);
@@ -134,7 +138,8 @@ int cmdSim(const std::vector<std::string> &args) {
         "    --duration D   seconds to simulate => N = round(D * F) (overrides --ticks)\n"
         "    --watch S      restrict the trace to field spec 'Node.field' (repeatable;\n"
         "                   a spec that names no traced field is a usage error)\n"
-        "    --json         emit a machine trace: [{tick,t,changes:[{node,field,value}]}]\n"
+        "    --json         emit a machine trace:\n"
+        "                   {format,ticks:[{tick,t,changes:[{node,field,value}]}]}\n"
         "    --java         run Java Scripts (url \"X.class\" or \"java:pkg.X\") in a JVM\n"
         "                   (needs a build with X3DRC and a JDK; java from JAVA_HOME or PATH)\n"
         "    --java-classpath CP  classes and jars for java: url entries (implies --java)\n"
@@ -331,7 +336,7 @@ int cmdSim(const std::vector<std::string> &args) {
     // Emit the trace
     if (jsonMode) {
         std::string s;
-        s += "[\n";
+        s += "{\"format\": " + std::to_string(sim_cmd::kTraceFormat) + ", \"ticks\": [\n";
         for (size_t ti = 0; ti < traces.size(); ++ti) {
             const auto &tr = traces[ti];
             s += "  {\"tick\": " + std::to_string(tr.tick);
@@ -350,7 +355,7 @@ int cmdSim(const std::vector<std::string> &args) {
             if (ti + 1 < traces.size()) s += ",";
             s += "\n";
         }
-        s += "]\n";
+        s += "]}\n";
         std::cout << s;
     } else {
         // Scene-derived text goes through printable().
