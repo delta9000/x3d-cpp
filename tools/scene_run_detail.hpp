@@ -24,6 +24,11 @@ class FieldTracer;
 
 namespace x3d::scene_run::detail {
 
+/// The version of the scenario, the trace and the --batch exchange, which every
+/// reply declares. docs/wiki/reference/scene-suite.md (Runner format version) says
+/// what raises it; scripts/runner_format.py holds the same number.
+inline constexpr int kFormat = 1;
+
 /// Runs one scene; the trace goes to `result`. A nonzero status explains itself
 /// on `errors`. `notes`, when given, gets the scene's warnings and Script logs.
 int runRequest(const std::string &scene, const std::string &scenario,

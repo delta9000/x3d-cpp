@@ -2,7 +2,7 @@
 title: Scene suite
 summary: The end-to-end behaviour scenes under tests/scenes, their expectation format, the runner output, the relations every scene must keep, and the checks that gate them.
 tags: [reference, testing, conformance, scene-suite]
-updated: 2026-12-25
+updated: 2027-01-01
 related:
   - gates.md
   - spec-models/index.md
@@ -170,6 +170,7 @@ QuickJS; the suite and the spec models then check that host.
 
 | Key | Holds |
 |---|---|
+| `format` | The [runner format version](#runner-format-version), 1 |
 | `scriptEngine`, `scripts`, `physics` | Which backends ran |
 | `routes` | ROUTEs bound and rejected. A rejected ROUTE fails the check |
 | `initial` | Watched field values before tick 0 |
@@ -227,6 +228,49 @@ Each `meshes[].items` entry carries `world`, `topology`, `solid`, `ccw`,
 the bind pose, and in `skinned` the `positions`, `normals` and `tangents` in the
 current pose. An item a host draws from packed buffers has
 `packed: true` and no streams. Numbers have nine significant digits.
+
+## Runner format version
+
+Any program can take the place of `x3d_scene_run` under `spec_oracle.py` and
+`scene_suite.py` when it speaks the runner format. The format has one version,
+a whole number, for three parts:
+
+- the scenario lines a runner reads, which `x3d run --help` lists;
+- the JSON object above, with the spelling of its values and node names;
+- the [`--batch` exchange](subsystems/cli-suite.md#scenario-runs).
+
+A runner declares the version it speaks as `format` in every result and in
+every `--batch` error. The scripts check each reply:
+
+| `format` in the reply | The scripts |
+|---|---|
+| Their own version | Go on |
+| Absent | Take the runner to speak format 1 |
+| Anything else | Stop at the first reply with one error that names both versions, and exit 1 |
+
+A runner refuses a scenario line it does not know with an error, and the
+scripts ignore a key they do not know. An addition therefore keeps the version.
+A runner that lacks it fails only the cases that use it.
+
+| Change | Version |
+|---|---|
+| A new scenario line or action, a new key in the result | Stays |
+| A new or corrected spec model or scene | Stays |
+| A key renamed, removed or given another type | Goes up by one |
+| A value, a node name or a time written another way | Goes up by one |
+| Another meaning or default for a scenario line that exists | Goes up by one |
+| A scenario line that every run now needs | Goes up by one |
+| Another shape of a `--batch` request or reply | Goes up by one |
+
+The number stands in `scripts/runner_format.py` and `tools/scene_run_detail.hpp`.
+A change that raises it edits both and adds a row here:
+
+| Format | Changed |
+|---|---|
+| 1 | The first numbered format. Runners from before the number speak it |
+
+The version covers neither the text that the scripts print nor the file that
+`spec_oracle.py run --report` writes.
 
 ## What the checks catch
 

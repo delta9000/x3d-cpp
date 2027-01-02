@@ -587,7 +587,7 @@ int runScene(const std::string &scenePath, const Scenario &sc, const RenderRun *
     }
   };
 
-  out = "{\n";
+  out = "{\n  \"format\": " + std::to_string(kFormat) + ",\n";
   out += std::string("  \"scriptEngine\": ") + (scriptEngine ? "true" : "false");
   out += ", \"scripts\": " + std::to_string(scripts);
   out += std::string(", \"physics\": ") + (physics ? "true" : "false") + ",\n";

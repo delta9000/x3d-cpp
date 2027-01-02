@@ -27,6 +27,8 @@ from multiprocessing.util import Finalize
 from pathlib import Path
 from typing import Callable
 
+from scripts import runner_format
+
 from . import x3dmath as xm
 
 # ------------------------------------------------------------- field values
@@ -471,6 +473,9 @@ class _BatchRunner:
         except ValueError:
             reply = None
         if isinstance(reply, dict):
+            outcome = reply.get("result", reply)
+            if isinstance(outcome, dict):
+                runner_format.check(outcome)
             if isinstance(reply.get("status"), int) and isinstance(reply.get("error"), str):
                 raise RunnerError(f"the runner exited {reply['status']}: {reply['error'].strip()[:400]}")
             if isinstance(reply.get("result"), dict):
@@ -597,7 +602,9 @@ def run_runner(runner: str, scene: str, scenario: str, workdir: Path, stem: str,
         raise RunnerError(f"the runner did not finish within {_RUNNER_TIMEOUT} s") from e
     if proc.returncode != 0:
         raise RunnerError(f"the runner exited {proc.returncode}: {proc.stderr.strip()[:400]}")
-    return json.loads(proc.stdout)
+    result = json.loads(proc.stdout)
+    runner_format.check(result)
+    return result
 
 
 @dataclass
