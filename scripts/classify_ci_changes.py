@@ -56,7 +56,7 @@ CPP_PATTERNS = (
 # "cpp" always selects that job as well.
 CPP_TEST_PATTERNS = (
     r"^tests/spec_models/",
-    r"^scripts/(?:check_c_exports|scene_relations|spec_oracle)\.py$",
+    r"^scripts/(?:check_c_exports|runner_format|scene_relations|spec_oracle)\.py$",
     r"^scripts/fetch_corpus\.sh$",
 )
 

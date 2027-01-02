@@ -2,7 +2,7 @@
 title: Spec models
 summary: How the executable clause readings under tests/spec_models generate cases, compare the runtime or a renderer with their predictions, and report the result.
 tags: [reference, testing, conformance, spec-models]
-updated: 2026-12-23
+updated: 2027-01-01
 related:
   - behaviour.md
   - geometry.md
@@ -68,6 +68,10 @@ clause, kind and statement. To add a model, see
 | `spec_oracle.py run ... --repro DIR` | Also writes the shrunk scene (and scenario) of each difference | Yes |
 | `spec_oracle.py selfcheck --runner BIN` / `--renderer BIN` | Falsifies each rule's predictions and fails if the comparison still passes | Yes |
 | `spec_oracle.py rules` | Lists every model's rules with their clauses | No |
+
+The `--runner` program declares the
+[runner format version](../scene-suite.md#runner-format-version) it speaks. A run stops
+with one error when the models need another.
 
 `--runner` and `--renderer` can be given together; each family of models runs
 when its program is given. `run` exits 1 when any case differs.

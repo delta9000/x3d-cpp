@@ -1494,6 +1494,24 @@ check "run no args exits 1" "$ec" "1"
 printf 'ticks 2\n' > "$TD/two.sc"
 check "run prints a JSON trace" \
     "$("$CLI" run "$FIXTURE_XML" "$TD/two.sc" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["ticks"]))' 2>&1)" "2"
+# The names and types of format 1, which a new key may join. A change that breaks this
+# check needs a new format (docs/wiki/reference/scene-suite.md, Runner format version).
+printf 'ticks 1\nat 0 feed\nat 0 mesh\n' > "$TD/shape.sc"
+check "run keeps runner format 1" \
+    "$("$CLI" run "$FIXTURE_XML" "$TD/shape.sc" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+names = {
+    "result": (r, "format:int scriptEngine:bool scripts:int physics:bool routes:dict initial:dict ticks:list feeds:list meshes:list"),
+    "routes": (r["routes"], "bound:int rejected:int"),
+    "tick": (r["ticks"][0], "tick:int t:float events:list changes:list delta:list"),
+    "feed": (r["feeds"][0], "tick:int t:float feed:dict"),
+    "mesh": (r["meshes"][0], "tick:int t:float items:dict")}
+lost = [f"{at}.{name}" for at, (have, want) in names.items()
+        for name in want.split() if name not in {f"{k}:{type(v).__name__}" for k, v in have.items()}]
+print(r["format"], *lost)' 2>&1)" "1"
+check "run --batch declares the format with an error" \
+    "$(echo one | "$CLI" run --batch)" '{"format":1,"status":1,"error":"expected a scene and a scenario path"}'
 printf 'at 0 frobnicate\n' > "$TD/bad_run.sc"
 ec=$("$CLI" run "$FIXTURE_XML" "$TD/bad_run.sc" >/dev/null 2>&1; echo $?)
 check "run rejects an unknown action" "$ec" "1"

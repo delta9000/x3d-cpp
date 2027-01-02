@@ -37,6 +37,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
+from scripts import runner_format  # noqa: E402
 from scripts.findings_register import load_findings  # noqa: E402
 
 SCENES = REPO / "tests" / "scenes"
@@ -454,6 +455,7 @@ class BatchRunner:
             self.close()
             raise
         reply = json.loads(response)
+        runner_format.check(reply.get("result", reply))
         if "status" in reply:
             raise SceneError(f"runner exit {reply['status']}: {reply['error'].strip()}")
         return reply["result"]
@@ -489,7 +491,9 @@ def run(case: Case, runner: str | BatchRunner, *, watch: list[str] | None, scene
         Path(f.name).unlink()
     if proc.returncode != 0:
         raise SceneError(f"runner exit {proc.returncode}: {proc.stderr.strip()}")
-    return json.loads(proc.stdout)
+    result = json.loads(proc.stdout)
+    runner_format.check(result)
+    return result
 
 
 # ---------------------------------------------------------------- comparing

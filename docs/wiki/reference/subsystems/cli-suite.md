@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, sim, run, render and view commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim, run, render, view]
-updated: 2026-12-30
+updated: 2027-01-01
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -282,9 +282,10 @@ A `watch` that names a node but none of its fields prints a warning.
 
 Scene warnings and each Script's log go to stderr as in `sim`.
 `x3d run --batch` reads `scene scenario` pairs from stdin and writes one JSON
-line each: `{"result": ...}`, or `{"status": N, "error": "..."}` with the exit
-code a single run would have. It prints no warnings or logs, and exits 0
-whatever the scenes gave.
+line each: `{"result": ...}`, or `{"format": 1, "status": N, "error": "..."}` with the exit
+code a single run would have. `format` is the
+[runner format version](../scene-suite.md#runner-format-version), which a result holds too.
+The command prints no warnings or logs, and exits 0 whatever the scenes gave.
 
 ### Clicks
 
