@@ -6,7 +6,7 @@ if C.sizeof(C.c_void_p) != 8:
     raise ImportError("pointer size differs from the recorded x3d_c ABI")
 
 X3D_C_API_VERSION = 7
-X3D_C_API_MINOR = 36
+X3D_C_API_MINOR = 37
 X3D_VIEW_NONE = 0xFFFFFFFF
 X3D_SKIN_KEEP = 0xFFFFFFFF
 X3D_MAX_CLIP_PLANES = 6
@@ -468,9 +468,10 @@ class x3d_import_options(C.Structure):
         ("autoplay", C.c_uint32),
         ("samples_per_interval", C.c_int32),
         ("bvh_metres_per_unit", C.c_double),
+        ("live_morphs", C.c_uint8),
     ]
 
-_verify(x3d_import_options, 64, 8, (0, 8, 16, 24, 32, 40, 41, 44, 48, 56))
+_verify(x3d_import_options, 72, 8, (0, 8, 16, 24, 32, 40, 41, 44, 48, 56, 64))
 
 
 class x3d_view_eye(C.Structure):

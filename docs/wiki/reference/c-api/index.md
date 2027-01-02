@@ -302,6 +302,7 @@ What each minor added. A struct that came with a call is not listed.
 | 34 | `x3d_session_children` | [Sessions](sessions.md#editing-a-running-scene) |
 | 35 | `x3d_session_hints`; `X3D_DIAGNOSTIC_CATEGORY_HINT`, `X3D_DIAGNOSTIC_SEVERITY_HINT` | [Documents](documents.md#documents-and-diagnostics) |
 | 36 | `x3d_session_set_nav_orbit_scene` | [Sessions](sessions.md#interaction) |
+| 37 | `x3d_import_options.live_morphs` | [Documents](documents.md) |
 
 ## Related
 

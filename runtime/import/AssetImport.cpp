@@ -118,6 +118,7 @@ ImportResult importScene(ImportScene scene, const std::string &modelDir,
   e.autoplay = opts.autoplay;
   e.samplesPerInterval = opts.samplesPerInterval;
   e.hanim = opts.hanim;
+  e.liveMorphs = opts.liveMorphs;
   out.document = emitDocument(scene, e, &out.report.emit);
   out.scene = std::move(scene);
   return out;
@@ -145,6 +146,7 @@ ImportResult importGltf(std::span<const std::uint8_t> bytes, const std::string &
   e.autoplay = opts.autoplay;
   e.samplesPerInterval = opts.samplesPerInterval;
   e.hanim = opts.hanim;
+  e.liveMorphs = opts.liveMorphs;
   out.document = emitDocument(scene, e, &out.report.emit);
   out.scene = std::move(scene);
   return out;

@@ -56,6 +56,7 @@
   status: fixed
   summary: "The loss report of a glTF import said ok for a model whose morph weights were baked into its points and whose target names were dropped, and for a soft spot light, which X3D and glTF fade on different curves. The GLB export did not report the spot light either."
   note: >-
-    The weights still cannot be changed after an import, and the falloff formulas are left as each
-    standard gives them; both are now reported as approximated, and the names as dropped.
+    By default the weights cannot be changed after an import (liveMorphs keeps them as HAnimDisplacer
+    nodes), and the falloff formulas are left as each standard gives them; both are now reported as
+    approximated, and the names as dropped.
     Tests: emit_test, cgltf_source_test, x3d_cli_test.

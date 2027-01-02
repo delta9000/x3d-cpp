@@ -36,6 +36,10 @@ struct EmitOptions {
   int samplesPerInterval = 8;
   /// Apply HAnim 2.0 naming and rest-frame conversion to imported skins.
   bool hanim = false;
+  /// Keep morph targets as HAnimDisplacer nodes, one per target with its name and
+  /// a weight that events can set, instead of baking the weights into the points.
+  /// A mesh gets an HAnimSegment; a skin's go on its HAnimHumanoid (X3D 4.1).
+  bool liveMorphs = false;
 };
 
 struct EmitReport {
@@ -56,8 +60,8 @@ struct EmitReport {
 };
 
 /// Builds a Full-profile document. The version is 4.0, or 4.1 when it holds
-/// GaussianSplats, Tangent or an LOA 5 humanoid. Records unmappable
-/// content in `report` without throwing.
+/// GaussianSplats, Tangent, an LOA 5 humanoid or the displacers of a skin.
+/// Records unmappable content in `report` without throwing.
 x3d::runtime::X3DDocument emitDocument(const ImportScene &scene,
                                        const EmitOptions &opts = {},
                                        EmitReport *report = nullptr);

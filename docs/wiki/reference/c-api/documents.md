@@ -53,7 +53,7 @@ backends.
 | `assets_root` | Textures are written to `<assets_root>/assets/`. NULL: the output directory |
 | `texture_root` | External textures are read only inside it. NULL: the model's directory |
 | `no_textures` | Nonzero: no ImageTexture nodes and no files written |
-| `hanim`, `autoplay`, `samples_per_interval`, `bvh_metres_per_unit` | As in [Asset import](../subsystems/asset-import.md) |
+| `hanim`, `autoplay`, `samples_per_interval`, `bvh_metres_per_unit`, `live_morphs` | As in [Asset import](../subsystems/asset-import.md) |
 
 The optional warnings list holds `X3D_DIAGNOSTIC_CATEGORY_IMPORT` entries for content that could not
 be mapped, values that were clamped or dropped, and textures that could not be read or written.

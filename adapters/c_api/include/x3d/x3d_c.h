@@ -36,7 +36,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 36u
+#define X3D_C_API_MINOR 37u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -458,6 +458,8 @@ typedef struct x3d_import_options {
   x3d_import_autoplay autoplay; /* Which animations start (default FIRST). */
   int32_t samples_per_interval; /* Linear steps per curve key interval (default 8). */
   double bvh_metres_per_unit;   /* BVH length unit (default 0.01). */
+  uint8_t live_morphs;          /* Nonzero: morph targets become HAnimDisplacer nodes whose weight
+                                   events can set; 0 bakes them. Added in minor 37. */
 } x3d_import_options;
 /* A glTF (.gltf, .glb) or BVH model or a Gaussian splat capture (.spz, .ply)
  * as a document. File import writes the
@@ -473,7 +475,7 @@ X3D_C_API x3d_status x3d_doc_import_file(const char *path, const x3d_import_opti
  * schemas come through `handler` as X3D_RESOURCE_KIND_INLINE (PENDING returns
  * X3D_PENDING); images become ImageTexture urls (embedded images as data:
  * urls) that the session resolves like any other texture. `name` labels the
- * model (may be NULL). Only hanim, autoplay and samples_per_interval apply. With
+ * model (may be NULL). Only hanim, autoplay, samples_per_interval and live_morphs apply. With
  * a NULL handler, a model with external buffers is ERR_PARSE. A session made
  * from an imported document has the default load limits. */
 X3D_C_API x3d_status x3d_doc_import_gltf(const uint8_t *data, size_t size, const char *name,

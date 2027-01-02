@@ -2139,6 +2139,10 @@ PY
 check "import reports baked morph targets, their names and a soft spot light" \
     "$(loss "$TD/loss.json" 'r["status"], sorted((l["content"], l["effect"], "smile" in l["message"]) for l in r["losses"])')" \
     "('lossy', [('geometry', 'approximated', False), ('geometry', 'dropped', True), ('light', 'approximated', False)])"
+"$CLI" import "$TD/morph.gltf" -o "$TD/live.x3d" --live-morphs --report "$TD/loss.json" >/dev/null 2>&1
+check "import --live-morphs keeps a target's name and weight" \
+    "$(loss "$TD/loss.json" '[l["content"] for l in r["losses"]]') $(grep -c "<HAnimDisplacer .*name=.smile.*weight=.0.5." "$TD/live.x3d")" \
+    "['light'] 1"
 
 cat > "$TD/bound.x3d" <<'X3D'
 <X3D profile='Full' version='4.0'><Scene><LayerSet activeLayer='2' order='1 2'>

@@ -56,6 +56,10 @@ struct ImportOptions {
   /// Map skin joints to HAnim 2.0 names and bake the scene's Y-up, metre
   /// basis into the humanoid's rest frame.
   bool hanim = false;
+  /// Keep morph targets as HAnimDisplacer nodes, one per target with its name and
+  /// a weight that events can set, instead of baking the weights into the points.
+  /// A mesh gets an HAnimSegment; a skin's go on its HAnimHumanoid (X3D 4.1).
+  bool liveMorphs = false;
 };
 
 struct ImportReport {
