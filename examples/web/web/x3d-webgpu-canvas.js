@@ -1,4 +1,4 @@
-// x3d-webgpu-canvas.js — runs an X3DBrowser live in a <canvas> with the WebGPU renderer
+// x3d-webgpu-canvas.js — runs an X3DBrowser live in a <canvas> with the WebGPU renderer, on WebGPU or WebGL2
 // (x3d-webgpu.js): ticks the runtime from the frame clock, syncs the render feed, draws into the
 // canvas, and turns pointer, wheel, touch and keyboard input into runtime navigation and sensors.
 import { MODIFIERS, NAV_KEYS } from './x3d.js';
@@ -19,23 +19,24 @@ function invRigid(m) {
 const rotate = (r, v) => [r[0] * v[0] + r[1] * v[1] + r[2] * v[2], r[3] * v[0] + r[4] * v[1] + r[5] * v[2], r[6] * v[0] + r[7] * v[1] + r[8] * v[2]];
 
 /**
- * Starts a WebGPUCanvas on a new device. WebGPU is the only renderer: when it is missing or fails
- * to start this throws, and when the device is lost later the canvas stops and `onLost` gets the
- * reason. Both messages begin "WebGPU required." and say what went wrong.
+ * Starts a WebGPUCanvas on a new device: WebGPU's, or WebGL2 where the browser has none. `renderer`
+ * 'webgpu' or 'webgl2' takes only that one. When nothing can draw this throws, and when the device
+ * is lost later the canvas stops and `onLost` gets the reason. Both messages begin "WebGPU or
+ * WebGL2 required." and say what went wrong.
  */
-export async function startWebGPUCanvas(canvas, browser, { onLost, ...options } = {}) {
+export async function startWebGPUCanvas(canvas, browser, { onLost, renderer, ...options } = {}) {
   let device, view;
   try {
-    device = await requestDevice();
+    device = await requestDevice({ canvas, renderer });
     view = new WebGPUCanvas(canvas, device, browser, options);
   } catch (e) {
     device?.destroy();
-    throw new Error(`WebGPU required. This page draws only with WebGPU, and ${String(e.message || e).replace(/\.$/, '')}.`);
+    throw new Error(`WebGPU or WebGL2 required. This page draws with either, and ${String(e.message || e).replace(/\.$/, '')}.`);
   }
   device.lost.then(info => {
     if (view.disposed || info.reason === 'destroyed') return;
     view.dispose();
-    onLost?.(`WebGPU required. The GPU device was lost (${info.message || 'no reason given'}). Reload the page to draw again.`);
+    onLost?.(`WebGPU or WebGL2 required. The GPU device was lost (${info.message || 'no reason given'}). Reload the page to draw again.`);
   });
   return view;
 }
@@ -44,8 +45,9 @@ export class WebGPUCanvas {
   /** With `pageScroll` the wheel and vertical swipes scroll the page around the canvas; Ctrl and the wheel, or a pinch, still zoom. */
   constructor(canvas, device, browser, { glyphAtlas, onFrame, onSkip, pageScroll = false } = {}) {
     Object.assign(this, { canvas, device, browser, glyphAtlas, onFrame, onSkip, pageScroll });
-    this.format = navigator.gpu.getPreferredCanvasFormat();
-    this.ctx = canvas.getContext('webgpu');
+    this.renderer = device.webgl2 ? 'WebGL2' : 'WebGPU';
+    this.format = device.webgl2 ? 'rgba8unorm' : navigator.gpu.getPreferredCanvasFormat();
+    this.ctx = device.webgl2 ? device.canvasContext() : canvas.getContext('webgpu');
     this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
     this.view = null; this.depth = null; this.size = [0, 0]; this.frames = 0; this.fps = 0;
     this.drawing = true;   // false: the world runs and takes input, and only capture() draws

@@ -100,31 +100,37 @@ float4 at(uint slot, uint level, float2 uv, bool nearest) {
   if (nearest) { return nearestTexel(slot, level, fx, fy); }
   return bilinear(slot, level, fx, fy);
 }
-float4 sampleMinified(uint slot, float2 uv, float lodIn) {
-  let f = T.t[slot].minf;
-  let nearest = f == 5u || f == 6u || f == 7u || f == 8u;
-  let mip = f == 3u || f == 4u || f == 6u || f == 7u;
-  let linearMip = f == 3u || f == 6u;
-  let extra = T.t[slot].levels - 1u;
-  if (!mip || extra == 0u) { return at(slot, 0u, uv, nearest); }
-  let lod = clamp(lodIn, 0.0, float(extra));
-  if (!linearMip) { return at(slot, uint(floor(lod + 0.5)), uv, nearest); }
-  let low = uint(floor(lod));
-  return lerp(at(slot, low, uv, nearest), at(slot, min(low + 1u, extra), uv, nearest), lod - float(low));
-}
-// Texture::sample(uv, dx, dy): magnification, or footprint-aware minification.
+// Texture::sample(uv, dx, dy): magnification, or footprint-aware minification. at() has few
+// callers, because compilers inline it and its texture reads at each.
 float4 sampleTex(uint slot, float2 uv, float2 dx, float2 dy) {
   if (T.t[slot].bound == 0u) { return float4(1.0); }
   let s = T.t[slot].size;
   let lx = sqrt(dx.x * dx.x * s.x * s.x + dx.y * dx.y * s.y * s.y);
   let ly = sqrt(dy.x * dy.x * s.x * s.x + dy.y * dy.y * s.y * s.y);
   let major = max(lx, ly); let minor = max(min(lx, ly), 1.0);
-  if (major <= 1.0) { return at(slot, 0u, uv, T.t[slot].mag == 3u || T.t[slot].mag == 4u); }
-  let taps = int(ceil(min(major / minor, clamp(T.t[slot].aniso, 1.0, 16.0))));
-  let lod = log2(max(major / float(taps), 1.0));
+  var nearest = T.t[slot].mag == 3u || T.t[slot].mag == 4u;
+  int taps = 1;
+  uint low = 0u; uint high = 0u; float between = 0.0;   // mip levels and the way from one to the other
+  if (!(major <= 1.0)) {
+    taps = int(ceil(min(major / minor, clamp(T.t[slot].aniso, 1.0, 16.0))));
+    let f = T.t[slot].minf;
+    nearest = f == 5u || f == 6u || f == 7u || f == 8u;
+    let mip = f == 3u || f == 4u || f == 6u || f == 7u;
+    let extra = T.t[slot].levels - 1u;
+    if (mip && extra != 0u) {
+      let lod = clamp(log2(max(major / float(taps), 1.0)), 0.0, float(extra));
+      if (f == 3u || f == 6u) { low = uint(floor(lod)); high = min(low + 1u, extra); between = lod - float(low); }
+      else { low = uint(floor(lod + 0.5)); }
+    }
+  }
   let axis = select(lx >= ly, dx, dy);
   var r = float4(0.0);
-  for (int i = 0; i < taps; i++) { r += sampleMinified(slot, uv + axis * ((float(i) + 0.5) / float(taps) - 0.5), lod); }
+  for (int i = 0; i < taps; i++) {
+    let p = uv + axis * ((float(i) + 0.5) / float(taps) - 0.5);
+    var c = at(slot, low, p, nearest);
+    if (between > 0.0) { c = lerp(c, at(slot, high, p, nearest), between); }
+    r += c;
+  }
   return r * (1.0 / float(taps));
 }
 // §34 cube map: six faces stacked in one atlas, each clamped to its edge (Texture::sampleCube).

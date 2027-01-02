@@ -362,10 +362,45 @@ export const splatMethods = {
     return { buffer, size };
   },
 
+  // Without compute: blend one quad per splat into a layer, in the sorted order, then put it over the scene.
+  _drawSplatQuads(encoder, frame, inputs, count, region, scene, depth, target, resolve, format, n) {
+    const d = this.device, name = this.options.splatLod ? 'splat-quads-lod' : 'splat-quads';
+    const key = `quads:${format}:${n}:${name}`, sums = d.features.has('float32-blendable') ? 'rgba32float' : 'rgba16float';
+    let pipelines = this.shared.splatPipelines.get(key);
+    if (!pipelines) {
+      const module = d.createShaderModule({ label: name });
+      const pipeline = (vertex, fragment, target, more) => d.createRenderPipeline({ layout: 'auto', multisample: { count: n },
+        vertex: { module, entryPoint: vertex }, fragment: { module, entryPoint: fragment, targets: [target] }, ...more });
+      const over = { dstFactor: 'one-minus-src-alpha' };
+      this.shared.splatPipelines.set(key, pipelines = {
+        splats: pipeline('vsSplat', 'fsSplat', { format: sums, blend: { color: { srcFactor: 'one', ...over }, alpha: { srcFactor: 'zero', ...over } } },
+          { primitive: { topology: 'triangle-strip' }, depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'greater' } }),
+        layer: pipeline('vs', 'fsLayer', { format }) });
+    }
+    const { width, height } = scene.texture;
+    const layer = d.createTexture({ size: [width, height], sampleCount: n, format: sums,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    this.frameResources.push(layer);
+    const view = layer.createView();
+    let pass = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
+      depthStencilAttachment: { view: depth, depthLoadOp: 'load', depthStoreOp: 'store' } });
+    const rect = [region.x, height - region.y - region.height, region.width, region.height];
+    pass.setViewport(...rect, 0, 1); pass.setScissorRect(...rect);
+    pass.setPipeline(pipelines.splats);
+    const entries = [frame, ...inputs].map((buffer, binding) => ({ binding, resource: { buffer } }));
+    pass.setBindGroup(0, d.createBindGroup({ entries }));
+    pass.draw(4, count); pass.end();
+    pass = encoder.beginRenderPass({ colorAttachments: [{ view: target, resolveTarget: resolve, loadOp: 'clear', storeOp: 'store' }] });
+    pass.setPipeline(pipelines.layer);
+    pass.setBindGroup(0, d.createBindGroup({ entries: [{ binding: 6, resource: scene }, { binding: 7, resource: view }] }));
+    pass.draw(3); pass.end();
+  },
+
   _compositeSplats(encoder, step, scene, depth, target, resolve, format, n) {
     const device = this.device, { frame } = step.splats;
     let { inputs, count } = step.splats;
     if (inputs.camera) ({ inputs, count } = this._splatCut(encoder, inputs, step.region));
+    if (device.webgl2) return this._drawSplatQuads(encoder, frame, inputs, count, step.region, scene, depth, target, resolve, format, n);
     const project = this.shared.projectSplats ??= device.createComputePipeline({ layout: 'auto',
       compute: { module: device.createShaderModule({ label: 'splat-project', code: SHADERS['splat-project'] }), entryPoint: 'project' } });
     const bind = (pipeline, buffers, views = []) => device.createBindGroup({ layout: pipeline.getBindGroupLayout(0),

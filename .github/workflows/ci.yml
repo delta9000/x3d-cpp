@@ -669,10 +669,12 @@ jobs:
 
   # The WebGPU renderer (examples/web) in headless Chromium on SwiftShader
   # against x3d_cpu_raster, the reference renderer: the scene suite at 1 and
-  # 4 samples per scene against examples/web/webgpu/suite_baseline.json, and
+  # 4 samples per scene against examples/web/webgpu/suite_baseline.json, the
+  # same on WebGL2 against suite_baseline_webgl2.json, and
   # the pixel models it covers (1 seed on pull requests, 4 on the schedules).
   # Runs on PRs in the `webgpu` class, on the schedules and on dispatch, not
-  # on merges. `mise run web-webgpu-suite` and `mise run web-webgpu` locally.
+  # on merges. `mise run web-webgpu-suite`, `mise run web-webgl2-suite` and
+  # `mise run web-webgpu` locally.
   examples-webgpu-pixels:
     name: WebGPU vs cpu_raster (suite + pixel models)
     needs: changes
@@ -741,6 +743,9 @@ jobs:
           mise run web-wgsl
       - name: Scene suite against x3d_cpu_raster (1 and 4 samples)
         run: mise run web-webgpu-suite
+      - name: The same suite on WebGL2
+        if: ${{ !cancelled() }}
+        run: mise run web-webgl2-suite
       - name: Run the WebGPU pixel models
         if: ${{ !cancelled() }}
         run: mise run web-webgpu

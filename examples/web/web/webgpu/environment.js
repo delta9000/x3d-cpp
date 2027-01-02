@@ -2,6 +2,7 @@ import { SHADERS } from './shaders.js';
 import { C } from '../x3d_c.js';
 import { ENV_BYTES, SH_BYTES } from './layout.js';
 import { contentKey } from './textures.js';
+import { cubeIrradiance } from './irradiance.js';
 
 const sameWords = (a, b) => !!b && a.length === b.length && a.every((x, i) => x === b[i]);
 // Cube textures with the captures drawn into them: a generated cube keeps its
@@ -103,6 +104,11 @@ export const environmentMethods = {
 
   _projectIrradiance(encoder, image) {
     const d = this.device;
+    if (d.webgl2) {
+      const sh = this._envBuffer(SH_BYTES, GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST);
+      d.queue.writeBuffer(sh, 0, cubeIrradiance(image.faces.map(([, w, h], i) => ({ w, h, rgba: d.readLayer(image, i, w, h) }))));
+      return sh;
+    }
     if (!this.shared.irradiance) {
       const module = d.createShaderModule({ label: 'irradiance', code: SHADERS.irradiance });
       const pipeline = entryPoint => d.createComputePipeline({ layout: 'auto', compute: { module, entryPoint } });

@@ -104,7 +104,7 @@ test('a one-shot capture is drawn again once an edited program is compiled', () 
   }));
 
 test('text the compiler cannot survive is refused and the next one compiles', async () => {
-  const wgsl = await loadGlsl();
+  const wgsl = await loadGlsl({});
   const deep = `#version 450\nvoid main() { float a = ${'('.repeat(100000)}1.0${')'.repeat(100000)}; }`;
   assert.throws(() => wgsl(deep, true), /too large or too deeply nested/);
   assert.match(wgsl('#version 450\nlayout(location = 0) out vec4 c;\nvoid main() { c = vec4(1.0); }', true), /@fragment/);

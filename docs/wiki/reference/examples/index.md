@@ -109,5 +109,5 @@ The renderers are off by default.
 | CPU rasterizer and GLSL emulation | `X3D_CPP_BUILD_CPURASTER` (builds `X3D_CPP_BUILD_STB`) | `mise run cpuraster` | [Headless CPU rasterizer](cpu-raster.md) |
 | OpenGL renderer | `X3D_CPP_BUILD_POC` | `mise run poc` | [PoC OpenGL renderer](poc-renderer.md) |
 | SVG projector (façade only, no dependencies) | `X3D_CPP_BUILD_X3D2SVG` | `mise run x3d2svg` | [Headless SVG projector](x3d2svg.md) |
-| C ABI in WebAssembly: browser viewer and WebGPU renderer | Separate Emscripten project, `examples/web/` | `mise run web`, `mise run web-webgpu`, `mise run web-webgpu-suite` | [Browser viewer](web.md), [WebGPU renderer](webgpu.md) |
+| C ABI in WebAssembly: browser viewer and renderer for WebGPU and WebGL2 | Separate Emscripten project, `examples/web/` | `mise run web`, `mise run web-webgpu`, `mise run web-webgpu-suite`, `mise run web-webgl2-suite` | [Browser viewer](web.md), [WebGPU renderer](webgpu.md) |
 | Native WebGPU renderer on Vulkan | `X3D_CPP_BUILD_C_API` and Cargo, `examples/wgpu_host/` | `mise run wgpu-pixels` | [Native wgpu host](wgpu-host.md), [embedding](wgpu-host-embedding.md), [checks](wgpu-host-checks.md) |

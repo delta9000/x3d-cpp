@@ -1,6 +1,6 @@
 ---
 title: WebGPU renderer
-summary: "The browser renderer of the render feed: its view options, what it draws, and the gates that compare it with the CPU rasterizer."
+summary: "The browser renderer of the render feed on WebGPU and WebGL2: its view options, what it draws, and the gates that compare it with the CPU rasterizer."
 tags: [reference, examples, rendering, webgpu, wasm]
 updated: 2027-01-02
 related:
@@ -15,15 +15,17 @@ related:
   - ../../explanation/decisions/0121-splat-lod.md
   - ../../explanation/decisions/0133-slang-shaders.md
   - ../../explanation/decisions/0134-scene-glsl-through-naga.md
+  - ../../explanation/decisions/0135-webgl2-under-the-renderer.md
 ---
 
 # WebGPU renderer
 
 Source: `examples/web/shaders/`, `examples/web/web/webgpu/` and `examples/web/webgpu/`. A WebGPU
 renderer of the [browser viewer](web.md)'s render feed with shaders for the X3D
-lighting model. Every viewer page draws with it; where the browser has no
-WebGPU, WebGPU fails to start or its device is lost, the page shows a "WebGPU
-required" message with the reason in place of the world. The shaders evaluate
+lighting model. Every viewer page draws with it. Where the browser has no
+WebGPU or gives no device, the same renderer draws on [WebGL2](#webgl2). Without
+both, or when the device is lost, the page shows a "WebGPU or WebGL2 required"
+message with the reason in place of the world. The shaders evaluate
 the clauses as [`x3d_cpu_raster`](cpu-raster.md) does, which stays the
 reference: colours are written without a transfer function and clamped at 1.
 The [native wgpu host](wgpu-host.md) shares the shaders.
@@ -38,23 +40,53 @@ on dispatch (`examples-webgpu-pixels`, [gates](../gates.md)).
 |---|---|
 | `web/x3d-webgpu.js` | Entry point exporting `requestDevice`, `X3DWebGPUView` and `renderToPixels` |
 | `web/webgpu/` | Modules for feed synchronization, pipelines, mesh and texture uploads, lighting and shadows, backgrounds, captures, splats and sorting, volumes, instanced batches (`batches.js`) and frame drawing |
+| `web/webgl/` | The [WebGL2](#webgl2) device: `device.js`, the storage texture (`storage.js`) and the programs (`programs.js`). Loaded only where it draws |
 | `shaders/` | The [Slang](https://shader-slang.org) source: `surface`, `volume` and `splats/` with the parts they include, small passes, and `shared/`, functions without bindings that any shader can import |
 | `shaders/modules.json` | The compiled modules: source, [options](#shader-options) and entry points, for every host and per host |
-| `gen_shaders.py` | Compiles the modules of one host to WGSL with `slangc`, as `webgpu/shaders.js` for the site or one `.wgsl` per module. A `.slang` file in no module is an error |
-| `glsl/` | The Rust crate behind `webgpu/glsl.wasm`: naga's GLSL reader and WGSL writer ([author shader programs](#author-shader-programs)). `build.sh OUT.wasm` builds it |
-| `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, at most two frames queued on the GPU, pointer, touch, wheel and key input; `startWebGPUCanvas` starts one on a new device and reports a missing WebGPU, a failed start or a lost device as a "WebGPU required." message; `dispose()` stops it |
+| `gen_shaders.py` | Compiles the modules of one host to WGSL with `slangc`, as `webgpu/shaders.js` for the site or one `.wgsl` per module, or with `glsl`'s `wgsl2gles` to the GLSL ES of `webgl/shaders.js`. A `.slang` file in no module is an error |
+| `shaders.sh` | Writes the shaders of WebGPU and WebGL2 and both GLSL compilers into a staged site |
+| `glsl/` | The Rust crate behind `webgpu/glsl.wasm`: naga's GLSL reader and WGSL writer ([author shader programs](#author-shader-programs)). `build.sh OUT.wasm` builds it, and `build.sh OUT.wasm webgl` the one that writes GLSL ES, `webgl/glsl.wasm`. `src/gles.rs` and the program `wgsl2gles` turn the renderer's WGSL into GLSL ES |
+| `web/x3d-webgpu-canvas.js` | `WebGPUCanvas`: an interactive canvas over `X3DWebGPUView` with 4x MSAA, at most two frames queued on the GPU, pointer, touch, wheel and key input; `startWebGPUCanvas` starts one on a new device (the option `renderer: 'webgpu'` or `'webgl2'` takes only that one) and reports a failed start or a lost device as a "WebGPU or WebGL2 required." message; `renderer` names the one in use; `dispose()` stops it |
 | `web/render.html` | Offscreen page that renders one scene to RGBA bytes |
-| `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded; answers `POST /render` with a PPM |
+| `webgpu/server.mjs` | Persistent headless Chromium with `render.html` loaded, on WebGL2 with `X3D_WEB_RENDERER=webgl2`; answers `POST /render` with a PPM |
 | `webgpu/x3d_webgpu_render` | The pixel-model renderer contract, `x3d_webgpu_render scene.x3d -o out.ppm -w W -H H [--samples 1\|4] [--camera FILE] [--splat-lod PX COUNT]`; starts the server when none is running |
 | `webgpu/suite_diff.py` | Renders every scene under a folder with `x3d_cpu_raster` and this renderer at 96 × 96 and gates the differences against `webgpu/suite_baseline.json` ([suite gate](#suite-gate)) |
-| `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on |
+| `webgpu/suite_baseline.json` | Per-scene differences from `x3d_cpu_raster` at 1 and 4 samples, the flat-colour scenes, and the adapter and Chromium version they were taken on. `suite_baseline_webgl2.json` is the same on WebGL2 |
 | `webgpu/scenes/` | Comparison scenes for textured and lit Text, shared geometry in different skin poses, a weighted morph, DDS cubes on a material and an EnvironmentLight, volume files on a material and a VolumeData, several sets of 3D texture coordinates, a composed cube on an EnvironmentLight, projector occlusion, displayed bounding boxes, line patterns along curves and reverse Z at 5 km, 10 km and 50 km |
+
+## WebGL2
+
+`requestDevice()` in `web/x3d-webgpu.js` resolves to a WebGPU device or, where
+there is none, to a `WebGL2Device` with the part of the same interface that the
+renderer uses ([ADR-0135](../../explanation/decisions/0135-webgl2-under-the-renderer.md)).
+The renderer's modules are the same on both, and everything under
+[What it draws](#what-it-draws) is drawn on both.
+
+| WebGPU | On WebGL2 |
+|---|---|
+| Storage buffers | Ranges of one integer texture, 2,048 texels wide, which grows as the world needs. One buffer holds at most 256 MiB, or half the texture |
+| Uniform buffers, textures, pipeline constants | std140 blocks, array textures and constants in the shader text |
+| Reverse Z | `EXT_clip_control`. Without it the depth range is converted, which loses precision at a distance |
+| A device for each canvas | A context for each canvas. Browsers keep about 16 contexts and drop the oldest, which then reports a lost device |
+
+| Differs from WebGPU | Effect |
+|---|---|
+| Attributes of [capture draws](#instanced-drawing) | Interpolated by the GPU in every draw. Pixels at the edges of shadowed, environment-lit and captured surfaces can differ |
+| 4x resolve | By the driver, which can round one step away from the CPU rasterizer. Splats, volumes and author programs read resolved pixels, so the edge of a surface behind splats blends after the resolve |
+| Splats | One quad for each, sorted on the CPU, added in linear light in a float layer that is then put over the scene. The layer has 32 bits per channel with `EXT_float_blend` and 16 without |
+| Skins, irradiance of cube maps, [splat LOD](#gaussian-splats) cuts | Computed on the CPU |
+| Surface shaders | `plainTextures`, `classicSurface` and `fullCoverage` compile smaller programs for materials that need less, so a world has more programs and its batches split between them |
+
+A device needs WebGL2 and `EXT_color_buffer_float` or `EXT_color_buffer_half_float`.
+`?renderer=webgl2` on `render.html` selects it, as does `X3D_WEB_RENDERER=webgl2` for
+`server.mjs` and the tasks that use it.
 
 ## Shader options
 
 `modules.json` defines options (`-D` of `slangc`) for a module or for all
 modules of a host. A new host adds an entry under `hosts` and picks from these.
-`browser` sets none for all modules.
+`browser` and `webgl` set none for all modules. `webgl` compiles no compute
+shaders, and its `splat-quads` replace the splat tiles.
 
 | Option | Effect | Set by |
 |---|---|---|
@@ -245,7 +277,7 @@ A shape whose Appearance has a usable ComposedShader or ProgramShader is drawn b
 that program (`web/webgpu/programs.js`), on triangles, lines, points, particles
 and Text. The runtime [translates the GLSL](../subsystems/shaders.md#translation-for-webgpu-wgpu-and-vulkan),
 and naga, compiled to WebAssembly (`webgpu/glsl.wasm`, 0.28 MB after gzip), turns it into WGSL. The page
-downloads that file when the first world with a shader needs it.
+downloads that file when the first world with a shader needs it. On WebGL2 `webgl/glsl.wasm` writes GLSL ES instead.
 
 | | |
 |---|---|
@@ -441,6 +473,9 @@ with a cut that the budget ends and one that the threshold ends. Up to four
 pixels may differ there by one byte step, the rounding of sums of translucent
 splats that also occurs without LOD.
 
+On WebGL2 `X3D_WEB_RENDERER=webgl2 mise run web-webgpu` runs the same models. On
+2027-01-02 one seed of each gave no differing case. CI does not run them.
+
 These results hold for
 SwiftShader; no hardware adapter has been checked.
 
@@ -460,6 +495,10 @@ SwiftShader; no hardware adapter has been checked.
 | Render failure (`cpu-fail`, `gpu-fail`, `timeout`, `error`) | Fails unless the baseline's `fail` list names the scene with that status |
 | Adapter | SwiftShader (the baseline records the adapter and Chromium version it was taken on) |
 | Scene list | A baseline entry for a scene that no longer exists fails |
+
+`mise run web-webgl2-suite` is the same gate on WebGL2, against
+`webgpu/suite_baseline_webgl2.json`. Its `off_axis.py` allows one byte step at 4
+samples, where the driver resolves.
 
 A failing scene is rendered again; a different image is reported as
 `NONDETERMINISTIC`. A change that moves pixels on purpose reruns

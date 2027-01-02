@@ -231,9 +231,9 @@ test('a page on plain http is told to use https', async () => {
   try {
     Object.defineProperty(globalThis.navigator, 'gpu', { configurable: true, value: undefined });
     globalThis.isSecureContext = false;
-    await assert.rejects(requestDevice(), /https/);
+    await assert.rejects(requestDevice({ renderer: 'webgpu' }), /https/);
     globalThis.isSecureContext = true;
-    await assert.rejects(requestDevice(), /recent Chrome, Edge or Safari/);
+    await assert.rejects(requestDevice({ renderer: 'webgpu' }), /recent Chrome, Edge or Safari/);
   } finally {
     delete globalThis.isSecureContext;
     Object.defineProperty(globalThis.navigator, 'gpu', { configurable: true, value: gpu });
@@ -271,7 +271,7 @@ test('<x3d-viewer> captures the world it has, whatever became of the first one',
   const failed = why => { const ready = Promise.reject(new Error(why)); ready.catch(() => {}); return ready; };
   assert.equal(await capture({ ready: failed('no such world'), view: { capture: async () => 'picture' } }), 'picture');
   await assert.rejects(capture({ ready: failed('no runtime') }), /no runtime/);
-  await assert.rejects(capture({ ready: Promise.resolve(), gpuProblem: 'WebGPU required.' }), /WebGPU required/);
+  await assert.rejects(capture({ ready: Promise.resolve(), gpuProblem: 'WebGPU or WebGL2 required.' }), /WebGL2 required/);
   const lost = { ready: Promise.resolve(), view: { async capture() { lost.gpuProblem = 'The GPU device was lost.'; throw new Error('mapAsync'); } } };
   await assert.rejects(capture(lost), /device was lost/);
 });

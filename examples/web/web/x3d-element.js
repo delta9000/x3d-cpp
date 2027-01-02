@@ -1,6 +1,6 @@
 // x3d-element.js — <x3d-viewer src="world.x3d"> : a canvas, the runtime, and a
 // small toolbar (viewpoints, navigation mode, view all, reset, controls, full screen), drawn with
-// WebGPU. The element's `browser` property is the page-script API (x3d.js); it fires `x3d-load`
+// WebGPU, or WebGL2 where the browser has none. The element's `browser` property is the page-script API (x3d.js); it fires `x3d-load`
 // after each world loads, `x3d-anchor` before following an Anchor and
 // `x3d-loadurl` before following a Script's Browser.loadURL.
 import { loadRuntime } from './x3d.js';
@@ -93,13 +93,13 @@ export class X3DViewerElement extends HTMLElement {
       const browser = rt.createBrowser();
       browser.glyphs = glyphs.metrics;
       this.pickers = new NavigationPickers(browser, this.vpSel, this.modeSel);
-      // WebGPU is the only renderer: without it the element shows why in place of the world.
+      // Where neither WebGPU nor WebGL2 draws, the element shows why in place of the world.
       try {
         this.view = await startWebGPUCanvas(this.canvas, browser,
           { glyphAtlas: glyphs.atlas, pageScroll: this.getAttribute('scroll') === 'page',
-            onFrame: () => this.pickers.sync(), onSkip: () => this.pickers.sync(), onLost: why => this._noWebGPU(why) });
+            onFrame: () => this.pickers.sync(), onSkip: () => this.pickers.sync(), onLost: why => this._cannotDraw(why) });
         this.view.drawing = this.drawing;
-      } catch (e) { this._noWebGPU(e.message); }
+      } catch (e) { this._cannotDraw(e.message); }
       browser.addEventListener('anchor', ev => this._anchor(ev, 'x3d-anchor'));
       browser.addEventListener('loadurl', ev => this._anchor(ev, 'x3d-loadurl'));
       browser.addEventListener('error', ev => this._error(ev.detail.error));
@@ -120,7 +120,7 @@ export class X3DViewerElement extends HTMLElement {
   load(url) { return this._load(fileName(url), () => this.browser.loadURL(url)); }
   /** Load a world from text, with a base url for what it references. */
   loadString(text, baseURL) { return this._load('', () => this.browser.loadString(text, baseURL)); }
-  /** A PNG Blob of the world as it is now, at the element's size. Rejects when WebGPU is missing or no world is loaded. */
+  /** A PNG Blob of the world as it is now, at the element's size. Rejects when nothing can draw or no world is loaded. */
   async capture() {
     await this.ready.catch(() => {});   // a first world that failed does not stop pictures of the next
     if (!this.gpuProblem && !this.view) await this.ready;   // the viewer itself did not start: say why
@@ -145,7 +145,7 @@ export class X3DViewerElement extends HTMLElement {
     const done = () => { if (this.browser.session === session && this.msg.classList.contains('busy')) this._say(''); };
     if (this.view?.waiting) this.view.ready.then(done, done); else done();
   }
-  // Show `text` over the view ('' hides it); a WebGPU problem outlives every other message.
+  // Show `text` over the view ('' hides it); a problem with the GPU outlives every other message.
   _say(text, state = '') {
     if (this.gpuProblem) { state = 'error'; text = state && text && !text.startsWith('Loading') ? `${this.gpuProblem} ${text}` : this.gpuProblem; }
     this.msg.className = `msg ${state}`;
@@ -154,7 +154,7 @@ export class X3DViewerElement extends HTMLElement {
   }
   _error(e, what = 'Could not load the world') { this._say(`${what}: ${e.message}`, 'error'); }
   // `gpuProblem` tells a page why there is no picture, so it can show something of its own.
-  _noWebGPU(why) { this.gpuProblem = why; this.bar.hidden = true; this._say(''); }
+  _cannotDraw(why) { this.gpuProblem = why; this.bar.hidden = true; this._say(''); }
   // Follow a non-fragment Anchor or a Script's Browser.loadURL: X3D worlds
   // load in place, anything else opens a page.
   _anchor(ev, name) {

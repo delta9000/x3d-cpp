@@ -30,7 +30,7 @@ const DEFAULT_SCENE = `<?xml version="1.0" encoding="UTF-8"?>
 </X3D>
 `;
 
-let gpuProblem = '';   // why WebGPU cannot draw; replaces every other view message
+let gpuProblem = '';   // why nothing can draw; replaces every other view message
 function say(text) { if (gpuProblem) text = gpuProblem; message.textContent = text; message.hidden = !text; }
 
 // ---- what to open: a lesson, a scene, or the default scene; only urls of this site ----
@@ -151,22 +151,22 @@ const runtime = await loadRuntime({ moduleUrl: './x3d_viewer.js' });
 const browser = runtime.createBrowser();
 browser.glyphs = font.metrics;
 
-// WebGPU is the only renderer. Where it is missing, fails to start or loses its device, the view
-// shows why in place of the world, and the badge says the same.
+// Without WebGPU and WebGL2, or when the one in use fails, the view shows why in place of the
+// world, and the badge says the same.
 const badge = $('renderer');
-function noWebGPU(why) {
+function cannotDraw(why) {
   gpuProblem = why;
-  badge.textContent = 'WebGPU required';
+  badge.textContent = 'WebGPU or WebGL2 required';
   badge.dataset.state = 'err';
   badge.title = why;
   say(why);
 }
 try {
-  await startWebGPUCanvas(canvas, browser, { glyphAtlas: font.atlas, onLost: noWebGPU });
-  badge.textContent = 'WebGPU';
+  const { renderer } = await startWebGPUCanvas(canvas, browser, { glyphAtlas: font.atlas, onLost: cannotDraw });
+  badge.textContent = renderer;
   badge.dataset.state = 'ok';
-  badge.title = 'Drawing with WebGPU';
-} catch (e) { noWebGPU(e.message); }
+  badge.title = `Drawing with ${renderer}`;
+} catch (e) { cannotDraw(e.message); }
 // The focus ring is for keyboard focus: a press on the view focuses it without one.
 canvas.addEventListener('pointerdown', () => { canvas.dataset.pressed = ''; }, { capture: true });
 canvas.addEventListener('blur', () => { delete canvas.dataset.pressed; });

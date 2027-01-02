@@ -2,7 +2,21 @@
 export { X3DWebGPUView } from './webgpu/view.js';
 import { SHADERS } from './webgpu/shaders.js';
 
-export async function requestDevice() {
+/** Resolves to a GPUDevice or, with `renderer: 'webgl2'` and where the browser has no WebGPU, to a
+ *  WebGL2 device that draws into `canvas`. `renderer: 'webgpu'` takes no other. */
+export async function requestDevice({ canvas, renderer = 'auto' } = {}) {
+  let missing = '';
+  if (renderer !== 'webgl2') {
+    try { return await requestGPU(); } catch (e) {
+      if (renderer === 'webgpu') throw e;
+      missing = `${e.message}, and `;
+    }
+  }
+  const { createWebGL2Device } = await import('./webgl/device.js');
+  try { return createWebGL2Device(canvas); } catch (e) { throw new Error(missing + e.message); }
+}
+
+async function requestGPU() {
   // Browsers hide navigator.gpu from pages on plain http, except on localhost.
   if (!navigator.gpu) throw new Error(globalThis.isSecureContext === false
     ? 'browsers offer WebGPU only to secure pages; open this one over https, or on localhost'
@@ -37,7 +51,7 @@ export async function renderToPixels(view, w, h) {
   const d = view.device;
   const n = view.samples;
   const color = d.createTexture({ size: [w, h], format: view.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
-  const byteResolve = n === 4 && (view.format === 'rgba8unorm' || view.format === 'bgra8unorm');
+  const byteResolve = n === 4 && !d.webgl2 && (view.format === 'rgba8unorm' || view.format === 'bgra8unorm');
   const msaa = n > 1 ? d.createTexture({ size: [w, h], format: view.format, sampleCount: n,
     usage: GPUTextureUsage.RENDER_ATTACHMENT | (byteResolve ? GPUTextureUsage.TEXTURE_BINDING : 0) }) : null;
   // Volumes sample the depth buffer, so it is also a texture.

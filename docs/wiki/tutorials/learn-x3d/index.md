@@ -16,10 +16,10 @@ running world. Every edit reloads the world within a moment, and the exercises
 under the editor tick themselves off as the world meets them. On a phone the
 world is on top, with Code and Exercises tabs under it.
 
-You need a browser with WebGPU and nothing else: a recent Chrome, Edge or
-Safari, or Firefox on Windows or macOS. The world runs on the x3d-cpp runtime compiled to WebAssembly and
-draws with WebGPU. Where the browser has no WebGPU, the view says so and the
-editor and its report still work.
+You need a recent Chrome, Edge, Safari or Firefox and nothing else. The world
+runs on the x3d-cpp runtime compiled to WebAssembly and draws with WebGPU, or
+with WebGL2 where the browser has no WebGPU. Where it has neither, the view says
+so and the editor and its report still work.
 
 ## How the editor works
 

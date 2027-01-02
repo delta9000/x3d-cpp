@@ -34,7 +34,7 @@ SCENE = """<X3D profile="Full" version="4.0"><Scene>
 </Scene></X3D>"""
 
 
-def run(cpu, gpu, root, samples):
+def run(cpu, gpu, root, samples, slack):
     def render(binary, name, matrices, shadows):
         scene = root / 'scene.x3d'
         scene.write_text(SCENE.format(str(shadows).lower()))
@@ -60,9 +60,9 @@ def run(cpu, gpu, root, samples):
         ref = images[name] = render(cpu, name, matrices, name == 'shadow')
         if gpu:
             actual = render(gpu, name + '-gpu', matrices, name == 'shadow')
-            count = sum(ref[i:i+3] != actual[i:i+3] for i in range(0, len(ref), 3))
-            print(f'{samples}x {name}: {count} differing pixels')
-            if count:
+            steps = [max(abs(a - b) for a, b in zip(ref[i:i+3], actual[i:i+3])) for i in range(0, len(ref), 3)]
+            print(f'{samples}x {name}: {sum(step > 0 for step in steps)} differing pixels')
+            if max(steps) > slack:
                 raise ValueError(name)
     for a, b in [('left', 'right'), ('wall', 'shadow'), ('finite', 'infinite')]:
         count = sum(images[a][i:i+3] != images[b][i:i+3] for i in range(0, 96*96*3, 3))
@@ -71,7 +71,7 @@ def run(cpu, gpu, root, samples):
             raise ValueError(f'{a} and {b} unexpectedly identical')
 
 
-def dense_splats(cpu, gpu, root, samples):
+def dense_splats(cpu, gpu, root, samples, slack):
     # 2100 of the splats cover all 36 tiles of 16 px, more pairs than the renderers
     # reserve, so the tiles must grow. The rest are small and spread out.
     rng = random.Random(1)
@@ -89,10 +89,10 @@ def dense_splats(cpu, gpu, root, samples):
     scene.write_text(f"""<X3D profile='Full' version='4.1'><Scene><Viewpoint position='0 0 6'/>
 <Background skyColor='0 0 .2'/><Shape><Appearance><Material/></Appearance><Box size='1 1 1'/></Shape>
 <GaussianSplats {splats}/></Scene></X3D>""")
-    compare_splats(cpu, gpu, scene, samples, 'dense splats')
+    compare_splats(cpu, gpu, scene, samples, 'dense splats', rounded=96 * 96 * slack)
 
 
-def lod_splats(cpu, gpu, root, samples):
+def lod_splats(cpu, gpu, root, samples, slack):
     # Two placements of a turned, stretched cloud with degree-1 colour. The budget
     # ends the first cut and the threshold the second (ADR-0121). The sums of
     # translucent splats can round to the next byte on a GPU, with or without LOD.
@@ -115,7 +115,7 @@ def lod_splats(cpu, gpu, root, samples):
 <Transform translation='2 1 -6' scale='2 2 2'><GaussianSplats USE='S'/></Transform></Scene></X3D>""")
     full = compare_splats(cpu, None, scene, samples, 'splats without LOD')
     for lod in [('0.5', '700'), ('6', '100000')]:
-        cut = compare_splats(cpu, gpu, scene, samples, f'splat LOD {" ".join(lod)}', ['--splat-lod', *lod], rounded=4)
+        cut = compare_splats(cpu, gpu, scene, samples, f'splat LOD {" ".join(lod)}', ['--splat-lod', *lod], rounded=max(4, 96 * 96 * slack))
         if cut == full:
             raise ValueError('splat LOD drew every splat')
 
@@ -139,9 +139,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('cpu')
     parser.add_argument('gpu', nargs='?')
+    parser.add_argument('--driver-resolve', action='store_true',
+                        help='the GPU driver resolves multisampling, and may round a step away from the CPU')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         for samples in (1, 4):
-            run(args.cpu, args.gpu, Path(tmp), samples)
-            dense_splats(args.cpu, args.gpu, Path(tmp), samples)
-            lod_splats(args.cpu, args.gpu, Path(tmp), samples)
+            slack = int(args.driver_resolve and samples > 1)
+            for check in (run, dense_splats, lod_splats):
+                check(args.cpu, args.gpu, Path(tmp), samples, slack)

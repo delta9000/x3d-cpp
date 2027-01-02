@@ -406,8 +406,8 @@ walks through it.
 | `--open` | Starts `xdg-open` (macOS: `open`) on the page url |
 
 The page, `x3d-view.html` with `x3d-view.js`, loads the world with
-`browser.loadString`, runs Scripts in page Workers, draws with WebGPU (or shows
-why it cannot), and lists the report at the bottom: what validate found, hints included, files
+`browser.loadString`, runs Scripts in page Workers, draws with WebGPU or WebGL2
+(or shows why it cannot), and lists the report at the bottom: what validate found, hints included, files
 the world asked for that did not load, and Script output. An Anchor or
 `Browser.loadURL` to another X3D world opens it in the page with a button back
 to the scene; other links open a new page. A save that does not parse leaves

@@ -1,4 +1,4 @@
-// tiles.js — tiles.html: one tileset (?tileset=) in a world (?world=, optional), drawn with WebGPU.
+// tiles.js — tiles.html: one tileset (?tileset=) in a world (?world=, optional), drawn with WebGPU or WebGL2.
 import { loadRuntime } from './x3d.js';
 import { startWebGPUCanvas } from './x3d-webgpu-canvas.js';
 import { plural } from './x3d-viewer-ui.js';

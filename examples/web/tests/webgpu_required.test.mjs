@@ -1,6 +1,6 @@
-// startWebGPUCanvas: WebGPU is the only renderer, so a missing adapter, a failed start and a lost
-// device each come back as a "WebGPU required." message with the reason, and a lost device stops
-// the canvas.
+// startWebGPUCanvas draws with WebGPU or, where the browser has none, WebGL2. Without both, and when
+// the canvas will not start or its device is lost, the message begins "WebGPU or WebGL2 required."
+// and gives the reason. A lost device stops the canvas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeCanvas, fakeDevice, page } from './harness.mjs';
@@ -17,18 +17,18 @@ async function withAdapter(device, fn) {
   try { return await fn(); } finally { gpu.requestAdapter = saved; }
 }
 
-test('no adapter is reported as WebGPU required with the reason', async () => {
+test('without an adapter and without WebGL2 the message has both reasons', async () => {
   const browser = runtime.createBrowser();
-  await assert.rejects(startWebGPUCanvas(fakeCanvas(), browser),
-    e => e.message.startsWith('WebGPU required. ') && e.message.includes('gave no GPU adapter') && !e.message.includes('..'));
+  await assert.rejects(startWebGPUCanvas({ ...fakeCanvas(), getContext: () => null }, browser),
+    e => e.message.startsWith('WebGPU or WebGL2 required. ') && e.message.includes('gave no GPU adapter') && e.message.includes('no WebGL2 either') && !e.message.includes('..'));
 });
 
-test('a canvas that will not start is reported as WebGPU required and destroys the device', async () => {
+test('a canvas that will not start is reported and destroys the device', async () => {
   const browser = runtime.createBrowser();
   let destroyed = false;
   const canvas = { ...fakeCanvas(), getContext: () => null };
   await withAdapter(() => ({ destroy() { destroyed = true; } }), () =>
-    assert.rejects(startWebGPUCanvas(canvas, browser), e => e.message.startsWith('WebGPU required. ')));
+    assert.rejects(startWebGPUCanvas(canvas, browser), e => e.message.startsWith('WebGPU or WebGL2 required. ')));
   assert.ok(destroyed);
 });
 
@@ -47,7 +47,7 @@ test('a lost device stops the canvas and reports why; a destroyed one is silent'
     await lost; await null;
     if (expectMessage) {
       assert.ok(view.disposed);
-      assert.match(message, /^WebGPU required\. The GPU device was lost \(driver reset\)/);
+      assert.match(message, /^WebGPU or WebGL2 required\. The GPU device was lost \(driver reset\)/);
     } else assert.equal(message, null);
   }
 });

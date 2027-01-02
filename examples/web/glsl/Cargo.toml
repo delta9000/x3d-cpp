@@ -6,7 +6,16 @@ publish = false
 description = "naga's GLSL front end and WGSL writer as a WebAssembly module, for authors' shader programs"
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
+
+# Writes the renderer's own shaders for WebGL2 (gen_shaders.py).
+[[bin]]
+name = "wgsl2gles"
+required-features = ["wgsl"]
+
+[features]
+wgsl = ["webgl", "naga/wgsl-in"]
+webgl = ["naga/glsl-out"]
 
 [dependencies]
 # The version examples/wgpu_host runs. Both read the same text.

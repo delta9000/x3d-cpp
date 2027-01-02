@@ -16,6 +16,7 @@ export const skinMethods = {
   /** The placement's fixed skinning input on the GPU, or null without a skin. */
   _readSkin(id) {
     const br = this.browser, b = br.b, M = br.M, d = this.device;
+    if (d.webgl2) return null;   // no compute: the SDK poses the mesh
     return b.scoped(a => {
       const out = a.out(), status = b.fn.x3d_session_item_skin(br.session, id, out);
       if (status === C.X3D_ERR_ARGUMENT) return null;

@@ -1,0 +1,1867 @@
+{
+ "adapter": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+ "browser": "159.0.8154.112",
+ "samples1": {
+  "blank": [
+   "CADGeometry/hidden-name-cascade-finishes-in-one-tick.x3d",
+   "CADGeometry/indexed-quad-set.x3d",
+   "Core/cyclic-route-quiescence.x3d",
+   "Core/empty-list-versus-empty-string.x3d",
+   "Core/first-bound-nodes-send-events.x3d",
+   "Core/ignored-bind-requests-and-stack-pop.x3d",
+   "Core/mixed-set-replacement.x3d",
+   "Core/shared-metadata-detachment.x3d",
+   "Core/unrendered-prototype-peer-events.x3d",
+   "Core/world-metadata-routing.x3d",
+   "DIS/dis-entity-manager.x3d",
+   "DIS/dis-entity-type-mapping.x3d",
+   "DIS/local-articulation-cascade.x3d",
+   "DIS/receiver-pdu.x3d",
+   "DIS/signal-pdu.x3d",
+   "DIS/transmitter-pdu.x3d",
+   "DIS/unsigned-identifier-endpoints.x3d",
+   "EnvironmentalEffects/background.x3d",
+   "EnvironmentalEffects/buried-fog-removal.x3d",
+   "EnvironmentalEffects/fog.x3d",
+   "EnvironmentalEffects/inactive-backdrop-edits.x3d",
+   "EnvironmentalEffects/mixed-background-stack.x3d",
+   "EnvironmentalEffects/routed-independent-stack-cascade.x3d",
+   "EnvironmentalEffects/texture-background.x3d",
+   "EnvironmentalSensor/activation-reports-current-pose.x3d",
+   "EnvironmentalSensor/disabling-inside-reports-the-exit.x3d",
+   "EnvironmentalSensor/entering-without-motion-is-timed-now.x3d",
+   "EnvironmentalSensor/instanced-regions-form-a-union.x3d",
+   "EnvironmentalSensor/lookat-gates-rotation-center.x3d",
+   "EnvironmentalSensor/moving-frame-reports-stationary-target.x3d",
+   "EnvironmentalSensor/overlapping-regions-remain-independent.x3d",
+   "EnvironmentalSensor/proximity-scaled-local-region.x3d",
+   "EnvironmentalSensor/proximity-sensor.x3d",
+   "EnvironmentalSensor/rotated-region-holds-only-its-own-box.x3d",
+   "EnvironmentalSensor/turning-in-place-sends-no-position.x3d",
+   "EnvironmentalSensor/viewer-motion-drives-monitored-target.x3d",
+   "EnvironmentalSensor/visibility-sensor.x3d",
+   "EnvironmentalSensor/visible-removal-and-reinsertion-timestamps.x3d",
+   "EnvironmentalSensor/zero-volume-suppresses-sensing.x3d",
+   "EventUtilities/boolean-logic.x3d",
+   "EventUtilities/boolean-sequencer.x3d",
+   "EventUtilities/cascade-order-across-trigger-types.x3d",
+   "EventUtilities/fraction-outside-keys-and-duplicate-keys.x3d",
+   "EventUtilities/fraction-past-repeated-last-key.x3d",
+   "EventUtilities/integer-sequencer.x3d",
+   "EventUtilities/negated-false-opens-gate.x3d",
+   "EventUtilities/one-event-per-key-interval.x3d",
+   "EventUtilities/single-entry-wrap-emits-again.x3d",
+   "EventUtilities/time-payload-does-not-schedule.x3d",
+   "EventUtilities/trigger-selects-which-child.x3d",
+   "Followers/bypass-filter-chain.x3d",
+   "Followers/chaser-set-value-at-its-end.x3d",
+   "Followers/color-chaser.x3d",
+   "Followers/color-damper.x3d",
+   "Followers/coordinate-chaser.x3d",
+   "Followers/coordinate-damper.x3d",
+   "Followers/end-test-runs-once-per-frame.x3d",
+   "Followers/every-filter-must-meet-tolerance.x3d",
+   "Followers/hidden-autonomous-animation.x3d",
+   "Followers/orientation-chaser.x3d",
+   "Followers/orientation-damper.x3d",
+   "Followers/orientation-equal-init-and-settle.x3d",
+   "Followers/position-chaser-2d.x3d",
+   "Followers/position-chaser.x3d",
+   "Followers/position-damper-2d.x3d",
+   "Followers/position-damper.x3d",
+   "Followers/retargeting-preserves-filter-memory.x3d",
+   "Followers/scalar-chaser.x3d",
+   "Followers/scalar-damper.x3d",
+   "Followers/set-value-reaches-routes.x3d",
+   "Followers/simultaneous-inputs-discard-history.x3d",
+   "Followers/stop-output-before-deactivation.x3d",
+   "Followers/tex-coord-chaser-2d.x3d",
+   "Followers/tex-coord-damper-2d.x3d",
+   "Followers/tolerance-inclusive-cutoff.x3d",
+   "GaussianSplats/hidden-routes-preserve-cascade-order.x3d",
+   "Geometry2D/polypoint-2d.x3d",
+   "Geometry2D/repeated-events-traverse-a-chain.x3d",
+   "Geometry2D/triangle-set-2d.x3d",
+   "Geospatial/geo-coordinate.x3d",
+   "Geospatial/geo-elevation-grid.x3d",
+   "Geospatial/geo-lod.x3d",
+   "Geospatial/geo-origin.x3d",
+   "Geospatial/geo-proximity-sensor.x3d",
+   "Geospatial/geo-viewpoint.x3d",
+   "Geospatial/lower-clamp-and-discontinuity-rearm.x3d",
+   "Geospatial/routed-flight-updates-bound-camera.x3d",
+   "Grouping/child-list-cascade-finishes-within-tick.x3d",
+   "Grouping/child-list-idempotence.x3d",
+   "Grouping/zero-scale-recovery.x3d",
+   "HAnim/description-cascade-completes-in-one-timestamp.x3d",
+   "HAnim/duplicate-additions-and-absent-removals-are-ignored.x3d",
+   "HAnim/hanim-pose.x3d",
+   "HAnim/nonempty-pose-names-survive-renaming.x3d",
+   "Interpolation/color-interpolator.x3d",
+   "Interpolation/coordinate-interpolator-2d.x3d",
+   "Interpolation/coordinate-interpolator.x3d",
+   "Interpolation/discontinuity-sided-limits.x3d",
+   "Interpolation/ease-in-ease-out.x3d",
+   "Interpolation/empty-keys-rearm.x3d",
+   "Interpolation/hidden-fraction-cascade.x3d",
+   "Interpolation/ignored-closure-and-speed-magnitude.x3d",
+   "Interpolation/nonuniform-intervals-adjust-tangents.x3d",
+   "Interpolation/normal-interpolator.x3d",
+   "Interpolation/orientation-interpolator.x3d",
+   "Interpolation/position-interpolator-2d.x3d",
+   "Interpolation/scalar-interpolator.x3d",
+   "Interpolation/scaled-easing-drives-position.x3d",
+   "Interpolation/simultaneous-fractions-coalesce.x3d",
+   "Interpolation/spline-position-interpolator-2d.x3d",
+   "Interpolation/spline-scalar-interpolator.x3d",
+   "Interpolation/squad-orientation-interpolator.x3d",
+   "Interpolation/unused-endpoint-easing-is-ignored.x3d",
+   "KeyDeviceSensor/action-boundaries-and-disabled-input.x3d",
+   "KeyDeviceSensor/disabled-text-and-whole-character-deletion.x3d",
+   "KeyDeviceSensor/enabling-activates-before-typing.x3d",
+   "KeyDeviceSensor/exclusive-keyboard-handoff.x3d",
+   "KeyDeviceSensor/interim-edits-update-a-prompt.x3d",
+   "KeyDeviceSensor/key-sensor.x3d",
+   "KeyDeviceSensor/repeated-terminations-emit-identical-values.x3d",
+   "KeyDeviceSensor/string-sensor.x3d",
+   "KeyDeviceSensor/termination-route-timing.x3d",
+   "KeyDeviceSensor/unicode-interim-and-release-silence.x3d",
+   "Layering/clip-edits-cascade-without-tick-delay.x3d",
+   "Layering/empty-orders-and-repeated-render-passes.x3d",
+   "Layering/viewpoint-stacks-remain-local-to-each-layer.x3d",
+   "Layout/duplicate-additions-and-absent-removals.x3d",
+   "Layout/hidden-hierarchy-accepts-three-dimensional-content.x3d",
+   "Layout/layout.x3d",
+   "Layout/offset-cascade-completes-in-the-input-tick.x3d",
+   "Layout/replacing-one-shared-layout-reference.x3d",
+   "Layout/screen-group.x3d",
+   "Lighting/environment-light.x3d",
+   "Lighting/intensity-cycle-quiesces-per-timestamp.x3d",
+   "Lighting/spotlight-default-beam-width-in-3-3.x3d",
+   "NURBS/collapsed-edge-still-sends-the-point.x3d",
+   "NURBS/fractions-use-the-knot-domain-without-normalizing.x3d",
+   "NURBS/nurbs-swung-surface.x3d",
+   "NURBS/routed-weights-arrive-before-later-evaluation.x3d",
+   "NURBS/shared-control-points-animate-independently-of-weights.x3d",
+   "NURBS/short-weight-vectors-discard-every-supplied-weight.x3d",
+   "NURBS/swung-profile-height-follows-y.x3d",
+   "NURBS/tangent-is-exact-at-knots-and-domain-ends.x3d",
+   "Navigation/active-rebind-preserves-offset.x3d",
+   "Navigation/billboard.x3d",
+   "Navigation/collision.x3d",
+   "Navigation/continuous-bind-preserves-rotated-view.x3d",
+   "Navigation/dedicated-navigation-binding.x3d",
+   "Navigation/empty-transition-list-uses-linear-duration.x3d",
+   "Navigation/inactive-detail-still-routes-events.x3d",
+   "Navigation/jump-edit-controls-return.x3d",
+   "Navigation/jump-skips-intermediate-regions.x3d",
+   "Navigation/lod.x3d",
+   "Navigation/navigation-follows-parent-frame.x3d",
+   "Navigation/viewpoint-bound-and-unbound-in-one-timestamp.x3d",
+   "Navigation/viewpoint-navigation-binds-at-read.x3d",
+   "Networking/created-text-imports.x3d",
+   "Networking/deferred-refresh-ignores-elapsed-intervals.x3d",
+   "Networking/failed-load-has-no-success-time.x3d",
+   "Networking/hidden-import-event-routing.x3d",
+   "Networking/inline-geometry.x3d",
+   "ParticleSystems/cone-emitter.x3d",
+   "ParticleSystems/opposing-forces-compose-without-drift.x3d",
+   "ParticleSystems/particle-system.x3d",
+   "ParticleSystems/point-emitter.x3d",
+   "ParticleSystems/point-geometry-ignores-zero-and-large-size.x3d",
+   "ParticleSystems/polyline-emitter.x3d",
+   "ParticleSystems/routed-position-precedes-restarted-emission.x3d",
+   "ParticleSystems/shared-emitter-keeps-independent-clocks.x3d",
+   "ParticleSystems/surface-emitter.x3d",
+   "ParticleSystems/volume-emitter.x3d",
+   "Picking/line-pick-sensor.x3d",
+   "Picking/pickable-group.x3d",
+   "Picking/point-pick-sensor.x3d",
+   "Picking/primitive-pick-sensor.x3d",
+   "RigidBodyPhysics/auto-disable.x3d",
+   "RigidBodyPhysics/ball-joint.x3d",
+   "RigidBodyPhysics/body-fields-change-at-run-time.x3d",
+   "RigidBodyPhysics/collection-enabled-each-frame.x3d",
+   "RigidBodyPhysics/collision-collection.x3d",
+   "RigidBodyPhysics/collision-sensor.x3d",
+   "RigidBodyPhysics/collision-space.x3d",
+   "RigidBodyPhysics/compound-collidables.x3d",
+   "RigidBodyPhysics/constant-force-mix.x3d",
+   "RigidBodyPhysics/contact.x3d",
+   "RigidBodyPhysics/conveyor-belt-and-slip.x3d",
+   "RigidBodyPhysics/damping-endpoints-ignored-when-off.x3d",
+   "RigidBodyPhysics/disabled-collision-detection.x3d",
+   "RigidBodyPhysics/double-axis-hinge-joint.x3d",
+   "RigidBodyPhysics/double-axis-hinge-stop.x3d",
+   "RigidBodyPhysics/fast-spin-keeps-its-speed.x3d",
+   "RigidBodyPhysics/fixed-body-ignores-velocity-writes.x3d",
+   "RigidBodyPhysics/gravity-opt-out-is-per-body.x3d",
+   "RigidBodyPhysics/hinge-with-a-zero-axis-does-not-turn.x3d",
+   "RigidBodyPhysics/jointed-bodies-overlap.x3d",
+   "RigidBodyPhysics/mass-density-model.x3d",
+   "RigidBodyPhysics/mesh-collidables.x3d",
+   "RigidBodyPhysics/motor-joint.x3d",
+   "RigidBodyPhysics/pendulums-at-default-settings.x3d",
+   "RigidBodyPhysics/rigid-body-collection.x3d",
+   "RigidBodyPhysics/rigid-body.x3d",
+   "RigidBodyPhysics/single-axis-hinge-joint.x3d",
+   "RigidBodyPhysics/slider-joint.x3d",
+   "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular.x3d",
+   "RigidBodyPhysics/universal-joint.x3d",
+   "RigidBodyPhysics/world-anchor-reports-body-local-coordinates.x3d",
+   "Scripting/direct-node-field-element-writes.x3d",
+   "Scripting/direct-writes-commit-after-handler.x3d",
+   "Scripting/first-url-wins.x3d",
+   "Scripting/initialize-events-precede-first-tick.x3d",
+   "Scripting/initialize-timestamps-precede-a-first-tick-at-load-time.x3d",
+   "Scripting/inline-language-protocols.x3d",
+   "Scripting/inline-replacement-retires-old-program.x3d",
+   "Scripting/missing-handlers-ignore-empty-and-false.x3d",
+   "Scripting/partial-output-preserves-untouched-components.x3d",
+   "Scripting/peer-field-read-and-dispatch.x3d",
+   "Scripting/post-processing-retains-event-time.x3d",
+   "Scripting/prototype-instances-in-script-fields.x3d",
+   "Scripting/script-field-access.x3d",
+   "Scripting/unassigned-array-elements.x3d",
+   "Scripting/unselected-child-keeps-state.x3d",
+   "Scripting/x3dexception-constants-and-exception-objects.x3d",
+   "Sound/activation-controls-processing.x3d",
+   "Sound/active-edits-ignore-equal-stop.x3d",
+   "Sound/analyser.x3d",
+   "Sound/audio-clip.x3d",
+   "Sound/audio-destination.x3d",
+   "Sound/biquad-filter.x3d",
+   "Sound/buffer-audio-source.x3d",
+   "Sound/channel-merger.x3d",
+   "Sound/channel-selector.x3d",
+   "Sound/channel-splitter.x3d",
+   "Sound/convolver.x3d",
+   "Sound/delay.x3d",
+   "Sound/destination-channel-routing.x3d",
+   "Sound/dynamics-compressor.x3d",
+   "Sound/ellipsoid-attenuation.x3d",
+   "Sound/gain.x3d",
+   "Sound/listener-point-source.x3d",
+   "Sound/microphone-source.x3d",
+   "Sound/oscillator-source.x3d",
+   "Sound/pause-freezes-elapsed-time.x3d",
+   "Sound/periodic-wave.x3d",
+   "Sound/signed-linear-factors-route-unchanged.x3d",
+   "Sound/sound.x3d",
+   "Sound/spatial-distance-models.x3d",
+   "Sound/spatial-sound.x3d",
+   "Sound/stream-audio-destination.x3d",
+   "Sound/stream-audio-source.x3d",
+   "Sound/surround-panned.x3d",
+   "Sound/voice-priority.x3d",
+   "Sound/wave-shaper.x3d",
+   "Text/font-library.x3d",
+   "TextureProjection/distance-sentinels-and-lighting-endpoints.x3d",
+   "TextureProjection/position-cascade-ignores-duplicate-route.x3d",
+   "Time/between-tick-termination-keeps-exact-end-time.x3d",
+   "Time/cancel-cycle-end-stop.x3d",
+   "Time/cycle-end-before-stop-time-in-one-tick.x3d",
+   "Time/disable-final-output-order.x3d",
+   "Time/disable-in-a-later-cycle-keeps-the-fraction.x3d",
+   "Time/equal-pause-and-resume-times-do-not-transition.x3d",
+   "Time/ignored-edits-and-past-stop.x3d",
+   "Time/negative-epoch-clocks-share-phase.x3d",
+   "Time/paused-at-start-resumes-at-fraction-zero.x3d",
+   "Time/routed-cycle-restarts.x3d",
+   "Time/run-over-before-read-sends-nothing.x3d",
+   "Time/stop-before-same-timestamp-restart.x3d",
+   "Time/timesensor-loop.x3d",
+   "Time/timesensor-pause-resume.x3d",
+   "Time/timesensor-single-cycle.x3d"
+  ],
+  "fail": {},
+  "scenes": {
+   "CADGeometry/quad-set.x3d": {
+    "bad": 0,
+    "bad0": 276,
+    "maxd": 1
+   },
+   "CubeMapTexturing/generated-views-follow-the-user.x3d": {
+    "bad": 2,
+    "bad0": 115,
+    "maxd": 4
+   },
+   "GaussianSplats/gaussian-splats.x3d": {
+    "bad": 0,
+    "bad0": 1,
+    "maxd": 1
+   },
+   "GaussianSplats/radiance-color-space-is-isolated.x3d": {
+    "bad": 1,
+    "bad0": 3,
+    "maxd": 20
+   },
+   "HAnim/hanim-joint.x3d": {
+    "bad": 9,
+    "bad0": 74,
+    "maxd": 6
+   },
+   "HAnim/hanim-segment.x3d": {
+    "bad": 2,
+    "bad0": 4,
+    "maxd": 3
+   },
+   "HAnim/hanim-site.x3d": {
+    "bad": 4,
+    "bad0": 6,
+    "maxd": 14
+   },
+   "Layering/layer.x3d": {
+    "bad": 0,
+    "bad0": 120,
+    "maxd": 2
+   },
+   "Layering/viewport.x3d": {
+    "bad": 1,
+    "bad0": 40,
+    "maxd": 4
+   },
+   "Layout/layout-group.x3d": {
+    "bad": 0,
+    "bad0": 210,
+    "maxd": 1
+   },
+   "Layout/screen-font-style.x3d": {
+    "bad": 8,
+    "bad0": 8,
+    "maxd": 255
+   },
+   "Lighting/environment-light-reaches-the-host.x3d": {
+    "bad": 1,
+    "bad0": 54,
+    "maxd": 110
+   },
+   "Lighting/point-light-radius-boundary.x3d": {
+    "bad": 4,
+    "bad0": 50,
+    "maxd": 6
+   },
+   "Lighting/route-delivery-order-within-a-tick.x3d": {
+    "bad": 0,
+    "bad0": 5,
+    "maxd": 1
+   },
+   "Lighting/two-lights-on-one-shape.x3d": {
+    "bad": 0,
+    "bad0": 5,
+    "maxd": 1
+   },
+   "NURBS/contour-2d.x3d": {
+    "bad": 1118,
+    "bad0": 1118,
+    "maxd": 155
+   },
+   "NURBS/nurbs-trimmed-surface.x3d": {
+    "bad": 192,
+    "bad0": 192,
+    "maxd": 133
+   },
+   "Picking/volume-pick-sensor.x3d": {
+    "bad": 1,
+    "bad0": 1,
+    "maxd": 23
+   },
+   "PointingDeviceSensor/trackball-inside-the-transform-it-rotates.x3d": {
+    "bad": 4,
+    "bad0": 179,
+    "maxd": 17
+   },
+   "Rendering/color-rgba.x3d": {
+    "bad": 0,
+    "bad0": 74,
+    "maxd": 1
+   },
+   "Rendering/color.x3d": {
+    "bad": 0,
+    "bad0": 135,
+    "maxd": 1
+   },
+   "Scripting/enumerated-node-fields.x3d": {
+    "bad": 5,
+    "bad0": 5,
+    "maxd": 255
+   },
+   "Scripting/image-dimensions.x3d": {
+    "bad": 0,
+    "bad0": 451,
+    "maxd": 2
+   },
+   "Shape/bounding-box-of-hidden-content-is-displayed.x3d": {
+    "bad": 3,
+    "bad0": 38,
+    "maxd": 6
+   },
+   "Shape/physical-material.x3d": {
+    "bad": 0,
+    "bad0": 9,
+    "maxd": 1
+   },
+   "Text/empty-justify-slot.x3d": {
+    "bad": 8,
+    "bad0": 8,
+    "maxd": 255
+   },
+   "Text/extent-threshold-and-zero.x3d": {
+    "bad": 3,
+    "bad0": 3,
+    "maxd": 255
+   },
+   "Text/font-replacement-redraw.x3d": {
+    "bad": 2,
+    "bad0": 2,
+    "maxd": 255
+   },
+   "Text/font-style.x3d": {
+    "bad": 1,
+    "bad0": 1,
+    "maxd": 204
+   },
+   "Text/routed-string-cascade.x3d": {
+    "bad": 1,
+    "bad0": 1,
+    "maxd": 255
+   },
+   "Text/text.x3d": {
+    "bad": 3,
+    "bad0": 3,
+    "maxd": 204
+   },
+   "Text/vertical-direction-anchors.x3d": {
+    "bad": 3,
+    "bad0": 3,
+    "maxd": 255
+   },
+   "Texturing/rendered-texture-interval.x3d": {
+    "bad": 2,
+    "bad0": 51,
+    "maxd": 6
+   },
+   "Texturing3D/composed-texture-3d.x3d": {
+    "bad": 2,
+    "bad0": 227,
+    "maxd": 3
+   },
+   "Texturing3D/texture-coordinate-3d.x3d": {
+    "bad": 0,
+    "bad0": 95,
+    "maxd": 1
+   },
+   "Texturing3D/texture-coordinate-4d.x3d": {
+    "bad": 0,
+    "bad0": 108,
+    "maxd": 1
+   },
+   "Texturing3D/texture-transform-3d.x3d": {
+    "bad": 2,
+    "bad0": 227,
+    "maxd": 3
+   },
+   "Texturing3D/texture-transform-matrix-3d.x3d": {
+    "bad": 2,
+    "bad0": 227,
+    "maxd": 3
+   },
+   "VolumeRendering/tone-mapped-volume-style.x3d": {
+    "bad": 0,
+    "bad0": 44,
+    "maxd": 1
+   }
+  }
+ },
+ "samples4": {
+  "blank": [
+   "CADGeometry/hidden-name-cascade-finishes-in-one-tick.x3d",
+   "CADGeometry/indexed-quad-set.x3d",
+   "Core/cyclic-route-quiescence.x3d",
+   "Core/empty-list-versus-empty-string.x3d",
+   "Core/first-bound-nodes-send-events.x3d",
+   "Core/ignored-bind-requests-and-stack-pop.x3d",
+   "Core/mixed-set-replacement.x3d",
+   "Core/shared-metadata-detachment.x3d",
+   "Core/unrendered-prototype-peer-events.x3d",
+   "Core/world-metadata-routing.x3d",
+   "DIS/dis-entity-manager.x3d",
+   "DIS/dis-entity-type-mapping.x3d",
+   "DIS/local-articulation-cascade.x3d",
+   "DIS/receiver-pdu.x3d",
+   "DIS/signal-pdu.x3d",
+   "DIS/transmitter-pdu.x3d",
+   "DIS/unsigned-identifier-endpoints.x3d",
+   "EnvironmentalEffects/background.x3d",
+   "EnvironmentalEffects/buried-fog-removal.x3d",
+   "EnvironmentalEffects/fog.x3d",
+   "EnvironmentalEffects/inactive-backdrop-edits.x3d",
+   "EnvironmentalEffects/mixed-background-stack.x3d",
+   "EnvironmentalEffects/routed-independent-stack-cascade.x3d",
+   "EnvironmentalEffects/texture-background.x3d",
+   "EnvironmentalSensor/activation-reports-current-pose.x3d",
+   "EnvironmentalSensor/disabling-inside-reports-the-exit.x3d",
+   "EnvironmentalSensor/entering-without-motion-is-timed-now.x3d",
+   "EnvironmentalSensor/instanced-regions-form-a-union.x3d",
+   "EnvironmentalSensor/lookat-gates-rotation-center.x3d",
+   "EnvironmentalSensor/moving-frame-reports-stationary-target.x3d",
+   "EnvironmentalSensor/overlapping-regions-remain-independent.x3d",
+   "EnvironmentalSensor/proximity-scaled-local-region.x3d",
+   "EnvironmentalSensor/proximity-sensor.x3d",
+   "EnvironmentalSensor/rotated-region-holds-only-its-own-box.x3d",
+   "EnvironmentalSensor/turning-in-place-sends-no-position.x3d",
+   "EnvironmentalSensor/viewer-motion-drives-monitored-target.x3d",
+   "EnvironmentalSensor/visibility-sensor.x3d",
+   "EnvironmentalSensor/visible-removal-and-reinsertion-timestamps.x3d",
+   "EnvironmentalSensor/zero-volume-suppresses-sensing.x3d",
+   "EventUtilities/boolean-logic.x3d",
+   "EventUtilities/boolean-sequencer.x3d",
+   "EventUtilities/cascade-order-across-trigger-types.x3d",
+   "EventUtilities/fraction-outside-keys-and-duplicate-keys.x3d",
+   "EventUtilities/fraction-past-repeated-last-key.x3d",
+   "EventUtilities/integer-sequencer.x3d",
+   "EventUtilities/negated-false-opens-gate.x3d",
+   "EventUtilities/one-event-per-key-interval.x3d",
+   "EventUtilities/single-entry-wrap-emits-again.x3d",
+   "EventUtilities/time-payload-does-not-schedule.x3d",
+   "EventUtilities/trigger-selects-which-child.x3d",
+   "Followers/bypass-filter-chain.x3d",
+   "Followers/chaser-set-value-at-its-end.x3d",
+   "Followers/color-chaser.x3d",
+   "Followers/color-damper.x3d",
+   "Followers/coordinate-chaser.x3d",
+   "Followers/coordinate-damper.x3d",
+   "Followers/end-test-runs-once-per-frame.x3d",
+   "Followers/every-filter-must-meet-tolerance.x3d",
+   "Followers/hidden-autonomous-animation.x3d",
+   "Followers/orientation-chaser.x3d",
+   "Followers/orientation-damper.x3d",
+   "Followers/orientation-equal-init-and-settle.x3d",
+   "Followers/position-chaser-2d.x3d",
+   "Followers/position-chaser.x3d",
+   "Followers/position-damper-2d.x3d",
+   "Followers/position-damper.x3d",
+   "Followers/retargeting-preserves-filter-memory.x3d",
+   "Followers/scalar-chaser.x3d",
+   "Followers/scalar-damper.x3d",
+   "Followers/set-value-reaches-routes.x3d",
+   "Followers/simultaneous-inputs-discard-history.x3d",
+   "Followers/stop-output-before-deactivation.x3d",
+   "Followers/tex-coord-chaser-2d.x3d",
+   "Followers/tex-coord-damper-2d.x3d",
+   "Followers/tolerance-inclusive-cutoff.x3d",
+   "GaussianSplats/hidden-routes-preserve-cascade-order.x3d",
+   "Geometry2D/polypoint-2d.x3d",
+   "Geometry2D/repeated-events-traverse-a-chain.x3d",
+   "Geometry2D/triangle-set-2d.x3d",
+   "Geospatial/geo-coordinate.x3d",
+   "Geospatial/geo-lod.x3d",
+   "Geospatial/geo-origin.x3d",
+   "Geospatial/geo-proximity-sensor.x3d",
+   "Geospatial/geo-viewpoint.x3d",
+   "Geospatial/lower-clamp-and-discontinuity-rearm.x3d",
+   "Geospatial/routed-flight-updates-bound-camera.x3d",
+   "Grouping/child-list-cascade-finishes-within-tick.x3d",
+   "Grouping/child-list-idempotence.x3d",
+   "Grouping/zero-scale-recovery.x3d",
+   "HAnim/description-cascade-completes-in-one-timestamp.x3d",
+   "HAnim/duplicate-additions-and-absent-removals-are-ignored.x3d",
+   "HAnim/hanim-pose.x3d",
+   "HAnim/nonempty-pose-names-survive-renaming.x3d",
+   "Interpolation/color-interpolator.x3d",
+   "Interpolation/coordinate-interpolator-2d.x3d",
+   "Interpolation/coordinate-interpolator.x3d",
+   "Interpolation/discontinuity-sided-limits.x3d",
+   "Interpolation/ease-in-ease-out.x3d",
+   "Interpolation/empty-keys-rearm.x3d",
+   "Interpolation/hidden-fraction-cascade.x3d",
+   "Interpolation/ignored-closure-and-speed-magnitude.x3d",
+   "Interpolation/nonuniform-intervals-adjust-tangents.x3d",
+   "Interpolation/normal-interpolator.x3d",
+   "Interpolation/orientation-interpolator.x3d",
+   "Interpolation/position-interpolator-2d.x3d",
+   "Interpolation/scalar-interpolator.x3d",
+   "Interpolation/scaled-easing-drives-position.x3d",
+   "Interpolation/simultaneous-fractions-coalesce.x3d",
+   "Interpolation/spline-position-interpolator-2d.x3d",
+   "Interpolation/spline-scalar-interpolator.x3d",
+   "Interpolation/squad-orientation-interpolator.x3d",
+   "Interpolation/unused-endpoint-easing-is-ignored.x3d",
+   "KeyDeviceSensor/action-boundaries-and-disabled-input.x3d",
+   "KeyDeviceSensor/disabled-text-and-whole-character-deletion.x3d",
+   "KeyDeviceSensor/enabling-activates-before-typing.x3d",
+   "KeyDeviceSensor/exclusive-keyboard-handoff.x3d",
+   "KeyDeviceSensor/interim-edits-update-a-prompt.x3d",
+   "KeyDeviceSensor/key-sensor.x3d",
+   "KeyDeviceSensor/repeated-terminations-emit-identical-values.x3d",
+   "KeyDeviceSensor/string-sensor.x3d",
+   "KeyDeviceSensor/termination-route-timing.x3d",
+   "KeyDeviceSensor/unicode-interim-and-release-silence.x3d",
+   "Layering/clip-edits-cascade-without-tick-delay.x3d",
+   "Layering/empty-orders-and-repeated-render-passes.x3d",
+   "Layering/viewpoint-stacks-remain-local-to-each-layer.x3d",
+   "Layout/duplicate-additions-and-absent-removals.x3d",
+   "Layout/hidden-hierarchy-accepts-three-dimensional-content.x3d",
+   "Layout/layout.x3d",
+   "Layout/offset-cascade-completes-in-the-input-tick.x3d",
+   "Layout/replacing-one-shared-layout-reference.x3d",
+   "Layout/screen-group.x3d",
+   "Lighting/environment-light.x3d",
+   "Lighting/intensity-cycle-quiesces-per-timestamp.x3d",
+   "Lighting/spotlight-default-beam-width-in-3-3.x3d",
+   "NURBS/collapsed-edge-still-sends-the-point.x3d",
+   "NURBS/fractions-use-the-knot-domain-without-normalizing.x3d",
+   "NURBS/nurbs-swung-surface.x3d",
+   "NURBS/routed-weights-arrive-before-later-evaluation.x3d",
+   "NURBS/shared-control-points-animate-independently-of-weights.x3d",
+   "NURBS/short-weight-vectors-discard-every-supplied-weight.x3d",
+   "NURBS/swung-profile-height-follows-y.x3d",
+   "NURBS/tangent-is-exact-at-knots-and-domain-ends.x3d",
+   "Navigation/active-rebind-preserves-offset.x3d",
+   "Navigation/billboard.x3d",
+   "Navigation/collision.x3d",
+   "Navigation/continuous-bind-preserves-rotated-view.x3d",
+   "Navigation/dedicated-navigation-binding.x3d",
+   "Navigation/empty-transition-list-uses-linear-duration.x3d",
+   "Navigation/inactive-detail-still-routes-events.x3d",
+   "Navigation/jump-edit-controls-return.x3d",
+   "Navigation/jump-skips-intermediate-regions.x3d",
+   "Navigation/lod.x3d",
+   "Navigation/navigation-follows-parent-frame.x3d",
+   "Navigation/viewpoint-bound-and-unbound-in-one-timestamp.x3d",
+   "Navigation/viewpoint-navigation-binds-at-read.x3d",
+   "Networking/created-text-imports.x3d",
+   "Networking/deferred-refresh-ignores-elapsed-intervals.x3d",
+   "Networking/failed-load-has-no-success-time.x3d",
+   "Networking/hidden-import-event-routing.x3d",
+   "Networking/inline-geometry.x3d",
+   "ParticleSystems/cone-emitter.x3d",
+   "ParticleSystems/opposing-forces-compose-without-drift.x3d",
+   "ParticleSystems/particle-system.x3d",
+   "ParticleSystems/point-emitter.x3d",
+   "ParticleSystems/point-geometry-ignores-zero-and-large-size.x3d",
+   "ParticleSystems/polyline-emitter.x3d",
+   "ParticleSystems/routed-position-precedes-restarted-emission.x3d",
+   "ParticleSystems/shared-emitter-keeps-independent-clocks.x3d",
+   "ParticleSystems/surface-emitter.x3d",
+   "ParticleSystems/volume-emitter.x3d",
+   "Picking/line-pick-sensor.x3d",
+   "Picking/pickable-group.x3d",
+   "Picking/point-pick-sensor.x3d",
+   "Picking/primitive-pick-sensor.x3d",
+   "RigidBodyPhysics/auto-disable.x3d",
+   "RigidBodyPhysics/ball-joint.x3d",
+   "RigidBodyPhysics/body-fields-change-at-run-time.x3d",
+   "RigidBodyPhysics/collection-enabled-each-frame.x3d",
+   "RigidBodyPhysics/collision-collection.x3d",
+   "RigidBodyPhysics/collision-sensor.x3d",
+   "RigidBodyPhysics/collision-space.x3d",
+   "RigidBodyPhysics/compound-collidables.x3d",
+   "RigidBodyPhysics/constant-force-mix.x3d",
+   "RigidBodyPhysics/contact.x3d",
+   "RigidBodyPhysics/conveyor-belt-and-slip.x3d",
+   "RigidBodyPhysics/damping-endpoints-ignored-when-off.x3d",
+   "RigidBodyPhysics/disabled-collision-detection.x3d",
+   "RigidBodyPhysics/double-axis-hinge-joint.x3d",
+   "RigidBodyPhysics/double-axis-hinge-stop.x3d",
+   "RigidBodyPhysics/fast-spin-keeps-its-speed.x3d",
+   "RigidBodyPhysics/fixed-body-ignores-velocity-writes.x3d",
+   "RigidBodyPhysics/gravity-opt-out-is-per-body.x3d",
+   "RigidBodyPhysics/hinge-with-a-zero-axis-does-not-turn.x3d",
+   "RigidBodyPhysics/jointed-bodies-overlap.x3d",
+   "RigidBodyPhysics/mass-density-model.x3d",
+   "RigidBodyPhysics/mesh-collidables.x3d",
+   "RigidBodyPhysics/motor-joint.x3d",
+   "RigidBodyPhysics/pendulums-at-default-settings.x3d",
+   "RigidBodyPhysics/rigid-body-collection.x3d",
+   "RigidBodyPhysics/rigid-body.x3d",
+   "RigidBodyPhysics/single-axis-hinge-joint.x3d",
+   "RigidBodyPhysics/slider-joint.x3d",
+   "RigidBodyPhysics/two-axis-joints-keep-their-axes-perpendicular.x3d",
+   "RigidBodyPhysics/universal-joint.x3d",
+   "RigidBodyPhysics/world-anchor-reports-body-local-coordinates.x3d",
+   "Scripting/direct-node-field-element-writes.x3d",
+   "Scripting/direct-writes-commit-after-handler.x3d",
+   "Scripting/first-url-wins.x3d",
+   "Scripting/initialize-events-precede-first-tick.x3d",
+   "Scripting/initialize-timestamps-precede-a-first-tick-at-load-time.x3d",
+   "Scripting/inline-language-protocols.x3d",
+   "Scripting/inline-replacement-retires-old-program.x3d",
+   "Scripting/missing-handlers-ignore-empty-and-false.x3d",
+   "Scripting/partial-output-preserves-untouched-components.x3d",
+   "Scripting/peer-field-read-and-dispatch.x3d",
+   "Scripting/post-processing-retains-event-time.x3d",
+   "Scripting/prototype-instances-in-script-fields.x3d",
+   "Scripting/script-field-access.x3d",
+   "Scripting/unassigned-array-elements.x3d",
+   "Scripting/unselected-child-keeps-state.x3d",
+   "Scripting/x3dexception-constants-and-exception-objects.x3d",
+   "Sound/activation-controls-processing.x3d",
+   "Sound/active-edits-ignore-equal-stop.x3d",
+   "Sound/analyser.x3d",
+   "Sound/audio-clip.x3d",
+   "Sound/audio-destination.x3d",
+   "Sound/biquad-filter.x3d",
+   "Sound/buffer-audio-source.x3d",
+   "Sound/channel-merger.x3d",
+   "Sound/channel-selector.x3d",
+   "Sound/channel-splitter.x3d",
+   "Sound/convolver.x3d",
+   "Sound/delay.x3d",
+   "Sound/destination-channel-routing.x3d",
+   "Sound/dynamics-compressor.x3d",
+   "Sound/ellipsoid-attenuation.x3d",
+   "Sound/gain.x3d",
+   "Sound/listener-point-source.x3d",
+   "Sound/microphone-source.x3d",
+   "Sound/oscillator-source.x3d",
+   "Sound/pause-freezes-elapsed-time.x3d",
+   "Sound/periodic-wave.x3d",
+   "Sound/signed-linear-factors-route-unchanged.x3d",
+   "Sound/sound.x3d",
+   "Sound/spatial-distance-models.x3d",
+   "Sound/spatial-sound.x3d",
+   "Sound/stream-audio-destination.x3d",
+   "Sound/stream-audio-source.x3d",
+   "Sound/surround-panned.x3d",
+   "Sound/voice-priority.x3d",
+   "Sound/wave-shaper.x3d",
+   "Text/font-library.x3d",
+   "TextureProjection/distance-sentinels-and-lighting-endpoints.x3d",
+   "TextureProjection/position-cascade-ignores-duplicate-route.x3d",
+   "Time/between-tick-termination-keeps-exact-end-time.x3d",
+   "Time/cancel-cycle-end-stop.x3d",
+   "Time/cycle-end-before-stop-time-in-one-tick.x3d",
+   "Time/disable-final-output-order.x3d",
+   "Time/disable-in-a-later-cycle-keeps-the-fraction.x3d",
+   "Time/equal-pause-and-resume-times-do-not-transition.x3d",
+   "Time/ignored-edits-and-past-stop.x3d",
+   "Time/negative-epoch-clocks-share-phase.x3d",
+   "Time/paused-at-start-resumes-at-fraction-zero.x3d",
+   "Time/routed-cycle-restarts.x3d",
+   "Time/run-over-before-read-sends-nothing.x3d",
+   "Time/stop-before-same-timestamp-restart.x3d",
+   "Time/timesensor-loop.x3d",
+   "Time/timesensor-pause-resume.x3d",
+   "Time/timesensor-single-cycle.x3d"
+  ],
+  "fail": {},
+  "scenes": {
+   "CADGeometry/cad-assembly.x3d": {
+    "bad": 0,
+    "bad0": 36,
+    "maxd": 1
+   },
+   "CADGeometry/cad-part.x3d": {
+    "bad": 0,
+    "bad0": 13,
+    "maxd": 1
+   },
+   "CADGeometry/layers-share-one-part-state.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "CADGeometry/null-face-detaches-and-reattaches-shape.x3d": {
+    "bad": 0,
+    "bad0": 38,
+    "maxd": 1
+   },
+   "CADGeometry/quad-set.x3d": {
+    "bad": 0,
+    "bad0": 280,
+    "maxd": 1
+   },
+   "CADGeometry/shared-coordinates-update-both-representations.x3d": {
+    "bad": 0,
+    "bad0": 37,
+    "maxd": 1
+   },
+   "Core/metadata-boolean.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Core/metadata-double.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Core/metadata-float.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Core/metadata-integer.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Core/metadata-set.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Core/metadata-string.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Core/opaque-rendering-metadata.x3d": {
+    "bad": 0,
+    "bad0": 51,
+    "maxd": 1
+   },
+   "Core/prototype-default-nodes.x3d": {
+    "bad": 0,
+    "bad0": 48,
+    "maxd": 1
+   },
+   "Core/world-info.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "CubeMapTexturing/composed-cube-map-texture.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "CubeMapTexturing/explicit-direction-coordinates.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "CubeMapTexturing/generated-cube-map-texture.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "CubeMapTexturing/generated-views-follow-the-user.x3d": {
+    "bad": 8,
+    "bad0": 175,
+    "maxd": 12
+   },
+   "CubeMapTexturing/image-cube-map-texture.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "CubeMapTexturing/reset-propagates-through-texture-chain.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "CubeMapTexturing/routed-face-replacement.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "CubeMapTexturing/shared-pixels-with-ignored-repeat-flags.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "DIS/espdu-transform.x3d": {
+    "bad": 0,
+    "bad0": 42,
+    "maxd": 1
+   },
+   "DIS/nested-entity-pivot.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "DIS/removing-absent-children.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "EnvironmentalEffects/fog-coordinate.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "EnvironmentalEffects/local-fog.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "EnvironmentalSensor/transform-sensor.x3d": {
+    "bad": 0,
+    "bad0": 51,
+    "maxd": 1
+   },
+   "EnvironmentalSensor/transform-uses-target-bounds-center.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "EventUtilities/events-under-inactive-switch.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Followers/autonomous-output-drives-transparency.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "GaussianSplats/gaussian-splats.x3d": {
+    "bad": 0,
+    "bad0": 1,
+    "maxd": 1
+   },
+   "GaussianSplats/pointer-exclusion-leaves-surface-pickable.x3d": {
+    "bad": 110,
+    "bad0": 110,
+    "maxd": 22
+   },
+   "GaussianSplats/radiance-color-space-is-isolated.x3d": {
+    "bad": 87,
+    "bad0": 163,
+    "maxd": 26
+   },
+   "Geometry2D/arc-close-2d.x3d": {
+    "bad": 0,
+    "bad0": 42,
+    "maxd": 1
+   },
+   "Geometry2D/disk-2d.x3d": {
+    "bad": 0,
+    "bad0": 26,
+    "maxd": 1
+   },
+   "Geometry2D/equal-radii-select-line-rendering.x3d": {
+    "bad": 0,
+    "bad0": 10,
+    "maxd": 1
+   },
+   "Geometry2D/planar-geometry-follows-spatial-transforms.x3d": {
+    "bad": 0,
+    "bad0": 26,
+    "maxd": 1
+   },
+   "Geometry2D/rectangle-2d.x3d": {
+    "bad": 0,
+    "bad0": 37,
+    "maxd": 1
+   },
+   "Geometry2D/routed-points-form-triangles.x3d": {
+    "bad": 0,
+    "bad0": 15,
+    "maxd": 1
+   },
+   "Geometry3D/box.x3d": {
+    "bad": 0,
+    "bad0": 42,
+    "maxd": 1
+   },
+   "Geometry3D/cone.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Geometry3D/cylinder.x3d": {
+    "bad": 0,
+    "bad0": 45,
+    "maxd": 1
+   },
+   "Geometry3D/elevation-grid.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "Geometry3D/excess-orientations-do-not-twist-the-sweep.x3d": {
+    "bad": 0,
+    "bad0": 38,
+    "maxd": 1
+   },
+   "Geometry3D/extrusion.x3d": {
+    "bad": 0,
+    "bad0": 44,
+    "maxd": 1
+   },
+   "Geometry3D/geometry-renders-only-through-its-shape.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Geometry3D/indexed-face-set.x3d": {
+    "bad": 0,
+    "bad0": 22,
+    "maxd": 1
+   },
+   "Geometry3D/routed-coordinate-edit-finishes-in-one-tick.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "Geometry3D/shared-coordinates-update-both-meshes.x3d": {
+    "bad": 0,
+    "bad0": 42,
+    "maxd": 1
+   },
+   "Geometry3D/sphere.x3d": {
+    "bad": 0,
+    "bad0": 27,
+    "maxd": 1
+   },
+   "Geospatial/geo-elevation-grid.x3d": {
+    "bad": 2,
+    "bad0": 2,
+    "maxd": 64
+   },
+   "Geospatial/geo-metadata.x3d": {
+    "bad": 0,
+    "bad0": 70,
+    "maxd": 1
+   },
+   "Geospatial/geo-position-interpolator.x3d": {
+    "bad": 0,
+    "bad0": 30,
+    "maxd": 1
+   },
+   "Geospatial/geo-transform.x3d": {
+    "bad": 0,
+    "bad0": 30,
+    "maxd": 1
+   },
+   "Grouping/bounds-hints-stay-in-child-coordinates.x3d": {
+    "bad": 0,
+    "bad0": 20,
+    "maxd": 1
+   },
+   "Grouping/combined-transform-matches-nested-factors.x3d": {
+    "bad": 0,
+    "bad0": 39,
+    "maxd": 1
+   },
+   "Grouping/group.x3d": {
+    "bad": 0,
+    "bad0": 39,
+    "maxd": 1
+   },
+   "Grouping/oriented-scale-about-pivot.x3d": {
+    "bad": 0,
+    "bad0": 47,
+    "maxd": 1
+   },
+   "Grouping/selection-follows-index-after-list-edits.x3d": {
+    "bad": 0,
+    "bad0": 27,
+    "maxd": 1
+   },
+   "Grouping/shared-child-membership-is-parent-local.x3d": {
+    "bad": 0,
+    "bad0": 21,
+    "maxd": 1
+   },
+   "Grouping/static-group.x3d": {
+    "bad": 0,
+    "bad0": 37,
+    "maxd": 1
+   },
+   "Grouping/transform-and-switch.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Grouping/unselected-branch-event-cascade.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "HAnim/hanim-displacer.x3d": {
+    "bad": 0,
+    "bad0": 24,
+    "maxd": 1
+   },
+   "HAnim/hanim-humanoid.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "HAnim/hanim-joint.x3d": {
+    "bad": 7,
+    "bad0": 84,
+    "maxd": 6
+   },
+   "HAnim/hanim-segment.x3d": {
+    "bad": 19,
+    "bad0": 91,
+    "maxd": 31
+   },
+   "HAnim/hanim-site.x3d": {
+    "bad": 6,
+    "bad0": 8,
+    "maxd": 51
+   },
+   "Interpolation/position-interpolator.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Interpolation/spline-position-interpolator.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Layering/layer.x3d": {
+    "bad": 6,
+    "bad0": 231,
+    "maxd": 4
+   },
+   "Layering/shared-children-have-independent-membership.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "Layering/viewport.x3d": {
+    "bad": 3,
+    "bad0": 72,
+    "maxd": 53
+   },
+   "Layout/layout-group.x3d": {
+    "bad": 50,
+    "bad0": 319,
+    "maxd": 75
+   },
+   "Layout/layout-layer.x3d": {
+    "bad": 0,
+    "bad0": 24,
+    "maxd": 1
+   },
+   "Layout/screen-font-style.x3d": {
+    "bad": 8,
+    "bad0": 13,
+    "maxd": 255
+   },
+   "Lighting/attenuation-distance-in-the-lights-frame.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Lighting/directional-light.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Lighting/environment-light-reaches-the-host.x3d": {
+    "bad": 4,
+    "bad0": 88,
+    "maxd": 55
+   },
+   "Lighting/inline-keeps-its-global-lights-inside.x3d": {
+    "bad": 0,
+    "bad0": 27,
+    "maxd": 1
+   },
+   "Lighting/lights-scoped-to-their-parent-group.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Lighting/point-light-radius-boundary.x3d": {
+    "bad": 6,
+    "bad0": 70,
+    "maxd": 17
+   },
+   "Lighting/point-light.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Lighting/reparenting-moves-scoped-influence.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Lighting/route-delivery-order-within-a-tick.x3d": {
+    "bad": 0,
+    "bad0": 56,
+    "maxd": 1
+   },
+   "Lighting/scaled-volume-follows-parent.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Lighting/spot-light.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Lighting/two-lights-on-one-shape.x3d": {
+    "bad": 0,
+    "bad0": 56,
+    "maxd": 1
+   },
+   "Lighting/unlit-model-survives-light-boundaries.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "NURBS/contour-2d.x3d": {
+    "bad": 1727,
+    "bad0": 1802,
+    "maxd": 155
+   },
+   "NURBS/nurbs-orientation-interpolator.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "NURBS/nurbs-patch-surface.x3d": {
+    "bad": 0,
+    "bad0": 20,
+    "maxd": 1
+   },
+   "NURBS/nurbs-position-interpolator.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "NURBS/nurbs-set.x3d": {
+    "bad": 0,
+    "bad0": 38,
+    "maxd": 1
+   },
+   "NURBS/nurbs-surface-interpolator.x3d": {
+    "bad": 0,
+    "bad0": 27,
+    "maxd": 1
+   },
+   "NURBS/nurbs-texture-coordinate.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "NURBS/nurbs-trimmed-surface.x3d": {
+    "bad": 673,
+    "bad0": 709,
+    "maxd": 133
+   },
+   "Navigation/navigation-info.x3d": {
+    "bad": 0,
+    "bad0": 72,
+    "maxd": 1
+   },
+   "Navigation/viewer-alignment-follows-roll.x3d": {
+    "bad": 0,
+    "bad0": 54,
+    "maxd": 1
+   },
+   "Networking/anchor.x3d": {
+    "bad": 0,
+    "bad0": 60,
+    "maxd": 1
+   },
+   "Networking/auto-refresh-reloads-until-its-limit.x3d": {
+    "bad": 0,
+    "bad0": 59,
+    "maxd": 1
+   },
+   "Networking/import-aliases-isolate-file-instances.x3d": {
+    "bad": 0,
+    "bad0": 46,
+    "maxd": 1
+   },
+   "Networking/inline-content.x3d": {
+    "bad": 0,
+    "bad0": 56,
+    "maxd": 1
+   },
+   "Networking/load-sensor.x3d": {
+    "bad": 0,
+    "bad0": 56,
+    "maxd": 1
+   },
+   "Networking/missing-viewpoint-ignores-activation.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "Networking/reload-restarts-monitoring.x3d": {
+    "bad": 0,
+    "bad0": 56,
+    "maxd": 1
+   },
+   "Networking/url-fallback-and-replacement.x3d": {
+    "bad": 0,
+    "bad0": 46,
+    "maxd": 1
+   },
+   "Networking/viewpoint-completion-starts-dependent-load.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "Picking/coplanar-boundary-and-local-hit-coordinates.x3d": {
+    "bad": 0,
+    "bad0": 37,
+    "maxd": 1
+   },
+   "Picking/match-cardinality-and-none-override.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Picking/next-frame-notification-enables-peer.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Picking/shared-child-remains-pickable-on-enabled-path.x3d": {
+    "bad": 0,
+    "bad0": 35,
+    "maxd": 1
+   },
+   "Picking/volume-pick-sensor.x3d": {
+    "bad": 0,
+    "bad0": 3,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/anchor-is-lower-than-the-sensor-above-it.x3d": {
+    "bad": 0,
+    "bad0": 59,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/anchor-is-tied-with-the-sensor-in-it.x3d": {
+    "bad": 0,
+    "bad0": 51,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/angular-lock-and-ignored-limits.x3d": {
+    "bad": 0,
+    "bad0": 30,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/cylinder-sensor.x3d": {
+    "bad": 0,
+    "bad0": 30,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/disabled-sensor-stays-silent.x3d": {
+    "bad": 0,
+    "bad0": 200,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/disk-drag-starts-at-the-press-point.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/drag-within-one-frame.x3d": {
+    "bad": 0,
+    "bad0": 29,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/enable-during-held-press.x3d": {
+    "bad": 0,
+    "bad0": 200,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/equal-and-reversed-bounds.x3d": {
+    "bad": 0,
+    "bad0": 200,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/lowest-enabled-ancestor.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/plane-sensor.x3d": {
+    "bad": 0,
+    "bad0": 203,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/reentry-release-cascade.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/rotated-cylinder-sensor-turns-about-its-axis.x3d": {
+    "bad": 0,
+    "bad0": 30,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/sensor-at-the-scene-root.x3d": {
+    "bad": 0,
+    "bad0": 65,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/sensor-inside-the-transform-it-moves.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/shared-sensor-local-hit-frames.x3d": {
+    "bad": 0,
+    "bad0": 79,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/sphere-sensor.x3d": {
+    "bad": 0,
+    "bad0": 8,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/tap-between-frames-clicks.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/tied-siblings-act-independently.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/touch-sensor.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "PointingDeviceSensor/trackball-inside-the-transform-it-rotates.x3d": {
+    "bad": 4,
+    "bad0": 248,
+    "maxd": 33
+   },
+   "PointingDeviceSensor/transparent-nearest-pick.x3d": {
+    "bad": 0,
+    "bad0": 50,
+    "maxd": 1
+   },
+   "Rendering/clip-plane.x3d": {
+    "bad": 0,
+    "bad0": 24,
+    "maxd": 1
+   },
+   "Rendering/color-rgba.x3d": {
+    "bad": 0,
+    "bad0": 104,
+    "maxd": 1
+   },
+   "Rendering/color.x3d": {
+    "bad": 0,
+    "bad0": 174,
+    "maxd": 1
+   },
+   "Rendering/incomplete-vertex-groups-stay-ignored.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "Rendering/indexed-triangle-fan-set.x3d": {
+    "bad": 0,
+    "bad0": 46,
+    "maxd": 1
+   },
+   "Rendering/indexed-triangle-set.x3d": {
+    "bad": 0,
+    "bad0": 46,
+    "maxd": 1
+   },
+   "Rendering/indexed-triangle-strip-set.x3d": {
+    "bad": 0,
+    "bad0": 46,
+    "maxd": 1
+   },
+   "Rendering/tangent.x3d": {
+    "bad": 0,
+    "bad0": 42,
+    "maxd": 1
+   },
+   "Rendering/triangle-fan-set.x3d": {
+    "bad": 0,
+    "bad0": 42,
+    "maxd": 1
+   },
+   "Rendering/triangle-set.x3d": {
+    "bad": 0,
+    "bad0": 46,
+    "maxd": 1
+   },
+   "Rendering/triangle-strip-set.x3d": {
+    "bad": 0,
+    "bad0": 46,
+    "maxd": 1
+   },
+   "RigidBodyPhysics/collidable-offset.x3d": {
+    "bad": 0,
+    "bad0": 39,
+    "maxd": 1
+   },
+   "RigidBodyPhysics/collidable-shape.x3d": {
+    "bad": 0,
+    "bad0": 39,
+    "maxd": 1
+   },
+   "RigidBodyPhysics/floor-without-a-body.x3d": {
+    "bad": 0,
+    "bad0": 21,
+    "maxd": 1
+   },
+   "RigidBodyPhysics/routed-pose-precedes-physics-rendering.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Scripting/enumerated-node-fields.x3d": {
+    "bad": 5,
+    "bad0": 14,
+    "maxd": 255
+   },
+   "Scripting/image-dimensions.x3d": {
+    "bad": 0,
+    "bad0": 518,
+    "maxd": 2
+   },
+   "Scripting/route-objects.x3d": {
+    "bad": 0,
+    "bad0": 45,
+    "maxd": 1
+   },
+   "Scripting/script-direct-output.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Scripting/script-events.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Scripting/script-lifecycle.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Scripting/script-root-nodes.x3d": {
+    "bad": 0,
+    "bad0": 25,
+    "maxd": 1
+   },
+   "Shaders/composed-shader.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shaders/cyclic-uniform-routes-quiesce-within-tick.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shaders/float-vertex-attribute.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "Shaders/ignored-shaders-deliver-routed-inputs-once.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shaders/matrix3-vertex-attribute.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "Shaders/matrix4-vertex-attribute.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "Shaders/packaged-shader.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shaders/program-shader.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shaders/relink-waits-for-activate.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Shaders/scalar-attributes-preserve-zero-and-extreme-values.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "Shaders/shared-part-lists-replace-clear-and-repopulate.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shape/acoustic-properties.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shape/appearance.x3d": {
+    "bad": 0,
+    "bad0": 83,
+    "maxd": 1
+   },
+   "Shape/bounding-box-hint-does-not-move-or-resize-the-geometry.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Shape/bounding-box-of-hidden-content-is-displayed.x3d": {
+    "bad": 4,
+    "bad0": 79,
+    "maxd": 7
+   },
+   "Shape/fill-properties.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shape/material-cycle-quiescence.x3d": {
+    "bad": 0,
+    "bad0": 17,
+    "maxd": 1
+   },
+   "Shape/material-range-endpoints.x3d": {
+    "bad": 0,
+    "bad0": 51,
+    "maxd": 1
+   },
+   "Shape/material-type-decides-whether-a-light-reaches-the-shape.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shape/material.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Shape/physical-material.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Shape/shape.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shape/shared-appearance-detachment.x3d": {
+    "bad": 0,
+    "bad0": 83,
+    "maxd": 1
+   },
+   "Shape/solid-ignores-back-material.x3d": {
+    "bad": 0,
+    "bad0": 83,
+    "maxd": 1
+   },
+   "Shape/texture-coordinate-list-of-each-geometry-is-counted.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Shape/two-sided-material.x3d": {
+    "bad": 0,
+    "bad0": 37,
+    "maxd": 1
+   },
+   "Shape/unlit-material.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Shape/visibility-of-one-shape-drives-the-next-through-a-route.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Text/empty-justify-slot.x3d": {
+    "bad": 8,
+    "bad0": 27,
+    "maxd": 255
+   },
+   "Text/extent-threshold-and-zero.x3d": {
+    "bad": 3,
+    "bad0": 11,
+    "maxd": 255
+   },
+   "Text/font-replacement-redraw.x3d": {
+    "bad": 2,
+    "bad0": 20,
+    "maxd": 255
+   },
+   "Text/font-style.x3d": {
+    "bad": 1,
+    "bad0": 2,
+    "maxd": 204
+   },
+   "Text/routed-string-cascade.x3d": {
+    "bad": 1,
+    "bad0": 9,
+    "maxd": 255
+   },
+   "Text/text.x3d": {
+    "bad": 3,
+    "bad0": 24,
+    "maxd": 179
+   },
+   "Text/vertical-direction-anchors.x3d": {
+    "bad": 3,
+    "bad0": 16,
+    "maxd": 255
+   },
+   "TextureProjection/image-channel-count-does-not-change-aspect.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "TextureProjection/shared-image-resizes-both-projections.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Texturing/coordinates-reapplied-after-mesh-growth.x3d": {
+    "bad": 0,
+    "bad0": 31,
+    "maxd": 1
+   },
+   "Texturing/duplicate-routes-ignore-zero-and-negative-scale.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Texturing/image-texture.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Texturing/movie-texture.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Texturing/multi-texture-coordinate.x3d": {
+    "bad": 0,
+    "bad0": 37,
+    "maxd": 1
+   },
+   "Texturing/multi-texture-transform.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Texturing/multi-texture.x3d": {
+    "bad": 0,
+    "bad0": 51,
+    "maxd": 1
+   },
+   "Texturing/pixel-texture.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Texturing/rendered-texture-capture.x3d": {
+    "bad": 0,
+    "bad0": 4,
+    "maxd": 1
+   },
+   "Texturing/rendered-texture-interval.x3d": {
+    "bad": 2,
+    "bad0": 51,
+    "maxd": 6
+   },
+   "Texturing/rendered-texture.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Texturing/texture-coordinate.x3d": {
+    "bad": 0,
+    "bad0": 37,
+    "maxd": 1
+   },
+   "Texturing/texture-properties.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Texturing/texture-stage-list-replacement.x3d": {
+    "bad": 0,
+    "bad0": 51,
+    "maxd": 1
+   },
+   "Texturing/texture-transform.x3d": {
+    "bad": 0,
+    "bad0": 43,
+    "maxd": 1
+   },
+   "Texturing3D/cascade-keeps-timestamp-and-ignores-duplicate-route.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Texturing3D/channel-boundaries-remain-volumetric.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Texturing3D/composed-texture-3d.x3d": {
+    "bad": 3,
+    "bad0": 259,
+    "maxd": 3
+   },
+   "Texturing3D/image-texture-3d.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Texturing3D/pixel-texture-3d.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Texturing3D/slice-list-reorders-as-one-volume.x3d": {
+    "bad": 0,
+    "bad0": 32,
+    "maxd": 1
+   },
+   "Texturing3D/texture-coordinate-3d.x3d": {
+    "bad": 0,
+    "bad0": 124,
+    "maxd": 1
+   },
+   "Texturing3D/texture-coordinate-4d.x3d": {
+    "bad": 0,
+    "bad0": 138,
+    "maxd": 1
+   },
+   "Texturing3D/texture-transform-3d.x3d": {
+    "bad": 3,
+    "bad0": 259,
+    "maxd": 3
+   },
+   "Texturing3D/texture-transform-matrix-3d.x3d": {
+    "bad": 3,
+    "bad0": 259,
+    "maxd": 3
+   },
+   "Time/cycle-completion-precedes-the-next-cycle.x3d": {
+    "bad": 0,
+    "bad0": 51,
+    "maxd": 1
+   },
+   "VolumeRendering/tone-mapped-volume-style.x3d": {
+    "bad": 0,
+    "bad0": 44,
+    "maxd": 1
+   }
+  }
+ }
+}

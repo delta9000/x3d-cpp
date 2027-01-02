@@ -61,6 +61,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["examples/wgpu_host/tests/programs.x3d"], {"cpp", "examples", "wgpu"}),
         (["apps/browser/worlds/shaders.x3d"], {"cpp", "browser"}),
         (["examples/web/glsl/src/lib.rs"], {"cpp", "examples", "wasm", "webgpu"}),
+        (["examples/web/web/webgl/device.js"], {"cpp", "examples", "wasm", "webgpu"}),
         (["adapters/c_api/python/x3d_c/abi.py", "adapters/c_api/abi/x3d_c_layout.json"], {"cpp"}),
         (["adapters/c_api/rust/src/session.rs"], {"cpp", "wgpu", "browser"}),
         (["apps/browser/src/app.rs"], {"browser"}),

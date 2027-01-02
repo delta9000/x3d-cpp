@@ -238,6 +238,19 @@ export const frameMethods = {
     return true;
   },
 
+  // The surface shader's shortcuts that an item allows, as bits: 1 plainTextures, 2 classicSurface,
+  // 4 fullCoverage (data.slang). Only WebGL2 compiles a program for each: the whole shader in one
+  // takes its drivers long, while WebGPU would pay with more pipelines and smaller batches.
+  _shortcuts(it) {
+    if (!this.device.webgl2) return 0;
+    const { mesh, material: m, tex } = it, triangles = mesh.topology === C.X3D_TOPOLOGY_TRIANGLES;
+    const full = !(triangles && (it.clipCount || !m.filled)) && !mesh.glyph && m.alpha_mode !== C.X3D_ALPHA_MASK ? 4 : 0;
+    if (it.projectorMask || !tex.shortcuts) return full;
+    // A point sprite has coordinates of its own.
+    const classic = tex.shortcuts === 2 && m.model !== C.X3D_MATERIAL_PHYSICAL && (triangles || !tex.stageCount);
+    return full | (classic ? 2 : 1);
+  },
+
   // MaterialDesc::blended(): BLEND, or AUTO with transparency, RGBA vertex colours or a colour texture with alpha.
   _blended(it) {
     const m = it.material;
@@ -499,13 +512,15 @@ export const frameMethods = {
         scissorRegion = r; scissorClip = c;
         return lastScissor = width > 0 && height > 0 ? { x, y, width, height } : null;
       };
-      const captures = it => preciseCoordinates(it) || it.envCount > 0 || step.lighting.reserved > 0 ||
-        !!(step.lighting.occluders?.mask & it.projectorMask);
+      // WebGL2 always takes the hardware's interpolation: with storage in a texture, evaluating the
+      // attributes takes a hundred texture reads a fragment.
+      const captures = (it, splatDepth) => !this.device.webgl2 && (splatDepth || capture || preciseCoordinates(it) ||
+        it.envCount > 0 || step.lighting.reserved > 0 || !!(step.lighting.occluders?.mask & it.projectorMask));
       // Environment lighting is a pipeline constant. Keep its batches separate.
       const instanced = (it, coordinates) => {
         if (it.mesh.topology !== C.X3D_TOPOLOGY_TRIANGLES || !this.itemArrayGroup) return false;
         if ((coordinates || it.mesh.frameBuffer) && !this.shared.mappedInstances) return false;
-        return coordinates ? (it.envCount ? 'environment' : 'capture') : 'vertex';
+        return (it.envCount ? 'environment' : coordinates ? 'capture' : 'vertex') + this._shortcuts(it);
       };
       const groups = new Map();
       let lastGroup = null, opaqueCount = 0;
@@ -527,7 +542,7 @@ export const frameMethods = {
         if (!scissor) continue;
         draw.scissor = scissor;
         draw.frame = g;
-        draw.captureCoordinates = splatDepth || capture || captures(it);
+        draw.captureCoordinates = captures(it, splatDepth);
         if (it.program) draw.author = this._programDraw(encoder, it, r, h, L.headlight, used);
         draw.instanced = !draw.blend && !draw.author && instanced(it, draw.captureCoordinates);
         if (!draw.blend) opaqueCount++;
@@ -537,7 +552,7 @@ export const frameMethods = {
       const culled = i => {
         const it = opaque[i], r = itemRegion(it.viewport, w, h), scissor = !it.particles && r.width && r.height && scissorOf(it, r);
         return scissor && { it, slot: this._itemSlot(L.slotPass ?? 0, it), texGroup: it.tex.texGroup, ccw: frontCCW(it), region: r, scissor,
-          instanced: it.program?.program.state !== 'valid' && instanced(it, !!step.splats || capture || captures(it)) };
+          instanced: it.program?.program.state !== 'valid' && instanced(it, captures(it, !!step.splats)) };
       };
       this._batch(step, L.ordinal, opaqueCount, groups.values(), opaque, culled, cameraToWorld.subarray(12, 15), used, n);
       plan.push(step);
@@ -593,7 +608,8 @@ export const frameMethods = {
           continue;
         }
         const wide = g.topology === C.X3D_TOPOLOGY_LINES && lineWidth(it.material, ratio) >= 1.5;
-        const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0, g.stride === WIDE_STRIDE, !!g.frameBuffer);
+        const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0, g.stride === WIDE_STRIDE, !!g.frameBuffer,
+          this._shortcuts(it));
         if (pipeline !== lastPipeline) { pass.setPipeline(pipeline); lastPipeline = pipeline; }
         if (!count) { pass.setBindGroup(1, this.itemGroup, this.itemOffsets, i, 1); itemsBound = false; }
         else if (!itemsBound) { pass.setBindGroup(1, this.itemArrayGroup); itemsBound = true; }
