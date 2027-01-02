@@ -46,3 +46,16 @@
   fields: [HAnimHumanoid.skeletalConfiguration]
   summary: "Imported skins wrote jointBinding fields beside skeletalConfiguration BASIC, which means that there are none, so the document failed x3d import --verify."
   note: "Test: emit_test."
+
+- id: IMPORT-MORPH-AND-SPOT-LOSSES
+  component: Lighting
+  nodes: [SpotLight, Coordinate, Normal]
+  fields: [SpotLight.beamWidth, SpotLight.cutOffAngle, Coordinate.point, Normal.vector]
+  clause: "ISO/IEC 19775-1 v4.0 §17.2.2; glTF 2.0 §3.7.2.2; KHR_lights_punctual"
+  severity: minor
+  status: fixed
+  summary: "The loss report of a glTF import said ok for a model whose morph weights were baked into its points and whose target names were dropped, and for a soft spot light, which X3D and glTF fade on different curves. The GLB export did not report the spot light either."
+  note: >-
+    The weights still cannot be changed after an import, and the falloff formulas are left as each
+    standard gives them; both are now reported as approximated, and the names as dropped.
+    Tests: emit_test, cgltf_source_test, x3d_cli_test.

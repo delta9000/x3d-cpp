@@ -370,6 +370,19 @@ TEST_CASE("cgltf: an accessor without a buffer view cannot claim more elements t
   CHECK(s.meshes[0].morphTargets[0].positions.size() == 3);
 }
 
+TEST_CASE("cgltf: a spot light with a soft edge is reported as approximated") {
+  const std::string lights =
+      R"({"asset":{"version":"2.0"},"extensionsUsed":["KHR_lights_punctual"],"scene":0,"scenes":[{"nodes":[0]}],
+      "nodes":[{"extensions":{"KHR_lights_punctual":{"light":0}}}],"extensions":{"KHR_lights_punctual":{"lights":[
+      {"type":"point"},{"type":"spot","spot":{"innerConeAngle":0.5,"outerConeAngle":0.50001}})";
+  CHECK(imp::CgltfSource{}.load(write("hard_spot.gltf", lights + "]}}}")).warnings.empty());
+  const auto s = imp::CgltfSource{}.load(write("soft_spot.gltf", lights + R"(,{"type":"spot"}]}}})"));
+  REQUIRE(s.warnings.size() == 1);
+  CHECK(s.warnings[0].content == imp::ImportWarning::Content::Light);
+  CHECK(s.warnings[0].effect == imp::ImportWarning::Effect::Approximated);
+  CHECK(s.warnings[0].message.find("1 spot light(s)") == 0);
+}
+
 TEST_CASE("cgltf: a buffer view past its buffer is refused before sparse indices are read") {
   // cgltf_validate read these sparse indices from past the end of a 1-byte
   // buffer before it compared the views with the buffer (ASan heap overflow).

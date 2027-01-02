@@ -393,6 +393,7 @@ private:
       const aiAnimMesh &t = *am.mAnimMeshes[a];
       if (t.mNumVertices != n) continue;
       MorphTarget mt;
+      mt.name = t.mName.C_Str();
       if (t.mVertices) {
         mt.positions.resize(n);
         for (unsigned i = 0; i < n; ++i)

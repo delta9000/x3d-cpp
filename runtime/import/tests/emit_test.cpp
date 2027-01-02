@@ -445,14 +445,15 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
   imp::ImportOptions opts;
   opts.textures = false;
   auto plain = imp::importScene(s, ".", opts);
-  CHECK(plain.report.emit.warnings.empty());
+  REQUIRE(plain.report.emit.warnings.size() == 1); // the baked morph target
+  CHECK(has(plain.report.emit.warnings[0].message, "morph targets baked"));
   CHECK(has(sdk::XmlWriter{}.writeDocument(plain.document), "name=\"model_mixamorig_Hips\""));
   opts.hanim = true;
   auto mapped = imp::importScene(s, ".", opts);
   const auto &warnings = mapped.report.emit.warnings;
   // A joint of its own holds an uneven basis, so humanoid_root is no root.
   const bool even = xScale == 1;
-  REQUIRE(warnings.size() == (even ? 2 : 3));
+  REQUIRE(warnings.size() == (even ? 3 : 4));
   CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w.message, "unmapped joint 'rig:tail spring'"); }));
   CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w.message, "duplicate joint name 'l_elbow'"); }));
 
@@ -853,6 +854,31 @@ TEST_CASE("emit: two skins with disjoint joints under one ancestor share one hum
   const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.rootNodes.front());
   REQUIRE(human);
   CHECK(human->getJoints().size() == 4);
+}
+
+TEST_CASE("emit: baked morph targets and their names are reported once per mesh") {
+  imp::ImportScene s = oneMesh(triangle(0), imp::ImportMaterial{});
+  imp::EmitReport none;
+  xmlOf(s, &none);
+  CHECK(none.warnings.empty());
+
+  const std::vector<imp::Vec3> up = {{0, 0, 1}, {0, 0, 1}, {0, 0, 1}};
+  s.meshes[0].morphTargets = {{up, {}, "smile"}, {up, {}}, {up, {}, "blink\xff"}};
+  s.meshes[0].morphWeights = {0.5f, 0, 0};
+  imp::ImportNode second = s.nodes[0];
+  second.morphWeights = {0, 1, 0};
+  s.nodes.push_back(second);
+  s.roots.push_back(1);
+  imp::EmitReport rep;
+  xmlOf(s, &rep);
+  REQUIRE(rep.warnings.size() == 2);
+  using Warning = imp::ImportWarning;
+  for (const Warning &w : rep.warnings) {
+    CHECK(w.content == Warning::Content::Geometry);
+    const bool names = w.effect == Warning::Effect::Dropped;
+    CHECK(w.count == (names ? 2 : 3));
+    CHECK(has(w.message, names ? "morph target names dropped: blink\xEF\xBF\xBD, smile" : "baked into the points"));
+  }
 }
 
 TEST_CASE("emit: baking a morph animation is bounded") {

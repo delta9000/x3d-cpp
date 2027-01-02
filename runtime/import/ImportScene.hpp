@@ -188,6 +188,7 @@ struct ImportMaterial {
 struct MorphTarget {
   std::vector<Vec3> positions; ///< same length as ImportMesh::positions
   std::vector<Vec3> normals;   ///< empty, or the length of ImportMesh::normals
+  std::string name{};          ///< empty: unnamed
 };
 
 /// One vertex's joint influences: (index into ImportSkin::joints, weight).

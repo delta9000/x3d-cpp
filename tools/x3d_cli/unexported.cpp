@@ -9,6 +9,7 @@
 #include "x3d/nodes/LineProperties.hpp"
 #include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/SpotLight.hpp"
 #include "x3d/nodes/TextureProperties.hpp"
 #include "x3d/nodes/X3DBackgroundNode.hpp"
 #include "x3d/nodes/X3DFollowerNode.hpp"
@@ -223,7 +224,7 @@ std::vector<Loss> unexportedContent(const sdk::X3DDocument &doc, const sdk::X3DE
     if (!glb) return out;
 
     std::map<const Group *, std::vector<const X3DNode *>> byGroup;
-    std::vector<const X3DNode *> otherTextures, shaders, fogs, backgrounds, lights;
+    std::vector<const X3DNode *> otherTextures, shaders, fogs, backgrounds, lights, softSpots;
     const X3DNode *boundFog = extras->fog ? ctx.boundFog(ctx.activeLayer()) : nullptr;
     std::unordered_set<const X3DNode *> lit;
     for (const auto &light : extras->lights) lit.insert(light.node);
@@ -241,12 +242,18 @@ std::vector<Loss> unexportedContent(const sdk::X3DDocument &doc, const sdk::X3DE
             backgrounds.push_back(node);
         if (any(type, {"DirectionalLight", "PointLight", "SpotLight"}) && !lit.contains(node))
             lights.push_back(node);
+        if (const auto *spot = dynamic_cast<const nodes::SpotLight *>(node);
+            spot && lit.contains(node) && spot->getBeamWidth() < spot->getCutOffAngle())
+            softSpots.push_back(node);
         if (any(type, {"ComposedShader", "PackagedShader", "ProgramShader"})) shaders.push_back(node);
     }
     counted(backgrounds.size(), "environment", true, "background(s) not exported: glTF extras hold the bound one",
             backgrounds);
     counted(fogs.size(), "environment", true, "Fog node(s) not exported: glTF extras hold the bound one", fogs);
     counted(lights.size(), "light", true, "light(s) not exported because they are off or not shown", lights);
+    counted(softSpots.size(), "light", false,
+            "SpotLight(s) that fade between beamWidth and cutOffAngle on glTF's curve, not linearly with the angle",
+            softSpots);
     if (report.externalImages) {
         std::string message = "texture(s) left as url references (file not found, or not local)";
         // Scene text, so bounded: a url can be a megabyte.

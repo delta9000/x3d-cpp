@@ -1441,6 +1441,10 @@ private:
         for (cgltf_size t = 0; t < prim.targets_count; ++t) {
           charge(1, sizeof(MorphTarget));
           MorphTarget mt;
+          if (t < gmesh.target_names_count) {
+            mt.name = str(gmesh.target_names[t]);
+            charge(mt.name.size(), 1);
+          }
           for (cgltf_size a = 0; a < prim.targets[t].attributes_count; ++a) {
             const cgltf_attribute &at = prim.targets[t].attributes[a];
             if (at.type == cgltf_attribute_type_position) readVec3(at.data, mt.positions);
@@ -1531,6 +1535,7 @@ private:
   }
 
   void readLights() {
+    std::size_t softSpots = 0;
     for (cgltf_size i = 0; i < d_->lights_count; ++i) {
       const cgltf_light &gl = d_->lights[i];
       ImportLight l;
@@ -1544,10 +1549,18 @@ private:
         l.kind = ImportLight::Kind::Spot;
         l.innerConeAngle = gl.spot_inner_cone_angle;
         l.outerConeAngle = gl.spot_outer_cone_angle;
+        // The exporter writes a hard edge as a cone 1e-5 wide.
+        if (l.outerConeAngle - l.innerConeAngle > 1e-4f) ++softSpots;
       } else {
         l.kind = ImportLight::Kind::Point;
       }
       s_.lights.push_back(l);
+    }
+    if (softSpots) {
+      approximated(Content::Light, std::to_string(softSpots) +
+                                       " spot light(s) fade linearly with the angle between the inner and outer cone, "
+                                       "not on glTF's curve");
+      s_.warnings.back().count = softSpots;
     }
   }
 
