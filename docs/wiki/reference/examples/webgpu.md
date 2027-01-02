@@ -376,6 +376,20 @@ Light fitting, projector tests and transparency sorting see the full input.
 Attached tile sessions use host transforms and bypass the parent mask.
 Splat LOD selection retains its shared budget across placements.
 
+Directional lights fit the exact transformed vertices. Each placement keeps
+its extrema until its mesh, positions, pose or model changes. Particles and
+attached tile placements fit afresh. A shadow query can reuse its masks while
+the light clip matrices and placement bounds stay fixed. Every frame still
+selects casters from the current light scope and rebuilds the eye transforms.
+When all lights are global, one placement supplies the updated light indices
+for layer zero of the main scene. Other layers, RenderedTexture scenes and
+worlds with local lights keep individual lookups.
+
+Run `node examples/web/tests/shadows.bench.mjs` with `X3D_WEB_SITE` set to
+a staged viewer directory. It reports the median of 21 ticks after nine
+warm-ups for 10,000 boxes and 32 shared grids, including synchronization
+and command encoding on a no-op device. The timings exclude GPU execution.
+
 ## Headless rendering
 
 Playwright's Chromium exposes WebGPU in headless mode with
