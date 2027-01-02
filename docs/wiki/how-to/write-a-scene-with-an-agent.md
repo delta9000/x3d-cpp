@@ -2,7 +2,7 @@
 title: Write a scene with an agent
 summary: The check loop and the X3D rules an AI agent needs to write a scene that works, with the x3d command line alone.
 tags: [how-to, cli, agent, authoring, validate]
-updated: 2026-12-30
+updated: 2027-01-02
 related:
   - draw-a-picture-of-a-scene.md
   - x3drc-mcp-agent.md
@@ -123,7 +123,7 @@ The sphere in `pressed.png` is blue. In the output of `run`, `touchTime` of `But
 | Winding | Vertices run counter-clockwise seen from the front. The back is not drawn unless `solid="false"` |
 | Coplanar faces | Two faces in one plane flicker. Leave a gap of a millimetre |
 | String lists | Quotes inside the attribute: `string='"First line" "Second line"'`, `url='"wood.png"'` |
-| DEF and USE | A DEF comes before every USE and ROUTE that names it |
+| DEF and USE | A DEF comes before every ROUTE that names it, and before every USE unless the file declares 4.1 |
 | Sensors | A TouchSensor or drag sensor reacts to the shapes in the node that holds it. Put both in one Transform |
 | Running clock | `loop="true"` on a TimeSensor that runs always. For one that starts on a click, route `touchTime` to `startTime` and give it a `startTime` of minus its `cycleInterval`, such as `startTime="-2"`; with the default 0 it also plays once when `x3d` starts the scene |
 | Full turn | An OrientationInterpolator takes the short way round. Give a key every quarter turn: `key="0 0.25 0.5 0.75 1"` |

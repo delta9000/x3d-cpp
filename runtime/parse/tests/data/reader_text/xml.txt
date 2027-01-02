@@ -215,7 +215,6 @@ An X3D XML file requires an X3D root element
 <X3D version='4.0' profile='Immersive'><Scene><Vendor DEF='V' a='1' containerField='x'><ProtoDeclare name='P'><ProtoBody><Group/></ProtoBody></ProtoDeclare><ProtoInstance name='P' DEF='I' containerField='q'/><ProtoInstance USE='I'/><field name='f' type='SFInt32' accessType='initializeOnly' value='3'/><ROUTE fromNode='a' fromField='b' toNode='c' toField='d'/><IS/>text</Vendor></Scene></X3D>
 --- warnings
 UnknownNode (kept): unknown node element <Vendor> kept as opaque content (not interpreted; the XML, ClassicVRML and JSON writers re-emit its attributes and children) (line 1)
-UnknownNode: <ProtoInstance> inside unknown node element <Vendor> discarded (line 1)
 UnknownNode: <IS> inside unknown node element <Vendor> discarded (line 1)
 --- scene
 <X3D profile="Immersive" version="4.0">
@@ -228,6 +227,7 @@ UnknownNode: <IS> inside unknown node element <Vendor> discarded (line 1)
     <Vendor DEF="V" a="1" containerField="x">
       <field name="f" type="SFInt32" accessType="initializeOnly" value="3"/>
       <ProtoInstance name="P" DEF="I" containerField="q"/>
+      <ProtoInstance USE="I"/>
       <![CDATA[text]]>
     </Vendor>
     <ROUTE fromNode="a" fromField="b" toNode="c" toField="d"/>

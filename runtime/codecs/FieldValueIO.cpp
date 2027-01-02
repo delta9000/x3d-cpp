@@ -1504,6 +1504,13 @@ static void recordValueDiagnostic(const std::string &node, const std::string &fi
 
 void setValueDiagnosticLine(std::uint32_t line) noexcept { activeValueLine = line; }
 
+std::size_t valueDiagnosticCount() noexcept { return activeValueSink ? activeValueSink->size() : 0; }
+
+void truncateValueDiagnostics(std::size_t count) {
+  if (activeValueSink && activeValueSink->size() > count)
+    activeValueSink->erase(activeValueSink->begin() + static_cast<std::ptrdiff_t>(count), activeValueSink->end());
+}
+
 static std::string enumChoices(const FieldInfo &field) {
   constexpr std::size_t shown = 8;
   std::string list;

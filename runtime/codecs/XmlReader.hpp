@@ -42,6 +42,11 @@ public:
   /// Parse a full X3D document string. Throws std::runtime_error on malformed
   /// XML. Unknown node/element names are skipped gracefully.
   runtime::X3DDocument readDocument(const std::string &xmlText) {
+    return authoredNames_.forward().readDocument([&] { return readOnce(xmlText); });
+  }
+
+private:
+  runtime::X3DDocument readOnce(const std::string &xmlText) {
     readerWarnings_.clear();
     protoWarnings_.clear();
     authoredNames_.clear();
@@ -80,6 +85,7 @@ public:
       }
       documentVersion_ = doc.version;
       checkHeaderOrder_ = doc.version.starts_with("4.");
+      authoredNames_.forward().setDocument(doc);
       bool seenHead = false;
       bool seenScene = false;
       for (const auto &child : x3d->children) {
@@ -112,7 +118,6 @@ public:
     return doc;
   }
 
-private:
   // Reader-recovery diagnostics accumulated during the current readDocument()
   // call, moved into X3DDocument.readerWarnings on return.
   std::vector<runtime::ReaderWarning> readerWarnings_;
@@ -186,22 +191,14 @@ private:
         readProtoDeclare(*c, out);
       } else if (c->name == "ExternProtoDeclare") {
         readExternProtoDeclare(*c, out);
-      } else if (c->name == "ProtoInstance") {
-        // A USE keeps the identity of the instance it names; a fresh
-        // scene-root instance also gets a positioned template node linked to
+      } else if (c->name == "ProtoInstance" && !c->attr("USE")) {
+        // A scene-root instance also gets a positioned template node linked to
         // its structural record.
-        if (auto use = c->attr("USE")) {
-          if (auto alias = out.resolve(*use))
-            out.addRootNode(alias);
-          else
-            noteUnresolvedUse(readerWarnings_, "ProtoInstance", *use);
-        } else {
-          readProtoInstance(*c, out, /*parent=*/nullptr, /*parentSlot=*/"");
-          auto &inst = out.protoInstances.back();
-          auto node = std::make_shared<runtime::ProtoInstanceTemplate>(inst);
-          inst.placementTemplate = node;
-          out.addRootNode(node);
-        }
+        readProtoInstance(*c, out, /*parent=*/nullptr, /*parentSlot=*/"");
+        auto &inst = out.protoInstances.back();
+        auto node = authoredNames_.forward().makeInstance(inst, c->sourceOffset);
+        inst.placementTemplate = node;
+        out.addRootNode(node);
       } else {
         auto node = readNode(*c, out);
         if (node)
@@ -223,13 +220,13 @@ private:
     }
     // USE: resolve to the existing shared node; ignore this element's fields.
     if (const std::string *use = el.attr("USE")) {
-      return build::resolveUse(scene, *use, el.name, readerWarnings_);
+      return authoredNames_.forward().resolve(scene, *use, el.sourceOffset, el.name, readerWarnings_);
     }
 
-    auto node = X3DNodeFactory::create(el.name);
+    auto node = authoredNames_.forward().take(el.sourceOffset);
+    if (!node) node = build::beginNode(el.name);
     if (!node)
       return readUnknownNode(el, scene, currentProtoBody);
-    parse_meter::chargeNode();
     node->setSourceLine(lineOf(el));
 
     const FieldTable &table = node->fields();
@@ -261,9 +258,11 @@ private:
     authoredNames_.recordDef(def, el.sourceOffset, readerWarnings_);
     if (!def.empty())
       scene.define(def, node);
+    authoredNames_.forward().define(def, el.sourceOffset, *node);
     // Keep a DEF'd node open while its subtree is read, so a USE of it inside
     // the subtree is not attached (the node would contain itself).
     OpenNodeScope open(def.empty() ? nullptr : node.get());
+    const build::ForwardUses::Body body(authoredNames_.forward(), def, el.sourceOffset);
 
     // inside a ProtoBody, record any <IS><connect/></IS> block carried by
     // this node element (at any depth) as an IsConnection bound to the just-built
@@ -301,15 +300,9 @@ private:
       // model rather than the parent's node fields. A <ProtoInstance> records
       // its placement (this node + the slot it would occupy) so a later
       // expansion pass can splice the expanded primary node back in.
-      if (childEl->name == "ProtoInstance" &&
-          !(childEl->attr("USE") &&
-            scene.resolve(*childEl->attr("USE")))) {
+      if (childEl->name == "ProtoInstance" && !childEl->attr("USE")) {
         const std::string slot =
             childEl->attrOr("containerField", "children");
-        if (childEl->attr("USE")) {
-          noteUnresolvedUse(readerWarnings_, "ProtoInstance", *childEl->attr("USE"));
-          continue;
-        }
         // In a PROTO body a DEF'd instance is a template node, so that a USE
         // in the body can share it.
         const bool shared = currentProtoBody && childEl->attr("DEF");
@@ -326,7 +319,7 @@ private:
               node, slot, currentProtoBody->nestedInstances.size() - 1);
         else {
           auto &inst = scene.protoInstances.back();
-          auto child = std::make_shared<runtime::ProtoInstanceTemplate>(inst);
+          auto child = authoredNames_.forward().makeInstance(inst, childEl->sourceOffset);
           inst.placementTemplate = child;
           if (!inst.DEF.empty()) scene.define(inst.DEF, child);
           build::attachChild(*node, slot, child, &scene, &readerWarnings_);
@@ -432,7 +425,9 @@ private:
   std::shared_ptr<X3DNode> readUnknownNode(const xml::Element &el,
                                            runtime::Scene &scene,
                                            runtime::ProtoBody *currentProtoBody) {
-    auto node = std::make_shared<runtime::UnknownNode>(el.name);
+    auto node = std::static_pointer_cast<runtime::UnknownNode>(
+        authoredNames_.forward().take(el.sourceOffset, /*unknown=*/true));
+    if (!node) node = std::make_shared<runtime::UnknownNode>(el.name);
     node->setSourceLine(lineOf(el));
     readerWarnings_.push_back(
         {runtime::ReaderWarning::Kind::UnknownNode,
@@ -451,12 +446,14 @@ private:
     authoredNames_.recordDef(node->getDEF(), el.sourceOffset, readerWarnings_);
     if (!node->getDEF().empty())
       scene.define(node->getDEF(), node);
+    authoredNames_.forward().define(node->getDEF(), el.sourceOffset, *node);
     // IS on an unknown node forwards the interface value as opaque content.
     if (currentProtoBody)
       collectIsConnections(el, node, *currentProtoBody);
     // Author <field> declarations live in the author-field store, as on Script.
     captureAuthorFieldDecls(el, node, scene, currentProtoBody);
     OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
+    const build::ForwardUses::Body body(authoredNames_.forward(), node->getDEF(), el.sourceOffset);
     for (const auto &childEl : el.children) {
       const StatementLines::Scope scope(statement_, lineOf(*childEl));
       if (readNestedStatement(*childEl, scene, currentProtoBody))
@@ -475,23 +472,18 @@ private:
       }
       // An instance is placed as a child wrapper and expands in place.
       if (childEl->name == "ProtoInstance" && !currentProtoBody &&
-          !capturingProtoFieldValue_ &&
-          !(childEl->attr("USE") && scene.resolve(*childEl->attr("USE")))) {
-        if (childEl->attr("USE")) {
-          noteUnresolvedUse(readerWarnings_, "ProtoInstance", *childEl->attr("USE"));
-          continue;
-        }
+          !capturingProtoFieldValue_ && !childEl->attr("USE")) {
         const std::string slot = childEl->attrOr("containerField", "");
         readProtoInstance(*childEl, scene, node, slot, nullptr);
         auto &inst = scene.protoInstances.back();
-        auto child = std::make_shared<runtime::ProtoInstanceTemplate>(inst);
+        auto child = authoredNames_.forward().makeInstance(inst, childEl->sourceOffset);
         inst.placementTemplate = child;
         if (!inst.DEF.empty()) scene.define(inst.DEF, child);
         node->children.push_back({slot, child});
         continue;
       }
       if (childEl->name == "IS" ||
-          childEl->name == "ProtoInstance" || childEl->name == "ProtoDeclare" ||
+          (childEl->name == "ProtoInstance" && !childEl->attr("USE")) || childEl->name == "ProtoDeclare" ||
           childEl->name == "ExternProtoDeclare") {
         readerWarnings_.push_back(
             {runtime::ReaderWarning::Kind::UnknownNode,
@@ -516,6 +508,7 @@ private:
                                const std::shared_ptr<X3DNode> &node,
                                runtime::Scene &scene,
                                runtime::ProtoBody *currentProtoBody) {
+    const build::ForwardUses::Body outside(authoredNames_.forward());
     std::vector<runtime::AuthorFieldDecl> decls;
     build::ScriptFieldNames names(*node, documentVersion_);
     for (const auto &c : el.children) {
@@ -675,12 +668,7 @@ private:
       }
       // A body node may itself be a ProtoInstance; record it on the body (out)
       // with no parent so it is retained (Case B/C in the engine).
-      if (c->name == "ProtoInstance" &&
-          !(c->attr("USE") && local.resolve(*c->attr("USE")))) {
-        if (c->attr("USE")) {
-          noteUnresolvedUse(readerWarnings_, "ProtoInstance", *c->attr("USE"));
-          continue;
-        }
+      if (c->name == "ProtoInstance" && !c->attr("USE")) {
         if (c->attr("DEF")) { // a template node a USE in this body can share
           auto shared = readInstanceTemplate(*c, local, &out);
           out.nodes.push_back(shared);
@@ -744,6 +732,7 @@ private:
       inst.parent = parent;
     inst.parentField = parentSlot.empty() ? inst.containerField : parentSlot;
     build::bindAuthoredProto(inst, scene, protoWarnings_);
+    const build::ForwardUses::Body inside(authoredNames_.forward(), inst.DEF, el.sourceOffset);
 
     struct CaptureScope {
       bool &flag;
@@ -818,7 +807,7 @@ private:
     readProtoInstance(el, scene, nullptr, "", nullptr, body);
     auto inst = std::move(scene.protoInstances.back());
     scene.protoInstances.pop_back();
-    auto node = std::make_shared<runtime::ProtoInstanceTemplate>(std::move(inst));
+    auto node = authoredNames_.forward().makeInstance(std::move(inst), el.sourceOffset);
     if (!node->getDEF().empty()) scene.define(node->getDEF(), node);
     return node;
   }

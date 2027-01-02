@@ -75,7 +75,8 @@ std::size_t bytesOf(const X3DNode &node) {
 /// New text knows its own names only: how to reach the node of the scene that
 /// `message` found no node of the text for.
 std::string howToReach(RuntimeSession &rt, const std::string &message) {
-  const bool use = message.find("names no earlier node") != std::string::npos;
+  const bool use = message.find("names no earlier node") != std::string::npos ||
+                   message.find("names no node in its scope") != std::string::npos;
   constexpr std::string_view kNoNode = "no node is DEF'd as '";
   const auto route = message.find(kNoNode);
   if (!use && route == std::string::npos) return {};

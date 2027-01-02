@@ -180,6 +180,11 @@ private:
 // The line recorded with the value diagnostics that follow on this thread.
 void setValueDiagnosticLine(std::uint32_t line) noexcept;
 
+// The diagnostics this thread's sink holds, and dropping those after the first
+// `count`, for a reader that reads its text again.
+std::size_t valueDiagnosticCount() noexcept;
+void truncateValueDiagnostics(std::size_t count);
+
 // Record that a closed enumeration field kept its value because it does not
 // have the authored `wire` token.
 void noteEnumValue(const std::string &node, const FieldInfo &field, const std::string &wire);

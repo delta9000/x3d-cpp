@@ -35,6 +35,7 @@ void Vrml97Reader::warn(const std::string &message) {
 
 void Vrml97Reader::onHeaderLine(const std::vector<std::string> &parts,
                                 runtime::X3DDocument &doc) {
+  warnings_.clear(); // a text with a USE before its DEF is read twice
   if (parts.empty() || parts[0].empty() || parts[0][0] != '#') {
     note(runtime::ReaderWarning::Kind::Syntax, "missing VRML header line; assuming VRML97 (#VRML V2.0 utf8)",
          true);

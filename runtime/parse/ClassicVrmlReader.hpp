@@ -77,6 +77,9 @@ protected:
   static std::string_view firstLine(std::string_view src);
 
 private:
+  /// readDocument, for one of its at most two readings (ForwardUses.hpp).
+  runtime::X3DDocument readOnce(const std::string &text);
+
   std::size_t depth_ = 0; // node nesting depth (DoS guard).
   bool capturingProtoFieldValue_ = false;
   bool vrml97Dialect_ = false;
@@ -119,7 +122,7 @@ private:
   // values become opaque attribute text (OpaqueValue.hpp), node values become
   // its children, `field IS protoField` is recorded on `currentProtoBody`.
   std::shared_ptr<X3DNode> parseUnknownNode(VrmlTokenizer &tok, runtime::Scene &scene,
-                                            const std::string &def,
+                                            const std::string &def, std::size_t offset,
                                             const std::string &typeName,
                                             runtime::ProtoBody *currentProtoBody);
 

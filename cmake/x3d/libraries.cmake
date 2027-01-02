@@ -119,6 +119,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/X3DParse.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/BrowserServices.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/ScriptSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/ForwardUses.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/NodeBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/ClassicVrmlReader.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/JsonReader.cpp"
