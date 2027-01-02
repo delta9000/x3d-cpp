@@ -219,6 +219,7 @@ call, edits included.
 |---|---|
 | The scene draws nothing | No Shape is drawn and there is no Background, unless an LOD, or a ROUTE to a Switch, `visible` or `scale`, may bring one |
 | The scene opens on an empty view, or with its shapes too small to see | Every shape is outside a view twice as wide as the bound Viewpoint's, or none is larger than 0.4% of its height. Points and lines in the view are never too small |
+| A Viewpoint's `centerOfRotation` is far from every shape | The distance to the box round all shapes is more than the diagonal of that box. Not with `viewAll`, in a scene with layers, or where NavigationInfo leaves out EXAMINE or LOOKAT |
 | Every shape is black | No light, `headlight` FALSE, and no unlit or emissive material |
 | A shape is invisible | `transparency` 1, unless a pointing sensor, an Anchor or a Collision uses it; or `solid` TRUE with every face turned away from each Viewpoint, which includes a Viewpoint inside a closed shape |
 | A Shape without geometry | |
@@ -239,10 +240,10 @@ unresolved EXTERNPROTO or an exported node.
 
 | Scene | Left out |
 |---|---|
-| With an Inline | The empty and black views, and surfaces that face away. The content of the Inline is not checked |
+| With an Inline | The empty and black views, far centres of rotation, and surfaces that face away. The content of the Inline is not checked |
 | With a ROUTE into `children`, `addChildren` or a geometry | The same, and pointing sensors that never react |
-| With a Viewpoint that a ROUTE to it, or to a node above it, can move | The empty view and surfaces that face away |
-| With a shape that a ROUTE can move, resize or swing into view. Swinging counts from the centre of the Transform that turns, by the shape's farthest point | The empty view |
+| With a Viewpoint that a ROUTE to it, or to a node above it, can move | The empty view, its centre of rotation, and surfaces that face away |
+| With a shape that a ROUTE can move, resize or swing into view. Swinging counts from the centre of the Transform that turns, by the shape's farthest point | The empty view and far centres of rotation |
 | With PROTO instances | In the instances, all but rotation angles, interpolator turns and Script inputs |
 
 A kind of hint is listed five times and then counted. Hints about surfaces that face away stop

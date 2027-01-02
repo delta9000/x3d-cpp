@@ -30,6 +30,7 @@ void NavigationSystem::detach(X3DNode *node, X3DExecutionContext &) {
     pivotLayer_ = nullptr;
     panPivot_ = {0, 0, 0};
     browserPivot_.reset();
+    sceneCentre_.reset();
   }
   if (previousEye_.viewpoint == node || previousEye_.layer == node) {
     previousEye_ = {};
@@ -89,6 +90,11 @@ void NavigationSystem::setCollision(bool on) {
   collision_ = on;
 }
 
+void NavigationSystem::setOrbitScene(bool on) {
+  orbitScene_ = on;
+  sceneCentre_.reset();
+}
+
 void NavigationSystem::resetView() { resetRequested_ = true; }
 
 const Mat4 &NavigationSystem::viewOffset() const { return viewOffset_; }
@@ -131,6 +137,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     lookat_.active = false;
     panPivot_ = {0, 0, 0};
     browserPivot_.reset();
+    sceneCentre_.reset();
     if (viewAllField) viewAllRequested_ = true;
   } else if (viewAllField && !lastViewAllField_) {
     viewAllRequested_ = true;
@@ -143,6 +150,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     lookat_.active = false;
     panPivot_ = {0, 0, 0};
     browserPivot_.reset();
+    sceneCentre_.reset();
     fallSpeed_ = 0.0;
   }
   if (offsetRequested_) {
@@ -242,6 +250,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
     // §23.2.4 permits suspension during navigation gestures. Refresh
     // the stationary contact as soon as the camera stops moving.
     if (before == ctx.viewpointOffset(vp).local.m) {
+      if (!dragging) sceneCentre_.reset();
       updateRestingContacts(now, ctx, vp, nav, false);
     } else {
       havePlaceRevision_ = false;
@@ -269,6 +278,7 @@ void NavigationSystem::updateNavigation(double now, X3DExecutionContext &ctx, X3
   }
   case Mode::Lookat:
     finishContacts(now, ctx);
+    sceneCentre_.reset();
     examineGestures(ctx, vp, zoomIn, panXIn, panYIn, 0.0, speed);
     // `LOOKAT` triggers on a button-down edge over a picked object.
     if (ps.present && ps.buttonDown && !buttonWasDown_ && !ctx.pointerConsumedBySensor())
@@ -432,12 +442,28 @@ void NavigationSystem::examineOrbit(X3DExecutionContext &ctx, X3DNode *vp, float
 
 // §23.3.1: ignore the authored field when LOOKAT is unavailable. EXPLORE
 // can still pick a point of rotation and viewAll can still frame the scene.
-SFVec3f NavigationSystem::pivot(X3DExecutionContext &ctx, X3DNode *vp) const {
+SFVec3f NavigationSystem::pivot(X3DExecutionContext &ctx, X3DNode *vp) {
   const auto *nav = dynamic_cast<const NavigationInfo *>(ctx.boundNavigationInfo());
   const bool useAuthored = (offeredNavigationModes(nav) & navigationModeBit(Mode::Lookat)) != 0;
-  const auto center = useAuthored ? cor(vp, ctx.geoProjection())
-                                  : browserPivot_.value_or(SFVec3f{});
+  const bool isSet = useAuthored ? geo::fieldOf<SFVec3d>(*vp, "centerOfRotation", {0, 0, 0}) != SFVec3d{0, 0, 0} ||
+                                       geombounds::getVec3fLenient(*vp, "centerOfRotation", {0, 0, 0}) != SFVec3f{0, 0, 0}
+                                 : browserPivot_.has_value();
+  const SFVec3f center = orbitScene_ && !isSet ? sceneCentre(ctx, vp)
+                         : useAuthored         ? cor(vp, ctx.geoProjection())
+                                               : browserPivot_.value_or(SFVec3f{});
   return vec3::add(center, panPivot_);
+}
+
+// The centre of what viewAll would frame, in the viewpoint's frame. Without
+// bounds it is the origin.
+SFVec3f NavigationSystem::sceneCentre(X3DExecutionContext &ctx, X3DNode *vp) {
+  if (sceneCentre_) return *sceneCentre_;
+  sceneCentre_ = SFVec3f{};
+  const Aabb box = ctx.visibleSceneBounds();
+  if (const auto inverse = navigationParentFrame(ctx, vp).tryInverse(); inverse && !box.empty)
+    if (const Aabb local = box.transformed(*inverse); !local.empty && finitePosition(local.center()))
+      sceneCentre_ = local.center();
+  return *sceneCentre_;
 }
 
 // Dolly toward (amount > 0) or away from the pivot; the distance scales by
@@ -513,7 +539,7 @@ std::optional<SFVec3f> NavigationSystem::hostFrame(X3DExecutionContext &ctx, X3D
   return result;
 }
 
-SFVec2f NavigationSystem::viewSpanAtPivot(X3DExecutionContext &ctx, X3DNode *vp) const {
+SFVec2f NavigationSystem::viewSpanAtPivot(X3DExecutionContext &ctx, X3DNode *vp) {
   const auto toEye = vec3::sub(effPos(ctx, vp), pivot(ctx, vp));
   if (ctx.viewCount() != 0) {
     const auto back = rotateByQuat(quatFromRotation(effOri(ctx, vp)), {0, 0, 1});

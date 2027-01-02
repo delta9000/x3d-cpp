@@ -743,6 +743,11 @@ impl Session {
     pub fn set_collision(&mut self, on: bool) -> Result<()> {
         check(unsafe { x3d_session_set_nav_collision(self.raw, on.into()) })
     }
+    /// Turns the user about the centre of the scene where the viewpoint leaves
+    /// `centerOfRotation` at 0 0 0. Off by default.
+    pub fn set_orbit_scene(&mut self, on: bool) -> Result<()> {
+        check(unsafe { x3d_session_set_nav_orbit_scene(self.raw, on.into()) })
+    }
     /// Returns to the bound viewpoint on the next tick.
     pub fn reset_view(&mut self) -> Result<()> {
         check(unsafe { x3d_session_nav_reset(self.raw) })

@@ -81,6 +81,10 @@ public:
   /// Off lets FLY and WALK pass through geometry, and Collision nodes report
   /// no contact. WALK still stands on the ground.
   void setCollision(bool on);
+  /// On turns the user about the centre of the visible scene where the
+  /// viewpoint's centerOfRotation is 0 0 0, its default, which can be far from
+  /// what there is to see. Off by default: §23.3.1 makes the origin the centre.
+  void setOrbitScene(bool on);
 
   /// The mode the last update used (forced or scene-driven); None before the
   /// first update.
@@ -181,11 +185,12 @@ private:
   static SFVec3f levelHeading(const Quat &q);
   static SFRotation lookRotation(const SFVec3f &viewDir, const Quat &current);
   void examineOrbit(X3DExecutionContext &ctx, X3DNode *vp, float dx, float dy);
-  SFVec3f pivot(X3DExecutionContext &ctx, X3DNode *vp) const;
+  SFVec3f pivot(X3DExecutionContext &ctx, X3DNode *vp);
+  SFVec3f sceneCentre(X3DExecutionContext &ctx, X3DNode *vp);
   void examineZoom(X3DExecutionContext &ctx, X3DNode *vp, float amount);
   static std::optional<SFVec3f> hostFrame(X3DExecutionContext &ctx, X3DNode *vp,
                                          float depth, float radius);
-  SFVec2f viewSpanAtPivot(X3DExecutionContext &ctx, X3DNode *vp) const;
+  SFVec2f viewSpanAtPivot(X3DExecutionContext &ctx, X3DNode *vp);
   void examinePan(X3DExecutionContext &ctx, X3DNode *vp, float dx, float dy);
   static bool finitePosition(const SFVec3f &v);
   void examineGestures(X3DExecutionContext &ctx, X3DNode *vp, float zoom, float panX,
@@ -258,12 +263,16 @@ private:
   bool viewObjectRequested_ = false, levelRequested_ = false;
   float speedScale_ = 1.0f;
   bool collision_ = true;
+  bool orbitScene_ = false;
   std::optional<Mat4> offsetRequested_;
   Mat4 viewOffset_ = Mat4::identity();
   // Pan offset added to centerOfRotation for the bound viewpoint `pivotVp_`,
   // and the last seen viewAll field (a FALSE -> TRUE change frames the scene).
   SFVec3f panPivot_{0, 0, 0};
   std::optional<SFVec3f> browserPivot_; // point chosen by navigation when the field is ignored
+  // Centre of the scene for setOrbitScene, held from the first movement to the
+  // last of a gesture, so an animated scene does not swing the view.
+  std::optional<SFVec3f> sceneCentre_;
   X3DNode *pivotVp_ = nullptr;
   const X3DNode *pivotLayer_ = nullptr;
   bool lastViewAllField_ = false;

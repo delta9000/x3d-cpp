@@ -6,6 +6,7 @@
 
 #include "Interpolation.hpp"
 #include "LayoutFrames.hpp"
+#include "NavigationMode.hpp"
 #include "RuntimeSession.hpp"
 #include "ScriptEngine.hpp"
 #include "TransformSystem.hpp"
@@ -19,6 +20,7 @@
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/WindPhysicsModel.hpp"
 #include "x3d/nodes/X3DBindableNode.hpp"
 #include "x3d/nodes/X3DEnvironmentalSensorNode.hpp"
@@ -632,6 +634,7 @@ private:
     if (complete) {
       unseen(items, layers);
       unlit(items, layers);
+      farPivots(items, layers);
     }
     forEachChildList([&](const std::vector<Node> &siblings) {
       const bool sensor = std::ranges::any_of(siblings, [](const Node &node) {
@@ -750,6 +753,40 @@ private:
                               triple(all.min) + " to " + triple(all.max);
     hints_.add("empty first views",
                what + ": " + where, viewpoint);
+  }
+
+  // A Viewpoint that EXAMINE turns about a point far from everything.
+  void farPivots(std::span<const RenderItem *const> items, std::span<const extract::LayerDesc> layers) {
+    if (layers.size() != 1) return;
+    const unsigned offered = offeredNavigationModes(dynamic_cast<const nodes::NavigationInfo *>(layers.front().navigationInfo));
+    // Without LOOKAT a browser ignores the field (23.3.1).
+    for (const auto mode : {NavigationMode::Examine, NavigationMode::Lookat})
+      if (!(offered & navigationModeBit(mode))) return;
+    Aabb all;
+    for (const RenderItem *item : items) {
+      const Aabb box = reach(*item);
+      if (box.empty || arrives(item->path)) return;
+      all.unionWith(box);
+    }
+    const SFVec3f size = all.size();
+    const double extent = std::sqrt(dot(size, size));
+    for (const auto &node : nodes_) {
+      const auto *viewpoint = dynamic_cast<const nodes::Viewpoint *>(node.get());
+      if (!viewpoint || viewpoint->getViewAll() || movable(*node)) continue;
+      const Mat4 world = session_.context().worldTransformAny(node.get());
+      const auto inverse = world.tryInverse();
+      if (!inverse) continue;
+      const SFVec3f pivot = world.transformPoint(viewpoint->getCenterOfRotation());
+      const auto gap = [](float low, float high, float at) { return std::max({low - at, at - high, 0.0f}); };
+      const SFVec3f apart{gap(all.min.x, all.max.x, pivot.x), gap(all.min.y, all.max.y, pivot.y),
+                          gap(all.min.z, all.max.z, pivot.z)};
+      if (std::sqrt(dot(apart, apart)) <= extent) continue;
+      hints_.add("centres of rotation far from the scene",
+                 name(*node) + ".centerOfRotation is " + triple(viewpoint->getCenterOfRotation()) +
+                     ", far from every shape, so turning the view in EXAMINE swings the scene out of it; "
+                     "the centre of the scene is at " + triple(inverse->transformPoint(all.center())),
+                 node.get());
+    }
   }
 
   // Lit materials, and nothing in the scene to light them.

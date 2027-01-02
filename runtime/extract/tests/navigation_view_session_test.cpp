@@ -203,6 +203,52 @@ TEST_CASE("EXAMINE leaves a view from straight above and does not cross the pole
   CHECK(near(up(s), {0, 0, -1}, 2e-2f)); // not turned over
 }
 
+TEST_CASE("EXAMINE turns about the scene's centre on request where centerOfRotation is left out") {
+  const auto world = [](const std::string &centre, const std::string &navigation = "") {
+    auto s = open(navigation + "<Viewpoint DEF='V' position='100 0 10'" + centre + "/>" +
+                  "<Transform DEF='T' translation='100 0 0'><Shape><Box/></Shape></Transform>");
+    s->navigation()->setOrbitScene(true);
+    s->tick(0);
+    return s;
+  };
+  const auto distance = [](const Session &s, const SFVec3f &centre) { return vec3::length(vec3::sub(eye(s), centre)); };
+  for (const std::string navigation : {"", "<NavigationInfo type='\"EXAMINE\"'/>"}) {
+    auto s = world("", navigation);
+    double t = 0;
+    drag(s, t, 0.3f, 0.1f);
+    CHECK(distance(s, {100, 0, 0}) == doctest::Approx(10));
+    CHECK(near(forward(s), vec3::normalize(vec3::sub(SFVec3f{100, 0, 0}, eye(s)))));
+  }
+  double t = 0;
+  auto s = world(" centerOfRotation='100 0 5'");
+  drag(s, t, 0.3f, 0);
+  CHECK(distance(s, {100, 0, 5}) == doctest::Approx(5)); // the file's own centre stands
+
+  s = world("");
+  s->navigation()->setOrbitScene(false);
+  drag(s, t = 0, 0.3f, 0);
+  CHECK(distance(s, {0, 0, 0}) == doctest::Approx(std::hypot(100.0f, 10.0f)));
+
+  // The centre stays during a gesture and is taken again for the next.
+  s = world("");
+  auto &ctx = s->context();
+  ctx.setPointerPresent(true);
+  ctx.setPointerScreen(0, 0);
+  ctx.setPointerButton(true);
+  s->tick(1);
+  ctx.setPointerScreen(0.1f, 0);
+  s->tick(2);
+  send(s, "T", "set_translation", SFVec3f{100, 0, -10});
+  ctx.setPointerScreen(0.2f, 0);
+  s->tick(3);
+  CHECK(distance(s, {100, 0, 0}) == doctest::Approx(10));
+  ctx.setPointerButton(false);
+  s->tick(4);
+  const float away = distance(s, {100, 0, -10});
+  drag(s, t = 4, 0.1f, 0);
+  CHECK(distance(s, {100, 0, -10}) == doctest::Approx(away));
+}
+
 TEST_CASE("WALK forward from a view just past vertical goes where the top of the view points") {
   for (const char *angle : {"-1.5707963", "-1.5708"}) {
     CAPTURE(angle);

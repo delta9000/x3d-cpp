@@ -368,6 +368,9 @@ impl App {
             let hint = "Walls stop you when you walk or fly";
             ui.checkbox(&mut now.collision, "Collision")
                 .on_hover_text(hint);
+            let hint = "Off: a world that names no centre of rotation turns about its origin";
+            ui.checkbox(&mut now.orbit_scene, "Turn about the scene")
+                .on_hover_text(hint);
             ui.horizontal(|ui| {
                 let label = ui.label("Speed");
                 let speed = Slider::new(&mut now.speed, 0.1..=10.).logarithmic(true);

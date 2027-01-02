@@ -100,6 +100,20 @@ TEST_CASE("hints about the first view") {
   CHECK(hints("<NavigationInfo headlight='false'/><DirectionalLight/>" + kBall).empty());
 }
 
+TEST_CASE("hints: a centre of rotation far from the scene") {
+  const std::string far = "<Transform translation='100 0 0'>" + kBall + "</Transform>";
+  const std::string view = "<Viewpoint DEF='V' position='100 0 10'";
+  CHECK(hint(view + "/>" + far) ==
+        "Viewpoint 'V'.centerOfRotation is 0 0 0, far from every shape, so turning the view in EXAMINE swings the "
+        "scene out of it; the centre of the scene is at 100 0 0");
+  CHECK(hints(view + " centerOfRotation='100 0 0'/>" + far).empty());
+  CHECK(hints(view + " viewAll='true'/>" + far).empty());
+  CHECK(hints(view + "/>" + far + kBall).empty()); // a shape at the origin
+  CHECK(hints("<NavigationInfo type='\"WALK\"'/>" + view + "/>" + far).empty());
+  // In the viewpoint's own frame.
+  CHECK(hints("<Transform translation='100 0 0'><Viewpoint position='0 0 10'/></Transform>" + far).empty());
+}
+
 TEST_CASE("hints about shapes that draw nothing") {
   CHECK(hint(kBall + "<Shape><Appearance/></Shape>") == "Shape has no geometry, so it draws nothing");
   CHECK(hint(kBall + "<Shape><Appearance><Material transparency='1'/></Appearance><Box/></Shape>") ==

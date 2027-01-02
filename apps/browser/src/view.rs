@@ -14,6 +14,8 @@ pub struct Controls {
     /// Times the world's own speed.
     pub speed: f32,
     pub collision: bool,
+    /// Turn about the middle of a world that names no centre of rotation.
+    pub orbit_scene: bool,
 }
 impl Default for Controls {
     fn default() -> Self {
@@ -22,6 +24,7 @@ impl Default for Controls {
             headlight: None,
             speed: 1.,
             collision: true,
+            orbit_scene: true,
         }
     }
 }
@@ -29,7 +32,8 @@ impl Controls {
     pub fn apply(&self, world: &mut Session) -> x3d::Result<()> {
         world.set_navigation(self.mode)?;
         world.set_speed(self.speed)?;
-        world.set_collision(self.collision)
+        world.set_collision(self.collision)?;
+        world.set_orbit_scene(self.orbit_scene)
     }
 }
 

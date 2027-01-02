@@ -92,6 +92,7 @@ Gesture calls accumulate until the next `update`. When the active layer has an e
 | `levelView()` | Turn to the horizon, without pitch or roll. The eye and the heading stay | Same | Same |
 | `setSpeedScale(s)` | Times `NavigationInfo.speed`, or a GeoViewpoint's own speed, for zoom and pan | The same, for travel | Same as FLY |
 | `setCollision(false)` | Collision nodes report no contact | The same, and geometry does not stop the avatar | Same as FLY, and the avatar stands on the ground |
+| `setOrbitScene(true)` | Where `centerOfRotation` is 0 0 0, turn and zoom about the centre of the visible scene's bounds (below). Off by default | Nothing | Nothing |
 | `resetView()` | Clear the user offset, pan pivot and LOOKAT transition | Same, plus the held fly orientation | Same |
 | `setViewOffset(m)` | Replace the user offset (the bound viewpoint's local `ViewpointOffset`) on the next update and end any LOOKAT transition; `viewOffset()` reads it as of the last update | Same | Same |
 
@@ -157,6 +158,12 @@ struct HeadPose {
   starts from the side the bottom of the view points to.
 - The eye is rotated about `centerOfRotation`; `commitEye` recomputes the
   offset so the effective local eye becomes the new position/orientation pair.
+- `centerOfRotation` is 0 0 0 by default, which swings a scene far from the
+  origin out of view. With `setOrbitScene(true)` such a viewpoint turns about the
+  centre of the visible scene instead, as `viewAll` finds it. A `0 0 0` in the
+  file is not told apart from the default. The centre holds for the length of a gesture, and the
+  next gesture takes it again. The [browser](../desktop-browser.md) and the web
+  viewer turn this on; the standard gives the origin (§23.3.1), so the runtime does not.
 - Angular sensitivity: dragging one full screen unit (the whole viewport
   width/height) maps to `π` radians (`kRotScale`) — scene-scale independent,
   since the screen cursor is normalized.
