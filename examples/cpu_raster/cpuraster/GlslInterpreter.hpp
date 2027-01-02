@@ -1159,6 +1159,8 @@ seedUniforms(const x3d::runtime::extract::MaterialDesc &m,
   u["uIor"] = Value::flt(1.5f);
   u["uClearcoat"] = Value::flt(0.0f);
   u["uClearcoatRoughness"] = Value::flt(0.01f);
+  u["uSpecularWeight"] = Value::flt(1.0f);
+  u["uSpecularTint"] = Value::v3(glsl::vec3(1.0f));
   u["uOpacityMode"] = Value::integer(0);
   u["uOpacityThreshold"] = Value::flt(m.alphaCutoff);
   // Texture slots. Every sampler pointer is bound unconditionally (the pointer is

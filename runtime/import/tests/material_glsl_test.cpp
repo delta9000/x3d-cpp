@@ -15,10 +15,14 @@ TEST_CASE("materialGlsl: scalar uniforms become constants") {
   m.ior = 1.25f;
   m.clearcoat = 0.5f;
   m.useSpecularWorkflow = true;
+  m.specularWeight = 0.5f;
+  m.specularTint = {1, 0.25f, 0};
   const std::string glsl = imp::materialGlsl(m);
   CHECK(glsl.find("#version") != std::string::npos);
   CHECK(glsl.find("const float uIor = 1.25") != std::string::npos);
   CHECK(glsl.find("const float uClearcoat = 0.5") != std::string::npos);
+  CHECK(glsl.find("const float uSpecularWeight = 0.5") != std::string::npos);
+  CHECK(glsl.find("const vec3 uSpecularTint = vec3(1.0, 0.25, 0.0)") != std::string::npos);
   CHECK(glsl.find("uniform float uIor") == std::string::npos);
   // Samplers stay uniforms for the host to bind.
   CHECK(glsl.find("uniform sampler2D") != std::string::npos);

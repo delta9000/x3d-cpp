@@ -742,12 +742,13 @@ private:
     return B::REPEAT;
   }
 
-  void dropCoat(const ImportMaterial &m) {
-    dropped(Content::Material, "clearcoat dropped; X3D materials have no coat layer");
-    if (m.clearcoatImages.empty()) return;
-    std::string what = "material " + m.name + ": clearcoat image" + (m.clearcoatImages.size() > 1 ? "s " : " ");
-    for (std::size_t i = 0; i < m.clearcoatImages.size(); ++i) what += (i ? ", " : "") + m.clearcoatImages[i];
-    dropped(Content::Texture, what + " dropped");
+  void dropLayer(const std::string &what, const std::string &part, const std::string &material,
+                 const std::vector<std::string> &images) {
+    dropped(Content::Material, what);
+    if (images.empty()) return;
+    std::string text = "material " + material + ": " + part + " image" + (images.size() > 1 ? "s " : " ");
+    for (std::size_t i = 0; i < images.size(); ++i) text += (i ? ", " : "") + images[i];
+    dropped(Content::Texture, text + " dropped");
   }
 
   NodePtr texture(const TextureRef &ref) {
@@ -814,7 +815,13 @@ private:
     }
     const float transparency = 1.0f - clamp01(base.w);
     if (m.pbr && !m.unlit && !linesOrPoints) {
-      if (m.clearcoat > 0) dropCoat(m);
+      if (m.clearcoat > 0)
+        dropLayer("clearcoat dropped; X3D materials have no coat layer", "clearcoat", m.name, m.clearcoatImages);
+      // Metal does not use it.
+      const bool plain = m.specularWeight == 1 && m.specularTint.x == 1 && m.specularTint.y == 1 && m.specularTint.z == 1;
+      if ((!plain || !m.specularImages.empty()) && m.pbr->metallic < 1)
+        dropLayer("specular strength and colour dropped; what is not metal reflects 4% of white light in X3D",
+                  "specular", m.name, m.specularImages);
       if (m.ior != 1.5f) dropped(Content::Material, "index of refraction dropped; X3D materials reflect as 1.5");
     }
 

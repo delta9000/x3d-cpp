@@ -171,6 +171,9 @@ struct ImportMaterial {
   float clearcoat = 0.0f;
   float clearcoatRoughness = 0.01f;
   std::vector<std::string> clearcoatImages; ///< names of its images, which are not read
+  float specularWeight = 1.0f;       ///< KHR_materials_specular: scales the reflection of what is not metal
+  Vec3 specularTint{1, 1, 1};        ///< KHR_materials_specular: its colour, seen head on
+  std::vector<std::string> specularImages; ///< names of its images, which are not read
   float opacityThreshold = 0.0f; ///< >0: alpha-test cutout
   /// KHR_materials_transmission factor; emitted as a tinted, blended
   /// PhysicalMaterial (X3D has no transmission field).

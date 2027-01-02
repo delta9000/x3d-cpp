@@ -86,6 +86,8 @@ std::map<std::string, BakedConst> bakedConstsFor(const ImportMaterial& mat) {
   out["uIor"] = {"float", glslFloat(mat.ior)};
   out["uClearcoat"] = {"float", glslFloat(mat.clearcoat)};
   out["uClearcoatRoughness"] = {"float", glslFloat(mat.clearcoatRoughness)};
+  out["uSpecularWeight"] = {"float", glslFloat(mat.specularWeight)};
+  out["uSpecularTint"] = {"vec3", glslVec3(mat.specularTint)};
   out["uOpacityMode"] = {"int", std::to_string(static_cast<int>(mat.opacityMode))};
   out["uOpacityThreshold"] = {"float", glslFloat(mat.opacityThreshold)};
   out["uHasBaseColorTex"] = {"int", mat.textures.baseColor ? "1" : "0"};

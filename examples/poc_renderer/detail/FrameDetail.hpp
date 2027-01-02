@@ -358,6 +358,8 @@ private:
   GLint uUsdIor = -1;
   GLint uUsdClearcoat = -1;
   GLint uUsdClearcoatRoughness = -1;
+  GLint uUsdSpecularWeight = -1;
+  GLint uUsdSpecularTint = -1;
   GLint uUsdOpacityMode = -1;
   GLint uUsdOpacityThreshold = -1;
 };
