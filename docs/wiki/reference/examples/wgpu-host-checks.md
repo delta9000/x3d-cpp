@@ -50,7 +50,7 @@ exact mode, and within the [live bound](#the-live-bound) in live mode.
 | `live_cave_views` | Live drawing of glyphs, nearest sampling, overlapping transparency, lines, points and motion, and from inside the grids `animated50` and `city100` |
 | `mixed_cave_views` | Particles, a volume, splats, a RenderedTexture, a generated cube map, two layers and a shadowed SpotLight, over kept surfaces |
 | `dependent_cave_views` | Two shadowed projectors, generated cube maps that light the scene, and an orthographic first layer behind the active one. Motion keeps the cache, a new background rebuilds it without losing the cube images, and shadows and light show in the picture |
-| `shadowed_cave_views` | All twelve eyes while a PointLight dims, a caster moves and a DirectionalLight starts to cast. The cache survives, and each light casts a visible shadow |
+| `shadowed_cave_views` | All twelve eyes while a PointLight dims, a caster moves and a DirectionalLight starts to cast. The cache survives, each light casts a visible shadow, and a frame without a change draws no map again |
 | `room_targets` | Six eyes at 1024 and six at 512 from one room frame, also when one Inline unloads a box and another loads a sphere with the box's ID in the same delta |
 | `headlight_follows_head` | The front wall shows 255·cos θ and the floor 255·sin θ for a level head and one pitched down 30°, within two steps, and black once a ROUTE turns the headlight off |
 | `host_driven_frame` | Two devices fed from one session, off-axis: SpotLight caster masks, a sky edit, a fog edit that keeps the cache, and a volume over kept surfaces and in the full renderer |

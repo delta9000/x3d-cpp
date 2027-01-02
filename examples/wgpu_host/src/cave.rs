@@ -256,6 +256,7 @@ pub struct Retained<'a> {
     items: &'a [Item],
     layer: &'a Layer,
     lights: &'a crate::lighting::Lights,
+    revision: u64,
 }
 impl<'a> From<&'a Scene> for Retained<'a> {
     fn from(scene: &'a Scene) -> Self {
@@ -263,6 +264,7 @@ impl<'a> From<&'a Scene> for Retained<'a> {
             items: &scene.items,
             layer: &scene.layers[0],
             lights: &scene.lights,
+            revision: scene.revision,
         }
     }
 }
@@ -472,14 +474,13 @@ pub fn apply_delta(
             d.updated_material,
         ];
         let mut still = lists.iter().all(|list| list.count == 0)
-            && [d.camera_changed, d.background_changed]
-                .iter()
-                .all(|&changed| changed == 0)
-            && [d.fog_changed, d.lights_changed]
+            && [d.background_changed, d.fog_changed, d.lights_changed]
                 .iter()
                 .all(|&changed| changed == 0);
+        // A camera changes the picture and not the shadow maps.
+        let mut same_eye = d.camera_changed == 0;
         for (layer, (data, camera)) in scene.layers.iter_mut().zip(layers) {
-            still &= data.headlight == layer.data.headlight && same_view(&camera, &layer.camera);
+            same_eye &= data.headlight == layer.data.headlight && same_view(&camera, &layer.camera);
             layer.data = data;
             layer.camera = camera;
         }
@@ -754,7 +755,10 @@ pub fn apply_delta(
                 Content::Volume(_) => true,
                 Content::Splats(_) => false,
             });
-        scene.still = still;
+        scene.still = still && same_eye;
+        if !still {
+            scene.revision = crate::feed::revision();
+        }
         Ok(if background {
             Apply::BackgroundRefreshed
         } else {

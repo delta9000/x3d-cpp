@@ -144,8 +144,7 @@ The session, snapshots, deltas, visibility queries and full draws stay on the fe
 To record on separate devices from scoped threads, pass `cave::Retained::from(&scene)` to
 `Cache::draw_into` in place of `&scene`. It borrows only the items, layer and lights, so it
 cannot draw a cache that `needs_scene()`: draw those on the feed thread. Join all workers
-before you advance again. A fresh visibility query each frame also tells the cache when to
-redraw shared shadow maps.
+before you advance again.
 
 ### Targets
 
@@ -244,6 +243,8 @@ with the head upright.
   `x3d_session_item_order`, and a group at the place of its first member. A later member that
   is coplanar with a surface of another group can therefore show where the full renderer
   hides it.
+- Shadow maps stay until the scene changes. A camera alone redraws only those of a room wall's
+  DirectionalLight, which fits the eye's clip planes.
 - A mesh larger than the device's storage binding or buffer limit is drawn in several parts,
   each with whole triangles, segments or points. An author shader program draws it from one
   pair of buffers, and the shape's own material does if they do not fit. A shape or volume

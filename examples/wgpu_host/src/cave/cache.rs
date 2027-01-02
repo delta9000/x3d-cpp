@@ -1155,12 +1155,6 @@ impl Cache {
         let region = self.full.region(layer.data.viewport, false);
         let mut enc = g.device.create_command_encoder(&Default::default());
         let shadowed = s.lights.casts_shadows();
-        // Each room frame has fresh visibility. Point and spot maps are
-        // independent of the eye, but directional fits use its clip planes.
-        let new_frame = self
-            .selected
-            .as_ref()
-            .is_none_or(|(previous, _)| !previous.same_frame(visibility));
         self.updates.apply(g, &mut enc);
         let [w, h] = eye.size;
         // RenderedTexture and cube passes do not depend on the eye.
@@ -1285,17 +1279,16 @@ impl Cache {
                 author,
             });
         }
-        if shadowed
-            && (new_frame
-                || self.dirty
-                || !draws.is_empty()
-                || (!self.own_camera
-                    && s.lights
-                        .shadow_lights()
-                        .any(|(_, l)| l.type_ == X3D_LIGHT_DIRECTIONAL)))
-        {
+        if shadowed {
+            // Point and spot maps are independent of the eye, but directional
+            // fits use its clip planes.
             let clip = camera.host_projection.map(|p| p * view);
-            self.draw_shadows(g, s, &mut enc, clip, visibility, &draws)?;
+            let fitted = (s.lights.shadow_lights()).any(|(_, l)| l.type_ == X3D_LIGHT_DIRECTIONAL);
+            let from = Some((s.revision, clip.filter(|_| fitted)));
+            if self.dirty || !draws.is_empty() || self.shadows.drawn != from {
+                self.draw_shadows(g, s, &mut enc, clip, visibility, &draws)?;
+                self.shadows.drawn = from.filter(|_| draws.is_empty());
+            }
         }
         let inverse_scale = self.cast_projectors(g, s, scene.map(|s| &*s.session), view)?;
         let start = cpu();
@@ -1991,7 +1984,11 @@ fn shadowed_cave_views() -> Result<()> {
         }];
         // First only the point intensity changes, then a caster moves.
         // Finally the directional light starts casting, growing the array.
-        for (t, layers) in [(0.2, 7), (0.4, 7), (0.7, 8)] {
+        let mut stills = 0;
+        // Without a change no map is drawn again, except that the sun's fits each eye.
+        for (t, layers) in [(0.2, 7), (0.4, 7), (0.4, 7), (0.7, 8)] {
+            let still = scene.revision;
+            let drawn = targets[0].cache.as_ref().unwrap().shadows.draws;
             let hashed = crate::mesh::hashed();
             let visibility = super::frame(
                 &g,
@@ -2014,6 +2011,9 @@ fn shadowed_cave_views() -> Result<()> {
                 .find(|l| l.type_ == X3D_LIGHT_POINT)
                 .unwrap();
             assert!((lamp.intensity - (1. - 0.7 * t as f32)).abs() < 1e-5);
+            let still = still == scene.revision;
+            assert!(!still || layers == 7);
+            stills += usize::from(still);
             let mut snapshot = reference.tick(&g, t, false)?;
             for (i, eye) in eyes.iter().enumerate() {
                 c.draw(&g, &scene, i, eye, &visibility, &mut Times::default())?;
@@ -2064,7 +2064,19 @@ fn shadowed_cave_views() -> Result<()> {
                     }
                 }
             }
+            let draws = targets[0].cache.as_ref().unwrap().shadows.draws - drawn;
+            assert_eq!(
+                draws,
+                if still {
+                    0
+                } else if layers == 7 {
+                    1
+                } else {
+                    12
+                }
+            );
         }
+        assert_eq!(stills, 1);
     }
     assert_eq!(validation_errors(), 0, "Vulkan validation errors");
     Ok(())
