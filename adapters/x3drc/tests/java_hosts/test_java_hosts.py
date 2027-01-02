@@ -53,7 +53,7 @@ class JavaHosts(unittest.TestCase):
         out = subprocess.run([CLI, "sim", str(scene), "--ticks", "2", "--watch", "Out.translation", "--json", *flags],
                              cwd=self.cwd, env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr)
-        values = [c["value"] for tick in json.loads(out.stdout) for c in tick["changes"]]
+        values = [c["value"] for tick in json.loads(out.stdout)["ticks"] for c in tick["changes"]]
         self.assertTrue(values, out.stderr)
         return [float(x) for x in values[-1].split()]
 

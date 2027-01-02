@@ -68,7 +68,7 @@ command line that does not parse and [keeps running](../x3drc-python.md#mcp-adap
 | | `-f xml\|vrml\|vrml97\|json` | Output encoding; required for stdout |
 | | `--precision N`, `--allow-lossy` | See [Convert](#convert) |
 | | `--report <file>`, `--fail-on-loss` | See [Loss report](#loss-report); `extract` and `import` take them too |
-| `validate` | `--json` | Print the report as JSON |
+| `validate` | `--json` | Print the report as [JSON](#json-formats) |
 | | `--assets` | Also check local files. See [Validation](#validation) |
 | | `--no-hints` | Leave out the hints |
 | `extract` | `-o <output>` | Output file |
@@ -81,11 +81,28 @@ command line that does not parse and [keeps running](../x3drc-python.md#mcp-adap
 | | `--duration D` | Seconds to simulate; overrides `--ticks` |
 | | `--move 'x y z -> x y z over Ds'` | Sweep the viewer |
 | | `--watch Node.field` | Trace only this field; repeatable |
-| | `--json` | Print the trace as JSON |
+| | `--json` | Print the trace as [JSON](#json-formats) |
 | | `--java`, `--java-classpath CP` | Run Java Scripts |
 | `run` | `--batch` | Read `scene scenario` pairs from stdin |
 | `render` | See [Pictures](#pictures) | |
 | `view` | `--edit`, `--port N`, `--site DIR`, `--open` | See [Live view](#live-view) |
+
+## JSON formats
+
+Three outputs are made for programs to read. Each is one JSON object whose first
+key is `format`, the version of its keys and values:
+
+| Output | `format` | Keys |
+|---|---|---|
+| `x3d validate --json`, and the `report` that `x3d view` sends its page | 1 | [Validation](#validation) |
+| `--report` of `import`, `convert` and `extract` | 1 | [Loss report](#loss-report) |
+| `x3d sim --json` | 1 | [Simulation](#simulation) |
+
+Each has a number of its own. New keys, diagnostic categories and kinds of loss
+can appear without a new number, and the text of a `message` can change;
+[API stability](../api-stability.md#formats-and-protocols) says what raises it.
+The JSON of `x3d run` is the [runner format](../scene-suite.md#runner-format-version),
+which has its own number.
 
 ## Loss report
 
@@ -94,7 +111,7 @@ Two options make that usable from a program:
 
 | Option | Effect |
 |---|---|
-| `--report <file>` | Write the losses as JSON, also when the command fails or refuses. `-` is stdout, and a usage error when the output goes there too. A usage error writes no report. Missing directories are created |
+| `--report <file>` | Write the losses as [JSON](#json-formats), also when the command fails or refuses. `-` is stdout, and a usage error when the output goes there too. A usage error writes no report. Missing directories are created |
 | `--fail-on-loss` | Exit 4 when something was dropped. The output is still written. An approximation does not count, and neither does `metadata` (`<meta>` statements, WorldInfo, Metadata nodes): the report lists it, but most scenes have some |
 
 ```sh
@@ -103,6 +120,7 @@ x3d extract scene.x3d -o scene.glb --report loss.json --fail-on-loss
 
 | Key | Value |
 |---|---|
+| `format` | The version of this report, 1 |
 | `command`, `input`, `output` | What ran; `output` is `-` for stdout |
 | `status` | `ok` (nothing dropped but `metadata`), `lossy` (something dropped, output written), `refused` (`convert` stopped before writing), `invalid` (`import --verify` found issues) or `failed` |
 | `exitCode` | The exit code of the command |
@@ -202,6 +220,7 @@ version whose nodes and fields cover it (`requiredVersion`).
 
 | Key of `--json` | Value |
 |---|---|
+| `format` | The version of this report, 1 |
 | `file` | The input path |
 | `valid` | Whether `diagnostics` is empty or has only `limit` warnings |
 | `profileFit`, `versionFit` | As above |
@@ -248,6 +267,14 @@ X3DJSAIL baseline is refreshed against them.
 | `--json` | Structured output |
 | `--java`, `--java-classpath CP` | The external Java Script engine, in builds with X3DRC and a JDK ([Run Java Scripts](../../how-to/run-java-scripts.md)) |
 
+| Key of `--json` | Value |
+|---|---|
+| `format` | The version of this trace, 1 |
+| `ticks` | One object per tick, those without a change included |
+| `ticks[].tick` | The number of the tick, from 0 |
+| `ticks[].t` | Its time in seconds, with six decimals |
+| `ticks[].changes` | The traced fields whose value changed: `node`, `field` and `value`, all strings. `value` is in XML attribute syntax, and `node` is named as in the [runner output](../scene-suite.md#runner-output) |
+
 Every tick time must be finite, so an `--fps` small enough to overflow them is a usage error.
 
 Each Script's log, its load errors and `Browser.print` output, goes to stderr
@@ -269,7 +296,7 @@ not every occurrence of an event with an unchanged value.
 `x3d run scene scenario` calls the scenario runner, also built as `x3d_scene_run` for the
 [scene suite](../scene-suite.md); the handler is `tools/x3d_cli/run.cpp`. The runner reuses the
 tracer under a `RuntimeSession` with pointing sensors and Anchors on, and adds an event log, timed
-input and render-feed snapshots. `x3d run --help` lists the scenario grammar.
+input and render-feed snapshots. [Scenario](../scene-suite.md#scenario) has the scenario grammar.
 
 A scenario error names its line and exits 1. These are errors:
 

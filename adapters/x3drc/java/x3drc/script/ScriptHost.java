@@ -27,6 +27,9 @@ import org.web3d.x3d.sai.*;
  * <p>Usage: java -cp host-classes x3drc.script.ScriptHost
  */
 public final class ScriptHost {
+  /** The version of the Script host wire this host speaks (docs/wiki/reference/script-host-wire.md). */
+  private static final String PROTOCOL = "0.1";
+
   private final BufferedReader in;
   private final PrintStream wire;
   private final Thread mainThread = Thread.currentThread();
@@ -60,11 +63,17 @@ public final class ScriptHost {
     System.setIn(java.io.InputStream.nullInputStream());
     ScriptHost host = new ScriptHost(in, wire);
     Map<String, Object> hello = new LinkedHashMap<>();
-    hello.put("protocol", Map.of("min", "0.1", "max", "0.1"));
+    hello.put("protocol", Map.of("min", PROTOCOL, "max", PROTOCOL));
     hello.put("client", Map.of("name", "x3drc-java-script-host", "version", "0.0"));
     hello.put("want", List.of("script.host"));
     hello.put("scriptHost", Map.of("languages", List.of("java")));
-    host.request("session.hello", hello);
+    try {
+      Object protocol = Browsers.map(host.request("session.hello", hello)).get("protocol");
+      if (!PROTOCOL.equals(protocol)) throw new SaiError(0, "", "the runtime answered with version " + protocol);
+    } catch (SaiError e) {
+      System.err.println("x3drc-script-host speaks Script host wire " + PROTOCOL + ": " + e.getMessage());
+      System.exit(1);
+    }
     host.serve(-1);
   }
 

@@ -40,6 +40,10 @@ constexpr int kSubsteps = 8;
 std::string num(double v);
 std::string quote(const std::string &text);
 std::string join(const std::vector<std::string> &parts);
+/// The `extras` member with an extras.x3d object that holds `members`, and the
+/// text it starts with, up to them.
+std::string x3dExtras(const std::string &members);
+const std::string &x3dExtrasHead();
 std::string array(std::initializer_list<double> values);
 // ",\"name\":..." for a node with a DEF name, else "".
 std::string nameMember(const X3DNode *node);

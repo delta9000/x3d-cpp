@@ -1,4 +1,4 @@
-[
+{"format": 1, "ticks": [
   {"tick": 0, "t": 0.000000, "changes": []},
   {"tick": 1, "t": 0.016667, "changes": [{"node": "Bob", "field": "translation", "value": "0.9999987 -0.0027113731 0"}]},
   {"tick": 2, "t": 0.033333, "changes": [{"node": "Bob", "field": "translation", "value": "0.9999778 -0.008134037 0"}]},
@@ -29,4 +29,4 @@
   {"tick": 27, "t": 0.450000, "changes": [{"node": "Bob", "field": "translation", "value": "0.5570496 -0.83461595 0"}]},
   {"tick": 28, "t": 0.466667, "changes": [{"node": "Bob", "field": "translation", "value": "0.5003003 -0.8700188 0"}]},
   {"tick": 29, "t": 0.483333, "changes": [{"node": "Bob", "field": "translation", "value": "0.44023797 -0.9020773 0"}]}
-]
+]}

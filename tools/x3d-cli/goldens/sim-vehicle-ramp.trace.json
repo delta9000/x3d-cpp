@@ -1,4 +1,4 @@
-[
+{"format": 1, "ticks": [
   {"tick": 0, "t": 0.000000, "changes": []},
   {"tick": 1, "t": 0.016667, "changes": [{"node": "CarXform", "field": "translation", "value": "-6.472736e-06 0.49964002 -0.00047194824"}]},
   {"tick": 2, "t": 0.033333, "changes": [{"node": "CarXform", "field": "translation", "value": "-4.4230783e-05 0.5003737 -0.0010993171"}]},
@@ -209,4 +209,4 @@
   {"tick": 207, "t": 3.450000, "changes": [{"node": "CarXform", "field": "translation", "value": "0.38065374 3.605772 -27.012562"}]},
   {"tick": 208, "t": 3.466667, "changes": [{"node": "CarXform", "field": "translation", "value": "0.38592246 3.607614 -27.262678"}]},
   {"tick": 209, "t": 3.483333, "changes": [{"node": "CarXform", "field": "translation", "value": "0.39118794 3.606728 -27.512794"}]}
-]
+]}

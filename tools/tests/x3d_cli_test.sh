@@ -282,6 +282,15 @@ else
     echo "FAIL: validate --json output missing valid:false (got: $json_out)"
     failures=$(( failures + 1 ))
 fi
+# The keys of format 1, which new ones may join. A change that breaks this check, or the ones
+# for --report and sim --json, needs a new format (docs/wiki/reference/subsystems/cli-suite.md).
+check "validate --json keeps format 1" "$(printf '%s' "$json_out" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+d = r["diagnostics"][0]
+lost = {"file", "valid", "profileFit", "versionFit", "diagnostics", "hints", "counts"} - r.keys()
+lost |= {"category", "severity", "message", "line"} - d.keys() | {"total", "hints"} - r["counts"].keys()
+print(next(iter(r)), r["format"], *sorted(lost))' 2>&1)" "format 1"
 # Check it's vaguely JSON-shaped (starts with '{')
 trimmed="${json_out#"${json_out%%[![:space:]]*}"}"
 if [[ "$trimmed" == "{"* ]]; then
@@ -673,13 +682,16 @@ else
 fi
 
 json_sim=$("$CLI" sim "$FIXTURE_ANIM" --fps 4 --ticks 4 --json 2>/dev/null || true)
-trimmed="${json_sim#"${json_sim%%[![:space:]]*}"}"
-if [[ "$trimmed" == "["* && "$json_sim" == *'"tick"'* && "$json_sim" == *'"changes"'* ]]; then
-    echo "ok:   sim --json output is a JSON array of tick records"
-else
-    echo "FAIL: sim --json malformed (got first 120: ${json_sim:0:120})"
-    failures=$(( failures + 1 ))
-fi
+check "sim --json keeps format 1" "$(printf '%s' "$json_sim" | python3 -c '
+import json, sys
+r = json.load(sys.stdin)
+shape = {(type(t["tick"]), type(t["t"])) for t in r["ticks"]} == {(int, float)}
+changes = [c for t in r["ticks"] for c in t["changes"]]
+strings = bool(changes) and all(isinstance(c[k], str) for c in changes for k in ("node", "field", "value"))
+print(next(iter(r)), r["format"], len(r["ticks"]), shape, strings)' 2>&1)" "format 1 4 True True"
+check "sim --json without ticks is an object too" \
+    "$("$CLI" sim "$FIXTURE_ANIM" --ticks 0 --json 2>/dev/null | python3 -c 'import json, sys; print(json.load(sys.stdin))')" \
+    "{'format': 1, 'ticks': []}"
 
 r1="$TD/sim_r1.json"; r2="$TD/sim_r2.json"
 "$CLI" sim "$FIXTURE_ANIM" --fps 30 --ticks 30 --json >"$r1" 2>/dev/null || true
@@ -1570,7 +1582,7 @@ try:
         data = buf.split(b"event: world\n", 1)[1].split(b"\n\n", 1)[0]
         return json.loads(b"".join(l[6:] for l in data.split(b"\n") if l.startswith(b"data: ")))
     w = event()
-    print("event", w["version"], w["scene"], w["report"]["counts"]["total"], w["editable"])
+    print("event", w["version"], w["scene"], w["report"]["format"], w["report"]["counts"]["total"], w["editable"])
     c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     c.request("PUT", "/x3d-view/scene", body=b"<X3D/>",
               headers={"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "X3D-View-Save": "1"})
@@ -1582,6 +1594,15 @@ try:
         f.write("\n")
     w = event()
     print("reload", w["version"])
+    # A scene that does not parse has an error in place of the report, in the same format.
+    with open(scene, "rb") as f:
+        whole = f.read()
+    with open(scene, "wb") as f:
+        f.write(b"no scene")
+    w = event()
+    print("unparsed", w["report"]["format"], "error" in w["report"])
+    with open(scene, "wb") as f:
+        f.write(whole)
     s.close()
 finally:
     proc.terminate()
@@ -1592,9 +1613,10 @@ check "view serves the page with COEP" "$(grep -c '^page 200 require-corp True$'
 check "view serves the scene" "$(grep -c '^scene 200$' <<< "$view_out")" "1"
 check "view refuses paths outside the scene folder" "$(grep -c '^traversal 404 404$' <<< "$view_out")" "1"
 check "view refuses a foreign Host header" "$(grep -c '^foreign host 403$' <<< "$view_out")" "1"
-check "view sends the world with its report" "$(grep -c '^event 1 /scene/world.x3d 0 False$' <<< "$view_out")" "1"
+check "view sends the world with its report" "$(grep -c '^event 1 /scene/world.x3d 1 0 False$' <<< "$view_out")" "1"
 check "view refuses saves without --edit" "$(grep -c '^save without --edit 403$' <<< "$view_out")" "1"
 check "view reloads on save" "$(grep -c '^reload 2$' <<< "$view_out")" "1"
+check "view sends the error of a scene that does not parse" "$(grep -c '^unparsed 1 True$' <<< "$view_out")" "1"
 
 # x3d view --edit: the page saves the scene back; only its own origin may.
 cp "$FIXTURE_XML" "$TD/view_scene/world.wrl"
@@ -1961,6 +1983,9 @@ for want in text:Label hierarchy:Off script:Js texture:Film particles:Ps; do
         "$(loss "$TD/loss.json" "[n['def'] for l in by('${want%:*}') if l['effect'] == 'dropped' for n in l['nodes']]")" \
         "['${want#*:}']"
 done
+check "the report keeps format 1" \
+    "$(loss "$TD/loss.json" 'next(iter(r)), r["format"], {"command", "input", "output", "status", "exitCode", "losses", "stats"} - r.keys(), {"effect", "content", "count", "message", "nodes"} - by("sound")[0].keys()')" \
+    "('format', 1, set(), set())"
 check "extract reports sound nodes" "$(loss "$TD/loss.json" 'by("sound")[0]["count"], by("sound")[0]["nodes"][1]')" \
     "(2, {'type': 'AudioClip', 'def': 'Clip', 'line': 5})"
 check "extract names an image it could not embed" "$(loss "$TD/loss.json" 'any("gone.png" in l["message"] for l in by("texture"))')" "True"

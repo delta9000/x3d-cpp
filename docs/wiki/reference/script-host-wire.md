@@ -2,7 +2,7 @@
 title: Script host wire
 summary: Messages, limits and failure handling between the runtime and a Script program that runs in another process or Worker, and the Java binding.
 tags: [reference, script, x3drc, java, wasm]
-updated: 2026-12-25
+updated: 2027-01-01
 related:
   - x3drc.md
   - script-api.md
@@ -24,14 +24,14 @@ and [Run Java Scripts](../how-to/run-java-scripts.md) shows how to use it.
 | `adapters/x3drc/ecmascript/ecmascript_host.js` | `ecmascript` | ECMAScript Script programs (ISO/IEC 19777-1) in whatever JavaScript engine loads it: in browser Workers for the page-engine build ([ADR-0111](../explanation/decisions/0111-page-engine-scripts.md), [Browser viewer](examples/web.md#scripts-on-the-page-engine)), and under Node (`node_host.js`, a parity tool, not a sandbox) |
 
 The messages here are additions to X3DRC and are not part of the
-[X3DRC 0.2 contract](x3drc.md).
+[X3DRC 0.2 contract](x3drc.md). They have a [version](#version) of their own.
 
 ## Behaviour
 
 | Piece | Behaviour |
 |---|---|
 | Engine choice | A `ScriptSystem` can hold `ProxyScriptEngine` next to QuickJS or Duktape. Each Script runs on the engine that loads the first usable entry of its url, so `url ["Spinner.class" "ecmascript:…"]` runs Java where a JVM starts and ECMAScript where none does, and the reverse order prefers ECMAScript. The proxy takes `java:` and `.class` entries only (`.jar` entries fall through to the next). See [Engine selection](subsystems/system-script.md#engine-selection). |
-| Start | The engine starts the host on the first `load` through a `ScriptHostLink`: by default a child process (argv from `ScriptHostOptions::command`) on whose stdin and stdout it talks, inheriting stderr and no other descriptor; or the link `ScriptHostOptions::link` makes, such as the C ABI's `x3d_script_host` callbacks. The host sends `session.hello` with `want: ["script.host"]` first. With `hostPerScript` each Script gets its own host. When the host does not start, the reason goes to the log of the Script being loaded. |
+| Start | The engine starts the host on the first `load` through a `ScriptHostLink`: by default a child process (argv from `ScriptHostOptions::command`) on whose stdin and stdout it talks, inheriting stderr and no other descriptor; or the link `ScriptHostOptions::link` makes, such as the C ABI's `x3d_script_host` callbacks. The host sends `session.hello` with its [version](#version) and `want: ["script.host"]` first. With `hostPerScript` each Script gets its own host. When the host does not start, the reason goes to the log of the Script being loaded. |
 | ECMAScript | The runtime sends the program as `source` with the preludes the in-process engines evaluate (`ecmascript.fieldTypes`, `browserPrelude`, `dateShim`, `clockName`), the Browser ops table (`ecmascript.ops`) and a default value per field type, so the host evaluates the same prelude text as QuickJS. Calls carry `now` and `frameRate` for `Browser.currentTime` and the Date shim. The host follows `QuickJsBackend.cpp`: author fields are globals, outputOnly fields remember assignments, and readback emits fields whose value changed. An SFNode's field value written element by element writes back as the in-process engines do (`sai.getField` with `pending`). |
 | Framing, values, addresses | X3DRC 0.2: one JSON-RPC 2.0 message per line, the strict value codec over `FieldValue`, the address grammar. Node values travel as `{"$ref": "n-<slot>-<generation>"}`, from the runtime's `NodeId`. |
 | Code | For a `.class` url the runtime fetches the bytes through the `ScriptSystem`'s asset resolver and sends them in `script.load`. The host defines the class in a loader of its own for that Script; every other class it needs comes back through `sai.loadClass`, resolved next to the Script's url by the same resolver. The host checks that the class implements `X3DScriptImplementation` before any of its code runs. `java:Name` names a class on the host's own classpath. |
@@ -79,9 +79,38 @@ other nodes need `directOutput TRUE`, as `addRootNode` does for ECMAScript.
 
 ## Wire
 
+### Version
+
+The wire is at version `0.1`. The number covers the messages below, the
+`sai.browser` ops, the error kinds, and the X3DRC framing, values and addresses
+they use. It is apart from X3DRC's own version. Runtime and host settle it in
+`session.hello`, before any program is sent:
+
+| Step | Rule |
+|---|---|
+| The host offers | `protocol`: `{min, max}`, each `"major.minor"`, or a single version as a string |
+| The runtime answers | `protocol`: the newest version both speak |
+| They have none in common | The runtime answers with error `version_mismatch`, whose `data.supported` lists its versions, and ends the host |
+| The hello has no `protocol`, or one that is not in this form | Error -32602, and the runtime ends the host |
+| The answer is a version the host did not offer | The host ends |
+
+Where the host ends, the Script does not load, and the next usable entry of its
+`url` runs. When the runtime refuses a version, the Script's log names both sides'.
+
+[API stability](api-stability.md#formats-and-protocols) says which changes raise
+the number. The runtime lists the versions it speaks in
+`adapters/x3drc/src/script_host.cpp`; `ScriptHost.java` and `ecmascript_host.js`
+each name theirs. A change that raises it edits all three and adds a row here:
+
+| Version | Changed |
+|---|---|
+| 0.1 | The first version |
+
+### Messages
+
 | Direction | Message | Params | Result |
 |---|---|---|---|
-| host → runtime | `session.hello` | 0.1 hello with `want: ["script.host"]`, `scriptHost: {languages}` | 0.1 hello result with `role: "scriptHost"`, `granted: ["script.host"]` |
+| host → runtime | `session.hello` | `protocol` ([Version](#version)), `want: ["script.host"]`, `scriptHost: {languages}`, `client` | `protocol`, `server: {name}`, `role: "scriptHost"`, `granted: ["script.host"]` |
 | runtime → host | `script.load` | `script`, `language`, `url`, `directOutput`, `mustEvaluate`, `browser: {name, version}`, `fields: [{name, type, access, value?, default}]`, and one of `classBytes` (base64), `className`, `source`; ECMAScript adds `ecmascript: {fieldTypes, browserPrelude, dateShim, clockName, ops, defaults}`, `now` and `frameRate` | `{hooks}` |
 | runtime → host | `script.initialize`, `script.prepareEvents`, `script.eventsProcessed` | `script`, `time`; ECMAScript adds `now`, `frameRate` | `{outputs: [{field, value}], hooks?}` |
 | runtime → host | `script.invoke` | `script`, `field`, `value`, `time`; ECMAScript adds `type`, `now`, `frameRate` | `{outputs, hooks?}` |
@@ -149,6 +178,7 @@ rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's 
 
 | Code | `data.kind` | When |
 |---|---|---|
+| -32011 | `version_mismatch` | `session.hello` offers no version the runtime speaks |
 | -32012 | `denied` | directOutput FALSE and a write to another node, a route edit or a change to the scene's tables; an Inline-qualified name |
 | -32013 | `not_found` | Unknown node, field, script or class |
 | -32014 | `stale_handle` | A node handle or reference that no longer names a live node |
@@ -186,6 +216,7 @@ process or a Worker each), so a kill or a crash takes that Script alone.
 
 | CTest | Covers |
 |---|---|
+| `x3drc_server_test`, cases `script host wire:*` | The version check in `session.hello`, without a real host |
 | `x3drc_ecmascript_host_test` | The engine cases QuickJS and Duktape pass, run against `node_host.js` (needs Node) |
 | `x3d_c_script_host_test` | The same host behind the C ABI's `x3d_script_host` callbacks |
 | `x3drc_script_host_test` (label `java`) | A real JVM: cascades, nested calls, class loading, crashes, hangs, wire abuse, Browser services |

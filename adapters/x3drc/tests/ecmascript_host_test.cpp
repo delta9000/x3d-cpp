@@ -6,11 +6,15 @@
 #include "x3drc/script_host.hpp"
 
 #include "ScriptBackendTestCases.hpp"
+#include "version_link.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
+#include <vector>
 
 using namespace script_backend_tests;
 using x3d::x3drc::ProxyScriptEngine;
@@ -60,6 +64,27 @@ TEST_CASE("node ecmascript host: one host per Script") {
   CHECK(std::any_cast<std::string>(b.ctx.authorFields().getValue(b.script, "out")) == "undefined");
   engine.shutdown(ha);
   engine.shutdown(hb);
+}
+
+// A runtime that answers with a version the host did not offer: the host ends
+// instead of serving it.
+TEST_CASE("node ecmascript host: another version in the hello reply ends the host") {
+  for (const char *answer : {"0.1", "0.2"}) {
+    CAPTURE(answer);
+    ScriptHostOptions o = nodeHost();
+    std::vector<std::string> log;
+    o.log = [&log](const std::string &line) { log.push_back(line); };
+    o.link = [answer] { return std::make_unique<x3d::x3drc::test::AnswersVersion>(
+                            x3d::x3drc::makeProcessLink({X3DRC_NODE, X3DRC_NODE_HOST}), answer); };
+    ProxyScriptEngine engine(std::move(o));
+    Fixture fix;
+    const ScriptHandle h = engine.load(fix.script, "function go() {}", fix.sai);
+    const bool same = std::string(answer) == "0.1";
+    CHECK((h != kInvalidScriptHandle) == same);
+    CHECK(engine.hostAlive() == same);
+    CHECK(std::count(log.begin(), log.end(), "script host exited with status 1") == (same ? 0 : 1));
+    if (h != kInvalidScriptHandle) engine.shutdown(h);
+  }
 }
 
 // A handler that never returns: with hangLimit 0 its host is killed at the

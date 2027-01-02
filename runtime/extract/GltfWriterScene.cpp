@@ -463,7 +463,7 @@ int Writer::fogParent(const PathKey &path, int parent) {
     std::string body = "{";
     const std::string &name = path.back()->getDEF();
     if (!name.empty()) body += "\"name\":" + quote(name) + ",";
-    body += "\"extras\":{\"x3d\":{\"localFogs\":[" + join(scope.fogs) + "]}}";
+    body += x3dExtras("\"localFogs\":[" + join(scope.fogs) + "]");
     scope.node = attach(parent, body);
   }
   return scope.node;

@@ -17,6 +17,9 @@
 (function (root) {
   'use strict';
 
+  // The version of the Script host wire spoken here (docs/wiki/reference/script-host-wire.md).
+  var PROTOCOL = '0.1';
+
   // ---- the per-Script binding, evaluated inside the Script's realm ----------
   //
   // `realmKit` is called with the realm's global object and a bridge to the
@@ -683,15 +686,16 @@
     }
 
     return {
+      // False when the runtime speaks another version, or went away.
       hello: function (extra) {
         var id = nextId++;
         send({ jsonrpc: '2.0', id: id, method: 'session.hello',
-               params: { protocol: '0.1', want: ['script.host'], scriptHost: { languages: ['ecmascript'] },
-                         client: extra || {} } });
+               params: { protocol: { min: PROTOCOL, max: PROTOCOL }, want: ['script.host'],
+                         scriptHost: { languages: ['ecmascript'] }, client: extra || {} } });
         for (;;) {
           var msg = receive();
           if (msg === null) return false;
-          if (msg.id === id) return !msg.error;
+          if (msg.id === id) return !msg.error && !!msg.result && msg.result.protocol === PROTOCOL;
         }
       },
       serve: function () {

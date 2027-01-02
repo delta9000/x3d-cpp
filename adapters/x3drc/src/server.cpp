@@ -8,6 +8,7 @@
 #include "json.hpp"
 #include "rights.hpp"
 #include "structure.hpp"
+#include "version.hpp"
 
 #include "DynamicField.hpp"
 #include "FieldValue.hpp"
@@ -51,7 +52,7 @@ using ListenerId = runtime::X3DExecutionContext::ListenerId;
 
 /// The versions spoken, oldest first. A later one only adds to an earlier one,
 /// so a session's version changes nothing but what hello answers.
-constexpr std::pair<int, int> kVersions[] = {{0, 1}, {0, 2}};
+constexpr Version kVersions[] = {{0, 1}, {0, 2}};
 /// A host that has not ticked for this long reports `ticking: false`.
 constexpr auto kTickingWindow = std::chrono::milliseconds(1000);
 
@@ -119,21 +120,10 @@ std::optional<std::size_t> indexMember(const JsonValue &obj, const char *name) {
   return static_cast<std::size_t>(v->number);
 }
 
-std::pair<int, int> parseVersion(const std::string &s) {
-  const auto dot = s.find('.');
-  if (dot == std::string::npos || dot == 0 || dot + 1 == s.size())
-    throw invalidParams("a protocol version is major.minor");
-  int major = 0, minor = 0;
-  auto a = std::from_chars(s.data(), s.data() + dot, major);
-  auto b = std::from_chars(s.data() + dot + 1, s.data() + s.size(), minor);
-  if (a.ec != std::errc{} || a.ptr != s.data() + dot || b.ec != std::errc{} ||
-      b.ptr != s.data() + s.size())
-    throw invalidParams("a protocol version is major.minor");
-  return {major, minor};
-}
-
-std::string versionText(const std::pair<int, int> &version) {
-  return std::to_string(version.first) + "." + std::to_string(version.second);
+Version versionMember(const JsonValue &obj, const char *name) {
+  const auto version = parseVersion(stringMember(obj, name, true));
+  if (!version) throw invalidParams("a protocol version is major.minor");
+  return *version;
 }
 
 /// A name for this server's world that no other server's has, so that a client
@@ -1235,17 +1225,13 @@ struct Server::Impl {
     if (s.hello) throw rpc(code::InvalidRequest, "session.hello was already completed");
     const JsonValue *protocol = member(p, "protocol");
     if (!protocol || !protocol->isObject()) throw invalidParams("protocol {min, max} is required");
-    const auto lo = parseVersion(stringMember(*protocol, "min", true));
-    const auto hi = parseVersion(stringMember(*protocol, "max", true));
-    std::string version;
-    Arr supported;
-    for (const auto &ours : kVersions) {
-      supported.str(versionText(ours));
-      if (lo <= ours && ours <= hi) version = versionText(ours);
-    }
-    if (version.empty())
-      throw err(code::VersionMismatch, "version_mismatch", "this server speaks X3DRC " + versionText(std::begin(kVersions)[0]) + " to " + versionText(std::end(kVersions)[-1]))
-          .with("supported", supported.done());
+    const auto lo = versionMember(*protocol, "min");
+    const auto hi = versionMember(*protocol, "max");
+    const auto version = newestCommon(kVersions, lo, hi);
+    if (!version)
+      throw err(code::VersionMismatch, "version_mismatch",
+                "this server speaks X3DRC " + versionRange(std::begin(kVersions)[0], std::end(kVersions)[-1]))
+          .with("supported", versionList(kVersions));
 
     std::optional<Role> role = s.channel->info().preauthorized;
     bool sentToken = false;
@@ -1302,7 +1288,7 @@ struct Server::Impl {
     for (const auto &g : granted) grantedJson.str(g);
     const auto &l = options.limits;
     return Obj()
-        .str("protocol", version)
+        .str("protocol", versionText(*version))
         .raw("server", serverInfo())
         .str("role", roleName(s.role))
         .raw("granted", grantedJson.done())

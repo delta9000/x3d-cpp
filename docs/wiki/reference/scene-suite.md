@@ -157,10 +157,53 @@ A `why` cites ISO/IEC 19775-1 as `§N.N`. A clause of another standard is
 written with the standard's number first, as in `ISO/IEC 19777-1 §4.3.5.2.1`,
 and is not checked.
 
+## Scenario
+
+A scenario is the text file that `x3d_scene_run` and `x3d run` read beside the
+scene. `scene_suite.py` writes one from `run` and `inputs`. Each line is one
+directive or action, its words separated by spaces. Blank lines and lines that
+start with `#` are skipped. `x3d run --help` prints this grammar too.
+
+| Directive | Effect |
+|---|---|
+| `fps F` | Ticks per second, default 30 |
+| `ticks N` | Number of ticks, default 61 |
+| `t0 T` | Time of tick 0 in seconds, default 0 |
+| `frozen` | Every tick runs at `t0` |
+| `navigation` | Installs navigation, which `NavigationInfo.type` drives |
+| `audio [voices]` | Renders PCM and samples the stereo level in feeds. `voices` limits Sound and SpatialSound |
+| `dis` | Connects the DIS nodes to an in-process network. Each tick lists the PDUs the scene sent |
+| `media` | Decodes DDS textures and opens movie files. Each tick lists the urls fetched |
+| `watch Node.field` | Traces only the fields named this way; repeatable. Default: every field |
+| `at T ACTION` | Carries out an action before the first tick at or after `T` seconds from tick 0 |
+
+| Action | Effect |
+|---|---|
+| `viewer X Y Z AX AY AZ ANGLE` | Moves and turns the viewer's head relative to the bound Viewpoint. `0 0 0 0 0 1 0` is the Viewpoint itself, and `0 0 -5 0 0 1 0` is 5 m ahead of it |
+| `pointer OX OY OZ DX DY DZ` | Puts the pointer on this world ray: origin and direction |
+| `pointer-away` | Takes the pointer out of the view |
+| `button 0` or `1` | Releases or presses the primary button |
+| `click NODE`, `click X Y` | Presses in this tick and releases in the next, at a node or a picture position ([Clicks](subsystems/cli-suite.md#clicks)) |
+| `key-char C down` or `up` | A character key. `SPACE` is the space bar |
+| `key-action N down` or `up` | An action key, the ISO/IEC 19775-1 Table 21.2 value |
+| `key-modifier N down` or `up` | 1 shift, 2 control, 3 alt |
+| `key-enter`, `key-delete` | The StringSensor terminate and delete keys |
+| `send Node.field VALUE` | Posts an event. `VALUE` is the rest of the line, as `value` under [Inputs](#inputs) |
+| `nav-key N down` or `up` | Needs `navigation`: 1 forward, 2 back, 3 left, 4 right |
+| `nav-move F R U` | Needs `navigation`: held travel forward, right and up, each from -1 to 1 |
+| `pdu ADDRESS PORT TYPE field=n,n ...` | Needs `dis`: a PDU from the network, such as `EntityState entity=1,2,3 location=4,5,6` |
+| `feed` | Adds a render-feed snapshot to `feeds` after the tick |
+| `samples` | Needs `audio`: adds the 64 stereo frames of each sound destination and the data of each Analyser to `feeds` after the tick |
+| `mesh` | Adds every item's mesh streams to `meshes` after the tick |
+
+Nodes are named as in the [runner output](#runner-output).
+[Scenario runs](subsystems/cli-suite.md#scenario-runs) lists what is an error.
+
 ## Runner output
 
-`x3d_scene_run <scene> <scenario>`, the same command as `x3d run`, prints one
-JSON object. `x3d run --help` prints its scenario grammar, and [Clicks](subsystems/cli-suite.md#clicks) describes `click`. The session is a `RuntimeSession` with
+`x3d_scene_run <scene> <scenario>`, the same command as `x3d run`, runs a
+[scenario](#scenario) and prints one
+JSON object. The session is a `RuntimeSession` with
 the standard runtime, pointing sensors and Anchor activation, plus the
 ECMAScript and Jolt backends when built. Inline and LoadSensor read local files
 relative to the scene's directory. `X3D_SCENE_RUN_SCRIPT_HOST`, a command such as
@@ -235,7 +278,7 @@ Any program can take the place of `x3d_scene_run` under `spec_oracle.py` and
 `scene_suite.py` when it speaks the runner format. The format has one version,
 a whole number, for three parts:
 
-- the scenario lines a runner reads, which `x3d run --help` lists;
+- the [scenario lines](#scenario) a runner reads;
 - the JSON object above, with the spelling of its values and node names;
 - the [`--batch` exchange](subsystems/cli-suite.md#scenario-runs).
 
