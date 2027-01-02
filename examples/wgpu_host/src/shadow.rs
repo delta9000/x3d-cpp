@@ -133,6 +133,10 @@ pub(crate) struct ShadowMaps {
     frames: Vec<(Buffer, BindGroup)>,
     views: Vec<(Mat4, Mat4)>,
     ranges: Vec<(usize, usize, usize)>,
+    /// What a cache drew them from. None when they hold shapes of one eye.
+    pub drawn: Option<(u64, Option<Mat4>)>,
+    /// Times drawn, for the tests.
+    pub draws: usize,
 }
 impl ShadowMaps {
     pub fn new(g: &Gpu) -> Self {
@@ -141,6 +145,8 @@ impl ShadowMaps {
             frames: Vec::new(),
             views: Vec::new(),
             ranges: Vec::new(),
+            drawn: None,
+            draws: 0,
         }
     }
     pub fn eye(&self, lights: &Lights, view: Mat4, data: &mut [f32]) -> Vec<[f32; 16]> {
@@ -242,6 +248,7 @@ impl Lights {
         visibility: ShadowVisibility,
         maps: &mut ShadowMaps,
     ) -> anyhow::Result<()> {
+        maps.draws += 1;
         maps.ranges.clear();
         maps.views.clear();
         let mut faces = Vec::new();

@@ -348,8 +348,14 @@ pub struct Scene {
     pub(crate) has_captures: bool,
     /// The last delta left the picture as it was.
     pub(crate) still: bool,
+    /// Another number after each change but that of a camera. No two scenes share one.
+    pub(crate) revision: u64,
     /// [`Movies::epoch`] when the scene was read.
     pub(crate) movies: u64,
+}
+pub(crate) fn revision() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 /// The first ID of the items that show bounding boxes, above the session's own.
 pub(crate) const BOXES: u32 = 1 << 31;
@@ -901,6 +907,7 @@ impl Session {
                 cubes,
                 has_captures,
                 still: false,
+                revision: revision(),
                 movies,
             })
         }
