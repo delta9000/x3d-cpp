@@ -6,7 +6,13 @@ import { invert, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3, point
 
 export const shadowEnabled = l => l.shadows && l.shadow_intensity > 0;
 
-function shadowBounds({ model, mesh }) {
+// Keep the exact transformed-vertex extrema. Transforming the corners of a
+// local box instead changes the fitted texels for rotated, non-box meshes.
+function shadowBounds(it) {
+  const { model, mesh, shadowBox } = it;
+  const pose = (mesh.baseMesh ?? mesh).poses;
+  if (shadowBox && shadowBox.model === model && shadowBox.mesh === mesh &&
+      shadowBox.positions === mesh.positions && shadowBox.pose === pose) return shadowBox;
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   const p = mesh.positions;
   for (let i = 0; i < p.length; i += 3) {
@@ -15,7 +21,9 @@ function shadowBounds({ model, mesh }) {
     lo[0] = Math.min(lo[0], x); lo[1] = Math.min(lo[1], y); lo[2] = Math.min(lo[2], z);
     hi[0] = Math.max(hi[0], x); hi[1] = Math.max(hi[1], y); hi[2] = Math.max(hi[2], z);
   }
-  return { lo, hi };
+  const box = { lo, hi, model, mesh, positions: p, pose };
+  if (!it.particles && !it.sourceBrowser) it.shadowBox = box;
+  return box;
 }
 
 function shadowRotation(axis) {
@@ -219,6 +227,19 @@ export const lightingMethods = {
     return { mask, inverseScale, binding: { buffer, size } };
   },
 
+  // Masks cover every session placement, independent of light scope. Keep at
+  // most one query per reserved face slot. The camera and draw slots stay live.
+  _shadowVisibility(slot, views) {
+    const cache = this.shadowVisibility ??= [];
+    const matrices = views.map(v => mul32(v.proj, v.view));
+    const old = cache[slot];
+    if (old && old.matrices.length === matrices.length &&
+        matrices.every((m, i) => m.every((x, j) => Object.is(x, old.matrices[i][j])))) return old.masks;
+    const masks = this._visibility(matrices, SHADOW_SIDE, SHADOW_SIDE);
+    cache[slot] = { matrices, masks };
+    return masks;
+  },
+
   _lighting(draws, layer, view, cameraToWorld, used) {
     const lights = this.lights, faces = [];
     // Preserve which lights fit the reference face budget and which layers
@@ -251,7 +272,7 @@ export const lightingMethods = {
       if (!views.length || reserved + views.length > MAX_SHADOW_FACES) return;
       reserved += views.length;
       const first = faces.length;
-      const masks = this._visibility(views.map(v => mul32(v.proj, v.view)), SHADOW_SIDE, SHADOW_SIDE);
+      const masks = this._shadowVisibility(reserved - views.length, views);
       views.forEach(({ view, proj }, face) => {
         const visible = casters.filter(d => d.it.sourceBrowser || (masks[d.it.id] & (1 << face)));
         faces.push({ view, proj, casters: visible, eyeToClip: mul32(proj, mul32(view, cameraToWorld)) });

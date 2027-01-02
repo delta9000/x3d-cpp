@@ -20,9 +20,9 @@ const WORLD = `<X3D profile='Full' version='4.1'><Scene>
     .replace('<Appearance>', "<Appearance DEF='LeafLook' alphaMode='MASK' alphaCutoff='0.5'>")}
 </Scene></X3D>`;
 
-async function open() {
+async function open(world = WORLD) {
   const browser = runtime.createBrowser();
-  await browser.loadString(WORLD, 'http://localhost/', 'http://localhost/world.x3d');
+  await browser.loadString(world, 'http://localhost/', 'http://localhost/world.x3d');
   const view = new X3DWebGPUView(fakeDevice(), browser, 'rgba8unorm');
   browser.tick(0);
   view.sync(true);
@@ -96,5 +96,62 @@ test('a frame that failed leaves no shadow map behind', async () => {
     assert.throws(() => s.frame(), /lost/);
     s.view._sweepTextures = sweep;
     assert.equal(s.frame(), ALL);
+  } finally { s.close(); }
+});
+
+test('shadow fits follow individual placements and masks follow the light frusta', async () => {
+  const s = await open();
+  try {
+    let queries = 0, reads = 0;
+    const visibility = s.view._visibility.bind(s.view), lights = s.view._itemLights.bind(s.view);
+    s.view._visibility = (m, w, h) => { if (w === 1024) queries++; return visibility(m, w, h); };
+    s.view._itemLights = id => { reads++; return lights(id); };
+    s.frame();
+    assert.equal(queries, 2);
+    const items = [...s.view.items.values()];
+    const boxes = items.map(it => it.shadowBox);
+    assert.ok(boxes.every(Boolean));
+    s.frame(() => s.browser.node('Sun').set('intensity', 0.4));
+    assert.equal(reads, 1);
+    s.frame(() => s.browser.node('View').set('position', [1, 0, 9]));
+    assert.equal(queries, 2);
+    s.frame(() => s.browser.node('Sun').set('direction', [1, -1, -1]));
+    assert.equal(queries, 3);
+    items.forEach((it, i) => assert.equal(it.shadowBox, boxes[i]));
+    s.frame(() => s.browser.node('Left').set('translation', [-1, 0, 0]));
+    assert.equal(queries, 5);
+    assert.equal(items.filter((it, i) => it.shadowBox !== boxes[i]).length, 1);
+  } finally { s.close(); }
+});
+
+test('a global light becoming local at the same index splits the placement lists', async () => {
+  const s = await open(`<X3D profile="Full" version="4.1"><Scene>
+    <Group><DirectionalLight DEF="Sun" global="true" shadows="true"/>${box('A', '-1 0 0')}</Group>
+    ${box('B', '1 0 0')}</Scene></X3D>`);
+  try {
+    const scopes = () => [...s.view.items.values()].map(it => it.lights.length).sort();
+    s.frame();
+    assert.deepEqual(scopes(), [1, 1]);
+    s.frame(() => s.browser.node('Sun').set('global', false));
+    assert.deepEqual(scopes(), [0, 1]);
+    s.frame(() => s.browser.node('Sun').set('global', true));
+    assert.deepEqual(scopes(), [1, 1]);
+  } finally { s.close(); }
+});
+
+test('a skipped geometry edit refits every placement of a shared mesh', async () => {
+  const s = await open(`<X3D profile="Full" version="4.1"><Scene>
+    <DirectionalLight global="true" shadows="true"/>
+    <Shape DEF="S"><Appearance><Material/></Appearance><TriangleSet><Coordinate DEF="Points" point="0 0 0 1 0 0 0 1 0"/></TriangleSet></Shape>
+    <Transform translation="3 0 0"><Shape USE="S"/></Transform></Scene></X3D>`);
+  try {
+    const maxima = () => [...s.view.items.values()].map(it => it.shadowBox.hi[0]).sort();
+    s.frame();
+    assert.deepEqual(maxima(), [1, 4]);
+    s.browser.node('Points').set('point', [[0, 0, 0], [2, 0, 0], [0, 1, 0]]);
+    s.browser.tick(1.5);
+    s.view.skip();
+    assert.equal(s.frame(), 1);
+    assert.deepEqual(maxima(), [2, 5]);
   } finally { s.close(); }
 });

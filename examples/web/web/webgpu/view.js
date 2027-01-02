@@ -441,10 +441,16 @@ export class X3DWebGPUView {
         if (staged.has(id)) it.mesh = staged.get(id);
       }
     }
-    // A light change moves no mesh, material or texture: re-read which lights reach each item.
+    // Global lights reach the same placements throughout layer zero of the
+    // main scene (lightApplies). Sample that scope anew even on a same-count
+    // edit. Other layers, RenderedTexture scenes and local lights can differ.
+    const globalOnly = lights?.every(l => l.global);
+    let mainLights;
+    const itemLights = (id, layer, target) => globalOnly && layer === 0 && !target
+      ? (mainLights ??= this._itemLights(id)) : this._itemLights(id);
     if (d.lights) for (const [id, it] of this.items) {
       if (it.splats || touched.has(id)) continue;
-      it.lights = this._itemLights(id);
+      it.lights = itemLights(id, it.layer, it.target);
       if (this.fitShadows && !it.particles && !it.volume) it.mesh.positions ??= br.itemMesh(id, true).positions;
     }
     // A moved item keeps them too: re-read its placement, and its world clip planes.
@@ -471,7 +477,7 @@ export class X3DWebGPUView {
       if (!particles && info.kind !== C.X3D_ITEM_KIND_MESH) continue;
       const old = this.items.get(id);
       if (old) this._releaseItem(old);
-      const lights = this._itemLights(id);
+      const lights = itemLights(id, info.layer, info.render_target);
       const mesh = staged.get(id) ?? (!old || changedMeshes.has(id) ? this._mesh(id) : old.mesh.baseMesh ?? old.mesh);
       if (old?.mesh?.baseMesh && old.mesh !== mesh) releasedMapping = true;
       if (this.fitShadows && !particles) mesh.positions ??= br.itemMesh(id, true).positions;
@@ -491,7 +497,10 @@ export class X3DWebGPUView {
       for (const id of br.itemOrder()) if (items.has(id)) this.items.set(id, items.get(id));
     }
     if (full || d.removed.length || touched.size) this.itemsChanged = true;
-    if (full || d.removed.length || touched.size || d.transform.length || d.skin.length) this.sceneBounds = null;
+    if (full || d.removed.length || touched.size || d.transform.length || d.skin.length) {
+      this.sceneBounds = null;
+      this.shadowVisibility = null;
+    }
     // A morph can publish a new geometry version every tick.
     if (full || d.removed.length || d.geometry.length || d.skin.length || releasedMapping) this._sweepMeshes();
     if (d.camera || full) this.unbound = !br.viewpoints().some(v => v.bound);
