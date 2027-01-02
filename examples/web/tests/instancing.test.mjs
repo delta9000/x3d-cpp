@@ -270,8 +270,9 @@ test('a spotlight leaves the scene and returns without stale faces or a change i
       s.browser.node('Lamp').set('location', [x, 0, 30]);
       s.tick(t);
       s.render();
-      const faces = x ? 0 : 1;
-      assert.deepEqual(s.view.drawStats, { shadowFaces: faces, emptyFacesSkipped: 1 - faces, shadowDraws: faces, surfaceDraws: 1, captureDraws: 1 });
+      // Returning to the original pose can reuse the untouched depth layer.
+      const faces = t === 0 ? 1 : 0;
+      assert.deepEqual(s.view.drawStats, { shadowFaces: faces, emptyFacesSkipped: x ? 1 : 0, shadowDraws: faces, surfaceDraws: 1, captureDraws: 1 });
     }
   }, storage));
 
@@ -323,6 +324,9 @@ test('a second light and animated placements get distinct shadow slot ranges', (
   using(scene(spot() + spot(4).replace('Lamp', 'Lamp2') + row(4)), s => {
     const draws = s.render();
     assert.equal(s.view.drawStats.shadowFaces, 2);
+    assert.deepEqual(s.render().map(d => d.x), [[-8, -4, 0, 4]]);
+    assert.equal(s.view.drawStats.shadowFaces, 0);
+    assert.equal(s.view.drawStats.shadowDraws, 0);
     assert.deepEqual(draws.map(d => d.x), Array(3).fill([-8, -4, 0, 4]));
     s.browser.node('Lamp').set('location', [200, 0, 30]);
     s.browser.node('T0').set('translation', [1, 0, 0]);

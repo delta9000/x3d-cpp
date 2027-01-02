@@ -84,6 +84,9 @@ function shadowFrusta(l, scoped, clip) {
   return cubeFaceViews([0, 0, 0]).map(rotation => ({ view: mul32(rotation, frame), proj }));
 }
 
+// Whether a caster's fragments can be dropped, so that its shadow needs the surface shader.
+const discards = it => !!(it.clipCount || it.mesh.glyph || !it.material.filled || it.material.alpha_mode === C.X3D_ALPHA_MASK);
+
 export const lightingMethods = {
   _itemLights(id) {
     const br = this.browser, b = br.b, M = br.M;
@@ -267,13 +270,26 @@ export const lightingMethods = {
       if (this.shadowDepth) this.frameResources.push(this.shadowDepth);
       this.shadowDepth = this.device.createTexture({ size: [SHADOW_SIDE, SHADOW_SIDE, faces.length],
         format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+      this.shadowKeys = [];
     }
     return { faces, reserved, buffer, depth: this.shadowDepth, occluders: this._projectorCasters(layer, view, used) };
   },
 
+  // What the depth of a face depends on. Objects compare by identity: sync replaces a mesh, model,
+  // material or texture group when it changes, and a skin pose counts itself (_skinMesh).
+  _shadowKey({ view, proj, casters }) {
+    const key = [...view, ...proj];
+    for (const { it, slot, texGroup, ccw } of casters) {
+      const g = it.mesh, discard = discards(it);
+      key.push(g, (g.baseMesh ?? g).poses, it.model, ccw, discard);
+      if (discard) key.push(it.material, it.backMaterial, it.clipPlanes, texGroup, this.itemSlots[slot].height);
+    }
+    return key;
+  },
+
+  // A layer of the depth array keeps its map until a face with another key needs the layer.
   _drawShadowMaps(encoder, lighting, used) {
     this.drawStats.emptyFacesSkipped += lighting.reserved - lighting.faces.length;
-    this.drawStats.shadowFaces += lighting.faces.length;
     if (!lighting.faces.length) return;
     const depthOnly = (this.shared.depthOnly ??= {});
     const depthPipeline = (stride, batch = false) => depthOnly[batch ? -stride : stride] ??= this.device.createRenderPipeline({
@@ -284,6 +300,10 @@ export const lightingMethods = {
       depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBiasSlopeScale: 1 },
     });
     for (const [layer, face] of lighting.faces.entries()) {
+      const key = this._shadowKey(face), drawn = this.shadowKeys[layer];
+      if (drawn?.length === key.length && key.every((x, i) => x === drawn[i])) continue;
+      this.drawStats.shadowFaces++;
+      this.shadowKeys[layer] = key;
       const target = this._pooled(this.framePool, used.frames++, FRAME_BYTES);
       const { f } = this._stage(target);
       f.set(face.view); f.set(face.proj, 16);
@@ -299,7 +319,7 @@ export const lightingMethods = {
       const batches = new Map();
       for (const { it, slot, texGroup, ccw } of face.casters) {
         const g = it.mesh;
-        const discard = it.clipCount || g.glyph || !it.material.filled || it.material.alpha_mode === C.X3D_ALPHA_MASK;
+        const discard = discards(it);
         if (!discard && this.itemArrayGroup) {
           let slots = batches.get(g);
           if (!slots) batches.set(g, slots = []);
