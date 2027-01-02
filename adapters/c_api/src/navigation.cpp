@@ -245,6 +245,10 @@ x3d_status x3d_session_set_nav_collision(x3d_session *pointer, uint8_t on) {
   return boundary([&] { navigationOf(checkedSession(pointer)).setCollision(on != 0); });
 }
 
+x3d_status x3d_session_set_nav_orbit_scene(x3d_session *pointer, uint8_t on) {
+  return boundary([&] { navigationOf(checkedSession(pointer)).setOrbitScene(on != 0); });
+}
+
 x3d_status x3d_session_nav_reset(x3d_session *pointer) {
   return boundary([&] { navigationOf(checkedSession(pointer)).resetView(); });
 }

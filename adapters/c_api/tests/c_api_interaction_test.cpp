@@ -194,6 +194,7 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
   CHECK(x3d_session_nav_level(plain) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_set_nav_speed(plain, 2) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_set_nav_collision(plain, 0) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_set_nav_orbit_scene(plain, 1) == X3D_ERR_UNSUPPORTED);
   CHECK(x3d_session_destroy(plain) == X3D_OK);
 
   AnchorLog log;
@@ -339,6 +340,27 @@ TEST_CASE("C API interaction: pointer, navigation, viewpoints and Anchors") {
   CHECK(x3d_session_modifier_key(session, 4, 1) == X3D_ERR_ARGUMENT);
   REQUIRE(x3d_session_nav_view_all(session) == X3D_OK);
   REQUIRE(x3d_session_tick(session, 1.4) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("c_api: a held zoom closes on the scene's centre when asked to") {
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interaction = X3D_INTERACTION_ALL;
+  const char xml[] = R"(<X3D profile='Full' version='4.1'><Scene><Viewpoint position='100 0 10'/>
+    <Transform translation='100 0 0'><Shape><Box/></Shape></Transform></Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_test_load(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, nullptr, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_set_nav_orbit_scene(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  REQUIRE(x3d_session_nav_zoom(session, std::log(2.0f)) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  x3d_camera_data camera{};
+  REQUIRE(x3d_session_camera(session, &camera, sizeof camera) == X3D_OK);
+  CHECK(camera.view[12] == doctest::Approx(-100));
+  CHECK(camera.view[14] == doctest::Approx(-5));
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
 

@@ -188,6 +188,9 @@ export class X3DBrowser extends EventTarget {
     // world starts with, read at each load. Scripts change them with Browser.setBrowserOption, and
     // browserOption(name) has the value of now.
     this.browserOptions = {};
+    // Whether EXAMINE turns about the centre of the scene where a viewpoint leaves centerOfRotation at
+    // 0 0 0, read at each load. false: about the origin, as ISO/IEC 19775-1 has it.
+    this.orbitScene = true;
     this._glyphFn = this.M.addFunction((user, req, out) => this._onGlyph(req, out), 'iiii');
     // What checks §31 shader programs for the renderer: see setShaderCompiler.
     this.shaderCompiler = null;
@@ -444,6 +447,7 @@ export class X3DBrowser extends EventTarget {
     });
   }
   _loaded(baseURL, worldURL) {
+    if (this.orbitScene && this.interactive !== false) this._check(this.b.fn.x3d_session_set_nav_orbit_scene(this.session, 1));
     this.baseURL = baseURL; this.worldURL = worldURL;
     this._viewpoints = null;
     this.dispatchEvent(new CustomEvent('load', { detail: { baseURL, worldURL } }));

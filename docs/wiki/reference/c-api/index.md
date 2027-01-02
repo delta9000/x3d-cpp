@@ -87,7 +87,7 @@ The focused C++ headers (`x3d/document.hpp`, `x3d/session.hpp`,
 | The nodes of a placement | `RuntimeSession::itemPath` | `x3d_session_item_path` | [Sessions](sessions.md#selecting-placements) |
 | Pointer rays per layer | `X3DExecutionContext::setPointerLayerRays` | `x3d_session_set_layer_rays` | [Sessions](sessions.md#interaction) |
 | Move the viewer in a held scene | `X3DExecutionContext::advanceViewer` | `x3d_session_advance_viewer` | [Sessions](sessions.md#interaction) |
-| View an object, level view, speed factor, collision off | `NavigationSystem::viewObject`, `levelView`, `setSpeedScale`, `setCollision` | `x3d_session_nav_view_object`, `x3d_session_nav_level`, `x3d_session_set_nav_speed`, `x3d_session_set_nav_collision` | [Sessions](sessions.md#interaction) |
+| View an object, level view, speed factor, collision off, orbit the scene | `NavigationSystem::viewObject`, `levelView`, `setSpeedScale`, `setCollision`, `setOrbitScene` | `x3d_session_nav_view_object`, `x3d_session_nav_level`, `x3d_session_set_nav_speed`, `x3d_session_set_nav_collision`, `x3d_session_set_nav_orbit_scene` | [Sessions](sessions.md#interaction) |
 | Pan and fit across host views | `NavigationSystem::pan`, `viewAll`, LOOKAT | `x3d_session_nav_pan`, `x3d_session_nav_view_all`, `x3d_session_set_nav_mode` | [Sessions](sessions.md#interaction) |
 | Host view volumes and eyes | `RuntimeSession::setViews`, `ViewVolume`, `ViewEye`, `ClipDepth` | `x3d_session_set_views`, `x3d_view` | [Views](views.md#multiple-views) |
 | Per-view LOD, Billboard and picking | `RuntimeSession::fullSnapshot`, `delta`, `pickAll` with a view index | The `view` argument of `x3d_session_snapshot`, `x3d_session_delta` and `x3d_session_pick` | [Views](views.md#multiple-views) |
@@ -301,6 +301,7 @@ What each minor added. A struct that came with a call is not listed.
 | 33 | `x3d_session_set_window_pointer`, `x3d_session_item_path` | [Sessions](sessions.md#interaction) |
 | 34 | `x3d_session_children` | [Sessions](sessions.md#editing-a-running-scene) |
 | 35 | `x3d_session_hints`; `X3D_DIAGNOSTIC_CATEGORY_HINT`, `X3D_DIAGNOSTIC_SEVERITY_HINT` | [Documents](documents.md#documents-and-diagnostics) |
+| 36 | `x3d_session_set_nav_orbit_scene` | [Sessions](sessions.md#interaction) |
 
 ## Related
 

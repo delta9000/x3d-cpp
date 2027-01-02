@@ -36,7 +36,7 @@ extern "C" {
  * changes within a major (new functions, enumerators and appended members) and
  * restarts at 0 with each major. */
 #define X3D_C_API_VERSION 7u
-#define X3D_C_API_MINOR 35u
+#define X3D_C_API_MINOR 36u
 
 /* Structs grow within a major only by appended members (ADR-0131):
  *  - One the library fills goes with its size, as in
@@ -3174,6 +3174,11 @@ X3D_C_API x3d_status x3d_session_set_nav_speed(x3d_session *session, float scale
  * contact. WALK still stands on the ground. On by default. Added in minor
  * 13. */
 X3D_C_API x3d_status x3d_session_set_nav_collision(x3d_session *session, uint8_t on);
+/* Nonzero turns the user about the centre of the visible scene where the bound
+ * viewpoint's centerOfRotation is 0 0 0, its default, in EXAMINE, EXPLORE and
+ * LOOKAT. Off by default: the standard makes the origin the centre (23.3.1).
+ * Added in minor 36. */
+X3D_C_API x3d_status x3d_session_set_nav_orbit_scene(x3d_session *session, uint8_t on);
 
 typedef struct x3d_navigation_data {
   x3d_nav_mode mode;           /* Mode used by the last tick (NONE before one). */

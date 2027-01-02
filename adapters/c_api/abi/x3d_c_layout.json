@@ -1,6 +1,6 @@
 {
  "abi": 7,
- "minor": 35,
+ "minor": 36,
  "functions": [
   "x3d_abi_minor",
   "x3d_abi_version",
@@ -227,6 +227,7 @@
   "x3d_session_set_nav_collision",
   "x3d_session_set_nav_key",
   "x3d_session_set_nav_mode",
+  "x3d_session_set_nav_orbit_scene",
   "x3d_session_set_nav_speed",
   "x3d_session_set_pointer",
   "x3d_session_set_rendering_properties",
