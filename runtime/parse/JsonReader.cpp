@@ -90,6 +90,10 @@ std::string opaqueText(const json::Value &value) {
 Encoding JsonReader::encoding() const { return Encoding::JSON; }
 
 runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
+  return authoredNames_.forward().readDocument([&] { return readOnce(text); });
+}
+
+runtime::X3DDocument JsonReader::readOnce(const std::string &text) {
   readerWarnings_.clear();
   protoWarnings_.clear();
   authoredNames_.clear();
@@ -129,6 +133,7 @@ runtime::X3DDocument JsonReader::readDocument(const std::string &text) {
   }
 
   documentVersion_ = doc.version;
+  authoredNames_.forward().setDocument(doc);
   if (sceneObj && sceneObj->isObject())
     readScene(*sceneObj, doc.scene);
 
@@ -263,13 +268,15 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
 
   // USE: resolve to the existing shared node; ignore this object's fields.
   if (const json::Value *use = body->member("@USE"); use && use->isString()) {
-    return build::resolveUse(scene, use->str(), typeName, readerWarnings_);
+    return authoredNames_.forward().resolve(scene, std::string(use->str()), body->objectOffset, typeName,
+                                            readerWarnings_);
   }
 
   if (capturingProtoFieldValue_ && typeName == "ProtoInstance")
     return readJsonInstanceTemplate(*body, scene, currentProtoBody);
 
-  auto node = build::beginNode(typeName);
+  auto node = authoredNames_.forward().take(body->objectOffset);
+  if (!node) node = build::beginNode(typeName);
   if (!node) {
     auto opaqueNode = readUnknownNode(typeName, *body, scene, currentProtoBody);
     // IS on an unknown node forwards the interface value as opaque content.
@@ -305,7 +312,9 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
   authoredNames_.recordDef(def, body->objectOffset, readerWarnings_);
   if (!def.empty())
     build::defineDef(scene, def, node);
+  authoredNames_.forward().define(def, body->objectOffset, *node);
   OpenNodeScope open(def.empty() ? nullptr : node.get());
+  const build::ForwardUses::Body inside(authoredNames_.forward(), def, body->objectOffset);
 
   // Collect IS connections at every body depth, bound to this node.
   if (currentProtoBody)
@@ -340,7 +349,9 @@ JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body
            "' kept as opaque content (not interpreted; the XML, ClassicVRML and JSON "
            "writers re-emit its fields and children)",
        true});
-  auto node = std::make_shared<runtime::UnknownNode>(typeName);
+  auto node = std::static_pointer_cast<runtime::UnknownNode>(
+      authoredNames_.forward().take(body.objectOffset, /*unknown=*/true));
+  if (!node) node = std::make_shared<runtime::UnknownNode>(typeName);
   node->setSourceLine(statement_.line());
   for (const auto &kv : body.object()) {
     const std::string key(kv.first);
@@ -360,7 +371,9 @@ JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body
   node->text = inlineSourceMember(body).value_or("");
   authoredNames_.recordDef(node->getDEF(), body.objectOffset, readerWarnings_);
   if (!node->getDEF().empty()) build::defineDef(scene, node->getDEF(), node);
+  authoredNames_.forward().define(node->getDEF(), body.objectOffset, *node);
   OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
+  const build::ForwardUses::Body inside(authoredNames_.forward(), node->getDEF(), body.objectOffset);
   // Author field declarations live in the author-field store, as on Script.
   if (body.member("field"))
     captureAuthorInterface(body, node, scene, currentProtoBody);
@@ -453,12 +466,8 @@ bool JsonReader::tryReadStatement(const json::Value &wrapper,
   }
   if (key == "ProtoInstance") {
     if (const json::Value *use = obj->member("@USE");
-        use && use->isString()) {
-      if (build::resolveUse(scene, use->str()))
-        return false;
-      noteUnresolvedUse(readerWarnings_, "ProtoInstance", use->str());
-      return true;
-    }
+        use && use->isString())
+      return false; // readNode resolves it
     if (capturingProtoFieldValue_)
       return false;
     if (body && obj->member("@DEF")) {
@@ -475,12 +484,12 @@ bool JsonReader::tryReadStatement(const json::Value &wrapper,
     readJsonProtoInstance(*obj, scene, parent, slot, body);
     if (!body && !parent) {
       auto &inst = scene.protoInstances.back();
-      auto node = std::make_shared<runtime::ProtoInstanceTemplate>(inst);
+      auto node = authoredNames_.forward().makeInstance(inst, obj->objectOffset);
       inst.placementTemplate = node;
       scene.addRootNode(node);
     } else if (!body && parent) {
       auto &inst = scene.protoInstances.back();
-      auto node = std::make_shared<runtime::ProtoInstanceTemplate>(inst);
+      auto node = authoredNames_.forward().makeInstance(inst, obj->objectOffset);
       inst.placementTemplate = node;
       build::defineDef(scene, inst.DEF, node);
       build::attachChild(*parent, slot, node, &scene, &readerWarnings_);
@@ -515,7 +524,8 @@ void JsonReader::readJsonInterfaceFields(const json::Value &iface, const std::st
             pi && pi->isObject()) {
           if (const json::Value *use = pi->member("@USE");
               use && use->isString()) {
-            if (auto n = build::resolveUse(scene, use->str(), "ProtoInstance", readerWarnings_))
+            if (auto n = authoredNames_.forward().resolve(scene, std::string(use->str()), pi->objectOffset,
+                                                          "ProtoInstance", readerWarnings_))
               pf.nodeDefault.push_back(n);
           } else
             pf.nodeDefault.push_back(readJsonInstanceTemplate(*pi, scene, body));
@@ -646,6 +656,7 @@ void JsonReader::captureAuthorInterface(const json::Value &body,
     explicit CaptureScope(bool &f) : flag(f), previous(f) { flag = true; }
     ~CaptureScope() { flag = previous; }
   } capture(capturingProtoFieldValue_);
+  const build::ForwardUses::Body outside(authoredNames_.forward());
   std::vector<runtime::AuthorFieldDecl> decls;
   std::vector<runtime::ProtoField> fields;
   build::ScriptFieldNames names(*node, documentVersion_);
@@ -690,6 +701,7 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
     inst.parent = parent;
   inst.parentField = slot.empty() ? inst.containerField : slot;
   build::bindAuthoredProto(inst, scene, protoWarnings_);
+  const build::ForwardUses::Body inside(authoredNames_.forward(), inst.DEF, obj.objectOffset);
 
   struct CaptureScope {
     bool &flag;
@@ -759,7 +771,7 @@ std::shared_ptr<X3DNode> JsonReader::readJsonInstanceTemplate(
   readJsonProtoInstance(obj, scene, nullptr, "", nullptr, body);
   auto inst = std::move(scene.protoInstances.back());
   scene.protoInstances.pop_back();
-  auto node = std::make_shared<runtime::ProtoInstanceTemplate>(std::move(inst));
+  auto node = authoredNames_.forward().makeInstance(std::move(inst), obj.objectOffset);
   build::defineDef(scene, node->getDEF(), node);
   return node;
 }

@@ -2,7 +2,7 @@
 title: Parse readers
 summary: Parse frontend — XML, VRML97, Classic VRML, and JSON readers; node builder; encoding sniffing; version-inference ladder.
 tags: [subsystem, parse, readers, xml, vrml, json, version-inference]
-updated: 2026-12-29
+updated: 2027-01-02
 related:
   - ../../explanation/architecture.md
   - proto-expand.md
@@ -188,7 +188,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
 
     | Encoding | Recovery |
     |---|---|
-    | All | A USE of a name no earlier node has, dropped; a node replaced by a later one in the same SFNode field; an IMPORT without an `inlineDEF` or `importedDEF`, kept; an interface field with an unknown type or access type |
+    | All | A USE of a name no earlier node has, or in a 4.1 document no node of its scope, dropped; a node replaced by a later one in the same SFNode field; an IMPORT without an `inlineDEF` or `importedDEF`, kept; an interface field with an unknown type or access type |
     | ClassicVRML, VRML97 | A stray token or `}`, a missing `}`, an assumed VRML97 header, a number, string or list where a node belongs, an instance field without a value |
     | JSON | A value that is not an object where a node or statement belongs. `null` counts as absent |
     | XML | An unescaped quote inside an attribute value, a repeated attribute, a head statement out of place |
@@ -233,6 +233,17 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - Every reader refuses an open node as a child (`build::attachChild`, XML's own `attachChild`, the XML unknown-element child list) or as a node value of a ProtoInstance `fieldValue` nested in it. The USE is dropped with a `CyclicUse` warning.
     - A Script or shader author field may still name its own node, because that value lives in the scene's `DynamicFieldStore`.
     - A USE of a node whose body is closed is ordinary sharing and is unaffected.
+
+- Names before their declaration — in a document that declares 4.1 or later, a USE may come before its DEF and an `IMPORT` before its Inline, in the same file or PROTO body (4.1 draft §4.4.3, §4.4.6). Earlier documents keep the older rule: the USE or `IMPORT` is dropped with a `Syntax` warning.
+
+    | Piece | Behaviour |
+    |---|---|
+    | Reading | `build::ForwardUses` (`parse/ForwardUses.hpp`) notes each DEF and USE. Only when a USE names a later DEF is the text read a second time; that reading makes the node at the USE and fills the same node in at its DEF. So the child goes where the type of the node puts it, and siblings keep their order. |
+    | Cycles | A USE before its DEF that would make a node contain itself is dropped with a `CyclicUse` warning. Author fields of a Script or shader do not count as containment. |
+    | Depth | A chain of such USEs nests as if each node were written at its USE; past `kMaxNestingDepth` levels the document is refused. |
+    | `IMPORT` | `build::AuthoredNames::checkScope` looks for the Inline once the scope has been read, and drops an `IMPORT` that names none. |
+    | ROUTE | Must still follow its nodes (§4.4.8.2). One that comes first connects, with a `Syntax` warning. |
+    | Writers | Write the node at its first place and a USE after it, whatever the order was. |
 
 - Profile token preservation — `X3DDocument::setProfileToken` records the authored `profile=` spelling verbatim in `profileRaw` (exposed via `profileToken()`), resolves it to a `Profile` for profile-fit, and diagnoses a non-canonical token. The XML/JSON/VRML writers emit `profileToken()`, so a round-trip never rewrites the declared conformance class (DIAG-PROFILE-COERCE).
 
@@ -319,7 +330,8 @@ leading UTF-8 BOM and preserves the rest of the source, including whitespace.
 | `runtime/parse/Vrml97Reader.hpp` | VRML97 reader (ISO/IEC 14772-1) — header handling, built-in defaults, field aliases, and strict diagnostics |
 | `runtime/parse/Vrml97Dialect.hpp` | VRML97 and X3D field-name aliases shared by the reader and writer |
 | `runtime/parse/JsonReader.hpp` | X3D-JSON reader — walks the Web3D X3D-JSON shape, converts JSON values to X3D wire strings, applies fields via `build::applyField` |
-| `runtime/parse/NodeBuilder.hpp` | Encoding-independent build helpers shared by all text/JSON readers: `beginNode`, `applyField`, `attachChild`, `defineDef`, `resolveUse`, `collectFieldValue`; `namespace x3d::codec::build` |
+| `runtime/parse/NodeBuilder.hpp` | Encoding-independent build helpers shared by all text/JSON readers: `beginNode`, `applyField`, `attachChild`, `defineDef`, `collectFieldValue`; `namespace x3d::codec::build` |
+| `runtime/parse/ForwardUses.hpp`, `ForwardUses.cpp` | Resolves a USE, and reads a text twice when one comes before its DEF (X3D 4.1) |
 | `runtime/codecs/OpenNodeScope.hpp` | Thread-local set of DEF'd nodes whose body is being read; readers refuse to attach an open node (enclosing USE) and record `CyclicUse` |
 | `runtime/X3DAuthoredScalarFields.hpp` | Weak node-identity field presence shared by scenes and PROTO declarations |
 | `runtime/parse/VrmlTokenizer.hpp` | Streaming VRML lexer with one-token (and two-token) lookahead; shared by `ClassicVrmlReader` and `Vrml97Reader`. Tokens are views into the source text, which must outlive them |

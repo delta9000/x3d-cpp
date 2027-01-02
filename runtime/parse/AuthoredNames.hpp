@@ -1,6 +1,8 @@
 #ifndef X3D_PARSE_AUTHORED_NAMES_HPP
 #define X3D_PARSE_AUTHORED_NAMES_HPP
 
+#include "ForwardUses.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -49,7 +51,11 @@ public:
   private:
     AuthoredNames &owner_;
     Names parent_;
+    ForwardUses::NameScope uses_;
   };
+
+  /// USEs that may come before their DEF.
+  ForwardUses &forward() { return forward_; }
 
   void clear() { names_ = {}; }
   void recordPrototype(const std::string &name, const char *nodeType,
@@ -60,12 +66,15 @@ public:
   void captureImport(runtime::Import statement, std::size_t offset,
                      std::vector<runtime::Import> &imports,
                      std::vector<runtime::ReaderWarning> &warnings);
-  void checkScope(std::span<runtime::Import> imports, std::span<runtime::Export> exports,
+  /// Check the names once the scope has been read. Drops an IMPORT that names
+  /// no Inline of the scope.
+  void checkScope(std::vector<runtime::Import> &imports, std::span<runtime::Export> exports,
                   std::vector<runtime::ReaderWarning> &warnings) const;
 
 private:
   std::size_t firstDeclaration(const std::string &name) const;
   Names names_;
+  ForwardUses forward_;
 };
 
 } // namespace x3d::codec::build

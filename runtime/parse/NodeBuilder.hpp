@@ -171,15 +171,6 @@ orderedChildFields(const x3d::nodes::X3DNode &node,
 void defineDef(runtime::Scene &scene, std::string_view def,
                const std::shared_ptr<x3d::nodes::X3DNode> &node);
 
-/// Resolve a USE name to the shared node registered under that DEF,
-/// or null if unknown (tolerated; the caller skips).
-std::shared_ptr<x3d::nodes::X3DNode> resolveUse(runtime::Scene &scene,
-                                                std::string_view name);
-/// The same, noting a name that no earlier node has. `nodeType` is the type
-/// written with the USE, empty in the VRML encodings.
-std::shared_ptr<x3d::nodes::X3DNode> resolveUse(runtime::Scene &scene, std::string_view name,
-                                                std::string_view nodeType,
-                                                std::vector<runtime::ReaderWarning> &warnings);
 // collectFieldValue: gather the right run of VRML tokens for a field.
 
 /// How many whitespace-separated scalar components one SF value of `type` has.

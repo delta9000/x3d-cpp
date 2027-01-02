@@ -54,13 +54,16 @@ inline void noteEnclosingUse(std::vector<runtime::ReaderWarning> &out,
                      " and was dropped (a node cannot contain itself)"});
 }
 
-/// Record a dropped USE whose name no earlier node has. `typeName` is the XML
+/// Record a dropped USE whose name no earlier node has, or no node at all where
+/// a USE may come before its DEF (`anyOrder`, X3D 4.1). `typeName` is the XML
 /// element or JSON key that carries it, and is empty in ClassicVRML.
 inline void noteUnresolvedUse(std::vector<runtime::ReaderWarning> &out,
-                              std::string_view typeName, std::string_view name) {
+                              std::string_view typeName, std::string_view name,
+                              bool anyOrder = false) {
   out.push_back({runtime::ReaderWarning::Kind::Syntax,
                  std::string(typeName) + (typeName.empty() ? "" : " ") + "USE '" +
-                     std::string(name) + "' names no earlier node and was dropped"});
+                     std::string(name) + "' names no " +
+                     (anyOrder ? "node in its scope" : "earlier node") + " and was dropped"});
 }
 
 /// Append `node` to a PROTO instance's node-typed field value unless it is

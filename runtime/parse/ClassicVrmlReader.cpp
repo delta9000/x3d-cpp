@@ -104,6 +104,10 @@ void applyMetaAttributes(const VrmlToken &token, runtime::Meta &meta) {
 Encoding ClassicVrmlReader::encoding() const { return Encoding::ClassicVRML; }
 
 runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
+  return authoredNames_.forward().readDocument([&] { return readOnce(text); });
+}
+
+runtime::X3DDocument ClassicVrmlReader::readOnce(const std::string &text) {
   runtime::X3DDocument doc;
   readerWarnings_.clear();
   protoWarnings_.clear();
@@ -147,6 +151,7 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
 
   // Only a `#` line is a header; headerless content starts on its first line.
   documentVersion_ = doc.version;
+  authoredNames_.forward().setDocument(doc);
   const bool fragment = parts.size() == 4 && parts[3] == VrmlTokenizer::fragmentHeader;
   VrmlTokenizer tok(src, /*firstLineIsHeader=*/!header.empty() && header.front() == '#', fragment ? 0 : 1);
   parseHeaderStatements(tok, doc);
@@ -354,7 +359,7 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
   if (tok.peek().isWord("USE")) {
     tok.next();
     std::string name = expectWord(tok, "USE name");
-    return build::resolveUse(scene, name, "", readerWarnings_); // identity sharing
+    return authoredNames_.forward().resolve(scene, name, offset, "", readerWarnings_); // identity sharing
   }
   if (tok.peek().isWord("DEF")) {
     tok.next();
@@ -373,23 +378,24 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
     // Retain the structural instance for expansion and round-tripping, and
     // return a template node for its exact authored graph slot outside a
     // PROTO body. Record its parent and containerField for expansion.
-    parseProtoInstance(tok, scene, def, rawTypeName, currentProtoBody);
+    {
+      const build::ForwardUses::Body inside(authoredNames_.forward(), def, offset);
+      parseProtoInstance(tok, scene, def, rawTypeName, currentProtoBody);
+    }
     if (!scene.protoInstances.empty()) {
       // In a PROTO body a DEF'd instance is also a template node, so that a USE
       // in the body can share it.
       if (capturingProtoFieldValue_ || (currentProtoBody && !def.empty())) {
         auto inst = std::move(scene.protoInstances.back());
         scene.protoInstances.pop_back();
-        auto node = std::make_shared<runtime::ProtoInstanceTemplate>(
-            std::move(inst));
+        auto node = authoredNames_.forward().makeInstance(std::move(inst), offset);
         build::defineDef(scene, node->getDEF(), node);
         return node;
       }
       scene.protoInstances.back().parent = parentNode;
       scene.protoInstances.back().parentField = parentField;
       if (!currentProtoBody) {
-        auto node = std::make_shared<runtime::ProtoInstanceTemplate>(
-            scene.protoInstances.back());
+        auto node = authoredNames_.forward().makeInstance(scene.protoInstances.back(), offset);
         scene.protoInstances.back().placementTemplate = node;
         build::defineDef(scene, def, node);
         return node;
@@ -429,9 +435,10 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
     return nullptr;
   }
 
-  auto node = build::beginNode(rawTypeName);
+  auto node = authoredNames_.forward().take(offset);
+  if (!node) node = build::beginNode(rawTypeName);
   if (!node && tok.peek().isPunct('{'))
-    return parseUnknownNode(tok, scene, def, rawTypeName, currentProtoBody);
+    return parseUnknownNode(tok, scene, def, offset, rawTypeName, currentProtoBody);
   if (!node) {
     // Unknown node type with no `{` body (e.g. an EXTERNPROTO whose
     // declaration is mid-file, or a malformed body): warn and return without
@@ -456,7 +463,9 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
   }
   // Keep a DEF'd node open while its body is read so a USE of it inside the
   // body is not attached (the node would contain itself).
+  authoredNames_.forward().define(def, offset, *node);
   OpenNodeScope open(def.empty() ? nullptr : node.get());
+  const build::ForwardUses::Body inside(authoredNames_.forward(), def, offset);
 
   expectPunct(tok, '{', "node body open");
   build::ChildBatch children(*node);
@@ -494,20 +503,24 @@ bool ClassicVrmlReader::startsNodeList(VrmlTokenizer &tok) {
 }
 
 std::shared_ptr<X3DNode> ClassicVrmlReader::parseUnknownNode(
-    VrmlTokenizer &tok, runtime::Scene &scene, const std::string &def,
+    VrmlTokenizer &tok, runtime::Scene &scene, const std::string &def, std::size_t offset,
     const std::string &typeName, runtime::ProtoBody *currentProtoBody) {
   note(runtime::ReaderWarning::Kind::UnknownNode,
        "unknown node '" + typeName +
            "' kept as opaque content (not interpreted; the XML, ClassicVRML and JSON "
            "writers re-emit its fields and children)",
        true);
-  auto node = std::make_shared<runtime::UnknownNode>(typeName);
+  auto node = std::static_pointer_cast<runtime::UnknownNode>(
+      authoredNames_.forward().take(offset, /*unknown=*/true));
+  if (!node) node = std::make_shared<runtime::UnknownNode>(typeName);
   node->setSourceLine(statement_.line());
   if (!def.empty()) {
     node->setDEF(def);
     build::defineDef(scene, def, node);
   }
+  authoredNames_.forward().define(def, offset, *node);
   OpenNodeScope open(def.empty() ? nullptr : node.get());
+  const build::ForwardUses::Body inside(authoredNames_.forward(), def, offset);
   expectPunct(tok, '{', "node body open");
   for (;;) {
     const VrmlToken &t = tok.peek();
@@ -1251,6 +1264,7 @@ void ClassicVrmlReader::consumeInterfaceDeclaration(
         explicit CaptureScope(bool &f) : flag(f), previous(f) { flag = true; }
         ~CaptureScope() { flag = previous; }
       } capture(capturingProtoFieldValue_);
+      const build::ForwardUses::Body outside(authoredNames_.forward());
       runtime::ProtoField sink;
       sink.type = type;
       captureNodeDefault(tok, sink, &scene, currentProtoBody);

@@ -9,6 +9,22 @@
     Every reader records ReaderWarning{Kind::Syntax}; `x3d convert` refuses the document without
     `--allow-lossy`. Tests: reader_text_test, data/reader_text.
 
+- id: READ-NAMES-BEFORE-DECLARATION
+  nodes: [Group, Shape, Inline]
+  component: Core
+  clause: "4.1 draft 4.4.3, 4.4.6, 4.4.8.2, 9.2.6"
+  severity: major
+  status: fixed
+  kind: interpretation
+  summary: "A document that declares 4.1 lost a USE written before its DEF and an IMPORT written before its Inline, with every ROUTE to the imported name. The draft allows both orders."
+  note: >-
+    The readers keep both from 4.1 on and apply the older order to earlier documents. A USE that would
+    make a node contain itself is dropped. The draft contradicts itself in two places. 4.4.6 notes that
+    an IMPORT can precede its node, while 9.2.6 still says it shall follow the Inline; the note is
+    followed. 4.4.8.2 says a ROUTE shall only appear after its nodes, and then notes that DEF names need
+    not precede ROUTE references; the "shall" is followed, so such a ROUTE connects and is reported.
+    Tests: forward_use_test.cpp.
+
 - id: READ-VRML-UNDECLARED-INSTANCE-FIELD
   nodes: [Group]
   component: Core

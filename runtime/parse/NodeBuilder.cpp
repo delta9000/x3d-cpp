@@ -20,7 +20,7 @@
 namespace x3d::codec::build {
 
 AuthoredNames::LocalScope::LocalScope(AuthoredNames &owner)
-    : owner_(owner), parent_(std::exchange(owner.names_, {})) {}
+    : owner_(owner), parent_(std::exchange(owner.names_, {})), uses_(owner.forward_) {}
 
 AuthoredNames::LocalScope::~LocalScope() {
   owner_.names_ = std::move(parent_);
@@ -65,7 +65,8 @@ void AuthoredNames::recordRoute(const runtime::Route &route, std::size_t offset)
 void AuthoredNames::captureImport(runtime::Import statement, std::size_t offset,
                                   std::vector<runtime::Import> &imports,
                                   std::vector<runtime::ReaderWarning> &warnings) {
-  if (!statement.inlineDEF.empty() && !statement.importedDEF.empty() &&
+  // From X3D 4.1 on, an IMPORT may also come before its Inline; checkScope looks.
+  if (!forward_.anyOrder() && !statement.inlineDEF.empty() && !statement.importedDEF.empty() &&
       !names_.defs.contains(statement.inlineDEF)) {
     warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
         "IMPORT must follow the Inline DEF '" + statement.inlineDEF +
@@ -87,7 +88,7 @@ void AuthoredNames::captureImport(runtime::Import statement, std::size_t offset,
   imports.push_back(std::move(statement));
 }
 
-void AuthoredNames::checkScope(std::span<runtime::Import> imports,
+void AuthoredNames::checkScope(std::vector<runtime::Import> &imports,
                                 std::span<runtime::Export> exports,
                                 std::vector<runtime::ReaderWarning> &warnings) const {
   const auto report = [&](const char *statement, const std::string &name, std::uint32_t line) {
@@ -96,6 +97,16 @@ void AuthoredNames::checkScope(std::span<runtime::Import> imports,
         {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, statement, name, "AS"},
         line});
   };
+  std::erase_if(imports, [&](const runtime::Import &entry) {
+    if (entry.inlineDEF.empty() || entry.importedDEF.empty() || names_.defs.contains(entry.inlineDEF))
+      return false;
+    warnings.push_back({runtime::ReaderWarning::Kind::Syntax,
+        "IMPORT names no Inline DEF '" + entry.inlineDEF + "' in the same scope (alias '" +
+            entry.alias() + "' discarded)",
+        false, {runtime::extract::ResourceDiagnostic::Reason::Malformed, {}, {}, "IMPORT",
+                entry.inlineDEF, "inlineDEF"}, entry.sourceLine});
+    return true;
+  });
   std::unordered_set<std::string> imported, exported;
   for (auto &entry : imports) {
     const auto &alias = entry.alias();
@@ -476,19 +487,6 @@ void defineDef(runtime::Scene &scene, std::string_view def,
                const std::shared_ptr<x3d::nodes::X3DNode> &node) {
   if (!def.empty())
     scene.define(std::string(def), node);
-}
-
-std::shared_ptr<x3d::nodes::X3DNode> resolveUse(runtime::Scene &scene,
-                                                std::string_view name) {
-  return scene.resolve(std::string(name));
-}
-
-std::shared_ptr<x3d::nodes::X3DNode> resolveUse(runtime::Scene &scene, std::string_view name,
-                                                std::string_view nodeType,
-                                                std::vector<runtime::ReaderWarning> &warnings) {
-  auto node = resolveUse(scene, name);
-  if (!node) noteUnresolvedUse(warnings, nodeType, name);
-  return node;
 }
 
 int sfComponentCount(X3DFieldType type) {
