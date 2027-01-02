@@ -59,6 +59,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <limits>
 #include <map>
 #include <memory>
@@ -151,6 +152,7 @@ bool supportedRequired(const std::string &ext) {
       "EXT_texture_webp",
       "KHR_mesh_quantization",     "KHR_animation_pointer",
       "KHR_materials_ior",         "KHR_materials_clearcoat",
+      "KHR_materials_specular",
       "KHR_materials_pbrSpecularGlossiness",
       "EXT_mesh_features",         "EXT_structural_metadata",
       "KHR_gaussian_splatting",    "KHR_gaussian_splatting_compression_spz_2",
@@ -1066,10 +1068,10 @@ private:
     return ref;
   }
 
-  /// The names of the images of a coat, which emitDocument() drops with it.
-  std::vector<std::string> coatImages(const cgltf_clearcoat &coat) {
+  /// The names of the images of a part that emitDocument() drops.
+  std::vector<std::string> imageNames(std::initializer_list<const cgltf_texture_view *> views) {
     std::vector<std::string> names;
-    for (const auto *view : {&coat.clearcoat_texture, &coat.clearcoat_roughness_texture, &coat.clearcoat_normal_texture}) {
+    for (const auto *view : views) {
       const cgltf_texture *t = view->texture;
       if (!t) continue;
       const cgltf_image *image = imageOf(*t);
@@ -1230,7 +1232,15 @@ private:
       if (gm.has_clearcoat) {
         m.clearcoat = gm.clearcoat.clearcoat_factor;
         m.clearcoatRoughness = gm.clearcoat.clearcoat_roughness_factor;
-        m.clearcoatImages = coatImages(gm.clearcoat);
+        m.clearcoatImages = imageNames({&gm.clearcoat.clearcoat_texture, &gm.clearcoat.clearcoat_roughness_texture,
+                                         &gm.clearcoat.clearcoat_normal_texture});
+      }
+      if (gm.has_specular) {
+        const auto &specular = gm.specular;
+        m.specularWeight = specular.specular_factor;
+        m.specularTint = {specular.specular_color_factor[0], specular.specular_color_factor[1],
+                          specular.specular_color_factor[2]};
+        m.specularImages = imageNames({&specular.specular_texture, &specular.specular_color_texture});
       }
       if (gm.has_transmission) {
         // The texture says where the surface transmits. Without it the factor

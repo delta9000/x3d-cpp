@@ -233,6 +233,8 @@ void DrawPrograms::initUnlitAndPbr(const std::string &shaderDir, const RenderOpt
   uUsdIor                 = pbrProg ? glGetUniformLocation(pbrProg, "uIor") : -1;
   uUsdClearcoat           = pbrProg ? glGetUniformLocation(pbrProg, "uClearcoat") : -1;
   uUsdClearcoatRoughness  = pbrProg ? glGetUniformLocation(pbrProg, "uClearcoatRoughness") : -1;
+  uUsdSpecularWeight      = pbrProg ? glGetUniformLocation(pbrProg, "uSpecularWeight") : -1;
+  uUsdSpecularTint        = pbrProg ? glGetUniformLocation(pbrProg, "uSpecularTint") : -1;
   uUsdOpacityMode         = pbrProg ? glGetUniformLocation(pbrProg, "uOpacityMode") : -1;
   uUsdOpacityThreshold    = pbrProg ? glGetUniformLocation(pbrProg, "uOpacityThreshold") : -1;
 }
@@ -783,6 +785,8 @@ void DrawPrograms::drawItems(const View &viewParams, ex::SceneExtractor &extract
       if (uUsdIor                 >= 0) glUniform1f(uUsdIor, 1.5f);
       if (uUsdClearcoat           >= 0) glUniform1f(uUsdClearcoat, 0.0f);
       if (uUsdClearcoatRoughness  >= 0) glUniform1f(uUsdClearcoatRoughness, 0.01f);
+      if (uUsdSpecularWeight      >= 0) glUniform1f(uUsdSpecularWeight, 1.0f);
+      if (uUsdSpecularTint        >= 0) glUniform3f(uUsdSpecularTint, 1.0f, 1.0f, 1.0f);
       if (uUsdOpacityMode         >= 0) glUniform1i(uUsdOpacityMode, 0);
       if (uUsdOpacityThreshold    >= 0) glUniform1f(uUsdOpacityThreshold, mat.alphaCutoff);
 

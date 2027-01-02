@@ -52,7 +52,7 @@ An FBX model comes out in metres by the unit its file states, a centimetre when 
 none. If the model is 100 times too small, the file was made in metres without saying so: put
 its content in a Transform with `scale="100 100 100"`, or export it again with the unit set.
 
-For a USD material whose `ior`, clearcoat or specular workflow matters, add
+For a material whose index of refraction, clearcoat or specular colour matters, add
 `--emit-glsl out/shaders` to write one fragment shader per material.
 
 To import a BVH file whose source lengths are already in metres, run:

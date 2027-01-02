@@ -163,7 +163,7 @@ glTF refuses these files. All but the first check run before cgltf validates the
 
 | Backend | Warns about | Reads as |
 |---|---|---|
-| glTF | Every used extension it leaves unread, such as `KHR_materials_specular`, `sheen`, `iridescence` and `anisotropy` | The rest of the file |
+| glTF | Every used extension it leaves unread, such as `KHR_materials_sheen`, `iridescence` and `anisotropy` | The rest of the file |
 | glTF | `KHR_materials_variants`, naming the variants and the materials that only they use | The default materials |
 | glTF | A transmission texture | Opaque, since X3D has no per-texel transmission |
 | glTF | A file with several scenes | |
@@ -271,14 +271,14 @@ frame counts or row widths. Each nonblank motion row contains one complete frame
 | Mirrored joint, or a joint bound with a mirroring matrix | negative scale kept, which `--verify` reports: a joint's scale and binding scale are positive in X3D |
 | Joint bound differently by two skins | first binding used |
 | Skins with no shared joint whose joints have the same common ancestor | emitted as one humanoid |
-| Clearcoat; an index of refraction other than 1.5 | dropped (see `materialGlsl` below) |
+| Clearcoat; an index of refraction other than 1.5; the strength and colour of `KHR_materials_specular` on a material that is not all metal | dropped (see `materialGlsl` below), and their images named |
 | Skinned mesh without weights; skinned points | left in the bind pose |
 | Morph targets | approximated: the points and normals hold the file's weights and their animation, and no field holds a weight. Target names are dropped and listed |
 | glTF spot light with an inner cone smaller than the outer | approximated: X3D fades linearly with the angle between the two, glTF by the square of (cos θ − cos outer)/(cos inner − cos outer). The angles are kept |
 | Weight channel on a node without morph targets; channel with no X3D target | dropped |
 
 Values X3D materials cannot hold (ior, clearcoat, the specular workflow,
-opacityMode) stay in `ImportResult::scene`. `materialGlsl(material)` returns
+the factors of `KHR_materials_specular`, opacityMode) stay in `ImportResult::scene`. `materialGlsl(material)` returns
 the canonical `runtime/import/shaders/usd_preview_surface.frag` with that
 material's values baked in as constants (`--emit-glsl`). GLSL has no NaN or
 infinity literal, so a NaN parameter bakes as `0.0` and an infinite one as

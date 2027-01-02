@@ -48,6 +48,8 @@ uniform vec3  uSpecularColor;       // specular-workflow F0
 uniform float uIor;                 // dielectric index of refraction (drives F0)
 uniform float uClearcoat;           // weight of a second white specular lobe
 uniform float uClearcoatRoughness;
+uniform float uSpecularWeight;      // KHR_materials_specular: scales F0 and F90 of what is not metal
+uniform vec3  uSpecularTint;        // KHR_materials_specular: colours its F0
 uniform int   uOpacityMode;         // 0=transparent (diffuse-only), 1=presence
 uniform float uOpacityThreshold;
 
@@ -83,11 +85,11 @@ float V_Smith(float NdotL, float NdotV, float alpha2) {
     return 0.5 / max(gv + gl, 1e-5);
 }
 
-// Schlick Fresnel.
-vec3 F_Schlick(float VdotH, vec3 F0) {
+// Schlick Fresnel, rising to f90 at a grazing angle.
+vec3 F_Schlick(float VdotH, vec3 F0, float f90) {
     float f = 1.0 - VdotH;
     float f2 = f * f;
-    return F0 + (1.0 - F0) * (f2 * f2 * f);
+    return F0 + (f90 - F0) * (f2 * f2 * f);
 }
 
 // Scalar-safe sRGB encode (interpreter has no vector-relational builtins; the
@@ -164,12 +166,16 @@ void main() {
     float f0Dielectric = rr * rr;
 
     vec3 F0;
+    float f90 = 1.0;
     vec3 diffColor;
     if (uUseSpecularWorkflow != 0) {
         F0 = uSpecularColor;               // specular workflow: specularColor IS F0
         diffColor = baseCol.rgb;
     } else {
-        F0 = mix(vec3(f0Dielectric), baseCol.rgb, metallic);
+        // At weight 1 and a white tint this is vec3(f0Dielectric), to the bit.
+        vec3 dielectric = min(f0Dielectric * uSpecularTint, vec3(1.0)) * uSpecularWeight;
+        F0 = mix(dielectric, baseCol.rgb, metallic);
+        f90 = 1.0 + (uSpecularWeight - 1.0) * (1.0 - metallic);
         diffColor = (1.0 - metallic) * baseCol.rgb;
     }
 
@@ -196,7 +202,7 @@ void main() {
         float VdH = max(dot(V, H), 0.0);
         float D = D_GGX(NdH, alpha2);
         float Vis = V_Smith(NdL, NdV, alpha2);
-        vec3 F = F_Schlick(VdH, F0);
+        vec3 F = F_Schlick(VdH, F0, f90);
         vec3 spec = D * Vis * F;
         vec3 kD = (uUseSpecularWorkflow != 0) ? (1.0 - F) : (1.0 - F) * (1.0 - metallic);
         vec3 lobe = kD * diffColor / PI + spec;
@@ -205,7 +211,7 @@ void main() {
         if (uClearcoat > 0.0) {
             float Dc = D_GGX(NdH, ccAlpha);
             float Vc = V_Smith(NdL, NdV, ccAlpha);
-            vec3 Fc = F_Schlick(VdH, vec3(0.04));
+            vec3 Fc = F_Schlick(VdH, vec3(0.04), 1.0);
             vec3 cc = Dc * Vc * Fc * uClearcoat;
             lobe = lobe * (1.0 - uClearcoat * Fc) + cc;
         }

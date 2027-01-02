@@ -663,6 +663,33 @@ TEST_CASE("cgltf: the images of a dropped clearcoat are named") {
   CHECK(named(load("no_coat.gltf", "0")) == 0);
 }
 
+TEST_CASE("cgltf: KHR_materials_specular is read, and its loss in X3D reported") {
+  Buffer b;
+  const auto load = [&](const std::string &specular, const char *metallic = "0") {
+    return imp::CgltfSource{}.load(write("specular.gltf", triangleGltf(
+        b, ",\"material\":0",
+        R"(,"images":[{"uri":"shine.png"}],"textures":[{"source":0}],"extensionsUsed":["KHR_materials_specular"],)"
+        R"("extensionsRequired":["KHR_materials_specular"],"materials":[{"name":"Silk","pbrMetallicRoughness":{"metallicFactor":)" +
+        std::string(metallic) + R"(},"extensions":{"KHR_materials_specular":{)" + specular + "}}}]")));
+  };
+  const auto lost = [](const imp::ImportScene &scene) {
+    CHECK(scene.warnings.empty());
+    imp::EmitReport report;
+    (void)imp::emitDocument(scene, {}, &report);
+    std::string all;
+    for (const auto &w : report.warnings) all += w.message + "\n";
+    return all;
+  };
+  const auto s = load(R"("specularFactor":0.5,"specularColorFactor":[1,0.25,0])");
+  CHECK(s.materials.at(0).specularWeight == 0.5f);
+  CHECK(s.materials.at(0).specularTint.y == 0.25f);
+  CHECK(lost(s).starts_with("specular strength and colour dropped"));
+  CHECK(lost(load("")).empty()); // the defaults are what X3D has
+  CHECK(lost(load(R"("specularFactor":0)", "1")).empty()); // metal
+  CHECK(lost(load(R"("specularTexture":{"index":0})")).find("material Silk: specular image 'shine.png' dropped") !=
+        std::string::npos);
+}
+
 TEST_CASE("cgltf: a required material extension imports with a warning") {
   Buffer b;
   const imp::ImportScene s = imp::CgltfSource{}.load(write("sheen_required.gltf", triangleGltf(

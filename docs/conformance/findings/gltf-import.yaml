@@ -19,8 +19,8 @@
   fields: [PhysicalMaterial.transparency, UnlitMaterial.emissiveColor, IndexedTriangleSet.normalPerVertex, Transform.visible]
   summary: "glTF glass imported fully transparent, node visibility was refused, a required material extension refused the whole file, unlit colours were shown without their sRGB encoding, primitives without a material got no material and triangles without normals were smooth shaded."
   note: >-
-    Not imported: transmission textures (the material is opaque), refraction, sheen, specular,
-    iridescence, anisotropy and animated texture transforms. A thickness texture counts as half its
+    Not imported: transmission textures (the material is opaque), refraction, sheen, the
+    images of KHR_materials_specular, iridescence, anisotropy and animated texture transforms. A thickness texture counts as half its
     factor. Tests: cgltf_source_test, emit_test, gltf_writer_materials_test.
 
 - id: GLTF-IMPORT-BASE-TANGENTS
