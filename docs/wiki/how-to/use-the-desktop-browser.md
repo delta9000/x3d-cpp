@@ -16,7 +16,7 @@ related:
 X3D Browser opens X3D, VRML and glTF worlds from your disk and the web in a window of its own.
 There is no release yet: the packages are development builds of the newest source.
 To try worlds without installing anything, use the
-[demo worlds](https://delta9000.github.io/x3d-cpp/viewer/) in a web browser with WebGPU.
+[demo worlds](https://delta9000.github.io/x3d-cpp/viewer/) in a web browser.
 
 ## 1. Check your computer
 

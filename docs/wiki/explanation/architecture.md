@@ -63,7 +63,7 @@ process and joins the event cascade over the same wire as X3DRC
 
 The [desktop browser](../reference/desktop-browser.md) in `apps/browser` is a program for
 users, built on the C ABI and the wgpu renderer. The repository also holds example
-renderers, which are starting points and not products: a CPU rasterizer that serves as the reference picture, WebGPU for browsers,
+renderers, which are starting points and not products: a CPU rasterizer that serves as the reference picture, WebGPU and WebGL2 for browsers,
 wgpu for native programs, OpenGL and SVG
 ([Examples](../reference/examples/index.md)).
 

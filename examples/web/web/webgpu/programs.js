@@ -7,7 +7,7 @@ import { contentKey, imageKey } from './textures.js';
 
 // §31 author shaders. The runtime rewrites a program's GLSL to one form
 // (x3d_shader_translate), glsl.wasm compiles that to WGSL, and the WebGPU
-// device checks it. A program is then drawn with bind groups of its own:
+// device checks it. On WebGL2 webgl/glsl.wasm writes GLSL ES instead. A program is then drawn with bind groups of its own:
 // group 0 the uniforms, group 1 the textures and samplers, group 2 the glyph
 // atlas for Text.
 
@@ -50,7 +50,7 @@ class Program {
   }
   async _compile() {
     try {
-      this.wgsl = await loadGlsl();
+      this.translate = await loadGlsl(this.device);
       this.device.pushErrorScope('validation');
       const options = this._describe({ topology: 'triangle-list', format: 'rgba8unorm', samples: 1 });
       // The scope has the shader compiler's messages, the rejection only that the pipeline failed.
@@ -61,9 +61,8 @@ class Program {
     } catch (e) { this.state = 'invalid'; this.error = e.message || String(e); }
   }
   module(name) {
-    // texture() and dFdx() are allowed anywhere in GLSL. WGSL wants uniform control flow or this line.
     return this.modules[name] ??= this.device.createShaderModule({ label: `author ${name}`,
-      code: `diagnostic(off, derivative_uniformity);\n${this.wgsl(this.text[name], name === 'fragment' || name === 'glyphFragment')}` });
+      code: this.translate(this.text[name], name === 'fragment' || name === 'glyphFragment') });
   }
   /** The vertex buffers of slots 0 (the mesh), 2 (its named attributes) and 3 (zeros). Slot 1 is
    *  the instance slots of the built-in surfaces. */
@@ -147,7 +146,7 @@ export const programMethods = {
     if (!stage) {
       if (this.stages.size >= MAX_PROGRAMS) this.stages.delete(this.stages.keys().next().value);
       this.stages.set(text, stage = { state: 'pending', error: '' });
-      const done = loadGlsl().then(wgsl => { wgsl(text, !vertex); stage.state = 'valid'; })
+      const done = loadGlsl(this.device).then(translate => { translate(text, !vertex); stage.state = 'valid'; })
         .catch(e => { stage.state = 'invalid'; stage.error = e.message; })
         .finally(() => { this.compiling.delete(done); });
       this.compiling.add(done);
@@ -267,7 +266,7 @@ export const programMethods = {
       layers.faces.forEach(([, w, h, layer], i) => sizes.set([w, h, layer ? 1 : 0], 4 * i));
       const buffer = d.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       d.queue.writeBuffer(buffer, 0, sizes);
-      cube = { buffer, idle: 0, texture: d.createTexture({ size: [side, side, 6], format: 'rgba8unorm', viewFormats: ['rgba8unorm-srgb'],
+      cube = { buffer, idle: 0, texture: d.createTexture({ size: [side, side, 6], format: 'rgba8unorm', viewFormats: ['rgba8unorm-srgb'], textureBindingViewDimension: 'cube',
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }),
         group: d.createBindGroup({ layout: shared.cubePipeline.getBindGroupLayout(0), entries: [
           { binding: 0, resource: layers.createView({ dimension: '2d-array', baseMipLevel: 0, mipLevelCount: 1 }) },
@@ -361,7 +360,7 @@ export const programMethods = {
     if (kind === C.X3D_SHADER_SAMPLER_2D) return this.white;
     return this.whites[kind] ??= (() => {
       const cube = kind === C.X3D_SHADER_SAMPLER_CUBE, layers = cube ? 6 : 1;
-      const texture = this.device.createTexture({ dimension: cube ? '2d' : '3d', size: [1, 1, layers], format: 'rgba8unorm',
+      const texture = this.device.createTexture({ dimension: cube ? '2d' : '3d', size: [1, 1, layers], format: 'rgba8unorm', textureBindingViewDimension: cube ? 'cube' : '3d',
         usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       this.device.queue.writeTexture({ texture }, new Uint8Array(4 * layers).fill(255), { bytesPerRow: 4, rowsPerImage: 1 }, [1, 1, layers]);
       return texture;

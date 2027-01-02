@@ -53,6 +53,7 @@ export function fakeDevice(overrides = {}) {
       if (key === 'createRenderPipelineAsync') return async () => ({});
       if (key === 'createBuffer') return buffer;
       if (key === 'limits') return limits;
+      if (key === 'webgl2') return undefined;
       if (key === 'then') return undefined;
       return base[key];
     },

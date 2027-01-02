@@ -26,6 +26,17 @@
         "surface-instanced": { "source": "surface.slang", "options": ["INSTANCED", "BROWSER_INSTANCES"], "entries": ["vsInstanced", "vsMapped", "vsDepth", "vsCapture", "fsCapture", "fs"], "header": "// All fragments of a triangle carry one slot, so derivatives after a branch\n// on an item field stay within one item.\ndiagnostic(off, derivative_uniformity);\n" }
       }
     },
+    "webgl": {
+      "options": [],
+      "without": ["irradiance", "skin", "resolve", "volume-msaa", "splat-sort", "splat-cut", "splat-tiles", "splat-project",
+        "splat-composite", "splat-composite-msaa", "splat-composite-lod", "splat-composite-lod-msaa"],
+      "modules": {
+        "surface": { "source": "surface.slang", "entries": ["vs", "vsDepth", "vsMapped", "fs", "fsShadow", "vsLine", "vsPoint", "fsStamp"] },
+        "surface-instanced": { "source": "surface.slang", "options": ["INSTANCED", "BROWSER_INSTANCES"], "entries": ["vsInstanced", "vsMapped", "vsDepth", "fs"] },
+        "splat-quads": { "source": "splats/quads.slang" },
+        "splat-quads-lod": { "source": "splats/quads.slang", "options": ["SPLAT_LOD"] }
+      }
+    },
     "vulkan": {
       "options": [
         "FLOAT_TARGET", "SHADER_BLEND", "SNAPPED_COVERAGE", "LINE_PATTERN_WALK",

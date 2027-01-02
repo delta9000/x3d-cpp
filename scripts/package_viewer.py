@@ -26,12 +26,13 @@ LEFT_OUT = {
 }
 NEEDED = {
     "x3d-element.js", "x3d_viewer.js", "x3d_viewer.wasm", "embed.html", "webgpu/shaders.js", "webgpu/glsl.wasm",
+    "webgl/shaders.js", "webgl/glsl.wasm",
     "licences/LICENSE", "licences/NOTICE", "licences/third-party.txt",
 }
 IMPORT = re.compile(r"""(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]""")
 README = """x3d-cpp browser viewer, development build of commit {commit}
 
-Copy this folder into your site and serve it over https (http works on localhost only):
+Copy this folder into your site and serve it over https (over plain http it draws with WebGL2):
 
     <script type="module" src="x3d-viewer/x3d-element.js"></script>
     <x3d-viewer src="scene.x3d" style="height: 400px"></x3d-viewer>

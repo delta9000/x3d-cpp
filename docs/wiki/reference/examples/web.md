@@ -16,7 +16,7 @@ related:
 
 Source: `examples/web/`. The [C ABI](../c-api/index.md) compiled to WebAssembly
 with Emscripten and a page-script API over it. Every page draws with the
-[WebGPU renderer](webgpu.md).
+[WebGPU renderer](webgpu.md), on WebGL2 where the browser has no WebGPU.
 
 ## Files
 
@@ -29,13 +29,13 @@ with Emscripten and a page-script API over it. Every page draws with the
 | `web/x3d-script-host.js` | `X3DScriptHosts`: an `x3d_script_host` whose hosts are Workers, one per Script |
 | `web/x3d-script-spawner.js` | Starts and terminates Script Workers while the page waits on a call |
 | `web/x3d-script-worker.js` | The Script Worker's sandbox shell; staged with `adapters/x3drc/ecmascript/ecmascript_host.js` prepended |
-| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load, frames and browser options; `viewer_input.test.mjs` checks keyboard input, overlapping loads, failed files and link targets; `webgpu_required.test.mjs` checks the "WebGPU required" messages of `startWebGPUCanvas` and that a lost device stops the canvas; `tileset_frame.test.mjs` checks `tilesetFrame`; `renderer_uploads.test.mjs` counts the textures and buffers the WebGPU view creates and uploads across syncs and frames; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
+| `tests/` | `mise run web-test`: Node test-runner checks of the page modules against the real runtime (`harness.mjs` stages a no-op WebGPU device, animation frames and the DOM canvas); `interactive_canvas.test.mjs` drives `WebGPUCanvas` load, frames and browser options; `viewer_input.test.mjs` checks keyboard input, overlapping loads, failed files and link targets; `webgpu_required.test.mjs` checks the messages of `startWebGPUCanvas` when nothing can draw and that a lost device stops the canvas; `webgl2.test.mjs` checks the parts of the [WebGL2 device](webgpu.md#webgl2) that need no WebGL; `tileset_frame.test.mjs` checks `tilesetFrame`; `renderer_uploads.test.mjs` counts the textures and buffers the WebGPU view creates and uploads across syncs and frames; `lessons.test.mjs` checks the [Learn X3D](../../tutorials/learn-x3d/index.md) lessons (below) |
 | `script-sandbox/` | `mise run web-scripts`: sandbox probes, runaway and memory-bomb Scripts, field traces against the QuickJS build, timings |
 | `web/x3d-viewer-ui.js` | Shared by the viewer pages: the viewpoint and navigation pickers, the list of controls, full screen, and where an Anchor leads (`linkOf`: only `http:` and `https:` urls) |
 | `web/x3d-element.js` | `<x3d-viewer src>` element drawn with `WebGPUCanvas`, with a toolbar (viewpoint, navigation mode, view all, reset, controls, full screen; `toolbar="none"` hides it) and loading and error messages over the view; events `x3d-load`, `x3d-anchor`, `x3d-loadurl` |
 | `web/index.html`, `web/worlds/` | Demo page and worlds: navigation modes, Anchors, Inline, EXTERNPROTO, Scripts, `createX3DFromString`, `replaceWorld`, `loadURL` |
 | `web/x3d-tiles.js` | `X3DTileset`: an OGC 3D Tiles tileset over the C ABI's `x3d_tileset_*`, selected for the bound camera each frame; each selected content runs in its own session, attached to the world's `X3DWebGPUView` at its placements (`attach`, `detach`) |
-| `web/tiles.html`, `web/tiles.js` | `tiles.html?tileset=URL[&world=URL][&error=PIXELS]`: one tileset drawn with WebGPU in a world that frames its root bounding volume, or in the given world |
+| `web/tiles.html`, `web/tiles.js` | `tiles.html?tileset=URL[&world=URL][&error=PIXELS]`: one tileset drawn in a world that frames its root bounding volume, or in the given world |
 | `web/x3d-canvas-font.js` | `canvasFont(family, weight)`: a glyph atlas for Text drawn with the page's fonts |
 | `web/x3d-view.html`, `web/x3d-view.js` | The page [`x3d view`](../subsystems/cli-suite.md#live-view) serves: one world reloaded on each save, with its validate report, its Scripts' output and errors and, with `--edit`, the scene editor |
 | `web/x3d-edit.js` | `X3DEditDocument`: a world's document edited from page script (`load`, `create`, `find`, `info`, `setDEF`, `fields`, `getText`, `setText`, `children`, `insert`, `remove`, `routes`, `addRoute`, `removeRoute`, `write`, `validate`) over the C ABI [edit calls](../c-api/documents.md#editing-a-document); `encodingOf(name)` |
@@ -54,7 +54,7 @@ The renderer's files are listed on [WebGPU renderer](webgpu.md#files).
 - [emsdk](https://emscripten.org/docs/getting_started/downloads.html), activated with
   `source emsdk_env.sh` (CI uses 7.0.4);
 - Rust with `rustup target add wasm32-unknown-unknown`, for the module that compiles authors'
-  GLSL;
+  GLSL and the tool that writes the renderer's shaders for WebGL2;
 - the Slang compiler, which mise installs, for the renderer's shaders.
 
 | Task | Does |
@@ -104,10 +104,10 @@ with `viewer/` in front of each `href`, and add
 | `ready` | A promise of `browser`, once the first `src` has loaded. It rejects when the viewer or that world does not |
 | `browser` | The page-script API, an `X3DBrowser` from `x3d.js` |
 | `load(url)`, `loadString(text, baseURL)` | Load a world from a url or from text; the promise rejects with the reason when it does not load |
-| `capture()` | A promise of a PNG `Blob` of the world as it is now, at the element's size in device pixels. It draws the picture anew instead of reading the canvas. It rejects without WebGPU or a world |
+| `capture()` | A promise of a PNG `Blob` of the world as it is now, at the element's size in device pixels. It draws the picture anew instead of reading the canvas. It rejects when nothing can draw or there is no world |
 | `drawing` | `false` stops the drawing, not the world: clicks, fields, Scripts and animation go on, and `capture()` still draws. Default `true` |
 | `screenPoint([x, y, z])` | Where a world point shows, as `[clientX, clientY]`: a place for a label, or for a test to click. In a world with layers it is a point of the active layer. `null` behind the camera. Other geometry may cover the point, and it can lie outside the element |
-| `gpuProblem` | Why there is no picture, when WebGPU is missing or was lost; otherwise undefined. The world does not run then |
+| `gpuProblem` | Why there is no picture, when the browser has neither WebGPU nor WebGL2 or the GPU device was lost; otherwise undefined. The world does not run then |
 | Event `x3d-load` | A world has loaded; `detail.browser` runs it |
 | Events `x3d-anchor`, `x3d-loadurl` | The user followed an Anchor out of the world, or a Script called `Browser.loadURL`. `detail` has `urls` and `parameters`; `preventDefault()` keeps the element from following it |
 
@@ -184,7 +184,7 @@ first two and follows what a world's Scripts make of them.
 
 | Option | Why it has no effect |
 |---|---|
-| `Shading` | WebGPU does not draw a surface as lines, which `Wireframe` needs |
+| `Shading` | WebGPU and WebGL2 do not draw a surface as lines, which `Wireframe` needs |
 | `QualityWhenMoving` | The canvas is drawn at its full size in every frame |
 | `Dashboard` | The controls belong to the page around the canvas |
 | `MotionBlur`, `SplashScreen` | The viewer has neither |
@@ -207,8 +207,9 @@ draws with `WebGPUCanvas`. Each edit is parsed and validated with
 | Console | `scriptLog()`: what Scripts print and the errors they raise |
 | Links | An Anchor out of the world, or a Script's `Browser.loadURL`, opens in a new tab. A world of the page's own origin opens there in the playground |
 
-When the browser has no WebGPU, or WebGPU fails to start or loses its device, the view shows
-the reason and the header badge reads "WebGPU required". The editor and report keep working.
+The header badge says whether WebGPU or WebGL2 draws. When the browser has neither, or the
+device is lost, the view shows the reason and the badge reads "WebGPU or WebGL2 required". The
+editor and report keep working.
 
 | Query | Opens |
 |---|---|

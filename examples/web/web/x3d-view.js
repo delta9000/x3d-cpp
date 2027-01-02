@@ -3,7 +3,7 @@
 // carries the validate report of the saved file and reloads the world,
 // keeping the bound viewpoint and the user's view. Scripts run in sandboxed
 // Workers on the page's engine (x3d-script-host.js); the view draws with
-// WebGPU, and says why where it cannot. An Anchor to another X3D world opens
+// WebGPU or WebGL2, and says why where it cannot. An Anchor to another X3D world opens
 // it here, with a button back to the scene. When the world is editable, the editor panel edits the document (x3d-edit.js) and saves it
 // back with PUT /x3d-view/scene; the save comes back as the next world event.
 import { loadRuntime } from './x3d.js';
@@ -16,7 +16,7 @@ import { startWebGPUCanvas } from './x3d-webgpu-canvas.js';
 const $ = id => document.getElementById(id);
 const canvas = $('view'), message = $('message'), status = $('status'), report = $('report'), items = $('items');
 
-let gpuProblem = '';   // why WebGPU cannot draw; replaces every other view message
+let gpuProblem = '';   // why nothing can draw; replaces every other view message
 // Show `text` over the view ('' hides it). `state` is 'busy', 'error' or ''.
 function say(text, state = '') {
   if (gpuProblem) { text = gpuProblem; state = 'error'; }
@@ -44,20 +44,20 @@ try {
   notes.push({ severity: 'warning', category: 'page', message: `Scripts are off: ${e.message}` });
 }
 
-// WebGPU is the only renderer. Where it is missing, fails to start or loses its device, the view
-// shows why in place of the world; the report and the editor keep working.
-function noWebGPU(why) {
+// Without WebGPU and WebGL2, or when the one in use fails, the view shows why in place of the
+// world; the report and the editor keep working.
+function cannotDraw(why) {
   gpuProblem = why;
   notes.push({ severity: 'error', category: 'page', message: why });
   $('renderer').hidden = false;
-  $('renderer').textContent = 'WebGPU required';
+  $('renderer').textContent = 'WebGPU or WebGL2 required';
   $('renderer').title = why;
   $('all').disabled = $('reset').disabled = true;
   say(why);
 }
 try {
-  view = await startWebGPUCanvas(canvas, browser, { glyphAtlas: font.atlas, onLost: why => { noWebGPU(why); showReport(); } });
-} catch (e) { noWebGPU(e.message); }
+  view = await startWebGPUCanvas(canvas, browser, { glyphAtlas: font.atlas, onLost: why => { cannotDraw(why); showReport(); } });
+} catch (e) { cannotDraw(e.message); }
 
 const pickers = new NavigationPickers(browser, $('viewpoints'), $('modes'));
 $('all').onclick = () => browser.session && browser.viewAll();

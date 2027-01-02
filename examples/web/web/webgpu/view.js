@@ -281,6 +281,11 @@ export class X3DWebGPUView {
       [C.X3D_TEXTURE_SLOT_OCCLUSION]: 7, [C.X3D_TEXTURE_SLOT_AMBIENT]: 8, [C.X3D_TEXTURE_SLOT_SHININESS]: 9 };
     for (const t of list) { const k = other[t.slot]; if (k !== undefined && !slots[k] && !(unlit && t.slot === C.X3D_TEXTURE_SLOT_EMISSIVE)) slots[k] = t; }
     const entry = { texRecord: null, texGroup: null, texViews: new Array(SLOTS).fill(this.white), texSlots: slots, stageCount: stages.length, boxDefault, alpha: false };
+    // Which of the surface shader's shortcuts the textures allow (data.slang).
+    const plain = t => !t.faces && !t.volume && !t.genMode && ![C.X3D_TEXTURE_SOURCE_CUBE, C.X3D_TEXTURE_SOURCE_GENERATED_CUBE].includes(t.source);
+    const classic = (t, k) => !t || (k === 0 && plain(t) && t.channel === 0 && t.aniso <= 1 && t.mag < 3 && t.min < 3 &&
+      (t.mode || 'MODULATE') === 'MODULATE' && !t.sourceArg && !t.func);
+    entry.shortcuts = slots.every(t => !t || plain(t)) ? slots.every(classic) ? 2 : 1 : 0;
     // MaterialDesc::alphaTexture(): a colour stage with an alpha channel and a pixel alpha below 255. The
     // channel is enough for a MultiTexture stage and for CLAMP_TO_BOUNDARY with a translucent border.
     for (const t of stages) {

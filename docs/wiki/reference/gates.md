@@ -57,7 +57,7 @@ classes, and the classes select the jobs:
 | `physics` | The physics backend and its scenes |
 | `examples` | The renderers under `examples/` and their pixel models |
 | `wasm` | The C ABI adapter, the importer (glTF, 3D Tiles), the web build and its page modules |
-| `webgpu` | The WebGPU renderer, `x3d_cpu_raster`, `runtime/extract/`, `runtime/geometry/`, shader and texture extraction in `runtime/events/`, the placement traversal and scene edges in `runtime/scene/`, the public headers, the suite scenes and the pixel models |
+| `webgpu` | The browser renderer on WebGPU and WebGL2, `x3d_cpu_raster`, `runtime/extract/`, `runtime/geometry/`, shader and texture extraction in `runtime/events/`, the placement traversal and scene edges in `runtime/scene/`, the public headers, the suite scenes and the pixel models |
 | `wgpu` | The native wgpu host, the shaders and page modules it embeds, the `x3d` Rust crate and `x3d_cpu_raster` |
 | `browser` | The desktop browser, the wgpu host, its shaders and the crate |
 
@@ -81,7 +81,7 @@ Some paths select several classes or all of them:
 | `examples-gate` | on `examples` | no | yes |
 | `wasm-compile` (both wasm viewers, Emscripten, `-O0`, no LTO; page-module tests) | on `wasm` | yes | dispatch only (`examples-webgpu-pixels` builds the optimized viewer) |
 | `examples-gl-pixels` (500-case GL pixel models) | no | no | yes |
-| `examples-webgpu-pixels` (WebGPU renderer against `x3d_cpu_raster`, SwiftShader) | on `webgpu` (pixel models at 1 seed) | no | yes (pixel models at 4 seeds) |
+| `examples-webgpu-pixels` (browser renderer on WebGPU and WebGL2 against `x3d_cpu_raster`, SwiftShader) | on `webgpu` (pixel models at 1 seed) | no | yes (pixel models at 4 seeds) |
 | `examples-wgpu-pixels` (native wgpu host against `x3d_cpu_raster`, lavapipe, Vulkan validation) | on `wgpu` | no | nightly and dispatch only |
 | `browser` (the desktop browser's window on lavapipe, and its packages) | on `browser` | no | nightly and dispatch only |
 | `tools-viewer`, `tools` ([tools and Python wheels](#tool-packages) for Linux, macOS and Windows) | no | no | nightly and dispatch only |
@@ -110,7 +110,7 @@ before merging a risky change.
 | `examples-gl-pixels` | The GL pixel model tests (`-L gl_pixel_models`). This job and `examples-gate` render through OSMesa (`X3D_POC_OSMESA=1`), without an X server, and `gl_test_helpers.py` turns off llvmpipe's shader optimizer (`GALLIVM_PERF=nopt`), because compiling each case's shader variants takes longer than drawing them |
 | `examples-wgpu-pixels` | `examples/wgpu_host/check.sh` in a Fedora container: the pixel models, the scene suite, the off-axis views and the CAVE tests, every render under the Khronos validation layer except the CAVE tests |
 | `wasm-compile` | `mise run web-compile`: compiles and links `x3d_viewer` (QuickJS) and `x3d_viewer_pagejs` (page Scripts), with emsdk pinned in the job; then `mise run web-test`: `examples/web/tests/` (interactive canvas loop, tiles helpers, Learn X3D lesson checks) against that build. Changes under `docs/wiki/tutorials/learn-x3d/scenes/` also start it |
-| `examples-webgpu-pixels` | `mise run web`, `mise run web-wgsl` (the shaders of both hosts in naga), `mise run web-webgpu-suite` (the scene suite against `x3d_cpu_raster` at 1 and 4 samples, per scene against a committed baseline; see [WebGPU suite gate](examples/webgpu.md#suite-gate)) and `mise run web-webgpu` (37 pixel models, 25 cases per seed), in headless Chromium on SwiftShader with emsdk and Playwright pinned in the job. About 12 minutes on a pull request. Uploads the suite images when it fails |
+| `examples-webgpu-pixels` | `mise run web`, `mise run web-wgsl` (the shaders of both hosts in naga), `mise run web-webgpu-suite` (the scene suite against `x3d_cpu_raster` at 1 and 4 samples, per scene against a committed baseline; see [WebGPU suite gate](examples/webgpu.md#suite-gate)), `mise run web-webgl2-suite` (the same on WebGL2) and `mise run web-webgpu` (37 pixel models, 25 cases per seed), in headless Chromium on SwiftShader with emsdk and Playwright pinned in the job. About 12 minutes on a pull request. Uploads the suite images when it fails |
 
 A new push to a pull request cancels that pull request's older run. Pushes to
 `main` share one concurrency group that never cancels a running run: one runs at

@@ -131,7 +131,7 @@ tick ([Native host contract](native-host-contract.md)).
 | Program | What it is | Page |
 |---|---|---|
 | X3D Browser | A window for worlds from files and the web on Linux, macOS and Windows | [Desktop browser](desktop-browser.md) |
-| Web viewer | The runtime in WebAssembly, drawing with WebGPU, with a playground | [Browser viewer](examples/web.md), [WebGPU renderer](examples/webgpu.md) |
+| Web viewer | The runtime in WebAssembly, drawing with WebGPU or WebGL2, with a playground | [Browser viewer](examples/web.md), [WebGPU renderer](examples/webgpu.md) |
 | wgpu host | A native renderer with the web viewer's shaders, for images, windows and CAVEs | [Native wgpu host](examples/wgpu-host.md) |
 | CPU rasterizer | The reference picture the other renderers are compared with | [CPU rasterizer](examples/cpu-raster.md) |
 | OpenGL and SVG | Two smaller renderers to build on | [Examples](examples/index.md) |

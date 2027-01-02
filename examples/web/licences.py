@@ -44,7 +44,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     (out / "third-party.txt").write_text(
         "Third-party code in the browser viewer, and its licences.\n\n"
-        "Rust crates in webgpu/glsl.wasm, whose standard library has its notices in rust-library.html:\n\n"
+        "Rust crates in webgpu/glsl.wasm and webgl/glsl.wasm, whose standard library has its notices in rust-library.html:\n\n"
         + "\n".join(crates) + "\n\nIn the other modules: tinfl (public domain), and what is named below.\n"
         + str(notices), encoding="utf-8")
     sysroot = subprocess.run(["rustc", "--print", "sysroot"], check=True, capture_output=True, text=True).stdout.strip()

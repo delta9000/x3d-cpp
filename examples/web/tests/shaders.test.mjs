@@ -8,6 +8,7 @@ import { site } from './harness.mjs';
 
 const load = file => import(pathToFileURL(resolve(site, 'webgpu', file)));
 const { SHADERS } = await load('shaders.js');
+const { SHADERS: WEBGL } = await load('../webgl/shaders.js');
 const layout = await load('layout.js');
 const source = file => readFileSync(new URL(`../shaders/${file}.slang`, import.meta.url), 'utf8');
 
@@ -22,7 +23,10 @@ test('the surface shader and the uploads share their sizes', () => {
 
 test('the constants that pipelines set keep their names', () => {
   const names = [...SHADERS.surface.matchAll(/^override (\w+) : bool/gm)].map(m => m[1]).sort();
-  assert.deepEqual(names, ['byteTarget', 'classicSurface', 'environmentLighting', 'fullCoverage', 'msaa', 'shadowPass', 'wideLine', 'wideVertex']);
+  assert.deepEqual(names, ['byteTarget', 'classicSurface', 'environmentLighting', 'fullCoverage', 'msaa', 'plainTextures', 'shadowPass', 'wideLine', 'wideVertex']);
+  // WebGL2 has one text for each entry point, with the constants it uses.
+  const glsl = [...WEBGL.surface.fs.matchAll(/^const bool spec_(\w+)_value = false|^const bool spec_(byteTarget)_value = true/gm)].map(m => m[1] ?? m[2]).sort();
+  assert.deepEqual(glsl, ['byteTarget', 'classicSurface', 'environmentLighting', 'fullCoverage', 'plainTextures', 'shadowPass']);
 });
 
 test('the splat LOD encoder table holds the sRGB half-byte boundaries', () => {

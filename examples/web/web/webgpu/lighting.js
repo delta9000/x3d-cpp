@@ -328,7 +328,8 @@ export const lightingMethods = {
         }
         this.drawStats.shadowDraws++;
         if (discard) {
-          pass.setPipeline(this._pipeline(g.topology, false, ccw, false, false, 'depth32float', 1, false, false, false, g.stride === WIDE_STRIDE));
+          pass.setPipeline(this._pipeline(g.topology, false, ccw, false, false, 'depth32float', 1, false, false, false, g.stride === WIDE_STRIDE,
+            false, this._shortcuts(it)));
           pass.setBindGroup(2, texGroup);
         } else pass.setPipeline(depthPipeline(g.stride));
         pass.setBindGroup(1, this.itemGroup, this.itemOffsets, slot, 1);

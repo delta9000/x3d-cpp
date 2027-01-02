@@ -66,7 +66,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
     let c = min(T.t[k].channel, 3u);
     let mode = T.t[k].genMode;
     let authored3 = (I.coords3 >> c & 1u) != 0u;
-    if (T.t[k].kind == 1u) {                       // Texture3D.hpp cubeLookupDirection
+    if (!plainTextures && T.t[k].kind == 1u) {                       // Texture3D.hpp cubeLookupDirection
       float3 d;
       if (mode != 0u) {
         d = genVec(mode, k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front);
@@ -75,7 +75,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
       else { d = mul(genVec(4u, k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front), eyeToWorld); }
       let m = mul(float4(d, 1.0), T.t[k].m3d);
       texels[k] = sampleCube(k, m.xyz / select(m.w != 0.0, m.w, 1.0));
-    } else if (T.t[k].kind == 2u) {                // MaterialShader volumeTextureCoordinate
+    } else if (!plainTextures && T.t[k].kind == 2u) {                // MaterialShader volumeTextureCoordinate
       var str = float3(uvs[c], 0.0);
       if (authored3 || I.coords3 == BOX_COORDS) { str = tc3[c]; }
       else if (mode != 0u) { str = float3(genUv(k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front), 0.0); }
@@ -86,7 +86,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
         uv = transformUv(k, uvs[c]);
         ux = transformUv(k, uvs[c] + ux) - uv;
         uy = transformUv(k, uvs[c] + uy) - uv;
-      } else if (mode != 0u) {
+      } else if (!plainTextures && mode != 0u) {
         uv = genUv(k, v.posEye, v.normalEye, v.posLocal, v.normalLocal, front);
         ux = genUv(k, v.posEye + dPx, v.normalEye + dNx, v.posLocal + dLx, v.normalLocal + dMx, front) - uv;
         uy = genUv(k, v.posEye + dPy, v.normalEye + dNy, v.posLocal + dLy, v.normalLocal + dMy, front) - uv;
@@ -189,7 +189,7 @@ float4 surfaceColor(VOut v, bool front, bool sprite) {
     if (Lt.faceCount != 0u) { att *= visibility(Lt.firstFace, Lt.faceCount, Lt.shadowIntensity, v.posEye, Ngeo); }
     lit += lightTerm(S, L, Lt.color * att, Lt.ambient * att);
   }
-  for (uint p = 0u; !classicSurface && p < F.numProjectors; p++) {     // §42 projectors as lights, no attenuation
+  for (uint p = 0u; !classicSurface && !plainTextures && p < F.numProjectors; p++) {     // §42 projectors as lights, no attenuation
     if ((I.projectorMask & (1u << p)) == 0u) { continue; }
     let P = F.projectors[p];
     float3 filt;

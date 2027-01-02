@@ -204,7 +204,7 @@ ctest --test-dir build-x3d2svg -R x3d_x3d2svg --output-on-failure
 
 [tasks.web]
 shell = "bash -c"
-description = "Build the C ABI to WebAssembly (needs emsdk on PATH, and Rust with the wasm32-unknown-unknown target) and stage the browser viewer and WebGPU renderer in build-web/site/. Serve that folder over http; not part of ci."
+description = "Build the C ABI to WebAssembly (needs emsdk on PATH, and Rust with the wasm32-unknown-unknown target) and stage the browser viewer with its WebGPU and WebGL2 renderer in build-web/site/. Serve that folder over http; not part of ci."
 run = """
 set -euo pipefail
 command -v emcmake >/dev/null || { echo "web: emcmake not found (source emsdk_env.sh)"; exit 1; }
@@ -218,8 +218,7 @@ cp build-web/gen/x3d_c.js build-web/wasm/x3d_viewer.js build-web/wasm/x3d_viewer
 cp build-web/wasm/x3d_viewer_pagejs.js build-web/wasm/x3d_viewer_pagejs.wasm build-web/site/
 cat adapters/x3drc/ecmascript/ecmascript_host.js examples/web/web/x3d-script-worker.js > build-web/site/x3d-script-worker.js
 python3 examples/web/gen_font8x8.py examples/cpu_raster/cpuraster/font8x8.hpp build-web/site/font8x8.js
-python3 examples/web/gen_shaders.py examples/web/shaders/modules.json browser build-web/site/webgpu/shaders.js
-bash examples/web/glsl/build.sh build-web/site/webgpu/glsl.wasm
+bash examples/web/shaders.sh build-web/site
 python3 examples/web/gen_preloads.py build-web/site index.html embed.html playground.html tiles.html
 python3 examples/web/licences.py build-web/site build-web/wasm/_deps/draco-src build-web/wasm/_deps/joltphysics-src
 """
@@ -237,9 +236,8 @@ cmake --build build-web/compile/wasm --target x3d_viewer x3d_viewer_pagejs
 rm -rf build-web/compile/site && mkdir -p build-web/compile/site
 cp examples/web/web/*.js build-web/compile/gen/x3d_c.js build-web/compile/wasm/x3d_viewer.js \
   build-web/compile/wasm/x3d_viewer.wasm build-web/compile/site/
-cp -r examples/web/web/webgpu build-web/compile/site/
-python3 examples/web/gen_shaders.py examples/web/shaders/modules.json browser build-web/compile/site/webgpu/shaders.js
-bash examples/web/glsl/build.sh build-web/compile/site/webgpu/glsl.wasm
+cp -r examples/web/web/webgpu examples/web/web/webgl build-web/compile/site/
+bash examples/web/shaders.sh build-web/compile/site
 """
 
 [tasks.web-wgsl]
@@ -279,6 +277,22 @@ python3 examples/web/webgpu/off_axis.py "$cpu" examples/web/webgpu/x3d_webgpu_re
 for n in 1 4; do
   python3 examples/web/webgpu/suite_diff.py tests/scenes "build-web/suite-$n" "$cpu" --samples "$n" \
     --baseline examples/web/webgpu/suite_baseline.json || status=1
+done
+exit "$status"
+"""
+
+[tasks.web-webgl2-suite]
+shell = "bash -c"
+description = "The same gate for the renderer on WebGL2, against examples/web/webgpu/suite_baseline_webgl2.json. Needs what `mise run web-webgpu-suite` needs."
+run = """
+set -euo pipefail
+cpu="${X3D_CPU_RASTER:-build-cpuraster/examples/cpu_raster/x3d_cpu_raster}"
+export X3D_WEB_RENDERER=webgl2 X3D_WEBGPU_PORT="${X3D_WEBGPU_PORT:-8792}"
+status=0
+python3 examples/web/webgpu/off_axis.py "$cpu" examples/web/webgpu/x3d_webgpu_render --driver-resolve || status=1
+for n in 1 4; do
+  python3 examples/web/webgpu/suite_diff.py tests/scenes "build-web/suite-webgl2-$n" "$cpu" --samples "$n" \
+    --baseline examples/web/webgpu/suite_baseline_webgl2.json || status=1
 done
 exit "$status"
 """

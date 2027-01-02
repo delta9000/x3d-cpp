@@ -13,7 +13,7 @@ related:
 # Put a world on your own web page
 
 The browser viewer is a folder of static files: a `<x3d-viewer>` element, the runtime as
-WebAssembly and a WebGPU renderer. It needs no build step and no server code.
+WebAssembly and a renderer for WebGPU and WebGL2. It needs no build step and no server code.
 
 ## 1. Get the viewer
 
@@ -91,15 +91,16 @@ python3 -m http.server 8000
 ```
 
 Open <http://localhost:8000/>. Pages opened from disk (`file://`) do not work. On any other host,
-serve the page over **https**: browsers offer WebGPU only to secure pages and to `localhost`.
+serve the page over **https**: browsers offer WebGPU only to secure pages and to `localhost`. Without
+it the viewer draws with WebGL2, which looks the same.
 
-A visitor whose browser has no WebGPU sees the reason in place of the world. To show something of your
+A visitor whose browser has neither sees the reason in place of the world. To show something of your
 own, add this to `page.js`:
 
 ```js
 await customElements.whenDefined('x3d-viewer');
 await viewer.ready.catch(() => {});   // it rejects when the first world does not load
-if (viewer.gpuProblem) document.querySelector('#count').textContent = 'This page needs WebGPU.';
+if (viewer.gpuProblem) document.querySelector('#count').textContent = 'This page needs WebGPU or WebGL2.';
 ```
 
 On a page that scrolls, add `scroll="page"` to the element: the wheel and vertical swipes then scroll

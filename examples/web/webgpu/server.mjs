@@ -1,4 +1,4 @@
-// Persistent WebGPU render server: one headless Chromium page with the wasm
+// Persistent render server on WebGPU, or on WebGL2 with X3D_WEB_RENDERER=webgl2: one headless Chromium page with the wasm
 // runtime loaded; POST /render?w=W&h=H&base=URL with the scene text answers a P6 PPM,
 // GET /info the adapter (vendor architecture) and the browser version.
 // Serves the staged site (X3D_WEB_SITE, default build-web/site that `mise run web`
@@ -14,8 +14,11 @@ const WEB = path.resolve(process.env.X3D_WEB_SITE || new URL('../../../build-web
 const PORT = Number(process.env.X3D_WEBGPU_PORT || 8790);
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm' };
 
-const browser = await chromium.launch({ headless: true,
-  args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan'] });
+const RENDERER = process.env.X3D_WEB_RENDERER || 'webgpu';
+const ARGS = { webgpu: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan'],
+  webgl2: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
+
+const browser = await chromium.launch({ headless: true, args: ARGS[RENDERER] });
 browser.on('disconnected', () => { console.error('chromium went away'); process.exit(1); });
 const LOCK = `/tmp/x3d_webgpu_${PORT}.lock`;
 process.on('exit', () => { try { fs.unlinkSync(LOCK); } catch {} });
@@ -63,9 +66,12 @@ const server = http.createServer(async (req, res) => {
   });
 });
 server.listen(PORT, '127.0.0.1', async () => {
-  await page.goto(`http://localhost:${PORT}/render.html`);
+  await page.goto(`http://localhost:${PORT}/render.html?renderer=${RENDERER}`);
   await page.waitForFunction(() => window.rendererReady === true, null, { timeout: 60000 });
-  adapter = await page.evaluate(async () => { const a = await navigator.gpu.requestAdapter(); return `${a.info.vendor} ${a.info.architecture}`; });
+  adapter = await page.evaluate(async renderer => {
+    if (renderer === 'webgl2') { const gl = new OffscreenCanvas(1, 1).getContext('webgl2'); return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL); }
+    const a = await navigator.gpu.requestAdapter(); return `${a.info.vendor} ${a.info.architecture}`;
+  }, RENDERER);
   markReady();
   console.log(`ready on ${PORT} (${adapter})`);
 });

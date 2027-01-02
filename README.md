@@ -44,7 +44,7 @@ a command-line tool equally well.
 <a href="https://delta9000.github.io/x3d-cpp/viewer/playground.html?scene=worlds/village.x3d"><img src="docs/images/gallery/playground.png" alt="The playground: X3D source on the left, the running world on the right"></a>
 <h3>1. In a web page</h3>
 
-Nothing to install. The runtime compiles to WebAssembly and draws with WebGPU.
+Nothing to install. The runtime compiles to WebAssembly and draws with WebGPU or WebGL2.
 
 - [Put a world on your own page](https://delta9000.github.io/x3d-cpp/how-to/put-a-world-on-your-web-page/):
   one folder of static files and an `<x3d-viewer>` element.

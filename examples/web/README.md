@@ -1,6 +1,6 @@
 # Browser viewer and WebGPU renderer
 
-The x3d-cpp C ABI compiled to WebAssembly, drawn with WebGPU.
+The x3d-cpp C ABI compiled to WebAssembly, drawn with WebGPU, or WebGL2 where the browser has none.
 
 ```sh
 rustup target add wasm32-unknown-unknown

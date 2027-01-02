@@ -145,20 +145,21 @@ export const pipelineMethods = {
       ? this.device.createBindGroup({ layout: this.shared.itemArrayLayout, entries: [{ binding: 0, resource: { buffer: this.itemBuf } }] }) : null;
   },
 
-  _pipeline(topology, solid, ccw, blend, wideLine, format, samples, captureCoordinates, environmentLighting, instanced = false, wideVertex = false, mapped = false) {
+  _pipeline(topology, solid, ccw, blend, wideLine, format, samples, captureCoordinates, environmentLighting, instanced = false, wideVertex = false, mapped = false, shortcuts = 0) {
     let variants = this.pipelines.get(format);
     if (!variants) this.pipelines.set(format, variants = new Map());
     // The three primitive topologies occupy the low two bits. Avoid a string per draw.
     const key = topology | (solid << 2) | (ccw << 3) | (blend << 4) | (wideLine << 5) |
-      ((samples === 4) << 6) | (captureCoordinates << 7) | (environmentLighting << 8) | (instanced << 9) | (wideVertex << 10) | (mapped << 11);
+      ((samples === 4) << 6) | (captureCoordinates << 7) | (environmentLighting << 8) | (instanced << 9) | (wideVertex << 10) | (mapped << 11) | (shortcuts << 12);
     let p = variants.get(key);
     if (p) return p;
+    const skips = shortcuts ? { plainTextures: !!(shortcuts & 1), classicSurface: !!(shortcuts & 2), fullCoverage: !!(shortcuts & 4) } : {};
     const tris = topology === C.X3D_TOPOLOGY_TRIANGLES;
     const blendState = blend ? SURFACE_BLEND : undefined;
     if (!tris) {
       p = this.device.createRenderPipeline({ layout: this.shared.primPipelineLayout, multisample: { count: samples },
         vertex: { module: this.module, entryPoint: topology === C.X3D_TOPOLOGY_LINES ? 'vsLine' : 'vsPoint', constants: { wideLine, environmentLighting } },
-        fragment: { module: this.module, entryPoint: 'fsStamp', constants: { environmentLighting }, targets: [{ format, blend: blendState }] },
+        fragment: { module: this.module, entryPoint: 'fsStamp', constants: { environmentLighting, ...skips }, targets: [{ format, blend: blendState }] },
         primitive: { topology: topology === C.X3D_TOPOLOGY_POINTS ? 'triangle-strip' : wideLine ? 'triangle-list' : 'point-list' },
         depthStencil: { format: 'depth32float', depthWriteEnabled: !blend, depthCompare: 'greater' } });
       variants.set(key, p);
@@ -180,10 +181,10 @@ export const pipelineMethods = {
       vertex: captureCoordinates ? { module, entryPoint: 'vsCapture', buffers: instanced ? [null, slots] : [],
           constants: { environmentLighting, wideVertex, msaa: samples === 4 } } :
         mapped ? { module, entryPoint: 'vsMapped', constants: { environmentLighting, wideVertex, shadowPass }, buffers: instanced ? [null, slots] : [] } :
-        instanced ? { module, entryPoint: 'vsInstanced', buffers: [vertices, slots] } :
+        instanced ? { module, entryPoint: 'vsInstanced', constants: { environmentLighting }, buffers: [vertices, slots] } :
         { module, entryPoint: 'vs', constants: { environmentLighting, shadowPass }, buffers: [vertices] },
       fragment: { module, entryPoint: shadowPass ? 'fsShadow' : captureCoordinates ? 'fsCapture' : 'fs',
-        constants: instanced && !captureCoordinates ? { byteTarget } : { environmentLighting, shadowPass, msaa: samples === 4, byteTarget, wideVertex },
+        constants: instanced && !captureCoordinates ? { environmentLighting, byteTarget, ...skips } : { environmentLighting, shadowPass, msaa: samples === 4, byteTarget, wideVertex, ...skips },
         targets: shadowPass ? [] : [{ format, blend: blendState }] },
       primitive: { topology: tris ? 'triangle-list' : topology === C.X3D_TOPOLOGY_LINES ? 'line-list' : 'point-list',
         cullMode: tris && solid ? 'back' : 'none', frontFace: ccw ? 'ccw' : 'cw' },

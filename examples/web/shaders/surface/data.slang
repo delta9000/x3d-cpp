@@ -103,8 +103,10 @@ struct ProjectorNode { float3 a; uint skip; float3 b; float3 c; };
 [SpecializationConstant] const bool byteTarget = true;
 // A host that knows the material may drop work the item's fields would skip.
 // classicSurface: Phong or unlit, at most one plain base-colour texture, no projectors.
+// plainTextures: every texture is a 2D image at the mesh's coordinates, and no projectors.
 // fullCoverage: filled, with no clip plane, glyph or alpha cutoff.
 [SpecializationConstant] const bool classicSurface = false;
+[SpecializationConstant] const bool plainTextures = false;
 [SpecializationConstant] const bool fullCoverage = false;
 #ifdef SMOOTH_TEXT
 // The glyphs are drawn by fsText, which discards samples instead of whole pixels.

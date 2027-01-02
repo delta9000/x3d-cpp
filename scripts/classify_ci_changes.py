@@ -150,7 +150,7 @@ SEAM_PATTERNS = {
         r"^runtime/import/",
         r"^include/x3d/(?:x3d_c|tiles)\.h(?:pp)?$",
         r"^examples/web/(?:CMakeLists\.txt|gen_bindings\.py)$",
-        r"^examples/web/(?:web/[^/]+\.js|web/webgpu/(?:glsl|programs)\.js$|glsl/|shaders/|gen_shaders\.py$|tests/)",
+        r"^examples/web/(?:web/[^/]+\.js|web/webgpu/(?:glsl|programs)\.js$|web/webgl/|glsl/|shaders/|shaders\.sh$|gen_shaders\.py$|tests/)",
         r"^docs/wiki/tutorials/learn-x3d/scenes/",
     ),
     "physics": (
