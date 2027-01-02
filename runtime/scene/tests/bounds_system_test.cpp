@@ -237,7 +237,7 @@ TEST_CASE("bounds_dense_dag_incremental_and_noop") {
 
 TEST_CASE("bounds propagation stops at an unchanged union and carries a one-ulp change") {
   auto coord = createX3DNode("Coordinate");
-  auto mesh = createX3DNode("IndexedFaceSet");
+  auto mesh = createX3DNode("PointSet");
   auto shape = createX3DNode("Shape");
   setF(coord, "point", MFVec3f{{0, 0, 0}, {1, 0, 0}});
   setF(mesh, "coord", coord);

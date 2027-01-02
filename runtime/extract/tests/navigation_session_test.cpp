@@ -278,6 +278,30 @@ TEST_CASE("Session navigation: viewAll fits the clip planes and suspends sensing
   }
 }
 
+TEST_CASE("Session navigation: viewAll frames the points that faces use") {
+  sdk::SessionOptions options;
+  options.interaction.navigation = true;
+  const auto framed = [&](const std::string &extra, const std::string &laterIndex) {
+    auto s = sdk::RuntimeSession::create(sdk::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><Viewpoint viewAll='true'/><Shape>"
+        "<IndexedFaceSet DEF='F' coordIndex='0 1 2 3 -1'><Coordinate point='0 0 0 1 0 0 1 1 0 0 1 0 " + extra +
+        "'/></IndexedFaceSet></Shape></Scene></X3D>"), options);
+    s->tick(0);
+    if (!laterIndex.empty()) {
+      CHECK(s->context().localBounds(s->scene().resolve("F").get()).max == x3d::core::SFVec3f{1, 1, 0});
+      s->context().postEvent(s->scene().resolve("F").get(), "set_coordIndex", x3d::core::MFInt32{0, 1, 2, 4, -1});
+      s->tick(1);
+      CHECK(s->context().localBounds(s->scene().resolve("F").get()).max == x3d::core::SFVec3f{1000, 1000, 1000});
+    }
+    return s->context().cameraPose().transformPoint({0, 0, 0});
+  };
+  const auto alone = framed("", "");
+  CHECK(near(alone, {0.5f, 0.5f, alone.z}));
+  CHECK(alone.z < 3);
+  CHECK(near(framed("1000 1000 1000", ""), alone));
+  framed("1000 1000 1000", "now used");
+}
+
 TEST_CASE("Session navigation: viewAll keeps the near plane of a GeoViewpoint in front of the box") {
   // The avatar, and with it the near plane, grows with the eye's elevation
   // (ADR-0054). Framing lifts the eye from 20 m to about 2,000 m.

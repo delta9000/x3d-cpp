@@ -2,7 +2,7 @@
 title: Dirty tracking, transforms and bounds
 summary: Dirty-flag propagation, world-transform accumulation, and bounding-volume computation across the scene graph.
 tags: [subsystem, dirty-tracking, transforms, bounds, cycle-breaker]
-updated: 2026-12-29
+updated: 2027-01-02
 related:
   - ../../explanation/architecture.md
   - scene-graph.md
@@ -121,6 +121,7 @@ Key properties:
 - `TransformSystem::localMatrix(node, projection)` and `isTransform` are shared by bounds, picking, and extraction. Transform-bearing types include Transform, HAnimHumanoid, HAnimJoint, HAnimSite, CADPart, GeoLocation, GeoTransform, and EspduTransform (TRS in the geocentric frame of a non-zero `geoCoords`). Billboard rotation belongs to view-dependent walkers.
 - `BoundsSystem::refresh` combines the geometry's own box with its children's boxes in field order. Each child's entry caches its box in the parent's frame until the child's box or local matrix changes; geographic frames are read again each time. A Collision proxy contributes only if it also appears among the children.
 - `BoundsSystem::geometryBounds` reads dimensions directly on generated Box, Sphere, Cone and Cylinder instances. Subclasses and other geometry use `localGeometryBounds` in `GeometryBounds.cpp`. Generated types share the field descriptor for `bboxSize` and read its current value on each refresh.
+- A geometry node with a Coordinate is bounded by the points it draws: those its complete faces or lines index, or those its counts cover. Points that only other shapes use, or none, do not count. An index list that is empty has an empty box.
 - `localGeometryBounds(node, projection, fontMetrics)` shares the `Text` layout engine. See [Text extraction](extract-text.md#seam-points) for the extent and fallback rules.
 - Author `bboxSize` / `bboxCenter` override — If a node carries both `bboxSize` fields with all components ≥ 0, `BoundsSystem::authorBounds` uses that box and skips the child union for that node (children still get their own entries computed).
 - If initial scene capture fails or encounters a back edge, `X3DExecutionContext::captureSceneNodes` in `runtime/events/X3DExecutionContext.cpp` calls `breakContainmentCycles(scene)` before building the spatial indexes. The cycle breaker needs both `f.get` and `f.set` to remove a back edge. See [ADR-0016](../../explanation/decisions/0016-cycle-breaker.md).

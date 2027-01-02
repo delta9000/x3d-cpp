@@ -37,11 +37,13 @@ TEST_CASE("geometry bounds") {
   Aabb c = localGeometryBounds(cyl.get(), geo::builtinProjection());
   CHECK((feq(c.min.x,-1) && feq(c.max.y,5) && feq(c.min.y,-5)));
 
-  // IndexedFaceSet with a Coordinate -> AABB over points
+  // IndexedFaceSet with a Coordinate -> AABB over the points of its faces
   auto ifs = createX3DNode("IndexedFaceSet");
   auto coord = createX3DNode("Coordinate");
   setF(coord, "point", std::any(std::vector<SFVec3f>{{0,0,0},{1,2,3},{-1,-1,0}}));
   setF(ifs, "coord", std::any(std::shared_ptr<X3DNode>(coord)));
+  CHECK(localGeometryBounds(ifs.get(), geo::builtinProjection()).empty); // no faces
+  setF(ifs, "coordIndex", std::any(std::vector<int>{0, 1, 2}));
   Aabb m = localGeometryBounds(ifs.get(), geo::builtinProjection());
   CHECK((feq(m.min.x,-1) && feq(m.min.y,-1) && feq(m.max.y,2) && feq(m.max.z,3)));
 
@@ -82,6 +84,7 @@ TEST_CASE("geometry bounds") {
   setF(gcoord, "point",
        std::any(std::vector<SFVec3d>{{0, 0, 0}, {2, 4, 6}, {-1, -1, 0}}));
   setF(gifs, "coord", std::any(std::shared_ptr<X3DNode>(gcoord)));
+  setF(gifs, "coordIndex", std::any(std::vector<int>{0, 1, 2, -1}));
   Aabb gm = localGeometryBounds(gifs.get(), geo::builtinProjection());
   CHECK((feq(gm.min.x, -1) && feq(gm.max.y, 4) && feq(gm.max.z, 6)));
 
@@ -132,6 +135,40 @@ static bool contains(const Aabb &outer, const Aabb &inner) {
   return !outer.empty && !inner.empty &&
          outer.min.x <= inner.min.x + 1e-4f && outer.min.y <= inner.min.y + 1e-4f &&
          outer.max.x >= inner.max.x - 1e-4f && outer.max.y >= inner.max.y - 1e-4f;
+}
+
+TEST_CASE("geometry bounds leave out points that are not drawn") {
+  // Points 0 to 3 are a unit square, 4 and 5 are far away.
+  const std::vector<SFVec3f> points{{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0}, {1000,1000,1000}, {-50,0,0}};
+  struct Case { const char *type, *field; std::vector<int> value; std::size_t points; bool empty; };
+  for (const auto &c : {
+           Case{"IndexedFaceSet", "coordIndex", {0, 1, 2, 3, -1}, 6, false},
+           Case{"IndexedFaceSet", "coordIndex", {4, 5, -1, 0, 1, 2, 3}, 6, false}, // two corners are no face
+           Case{"IndexedFaceSet", "coordIndex", {0, 1, 2, 3, 99, -1}, 6, false},
+           Case{"IndexedFaceSet", "coordIndex", {}, 6, true},
+           Case{"IndexedLineSet", "coordIndex", {4, -1, 0, 1, 2, 3, -1, 5}, 6, false},
+           Case{"IndexedTriangleSet", "index", {0, 1, 2, 2, 3, 0, 4, 5}, 6, false},
+           Case{"IndexedQuadSet", "index", {0, 1, 2, 3, 4, 5}, 6, false},
+           Case{"IndexedTriangleFanSet", "index", {0, 1, 2, 3, -1, 4, 5}, 6, false},
+           Case{"IndexedTriangleStripSet", "index", {0, 1, 3, 2, -1, 4}, 6, false},
+           Case{"LineSet", "vertexCount", {4}, 6, false},
+           Case{"TriangleFanSet", "fanCount", {4}, 6, false},
+           Case{"TriangleStripSet", "stripCount", {-2, 4}, 6, false},
+           Case{"QuadSet", nullptr, {}, 6, false},
+           Case{"TriangleSet", nullptr, {}, 5, false}}) {
+    CAPTURE(c.type);
+    auto coord = createX3DNode("Coordinate");
+    setF(coord, "point", std::any(std::vector<SFVec3f>(points.begin(), points.begin() + static_cast<std::ptrdiff_t>(c.points))));
+    auto geometry = createX3DNode(c.type);
+    setF(geometry, "coord", std::any(std::shared_ptr<X3DNode>(coord)));
+    if (c.field) setF(geometry, c.field, std::any(c.value));
+    const Aabb box = localGeometryBounds(geometry.get(), geo::builtinProjection());
+    REQUIRE(box.empty == c.empty);
+    if (!c.empty) {
+      CHECK(box.min == SFVec3f{0, 0, 0});
+      CHECK(box.max == SFVec3f{1, 1, 0});
+    }
+  }
 }
 
 TEST_CASE("text_bounds_fontmetrics") {
