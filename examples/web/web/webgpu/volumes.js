@@ -20,7 +20,7 @@ export const volumeMethods = {
       try {
         const d = br._read('x3d_volume_data', b.fn.x3d_volume_view, h);
         const limit = this.device.limits.maxStorageBufferBindingSize;
-        if (d.texture_count * VOL_TEX_WORDS * 4 > limit || d.total_style_count * VOL_STYLE_FLOATS * 4 > limit || d.surface_value_count * 8 > limit)
+        if (d.texture_count * VOL_TEX_WORDS * 4 > limit || (d.total_style_count + 1) * VOL_STYLE_FLOATS * 4 > limit || d.surface_value_count * 8 > limit)
           throw new RangeError('volume data exceeds storage binding limit');
         const textures = [], styles = [];
         for (let k = 0; k < d.total_style_count; k++) styles.push(br._read('x3d_volume_style_data', b.fn.x3d_volume_style_at, h, k));
@@ -127,10 +127,13 @@ export const volumeMethods = {
     if (!v.textures[v.voxels]) return it.vres = null;
     const textures = new Uint32Array(v.textures.length * VOL_TEX_WORDS);
     const atlas = this._volumeAtlas(it, textures);
-    // Each style emits at most two ops, so the op buffer fits whenever the styles do.
+    // Each style emits at most three ops, so the op buffer fits whenever the styles do.
     // Flatten each top-level program once. Only composed children contribute
     // to the first opacity map used for shadows (VolumeTrace densityStyle).
-    const ops = [];
+    // The record after the last style is the default OpacityMap. A BlendedVolumeStyle
+    // that no style comes before takes the volume's own voxels through it (41.4.1).
+    const ops = [], defaultMap = v.styles.length;
+    let own = false;
     const emit = i => {
       const S = v.styles[i];
       if (!S?.enabled) return -1;
@@ -145,14 +148,20 @@ export const volumeMethods = {
       if (S.kind === C.X3D_VOLUME_STYLE_BLENDED) {
         if (!v.textures[S.voxels]) return -1;
         const style = !S.child_count ? 0 : v.styles[S.first_child].enabled ? 1 : 2; // none, on, disabled
+        if (own) ops.push(0, defaultMap, 0, 0);
         ops.push(1, i, S.voxels, style);
+        own = true;
         if (style === 1) emit(S.first_child);
+        own = false;
         ops.push(2, i, 0, 0);
-      } else if (S.kind !== C.X3D_VOLUME_STYLE_PROJECTION) ops.push(0, i, 0, 0);
+      } else if (S.kind !== C.X3D_VOLUME_STYLE_PROJECTION) {
+        ops.push(0, i, 0, 0);
+        own = false;
+      }
       return S.kind === C.X3D_VOLUME_STYLE_OPACITY_MAP ? i : -1;
     };
-    // A storage binding needs room for at least one record, even for empty lists.
-    const f = new Float32Array(Math.max(1, v.styles.length) * VOL_STYLE_FLOATS), meta = new Int32Array(f.buffer);
+    const f = new Float32Array((v.styles.length + 1) * VOL_STYLE_FLOATS), meta = new Int32Array(f.buffer);
+    f.set([C.X3D_VOLUME_STYLE_OPACITY_MAP, 1, -1, -1], defaultMap * VOL_STYLE_FLOATS); // no normals, no transfer function
     v.styles.forEach((S, i) => {
       const off = i * VOL_STYLE_FLOATS;
       f.set([S.kind, S.enabled, S.surface_normals, S.transfer_function, S.retained_opacity, S.boundary_opacity, S.opacity_factor, S.color_steps,
@@ -163,10 +172,12 @@ export const volumeMethods = {
         ...S.diffuse, S.voxels, ...S.specular, S.weight_constant1, ...S.emissive, S.weight_constant2,
         ...S.cool_color, ...S.warm_color, S.weight_function1, S.weight_function2, S.weight_transfer_function1, S.weight_transfer_function2], off);
       if (i < v.styleCount) {
+        own = v.kind !== C.X3D_VOLUME_KIND_ISO_SURFACE; // 41.4.6 gives an iso-surface its opacity
         const first = ops.length / 4, density = emit(i);
         meta.set([density, first, ops.length / 4 - first], off + 56);
       }
     });
+    // A storage binding needs room for at least one record, even for empty lists.
     const commands = ops.length ? new Int32Array(ops) : new Int32Array(4);
     const tables = [textures, f, commands, v.surfaces.length ? v.surfaces : new Float32Array(2)].map(data => {
       const buffer = d.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });

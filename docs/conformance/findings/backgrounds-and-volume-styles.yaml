@@ -58,6 +58,22 @@
     IsoContours and WeightTables (rules composed-enabled, iso-disabled and
     blend-style-off). Tests: volume_render_test.
 
+- id: VOLUME-BLENDED-FIRST-OPACITY
+  nodes: [BlendedVolumeStyle]
+  component: VolumeRendering
+  clause: "41.4.1"
+  severity: major
+  status: fixed
+  fields: [BlendedVolumeStyle.weightFunction1, BlendedVolumeStyle.weightFunction2]
+  summary: "A BlendedVolumeStyle with no style before it took its volume's voxels with their own alpha; the clause applies the default OpacityMapVolumeStyle to them first."
+  note: >-
+    Voxels without an alpha channel counted as opaque, in the sum and in the
+    weights that read Ov. Inside a ComposedVolumeStyle the blend takes the
+    result of the styles before it, and the default only when there is none.
+    The clause names VolumeData and SegmentedVolumeData; on an iso-surface Ov
+    stays 1 (41.4.6). Pixel model BlendedVolumes (rule blend-first-opacity).
+    Tests: volume_render_test.
+
 - id: BACKGROUND-TRANSPARENCY-READING
   nodes: [Background, TextureBackground]
   component: EnvironmentalEffects

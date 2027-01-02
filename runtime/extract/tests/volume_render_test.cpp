@@ -410,6 +410,30 @@ TEST_CASE("Volume: BlendedVolumeStyle mixes a second volume by its weights") {
   CHECK(c.a == doctest::Approx(1).epsilon(0.02));
 }
 
+TEST_CASE("Volume: a first BlendedVolumeStyle takes its voxels through the default OpacityMap, §41.4.1") {
+  // Luminance 51 is 0.2: that is the colour and, by the default ramp, the opacity.
+  const std::string second = "<PixelTexture3D containerField='voxels' image='1 1 1 1 255'/>";
+  const std::string first = "<BlendedVolumeStyle weightConstant1='1' weightConstant2='0'>" + second + "</BlendedVolumeStyle>";
+  CHECK(traceDown(*session(oneVoxel(51, first))).a == doctest::Approx(0.2).epsilon(0.01));
+  CHECK(traceDown(*session(oneVoxel(51, "<ComposedVolumeStyle>" + first + "</ComposedVolumeStyle>"))).a ==
+        doctest::Approx(0.2).epsilon(0.01));
+  // ALPHA1 is that opacity too.
+  const SFColorRGBA c = traceDown(*session(oneVoxel(
+      51, "<BlendedVolumeStyle weightFunction1='ALPHA1' weightConstant2='0'>" + second + "</BlendedVolumeStyle>")));
+  CHECK(c.a == doctest::Approx(0.04).epsilon(0.02));
+  CHECK(c.r == doctest::Approx(0.04).epsilon(0.02));
+  CHECK(traceDown(*session("<SegmentedVolumeData dimensions='1 1 1'><PixelTexture3D containerField='voxels' "
+                           "image='1 1 1 1 51'/>" + first + "</SegmentedVolumeData>")).a ==
+        doctest::Approx(0.2).epsilon(0.01));
+  // After another style the blend takes that style's result: the voxel's own alpha here.
+  CHECK(traceDown(*session(oneVoxel(51, "<ComposedVolumeStyle><ShadedVolumeStyle/>" + first +
+                                            "</ComposedVolumeStyle>"))).a == doctest::Approx(1));
+  // On an iso-surface Ov is 1 (§41.4.6).
+  CHECK(traceDown(*session("<IsoSurfaceVolumeData surfaceValues='0.5'><PixelTexture3D containerField='voxels' "
+                           "image='1 1 1 4 0 85 170 255'/>" + first + "</IsoSurfaceVolumeData>")).a ==
+        doctest::Approx(1).epsilon(0.01));
+}
+
 TEST_CASE("Volume: IsoSurfaceVolumeData draws its iso surfaces opaque") {
   // Values rise along z (back 0 to front 255); the 0.5 surface sits mid-depth.
   const std::string data = "<PixelTexture3D containerField='voxels' image='1 1 1 4 0 85 170 255'/>";

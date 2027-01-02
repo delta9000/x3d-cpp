@@ -55,10 +55,11 @@ fn emit(
     styles: &[x3d_volume_style_data],
     images: &[Option<Image>],
     ops: &mut Vec<[i32; 4]>,
+    own: &mut bool,
     depth: usize,
 ) -> Result<i32> {
     ensure!(
-        depth <= 128 && ops.len() <= styles.len() * 2,
+        depth <= 128 && ops.len() <= styles.len() * 3,
         "invalid volume style tree"
     );
     let Some(s) = styles.get(i).filter(|s| s.enabled != 0) else {
@@ -68,7 +69,7 @@ fn emit(
     match s.kind {
         X3D_VOLUME_STYLE_COMPOSED => {
             for j in s.first_child..s.first_child + s.child_count {
-                let child = emit(j, styles, images, ops, depth + 1)?;
+                let child = emit(j, styles, images, ops, own, depth + 1)?;
                 if density < 0 {
                     density = child;
                 }
@@ -84,21 +85,37 @@ fn emit(
                 Some(child) if child.enabled != 0 => 1,
                 Some(_) => 2,
             };
+            if *own {
+                ops.push([0, styles.len() as _, 0, 0]);
+            }
             ops.push([1, i as _, s.voxels, style]);
             if style == 1 {
-                emit(s.first_child, styles, images, ops, depth + 1)?;
+                emit(s.first_child, styles, images, ops, &mut true, depth + 1)?;
             }
+            *own = false;
             ops.push([2, i as _, 0, 0]);
         }
         X3D_VOLUME_STYLE_PROJECTION => {}
         _ => {
             ops.push([0, i as _, 0, 0]);
+            *own = false;
             if s.kind == X3D_VOLUME_STYLE_OPACITY_MAP {
                 density = i as i32;
             }
         }
     }
     Ok(density)
+}
+/// The record after the last style: the default OpacityMapVolumeStyle, with
+/// neither normals nor a transfer function.
+fn default_map() -> [f32; 60] {
+    let mut f = [0.; 60];
+    put(
+        &mut f,
+        0,
+        &[X3D_VOLUME_STYLE_OPACITY_MAP as _, 1., -1., -1.],
+    );
+    f
 }
 fn record(s: &x3d_volume_style_data) -> [f32; 60] {
     let mut f = [0.; 60];
@@ -168,7 +185,7 @@ impl Volume {
             let max = g.device.limits().max_storage_buffer_binding_size as usize;
             ensure!(
                 d.texture_count <= max / 32
-                    && d.total_style_count <= max / 240
+                    && d.total_style_count < max / 240
                     && d.surface_value_count <= max / 8,
                 "volume tables exceed storage binding limit"
             );
@@ -242,7 +259,9 @@ impl Volume {
                 let mut words = record(st);
                 if i < d.style_count {
                     let first = ops.len();
-                    let density = emit(i, &styles, &images, &mut ops, 0)?;
+                    // 41.4.6 gives an iso-surface its opacity.
+                    let mut own = d.kind != X3D_VOLUME_KIND_ISO_SURFACE;
+                    let density = emit(i, &styles, &images, &mut ops, &mut own, 0)?;
                     uint(
                         &mut words,
                         56,
@@ -251,6 +270,7 @@ impl Volume {
                 }
                 packed.extend(words);
             }
+            packed.extend(default_map());
             let values = surfaces(
                 slice(&h, d.surface_values, d.surface_value_count),
                 d.contour_step_size,

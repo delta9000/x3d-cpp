@@ -81,7 +81,8 @@ private:
   float lightDistance(const LightDesc &L, const SFVec3f &p) const;
   void opacityMap(const VolumeStyle &s, const Rgba &voxel, Rgba &c) const;
   float shadowTransmittance(const LightDesc &L, const SFVec3f &p) const;
-  void apply(const VolumeStyle &s, const Point &pt, Rgba &c) const;
+  /// `own`: no style has been applied yet, so `c` is the volume's own voxel.
+  void apply(const VolumeStyle &s, const Point &pt, Rgba &c, bool &own) const;
   int segmentAt(const SFVec3f &stp) const;
   void projectSample(const VolumeStyle &s, Projected &pr, const Rgba &voxel) const;
   static Rgba projectResult(const VolumeStyle &s, const Projected &pr);
