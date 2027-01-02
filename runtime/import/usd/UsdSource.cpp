@@ -578,6 +578,7 @@ private:
       std::vector<std::string> targetNames;
       for (const auto &kv : um.targets) {
         MorphTarget t;
+        t.name = kv.first;
         t.positions.assign(n, Vec3{});
         const bool hasNormals = !kv.second.normalOffsets.empty() && !base.normals.empty();
         if (hasNormals) t.normals.assign(n, Vec3{});
@@ -684,6 +685,7 @@ private:
     m.morphWeights = base.morphWeights;
     m.uvSets.resize(base.uvSets.size());
     m.morphTargets.resize(base.morphTargets.size());
+    for (std::size_t t = 0; t < base.morphTargets.size(); ++t) m.morphTargets[t].name = base.morphTargets[t].name;
     std::unordered_map<std::uint32_t, std::uint32_t> remap;
     for (std::size_t f : faceList)
       for (int k = 0; k < 3; ++k) {

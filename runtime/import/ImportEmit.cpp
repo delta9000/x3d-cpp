@@ -7,6 +7,7 @@
 #include "Mat4.hpp"
 #include "RecursionLimits.hpp"
 #include "SceneBuilder.hpp"
+#include "Utf8.hpp"
 
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Background.hpp"
@@ -567,12 +568,14 @@ private:
   std::vector<int> skinGroupOf_;   ///< skin -> group
   std::vector<int> groupAtNode_;   ///< node -> group whose humanoid sits there
   std::map<std::string, ImportWarning> counts_;
+  std::set<int> morphReported_;       ///< meshes whose morph targets are counted
+  std::set<std::string> morphNames_;  ///< of those meshes
 
   bool validNode(int i) const { return i >= 0 && static_cast<std::size_t>(i) < s_.nodes.size(); }
   // Reported once with a count, however many nodes it happens to.
-  void counted(Content content, Effect effect, const std::string &what) {
+  void counted(Content content, Effect effect, const std::string &what, std::size_t count = 1) {
     const auto it = counts_.try_emplace(what, ImportWarning{content, effect, what, 0}).first;
-    ++it->second.count;
+    it->second.count += count;
   }
   void dropped(Content content, const std::string &what) { counted(content, Effect::Dropped, what); }
   void approximated(Content content, const std::string &what) { counted(content, Effect::Approximated, what); }
@@ -594,6 +597,7 @@ private:
   }
 
   void flushWarnings() {
+    reportMorphNames();
     for (auto &[what, warning] : counts_) {
       warning.message += " (" + std::to_string(warning.count) + ")";
       rep_.warnings.push_back(warning);
@@ -1016,6 +1020,36 @@ private:
     return out;
   }
 
+  // X3D shapes have no morph weights: the weights and their animation are baked
+  // into points and normals.
+  void reportMorphs(int meshIndex) {
+    const auto &targets = s_.meshes[static_cast<std::size_t>(meshIndex)].morphTargets;
+    if (targets.empty() || !morphReported_.insert(meshIndex).second) return;
+    counted(Content::Geometry, Effect::Approximated,
+            "morph targets baked into the points with their weights and animation; the weights cannot be changed afterwards",
+            targets.size());
+    for (const MorphTarget &t : targets)
+      if (!t.name.empty()) morphNames_.insert(t.name);
+  }
+
+  void reportMorphNames() {
+    if (morphNames_.empty()) return;
+    // Text of the file, so bounded.
+    constexpr std::size_t kMaxNames = 20, kMaxNameBytes = 80;
+    std::string text = "morph target names dropped: ";
+    std::size_t listed = 0;
+    for (const std::string &name : morphNames_) {
+      if (listed == kMaxNames) {
+        text += ", ...";
+        break;
+      }
+      if (listed++) text += ", ";
+      text += x3d::codec::utf8::sanitize(std::string_view(name).substr(0, kMaxNameBytes));
+      if (name.size() > kMaxNameBytes) text += "...";
+    }
+    counted(Content::Geometry, Effect::Dropped, text, morphNames_.size());
+  }
+
   const std::vector<float> &weightsFor(int node, const ImportMesh &mesh) const {
     if (validNode(node) && !s_.nodes[static_cast<std::size_t>(node)].morphWeights.empty())
       return s_.nodes[static_cast<std::size_t>(node)].morphWeights;
@@ -1137,6 +1171,7 @@ private:
                                     NodePtr *normalOut) {
     const ImportMesh &mesh = s_.meshes[static_cast<std::size_t>(meshIndex)];
     charge(1, sizeOf(mesh));
+    reportMorphs(meshIndex);
     const auto &w = weightsFor(node, mesh);
     auto coord = std::make_shared<Coordinate>();
     coord->setPoint(toMF(morphed(mesh.positions, mesh.morphTargets, w, false)));
@@ -2219,6 +2254,7 @@ private:
     for (auto &part : g.parts) {
       const ImportMesh &m = s_.meshes[static_cast<std::size_t>(part.mesh)];
       charge(1, sizeOf(m));
+      reportMorphs(part.mesh);
       part.offset = points.size();
       const auto &w = weightsFor(part.node, m);
       const auto p = morphed(m.positions, m.morphTargets, w, false);

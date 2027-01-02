@@ -268,6 +268,8 @@ frame counts or row widths. Each nonblank motion row contains one complete frame
 | Skins with no shared joint whose joints have the same common ancestor | emitted as one humanoid |
 | Clearcoat; an index of refraction other than 1.5 | dropped (see `materialGlsl` below) |
 | Skinned mesh without weights; skinned points | left in the bind pose |
+| Morph targets | approximated: the points and normals hold the file's weights and their animation, and no field holds a weight. Target names are dropped and listed |
+| glTF spot light with an inner cone smaller than the outer | approximated: X3D fades linearly with the angle between the two, glTF by the square of (cos θ − cos outer)/(cos inner − cos outer). The angles are kept |
 | Weight channel on a node without morph targets; channel with no X3D target | dropped |
 
 Values X3D materials cannot hold (ior, clearcoat, the specular workflow,

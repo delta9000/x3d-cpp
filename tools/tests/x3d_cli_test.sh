@@ -2085,6 +2085,36 @@ check "extract names hidden, unbound and unlit nodes, and no idle ones" \
 check "extract reports the ROUTE it drops and the meta statements" \
     "$(loss "$TD/loss.json" 'len(by("route")), by("metadata")[0]["count"]')" "(1, 1)"
 
+cat > "$TD/spots.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape>
+<SpotLight DEF='Soft' beamWidth='0.2' cutOffAngle='0.6'/><SpotLight DEF='Hard' beamWidth='0.6' cutOffAngle='0.6'/>
+<SpotLight DEF='Dark' beamWidth='0.2' cutOffAngle='0.6' on='false'/></Scene></X3D>
+X3D
+"$CLI" extract "$TD/spots.x3d" -o "$TD/spots.glb" --report "$TD/loss.json" 2>/dev/null
+check "extract reports a soft SpotLight as approximated" \
+    "$(loss "$TD/loss.json" '[(l["effect"], [n["def"] for n in l["nodes"]]) for l in by("light")]')" \
+    "[('dropped', ['Dark']), ('approximated', ['Soft'])]"
+# A glTF mesh with a named target and a soft spot light.
+python3 - "$TD/morph.gltf" <<'PY'
+import base64, json, struct, sys
+data = struct.pack("<18f", 0, 0, 0, 1, 0, 0, 0, 1, 0, *(0, 0, 1) * 3)
+json.dump({
+    "asset": {"version": "2.0"}, "extensionsUsed": ["KHR_lights_punctual"], "scene": 0, "scenes": [{"nodes": [0, 1]}],
+    "nodes": [{"mesh": 0}, {"extensions": {"KHR_lights_punctual": {"light": 0}}}],
+    "extensions": {"KHR_lights_punctual": {"lights": [{"type": "spot"}]}},
+    "meshes": [{"extras": {"targetNames": ["smile"]}, "weights": [0.5],
+                "primitives": [{"attributes": {"POSITION": 0}, "targets": [{"POSITION": 1}]}]}],
+    "accessors": [{"bufferView": 0, "byteOffset": 36 * i, "componentType": 5126, "count": 3, "type": "VEC3",
+                   "min": [0, 0, i], "max": [1 - i, 1 - i, i]} for i in (0, 1)],
+    "bufferViews": [{"buffer": 0, "byteLength": 72}],
+    "buffers": [{"byteLength": 72, "uri": "data:application/octet-stream;base64," + base64.b64encode(data).decode()}],
+}, open(sys.argv[1], "w"))
+PY
+"$CLI" import "$TD/morph.gltf" -o "$TD/morph.x3d" --report "$TD/loss.json" >/dev/null 2>&1
+check "import reports baked morph targets, their names and a soft spot light" \
+    "$(loss "$TD/loss.json" 'r["status"], sorted((l["content"], l["effect"], "smile" in l["message"]) for l in r["losses"])')" \
+    "('lossy', [('geometry', 'approximated', False), ('geometry', 'dropped', True), ('light', 'approximated', False)])"
+
 cat > "$TD/bound.x3d" <<'X3D'
 <X3D profile='Full' version='4.0'><Scene><LayerSet activeLayer='2' order='1 2'>
 <Layer><Fog DEF='Lost' visibilityRange='11'/></Layer><Layer><Fog DEF='Kept' visibilityRange='22'/></Layer>
