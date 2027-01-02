@@ -5,3 +5,14 @@
   status: fixed
   summary: "No in-tree renderer drew the bounding box that bboxDisplay TRUE asks for, although the render feed lists it."
   note: "White lines along the edges of the world-aligned box. Tests: layer_compositing_test.cpp, render_hints_test.cpp and the wgpu host's displayed_boxes."
+
+- id: BOUNDS-UNUSED-POINTS
+  nodes: [IndexedFaceSet, IndexedLineSet, IndexedTriangleSet, IndexedTriangleFanSet, IndexedTriangleStripSet, IndexedQuadSet, LineSet, TriangleSet, TriangleFanSet, TriangleStripSet, QuadSet, Viewpoint]
+  component: Navigation
+  clause: "23.4.6"
+  severity: major
+  status: fixed
+  summary: "The bounds of a shape covered every point of its Coordinate, also those that no face or line uses, so viewAll framed empty space and a shared Coordinate gave every shape the extent of them all."
+  note: >-
+    geombounds::coordBounds reads the index list or the counts of the geometry. Tests:
+    geometry_bounds_test.cpp, navigation_session_test.cpp.

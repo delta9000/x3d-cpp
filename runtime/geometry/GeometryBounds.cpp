@@ -6,7 +6,18 @@
 #include "Splats.hpp"
 #include "Utf8.hpp"
 #include "x3d/nodes/GeoCoordinate.hpp"
+#include "x3d/nodes/IndexedFaceSet.hpp"
+#include "x3d/nodes/IndexedLineSet.hpp"
+#include "x3d/nodes/IndexedQuadSet.hpp"
+#include "x3d/nodes/IndexedTriangleFanSet.hpp"
+#include "x3d/nodes/IndexedTriangleSet.hpp"
+#include "x3d/nodes/IndexedTriangleStripSet.hpp"
+#include "x3d/nodes/LineSet.hpp"
+#include "x3d/nodes/QuadSet.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
+#include "x3d/nodes/TriangleFanSet.hpp"
+#include "x3d/nodes/TriangleSet.hpp"
+#include "x3d/nodes/TriangleStripSet.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
 
@@ -101,6 +112,73 @@ Aabb pointsBounds(const std::shared_ptr<X3DNode> &coordNode,
   auto pts = getPointsLenient(*coordNode, "point", projection);
   for (const auto &p : pts) r.expand(p);
   return r;
+}
+
+// The index list of a geometry node that has one, and the least indices it
+// draws: `group` at a time, or a run of at least `group` between negative ones.
+struct IndexList {
+  const MFInt32 *indices = nullptr;
+  std::size_t group = 0;
+  bool runs = false;
+};
+
+IndexList indexList(const X3DNode &geom) {
+  using namespace x3d::nodes;
+  if (const auto *n = dynamic_cast<const IndexedFaceSet *>(&geom)) return {&n->getCoordIndex(), 3, true};
+  if (const auto *n = dynamic_cast<const IndexedLineSet *>(&geom)) return {&n->getCoordIndex(), 2, true};
+  if (const auto *n = dynamic_cast<const IndexedTriangleSet *>(&geom)) return {&n->getIndex(), 3, false};
+  if (const auto *n = dynamic_cast<const IndexedQuadSet *>(&geom)) return {&n->getIndex(), 4, false};
+  if (const auto *n = dynamic_cast<const IndexedTriangleFanSet *>(&geom)) return {&n->getIndex(), 3, true};
+  if (const auto *n = dynamic_cast<const IndexedTriangleStripSet *>(&geom)) return {&n->getIndex(), 3, true};
+  return {};
+}
+
+// How many points, from the first, a geometry without indices can draw.
+std::size_t drawnPoints(const X3DNode &geom, std::size_t count) {
+  using namespace x3d::nodes;
+  if (dynamic_cast<const TriangleSet *>(&geom)) return count - count % 3;
+  if (dynamic_cast<const QuadSet *>(&geom)) return count - count % 4;
+  const MFInt32 *runs = nullptr;
+  if (const auto *n = dynamic_cast<const LineSet *>(&geom)) runs = &n->getVertexCount();
+  else if (const auto *n = dynamic_cast<const TriangleFanSet *>(&geom)) runs = &n->getFanCount();
+  else if (const auto *n = dynamic_cast<const TriangleStripSet *>(&geom)) runs = &n->getStripCount();
+  if (!runs) return count;
+  std::size_t drawn = 0;
+  for (const int run : *runs) {
+    drawn += std::min(static_cast<std::size_t>(std::max(run, 0)), count - drawn);
+    if (drawn == count) break;
+  }
+  return drawn;
+}
+
+// AABB of the points that a geometry node draws. Exporters share one Coordinate
+// between many shapes, and each has the extent of its own part.
+Aabb coordBounds(const X3DNode &geom, const geo::GeoProjection &projection) {
+  Aabb box;
+  const auto coord = getNode(geom, "coord");
+  if (!coord) return box;
+  const auto points = getPointsLenient(*coord, "point", projection);
+  const auto [indices, group, runs] = indexList(geom);
+  if (!indices) {
+    for (std::size_t i = 0, count = drawnPoints(geom, points.size()); i < count; ++i) box.expand(points[i]);
+    return box;
+  }
+  const auto expand = [&](std::size_t first, std::size_t last) {
+    for (; first < last; ++first)
+      if (const int i = (*indices)[first]; i >= 0 && static_cast<std::size_t>(i) < points.size())
+        box.expand(points[static_cast<std::size_t>(i)]);
+  };
+  if (!runs) {
+    expand(0, indices->size() - indices->size() % group);
+    return box;
+  }
+  for (std::size_t first = 0; first < indices->size();) {
+    std::size_t last = first;
+    while (last < indices->size() && (*indices)[last] >= 0) ++last;
+    if (last - first >= group) expand(first, last);
+    first = last + 1;
+  }
+  return box;
 }
 
 // Split an X3D enum token string on whitespace/quotes/commas (justify is
@@ -487,8 +565,7 @@ Aabb localGeometryBoundsImpl(const X3DNode *geom,
     return r;
   }
   // Generic mesh: any geometry carrying a Coordinate via "coord" or "controlPoint".
-  if (hasField(*geom, "coord"))
-    return pointsBounds(getNode(*geom, "coord"), projection);
+  if (hasField(*geom, "coord")) return geombounds::coordBounds(*geom, projection);
   // Trim-segment controlPoint fields contain UVs. They have no spatial AABB.
   if (const auto *field = findField(*geom, "controlPoint");
       field && field->type == X3DFieldType::SFNode)
