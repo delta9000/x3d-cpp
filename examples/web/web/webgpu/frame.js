@@ -252,6 +252,9 @@ export const frameMethods = {
     this.retiredCaptures.length = 0;
     for (const r of this.frameResources) r.destroy();
     this.frameResources.length = 0;
+    // A frame that threw never reached the queue, so the shadow maps it claimed were not drawn.
+    if (this.rendering) this.shadowKeys = [];
+    this.rendering = true;
     const used = { lights: 1, frames: 0, backgrounds: 0, splats: new Set(), volumes: 0, particles: 0, dashes: 0, slots: 0, textures: 0, params: 0, programs: 0 };
     this._sweepCubes();
     const items = [...this.items.values(), ...this.boxes, ...this._attachedItems()], main = items.filter(it => !it.target);
@@ -330,6 +333,7 @@ export const frameMethods = {
       this.splatPool.delete(key);
     }
     this._sweepTextures();   // every user of a texture has taken it by now
+    this.rendering = false;
   },
 
   // Turn a step's draws into calls: batches of the first `n`, which are opaque and in
