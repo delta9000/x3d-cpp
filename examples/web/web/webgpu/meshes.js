@@ -380,6 +380,7 @@ export const meshMethods = {
     for (let i = 0; i < positions.length; i++) { lo[i % 3] = Math.min(lo[i % 3], positions[i]); hi[i % 3] = Math.max(hi[i % 3], positions[i]); }
     g.poseBounds = { lo, hi };
     g.positions = positions;
+    g.poses = (g.poses ?? 0) + 1;
     return g;
   },
 
