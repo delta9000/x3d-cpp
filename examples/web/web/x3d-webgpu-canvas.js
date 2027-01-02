@@ -82,9 +82,9 @@ export class WebGPUCanvas {
     this.samples = samples; this._sized = false;
     if (this.view) this.view.samples = samples;
   }
+  _ratio() { return Math.min(2, devicePixelRatio || 1); }
   _pixels() {
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    return [this.canvas.clientWidth, this.canvas.clientHeight].map(n => Math.round(Math.max(1, n) * dpr));
+    return [this.canvas.clientWidth, this.canvas.clientHeight].map(n => Math.round(Math.max(1, n) * this._ratio()));
   }
   _resize() {
     const [w, h] = this._pixels();
@@ -125,6 +125,7 @@ export class WebGPUCanvas {
     this._tick();
     if (behind) { this.view.skip(); this.onSkip?.(this); return; }
     this._readOptions(); this._resize();
+    this.view.pixelRatio = this._ratio();
     this.view.sync(false);
     const enc = this.device.createCommandEncoder();
     const canvas = this.ctx.getCurrentTexture().createView();
@@ -143,7 +144,7 @@ export class WebGPUCanvas {
   async capture() {
     let view;
     do { ({ view } = this); if (!view) throw new Error('no world is loaded'); await this.ready; } while (view !== this.view);
-    this._readOptions(); view.sync(false);
+    this._readOptions(); view.pixelRatio = this._ratio(); view.sync(false);
     const [w, h] = this._pixels(), most = this.device.limits.maxTextureDimension2D;
     if (w > most || h > most) throw new Error(`the picture would be ${w} x ${h} pixels, and this GPU draws at most ${most} x ${most}`);
     this._capturing = (this._capturing || 0) + 1;   // a slow GPU draws the picture before more frames

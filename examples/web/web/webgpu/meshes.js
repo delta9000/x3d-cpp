@@ -1,7 +1,7 @@
 import { C } from '../x3d_c.js';
 import { STRIDE, WIDE_STRIDE, TC3, TC_WEIGHTS, WEIGHTED_COORDS } from './layout.js';
 import { indexRuns, packAttributes } from './programs.js';
-import { f32, mul } from './math.js';
+import { f32, mul, lineWidth } from './math.js';
 
 // Sharing equal meshes keeps a CPU copy of each distinct one to compare against.
 const SHARED_MESH_BYTES = 1 << 20, SHARED_TOTAL_BYTES = 64 << 20;
@@ -423,12 +423,12 @@ export const meshMethods = {
   // §12.4.4 a dashed line (LineProperties applied, linetype 2-5): each segment's pattern offset, as Rasterizer
   // drawLines accumulates it: the clipped screen length of the segments before it in its chain, a chain
   // restarting where a segment does not begin at the previous one's end. Null for anything drawn solid.
-  _dashGroup(it, view, region, n) {
+  _dashGroup(it, view, region, n, ratio) {
     const g = it.mesh, m = it.material;
     if (g.topology !== C.X3D_TOPOLOGY_LINES || !g.primGroup || !g.indices || !m.line_applied || !(m.line_type >= 2 && m.line_type <= 5)) return null;
     const mvp = mul(this._projection(region.width / region.height), mul(view, it.model));
     const V = g.vertices, I = g.indices, segs = Math.floor(I.length / 2), data = new Float32Array(3 + segs);
-    data[0] = m.line_type; data[1] = Math.max(1, m.linewidth_scale > 0 ? m.linewidth_scale : 1); data[2] = 1;
+    data[0] = m.line_type; data[1] = lineWidth(m, ratio); data[2] = 1;
     // The ends in clip space. Along a chain the last one is the next one's first.
     let a = [0, 0, 0, 0], b = [0, 0, 0, 0], along = 0;
     const place = (c, i) => {

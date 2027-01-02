@@ -1,6 +1,6 @@
 import { C, STRUCTS } from '../x3d_c.js';
 import { PROJ_BYTES, PROJ_OFF, EYE_TO_WORLD_OFF, SHADOW_OFF, FRAME_BYTES, ITEM_BYTES, TEXS_BYTES, WIDE_STRIDE, BOX_COORDS } from './layout.js';
-import { mul, invert, transpose, xformPoint, cubeFaceViews, f32, rowDot3, pointCoord32, eyeDepth, perspectiveProjection, mirrored } from './math.js';
+import { mul, invert, transpose, xformPoint, cubeFaceViews, f32, rowDot3, pointCoord32, eyeDepth, perspectiveProjection, mirrored, lineWidth } from './math.js';
 import { BG_BYTES } from './background.js';
 import { shadowEnabled } from './lighting.js';
 import { BatchPlan, tieMargin } from './batches.js';
@@ -184,7 +184,7 @@ export const frameMethods = {
     return this.localFogs[it.localFog] ?? { color, fog_type, visibility_range };
   },
 
-  _writeItem(slot, it, height, blend) {
+  _writeItem(slot, it, height, blend, ratio) {
     // sync replaces the material snapshot, model or mesh when its inputs change.
     const cached = this.itemSlots[slot] ??= {
       f: new Float32Array(this.itemData, slot * ITEM_BYTES, ITEM_BYTES / 4),
@@ -199,10 +199,10 @@ export const frameMethods = {
     }
     if (cached.material === m && cached.mesh === it.mesh && cached.fog === fogSource &&
         cached.lightStart === it.lightStart && cached.projectorMask === it.projectorMask && cached.height === height &&
-        cached.blend === blend && cached.envStart === it.envStart && cached.envCount === it.envCount) return moved;
+        cached.blend === blend && cached.ratio === ratio && cached.envStart === it.envStart && cached.envCount === it.envCount) return moved;
     cached.material = m; cached.mesh = it.mesh; cached.fog = fogSource;
     cached.lightStart = it.lightStart; cached.projectorMask = it.projectorMask; cached.height = height;
-    cached.blend = blend; cached.envStart = it.envStart; cached.envCount = it.envCount;
+    cached.blend = blend; cached.ratio = ratio; cached.envStart = it.envStart; cached.envCount = it.envCount;
     u.fill(0, 32);
     const unlit = m.model === C.X3D_MATERIAL_UNLIT, phys = m.model === C.X3D_MATERIAL_PHYSICAL;
     const putMaterial = (o, mat) => {
@@ -231,8 +231,8 @@ export const frameMethods = {
     f.set(m.hatch_color, 104); u[107] = m.hatch_style;
     u[108] = triangles ? m.filled : 1; u[109] = triangles ? m.hatched : 0;
     u[110] = it.backMaterial && !it.mesh.solid ? 1 : 0; u[111] = height;
-    f.set(m.point_attenuation, 112); f[115] = m.line_applied ? m.linewidth_scale : 1;
-    f[116] = m.point_size_scale; f[117] = m.point_size_min; f[118] = m.point_size_max;
+    f.set(m.point_attenuation, 112); f[115] = lineWidth(m, ratio);
+    f[116] = m.point_size_scale * ratio; f[117] = m.point_size_min * ratio; f[118] = m.point_size_max * ratio;
     u[119] = it.pointSprite ? 1 : 0;
     u[120] = blend ? 1 : 0; u[121] = it.envStart; u[122] = it.envCount;
     return true;
@@ -368,6 +368,7 @@ export const frameMethods = {
   },
 
   _drawLayers(encoder, layers, colorView, depthView, w, h, resolveView, used, capture, sky) {
+    const ratio = capture ? 1 : this.pixelRatio;   // a captured image has its own pixels
     const n = capture ? 1 : this.samples, format = capture ? 'rgba8unorm' : this.format;
     const flip = r => [r.x, h - r.y - r.height, r.width, r.height];   // lower-left regions to WebGPU's top-left
     // Per layer (back to front): clear its depth, draw its Background, then its opaque and blended
@@ -459,7 +460,7 @@ export const frameMethods = {
         }
         const texGroup = samplesCapture(it) ? it.tex.bindCaptures(this._pooled(this.capturePool, used.textures++, TEXS_BYTES)) : it.tex.texGroup;
         const slot = this._itemSlot(L.slotPass ?? 0, it);
-        if (this._writeItem(slot, it, h, blend)) changed.push(slot);
+        if (this._writeItem(slot, it, h, blend, ratio)) changed.push(slot);
         draws.push({ index: i, it, blend, slot, texGroup, ccw: frontCCW(it), region: inView ? r : null, frame: null, scissor: null,
           captureCoordinates: false, instanced: false, prim: null, author: null });
       }
@@ -510,7 +511,7 @@ export const frameMethods = {
         if (it.program) draw.author = this._programDraw(encoder, it, r, h, L.headlight, used);
         draw.instanced = !draw.blend && !draw.author && instanced(it, draw.captureCoordinates);
         if (!draw.blend) opaqueCount++;
-        draw.prim = this._dashGroup(it, view, r, used.dashes++);
+        draw.prim = this._dashGroup(it, view, r, used.dashes++, ratio);
         step.draws.push(draw);
       }
       const culled = i => {
@@ -571,7 +572,7 @@ export const frameMethods = {
           lastFrame = lastPipeline = lastTexture = lastMesh = undefined; itemsBound = false;
           continue;
         }
-        const wide = g.topology === C.X3D_TOPOLOGY_LINES && !!it.material.line_applied && it.material.linewidth_scale >= 1.5;
+        const wide = g.topology === C.X3D_TOPOLOGY_LINES && lineWidth(it.material, ratio) >= 1.5;
         const pipeline = this._pipeline(g.topology, g.solid, ccw, blend, wide, format, n, captureCoordinates, it.envCount > 0, count > 0, g.stride === WIDE_STRIDE, !!g.frameBuffer);
         if (pipeline !== lastPipeline) { pass.setPipeline(pipeline); lastPipeline = pipeline; }
         if (!count) { pass.setBindGroup(1, this.itemGroup, this.itemOffsets, i, 1); itemsBound = false; }

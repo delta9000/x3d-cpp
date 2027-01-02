@@ -93,3 +93,6 @@ function pointCoord32(m, r, v, i = 0) {
 const eyeDepth = (view, model, p) => pointCoord32(view, 2, [0, 1, 2].map(r => pointCoord32(model, r, p)));
 
 export { mul, invert, transpose, xformPoint, xformDir, cubeFaceViews, f32, mul32, rowDot3, pointCoord32, eyeDepth, mirrored };
+
+/** §12.4.4 the width of a material's lines in target pixels, `ratio` of them to a nominal line width. */
+export const lineWidth = (m, ratio) => (m.line_applied && m.linewidth_scale > 1 ? m.linewidth_scale : 1) * ratio;
